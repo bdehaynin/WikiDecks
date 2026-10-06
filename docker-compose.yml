@@ -1,0 +1,29 @@
+# Local development services for wiki-masters-english.
+#
+# The app needs exactly one backing service: PostgreSQL. Prisma 7 is already
+# installed as a dev dependency, so there is nothing to build here.
+#
+#   docker compose up -d db     # start
+#   docker compose down         # stop
+#   docker compose down -v      # stop and wipe the volume
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: wiki-masters-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wiki
+      POSTGRES_PASSWORD: wiki
+      POSTGRES_DB: wiki_masters
+    ports:
+      - '5432:5432'
+    volumes:
+      - wiki-masters-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U wiki -d wiki_masters']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  wiki-masters-pgdata:

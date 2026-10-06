@@ -1,0 +1,99 @@
+import type { Config } from 'tailwindcss';
+
+/**
+ * Rarity is the single most important visual signal in this game, so each tier
+ * gets a dedicated token pair (`*-base` / `*-glow`) instead of being assembled
+ * ad-hoc in components. The palette runs cool -> hot as rarity climbs.
+ *
+ * These values are mirrored by the `RARITY_*` constants in `src/lib/scoring.ts`,
+ * which is the source of truth for tier names and ordering.
+ */
+const rarityPalette = {
+  common: {
+    base: '#64748b', // slate-500
+    glow: 'rgba(100, 116, 139, 0.35)',
+  },
+  pc: {
+    base: '#10b981', // emerald-500
+    glow: 'rgba(16, 185, 129, 0.35)',
+  },
+  rare: {
+    base: '#3b82f6', // blue-500
+    glow: 'rgba(59, 130, 246, 0.4)',
+  },
+  'super-rare': {
+    base: '#8b5cf6', // violet-500
+    glow: 'rgba(139, 92, 246, 0.45)',
+  },
+  'ultra-rare': {
+    base: '#ec4899', // pink-500
+    glow: 'rgba(236, 72, 153, 0.5)',
+  },
+  legendary: {
+    base: '#f59e0b', // amber-500
+    glow: 'rgba(245, 158, 11, 0.55)',
+  },
+} as const;
+
+const config: Config = {
+  content: ['./src/**/*.{ts,tsx,mdx}'],
+  theme: {
+    extend: {
+      colors: {
+        rarity: Object.fromEntries(
+          Object.entries(rarityPalette).map(([tier, colors]) => [
+            tier,
+            { DEFAULT: colors.base, glow: colors.glow },
+          ]),
+        ),
+        surface: {
+          DEFAULT: '#0b1220',
+          raised: '#111c31',
+          sunken: '#070d18',
+          border: '#1e2d47',
+        },
+      },
+      fontFamily: {
+        // System stack only: pulling a webfont would make `next build`
+        // depend on network access to a font CDN.
+        sans: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+      },
+      boxShadow: {
+        card: '0 10px 30px -12px rgba(0, 0, 0, 0.75)',
+        'card-hover': '0 20px 50px -15px rgba(0, 0, 0, 0.85)',
+      },
+      keyframes: {
+        'reveal-card': {
+          '0%': {
+            transform: 'rotateY(90deg) scale(0.9)',
+            opacity: '0',
+          },
+          '60%': {
+            transform: 'rotateY(-8deg) scale(1.03)',
+            opacity: '1',
+          },
+          '100%': {
+            transform: 'rotateY(0deg) scale(1)',
+            opacity: '1',
+          },
+        },
+        'float-slow': {
+          '0%, 100%': {
+            transform: 'translateY(0)',
+          },
+          '50%': {
+            transform: 'translateY(-8px)',
+          },
+        },
+      },
+      animation: {
+        'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'float-slow': 'float-slow 6s ease-in-out infinite',
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;

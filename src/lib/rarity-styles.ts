@@ -1,0 +1,63 @@
+/**
+ * lib/rarity-styles.ts
+ * ---------------------------------------------------------------------------
+ * Presentation tokens for each rarity tier.
+ *
+ * ## Why these are written out as literal strings
+ *
+ * Tailwind's scanner works on source text, so a class assembled at runtime
+ * (`\`text-rarity-${slug}\``) is never generated and silently renders with no
+ * colour. Every class below is therefore a complete, literal string in a file
+ * the scanner reads, and lookups go through these maps.
+ *
+ * The colours mirror the `rarityPalette` in `tailwind.config.ts`.
+ */
+
+import type { RarityTier } from './scoring';
+
+export interface RarityColors {
+  base: string;
+  glow: string;
+}
+
+export const RARITY_COLORS: Record<RarityTier, RarityColors> = {
+  COMMON: { base: '#64748b', glow: 'rgba(100, 116, 139, 0.35)' },
+  PC: { base: '#10b981', glow: 'rgba(16, 185, 129, 0.35)' },
+  RARE: { base: '#3b82f6', glow: 'rgba(59, 130, 246, 0.4)' },
+  SUPER_RARE: { base: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.45)' },
+  ULTRA_RARE: { base: '#ec4899', glow: 'rgba(236, 72, 153, 0.5)' },
+  LEGENDARY: { base: '#f59e0b', glow: 'rgba(245, 158, 11, 0.55)' },
+};
+
+/** Text colour for the tier name. */
+export const RARITY_TEXT: Record<RarityTier, string> = {
+  COMMON: 'text-rarity-common',
+  PC: 'text-rarity-pc',
+  RARE: 'text-rarity-rare',
+  SUPER_RARE: 'text-rarity-super-rare',
+  ULTRA_RARE: 'text-rarity-ultra-rare',
+  LEGENDARY: 'text-rarity-legendary',
+};
+
+/** Filled chip used for the tier name on a card and in filter lists. */
+export const RARITY_CHIP: Record<RarityTier, string> = {
+  COMMON: 'bg-rarity-common/15 text-rarity-common ring-1 ring-inset ring-rarity-common/40',
+  PC: 'bg-rarity-pc/15 text-rarity-pc ring-1 ring-inset ring-rarity-pc/40',
+  RARE: 'bg-rarity-rare/15 text-rarity-rare ring-1 ring-inset ring-rarity-rare/40',
+  SUPER_RARE:
+    'bg-rarity-super-rare/15 text-rarity-super-rare ring-1 ring-inset ring-rarity-super-rare/40',
+  ULTRA_RARE:
+    'bg-rarity-ultra-rare/15 text-rarity-ultra-rare ring-1 ring-inset ring-rarity-ultra-rare/40',
+  LEGENDARY:
+    'bg-rarity-legendary/15 text-rarity-legendary ring-1 ring-inset ring-rarity-legendary/40',
+};
+
+/**
+ * Inline CSS custom properties consumed by `.card-frame` in `globals.css` to
+ * tint the border and inner glow. Passed via `style` rather than Tailwind
+ * arbitrary properties because the values contain commas.
+ */
+export function rarityStyle(rarity: RarityTier): Record<string, string> {
+  const colors = RARITY_COLORS[rarity];
+  return { '--rarity': colors.base, '--rarity-glow': colors.glow };
+}

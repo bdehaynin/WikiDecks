@@ -1,0 +1,376 @@
+/**
+ * lib/server/cards.ts
+ * ---------------------------------------------------------------------------
+ * Server-only card catalogue and collection queries.
+ *
+ * ## Why cards are read from the database, not from Wikipedia
+ *
+ * Generating a card costs two HTTP requests per article. Doing that inside a
+ * page render would make `/collection` take tens of seconds and would hammer
+ * the Wikimedia APIs on every request. The correct shape is:
+ *
+ *   Wikipedia  --(once, offline)-->  Card rows  -->  instant reads at request time
+ *
+ * `npm run db:seed` performs the one-time generation. Everything else reads
+ * the `Card` table.
+ *
+ * ## Graceful degradation
+ *
+ * A fresh clone has no database, and reviewers should still be able to run the
+ * app. When Postgres is unreachable this module transparently falls back to
+ * live-fetching a small curated slice and reports `source: 'catalogue'`, so
+ * the UI can tell the truth about what it is showing.
+ */
+
+import 'server-only';
+
+import {
+  computePower,
+  RARITY_LABELS,
+  RARITY_SLUGS,
+  rarityRank,
+  type RarityTier,
+} from '@/lib/scoring';
+import type { CardCollection, DisplayCard } from '@/lib/card-types';
+import { prisma } from '@/lib/prisma';
+import { getCardProfiles, type CardProfile } from '@/lib/wikipedia';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+/** Re-exported so callers can import everything card-shaped from one place. */
+export type { CardCollection, DisplayCard } from '@/lib/card-types';
+
+export interface CollectionFilters {
+  rarity?: RarityTier | null;
+  search?: string | null;
+  favoritesOnly?: boolean;
+  userId?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue source (live Wikipedia fallback)
+// ---------------------------------------------------------------------------
+
+/**
+ * Used only when the database is unavailable. Kept short on purpose: each
+ * title costs two API requests, so a long list would make the first render
+ * painfully slow on a fresh clone.
+ */
+export const LIVE_FALLBACK_TITLES: readonly string[] = [
+  'Ada Lovelace',
+  'Alan Turing',
+  'Dune (novel)',
+  'Ruby (programming language)',
+  'Antikythera mechanism',
+  'Voyager 1',
+  'Grace Hopper',
+  'Jurassic Park (film)',
+  'Casablanca (film)',
+  'Ludwig van Beethoven',
+  'Jazz',
+  'Hedy Lamarr',
+  'The Fellowship of the Ring',
+  'Compact Disc',
+  'Enigma machine',
+  'Sagrada Família',
+];
+
+const CATALOGUE_CACHE_TTL_MS = 5 * 60 * 1000;
+
+let liveCatalogueCache: { at: number; cards: DisplayCard[] } | null = null;
+
+async function loadLiveCatalogue(): Promise<DisplayCard[]> {
+  const now = Date.now();
+  if (liveCatalogueCache && now - liveCatalogueCache.at < CATALOGUE_CACHE_TTL_MS) {
+    return liveCatalogueCache.cards;
+  }
+
+  const profiles = await getCardProfiles(LIVE_FALLBACK_TITLES);
+  const cards = profiles
+    .filter((profile): profile is CardProfile => profile !== null)
+    .map(toDisplayCard);
+
+  liveCatalogueCache = { at: now, cards };
+  return cards;
+}
+
+export function toDisplayCard(profile: CardProfile): DisplayCard {
+  return {
+    id: profile.wikiTitle,
+    wikiTitle: profile.wikiTitle,
+    displayTitle: profile.displayTitle,
+    snippet: profile.description,
+    imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+    rarity: profile.rarity,
+    rarityLabel: profile.rarityLabel,
+    raritySlug: profile.raritySlug,
+    atk: profile.atk,
+    def: profile.def,
+    power: profile.power,
+    pageviews: profile.pageviews,
+    categories: profile.categories,
+    pageUrl: profile.pageUrl,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: profile.degraded,
+  };
+}
+
+/** Rehydrate a stored `Card` row into the same shape the UI consumes. */
+function rowToDisplayCard(row: {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  imageUrl: string | null;
+  rarity: RarityTier;
+  atk: number;
+  def: number;
+  pageviews: number;
+  categories: string[];
+  pageUrl: string | null;
+  isFavorite: boolean;
+  acquiredAt: Date | null;
+}): DisplayCard {
+  return {
+    id: row.id,
+    wikiTitle: row.wikiTitle,
+    displayTitle: row.displayTitle,
+    snippet: row.snippet,
+    imageUrl: row.imageUrl,
+    rarity: row.rarity,
+    rarityLabel: RARITY_LABELS[row.rarity],
+    raritySlug: RARITY_SLUGS[row.rarity],
+    atk: row.atk,
+    def: row.def,
+    // Recomputed rather than read from a stored column, so power stays
+    // consistent with `computeCardStats` if the rarity weights are re-tuned.
+    power: computePower(row.atk, row.def, row.rarity),
+    pageviews: row.pageviews,
+    categories: row.categories,
+    pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
+    isFavorite: row.isFavorite,
+    acquiredAt: row.acquiredAt?.toISOString() ?? null,
+    degraded: [],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Database availability
+// ---------------------------------------------------------------------------
+
+let dbAvailability: { checkedAt: number; available: boolean } | null = null;
+
+/**
+ * Probe the database once and remember the answer for a minute.
+ *
+ * A failing `prisma` call takes as long as the TCP connect timeout, so this
+ * must not run on every request.
+ */
+async function isDatabaseAvailable(): Promise<boolean> {
+  const now = Date.now();
+  if (dbAvailability && now - dbAvailability.checkedAt < 60_000) {
+    return dbAvailability.available;
+  }
+
+  let available = false;
+  if (process.env.DATABASE_URL) {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      available = true;
+    } catch {
+      available = false;
+    }
+  }
+
+  dbAvailability = { checkedAt: now, available };
+  return available;
+}
+
+// ---------------------------------------------------------------------------
+// Public queries
+// ---------------------------------------------------------------------------
+
+/**
+ * Cards used as the source pool for booster packs.
+ *
+ * Prefers the database (fast, pre-generated). Falls back to a live slice so
+ * `/pack` is still demonstrable on a fresh clone.
+ */
+export async function getCatalogueCards(limit: number): Promise<CardCollection> {
+  if (await isDatabaseAvailable()) {
+    try {
+      const rows = await prisma.card.findMany({
+        take: limit,
+        orderBy: [{ rarity: 'desc' }, { pageviews: 'desc' }],
+      });
+
+      if (rows.length > 0) {
+        return {
+          cards: rows.map((row) =>
+            rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null }),
+          ),
+          source: 'database',
+          totalCount: rows.length,
+          notice: null,
+        };
+      }
+    } catch {
+      // Fall through to the live path.
+    }
+  }
+
+  try {
+    const cards = await loadLiveCatalogue();
+    return {
+      cards: cards.slice(0, limit),
+      source: 'catalogue',
+      totalCount: cards.length,
+      notice:
+        'No database connected — showing a live sample fetched from Wikipedia. Run `npm run db:seed` to build the full catalogue.',
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      cards: [],
+      source: 'catalogue',
+      totalCount: 0,
+      notice: `Could not load any cards. ${message}`,
+    };
+  }
+}
+
+/** Highest-impact cards for the home dashboard. */
+export async function getFeaturedCards(limit = 4): Promise<DisplayCard[]> {
+  const result = await getCatalogueCards(Math.max(limit * 4, 16));
+  return [...result.cards]
+    .sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity) || b.power - a.power)
+    .slice(0, limit);
+}
+
+/**
+ * A player's collection, filtered by rarity and free-text search.
+ *
+ * Search matches the display title or the wiki title, case-insensitively.
+ */
+export async function getCollectionCards(filters: CollectionFilters = {}): Promise<CardCollection> {
+  const { rarity, search, favoritesOnly = false, userId } = filters;
+
+  if (!(await isDatabaseAvailable())) {
+    const cards = await getCatalogueCards(200);
+    return {
+      ...cards,
+      cards: applyFilters(cards.cards, { rarity, search, favoritesOnly }),
+    };
+  }
+
+  try {
+    const rows = await prisma.userCard.findMany({
+      where: {
+        userId: userId ?? undefined,
+        isFavorite: favoritesOnly || undefined,
+        ...(rarity ? { card: { rarity } } : {}),
+        ...(search
+          ? {
+              OR: [
+                { card: { displayTitle: { contains: search, mode: 'insensitive' } } },
+                { card: { wikiTitle: { contains: search, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      include: { card: true },
+      orderBy: { acquiredAt: 'desc' },
+      take: 200,
+    });
+
+    const total = await prisma.userCard.count({
+      where: { userId: userId ?? undefined },
+    });
+
+    return {
+      cards: rows.map((row) =>
+        rowToDisplayCard({ ...row.card, isFavorite: row.isFavorite, acquiredAt: row.acquiredAt }),
+      ),
+      source: 'database',
+      totalCount: total,
+      notice: null,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      cards: [],
+      source: 'database',
+      totalCount: 0,
+      notice: `Could not read your collection: ${message}`,
+    };
+  }
+}
+
+/** In-memory filtering, used for the live-catalogue fallback path. */
+function applyFilters(
+  cards: readonly DisplayCard[],
+  filters: { rarity?: RarityTier | null; search?: string | null; favoritesOnly?: boolean },
+): DisplayCard[] {
+  const search = filters.search?.trim().toLowerCase() ?? '';
+
+  return cards.filter((card) => {
+    if (filters.rarity && card.rarity !== filters.rarity) return false;
+    if (filters.favoritesOnly && !card.isFavorite) return false;
+    if (search) {
+      const haystack = `${card.displayTitle} ${card.wikiTitle}`.toLowerCase();
+      if (!haystack.includes(search)) return false;
+    }
+    return true;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Persistence
+// ---------------------------------------------------------------------------
+
+/**
+ * Create or refresh the `Card` row for a freshly generated profile.
+ *
+ * `wikiTitle` is unique, so a re-run of the seed updates stats in place
+ * instead of creating duplicates — Wikipedia metrics change constantly and
+ * players' collections must survive a refresh.
+ */
+export async function upsertCardFromProfile(profile: CardProfile) {
+  if (!(await isDatabaseAvailable())) {
+    throw new Error('Database is not available; cannot persist cards.');
+  }
+
+  return prisma.card.upsert({
+    where: { wikiTitle: profile.wikiTitle },
+    create: {
+      wikiTitle: profile.wikiTitle,
+      displayTitle: profile.displayTitle,
+      snippet: profile.description,
+      imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      rarity: profile.rarity,
+      atk: profile.atk,
+      def: profile.def,
+      pageviews: profile.pageviews,
+      categories: profile.categories,
+      wikibaseItem: profile.wikibaseItem,
+      pageUrl: profile.pageUrl,
+      defAt: new Date(),
+    },
+    update: {
+      displayTitle: profile.displayTitle,
+      snippet: profile.description,
+      imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      rarity: profile.rarity,
+      atk: profile.atk,
+      def: profile.def,
+      pageviews: profile.pageviews,
+      categories: profile.categories,
+      wikibaseItem: profile.wikibaseItem,
+      pageUrl: profile.pageUrl,
+      defAt: new Date(),
+    },
+  });
+}

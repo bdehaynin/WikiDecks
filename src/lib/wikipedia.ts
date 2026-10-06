@@ -1,0 +1,1250 @@
+/**
+ * lib/wikipedia.ts
+ * ---------------------------------------------------------------------------
+ * Typed, resilient client for the English Wikipedia / Wikimedia APIs.
+ *
+ * It hides the four things that make Wikimedia APIs awkward to consume from
+ * application code:
+ *
+ *   1. Three different hosts and URL shapes (en.wikipedia.org, wikimedia.org,
+ *      and the /w/api.php action endpoint).
+ *   2. A mandatory, policy-compliant `User-Agent` — requests without one are
+ *      answered with HTTP 429.
+ *   3. Non-normalised inputs (spaces vs underscores, redirect targets,
+ *      lowercased titles) that silently produce zero pageviews if ignored.
+ *   4. Heavy-tailed, occasionally partial data.
+ *
+ * The module also owns the *composition* step: raw metrics from the three
+ * endpoints are fed through `computeCardStats` (see `./scoring`) to produce a
+ * finished `CardProfile`.
+ *
+ * Only the score math lives in `scoring.ts`; this file never invents numbers.
+ * When an endpoint fails it degrades explicitly (see `degraded`) rather than
+ * silently substituting plausible-looking values.
+ */
+
+import { z } from 'zod';
+
+import {
+  computeCardStats,
+  RARITY_LABELS,
+  RARITY_SLUGS,
+  type CardStats,
+  type RarityTier,
+} from './scoring';
+
+// ---------------------------------------------------------------------------
+// Configuration
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_WIKIPEDIA_ORIGIN = 'https://en.wikipedia.org';
+export const DEFAULT_WIKIMEDIA_ORIGIN = 'https://wikimedia.org';
+
+function envNumber(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+const config = {
+  wikipediaOrigin: process.env.WIKIPEDIA_ORIGIN ?? DEFAULT_WIKIPEDIA_ORIGIN,
+  wikimediaOrigin: process.env.WIKIMEDIA_ORIGIN ?? DEFAULT_WIKIMEDIA_ORIGIN,
+  /**
+   * Wikimedia's User-Agent policy requires a descriptive UA carrying a contact
+   * URL or address. Generic agents get rate-limited (HTTP 429), which is the
+   * single most common cause of "the Wikipedia API doesn't work".
+   */
+  userAgent:
+    process.env.WIKIMEDIA_USER_AGENT ??
+    'wiki-masters-english/0.1 (https://github.com/bdehaynin/wiki-masters-english; set WIKIMEDIA_USER_AGENT)',
+  timeoutMs: envNumber('WIKIPEDIA_REQUEST_TIMEOUT_MS', 12_000),
+  cacheTtlMs: envNumber('WIKIPEDIA_CACHE_TTL_MS', 6 * 60 * 60 * 1000),
+  maxCacheEntries: envNumber('WIKIPEDIA_MAX_CACHE_ENTRIES', 500),
+  minRequestIntervalMs: envNumber('WIKIPEDIA_MIN_REQUEST_INTERVAL_MS', 120),
+  maxRetries: envNumber('WIKIPEDIA_MAX_RETRIES', 3),
+} as const;
+
+/** How many article titles to fold into a single action-API query. */
+const ACTION_QUERY_BATCH_SIZE = 20;
+
+/**
+ * `prop=links` and `prop=categories` are paginated at 500 for anonymous
+ * clients. Two extra rounds covers >1,500 links/articles, which is enough for
+ * every card in the game to be scored on complete data.
+ */
+const MAX_CONTINUATION_ROUNDS = 2;
+
+/** Articles shorter than this are stubs with no playable stats. */
+export const MIN_ELIGIBLE_SIZE_BYTES = 500;
+
+/** Namespace prefixes that can never be a card. */
+const EXCLUDED_NAMESPACE_PREFIXES = [
+  'Wikipedia:',
+  'Portal:',
+  'Help:',
+  'Template:',
+  'Category:',
+  'File:',
+  'Image:',
+  'Media:',
+  'MediaWiki:',
+  'Module:',
+  'Special:',
+  'Talk:',
+  'User:',
+  'User talk:',
+  'Draft:',
+  'TimedText:',
+  'Book:',
+  'Wikiversity:',
+  'Commons:',
+];
+
+const EXCLUDED_EXACT_TITLES = new Set(['Main Page', 'Wikipedia', 'Portal:Current events']);
+
+/** Trailing-window length used for the pageview metric that drives rarity. */
+export const PAGEVIEW_WINDOW_DAYS = 30;
+
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+
+export type WikipediaErrorCode =
+  | 'NOT_FOUND'
+  | 'HTTP_ERROR'
+  | 'NETWORK_ERROR'
+  | 'TIMEOUT'
+  | 'INVALID_RESPONSE'
+  | 'INELIGIBLE_ARTICLE'
+  | 'ABORTED';
+
+export class WikipediaError extends Error {
+  readonly code: WikipediaErrorCode;
+
+  constructor(code: WikipediaErrorCode, message: string, options?: { cause?: unknown }) {
+    super(message, options as ErrorOptions);
+    this.name = 'WikipediaError';
+    this.code = code;
+  }
+}
+
+/** The upstream returned a non-2xx status. */
+export class WikipediaApiError extends WikipediaError {
+  readonly status: number;
+  readonly url: string;
+
+  constructor(status: number, url: string, body?: string) {
+    super('HTTP_ERROR', `Wikimedia API responded ${status} for ${url}`);
+    this.name = 'WikipediaApiError';
+    this.status = status;
+    this.url = url;
+    if (body) this.message += `: ${body.slice(0, 200)}`;
+  }
+}
+
+/** No such page (HTTP 404), or the page has no pageview data. */
+export class WikipediaNotFoundError extends WikipediaError {
+  readonly title: string;
+
+  constructor(title: string) {
+    super('NOT_FOUND', `No Wikipedia article found for "${title}"`);
+    this.name = 'WikipediaNotFoundError';
+    this.title = title;
+  }
+}
+
+/** The page exists but cannot become a card (disambiguation, stub, etc.). */
+export class IneligibleArticleError extends WikipediaError {
+  readonly title: string;
+  readonly reason: IneligibleReason;
+
+  constructor(title: string, reason: IneligibleReason) {
+    super('INELIGIBLE_ARTICLE', `"${title}" cannot be turned into a card: ${reason}`);
+    this.name = 'IneligibleArticleError';
+    this.title = title;
+    this.reason = reason;
+  }
+}
+
+export type IneligibleReason =
+  | 'empty_title'
+  | 'namespace_not_allowed'
+  | 'special_page'
+  | 'disambiguation'
+  | 'stub_too_small'
+  | 'redirect_without_target';
+
+// ---------------------------------------------------------------------------
+// Caching + rate limiting
+// ---------------------------------------------------------------------------
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+/**
+ * Small in-process TTL cache.
+ *
+ * Deliberately in-memory: it keeps `next dev` snappy and shields the APIs from
+ * a render storm. Swap the implementation for Redis if this ever runs on more
+ * than one instance.
+ */
+const responseCache = new Map<string, CacheEntry<unknown>>();
+
+/**
+ * Negative cache TTL. A missing page will still be missing in ten minutes,
+ * and caching the failure stops bad input from hammering the API.
+ */
+const NEGATIVE_CACHE_TTL_MS = 10 * 60 * 1000;
+
+export function clearWikipediaCache(): void {
+  responseCache.clear();
+}
+
+function cacheGet<T>(key: string): T | undefined {
+  const entry = responseCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now()) {
+    responseCache.delete(key);
+    return undefined;
+  }
+  // Refresh insertion order so eviction approximates LRU.
+  responseCache.delete(key);
+  responseCache.set(key, entry);
+  return entry.value as T;
+}
+
+function cacheSet(key: string, value: unknown, ttlMs: number = config.cacheTtlMs): void {
+  if (responseCache.size >= config.maxCacheEntries) {
+    const oldestKey = responseCache.keys().next().value;
+    if (oldestKey !== undefined) responseCache.delete(oldestKey);
+  }
+  responseCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
+/**
+ * Serialises outbound requests behind a minimum gap.
+ *
+ * Wikimedia asks integrators to stay well under their limits; a naive
+ * `Promise.all` over 50 articles would otherwise fire 50 simultaneous
+ * requests and get the whole IP throttled.
+ */
+let requestChain: Promise<unknown> = Promise.resolve();
+let lastRequestAt = 0;
+
+function schedule<T>(task: () => Promise<T>): Promise<T> {
+  const run = requestChain.then(async () => {
+    const wait = config.minRequestIntervalMs - (Date.now() - lastRequestAt);
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      return await task();
+    } finally {
+      lastRequestAt = Date.now();
+    }
+  });
+  // Keep the chain alive regardless of individual failures.
+  requestChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/** Runs `worker` over `items` with a bounded number of in-flight operations. */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (;;) {
+      const index = cursor++;
+      if (index >= items.length) return;
+      const item = items[index] as T;
+      results[index] = await worker(item, index);
+    }
+  });
+
+  await Promise.all(runners);
+  return results;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** `Retry-After` is either seconds or an HTTP date. Handles both. */
+function retryAfterMs(header: string | null, attempt: number): number {
+  if (header) {
+    const seconds = Number.parseInt(header, 10);
+    if (Number.isFinite(seconds)) return Math.min(seconds * 1000, 30_000);
+    const asDate = Date.parse(header);
+    if (Number.isFinite(asDate)) return Math.min(Math.max(asDate - Date.now(), 0), 30_000);
+  }
+  // Exponential backoff with jitter: 400ms, 800ms, 1600ms (+/- 25%).
+  const base = 400 * 2 ** attempt;
+  const jitter = base * 0.25 * (Math.random() * 2 - 1);
+  return Math.max(100, base + jitter);
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || status === 503 || status === 502 || status === 504 || status >= 500;
+}
+
+// ---------------------------------------------------------------------------
+// Core fetch
+// ---------------------------------------------------------------------------
+
+async function requestJson(url: string, attempt: number): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: {
+        'User-Agent': config.userAgent,
+        Accept: 'application/json',
+        'Api-User-Agent': config.userAgent,
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(config.timeoutMs),
+    });
+  } catch (cause) {
+    const isTimeout =
+      cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError');
+    // Network blips are worth one more go.
+    if (attempt < config.maxRetries) {
+      await sleep(retryAfterMs(null, attempt));
+      return requestJson(url, attempt + 1);
+    }
+    throw new WikipediaError(
+      isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
+      isTimeout
+        ? `Request to ${url} timed out after ${config.timeoutMs}ms`
+        : `Request to ${url} failed`,
+      { cause },
+    );
+  }
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new WikipediaNotFoundError(new URL(url).pathname.split('/').pop() ?? url);
+    }
+    if (isRetryableStatus(response.status) && attempt < config.maxRetries) {
+      await sleep(retryAfterMs(response.headers.get('retry-after'), attempt));
+      return requestJson(url, attempt + 1);
+    }
+    const body = await response.text().catch(() => '');
+    throw new WikipediaApiError(response.status, url, body);
+  }
+
+  try {
+    return (await response.json()) as unknown;
+  } catch (cause) {
+    throw new WikipediaError('INVALID_RESPONSE', `Malformed JSON from ${url}`, { cause });
+  }
+}
+
+/**
+ * Rate-limited, cached, retrying JSON GET with schema validation.
+ *
+ * A schema mismatch is *not* retried — if the upstream shape changed,
+ * retrying three times just wastes the caller's latency. It fails fast with
+ * a message that names the offending endpoint.
+ */
+async function fetchJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
+  const cached = cacheGet<T>(url);
+  if (cached !== undefined) return cached;
+
+  try {
+    const raw = await schedule(() => requestJson(url, 0));
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) {
+      throw new WikipediaError(
+        'INVALID_RESPONSE',
+        `Unexpected response shape from ${url}: ${prettifyIssues(parsed.error)}`,
+        { cause: parsed.error },
+      );
+    }
+    cacheSet(url, parsed.data);
+    return parsed.data;
+  } catch (error) {
+    if (error instanceof WikipediaNotFoundError) {
+      cacheSet(url, null, NEGATIVE_CACHE_TTL_MS);
+    }
+    throw error;
+  }
+}
+
+function prettifyIssues(error: z.ZodError): string {
+  return error.issues
+    .slice(0, 3)
+    .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
+    .join('; ');
+}
+
+// ---------------------------------------------------------------------------
+// Response schemas
+// ---------------------------------------------------------------------------
+
+const summarySchema = z.object({
+  type: z.string().optional(),
+  title: z.string(),
+  displaytitle: z.string().optional(),
+  description: z.string().optional(),
+  extract: z.string().optional(),
+  wikibase_item: z.string().optional(),
+  thumbnail: z.object({ source: z.string() }).optional(),
+  originalimage: z.object({ source: z.string() }).optional(),
+  content_urls: z
+    .object({
+      desktop: z.object({ page: z.string() }).optional(),
+      mobile: z.object({ page: z.string() }).optional(),
+    })
+    .optional(),
+});
+
+const pageviewsSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        article: z.string(),
+        timestamp: z.string(),
+        views: z.coerce.number(),
+        granularity: z.string().optional(),
+        access: z.string().optional(),
+        agent: z.string().optional(),
+      }),
+    )
+    .default([]),
+});
+
+const actionQuerySchema = z.object({
+  query: z
+    .object({
+      pages: z
+        .array(
+          z.object({
+            pageid: z.coerce.number().optional(),
+            title: z.string(),
+            missing: z.union([z.boolean(), z.literal('')]).optional(),
+            invalid: z.union([z.boolean(), z.literal('')]).optional(),
+            length: z.coerce.number().optional(),
+            size: z.coerce.number().optional(),
+            categories: z
+              .array(
+                z.object({
+                  ns: z.coerce.number(),
+                  title: z.string(),
+                  hidden: z.coerce.number().optional(),
+                }),
+              )
+              .optional(),
+            links: z.array(z.object({ ns: z.coerce.number(), title: z.string() })).optional(),
+            pageprops: z.record(z.string(), z.unknown()).optional(),
+            revisions: z
+              .array(
+                z.object({
+                  timestamp: z.string().optional(),
+                  size: z.coerce.number().optional(),
+                  slots: z
+                    .object({
+                      main: z
+                        .object({
+                          content: z.string().optional(),
+                          size: z.coerce.number().optional(),
+                        })
+                        .optional(),
+                    })
+                    .optional(),
+                }),
+              )
+              .optional(),
+          }),
+        )
+        .default([]),
+      normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+      redirects: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+      batchcomplete: z.unknown().optional(),
+    })
+    .optional(),
+  continue: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+  warnings: z.unknown().optional(),
+  error: z.object({ code: z.string(), info: z.string().optional() }).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Title normalisation
+// ---------------------------------------------------------------------------
+
+/**
+ * Canonicalise user input into a MediaWiki page title.
+ *
+ * - underscores -> spaces (MediaWiki stores spaces)
+ * - collapses runs of whitespace
+ * - upper-cases the first character, because MediaWiki enforces
+ *   first-letter capitalisation on every main-namespace title
+ *
+ * Note this deliberately does *not* touch the rest of the string: real titles
+ * such as "iPhone" and "eBay" must keep their lowercase first word.
+ */
+export function normalizeTitle(title: string): string {
+  const collapsed = title.trim().replace(/_/g, ' ').replace(/\s+/g, ' ');
+  if (!collapsed) return '';
+  return collapsed.charAt(0).toUpperCase() + collapsed.slice(1);
+}
+
+/** Pageviews endpoints want underscores, not spaces. */
+function toPageviewKey(title: string): string {
+  return title.replace(/ /g, '_');
+}
+
+/** URL-encode a title for use in a REST path segment (`/` and `#` included). */
+function encodeTitlePath(title: string): string {
+  return encodeURIComponent(toPageviewKey(title));
+}
+
+// ---------------------------------------------------------------------------
+// 1. Page Summary API — description + artwork
+// ---------------------------------------------------------------------------
+
+export interface ArticleSummary {
+  /** Resolved article title. */
+  title: string;
+  displayTitle: string;
+  /** Short one-liner, e.g. "English mathematician and writer (1815-1852)". */
+  description: string;
+  /** Plain-text opening paragraphs, newlines preserved. */
+  extract: string;
+  /** Downscaled image, ideal for card art. */
+  thumbnailUrl: string | null;
+  /** Full-resolution lead image. */
+  imageUrl: string | null;
+  pageUrl: string;
+  wikibaseItem: string | null;
+  /** `standard` | `redirect` | `disambiguation` | ... as reported upstream. */
+  type: string;
+}
+
+/**
+ * GET /api/rest_v1/page/summary/{title}
+ *
+ * Supplies the card's name plate, flavour text and artwork.
+ */
+export async function getArticleSummary(title: string): Promise<ArticleSummary> {
+  const normalized = normalizeTitle(title);
+  if (!normalized) throw new WikipediaError('NOT_FOUND', 'Cannot build a card from an empty title');
+
+  const url = `${config.wikipediaOrigin}/api/rest_v1/page/summary/${encodeTitlePath(normalized)}`;
+  const data = await fetchJson(url, summarySchema);
+
+  return {
+    title: data.title,
+    displayTitle: toPlainText(data.displaytitle ?? data.title.replace(/_/g, ' ')),
+    description: toPlainText(data.description ?? ''),
+    extract: data.extract ?? '',
+    thumbnailUrl: data.thumbnail?.source ?? null,
+    imageUrl: data.originalimage?.source ?? data.thumbnail?.source ?? null,
+    pageUrl:
+      data.content_urls?.desktop?.page ??
+      `https://en.wikipedia.org/wiki/${encodeTitlePath(data.title)}`,
+    wikibaseItem: data.wikibase_item ?? null,
+    type: data.type ?? 'standard',
+  };
+}
+
+/**
+ * Reduce a Wikipedia display string to plain text.
+ *
+ * ## Order matters
+ *
+ * `displaytitle` is *HTML*, not text — the API returns things like
+ *
+ *   <span lang="en" dir="ltr"><span class="mw-page-title-main">Ada Lovelace</span></span>
+ *   <i>Dune</i> (novel)
+ *
+ * Rendering that string as a React child would escape it, so a player would
+ * literally see `<i>Dune</i> (novel)` on the card. Tags must therefore be
+ * stripped *before* entities are decoded: decoding first would turn an encoded
+ * `&lt;i&gt;` back into a tag and strip it too.
+ */
+function toPlainText(value: string): string {
+  return decodeHtmlEntities(value.replace(/<[^>]*>/g, ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Decode the small set of entities the REST APIs actually emit. A full entity
+ * table would be overkill and is not worth a dependency.
+ */
+function decodeHtmlEntities(value: string): string {
+  return (
+    value
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#0?39;/g, "'")
+      .replace(/&apos;/g, "'")
+      .replace(/&nbsp;/g, ' ')
+      // Must run last: it decodes any `&amp;` that would otherwise have been
+      // masked while the entities above were being replaced.
+      .replace(/&amp;/g, '&')
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 2. Pageviews API — rarity
+// ---------------------------------------------------------------------------
+
+export interface PageviewSummary {
+  article: string;
+  /** Sum of daily views across the window; drives rarity. */
+  totalViews: number;
+  days: number;
+  startDate: string;
+  endDate: string;
+  daily: Array<{ date: string; views: number }>;
+}
+
+/** `YYYYMMDD` -> `YYYYMMDD00`, the format the per-article endpoint expects. */
+function toApiTimestamp(date: Date): string {
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  return `${yyyy}${mm}${dd}00`;
+}
+
+/** `YYYYMMDDHH` -> `YYYY-MM-DD`. */
+function fromApiTimestamp(timestamp: string): string {
+  const compact = timestamp.replace(/[^0-9]/g, '');
+  if (compact.length < 8) return timestamp;
+  return `${compact.slice(0, 4)}-${compact.slice(4, 6)}-${compact.slice(6, 8)}`;
+}
+
+/**
+ * GET /metrics/pageviews/per-article/{project}/{access}/{agent}/{article}/{granularity}/{start}/{end}
+ *
+ * A page with genuinely no traffic yields HTTP 404 (not an empty list), which
+ * is translated into zero views rather than an error: "nobody read this" is a
+ * valid, meaningful game state, not a failure.
+ */
+export async function getPageviewSummary(
+  title: string,
+  options: { days?: number; endDate?: Date } = {},
+): Promise<PageviewSummary> {
+  const normalized = normalizeTitle(title);
+  const days = Math.max(1, Math.min(options.days ?? PAGEVIEW_WINDOW_DAYS, 365));
+
+  const endDate = options.endDate ?? new Date();
+  const startDate = new Date(endDate.getTime() - (days - 1) * 86_400_000);
+
+  const start = toApiTimestamp(startDate);
+  const end = toApiTimestamp(endDate);
+
+  const url =
+    `${config.wikimediaOrigin}/api/rest_v1/metrics/pageviews/per-article` +
+    `/en.wikipedia/all-access/user/${encodeTitlePath(normalized)}/daily/${start}/${end}`;
+
+  let payload: z.infer<typeof pageviewsSchema>;
+  try {
+    payload = await fetchJson(url, pageviewsSchema);
+  } catch (error) {
+    if (error instanceof WikipediaNotFoundError) {
+      return {
+        article: toPageviewKey(normalized),
+        totalViews: 0,
+        days,
+        startDate: startDate.toISOString().slice(0, 10),
+        endDate: endDate.toISOString().slice(0, 10),
+        daily: [],
+      };
+    }
+    throw error;
+  }
+
+  const daily = payload.items.map((item) => ({
+    date: fromApiTimestamp(item.timestamp),
+    views: item.views,
+  }));
+
+  return {
+    article: payload.items[0]?.article ?? toPageviewKey(normalized),
+    totalViews: daily.reduce((sum, entry) => sum + entry.views, 0),
+    days,
+    startDate: startDate.toISOString().slice(0, 10),
+    endDate: endDate.toISOString().slice(0, 10),
+    daily,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 3. Action API — size, references, categories, links
+// ---------------------------------------------------------------------------
+
+export interface ArticleMetrics {
+  /** Canonical title after normalisation *and* redirect resolution. */
+  wikiTitle: string;
+  /** Exactly what the caller asked for, before resolution. */
+  requestedTitle: string;
+  pageId: number | null;
+  /** Wikitext size in bytes. Drives ATK. */
+  sizeBytes: number;
+  /** `<ref>` count in the latest revision. Drives DEF. */
+  referenceCount: number;
+  /** Category count. Drives DEF and is persisted on the card. */
+  categoryCount: number;
+  /** Links to other main-namespace articles. Drives DEF. */
+  internalLinkCount: number;
+  /** Category names without the `Category:` prefix. */
+  categories: string[];
+  /** Sample of outgoing internal links, for "related articles" UI. */
+  internalLinks: string[];
+  wikibaseItem: string | null;
+  lastRevisionTimestamp: string | null;
+  /** True when link/category pagination was cut short (very long articles). */
+  metricsTruncated: boolean;
+}
+
+/** How many category names to persist on a card row. */
+export const MAX_PERSISTED_CATEGORIES = 20;
+
+/** How many internal links to keep in memory for downstream features. */
+const MAX_RETAINED_LINKS = 60;
+
+/**
+ * Matches `<ref>`, `<ref ...>`, `<ref/>` but not `<references>`.
+ *
+ * The negative lookahead on the next character is what excludes the
+ * `<references />` bibliography container, which would otherwise inflate the
+ * citation count by exactly one on every article.
+ */
+const REFERENCE_PATTERN = /<ref(?![a-zA-Z])/g;
+
+/** Count citations in raw wikitext. */
+export function countReferences(wikitext: string): number {
+  return (wikitext.match(REFERENCE_PATTERN) ?? []).length;
+}
+
+/**
+ * Merge `normalized` + `redirects` chains into a `from -> final` lookup.
+ *
+ * MediaWiki reports normalisation and redirecting separately, and a single
+ * request can contain both (e.g. "ada lovelace" -> "Ada Lovelace" ->
+ * "Augusta Ada King"). Re-pointing earlier entries keeps the chain intact.
+ */
+function buildTitleResolution(
+  normalized: Array<{ from: string; to: string }> | undefined,
+  redirects: Array<{ from: string; to: string }> | undefined,
+): Map<string, string> {
+  const resolution = new Map<string, string>();
+  const apply = (from: string, to: string) => {
+    for (const [key, value] of resolution) {
+      if (value === from) resolution.set(key, to);
+    }
+    resolution.set(from, to);
+  };
+  for (const entry of normalized ?? []) apply(entry.from, entry.to);
+  for (const entry of redirects ?? []) apply(entry.from, entry.to);
+  return resolution;
+}
+
+function chunk<T>(items: readonly T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+interface ActionRequestOptions {
+  /** Follow `continue` to collect a full link/category list. */
+  followContinuation?: boolean;
+  /** Request the latest revision's wikitext so references can be counted. */
+  includeContent?: boolean;
+}
+
+async function requestActionApi(
+  titles: readonly string[],
+  options: ActionRequestOptions,
+): Promise<z.infer<typeof actionQuerySchema>> {
+  const props =
+    options.includeContent === false
+      ? 'info|categories|links|pageprops'
+      : 'info|categories|links|pageprops|revisions';
+
+  const params = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    formatversion: '2',
+    redirects: '1',
+    prop: props,
+    titles: titles.join('|'),
+    // Anonymous clients are capped at 500 per module; `max` asks for that cap.
+    cllimit: 'max',
+    pllimit: 'max',
+    // Namespace 0 only: these are the article-to-article wikilinks, which is
+    // what the DEF stat means by "internal links". Excludes categories/files.
+    plnamespace: '0',
+  });
+
+  if (options.includeContent !== false) {
+    params.set('rvprop', 'content|size|timestamp');
+    params.set('rvslots', 'main');
+  }
+
+  let url = `${config.wikipediaOrigin}/w/api.php?${params.toString()}`;
+  let accumulated: ActionResponse = await fetchJson(url, actionQuerySchema);
+
+  if (accumulated.error) {
+    throw new WikipediaError(
+      'INVALID_RESPONSE',
+      `Action API error ${accumulated.error.code}: ${accumulated.error.info ?? 'unknown'}`,
+    );
+  }
+
+  if (options.followContinuation && options.includeContent !== false) {
+    // Wikitext is only ever needed from the first response, so continuations
+    // are fetched without `prop=revisions` to keep the extra requests light.
+    const lightParams = new URLSearchParams({
+      action: 'query',
+      format: 'json',
+      formatversion: '2',
+      prop: 'categories|links',
+      titles: titles.join('|'),
+      cllimit: 'max',
+      pllimit: 'max',
+      plnamespace: '0',
+    });
+
+    let rounds = 0;
+    while (accumulated.continue && rounds < MAX_CONTINUATION_ROUNDS) {
+      rounds += 1;
+      const continueParams = accumulated.continue;
+      url = `${config.wikipediaOrigin}/w/api.php?${lightParams.toString()}&${new URLSearchParams(
+        Object.fromEntries(
+          Object.entries(continueParams).map(([key, value]) => [key, String(value)]),
+        ),
+      ).toString()}`;
+      const next = await fetchJson(url, actionQuerySchema);
+      accumulated = mergeActionResponses(accumulated, next);
+    }
+    if (accumulated.continue) accumulated.__truncated = true;
+  }
+
+  return accumulated;
+}
+
+type ActionResponse = z.infer<typeof actionQuerySchema> & { __truncated?: boolean };
+
+/** Combine a continuation response into the original, per page title. */
+function mergeActionResponses(base: ActionResponse, next: ActionResponse): ActionResponse {
+  const pages = [...(base.query?.pages ?? [])];
+  for (const incoming of next.query?.pages ?? []) {
+    const index = pages.findIndex((page) => page.title === incoming.title);
+    if (index === -1) continue;
+    const existing = pages[index];
+    if (!existing) continue;
+    pages[index] = {
+      ...existing,
+      categories: [...(existing.categories ?? []), ...(incoming.categories ?? [])],
+      links: [...(existing.links ?? []), ...(incoming.links ?? [])],
+    };
+  }
+  return { ...base, query: { ...base.query, pages } };
+}
+
+function toArticleMetrics(
+  page: NonNullable<z.infer<typeof actionQuerySchema>['query']>['pages'][number],
+  requestedTitle: string,
+  truncated: boolean,
+): ArticleMetrics {
+  const revision = page.revisions?.[0];
+  const wikitext = revision?.slots?.main?.content;
+
+  const categories = (page.categories ?? [])
+    .map((category) => category.title.replace(/^Category:/i, '').trim())
+    .filter(Boolean);
+
+  const links = (page.links ?? []).filter((link) => link.ns === 0).map((link) => link.title);
+
+  const pageprops = page.pageprops ?? {};
+  const wikibaseItem =
+    typeof pageprops['wikibase_item'] === 'string' ? pageprops['wikibase_item'] : null;
+
+  return {
+    wikiTitle: page.title,
+    requestedTitle,
+    pageId: page.pageid ?? null,
+    // `length` is the authoritative page size in bytes and is cheaper than
+    // stringifying the wikitext ourselves.
+    sizeBytes: page.length ?? revision?.size ?? revision?.slots?.main?.size ?? 0,
+    referenceCount: wikitext ? countReferences(wikitext) : 0,
+    categoryCount: categories.length,
+    internalLinkCount: links.length,
+    categories,
+    internalLinks: links.slice(0, MAX_RETAINED_LINKS),
+    wikibaseItem,
+    lastRevisionTimestamp: revision?.timestamp ?? null,
+    metricsTruncated: truncated,
+  };
+}
+
+/**
+ * Fetch structural metrics for one or many articles.
+ *
+ * Titles are batched (20 per request) and normalised/redirect-resolved by
+ * MediaWiki, so the returned map is keyed by *canonical* title.
+ *
+ * @throws {WikipediaNotFoundError} if any requested title has no article.
+ */
+export async function getArticleMetrics(
+  titleOrTitles: string | readonly string[],
+  options: ActionRequestOptions = {},
+): Promise<Map<string, ArticleMetrics>> {
+  const input = (Array.isArray(titleOrTitles) ? titleOrTitles : [titleOrTitles]).map(
+    normalizeTitle,
+  );
+  const usable = input.filter((title): title is string => title.length > 0);
+
+  if (usable.length === 0) throw new WikipediaNotFoundError(String(titleOrTitles));
+
+  const results = new Map<string, ArticleMetrics>();
+
+  for (const batch of chunk(usable, ACTION_QUERY_BATCH_SIZE)) {
+    const response = (await requestActionApi(batch, {
+      followContinuation: options.followContinuation ?? true,
+      includeContent: options.includeContent ?? true,
+    })) as ActionResponse;
+
+    const resolution = buildTitleResolution(response.query?.normalized, response.query?.redirects);
+
+    const metricsByTitle = new Map<string, ArticleMetrics>();
+    let sawMissing = false;
+
+    for (const page of response.query?.pages ?? []) {
+      if (page.missing || page.invalid) {
+        sawMissing = true;
+        continue;
+      }
+      metricsByTitle.set(
+        page.title,
+        toArticleMetrics(page, page.title, Boolean(response.__truncated)),
+      );
+    }
+
+    if (sawMissing && metricsByTitle.size === 0) {
+      throw new WikipediaNotFoundError(batch.join(', '));
+    }
+
+    // Re-key by both the canonical title and every alias we were asked about,
+    // so callers can look results up with whatever string they started from.
+    for (const [canonical, metrics] of metricsByTitle) {
+      results.set(canonical, { ...metrics, requestedTitle: canonical });
+    }
+    for (const original of batch) {
+      const canonical = resolution.get(original) ?? original;
+      const metrics = metricsByTitle.get(canonical);
+      if (metrics) results.set(original, { ...metrics, requestedTitle: original });
+    }
+  }
+
+  return results;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Eligibility
+// ---------------------------------------------------------------------------
+
+export interface EligibilityResult {
+  eligible: boolean;
+  reason: IneligibleReason | null;
+}
+
+/**
+ * Decide whether an article may become a card.
+ *
+ * Runs on metrics that have *already* been fetched, so callers can gate a
+ * title before spending a pageview request on it.
+ */
+export function checkEligibility(metrics: ArticleMetrics): EligibilityResult {
+  const title = metrics.wikiTitle;
+
+  if (!title) return { eligible: false, reason: 'empty_title' };
+  if (EXCLUDED_EXACT_TITLES.has(title)) return { eligible: false, reason: 'special_page' };
+
+  const colonIndex = title.indexOf(':');
+  if (colonIndex > 0) {
+    const prefix = title.slice(0, colonIndex + 1);
+    if (EXCLUDED_NAMESPACE_PREFIXES.some((ns) => prefix === ns)) {
+      return { eligible: false, reason: 'namespace_not_allowed' };
+    }
+  }
+
+  if (metrics.sizeBytes < MIN_ELIGIBLE_SIZE_BYTES) {
+    return { eligible: false, reason: 'stub_too_small' };
+  }
+
+  return { eligible: true, reason: null };
+}
+
+/**
+ * Cheap synchronous pre-filter for user-supplied titles, used to reject junk
+ * (empty strings, "Special:Random") before any network call is made.
+ */
+export function isPlausibleTitle(title: string): boolean {
+  const normalized = normalizeTitle(title);
+  if (!normalized) return false;
+  if (EXCLUDED_EXACT_TITLES.has(normalized)) return false;
+  const colonIndex = normalized.indexOf(':');
+  if (colonIndex > 0) {
+    const prefix = normalized.slice(0, colonIndex + 1);
+    return !EXCLUDED_NAMESPACE_PREFIXES.some((ns) => prefix === ns);
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// 5. Card composition
+// ---------------------------------------------------------------------------
+
+export interface CardProfile {
+  /** Canonical Wikipedia title; also the natural unique key for a card. */
+  wikiTitle: string;
+  displayTitle: string;
+  /** Short flavour line from the summary API. */
+  description: string;
+  /** Opening paragraphs, for the card's detail view. */
+  extract: string;
+  imageUrl: string | null;
+  thumbnailUrl: string | null;
+  pageUrl: string;
+  wikibaseItem: string | null;
+
+  atk: number;
+  def: number;
+  rarity: RarityTier;
+  rarityLabel: string;
+  raritySlug: string;
+  power: number;
+
+  pageviews: number;
+  pageviewWindow: { days: number; startDate: string; endDate: string };
+
+  categories: string[];
+  metrics: {
+    sizeBytes: number;
+    referenceCount: number;
+    categoryCount: number;
+    internalLinkCount: number;
+    internalLinks: string[];
+    lastRevisionTimestamp: string | null;
+    metricsTruncated: boolean;
+  };
+
+  /** Fully-explained stat computation, for the detail view and balance audits. */
+  stats: CardStats;
+
+  /**
+   * Names of the upstream data sources that failed and were substituted.
+   * Empty for a healthy fetch. Surfaced in the UI so a card never quietly
+   * lies about its stats.
+   */
+  degraded: string[];
+}
+
+export interface CardProfileOptions {
+  /** Fetch artwork/flavour text from the summary API. Default `true`. */
+  withSummary?: boolean;
+  /** Pageview window length in days. Default 30. */
+  pageviewDays?: number;
+  /** Pin the "today" used for the pageview window (makes tests deterministic). */
+  endDate?: Date;
+}
+
+/**
+ * Build a complete, playable card from an article title.
+ *
+ * Resolution order is deliberate:
+ *   1. Action API first — it is the only endpoint that tells us the canonical
+ *      title after redirects. Pageviews are recorded against the *target*, so
+ *      asking before we know the target can silently return zero.
+ *   2. Summary + pageviews then run concurrently against the resolved title.
+ *
+ * @throws {WikipediaNotFoundError} no such article
+ * @throws {IneligibleArticleError} exists but cannot be a card
+ * @throws {WikipediaError} upstream failure (summary and pageviews degrade
+ *         gracefully; only the metrics call is fatal)
+ */
+export async function getCardProfile(
+  title: string,
+  options: CardProfileOptions = {},
+): Promise<CardProfile> {
+  const requested = normalizeTitle(title);
+  if (!requested) {
+    throw new IneligibleArticleError(String(title), 'empty_title');
+  }
+
+  const metricsMap = await getArticleMetrics(requested, { followContinuation: true });
+  const metrics = metricsMap.get(requested) ?? metricsMap.get(encodeTitlePath(requested));
+
+  if (!metrics) throw new WikipediaNotFoundError(requested);
+
+  const eligibility = checkEligibility(metrics);
+  if (!eligibility.eligible) {
+    throw new IneligibleArticleError(
+      metrics.wikiTitle,
+      eligibility.reason ?? 'redirect_without_target',
+    );
+  }
+
+  return composeCardProfile(metrics, options);
+}
+
+/**
+ * Turn already-fetched metrics into a finished card.
+ *
+ * Split out from `getCardProfile` so `getCardProfiles` can reuse the metrics
+ * it already retrieved in one batched action-API call. Before this split every
+ * article's structural metrics were fetched twice — once in the batch and once
+ * more per title — which doubled action-API traffic and made transient 429s
+ * considerably more likely.
+ */
+async function composeCardProfile(
+  metrics: ArticleMetrics,
+  options: CardProfileOptions,
+): Promise<CardProfile> {
+  const canonical = metrics.wikiTitle;
+  const degraded: string[] = [];
+
+  const withSummary = options.withSummary ?? true;
+
+  const [summaryResult, pageviewResult] = await Promise.allSettled([
+    withSummary ? getArticleSummary(canonical) : Promise.reject(new Error('summary skipped')),
+    getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate }),
+  ]);
+
+  let summary: ArticleSummary | null = null;
+  if (summaryResult.status === 'fulfilled') {
+    summary = summaryResult.value;
+    if (summary.type === 'disambiguation') {
+      throw new IneligibleArticleError(canonical, 'disambiguation');
+    }
+  } else if (withSummary) {
+    degraded.push('summary');
+  }
+
+  let pageviews = 0;
+  let pageviewWindow = {
+    days: options.pageviewDays ?? PAGEVIEW_WINDOW_DAYS,
+    startDate: '',
+    endDate: '',
+  };
+  if (pageviewResult.status === 'fulfilled') {
+    pageviews = pageviewResult.value.totalViews;
+    pageviewWindow = {
+      days: pageviewResult.value.days,
+      startDate: pageviewResult.value.startDate,
+      endDate: pageviewResult.value.endDate,
+    };
+  } else {
+    // Rarity would be a guess. Rather than invent traffic we flag the card as
+    // degraded; callers should re-pull these before trading it.
+    degraded.push('pageviews');
+  }
+
+  const stats = computeCardStats({
+    sizeBytes: metrics.sizeBytes,
+    referenceCount: metrics.referenceCount,
+    categoryCount: metrics.categoryCount,
+    internalLinkCount: metrics.internalLinkCount,
+    pageviews30d: pageviews,
+  });
+
+  return {
+    wikiTitle: canonical,
+    displayTitle: summary?.displayTitle ?? canonical,
+    description: summary?.description ?? '',
+    extract: summary?.extract ?? '',
+    imageUrl: summary?.imageUrl ?? null,
+    thumbnailUrl: summary?.thumbnailUrl ?? null,
+    pageUrl: summary?.pageUrl ?? `https://en.wikipedia.org/wiki/${encodeTitlePath(canonical)}`,
+    wikibaseItem: summary?.wikibaseItem ?? metrics.wikibaseItem,
+
+    atk: stats.atk,
+    def: stats.def,
+    rarity: stats.rarity,
+    rarityLabel: RARITY_LABELS[stats.rarity],
+    raritySlug: RARITY_SLUGS[stats.rarity],
+    power: stats.power,
+
+    pageviews,
+    pageviewWindow,
+
+    categories: metrics.categories.slice(0, MAX_PERSISTED_CATEGORIES),
+    metrics: {
+      sizeBytes: metrics.sizeBytes,
+      referenceCount: metrics.referenceCount,
+      categoryCount: metrics.categoryCount,
+      internalLinkCount: metrics.internalLinkCount,
+      internalLinks: metrics.internalLinks,
+      lastRevisionTimestamp: metrics.lastRevisionTimestamp,
+      metricsTruncated: metrics.metricsTruncated,
+    },
+
+    stats,
+    degraded,
+  };
+}
+
+/**
+ * Build many cards at once.
+ *
+ * Structural metrics are fetched in one batched action-API call (including
+ * continuation pages, so DEF is scored on complete data), then summary and
+ * pageview lookups run with bounded concurrency against those metrics — no
+ * second metrics fetch per title. Per-article failures resolve to `null`
+ * instead of rejecting, so one bad title cannot blank out a whole booster pack.
+ */
+export async function getCardProfiles(
+  titles: readonly string[],
+  options: CardProfileOptions = {},
+): Promise<Array<CardProfile | null>> {
+  const normalized = titles.map(normalizeTitle).filter((title) => title.length > 0);
+  if (normalized.length === 0) return [];
+
+  const metricsMap = await getArticleMetrics(normalized, { followContinuation: true });
+
+  return mapWithConcurrency(normalized, 4, async (requested) => {
+    const metrics = metricsMap.get(requested);
+    if (!metrics) return null;
+    if (!checkEligibility(metrics).eligible) return null;
+
+    try {
+      return await composeCardProfile(metrics, options);
+    } catch (error) {
+      // A transient upstream failure drops a single card. That is the right
+      // behaviour (one bad title must not blank a whole booster pack), but it
+      // must not be silent in development — otherwise "why is this card
+      // missing?" is unanswerable.
+      if (process.env.NODE_ENV !== 'production') {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.warn(`[wikipedia] skipping "${requested}": ${reason}`);
+      }
+      return null;
+    }
+  });
+}
+
+/** Runtime configuration, exposed for diagnostics and the `/api/health` route. */
+export function getWikipediaConfig() {
+  return {
+    wikipediaOrigin: config.wikipediaOrigin,
+    wikimediaOrigin: config.wikimediaOrigin,
+    timeoutMs: config.timeoutMs,
+    cacheTtlMs: config.cacheTtlMs,
+    maxRetries: config.maxRetries,
+    cachedResponses: responseCache.size,
+  };
+}

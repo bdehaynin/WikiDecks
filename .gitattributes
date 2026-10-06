@@ -1,0 +1,20 @@
+# Normalise line endings in the repository.
+#
+# Contributors on Windows and Linux should not produce whole-file diffs just
+# because of CRLF vs LF. Files are stored with LF and checked out per-platform.
+* text=auto eol=lf
+
+# Keep shell scripts and CI helpers LF-only even on Windows checkouts.
+*.sh text eol=lf
+*.ps1 text eol=crlf
+
+# Lockfiles are frequently huge diffs; leave diffs disabled for them.
+package-lock.json -diff linguist-generated=true
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary

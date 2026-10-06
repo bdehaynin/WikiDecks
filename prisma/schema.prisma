@@ -1,0 +1,240 @@
+// ---------------------------------------------------------------------------
+// wiki-masters-english — Prisma schema
+//
+// Data model: articles from English Wikipedia become cards, users collect and
+// trade them.
+//
+// Engine notes (Prisma 7):
+//   * The connection string lives in `prisma.config.ts`, NOT in this file.
+//     Prisma 7 removed `url` from the datasource block.
+//   * The default generator is now `prisma-client`, which emits plain
+//     TypeScript into `src/generated/prisma`. Run `npm run db:generate` after
+//     changing this file; the output directory is git-ignored.
+//
+// Why PostgreSQL: this schema relies on native enums and scalar lists
+// (`Card.categories String[]`). Prisma supports neither on SQLite, and only
+// inconsistently on MySQL. `docker compose up -d db` gives you a matching
+// local instance.
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = ""
+}
+
+/// Connection string is supplied by `prisma.config.ts` (Prisma 7 requirement).
+datasource db {
+  provider = "postgresql"
+}
+
+/// Card rarity. Mirrors `RARITY_TIERS` in `src/lib/scoring.ts` — if you change
+/// one, change the other, or generated cards will fail to map onto this enum.
+enum Rarity {
+  COMMON
+  PC
+  RARE
+  SUPER_RARE
+  ULTRA_RARE
+  LEGENDARY
+}
+
+enum AuctionStatus {
+  ACTIVE
+  SOLD
+  CANCELLED
+  EXPIRED
+}
+
+enum TradeStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  COMPLETED
+}
+
+/// A player.
+model User {
+  id       String  @id @default(cuid())
+  username String  @unique
+  email    String  @unique
+  /// Coin balance. Integer on purpose: the game economy has no fractional
+  /// units, and `Int` keeps values trivially serialisable across the
+  /// server/client boundary (unlike `Decimal`).
+  coins  Int       @default(0)
+  avatar String?
+  bio    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  collection      UserCard[]
+  auctions        Auction[]      @relation("AuctionSeller")
+  tradesSent      Trade[]        @relation("TradeSender")
+  tradesReceived  Trade[]        @relation("TradeReceiver")
+  guildsLed       Guild[]        @relation("GuildLeader")
+  guildMembership GuildMember[]
+
+  @@index([createdAt])
+  @@map("users")
+}
+
+/// A playable card, derived from one Wikipedia article.
+///
+/// One row per *article*, not per copy: `UserCard` models copies. That keeps
+/// a card's stats consistent everywhere even as Wikipedia's metrics drift.
+model Card {
+  id     String @id @default(cuid())
+  /// Canonical article title after redirect resolution. Unique, and used to
+  /// look a card back up from the Wikipedia service.
+  wikiTitle    String @unique
+  displayTitle String
+  /// Short flavour line from the Page Summary API.
+  snippet String
+  imageUrl String?
+  /// Full-resolution lead image; `snippet` cards fall back to a placeholder.
+  rarity    Rarity @default(COMMON)
+  atk       Int    @default(10)
+  def       Int    @default(10)
+  /// 30-day pageview total at the time the card was generated.
+  pageviews Int      @default(0)
+  /// Category names, `Category:` prefix stripped.
+  categories String[] @default([])
+  /// Wikidata Q-id, e.g. "Q185039". Stable identity across title changes.
+  wikibaseItem String?
+  pageUrl      String?
+  /// When the stats were last recalculated from live APIs. Cards go stale as
+  /// Wikipedia changes, so the UI surfaces this.
+  defAt    DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owners   UserCard[]
+  trades   TradeCard[]
+
+  @@index([rarity])
+  @@index([atk])
+  @@index([def])
+  @@index([pageviews])
+  @@map("cards")
+}
+
+/// One copy of a card in one player's collection.
+model UserCard {
+  id     String @id @default(cuid())
+  userId String
+  cardId String
+  isFavorite Boolean  @default(false)
+  acquiredAt DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card     Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  auctions Auction[]
+
+  /// A player owns a given card once; duplicate copies are a future feature
+  /// (see README > Known gaps).
+  @@unique([userId, cardId])
+  @@index([userId, acquiredAt])
+  @@map("user_cards")
+}
+
+/// A listed-for-sale copy of a specific `UserCard`.
+model Auction {
+  id         String        @id @default(cuid())
+  /// The exact copy being sold. Points at `UserCard` rather than `Card` so a
+  /// player cannot list the same copy twice.
+  userCardId String
+  sellerId   String
+  currentBid Int           @default(0)
+  minBid     Int
+  expiresAt  DateTime
+  status     AuctionStatus @default(ACTIVE)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  userCard UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+  seller   User     @relation("AuctionSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@index([status, expiresAt])
+  @@index([sellerId, status])
+  @@index([currentBid])
+  @@map("auctions")
+}
+
+/// A card-to-card swap between two players.
+model Trade {
+  id           String     @id @default(cuid())
+  senderId     String
+  receiverId   String
+  status       TradeStatus @default(PENDING)
+  senderNote   String?
+  receiverNote String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  /// Set when the trade reaches a terminal state.
+  resolvedAt   DateTime?
+
+  sender   User        @relation("TradeSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User        @relation("TradeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  cards    TradeCard[]
+
+  @@index([receiverId, status])
+  @@index([senderId, status])
+  @@map("trades")
+}
+
+/// Join table listing what each side is offering.
+///
+/// Required for `Trade` to mean anything: without it a trade carries no
+/// payload and cannot be fulfilled.
+model TradeCard {
+  id      String @id @default(cuid())
+  tradeId String
+  cardId  String
+  /// Which side of the trade this card sits on.
+  offeredBySenderId String
+
+  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([tradeId, cardId])
+  @@index([tradeId])
+  @@map("trade_cards")
+}
+
+/// A persistent player group.
+model Guild {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  description String?
+  leaderId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  leader  User          @relation("GuildLeader", fields: [leaderId], references: [id], onDelete: Cascade)
+  members GuildMember[]
+
+  @@map("guilds")
+}
+
+/// Join table for `Guild` membership with a role.
+///
+/// The spec'd `Guild.leaderId` alone would make guilds single-member; a
+/// guild needs a roster to have any gameplay function.
+model GuildMember {
+  id       String   @id @default(cuid())
+  guildId  String
+  userId   String
+  role     String   @default("MEMBER")
+  joinedAt DateTime @default(now())
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, userId])
+  @@unique([userId])
+  @@map("guild_members")
+}

@@ -1,0 +1,54 @@
+/**
+ * lib/card-types.ts
+ * ---------------------------------------------------------------------------
+ * The card shape the UI renders.
+ *
+ * Kept in a pure module (no `server-only`, no Prisma import) because it crosses
+ * the client/server boundary:
+ *
+ *   server component -> client component   (props)
+ *   server action / route handler -> client (JSON)
+ *
+ * Defining it next to the Prisma queries would force every client component
+ * that types its props to reach into a server-only module.
+ */
+
+import type { RarityTier } from './scoring';
+
+export interface DisplayCard {
+  /** Database id when available, otherwise the wiki title. */
+  id: string;
+  /** Canonical Wikipedia title; the natural unique key for a card. */
+  wikiTitle: string;
+  displayTitle: string;
+  /** Short flavour line from the Page Summary API. */
+  snippet: string;
+  imageUrl: string | null;
+  rarity: RarityTier;
+  rarityLabel: string;
+  raritySlug: string;
+  atk: number;
+  def: number;
+  /** `atk + def + rarity bonus`; the headline number in the UI. */
+  power: number;
+  /** 30-day pageview total when the card was generated. */
+  pageviews: number;
+  categories: string[];
+  pageUrl: string;
+  isFavorite: boolean;
+  /** ISO timestamp, or `null` when the card came from the live catalogue. */
+  acquiredAt: string | null;
+  /** Non-empty when stats could not be fully refreshed from the APIs. */
+  degraded: string[];
+}
+
+/** Where a set of cards came from, so the UI can label a fallback honestly. */
+export type CardSource = 'database' | 'catalogue';
+
+export interface CardCollection {
+  cards: DisplayCard[];
+  source: CardSource;
+  totalCount: number;
+  /** Present when the database was expected but unusable. */
+  notice: string | null;
+}
