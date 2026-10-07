@@ -17,7 +17,7 @@
  * tests can pin exact layouts with a stub.
  */
 
-import { rarityRank, type RarityTier } from './scoring';
+import { computePower, rarityRank, type RarityTier } from './scoring';
 
 /** Sentinel opponent id for bot duels. A plain string, not a User row. */
 export const BOT_ID = 'BOT';
@@ -286,4 +286,471 @@ export function allowanceAfterReset(
     lastDuelDate instanceof Date ? lastDuelDate.getTime() : new Date(lastDuelDate).getTime();
   if (Number.isNaN(stamped)) return 0;
   return stamped < startOfUtcDay(now) ? 0 : Math.max(0, count);
+}
+
+// ---------------------------------------------------------------------------
+// 3v3 decks & rarity-scaled quizzes (WikiMasters rules)
+// ---------------------------------------------------------------------------
+
+/** Cards fielded per side: Card 1 vs Card 1, Card 2 vs Card 2, Card 3 vs Card 3. */
+export const DECK_SIZE = 3;
+
+export type DeckValidation =
+  | { ok: true; ids: [string, string, string] }
+  | { ok: false; reason: 'DECK_SIZE' | 'DECK_DUPLICATES' };
+
+/**
+ * Validate a deck reference list (copy ids or catalogue ids — the route
+ * resolves them to owned copies afterwards).
+ *
+ * Exactly three non-empty, pairwise-distinct references. Shape only: whether
+ * the caller owns them is a database question the route answers.
+ */
+export function validateDeck(ids: unknown): DeckValidation {
+  if (!Array.isArray(ids) || ids.length !== DECK_SIZE) {
+    return { ok: false, reason: 'DECK_SIZE' };
+  }
+  const clean = ids.filter(
+    (entry): entry is string => typeof entry === 'string' && entry.length > 0,
+  );
+  if (clean.length !== DECK_SIZE) return { ok: false, reason: 'DECK_SIZE' };
+  if (new Set(clean).size !== DECK_SIZE) return { ok: false, reason: 'DECK_DUPLICATES' };
+  const [first, second, third] = clean;
+  if (!first || !second || !third) return { ok: false, reason: 'DECK_SIZE' };
+  return { ok: true, ids: [first, second, third] };
+}
+
+/**
+ * Questions per round, scaled by the *challenger's* active card rarity.
+ *
+ * Rarer cards demand more trivia: a Legendary must survive five questions
+ * while a Common faces one. PC is the "Uncommon" step of the ladder.
+ */
+export const QUESTIONS_PER_RARITY: Record<RarityTier, number> = {
+  COMMON: 1,
+  PC: 2,
+  RARE: 3,
+  SUPER_RARE: 4,
+  ULTRA_RARE: 5,
+  LEGENDARY: 5,
+};
+
+export function questionsForRarity(rarity: RarityTier): number {
+  return QUESTIONS_PER_RARITY[rarity] ?? 3;
+}
+
+/** A duelling card plus the article text the trivia is drawn from. */
+export interface QuizCard extends DuelCard {
+  /** Article summary. Optional so legacy callers keep compiling. */
+  snippet?: string;
+  /** Category names, `Category:` prefix stripped. */
+  categories?: readonly string[];
+}
+
+const STOPWORDS = new Set([
+  'a',
+  'about',
+  'after',
+  'also',
+  'an',
+  'and',
+  'are',
+  'as',
+  'at',
+  'be',
+  'been',
+  'between',
+  'both',
+  'by',
+  'can',
+  'do',
+  'during',
+  'each',
+  'even',
+  'for',
+  'from',
+  'had',
+  'has',
+  'have',
+  'if',
+  'in',
+  'into',
+  'is',
+  'it',
+  'its',
+  'just',
+  'like',
+  'many',
+  'more',
+  'most',
+  'much',
+  'no',
+  'not',
+  'of',
+  'often',
+  'on',
+  'only',
+  'or',
+  'other',
+  'out',
+  'over',
+  'some',
+  'such',
+  'than',
+  'that',
+  'the',
+  'their',
+  'them',
+  'then',
+  'there',
+  'these',
+  'they',
+  'this',
+  'those',
+  'through',
+  'to',
+  'under',
+  'up',
+  'was',
+  'well',
+  'were',
+  'what',
+  'when',
+  'where',
+  'which',
+  'while',
+  'will',
+  'with',
+  'would',
+]);
+
+/**
+ * Distinctive words of a text: alphabetic runs of at least `minLength`,
+ * de-duplicated case-insensitively, stopwords dropped, original casing kept.
+ * Deterministic — no RNG — so the answer key never depends on draw order.
+ */
+export function significantWords(text: string, minLength: number): string[] {
+  const seen = new Set<string>();
+  const words: string[] = [];
+  for (const raw of text.split(/[^A-Za-z]+/)) {
+    if (raw.length < minLength) continue;
+    const lower = raw.toLowerCase();
+    if (STOPWORDS.has(lower) || seen.has(lower)) continue;
+    seen.add(lower);
+    words.push(raw);
+  }
+  return words;
+}
+
+/** Wrong-but-plausible options when the opponent's text cannot supply them. */
+const WORD_DECOYS = [
+  'Atlas',
+  'Beacon',
+  'Chronicle',
+  'Drift',
+  'Ember',
+  'Harbor',
+  'Lantern',
+  'Meadow',
+  'Monolith',
+  'Parable',
+  'Riddle',
+  'Sable',
+  'Tome',
+  'Umber',
+  'Vigil',
+  'Warden',
+];
+
+const CATEGORY_DECOYS = [
+  'Ancient history',
+  'Marine biology',
+  'Quantum physics',
+  'Renaissance art',
+  'Volcanology',
+  'Numismatics',
+  'Cryptography',
+  'Paleontology',
+];
+
+/** Shuffle one correct answer with two wrong ones; the key follows. */
+function shuffleOptions(
+  answer: string,
+  wrong: readonly [string, string],
+  random: () => number,
+): { options: [string, string, string]; answerIndex: 0 | 1 | 2 } {
+  const candidates: Array<{ label: string; correct: boolean }> = [
+    { label: answer, correct: true },
+    { label: wrong[0] ?? '', correct: false },
+    { label: wrong[1] ?? '', correct: false },
+  ];
+  for (let i = candidates.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    const left = candidates[i];
+    const right = candidates[j];
+    if (left && right) {
+      candidates[i] = right;
+      candidates[j] = left;
+    }
+  }
+  const answerIndex = candidates.findIndex((candidate) => candidate.correct);
+  return {
+    options: [candidates[0]?.label ?? '', candidates[1]?.label ?? '', candidates[2]?.label ?? ''],
+    answerIndex: (answerIndex < 0 ? 0 : answerIndex) as 0 | 1 | 2,
+  };
+}
+
+/**
+ * A 3-option comparison question (challenger value vs opponent value).
+ *
+ * Same candidate order and Fisher–Yates walk as `generateQuiz`, so the
+ * legacy layouts it produces are identical — only factored out for reuse.
+ */
+function comparisonQuestion(
+  id: string,
+  prompt: string,
+  challengerValue: number,
+  opponentValue: number,
+  challengerLabel: string,
+  opponentLabel: string,
+  random: () => number,
+): QuizQuestion {
+  const candidates: Array<{ label: string; correct: boolean }> = [
+    { label: challengerLabel, correct: challengerValue > opponentValue },
+    { label: opponentLabel, correct: opponentValue > challengerValue },
+    { label: TIE_LABEL, correct: challengerValue === opponentValue },
+  ];
+  for (let i = candidates.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    const left = candidates[i];
+    const right = candidates[j];
+    if (left && right) {
+      candidates[i] = right;
+      candidates[j] = left;
+    }
+  }
+  const answerIndex = candidates.findIndex((candidate) => candidate.correct);
+  return {
+    id,
+    prompt,
+    options: [candidates[0]?.label ?? '', candidates[1]?.label ?? '', candidates[2]?.label ?? ''],
+    answerIndex: (answerIndex < 0 ? 0 : answerIndex) as 0 | 1 | 2,
+  };
+}
+
+/** Pick two distractors that are never the answer (case-insensitive). */
+function pickDistractors(
+  answer: string,
+  pool: readonly string[],
+  decoys: readonly string[],
+): [string, string] {
+  const lower = answer.toLowerCase();
+  const distinct = pool.filter((word) => word.toLowerCase() !== lower);
+  const first = distinct[0] ?? decoys.find((word) => word.toLowerCase() !== lower) ?? 'Unknown';
+  const second =
+    distinct[1] ??
+    decoys.find(
+      (word) => word.toLowerCase() !== lower && word.toLowerCase() !== first.toLowerCase(),
+    ) ??
+    'Untitled';
+  return [first, second];
+}
+
+/**
+ * Build one round's quiz: `questionsForRarity(challenger.rarity)` questions
+ * drawn from the two cards' article data.
+ *
+ * The candidate pool is fixed-order — title word, ATK, snippet word, DEF,
+ * readers, category, power — and unavailable specs (empty snippet, no
+ * categories) are skipped rather than faked. Title plus the four stat
+ * comparisons are always generatable, so every rarity count (max 5) is
+ * always satisfiable.
+ */
+export function generateRoundQuiz(
+  challenger: QuizCard,
+  opponent: QuizCard,
+  random: () => number,
+): QuizQuestion[] {
+  const sameTitle = challenger.displayTitle === opponent.displayTitle;
+  const challengerLabel = sameTitle
+    ? `${challenger.displayTitle} (your card)`
+    : challenger.displayTitle;
+  const opponentLabel = sameTitle
+    ? `${opponent.displayTitle} (rival's card)`
+    : opponent.displayTitle;
+
+  const titleWords = significantWords(challenger.displayTitle, 3);
+  const titleAnswer = [...titleWords].sort((a, b) => b.length - a.length || a.localeCompare(b))[0];
+  const snippetWords = significantWords(challenger.snippet ?? '', 5);
+  const challengerCategories = (challenger.categories ?? []).filter(
+    (category) => category.trim().length > 0,
+  );
+  const opponentCategories = (opponent.categories ?? []).filter(
+    (category) => category.trim().length > 0,
+  );
+
+  const specs: Array<() => QuizQuestion | null> = [
+    // 1. Title word — always available (falls back to the raw title).
+    () => {
+      const answer = titleAnswer ?? challenger.displayTitle.trim() ?? 'Untitled';
+      const pool = significantWords(opponent.displayTitle, 3);
+      const { options, answerIndex } = shuffleOptions(
+        answer,
+        pickDistractors(answer, pool, WORD_DECOYS),
+        random,
+      );
+      return {
+        id: 'title-word',
+        prompt: `Which word appears in the title of “${challenger.displayTitle}”?`,
+        options,
+        answerIndex,
+      };
+    },
+    // 2. Attack comparison.
+    () =>
+      comparisonQuestion(
+        'higher-atk',
+        'Which card has the higher Attack (ATK)?',
+        challenger.atk,
+        opponent.atk,
+        challengerLabel,
+        opponentLabel,
+        random,
+      ),
+    // 3. Snippet word — skipped when the summary yields nothing quotable.
+    () => {
+      const answer = snippetWords[0];
+      if (!answer) return null;
+      const pool = significantWords(opponent.snippet ?? '', 5);
+      const { options, answerIndex } = shuffleOptions(
+        answer,
+        pickDistractors(answer, pool, WORD_DECOYS),
+        random,
+      );
+      return {
+        id: 'snippet-word',
+        prompt: `Which word appears in the article summary of “${challenger.displayTitle}”?`,
+        options,
+        answerIndex,
+      };
+    },
+    // 4. Defence comparison.
+    () =>
+      comparisonQuestion(
+        'higher-def',
+        'Which card has the higher Defense (DEF)?',
+        challenger.def,
+        opponent.def,
+        challengerLabel,
+        opponentLabel,
+        random,
+      ),
+    // 5. Readership comparison.
+    () =>
+      comparisonQuestion(
+        'more-readers',
+        'Which article drew more readers in the last 30 days?',
+        challenger.pageviews,
+        opponent.pageviews,
+        challengerLabel,
+        opponentLabel,
+        random,
+      ),
+    // 6. Category — skipped without categories on the challenger's side.
+    () => {
+      const answer = challengerCategories[0]?.trim();
+      if (!answer) return null;
+      const { options, answerIndex } = shuffleOptions(
+        answer,
+        pickDistractors(answer, opponentCategories, CATEGORY_DECOYS),
+        random,
+      );
+      return {
+        id: 'article-category',
+        prompt: `Which category lists the article “${challenger.displayTitle}”?`,
+        options,
+        answerIndex,
+      };
+    },
+    // 7. Power comparison (ATK + DEF + rarity bonus).
+    () =>
+      comparisonQuestion(
+        'higher-power',
+        'Which card has the higher Power (ATK + DEF + rarity)?',
+        computePower(challenger.atk, challenger.def, challenger.rarity),
+        computePower(opponent.atk, opponent.def, opponent.rarity),
+        challengerLabel,
+        opponentLabel,
+        random,
+      ),
+  ];
+
+  const questions: QuizQuestion[] = [];
+  for (const spec of specs) {
+    if (questions.length >= questionsForRarity(challenger.rarity)) break;
+    const question = spec();
+    if (question) questions.push(question);
+  }
+  return questions;
+}
+
+export interface MatchResolution {
+  rounds: DuelResolution[];
+  challengerScore: number;
+  opponentScore: number;
+  challengerPower: number;
+  opponentPower: number;
+  winner: DuelWinner;
+}
+
+/**
+ * Resolve a 3-round match.
+ *
+ * Each round resolves exactly like a legacy duel (boosted attack minus
+ * defence plus direct quiz points); the team totals decide. Ties break on
+ * summed card power, then stand as a draw.
+ */
+export function resolveMatch(rounds: readonly ResolveDuelInput[]): MatchResolution {
+  const resolved = rounds.map((input) => resolveDuel(input));
+  const challengerScore = resolved.reduce((sum, round) => sum + round.challengerScore, 0);
+  const opponentScore = resolved.reduce((sum, round) => sum + round.opponentScore, 0);
+  const challengerPower = rounds.reduce((sum, round) => sum + round.challengerPower, 0);
+  const opponentPower = rounds.reduce((sum, round) => sum + round.opponentPower, 0);
+
+  let winner: DuelWinner = 'draw';
+  if (challengerScore > opponentScore) winner = 'challenger';
+  else if (opponentScore > challengerScore) winner = 'opponent';
+  else if (challengerPower > opponentPower) winner = 'challenger';
+  else if (opponentPower > challengerPower) winner = 'opponent';
+
+  return {
+    rounds: resolved,
+    challengerScore,
+    opponentScore,
+    challengerPower,
+    opponentPower,
+    winner,
+  };
+}
+
+/** Rarest of a set (COMMON when empty) — the bounty scales with the victim. */
+export function maxRarity(rarities: readonly RarityTier[]): RarityTier {
+  let best: RarityTier = 'COMMON';
+  for (const rarity of rarities) {
+    if (rarityRank(rarity) > rarityRank(best)) best = rarity;
+  }
+  return best;
+}
+
+/**
+ * Coin rewards for a finished match.
+ *
+ * Same purses as single duels; the winner's bounty keys off the rarest
+ * card on the losing team, so toppling a Legendary-led deck pays.
+ */
+export function matchRewards(
+  winner: DuelWinner,
+  opponentRarities: readonly RarityTier[],
+): DuelRewards {
+  return duelRewards(winner, maxRarity(opponentRarities));
 }

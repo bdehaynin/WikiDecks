@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-Final polish, production hardening and deployment readiness per mission brief. Afterwards: purchase-route integration tests.
+Upgrade Card Duels to full WikiMasters rules (3v3 decks, rarity-scaled trivia, match scoring) per mission brief. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 
@@ -16,19 +16,18 @@ Final polish, production hardening and deployment readiness per mission brief. A
 
 ## Active TODO
 
-- [x] Migration + seed audit: all 6 migrations reviewed (enum mapping, renames, FK/index names match init); seed spans all rarity tiers + demo account/guild/collection/auction, now also seeds the achievement catalogue.
-- [x] Status-code audit: routes already return 401/402/403/409/410/429 correctly; added per-IP register rate limiting (`429` + `Retry-After`, in-memory, tested).
-- [x] Global toast system (`ToastProvider` in layout) wired into pack purchases, auction bids/listings, trade proposals/answers, guild create/join/leave/chat.
-- [x] SEO: layout OpenGraph (siteName, locale) + Twitter summary card; descriptions on pack/collection/marketplace/duels/guilds/trades/leaderboard pages. Images already via `next/image` (lazy by default, Wikimedia allow-list).
-- [x] README deployment docs (Vercel + Supabase/Neon + Stripe webhooks, env table, checklist); `.env.example` already complete.
-- [x] Unit tests for rate limiting (7 pass); verify + build green, pushed to origin main.
+- [x] Engine in `src/lib/duels.ts` (additive): `validateDeck`, `QUESTIONS_PER_RARITY` 1/2/3/4/5/5, snippet/category/stat quiz specs in `generateRoundQuiz`, `resolveMatch`, `maxRarity` + `matchRewards`. Legacy functions untouched.
+- [x] Server helpers: `draftBotDeck` + `draftChampionDeck` (top-3 by power), versioned `{version:2, rounds}` quiz envelope + parser (no schema migration).
+- [x] Routes: match requires 3 owned unique cards; submit grades per-round arrays with legacy single-round fallback; history adds per-round breakdown.
+- [x] UI: 3-slot deck picker, 3-round versus, round-by-round quiz pager with per-rarity counters, victory screen with round breakdown + rewards.
+- [x] Unit tests (45 pass in duels.test.ts, 225 total); verify + build green, pushed to origin main.
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
 - [ ] Apply pending migrations to the live database (`prisma migrate deploy`) — no local DB on this machine, migrations are hand-written in Prisma style and untested against a server.
 
-## Collaboration note (2026-10-07)
+## Collaboration note (2026-10-07, duels mission)
 
-- Lenovo Portable left uncommitted `package.json`/`package-lock.json` upgrades (next 16, prisma 6, tailwind 4, eslint-config-next 14) in this worktree. Under those versions `npm run lint` fails (flat-config plugin resolution), `prisma generate` fails (schema uses the v7-only `prisma-client` generator), and the Tailwind v3 config is ignored by v4 — so the upgrade is a project of its own, not a drop-in.
-- To keep `verify` green per this mission, the two files were reverted to HEAD and `npm install` re-ran on the committed set. Lenovo's versions are backed up at `C:\Users\sunsn\AppData\Local\Temp\opencode\lenovo-backup\` (package.json + package-lock.json) — re-apply from there when the upgrade gets its own mission.
+- This worktree again contained uncommitted `package.json`/`package-lock.json` edits (this time only `@prisma/client` `7.10.0` → `^7.10.0`, harmless caret). Installed CLI stayed 7.10.0 and the toolchain is green, so the files were left untouched.
+- Earlier backup locations for Lenovo's bigger upgrade WIP: `C:\Users\sunsn\AppData\Local\Temp\opencode\lenovo-backup\` (next 16 / prisma 6 / tailwind 4 set) and `...\lenovo-backup-prisma8\` (prisma 8 RC set).
 
 ## Completed
 

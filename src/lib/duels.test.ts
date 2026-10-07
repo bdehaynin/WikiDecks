@@ -19,13 +19,22 @@ import {
   DUEL_WINNER_BOUNTY_PER_RANK,
   effectiveAttack,
   generateQuiz,
+  generateRoundQuiz,
   gradeQuiz,
+  matchRewards,
+  maxRarity,
   publicQuiz,
   QUIZ_BOOST_PER_CORRECT,
   QUIZ_DIRECT_POINTS,
+  QUESTIONS_PER_RARITY,
+  questionsForRarity,
   resolveDuel,
+  resolveMatch,
+  significantWords,
   startOfUtcDay,
+  validateDeck,
   type DuelCard,
+  type QuizCard,
   type QuizQuestion,
 } from './duels';
 
@@ -330,5 +339,219 @@ describe('quiz constants', () => {
   it('documents the documented boost', () => {
     expect(QUIZ_BOOST_PER_CORRECT).toBe(0.2);
     expect(QUIZ_DIRECT_POINTS).toBe(10);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3v3 decks & rarity-scaled quizzes
+// ---------------------------------------------------------------------------
+
+describe('validateDeck', () => {
+  it('accepts exactly three distinct ids', () => {
+    expect(validateDeck(['a', 'b', 'c'])).toEqual({ ok: true, ids: ['a', 'b', 'c'] });
+  });
+
+  it('rejects wrong sizes and non-arrays', () => {
+    expect(validateDeck(['a', 'b'])).toEqual({ ok: false, reason: 'DECK_SIZE' });
+    expect(validateDeck(['a', 'b', 'c', 'd'])).toEqual({ ok: false, reason: 'DECK_SIZE' });
+    expect(validateDeck('abc')).toEqual({ ok: false, reason: 'DECK_SIZE' });
+    expect(validateDeck([1, 2, 3])).toEqual({ ok: false, reason: 'DECK_SIZE' });
+    expect(validateDeck(['a', '', 'c'])).toEqual({ ok: false, reason: 'DECK_SIZE' });
+  });
+
+  it('rejects repeated cards', () => {
+    expect(validateDeck(['a', 'b', 'a'])).toEqual({ ok: false, reason: 'DECK_DUPLICATES' });
+  });
+});
+
+describe('questionsForRarity', () => {
+  it('scales the question count with the rarity ladder', () => {
+    expect(QUESTIONS_PER_RARITY).toEqual({
+      COMMON: 1,
+      PC: 2,
+      RARE: 3,
+      SUPER_RARE: 4,
+      ULTRA_RARE: 5,
+      LEGENDARY: 5,
+    });
+    expect(questionsForRarity('COMMON')).toBe(1);
+    expect(questionsForRarity('LEGENDARY')).toBe(5);
+  });
+});
+
+const RICH_CHALLENGER: QuizCard = {
+  displayTitle: 'Ada Lovelace',
+  atk: 120,
+  def: 80,
+  rarity: 'LEGENDARY',
+  pageviews: 50_000,
+  snippet: 'Ada Lovelace was an English mathematician and writer, known for her work on engines.',
+  categories: ['English mathematicians', 'Women computer scientists'],
+};
+
+const RICH_OPPONENT: QuizCard = {
+  displayTitle: 'Alan Turing',
+  atk: 100,
+  def: 90,
+  rarity: 'RARE',
+  pageviews: 200_000,
+  snippet: 'Alan Turing was an English mathematician and logician, father of computation.',
+  categories: ['English logicians', 'Cryptographers'],
+};
+
+describe('significantWords', () => {
+  it('keeps distinctive words, drops stopwords and duplicates', () => {
+    expect(significantWords('The cat and the Cat sat.', 3)).toEqual(['cat', 'sat']);
+  });
+
+  it('enforces the minimum length', () => {
+    expect(significantWords('Ada Lovelace', 3)).toEqual(['Ada', 'Lovelace']);
+    expect(significantWords('Ada Lovelace', 5)).toEqual(['Lovelace']);
+  });
+});
+
+describe('generateRoundQuiz', () => {
+  it('issues exactly the rarity-scaled count', () => {
+    for (const [rarity, count] of Object.entries(QUESTIONS_PER_RARITY)) {
+      const quiz = generateRoundQuiz(
+        { ...RICH_CHALLENGER, rarity: rarity as keyof typeof QUESTIONS_PER_RARITY },
+        RICH_OPPONENT,
+        () => 0.5,
+      );
+      expect(quiz).toHaveLength(count);
+    }
+  });
+
+  it('asks a single question for Commons', () => {
+    const quiz = generateRoundQuiz(
+      { ...RICH_CHALLENGER, rarity: 'COMMON' },
+      RICH_OPPONENT,
+      () => 0.5,
+    );
+    expect(quiz.map((question) => question.id)).toEqual(['title-word']);
+  });
+
+  it('keys every answer to the true data', () => {
+    const quiz = generateRoundQuiz(RICH_CHALLENGER, RICH_OPPONENT, () => 0.42);
+    for (const question of quiz) {
+      const answer = question.options[question.answerIndex];
+      if (question.id === 'higher-atk') expect(answer).toBe('Ada Lovelace');
+      if (question.id === 'higher-def') expect(answer).toBe('Alan Turing');
+      if (question.id === 'more-readers') expect(answer).toBe('Alan Turing');
+      if (question.id === 'title-word') expect(answer).toBe('Lovelace');
+      if (question.id === 'snippet-word') {
+        expect('Ada Lovelace was an English mathematician'.toLowerCase()).toContain(
+          (answer ?? '').toLowerCase(),
+        );
+      }
+      if (question.id === 'article-category') {
+        expect(['English mathematicians', 'Women computer scientists']).toContain(answer);
+      }
+    }
+  });
+
+  it('falls back to stat questions when text data is missing', () => {
+    const bare: QuizCard = {
+      displayTitle: 'X',
+      atk: 10,
+      def: 10,
+      rarity: 'LEGENDARY',
+      pageviews: 5,
+      snippet: '',
+      categories: [],
+    };
+    const quiz = generateRoundQuiz(bare, { ...RICH_OPPONENT, categories: [] }, () => 0.5);
+    // Title + 4 stat comparisons always cover the maximum of 5.
+    expect(quiz).toHaveLength(5);
+    expect(quiz.map((question) => question.id)).toEqual([
+      'title-word',
+      'higher-atk',
+      'higher-def',
+      'more-readers',
+      'higher-power',
+    ]);
+  });
+
+  it('pins exact layouts with stub RNGs', () => {
+    const quiz = generateRoundQuiz(RICH_CHALLENGER, RICH_OPPONENT, () => 0.99999);
+    // Challenger ATK 120 > 100, options unshuffled: challenger first.
+    const atk = quiz.find((question) => question.id === 'higher-atk');
+    expect(atk?.options).toEqual(['Ada Lovelace', 'Alan Turing', 'Exactly tied']);
+    expect(atk?.answerIndex).toBe(0);
+  });
+
+  it('never leaks answer keys beyond answerIndex', () => {
+    const quiz = generateRoundQuiz(RICH_CHALLENGER, RICH_OPPONENT, () => 0.5);
+    for (const question of quiz) {
+      expect(Object.keys(question).sort()).toEqual(['answerIndex', 'id', 'options', 'prompt']);
+      expect(question.options).toHaveLength(3);
+    }
+  });
+});
+
+describe('resolveMatch', () => {
+  const round = {
+    challengerAtk: 120,
+    challengerDef: 80,
+    challengerPower: 300,
+    opponentAtk: 100,
+    opponentDef: 90,
+    opponentPower: 280,
+    challengerCorrect: 1,
+    opponentCorrect: 0,
+  };
+
+  it('sums the three round scores', () => {
+    const match = resolveMatch([round, round, round]);
+    expect(match.rounds).toHaveLength(3);
+    // Per round: 120*1.2-90 = 54 damage + 10 quiz = 64 vs 100-80 = 20.
+    expect(match.challengerScore).toBe(64 * 3);
+    expect(match.opponentScore).toBe(20 * 3);
+    expect(match.winner).toBe('challenger');
+  });
+
+  it('lets a lost round stand inside a won match', () => {
+    const lost = { ...round, challengerAtk: 10, challengerCorrect: 0 };
+    const match = resolveMatch([round, round, lost]);
+    expect(match.rounds[2]?.winner).toBe('opponent');
+    expect(match.winner).toBe('challenger');
+  });
+
+  it('breaks total ties on summed power', () => {
+    const tied = { ...round, challengerAtk: 10, opponentAtk: 10, challengerCorrect: 0 };
+    const match = resolveMatch([tied, tied, tied]);
+    // Both score 0 every round; challenger power 300 > 280.
+    expect(match.challengerScore).toBe(0);
+    expect(match.opponentScore).toBe(0);
+    expect(match.winner).toBe('challenger');
+  });
+
+  it('declares a draw when totals and power match', () => {
+    const mirror = {
+      ...round,
+      challengerAtk: 100,
+      opponentAtk: 100,
+      challengerDef: 100,
+      opponentDef: 100,
+      challengerPower: 250,
+      opponentPower: 250,
+      challengerCorrect: 0,
+    };
+    expect(resolveMatch([mirror, mirror, mirror]).winner).toBe('draw');
+  });
+});
+
+describe('maxRarity and matchRewards', () => {
+  it('picks the rarest of the set, COMMON when empty', () => {
+    expect(maxRarity(['COMMON', 'RARE', 'PC'])).toBe('RARE');
+    expect(maxRarity([])).toBe('COMMON');
+    expect(maxRarity(['LEGENDARY', 'ULTRA_RARE'])).toBe('LEGENDARY');
+  });
+
+  it('bounties the winner off the rarest opposing card', () => {
+    expect(matchRewards('challenger', ['COMMON', 'LEGENDARY'])).toEqual(
+      duelRewards('challenger', 'LEGENDARY'),
+    );
+    expect(matchRewards('draw', ['LEGENDARY'])).toEqual(duelRewards('draw', 'LEGENDARY'));
   });
 });

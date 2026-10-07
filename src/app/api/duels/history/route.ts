@@ -16,6 +16,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { RARITY_LABELS } from '@/lib/scoring';
+import { parseStoredMatch } from '@/lib/server/duels';
 import { BOT_ID, type DuelWinner } from '@/lib/duels';
 
 export const runtime = 'nodejs';
@@ -57,15 +58,26 @@ export async function GET(request: Request) {
         challengerScore: true,
         opponentScore: true,
         createdAt: true,
+        quiz: true,
       },
     });
 
-    // Batch-resolve opponent labels and card titles (no N+1).
+    // Batch-resolve opponent labels and card titles (no N+1). Round cards
+    // join the same lookup: v2 envelopes name all six pairings.
     const rivalIds = [
       ...new Set(duels.map((duel) => duel.opponentId).filter((id) => id !== BOT_ID)),
     ];
+    const envelopes = new Map(duels.map((duel) => [duel.id, parseStoredMatch(duel.quiz)]));
     const cardIds = [
-      ...new Set(duels.flatMap((duel) => [duel.challengerCardId, duel.opponentCardId])),
+      ...new Set(
+        duels.flatMap((duel) => {
+          const envelope = envelopes.get(duel.id);
+          const roundIds = envelope
+            ? envelope.rounds.flatMap((round) => [round.challengerCardId, round.opponentCardId])
+            : [];
+          return [duel.challengerCardId, duel.opponentCardId, ...roundIds];
+        }),
+      ),
     ];
 
     const [rivals, cards] = await Promise.all([
@@ -85,6 +97,19 @@ export async function GET(request: Request) {
 
     const rivalNames = new Map(rivals.map((rival) => [rival.id, rival.username]));
     const cardById = new Map(cards.map((card) => [card.id, card]));
+
+    /** Per-round titles + stored scores for 3v3 duels (null for legacy). */
+    function roundsFor(duelId: string) {
+      const envelope = envelopes.get(duelId);
+      if (!envelope) return null;
+      return envelope.rounds.map((round) => ({
+        challengerTitle: cardById.get(round.challengerCardId)?.displayTitle ?? '?',
+        opponentTitle: cardById.get(round.opponentCardId)?.displayTitle ?? '?',
+        challengerScore: round.result?.challengerScore ?? 0,
+        opponentScore: round.result?.opponentScore ?? 0,
+        challengerCorrect: round.result?.challengerCorrect ?? null,
+      }));
+    }
 
     return NextResponse.json({
       duels: duels.map((duel) => {
@@ -123,6 +148,7 @@ export async function GET(request: Request) {
           challengerScore: duel.challengerScore,
           opponentScore: duel.opponentScore,
           winner,
+          rounds: roundsFor(duel.id),
           createdAt: duel.createdAt.toISOString(),
         };
       }),

@@ -16,6 +16,7 @@
 import 'server-only';
 
 import { computePower } from '@/lib/scoring';
+import { DECK_SIZE } from '@/lib/duels';
 import { allowanceAfterReset, startOfUtcDay, type QuizQuestion } from '@/lib/duels';
 import { prisma } from '@/lib/prisma';
 
@@ -99,10 +100,13 @@ export interface BotCard {
   id: string;
   wikiTitle: string;
   displayTitle: string;
+  snippet: string;
+  categories: string[];
   atk: number;
   def: number;
   rarity: 'COMMON' | 'PC' | 'RARE' | 'SUPER_RARE' | 'ULTRA_RARE' | 'LEGENDARY';
   imageUrl: string | null;
+  customImageUrl: string | null;
   pageviews: number;
 }
 
@@ -116,23 +120,45 @@ export interface BotCard {
  * points are the underdog's weapon, and the catalogue is small enough that
  * banding would starve the draw pool.
  */
-export async function draftBotCard(excludeCardId: string): Promise<BotCard | null> {
+/**
+ * Draft a bot deck: uniform random draws from the catalogue, excluding the
+ * challenger's cards and each other (a mirror match would make comparison
+ * questions incoherent rather than interesting).
+ *
+ * No power-banding: a Common can draw a Legendary. The quiz boost and direct
+ * points are the underdog's weapon, and the catalogue is small enough that
+ * banding would starve the draw pool. Returns fewer than `size` when the
+ * catalogue is too thin; the match route rejects short decks.
+ */
+export async function draftBotDeck(
+  excludeCardIds: readonly string[],
+  size: number = DECK_SIZE,
+): Promise<BotCard[]> {
   const catalogue = await prisma.card.findMany({
-    where: { id: { not: excludeCardId } },
+    where: { id: { notIn: [...excludeCardIds] } },
     select: {
       id: true,
       wikiTitle: true,
       displayTitle: true,
+      snippet: true,
+      categories: true,
       atk: true,
       def: true,
       rarity: true,
       imageUrl: true,
+      customImageUrl: true,
       pageviews: true,
     },
   });
-  if (catalogue.length === 0) return null;
-  const pick = catalogue[Math.floor(Math.random() * catalogue.length)];
-  return pick ?? null;
+
+  const pool = [...catalogue];
+  const deck: BotCard[] = [];
+  while (deck.length < size && pool.length > 0) {
+    const index = Math.floor(Math.random() * pool.length);
+    const pick = pool.splice(index, 1)[0];
+    if (pick) deck.push(pick);
+  }
+  return deck;
 }
 
 export interface ChampionCard extends BotCard {
@@ -140,13 +166,18 @@ export interface ChampionCard extends BotCard {
 }
 
 /**
- * Field a PvP opponent's champion: their highest-power owned card.
+ * Field a PvP opponent's deck: their highest-power owned cards, strongest
+ * leading.
  *
  * Auto-fielded and fully disclosed on the VS screen. The opponent spends
  * nothing and risks nothing — rewards are minted — so no accept step or
- * consent is needed. Returns null when the opponent owns no cards.
+ * consent is needed. Returns fewer than `size` when the binder is thin; the
+ * match route requires a full team of three.
  */
-export async function draftChampionCard(opponentId: string): Promise<ChampionCard | null> {
+export async function draftChampionDeck(
+  opponentId: string,
+  size: number = DECK_SIZE,
+): Promise<ChampionCard[]> {
   const owned = await prisma.userCard.findMany({
     where: { userId: opponentId },
     select: {
@@ -155,28 +186,28 @@ export async function draftChampionCard(opponentId: string): Promise<ChampionCar
           id: true,
           wikiTitle: true,
           displayTitle: true,
+          snippet: true,
+          categories: true,
           atk: true,
           def: true,
           rarity: true,
           imageUrl: true,
+          customImageUrl: true,
           pageviews: true,
         },
       },
     },
   });
-  if (owned.length === 0) return null;
 
-  let best = owned[0]?.card ?? null;
-  let bestPower = best ? computePower(best.atk, best.def, best.rarity) : -Infinity;
-  for (const row of owned) {
-    const power = computePower(row.card.atk, row.card.def, row.card.rarity);
-    if (power > bestPower) {
-      best = row.card;
-      bestPower = power;
-    }
-  }
-  if (!best) return null;
-  return { ...best, ownerId: opponentId };
+  return owned
+    .map((row) => ({
+      ...row.card,
+      ownerId: opponentId,
+      power: computePower(row.card.atk, row.card.def, row.card.rarity),
+    }))
+    .sort((a, b) => b.power - a.power)
+    .slice(0, size)
+    .map(({ power: _power, ...card }) => card);
 }
 
 /**
@@ -207,4 +238,67 @@ export function parseStoredQuiz(value: unknown): QuizQuestion[] | null {
     });
   }
   return questions;
+}
+
+/** One round inside the versioned match envelope stored on `Duel.quiz`. */
+export interface StoredRound {
+  challengerCardId: string;
+  opponentCardId: string;
+  questions: QuizQuestion[];
+  result?: {
+    challengerScore: number;
+    opponentScore: number;
+    challengerCorrect: number;
+  };
+}
+
+/** Versioned envelope: round pairings plus each round's keyed questions. */
+export interface StoredMatch {
+  version: 2;
+  rounds: StoredRound[];
+}
+
+function parseStoredRound(value: unknown): StoredRound | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { challengerCardId, opponentCardId, questions, result } = value as Record<string, unknown>;
+  if (typeof challengerCardId !== 'string' || typeof opponentCardId !== 'string') return null;
+  const parsed = parseStoredQuiz(questions);
+  if (!parsed || parsed.length === 0) return null;
+  if (result !== undefined) {
+    if (typeof result !== 'object' || result === null) return null;
+    const { challengerScore, opponentScore, challengerCorrect } = result as Record<string, unknown>;
+    if (
+      typeof challengerScore !== 'number' ||
+      typeof opponentScore !== 'number' ||
+      typeof challengerCorrect !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      challengerCardId,
+      opponentCardId,
+      questions: parsed,
+      result: { challengerScore, opponentScore, challengerCorrect },
+    };
+  }
+  return { challengerCardId, opponentCardId, questions: parsed };
+}
+
+/**
+ * Parse the versioned match envelope. Returns null for legacy single-round
+ * rows (a bare question array) and for corrupt payloads — the submit route
+ * falls back to the legacy path for the former and 500s on the latter.
+ */
+export function parseStoredMatch(value: unknown): StoredMatch | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (record.version !== 2 || !Array.isArray(record.rounds)) return null;
+  const rounds: StoredRound[] = [];
+  for (const entry of record.rounds) {
+    const round = parseStoredRound(entry);
+    if (!round) return null;
+    rounds.push(round);
+  }
+  if (rounds.length !== DECK_SIZE) return null;
+  return { version: 2, rounds };
 }

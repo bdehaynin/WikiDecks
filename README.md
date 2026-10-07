@@ -231,19 +231,22 @@ local instance. (Trade status is deliberately a plain string — see `Trade`.)
 
 ## Duels
 
-Players fight bot decks or each other on `/duels`: field a card, answer 3 quiz
-questions drawn from the two cards' real stats, and mint coins for the win.
-Combat math and quiz generation live in `src/lib/duels.ts` (pure,
-unit-tested); enforcement lives in the routes.
+Players fight bot decks or each other on `/duels`: field a 3-card deck
+(Card 1 vs Card 1, Card 2 vs Card 2, Card 3 vs Card 3), answer each round's
+rarity-scaled trivia drawn from the cards' real article data, and mint coins
+for the win. Combat math and quiz generation live in `src/lib/duels.ts`
+(pure, unit-tested); enforcement lives in the routes.
 
-| Rule       | Detail                                                                                   |
-| ---------- | ---------------------------------------------------------------------------------------- |
-| Combat     | Boosted challenger ATK vs opponent DEF, and vice versa; damage floored at zero           |
-| Quiz boost | +20% attack and +10 score points per correct answer                                      |
-| Ties       | Higher card power wins; perfect ties stand as a draw                                     |
-| Rewards    | Winner: 40 + 20 per rarity rank of the loser's card; loser: 10; draw: 20 each, minted    |
-| Daily cap  | 3 duels/day FREE, 20 PRO, resetting at UTC midnight                                      |
-| PvP        | Rival auto-fields their strongest owned card, shown face-up; they spend and risk nothing |
+| Rule        | Detail                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| Decks       | 3 unique owned cards per side; bot draws randomly, PvP fields the 3 strongest                 |
+| Quiz scale  | Questions per round by the challenger's card rarity: 1/2/3/4/5/5 (C→PC→R→SR→UR→Legendary)     |
+| Combat      | Per round: boosted challenger ATK vs opponent DEF, and vice versa; damage floored at zero     |
+| Quiz boost  | +20% attack and +10 score points per correct answer                                           |
+| Match score | Sum of the 3 round scores; ties break on summed card power, then stand as a draw              |
+| Rewards     | Winner: 40 + 20 per rarity rank of the rarest opposing card; loser: 10; draw: 20 each, minted |
+| Daily cap   | 3 duels/day FREE, 20 PRO, resetting at UTC midnight                                           |
+| PvP         | Rival auto-fields their 3 strongest owned cards, shown face-up; they spend and risk nothing   |
 
 ### Trust model
 
@@ -543,11 +546,12 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 - **`PackPurchaseCard`** — which cards a purchase delivered, in slot order.
 - **`CoinPurchase`** — a Stripe one-time purchase: unique `stripeSessionId`
   (webhook replay protection), `coins`, `amountCents`, `currency`.
-- **`Duel`** — one combat round plus quiz: challenger/opponent ids and card
-  ids, `PENDING`/`COMPLETED` status, scores, optional winner, and the issued
-  quiz _with_ answers as JSON (never sent to clients). `opponentId` is a plain
-  string — a User id or `"BOT"` — because a foreign key cannot hold the
-  sentinel, and a fake BOT user would pollute auth.
+- **`Duel`** — one 3v3 match: challenger/opponent ids and round-1 card ids,
+  `PENDING`/`COMPLETED` status, total scores, optional winner, and a
+  versioned `{ version: 2, rounds: […] }` envelope in `quiz` holding each
+  round's pairing, keyed questions and (after submit) per-round results.
+  `opponentId` is a plain string — a User id or `"BOT"` — because a foreign
+  key cannot hold the sentinel, and a fake BOT user would pollute auth.
 
 Three join tables exist beyond the base model, because without them the models
 cannot function:
@@ -799,26 +803,29 @@ incoming/outgoing/history buckets.
 ```bash
 curl -X POST localhost:3000/api/duels/match \
   -H 'Content-Type: application/json' -b '…' \
-  -d '{"challengerCardId":"…","opponent":{"type":"bot"}}'
-# or: -d '{"challengerCardId":"…","opponent":{"type":"player","userId":"…"}}'
+  -d '{"challengerCardIds":["…","…","…"],"opponent":{"type":"bot"}}'
+# or: -d '{"challengerCardIds":["…","…","…"],"opponent":{"type":"player","userId":"…"}}'
 ```
 
-Opens a duel and issues the quiz (answers stripped). `201` with the duel id,
-both cards, questions and remaining allowance. `403` for a card you do not
-own (or duelling yourself), `404` for unknown opponents, `409` when a rival
-owns no cards, `429` past the daily cap, `503` on an empty catalogue.
+Opens a 3v3 duel and issues per-round quizzes (answers stripped). `201` with
+the duel id, the three round pairings with question counts, and remaining
+allowance. `400` for a malformed deck, `403` for cards you do not own (or
+duelling yourself), `404` for unknown opponents, `409` for duplicate deck
+cards or a rival short of 3 cards, `429` past the daily cap, `503` on a
+catalogue too small for 3v3.
 
 ### `POST /api/duels/submit`
 
 ```bash
 curl -X POST localhost:3000/api/duels/submit \
   -H 'Content-Type: application/json' -b '…' \
-  -d '{"duelId":"…","answers":[0,2,1]}'
+  -d '{"duelId":"…","answers":[[0],[2,1],[2,0,1]]}'
 ```
 
-Grades against the stored key, resolves combat and mints rewards in one
-transaction. Replays return the stored outcome without paying twice.
-Only the challenger may submit (`403` otherwise).
+Grades each round against the stored key, resolves all three rounds plus the
+match total, and mints rewards in one transaction. Replays return the stored
+outcome (with per-round breakdown) without paying twice. Only the challenger
+may submit (`403` otherwise).
 
 ### `GET /api/duels/history` and `GET /api/duels/allowance`
 
@@ -1047,7 +1054,8 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   multi-instance deployment needs Redis.
 - **No integration tests.** `npm test` covers the pure layers (`scoring.ts`
   stat math, `packs.ts` seeded draws, `pro.ts` entitlements, artwork
-  precedence, product catalogue, duel combat + quiz, auction bidding/escrow/
+  precedence, product catalogue, duel combat + rarity-scaled quiz + match
+  scoring, auction bidding/escrow/
   settlement rules). The purchase, webhook,
   perk, auction, duel, guild and trade routes were reviewed by hand (the duel allowance SQL
   was additionally executed against real Postgres semantics) but nothing

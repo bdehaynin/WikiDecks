@@ -409,6 +409,7 @@ export interface DuelCardView {
   id: string;
   wikiTitle: string;
   displayTitle: string;
+  snippet: string;
   atk: number;
   def: number;
   rarity: RarityTier;
@@ -429,16 +430,28 @@ export interface DuelAllowanceState {
   resetsAt: string;
 }
 
-export interface DuelMatchResult {
-  duelId: string;
+export interface DuelMatchRound {
   challenger: DuelCardView;
   opponent: DuelCardView;
-  isBot: boolean;
+  questionCount: number;
   quiz: DuelQuizQuestion[];
+}
+
+export interface DuelMatchResult {
+  duelId: string;
+  rounds: DuelMatchRound[];
+  isBot: boolean;
   allowance: DuelAllowanceState;
 }
 
 export type DuelWinnerLabel = 'challenger' | 'opponent' | 'draw';
+
+export interface DuelRoundResult {
+  challengerScore: number;
+  opponentScore: number;
+  challengerCorrect: number | null;
+  winner: DuelWinnerLabel;
+}
 
 export interface DuelSubmitResult {
   duelId: string;
@@ -448,12 +461,21 @@ export interface DuelSubmitResult {
   challengerCorrect?: number;
   winner: DuelWinnerLabel;
   winnerId: string | null;
+  rounds: DuelRoundResult[];
   rewards?: {
     winnerCoins: number;
     loserCoins: number;
     challengerGranted: number;
     opponentGranted: number;
   };
+}
+
+export interface DuelHistoryRound {
+  challengerTitle: string;
+  opponentTitle: string;
+  challengerScore: number;
+  opponentScore: number;
+  challengerCorrect: number | null;
 }
 
 export interface DuelHistoryEntry {
@@ -466,27 +488,28 @@ export interface DuelHistoryEntry {
   challengerScore: number;
   opponentScore: number;
   winner: DuelWinnerLabel | null;
+  rounds: DuelHistoryRound[] | null;
   createdAt: string;
 }
 
 /**
- * Open a duel. Send the catalogue card id — the route resolves it through
- * the owned copy (unique per player), so ownership is still proven
- * server-side. A copy id also works and takes precedence.
+ * Open a 3v3 duel. Send three ids — UserCard copy ids, or catalogue Card ids
+ * resolved through the owned copies (unique per player), so ownership is
+ * still proven server-side.
  */
 export function startDuel(
-  challengerCardId: string,
+  challengerCardIds: [string, string, string],
   opponent: { type: 'bot' } | { type: 'player'; userId: string },
 ): Promise<DuelMatchResult> {
   return request<DuelMatchResult>('/api/duels/match', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ challengerCardId, opponent }),
+    body: JSON.stringify({ challengerCardIds, opponent }),
   });
 }
 
-/** Submit quiz answers; resolves the duel and mints rewards. */
-export function submitDuelAnswers(duelId: string, answers: number[]): Promise<DuelSubmitResult> {
+/** Submit per-round quiz answers; resolves the match and mints rewards. */
+export function submitDuelAnswers(duelId: string, answers: number[][]): Promise<DuelSubmitResult> {
   return request<DuelSubmitResult>('/api/duels/submit', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

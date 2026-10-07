@@ -3,12 +3,13 @@
 /**
  * components/duels-view.tsx
  * ---------------------------------------------------------------------------
- * The PvP arena: pick a card, pick an opponent, answer the quiz, see the result.
+ * The 3v3 arena: pick a 3-card deck, face the rival deck, answer each round's
+ * rarity-scaled quiz, see the match result.
  *
- * Four stages, one direction â€” setup â†’ versus â†’ quiz â†’ result â€” with no way
- * to reach the quiz without a server-issued duel id. Answers are indices only;
- * the key never leaves the server, so inspecting network traffic or component
- * state cannot reveal correct answers.
+ * Five stages, one direction — setup → versus → quiz → result — with no way
+ * to reach the quiz without a server-issued duel id. Answers are indices
+ * only; the key never leaves the server, so inspecting network traffic or
+ * component state cannot reveal correct answers.
  *
  * Coins update through `PlayerProvider.refresh()` after resolution rather than
  * local arithmetic, for the same reason the pack screen never computes
@@ -47,12 +48,12 @@ import {
   type DuelSubmitResult,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
-import { computePower, RARITY_SLUGS } from '@/lib/scoring';
+import { DECK_SIZE, questionsForRarity } from '@/lib/duels';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
-import { WikiCard } from './wiki-card';
+import { useToast } from './toast-provider';
 import { RarityBadge } from './rarity-badge';
 
 type Stage =
@@ -61,38 +62,15 @@ type Stage =
   | { name: 'quiz'; match: DuelMatchResult }
   | { name: 'result'; match: DuelMatchResult; result: DuelSubmitResult };
 
-/** Render a duel card with the full card face. No data is invented: empty
- *  snippet/categories render as absent, and power uses the real formula. */
-function asVersusCard(view: DuelCardView): DisplayCard {
-  return {
-    id: view.id,
-    wikiTitle: view.wikiTitle,
-    displayTitle: view.displayTitle,
-    snippet: '',
-    imageUrl: view.imageUrl,
-    rarity: view.rarity,
-    rarityLabel: view.rarityLabel,
-    raritySlug: RARITY_SLUGS[view.rarity],
-    atk: view.atk,
-    def: view.def,
-    power: computePower(view.atk, view.def, view.rarity),
-    pageviews: view.pageviews,
-    categories: [],
-    pageUrl: `https://en.wikipedia.org/wiki/${view.wikiTitle.replace(/ /g, '_')}`,
-    isFavorite: false,
-    acquiredAt: null,
-    degraded: [],
-  };
-}
-
 export function DuelsView() {
   const { data: session, status } = useSession();
   const { refresh: refreshPlayer } = usePlayer();
+  const { notify } = useToast();
 
   const [stage, setStage] = useState<Stage>({ name: 'setup' });
   const [collection, setCollection] = useState<DisplayCard[]>([]);
   const [collectionLoading, setCollectionLoading] = useState(false);
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [deckIds, setDeckIds] = useState<string[]>([]);
   const [opponentTab, setOpponentTab] = useState<'bot' | 'player'>('bot');
   const [rivalName, setRivalName] = useState('');
   const [rival, setRival] = useState<{ id: string; username: string; isSelf: boolean } | null>(
@@ -111,23 +89,34 @@ export function DuelsView() {
     setError(null);
     try {
       const [inventory, duelAllowance, duelHistory] = await Promise.all([
-        getCollection({ limit: 60 }),
+        getCollection({ limit: 200 }),
         getDuelAllowance(),
         getDuelHistory(10),
       ]);
       setCollection(inventory.cards);
+      setDeckIds((current) =>
+        current.filter((id) => inventory.cards.some((card) => card.id === id)).slice(0, DECK_SIZE),
+      );
       setAllowance(duelAllowance);
       setHistory(duelHistory.duels);
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not load your collection.'));
-    } finally {
-      setCollectionLoading(false);
+      const message = errorMessage(cause, 'Could not load your collection.');
+      setError(message);
+      notify(message);
     }
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
     if (status === 'authenticated') void loadSetup();
   }, [status, loadSetup]);
+
+  function toggleDeckCard(id: string) {
+    setDeckIds((current) => {
+      if (current.includes(id)) return current.filter((entry) => entry !== id);
+      if (current.length >= DECK_SIZE) return current;
+      return [...current, id];
+    });
+  }
 
   const handleLookup = useCallback(async () => {
     const name = rivalName.trim();
@@ -138,7 +127,7 @@ export function DuelsView() {
     try {
       const found = await lookupPlayer(name);
       if (found.isSelf) {
-        setError('That is you â€” challenge someone else.');
+        setError('That is you — challenge someone else.');
         return;
       }
       setRival(found);
@@ -147,15 +136,17 @@ export function DuelsView() {
         setError(`No player found for "${name}". Check the spelling.`);
         return;
       }
-      setError(errorMessage(cause, 'Lookup failed.'));
+      const message = errorMessage(cause, 'Lookup failed.');
+      setError(message);
+      notify(message);
     } finally {
       setLookingUp(false);
     }
-  }, [rivalName]);
+  }, [rivalName, notify]);
 
   const handleStart = useCallback(async () => {
-    if (!selectedCardId) {
-      setError('Choose a card to fight with first.');
+    if (deckIds.length !== DECK_SIZE) {
+      setError(`Choose exactly ${DECK_SIZE} different cards for your deck.`);
       return;
     }
     const opponent =
@@ -171,7 +162,10 @@ export function DuelsView() {
     setStarting(true);
     setError(null);
     try {
-      const match = await startDuel(selectedCardId, opponent);
+      const match = await startDuel(
+        [deckIds[0] ?? '', deckIds[1] ?? '', deckIds[2] ?? ''],
+        opponent,
+      );
       setStage({ name: 'versus', match });
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 429) {
@@ -184,19 +178,29 @@ export function DuelsView() {
         }
         return;
       }
-      setError(errorMessage(cause, 'Could not start the duel.'));
+      const message = errorMessage(cause, 'Could not start the duel.');
+      setError(message);
+      notify(message);
     } finally {
       setStarting(false);
     }
-  }, [selectedCardId, opponentTab, rival]);
+  }, [deckIds, opponentTab, rival, notify]);
 
   const handleSubmitQuiz = useCallback(
-    async (answers: number[]) => {
+    async (answers: number[][]) => {
       if (stage.name !== 'quiz') return;
       const duelId = stage.match.duelId;
       try {
         const result = await submitDuelAnswers(duelId, answers);
         await refreshPlayer();
+        notify(
+          result.winner === 'challenger'
+            ? `Victory! +${formatNumber(result.rewards?.challengerGranted ?? 0)} coins.`
+            : result.winner === 'draw'
+              ? 'Draw. Both sides take the draw purse.'
+              : 'Defeat. Your deck fought bravely.',
+          result.winner === 'challenger' ? 'success' : 'info',
+        );
         setStage({ name: 'result', match: stage.match, result });
         // History will include the new row next time setup loads.
         try {
@@ -205,10 +209,12 @@ export function DuelsView() {
           // Non-fatal.
         }
       } catch (cause) {
-        setError(errorMessage(cause, 'Could not submit your answers.'));
+        const message = errorMessage(cause, 'Could not submit your answers.');
+        setError(message);
+        notify(message);
       }
     },
-    [stage, refreshPlayer],
+    [stage, refreshPlayer, notify],
   );
 
   const handleRematch = useCallback(() => {
@@ -234,7 +240,7 @@ export function DuelsView() {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to duel</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
-            Fight the bot deck or challenge other players with cards from your collection.
+            Field a 3-card deck against the bot deck or challenge other players.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -256,8 +262,8 @@ export function DuelsView() {
         <SetupStage
           collection={collection}
           collectionLoading={collectionLoading}
-          selectedCardId={selectedCardId}
-          onSelect={setSelectedCardId}
+          deckIds={deckIds}
+          onToggle={toggleDeckCard}
           opponentTab={opponentTab}
           onTab={setOpponentTab}
           rivalName={rivalName}
@@ -303,14 +309,14 @@ export function DuelsView() {
 }
 
 // ---------------------------------------------------------------------------
-// Setup: card picker + opponent picker
+// Setup: 3-slot deck picker + opponent picker
 // ---------------------------------------------------------------------------
 
 function SetupStage(props: {
   collection: DisplayCard[];
   collectionLoading: boolean;
-  selectedCardId: string | null;
-  onSelect: (id: string) => void;
+  deckIds: string[];
+  onToggle: (id: string) => void;
   opponentTab: 'bot' | 'player';
   onTab: (tab: 'bot' | 'player') => void;
   rivalName: string;
@@ -326,8 +332,8 @@ function SetupStage(props: {
   const {
     collection,
     collectionLoading,
-    selectedCardId,
-    onSelect,
+    deckIds,
+    onToggle,
     opponentTab,
     onTab,
     rivalName,
@@ -342,7 +348,7 @@ function SetupStage(props: {
   } = props;
 
   const canStart =
-    selectedCardId !== null && !starting && (opponentTab === 'bot' || rival !== null);
+    deckIds.length === DECK_SIZE && !starting && (opponentTab === 'bot' || rival !== null);
 
   return (
     <div className="space-y-6">
@@ -357,7 +363,7 @@ function SetupStage(props: {
             {!allowance.pro && allowance.used >= allowance.limit ? (
               <>
                 {' '}
-                Â·{' '}
+                ·{' '}
                 <Link href="/pro" className="text-amber-300 underline underline-offset-2">
                   PRO gets 20
                 </Link>
@@ -367,10 +373,11 @@ function SetupStage(props: {
         </p>
       ) : null}
 
-      <section aria-labelledby="pick-card">
-        <h2 id="pick-card" className="mb-3 text-base font-semibold text-white">
-          1. Choose your fighter
+      <section aria-labelledby="pick-deck">
+        <h2 id="pick-deck" className="mb-3 text-base font-semibold text-white">
+          1. Draft your 3-card deck
         </h2>
+        <DeckSlots deckIds={deckIds} collection={collection} />
         {collectionLoading ? (
           <div className="panel flex h-32 items-center justify-center" aria-busy="true">
             <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
@@ -387,12 +394,13 @@ function SetupStage(props: {
         ) : (
           <ul className="grid max-h-96 grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
             {collection.map((card) => {
-              const selected = card.id === selectedCardId;
+              const slot = deckIds.indexOf(card.id);
+              const selected = slot >= 0;
               return (
                 <li key={card.id}>
                   <button
                     type="button"
-                    onClick={() => onSelect(card.id)}
+                    onClick={() => onToggle(card.id)}
                     aria-pressed={selected}
                     className={cn(
                       'w-full rounded-xl border p-2 text-left transition-colors',
@@ -401,12 +409,19 @@ function SetupStage(props: {
                         : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
                     )}
                   >
-                    <span className="block truncate text-xs font-semibold text-white">
-                      {card.displayTitle}
+                    <span className="flex items-center justify-between gap-1">
+                      <span className="block truncate text-xs font-semibold text-white">
+                        {card.displayTitle}
+                      </span>
+                      {selected ? (
+                        <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold text-white">
+                          {slot + 1}
+                        </span>
+                      ) : null}
                     </span>
                     <span className="mt-1 flex items-center justify-between font-mono text-[11px] tabular-nums text-slate-400">
                       <span>
-                        {card.atk} ATK Â· {card.def} DEF
+                        {card.atk} ATK · {card.def} DEF
                       </span>
                       <RarityBadge rarity={card.rarity} />
                     </span>
@@ -458,8 +473,8 @@ function SetupStage(props: {
 
           {opponentTab === 'bot' ? (
             <p className="text-xs text-slate-500">
-              The house fields a random card from the catalogue. No stakes for anyone else; rewards
-              are minted.
+              The house fields a random 3-card deck from the catalogue. No stakes for anyone else;
+              rewards are minted.
             </p>
           ) : (
             <div className="space-y-2">
@@ -471,7 +486,7 @@ function SetupStage(props: {
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') onLookup();
                   }}
-                  placeholder="Rival usernameâ€¦"
+                  placeholder="Rival username…"
                   aria-label="Rival username"
                   className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
@@ -486,12 +501,12 @@ function SetupStage(props: {
               </div>
               {rival ? (
                 <p className="text-xs text-green-300">
-                  Found <span className="font-semibold">{rival.username}</span> â€” they will field
-                  their strongest card.
+                  Found <span className="font-semibold">{rival.username}</span> — they will field
+                  their 3 strongest cards.
                 </p>
               ) : (
                 <p className="text-xs text-slate-500">
-                  Your rival fields their strongest owned card, shown face-up before the quiz.
+                  Your rival fields their 3 strongest owned cards, shown face-up before the quiz.
                 </p>
               )}
             </div>
@@ -519,14 +534,54 @@ function SetupStage(props: {
         ) : (
           <Play className="h-4 w-4" aria-hidden />
         )}
-        {starting ? 'Opening duelâ€¦' : 'Start duel'}
+        {starting ? 'Opening duel…' : `Start 3v3 duel (${deckIds.length}/${DECK_SIZE})`}
       </button>
     </div>
   );
 }
 
+/** The three deck slots in pick order, with rarity question counts. */
+function DeckSlots({ deckIds, collection }: { deckIds: string[]; collection: DisplayCard[] }) {
+  const byId = new Map(collection.map((card) => [card.id, card]));
+  return (
+    <ol className="mb-3 grid grid-cols-3 gap-2" aria-label="Your deck">
+      {[0, 1, 2].map((slot) => {
+        const card = deckIds[slot] ? byId.get(deckIds[slot] ?? '') : undefined;
+        return (
+          <li
+            key={slot}
+            className={cn(
+              'rounded-xl border px-2 py-2 text-center',
+              card
+                ? 'border-blue-400/60 bg-blue-500/10'
+                : 'border-dashed border-surface-border text-slate-600',
+            )}
+          >
+            <p className="font-mono text-[10px] uppercase tabular-nums tracking-wider">
+              Card {slot + 1}
+            </p>
+            {card ? (
+              <>
+                <p className="mt-0.5 truncate text-xs font-semibold text-white">
+                  {card.displayTitle}
+                </p>
+                <p className="mt-0.5 font-mono text-[10px] tabular-nums text-slate-400">
+                  {questionsForRarity(card.rarity)} question
+                  {questionsForRarity(card.rarity) === 1 ? '' : 's'}
+                </p>
+              </>
+            ) : (
+              <p className="mt-0.5 text-xs">Empty</p>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 // ---------------------------------------------------------------------------
-// Versus screen
+// Versus screen: the three round pairings
 // ---------------------------------------------------------------------------
 
 function VersusStage({
@@ -540,25 +595,37 @@ function VersusStage({
 }) {
   return (
     <div className="space-y-6">
-      <div className="grid items-stretch gap-4 sm:grid-cols-[1fr_auto_1fr]">
-        <WikiCard card={asVersusCard(match.challenger)} interactive={false} />
-        <div className="flex items-center justify-center">
-          <span
-            aria-hidden
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-orange-600 font-black italic text-white shadow-card"
-          >
-            VS
-          </span>
-        </div>
-        <WikiCard card={asVersusCard(match.opponent)} interactive={false} />
-      </div>
-
-      <StatCompare challenger={match.challenger} opponent={match.opponent} />
+      <ol className="space-y-4">
+        {match.rounds.map((round, index) => (
+          <li key={index} className="panel space-y-3 p-4">
+            <h2 className="flex items-center justify-between text-sm font-semibold text-white">
+              <span>Round {index + 1}</span>
+              <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-300 ring-1 ring-inset ring-violet-500/40">
+                {round.questionCount} question{round.questionCount === 1 ? '' : 's'} ·{' '}
+                {round.challenger.rarityLabel}
+              </span>
+            </h2>
+            <div className="grid items-stretch gap-3 sm:grid-cols-[1fr_auto_1fr]">
+              <MiniCard view={round.challenger} />
+              <div className="flex items-center justify-center">
+                <span
+                  aria-hidden
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-orange-600 text-xs font-black italic text-white shadow-card"
+                >
+                  VS
+                </span>
+              </div>
+              <MiniCard view={round.opponent} />
+            </div>
+            <StatCompare challenger={round.challenger} opponent={round.opponent} />
+          </li>
+        ))}
+      </ol>
 
       <p className="text-center text-xs text-slate-500">
         {match.isBot
-          ? 'House deck â€” answer 3 questions to boost your attack.'
-          : 'Your rival fields their champion â€” answer 3 questions to boost your attack.'}
+          ? 'House deck — each round’s quiz boosts that card’s attack by 20% per correct answer.'
+          : 'Rival deck — each round’s quiz boosts that card’s attack by 20% per correct answer.'}
       </p>
 
       <div className="flex flex-wrap justify-center gap-2">
@@ -566,9 +633,23 @@ function VersusStage({
           Back
         </button>
         <button type="button" onClick={onBegin} className="btn-primary">
-          Take the quiz
+          Take the quizzes
         </button>
       </div>
+    </div>
+  );
+}
+
+function MiniCard({ view }: { view: DuelCardView }) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-2 ring-1 ring-surface-border">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-semibold text-white">{view.displayTitle}</p>
+        <p className="font-mono text-[11px] tabular-nums text-slate-400">
+          {view.atk} ATK · {view.def} DEF
+        </p>
+      </div>
+      <RarityBadge rarity={view.rarity} />
     </div>
   );
 }
@@ -586,7 +667,7 @@ function StatCompare({
     { label: 'DEF', left: challenger.def, right: opponent.def },
   ];
   return (
-    <div className="panel space-y-3 p-4">
+    <div className="space-y-2">
       {rows.map((row) => {
         const total = Math.max(1, row.left + row.right);
         const leftPct = Math.round((row.left / total) * 100);
@@ -613,7 +694,7 @@ function StatCompare({
 }
 
 // ---------------------------------------------------------------------------
-// Quiz stage
+// Quiz stage: one round at a time
 // ---------------------------------------------------------------------------
 
 function QuizStage({
@@ -621,37 +702,96 @@ function QuizStage({
   onSubmit,
 }: {
   match: DuelMatchResult;
-  onSubmit: (answers: number[]) => void;
+  onSubmit: (answers: number[][]) => void;
 }) {
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [roundIndex, setRoundIndex] = useState(0);
+  const [answers, setAnswers] = useState<number[][]>(match.rounds.map(() => []));
   const [submitting, setSubmitting] = useState(false);
 
-  const allAnswered = match.quiz.every((question) => answers[question.id] !== undefined);
+  const round = match.rounds[roundIndex];
+  if (!round) return null;
+  const roundAnswers = answers[roundIndex] ?? [];
+  const allAnswered = round.quiz.every((_, index) => roundAnswers[index] !== undefined);
+  const isLast = roundIndex === match.rounds.length - 1;
+
+  function answer(questionIndex: number, optionIndex: number) {
+    setAnswers((prev) => {
+      const next = prev.map((row) => [...row]);
+      const row = next[roundIndex];
+      if (row) row[questionIndex] = optionIndex;
+      return next;
+    });
+  }
+
+  function next() {
+    if (!allAnswered) return;
+    if (isLast) {
+      setSubmitting(true);
+      onSubmit(answers);
+      return;
+    }
+    setRoundIndex(roundIndex + 1);
+    window.scrollTo({ top: 0 });
+  }
 
   return (
-    <form
-      className="space-y-5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!allAnswered || submitting) return;
-        setSubmitting(true);
-        onSubmit(match.quiz.map((question) => answers[question.id] as number));
-      }}
-    >
+    <div className="space-y-5">
+      <div className="panel space-y-3 p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-white">
+            Round {roundIndex + 1} of {match.rounds.length}
+          </h2>
+          <span className="font-mono text-xs tabular-nums text-slate-400">
+            {round.quiz.length} question{round.quiz.length === 1 ? '' : 's'} ·{' '}
+            {round.challenger.rarityLabel}
+          </span>
+        </div>
+        <div className="grid items-stretch gap-3 sm:grid-cols-[1fr_auto_1fr]">
+          <MiniCard view={round.challenger} />
+          <div className="flex items-center justify-center">
+            <span
+              aria-hidden
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-orange-600 text-[10px] font-black italic text-white"
+            >
+              VS
+            </span>
+          </div>
+          <MiniCard view={round.opponent} />
+        </div>
+        {/* Round progress dots */}
+        <div className="flex justify-center gap-1.5" aria-hidden>
+          {match.rounds.map((_, index) => (
+            <span
+              key={index}
+              className={cn(
+                'h-1.5 w-6 rounded-full',
+                index < roundIndex
+                  ? 'bg-green-500'
+                  : index === roundIndex
+                    ? 'bg-blue-500'
+                    : 'bg-surface-border',
+              )}
+            />
+          ))}
+        </div>
+      </div>
+
       <p className="text-center text-sm text-slate-400">
-        Each correct answer boosts your attack by 20% and adds 10 score points. Choose carefully â€”
-        one shot each.
+        Each correct answer boosts this card’s attack by 20% and adds 10 score points. Choose
+        carefully — one shot each.
       </p>
 
-      {match.quiz.map((question, index) => (
+      {round.quiz.map((question, index) => (
         <fieldset key={question.id} className="panel p-4">
           <legend className="px-1 text-sm font-semibold text-white">
-            <span className="mr-2 font-mono tabular-nums text-slate-500">{index + 1}/3</span>
+            <span className="mr-2 font-mono tabular-nums text-slate-500">
+              Q{index + 1}/{round.quiz.length}
+            </span>
             {question.prompt}
           </legend>
           <div className="mt-3 space-y-2">
             {question.options.map((option, optionIndex) => {
-              const checked = answers[question.id] === optionIndex;
+              const checked = roundAnswers[index] === optionIndex;
               return (
                 <label
                   key={optionIndex}
@@ -664,9 +804,9 @@ function QuizStage({
                 >
                   <input
                     type="radio"
-                    name={question.id}
+                    name={`${match.duelId}-r${roundIndex}-${question.id}`}
                     checked={checked}
-                    onChange={() => setAnswers((prev) => ({ ...prev, [question.id]: optionIndex }))}
+                    onChange={() => answer(index, optionIndex)}
                     className="h-4 w-4 accent-blue-500"
                   />
                   {option}
@@ -677,22 +817,41 @@ function QuizStage({
         </fieldset>
       ))}
 
-      <div className="flex justify-center">
-        <button type="submit" disabled={!allAnswered || submitting} className="btn-primary">
+      <div className="flex justify-center gap-2">
+        {roundIndex > 0 ? (
+          <button
+            type="button"
+            onClick={() => setRoundIndex(roundIndex - 1)}
+            className="btn-ghost"
+            disabled={submitting}
+          >
+            Previous round
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={next}
+          disabled={!allAnswered || submitting}
+          className="btn-primary"
+        >
           {submitting ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           ) : (
             <Swords className="h-4 w-4" aria-hidden />
           )}
-          {submitting ? 'Resolvingâ€¦' : 'Submit answers & fight'}
+          {submitting
+            ? 'Resolving…'
+            : isLast
+              ? 'Submit answers & fight'
+              : `Next round (${roundIndex + 2}/${match.rounds.length})`}
         </button>
       </div>
-    </form>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Result stage
+// Result stage: totals + per-round breakdown
 // ---------------------------------------------------------------------------
 
 function ResultStage({
@@ -707,6 +866,10 @@ function ResultStage({
   const won = result.winner === 'challenger';
   const lost = result.winner === 'opponent';
   const granted = result.rewards?.challengerGranted ?? 0;
+  const totalQuestions = match.rounds.reduce((sum, round) => sum + round.quiz.length, 0);
+  const totalCorrect =
+    result.challengerCorrect ??
+    result.rounds.reduce((sum, round) => sum + (round.challengerCorrect ?? 0), 0);
 
   return (
     <div className="space-y-6 text-center">
@@ -729,7 +892,7 @@ function ResultStage({
         </h2>
         {result.replayed ? (
           <p className="text-xs text-slate-500">
-            This duel was already resolved â€” showing the stored outcome.
+            This duel was already resolved — showing the stored outcome.
           </p>
         ) : null}
 
@@ -738,22 +901,45 @@ function ResultStage({
           aria-label={`Final score ${result.challengerScore} to ${result.opponentScore}`}
         >
           {result.challengerScore}
-          <span className="mx-2 text-slate-600">â€“</span>
+          <span className="mx-2 text-slate-600">–</span>
           {result.opponentScore}
         </p>
 
-        {result.challengerCorrect !== undefined ? (
-          <p className="text-sm text-slate-400">Quiz: {result.challengerCorrect}/3 correct</p>
-        ) : null}
+        <p className="text-sm text-slate-400">
+          Trivia: {totalCorrect}/{totalQuestions} correct (+{totalCorrect * 10} bonus points)
+        </p>
 
         <p className="flex items-center gap-1.5 text-sm text-amber-300">
           <Coins className="h-4 w-4" aria-hidden />+{formatNumber(granted)} coins
         </p>
       </div>
 
-      <div className="grid items-stretch gap-4 sm:grid-cols-2">
-        <WikiCard card={asVersusCard(match.challenger)} interactive={false} />
-        <WikiCard card={asVersusCard(match.opponent)} interactive={false} />
+      {/* Per-round breakdown */}
+      <div className="panel mx-auto max-w-2xl space-y-2 p-4 text-left">
+        <h3 className="text-sm font-semibold text-white">Round by round</h3>
+        <ul className="divide-y divide-surface-border">
+          {match.rounds.map((round, index) => {
+            const scored = result.rounds[index];
+            return (
+              <li key={index} className="flex items-center gap-3 py-2 text-sm">
+                <span className="w-14 shrink-0 font-mono text-xs tabular-nums text-slate-500">
+                  R{index + 1}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-slate-200">
+                  {round.challenger.displayTitle}
+                  <span className="text-slate-600"> vs </span>
+                  {round.opponent.displayTitle}
+                </span>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-slate-400">
+                  {scored ? `${scored.challengerScore}–${scored.opponentScore}` : '—'}
+                  {scored?.challengerCorrect !== null && scored?.challengerCorrect !== undefined
+                    ? ` · ${scored.challengerCorrect}/${round.quiz.length} quiz`
+                    : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
       <div className="flex flex-wrap justify-center gap-2">
@@ -782,26 +968,32 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
       </h2>
       <ul className="space-y-2">
         {history.map((entry) => (
-          <li
-            key={entry.id}
-            className="panel flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm"
-          >
-            <OutcomeBadge entry={entry} />
-            <span className="min-w-0 flex-1 truncate text-slate-300">
-              {entry.challengerCard?.displayTitle ?? '?'}
-              <span className="text-slate-600"> vs </span>
-              {entry.isBot ? 'House deck' : entry.opponent}
-              {entry.opponentCard ? (
-                <span className="text-slate-500"> ({entry.opponentCard.displayTitle})</span>
-              ) : null}
-            </span>
-            {entry.status === 'COMPLETED' ? (
-              <span className="font-mono tabular-nums text-slate-400">
-                {entry.challengerScore}â€“{entry.opponentScore}
+          <li key={entry.id} className="panel space-y-1.5 px-4 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <OutcomeBadge entry={entry} />
+              <span className="min-w-0 flex-1 truncate text-slate-300">
+                {entry.challengerCard?.displayTitle ?? '?'}
+                <span className="text-slate-600"> vs </span>
+                {entry.isBot ? 'House deck' : entry.opponent}
+                {entry.opponentCard ? (
+                  <span className="text-slate-500"> ({entry.opponentCard.displayTitle})</span>
+                ) : null}
               </span>
-            ) : (
-              <span className="text-xs text-amber-300">Pending</span>
-            )}
+              {entry.status === 'COMPLETED' ? (
+                <span className="font-mono tabular-nums text-slate-400">
+                  {entry.challengerScore}–{entry.opponentScore}
+                </span>
+              ) : (
+                <span className="text-xs text-amber-300">Pending</span>
+              )}
+            </div>
+            {entry.rounds && entry.rounds.length > 0 ? (
+              <p className="font-mono text-[11px] tabular-nums text-slate-500">
+                {entry.rounds
+                  .map((round) => `${round.challengerScore}–${round.opponentScore}`)
+                  .join(' · ')}
+              </p>
+            ) : null}
           </li>
         ))}
       </ul>
