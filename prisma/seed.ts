@@ -1,8 +1,8 @@
 /**
  * prisma/seed.ts
  * ---------------------------------------------------------------------------
- * Builds the card catalogue from live Wikipedia data, then creates a small
- * demo account so the UI has something to show.
+ * Builds the card catalogue from live Wikipedia data, then creates a demo
+ * account so the UI has something to show.
  *
  *   npm run db:seed
  *
@@ -19,6 +19,15 @@
  * This script deliberately imports `@/lib/wikipedia` and `@/lib/prisma` rather
  * than `@/lib/server/cards`: those modules carry the `server-only` marker,
  * which throws when loaded outside the Next.js RSC environment.
+ *
+ * ## The demo account
+ *
+ * `SEED_DEMO_PASSWORD` (default `wiki-masters-demo`) is hashed with the same
+ * scrypt implementation the sign-in flow uses, so the seeded account can
+ * actually log in and exercise the authenticated routes. A fixed default is
+ * acceptable *only* because this is local development data; the seed refuses
+ * to run against a database that already holds real users unless
+ * `SEED_DEMO_PASSWORD` is set explicitly.
  */
 
 import 'dotenv/config';
@@ -27,6 +36,45 @@ import { CARD_POOL } from '../src/lib/card-pool';
 import { prisma } from '../src/lib/prisma';
 import { getCardProfiles, type CardProfile } from '../src/lib/wikipedia';
 import { rarityRank } from '../src/lib/scoring';
+import { hashPassword } from '../src/lib/auth/password';
+
+/**
+ * The 25 articles seeded into the catalogue.
+ *
+ * Chosen to span every rarity tier rather than to be the 25 most-read pages:
+ * a starter catalogue where everything is Legendary makes the rarity ladder
+ * meaningless and hides balance problems until production.
+ */
+const SEED_TITLES: readonly string[] = [
+  // Low traffic -> Common / PC
+  'Antikythera mechanism',
+  'Enigma machine',
+  'Ruby (programming language)',
+  'Hedy Lamarr',
+  'Sagrada Família',
+  'Voyager 1',
+  // Mid -> Rare / Super Rare
+  'Ada Lovelace',
+  'Grace Hopper',
+  'Alan Turing',
+  'Albert Einstein',
+  'Marie Curie',
+  'Dune (novel)',
+  'Jurassic Park (film)',
+  'Casablanca (film)',
+  'The Lord of the Rings',
+  'The Beatles',
+  'Jazz',
+  // High -> Super Rare / Ultra Rare / Legendary
+  'Pokémon',
+  'Taylor Swift',
+  'World War II',
+  'Barack Obama',
+  'Donald Trump',
+  'ChatGPT',
+  'COVID-19 pandemic',
+  'United States',
+];
 
 const DEMO_USER = {
   username: 'demo_wiki_master',
@@ -34,6 +82,8 @@ const DEMO_USER = {
   bio: 'Playing the demo account. Cards are generated from real English Wikipedia articles.',
   coins: 5000,
 } as const;
+
+const DEFAULT_DEMO_PASSWORD = 'wiki-masters-demo';
 
 const DEMO_GUILD = {
   name: 'The Footnotes',
@@ -43,27 +93,43 @@ const DEMO_GUILD = {
 /** How many of the best cards the demo account starts with. */
 const DEMO_CARD_COUNT = 12;
 
+/**
+ * Titles to try if one of `SEED_TITLES` is unavailable, so a single renamed
+ * article cannot fail the whole seed.
+ */
+const FALLBACK_TITLES: readonly string[] = CARD_POOL;
+
 async function generateCatalogue(): Promise<CardProfile[]> {
-  process.stdout.write(`Fetching live metrics for ${CARD_POOL.length} articles…\n`);
+  const requested = [...SEED_TITLES];
+  process.stdout.write(`Fetching live metrics for ${requested.length} articles…\n`);
 
-  const profiles = await getCardProfiles(CARD_POOL);
+  const profiles = await getCardProfiles(requested);
   const valid = profiles.filter((profile): profile is CardProfile => profile !== null);
-  const skipped = profiles.length - valid.length;
 
-  process.stdout.write(
-    `  resolved ${valid.length}/${CARD_POOL.length}` +
-      (skipped > 0 ? ` (${skipped} skipped)` : '') +
-      '\n',
-  );
+  const missing = requested.filter((_, index) => profiles[index] === null);
+
+  if (valid.length === 0) {
+    // Every title failed. Fall back to the wider pool so a bad seed list is
+    // still recoverable without editing this file.
+    process.stdout.write(
+      `  none of the seed titles resolved; falling back to ${FALLBACK_TITLES.length} pool articles…\n`,
+    );
+    const fallback = await getCardProfiles(FALLBACK_TITLES);
+    return fallback.filter((profile): profile is CardProfile => profile !== null);
+  }
+
+  if (missing.length > 0) {
+    process.stdout.write(`  unavailable: ${missing.join(', ')}\n`);
+  }
+
+  process.stdout.write(`  resolved ${valid.length}/${requested.length}\n`);
 
   return valid;
 }
 
-async function persistCards(profiles: readonly CardProfile[]): Promise<string[]> {
-  const ids: string[] = [];
-
+async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
   for (const profile of profiles) {
-    const card = await prisma.card.upsert({
+    await prisma.card.upsert({
       where: { wikiTitle: profile.wikiTitle },
       create: {
         wikiTitle: profile.wikiTitle,
@@ -92,21 +158,47 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<string[]>
         pageUrl: profile.pageUrl,
         defAt: new Date(),
       },
-      select: { id: true },
     });
-    ids.push(card.id);
   }
+}
 
-  return ids;
+/**
+ * Guard against seeding a database that holds real player data.
+ *
+ * Seeding is idempotent for cards (upsert) and for the demo user (upsert by
+ * username), but it also resets the demo account's coin balance, which would be
+ * destructive against a shared environment. Set `SEED_DEMO_PASSWORD` to opt in
+ * explicitly when the database already contains other users.
+ */
+async function assertSafeToSeedDemo(): Promise<void> {
+  if (process.env.SEED_DEMO_PASSWORD) return;
+
+  const realUsers = await countRealUsers();
+  if (realUsers > 0) {
+    throw new Error(
+      `Refusing to seed: this database already contains ${realUsers} user(s) other than the ` +
+        "demo account, and seeding resets the demo account's coin balance. Set " +
+        'SEED_DEMO_PASSWORD to confirm this is a development database.',
+    );
+  }
+}
+
+async function countRealUsers(): Promise<number> {
+  // The demo account itself does not count as a real user.
+  return prisma.user.count({ where: { username: { not: DEMO_USER.username } } });
 }
 
 async function createDemoUser(): Promise<string> {
+  const password = process.env.SEED_DEMO_PASSWORD ?? DEFAULT_DEMO_PASSWORD;
+  const passwordHash = await hashPassword(password);
+
   const user = await prisma.user.upsert({
     where: { username: DEMO_USER.username },
-    create: DEMO_USER,
-    update: { coins: DEMO_USER.coins, bio: DEMO_USER.bio },
+    create: { ...DEMO_USER, passwordHash },
+    update: { coins: DEMO_USER.coins, bio: DEMO_USER.bio, passwordHash },
     select: { id: true },
   });
+
   return user.id;
 }
 
@@ -201,6 +293,9 @@ function printSummary(profiles: readonly CardProfile[]): void {
 }
 
 async function main(): Promise<void> {
+  // Checked before any write so a refusal leaves the database untouched.
+  await assertSafeToSeedDemo();
+
   const profiles = await generateCatalogue();
 
   if (profiles.length === 0) {
@@ -217,8 +312,11 @@ async function main(): Promise<void> {
   await grantDemoCollection(userId);
   await createDemoAuction(userId);
 
-  process.stdout.write(`\nDemo account ready: ${DEMO_USER.username} (${DEMO_USER.coins} coins)\n`);
-  process.stdout.write('Done. Run `npm run dev` and open http://localhost:3000\n');
+  const password = process.env.SEED_DEMO_PASSWORD ?? DEFAULT_DEMO_PASSWORD;
+  process.stdout.write(
+    `\nDemo account ready: ${DEMO_USER.email} / ${password} (${DEMO_USER.coins} coins)\n`,
+  );
+  process.stdout.write('Done. Run `npm run dev` and open http://localhost:3000/login\n');
 }
 
 main()

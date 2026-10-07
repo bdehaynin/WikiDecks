@@ -12,11 +12,18 @@
  *
  *   new PrismaClient({ adapter: new PrismaPg({ connectionString }) })
  *
- * ## Why a singleton?
+ * ## Why the client is created lazily
  *
- * `next dev` hot-reloads modules on every save. Without caching the client on
- * `globalThis`, each reload would open a new connection pool and PostgreSQL
- * would eventually refuse connections.
+ * `createPrismaClient()` throws when `DATABASE_URL` is missing, and that used
+ * to happen at *import* time. `lib/server/cards.ts` imports this module
+ * unconditionally so it can fall back to live Wikipedia when there is no
+ * database — so an eager throw turned "no database configured" into a
+ * module-load crash that surfaced as a confusing 500 on whichever route
+ * happened to import first, rather than as an error at the point of use.
+ *
+ * The exported `prisma` is therefore a `Proxy` that constructs the real client
+ * on first property access. Importing it is always safe; a missing
+ * `DATABASE_URL` is reported by whichever query actually needs it.
  *
  * This module must never be imported from a client component: it pulls in
  * `pg`, which is Node-only.
@@ -26,7 +33,28 @@ import { PrismaPg } from '@prisma/adapter-pg';
 
 import { PrismaClient } from '@/generated/prisma/client';
 
-function createPrismaClient(): PrismaClient {
+/** Cached on `globalThis` so hot-reloads reuse one connection pool. */
+const globalForPrisma = globalThis as unknown as {
+  prisma: PrismaClient | undefined;
+};
+
+/**
+ * Module-scoped instance.
+ *
+ * This is the variable that actually guarantees a single client. `globalThis`
+ * below only extends the lifetime across hot-reloads in development.
+ */
+let instance: PrismaClient | undefined;
+
+function resolveClient(): PrismaClient {
+  if (instance) return instance;
+
+  // A previous hot-reload stashed the client on globalThis; reuse its pool.
+  if (process.env.NODE_ENV !== 'production' && globalForPrisma.prisma) {
+    instance = globalForPrisma.prisma;
+    return instance;
+  }
+
   const connectionString = process.env.DATABASE_URL;
 
   if (!connectionString) {
@@ -38,21 +66,48 @@ function createPrismaClient(): PrismaClient {
 
   const adapter = new PrismaPg({ connectionString });
 
-  return new PrismaClient({
+  const client = new PrismaClient({
     adapter,
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
   });
+
+  // Cache for the lifetime of this module instance in *all* environments.
+  //
+  // Only the globalThis hand-off is dev-only: in production the module is
+  // evaluated once per process, and inheriting a pool from a warm parent (as
+  // happens with some serverless runtimes) would be worse than creating our
+  // own. Gating this line on NODE_ENV would mean that under `next start` the
+  // cache never populates and *every property access builds a new client and a
+  // new connection pool*, which exhausts PostgreSQL's connection limit.
+  instance = client;
+
+  if (process.env.NODE_ENV !== 'production') {
+    globalForPrisma.prisma = client;
+  }
+
+  return client;
 }
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
-};
-
-export const prisma: PrismaClient = globalForPrisma.prisma ?? createPrismaClient();
-
-if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.prisma = prisma;
-}
+/**
+ * Lazily-initialised Prisma client.
+ *
+ * Only the `get` trap is defined, deliberately. A `getPrototypeOf` trap would
+ * force construction whenever anything merely *inspects* the object — and
+ * Node's `util.inspect` calls it, so a harmless `console.log(prisma)` would
+ * throw on a database-less setup. The cost is that `prisma instanceof
+ * PrismaClient` is false; nothing in this codebase needs that.
+ *
+ * Methods are bound to the resolved client: the Prisma 7 generated client uses
+ * private class fields, so forwarding an unbound method would throw
+ * "cannot read private member" the moment it was called.
+ */
+export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, property) {
+    const client = resolveClient();
+    const value = Reflect.get(client as object, property);
+    return typeof value === 'function' ? value.bind(client) : value;
+  },
+});
 
 /** Re-export the generated model/enum types for convenience. */
 export type { Auction, Card, Guild, Trade, User, UserCard } from '@/generated/prisma/client';

@@ -68,6 +68,13 @@ model User {
   coins  Int       @default(0)
   avatar String?
   bio    String?
+  /// scrypt hash of the password, in the format produced by
+  /// `src/lib/auth/password.ts`. Null for accounts created before
+  /// authentication existed, or via OAuth; those users must use a
+  /// provider that does not need a local password.
+  ///
+  /// Never selected into a session payload — see `src/lib/auth.ts`.
+  passwordHash String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -77,6 +84,7 @@ model User {
   tradesReceived  Trade[]        @relation("TradeReceiver")
   guildsLed       Guild[]        @relation("GuildLeader")
   guildMembership GuildMember[]
+  packPurchases   PackPurchase[]
 
   @@index([createdAt])
   @@map("users")
@@ -114,6 +122,7 @@ model Card {
 
   owners   UserCard[]
   trades   TradeCard[]
+  purchases PackPurchaseCard[]
 
   @@index([rarity])
   @@index([atk])
@@ -136,9 +145,69 @@ model UserCard {
 
   /// A player owns a given card once; duplicate copies are a future feature
   /// (see README > Known gaps).
+  ///
+  /// NOTE: this constraint makes booster packs non-idempotent — see
+  /// `PackPurchase` below, which is why purchasing needs a purchase record
+  /// rather than just re-inserting `UserCard` rows.
   @@unique([userId, cardId])
   @@index([userId, acquiredAt])
   @@map("user_cards")
+}
+
+/// An immutable record of one paid booster-pack opening.
+///
+/// ## Why this table exists
+///
+/// A purchase is not just "insert some UserCard rows". It is a money movement
+/// plus a set of rewards, and it has three requirements that the `UserCard`
+/// table alone cannot satisfy:
+///
+///   1. **Replay protection.** If the client retries (double-click, flaky
+///      network, refresh) the coins must not be spent twice. The `seed` is
+///      minted server-side and stored here, so a retry can be detected and
+///      the original result replayed instead of recomputed.
+///   2. **Auditability.** When a player says "I never got that Legendary",
+///      this row plus its cards is the proof of what was owed and delivered.
+///   3. **Duplicate tolerance.** `UserCard` is unique on (userId, cardId), so
+///      a pack that rolls a card the player already owns cannot be inserted
+///      twice. That case is resolved by skipping the duplicate and refunding
+///      its slot rather than failing the whole purchase.
+model PackPurchase {
+  id     String @id @default(cuid())
+  userId String
+  /// `PackDefinition.id` from `src/lib/packs.ts`.
+  packId String
+  /// Server-minted. The client never supplies this — see
+  /// `src/app/api/packs/purchase/route.ts`.
+  seed String @unique
+  /// Coins actually charged. Equal to the pack cost unless the purchase was
+  /// refunded for a duplicate roll.
+  cost    Int
+  /// Coins returned because a rolled card was already owned.
+  refunded Int       @default(0)
+  createdAt DateTime @default(now())
+
+  user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cards PackPurchaseCard[]
+
+  @@index([userId, createdAt])
+  @@map("pack_purchases")
+}
+
+/// Join table recording which cards a purchase actually delivered.
+model PackPurchaseCard {
+  id         String @id @default(cuid())
+  purchaseId String
+  cardId     String
+  /// Slot position within the pack, so the reveal order is reproducible.
+  slot Int
+
+  purchase PackPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  card     Card         @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([purchaseId, slot])
+  @@index([cardId])
+  @@map("pack_purchase_cards")
 }
 
 /// A listed-for-sale copy of a specific `UserCard`.

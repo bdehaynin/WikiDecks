@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookMarked, Coins, LayoutGrid, PackageOpen } from 'lucide-react';
+import { signOut, useSession } from 'next-auth/react';
+import { BookMarked, LayoutGrid, LogIn, LogOut, PackageOpen, UserRound } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 
@@ -14,6 +15,7 @@ const NAV_ITEMS = [
 
 export function SiteHeader() {
   const pathname = usePathname();
+  const { data: session, status } = useSession();
 
   return (
     <header className="sticky top-0 z-40 border-b border-surface-border bg-surface/80 backdrop-blur-md">
@@ -58,16 +60,46 @@ export function SiteHeader() {
         </nav>
 
         {/*
-          Placeholder until authentication lands. `NEXTAUTH_SECRET` and
-          `NEXTAUTH_URL` are already provisioned in `.env.example`; see
-          README > Roadmap.
+          Session-aware account area.
+
+          The coin balance is deliberately *not* rendered from the session: the
+          JWT does not carry it, and a stale balance held in client state would
+          show a player an amount they no longer have right after a purchase.
+          The live balance is served by `/api/collection`.
         */}
-        <div
-          className="hidden items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-slate-300 ring-1 ring-surface-border md:inline-flex"
-          title="Sign-in is not implemented yet"
-        >
-          <Coins className="h-4 w-4 text-amber-400" aria-hidden />
-          <span className="font-mono tabular-nums">0</span>
+        <div className="flex items-center gap-2">
+          {status === 'loading' ? (
+            <div className="h-8 w-20 animate-pulse rounded-lg bg-surface-raised" aria-hidden />
+          ) : session?.user ? (
+            <>
+              <Link
+                href="/collection"
+                className="hidden items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-slate-200 ring-1 ring-surface-border transition-colors hover:bg-surface-raised/70 sm:inline-flex"
+                title={session.user.email}
+              >
+                <UserRound className="h-4 w-4 text-blue-400" aria-hidden />
+                <span className="max-w-[8rem] truncate">{session.user.username}</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => void signOut({ callbackUrl: '/' })}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-slate-400 transition-colors hover:text-slate-100"
+                title="Sign out"
+              >
+                <LogOut className="h-4 w-4" aria-hidden />
+                <span className="hidden md:inline">Sign out</span>
+              </button>
+            </>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-500"
+            >
+              <LogIn className="h-4 w-4" aria-hidden />
+              <span className="hidden sm:inline">Sign in</span>
+            </Link>
+          )}
         </div>
       </div>
     </header>

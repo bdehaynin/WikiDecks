@@ -50,9 +50,15 @@ cp .env.example .env          # then edit WIKIMEDIA_USER_AGENT (see below)
 
 docker compose up -d db       # or point DATABASE_URL at your own Postgres
 npm run db:generate           # generate the Prisma client
-npm run db:push               # create the schema
-npm run db:seed               # generate cards from Wikipedia (~1-2 min)
+npm run db:migrate            # apply migrations (or `npm run db:push` in dev)
+npm run db:seed               # generate 25 cards from Wikipedia (~30 s)
 npm run dev                   # http://localhost:3000
+```
+
+The seed creates a demo account you can sign in with:
+
+```
+demo@wiki-masters.local / wiki-masters-demo     (5,000 coins)
 ```
 
 ### You can skip the database
@@ -90,8 +96,14 @@ Next.js App Router (React Server Components)
    ├── Server Components ──► src/lib/server/cards.ts      (catalogue + collection queries)
    │                     └─► src/lib/server/pack-opener.ts (deterministic pack opening)
    │
-   ├── Route handlers ───► /api/cards/[title]  ──► getCardProfile()
-   │                     └► /api/packs/open   ──► openPack()
+   ├── Route handlers ───► /api/cards/[title]     ──► getCardProfile()      (any article -> card)
+   │                     ├► /api/packs/open      ──► openPack()            (preview, free)
+   │                     ├► /api/packs/purchase  ──► coins -> UserCard     (paid, transactional)
+   │                     ├► /api/collection      ──► the player's inventory
+   │                     └► /api/auth/*          ──► NextAuth + /api/auth/register
+   │
+   ├── Auth ────────────► src/lib/auth.ts        (NextAuth, JWT sessions)
+   │                   └► src/lib/auth/password.ts (scrypt hashing)
    │
    └── src/lib/wikipedia.ts   ← the only module that touches the network
              │
@@ -104,6 +116,36 @@ Next.js App Router (React Server Components)
 
        PostgreSQL ◄── Prisma 7 (driver adapter: @prisma/adapter-pg + pg)
 ```
+
+### Accounts, coins and packs
+
+Authentication is NextAuth (Auth.js v4) with a Credentials provider backed by
+PostgreSQL. Passwords are hashed with **scrypt from `node:crypto`** — a
+memory-hard KDF that adds zero dependencies and zero native build steps. See
+`src/lib/auth/password.ts`.
+
+Sessions are JWTs, so identifying the caller costs no database round-trip. The
+coin balance is deliberately **not** in the token: it changes on every purchase,
+and a stale balance in client state would show a player funds they no longer
+have. The purchase route re-reads it inside the transaction.
+
+`POST /api/packs/purchase` is the one route where money and rewards move, so it
+assumes the caller is hostile:
+
+| Defence                                         | Why                                                                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Session required (401)                          | Checked before any DB work                                                                                    |
+| Seed minted server-side (`crypto.randomUUID()`) | A client that picks its own seed can re-roll until it likes the result                                        |
+| `UPDATE ... WHERE coins >= cost`                | The balance check and the deduction are the _same_ statement, so two concurrent purchases cannot both succeed |
+| Everything in one transaction                   | A crash cannot take coins without granting cards                                                              |
+| `PackPurchase.seed` unique                      | Makes a replay a hard error rather than a silent double-spend                                                 |
+| Duplicate slots skipped + refunded              | `UserCard` is unique on (userId, cardId), so a rolled card you already own cannot be inserted twice           |
+
+The duplicate-refund rule is the subtle one. Without it, buying a second pack
+that rolls a card you already own would violate `user_cards_userId_cardId_key`,
+roll back the whole transaction, and leave you **broke and unrewarded**. Instead
+those slots are skipped and refunded at `cost / cardCount`, which keeps the
+expected value of a duplicate neutral.
 
 ### Design rules worth knowing
 
@@ -238,7 +280,8 @@ observed data that justified it.
 wiki-masters-english/
 ├── prisma/
 │   ├── schema.prisma              Data model (PostgreSQL)
-│   └── seed.ts                    Generates the catalogue from Wikipedia
+│   ├── migrations/                Versioned SQL; `db:deploy` applies them
+│   └── seed.ts                    Generates the catalogue + demo account
 ├── prisma.config.ts               Prisma 7 config (datasource URL, migrations)
 ├── scripts/
 │   └── preview-cards.ts           Balance-tuning CLI
@@ -247,20 +290,32 @@ wiki-masters-english/
 │   │   ├── layout.tsx             App shell, header, footer
 │   │   ├── page.tsx               Home dashboard
 │   │   ├── globals.css            Design tokens, .card-frame, components
+│   │   ├── login/page.tsx         Sign in
+│   │   ├── register/page.tsx      Sign up
 │   │   ├── collection/page.tsx    Collection grid + rarity/search filters
 │   │   ├── pack/page.tsx          Pack selector, real odds table, reveal
 │   │   └── api/
-│   │       ├── cards/[title]/     Any article -> a playable card
-│   │       └── packs/open/        Deterministic pack opening
+│   │       ├── auth/[...nextauth]/  NextAuth handler
+│   │       ├── auth/register/      POST: create an account
+│   │       ├── cards/[title]/      Any article -> a playable card
+│   │       ├── packs/open/         Deterministic pack preview (free)
+│   │       ├── packs/purchase/     Buy a pack with coins (transactional)
+│   │       └── collection/         The signed-in player's inventory
 │   ├── components/
 │   │   ├── wiki-card.tsx          The card
 │   │   ├── rarity-badge.tsx       Tier pill
 │   │   ├── booster-reveal.tsx     Animated opening (client)
-│   │   └── site-header.tsx        Navigation (client)
+│   │   ├── auth-form.tsx          Sign in / sign up (client)
+│   │   ├── auth-provider.tsx      SessionProvider (client)
+│   │   └── site-header.tsx        Navigation + session state (client)
 │   └── lib/
 │       ├── scoring.ts             ★ pure stat math, no I/O
 │       ├── wikipedia.ts           ★ the only network-touching module
 │       ├── packs.ts               Pack definitions + seeded RNG, pure
+│       ├── auth.ts                NextAuth configuration
+│       ├── auth/
+│       │   ├── password.ts        scrypt hashing, zero dependencies
+│       │   └── session.ts         getCurrentUser / getCurrentUserId
 │       ├── card-pool.ts           Curated article pool
 │       ├── card-types.ts          Types shared across the RSC boundary
 │       ├── rarity-styles.ts       Tailwind-safe tier class maps
@@ -281,19 +336,20 @@ wiki-masters-english/
 
 ## Environment variables
 
-| Variable                            | Required | Purpose                                                     |
-| ----------------------------------- | -------- | ----------------------------------------------------------- |
-| `DATABASE_URL`                      | for DB   | PostgreSQL connection string                                |
-| `NEXTAUTH_SECRET`                   | for auth | NextAuth signing secret (`npx auth secret`)                 |
-| `NEXTAUTH_URL`                      | for auth | Canonical app URL                                           |
-| `WIKIMEDIA_USER_AGENT`              | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429 |
-| `WIKIPEDIA_ORIGIN`                  | no       | Override the API host (tests/mocks)                         |
-| `WIKIMEDIA_ORIGIN`                  | no       | Override the pageviews host                                 |
-| `WIKIPEDIA_REQUEST_TIMEOUT_MS`      | no       | Per-request timeout (default 12000)                         |
-| `WIKIPEDIA_CACHE_TTL_MS`            | no       | Response cache TTL (default 6h)                             |
-| `WIKIPEDIA_MAX_CACHE_ENTRIES`       | no       | Cache size cap (default 500)                                |
-| `WIKIPEDIA_MIN_REQUEST_INTERVAL_MS` | no       | Minimum gap between requests (default 120)                  |
-| `WIKIPEDIA_MAX_RETRIES`             | no       | Retries on 429/5xx (default 3)                              |
+| Variable                            | Required | Purpose                                                                       |
+| ----------------------------------- | -------- | ----------------------------------------------------------------------------- |
+| `DATABASE_URL`                      | for DB   | PostgreSQL connection string                                                  |
+| `NEXTAUTH_SECRET`                   | for auth | NextAuth signing secret (`npx auth secret`)                                   |
+| `NEXTAUTH_URL`                      | for auth | Canonical app URL. Must match the served origin, or Credentials sign-in fails |
+| `SEED_DEMO_PASSWORD`                | no       | Password for the seeded demo account (default `wiki-masters-demo`)            |
+| `WIKIMEDIA_USER_AGENT`              | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429                   |
+| `WIKIPEDIA_ORIGIN`                  | no       | Override the API host (tests/mocks)                                           |
+| `WIKIMEDIA_ORIGIN`                  | no       | Override the pageviews host                                                   |
+| `WIKIPEDIA_REQUEST_TIMEOUT_MS`      | no       | Per-request timeout (default 12000)                                           |
+| `WIKIPEDIA_CACHE_TTL_MS`            | no       | Response cache TTL (default 6h)                                               |
+| `WIKIPEDIA_MAX_CACHE_ENTRIES`       | no       | Cache size cap (default 500)                                                  |
+| `WIKIPEDIA_MIN_REQUEST_INTERVAL_MS` | no       | Minimum gap between requests (default 120)                                    |
+| `WIKIPEDIA_MAX_RETRIES`             | no       | Retries on 429/5xx (default 3)                                                |
 
 ---
 
@@ -311,10 +367,11 @@ wiki-masters-english/
 | `npm run format:check`  | Prettier check                              |
 | `npm run verify`        | typecheck + lint + format:check             |
 | `npm run db:generate`   | Generate the Prisma client                  |
-| `npm run db:push`       | Push schema straight to the database        |
-| `npm run db:migrate`    | Create a migration                          |
+| `npm run db:push`       | Push schema straight to the database (dev)  |
+| `npm run db:migrate`    | Create/apply a migration                    |
+| `npm run db:deploy`     | Apply migrations (production)               |
 | `npm run db:studio`     | Prisma Studio                               |
-| `npm run db:seed`       | Generate the card catalogue from Wikipedia  |
+| `npm run db:seed`       | Generate 25 cards + the demo account        |
 | `npm run cards:preview` | Print live stat breakdowns (balance tuning) |
 
 ---
@@ -323,8 +380,8 @@ wiki-masters-english/
 
 Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 
-- **`User`** — `username`, `email`, `coins`, `avatar`. Owns cards, auctions,
-  trades and guilds.
+- **`User`** — `username`, `email`, `coins`, `avatar`, `passwordHash`. Owns
+  cards, auctions, trades, guilds and pack purchases.
 - **`Card`** — one row per _article_, not per copy. Unique on `wikiTitle`.
   Holds `rarity`, `atk`, `def`, `pageviews`, `categories String[]`.
 - **`UserCard`** — one copy of a card in a player's collection, with
@@ -333,14 +390,18 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
   same copy cannot be listed twice.
 - **`Trade`** — a swap between two players.
 - **`Guild`** — a persistent group with a `leaderId`.
+- **`PackPurchase`** — an immutable record of a paid opening: `seed` (unique),
+  `cost`, `refunded`.
+- **`PackPurchaseCard`** — which cards a purchase delivered, in slot order.
 
-Two join tables were added beyond the base model, because without them two of
-the models cannot function:
+Three join tables exist beyond the base model, because without them the models
+cannot function:
 
 - **`TradeCard`** — which cards each side is offering. Without it a `Trade`
   carries no payload and cannot be fulfilled.
 - **`GuildMember`** — guild membership and role. Without it a guild is
   permanently a single member.
+- **`PackPurchaseCard`** — the audit trail for a purchase.
 
 A few deliberate decisions:
 
@@ -351,6 +412,11 @@ A few deliberate decisions:
   [Why PostgreSQL](#why-postgresql).
 - **Cards are one row per article.** Stats stay consistent everywhere while
   Wikipedia's metrics drift; `defAt` records when stats were last refreshed.
+- **`UserCard` is unique on (userId, cardId)** — one row per distinct card.
+  This is why the purchase route refunds duplicate rolls instead of failing; see
+  [Accounts, coins and packs](#accounts-coins-and-packs).
+- **`passwordHash` is nullable and never enters the JWT.** Nullable so OAuth
+  accounts can exist later without a local password.
 
 ---
 
@@ -390,11 +456,76 @@ curl localhost:3000/api/cards/Taylor_Swift
 
 ### `GET /api/packs/open?packId=<id>[&seed=<seed>]`
 
-Returns a complete opening. Same seed always yields the same cards.
+Returns a complete opening. Same seed always yields the same cards. This is a
+**free preview** — it does not charge coins or grant anything.
 
 ```bash
 curl 'localhost:3000/api/packs/open?packId=encyclopedic-vault&seed=demo'
 ```
+
+### `POST /api/packs/purchase`
+
+Buys a pack with coins and persists the result. Requires a session.
+
+```bash
+curl -X POST localhost:3000/api/packs/purchase \
+  -H 'Content-Type: application/json' \
+  -b 'next-auth.session-token=…' \
+  -d '{"packId":"frontier-pack"}'
+```
+
+The request body may **only** contain `packId`. A client-supplied `seed` is
+ignored — that is deliberate, not an oversight.
+
+| Status | Meaning                                    |
+| ------ | ------------------------------------------ |
+| `201`  | Purchased; cards are now in the collection |
+| `400`  | Unknown pack, or malformed JSON            |
+| `401`  | Not signed in                              |
+| `402`  | Not enough coins (nothing is charged)      |
+| `503`  | Catalogue is empty; run `npm run db:seed`  |
+
+```jsonc
+{
+  "purchaseId": "clx…",
+  "packId": "frontier-pack",
+  "seed": "8639db72-0e5a-4d0b-a515-97b5ef088392", // server-generated
+  "cost": 750,
+  "refundedCoins": 150,      // duplicates in this pack
+  "coinsRemaining": 500,
+  "downgraded": false,       // a rolled tier was unavailable
+  "slots": [
+    { "slot": 0, "duplicate": false, "refundedCoins": 0, "rolledRarity": "RARE",   "card": { … } },
+    { "slot": 1, "duplicate": true,  "refundedCoins": 150, "rolledRarity": "COMMON", "card": null }
+  ]
+}
+```
+
+### `GET /api/collection`
+
+The signed-in player's inventory. Requires a session.
+
+```bash
+curl 'localhost:3000/api/collection?rarity=ULTRA_RARE&q=einstein&limit=50' -b '…'
+```
+
+Accepts `rarity`, `q`, `favoritesOnly` and `limit` (capped at 200). Returns the
+cards plus the player's live `coins` balance.
+
+### `POST /api/auth/register`
+
+```bash
+curl -X POST localhost:3000/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"you@example.com","username":"you","password":"at-least-8-chars"}'
+```
+
+Returns `201` with the created user, `400` for invalid input, or `409` if the
+email or username is taken. New accounts start with **1,000 coins**.
+
+All other auth endpoints (`/api/auth/signin`, `/api/auth/session`,
+`/api/auth/callback/*`, `/api/auth/signout`, `/api/auth/csrf`) are NextAuth's.
+The UI lives at `/login` and `/register`.
 
 ---
 
@@ -429,6 +560,16 @@ CI runs the same command. All three must pass.
   scoring and networking modules are heavily commented because their decisions
   are non-obvious.
 
+### Changing the schema
+
+```bash
+npm run db:migrate      # creates a migration and applies it
+npm run db:deploy       # applies pending migrations (CI / production)
+```
+
+`prisma/migrations/` is committed. Use `db:push` only for throwaway local
+databases — it skips migration history, which makes it impossible to roll back.
+
 ### Adding a card
 
 1. Add the article title to `src/lib/card-pool.ts`.
@@ -437,6 +578,21 @@ CI runs the same command. All three must pass.
 
 The title must be a substantial main-namespace article. Disambiguations, stubs
 under 500 bytes and namespace pages are rejected automatically.
+
+### Touching the purchase route
+
+`POST /api/packs/purchase` moves coins. Before changing it, re-verify with a
+live database:
+
+- an unauthenticated request returns `401`
+- a request with `coins < cost` returns `402` **and leaves the balance alone**
+- a body containing `seed` is ignored; the response seed is a server UUID
+- a duplicate roll is skipped and refunded, never inserted twice
+- `PackPurchase` gains exactly one row per successful purchase
+
+The invariant to protect is that coins and cards always move together. Any
+change that splits them across two transactions reintroduces the
+"charged but unrewarded" bug.
 
 ### Changing the stat formulas
 
@@ -466,23 +622,31 @@ This project depends on Wikimedia's free infrastructure.
 
 Deliberately not built yet, so nobody mistakes them for oversights:
 
-- **Authentication.** `NEXTAUTH_SECRET` / `NEXTAUTH_URL` are provisioned and the
-  schema is ready, but no sign-in flow exists. The coin counter in the header is
-  a placeholder, and `/collection` shows the live catalogue rather than a
-  specific player's collection.
-- **No pack purchase path.** `/api/packs/open` is a _preview_ endpoint. It
-  exposes its seed, which is safe because the seed determines the result
-  deterministically rather than being a guess. A real purchase must mint the
-  seed server-side, persist it, and re-derive cards from it — never trust a
-  client-supplied seed.
-- **Duplicate card copies.** `UserCard` has a `@@unique([userId, cardId])`
-  constraint, so a player cannot own two copies of the same card yet.
+- **The pack-opening UI does not call `/api/packs/purchase` yet.** The preview
+  screen still uses the free `/api/packs/open`. The paid route is complete,
+  tested against a live database and wired to PostgreSQL; what is missing is the
+  button that calls it and a reveal animation for the returned `slots`.
+- **`/collection` still renders the catalogue, not the signed-in player's
+  cards.** `/api/collection` serves the real inventory; the page has not been
+  switched over to it yet.
+- **JWT sessions cannot be revoked.** With `strategy: 'jwt'` there is no
+  server-side denylist, so a stolen cookie stays valid until it expires
+  (30 days). Acceptable for a game, not for anything else. The fix is either
+  database sessions (one query per request) or a token-version column.
+- **No rate limiting on `/api/auth/register`.** An attacker can enumerate
+  accounts by watching for `409`s, or simply fill the table. Needs a per-IP
+  limiter before this faces the public internet.
+- **No email verification or password reset.** Both need an email provider.
+- **Duplicate card copies.** `UserCard` is unique per (user, card), so pulling a
+  duplicate refunds the slot rather than adding a second copy. Supporting real
+  duplicates would mean dropping that constraint or adding a `quantity` column.
 - **No auction bid history.** `Auction` tracks the current bid only.
-- **In-memory caching and rate limiting.** Both are per-process. A multi-instance
-  deployment needs Redis.
-- **No automated tests.** `npm run cards:preview` is the manual substitute for
-  testing the scoring engine; adding Vitest for `scoring.ts` is the obvious
-  first step.
+- **In-memory caching and rate limiting.** Both are per-process. A
+  multi-instance deployment needs Redis.
+- **No automated tests.** The purchase path was verified by hand against a live
+  PostgreSQL — auth rejection, the atomic spend guard, seed-rigging resistance,
+  duplicate refunds and the `402` path. Adding Vitest for `scoring.ts` plus
+  integration tests for the purchase route is the obvious next step.
 
 ---
 

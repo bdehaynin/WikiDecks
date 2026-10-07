@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 
+import { AuthProvider } from '@/components/auth-provider';
 import { SiteHeader } from '@/components/site-header';
 
 import './globals.css';
@@ -29,7 +30,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="min-h-screen font-sans">
-        <SiteHeader />
+        <AuthProvider>
+          <SiteHeader />
+        </AuthProvider>
         <main className="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">{children}</main>
         <footer className="border-t border-surface-border py-8">
           <div className="mx-auto w-full max-w-7xl px-4 text-xs text-slate-500 sm:px-6 lg:px-8">

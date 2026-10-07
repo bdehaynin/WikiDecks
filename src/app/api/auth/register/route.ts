@@ -1,0 +1,120 @@
+/**
+ * app/api/auth/register/route.ts
+ * ---------------------------------------------------------------------------
+ * `POST /api/auth/register` — account creation.
+ *
+ * Exists as a route handler rather than a Server Action because sign-up is a
+ * mutation that benefits from being callable from anywhere (the login page,
+ * a future mobile client, tests) with one obvious, auditable contract.
+ *
+ * ## Security notes
+ *
+ * - Passwords are hashed with scrypt before storage and are never returned,
+ *   logged, or included in an error message.
+ * - Duplicate email/username are reported with `409` and the *specific* field,
+ *   because this is a first-party form where the user typed the value; it is
+ *   not an enumeration oracle for arbitrary queries.
+ * - Every failure path returns the same shape so clients never have to parse
+ *   prose.
+ */
+
+import { NextResponse } from 'next/server';
+
+import { prisma } from '@/lib/prisma';
+import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
+
+export const runtime = 'nodejs';
+
+/** Username rules: 3-24 chars, letters/digits/underscore/hyphen. */
+const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,24}$/;
+
+/**
+ * Deliberately permissive: enough to catch obvious typos without rejecting
+ * valid addresses. Full RFC 5322 validation rejects real addresses.
+ */
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+interface RegisterBody {
+  email?: unknown;
+  username?: unknown;
+  password?: unknown;
+}
+
+function fail(message: string, status: number, field?: string) {
+  return NextResponse.json({ error: message, field }, { status });
+}
+
+export async function POST(request: Request) {
+  let body: RegisterBody;
+  try {
+    body = (await request.json()) as RegisterBody;
+  } catch {
+    return fail('Request body must be valid JSON.', 400);
+  }
+
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const username = typeof body.username === 'string' ? body.username.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+
+  if (!email || !username || !password) {
+    return fail('Email, username and password are all required.', 400);
+  }
+
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    return fail(`Password must be at most ${PASSWORD_MAX_LENGTH} characters.`, 400, 'password');
+  }
+
+  if (!EMAIL_PATTERN.test(email)) {
+    return fail('That does not look like a valid email address.', 400, 'email');
+  }
+
+  if (!USERNAME_PATTERN.test(username)) {
+    return fail(
+      'Username must be 3-24 characters, using only letters, numbers, underscores or hyphens.',
+      400,
+      'username',
+    );
+  }
+
+  const strengthError = validatePasswordStrength(password);
+  if (strengthError) return fail(strengthError, 400, 'password');
+
+  // Hash before touching the database: an existing account should not cost the
+  // request ~100 ms of scrypt work it will not use.
+  const existing = await prisma.user.findFirst({
+    where: { OR: [{ email }, { username }] },
+    select: { email: true, username: true },
+  });
+
+  if (existing) {
+    if (existing.email === email) {
+      return fail('An account with that email already exists.', 409, 'email');
+    }
+    return fail('That username is already taken.', 409, 'username');
+  }
+
+  const passwordHash = await hashPassword(password);
+
+  try {
+    const user = await prisma.user.create({
+      data: {
+        email,
+        username,
+        passwordHash,
+        // Starting balance. Enough for one Frontier Pack, so a new account can
+        // experience the core loop immediately.
+        coins: 1000,
+      },
+      select: { id: true, username: true, email: true, coins: true },
+    });
+
+    return NextResponse.json({ user }, { status: 201 });
+  } catch (error) {
+    // Unique-constraint race: two requests for the same email passed the check
+    // above and one lost. Report it as a normal conflict rather than a 500.
+    if (error instanceof Error && error.message.includes('Unique constraint')) {
+      return fail('That email or username is already registered.', 409);
+    }
+    throw error;
+  }
+}

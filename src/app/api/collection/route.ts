@@ -1,0 +1,137 @@
+/**
+ * app/api/collection/route.ts
+ * ---------------------------------------------------------------------------
+ * `GET /api/collection` — the signed-in player's inventory.
+ *
+ * ## Why a route and not just the page
+ *
+ * The `/collection` page server-renders the same data, but this endpoint is
+ * what client components refresh against after an action that changes the
+ * collection (buying a pack, favouriting a card). Keeping one query
+ * implementation means the page and the API cannot drift apart.
+ *
+ * Query parameters:
+ *   rarity=RARE          exact tier match
+ *   favoritesOnly=1      favourites only
+ *   q=<text>             matches display or wiki title
+ *   limit=<n>            capped at 200
+ */
+
+import { NextResponse } from 'next/server';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import {
+  computePower,
+  RARITY_LABELS,
+  RARITY_SLUGS,
+  RARITY_TIERS,
+  type RarityTier,
+} from '@/lib/scoring';
+
+export const runtime = 'nodejs';
+/** The result depends on who is signed in, so it must not be cached. */
+export const dynamic = 'force-dynamic';
+
+const MAX_LIMIT = 200;
+const DEFAULT_LIMIT = 60;
+
+export async function GET(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    return NextResponse.json({ error: 'You must be signed in.' }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const search = searchParams.get('q')?.trim() ?? '';
+  const favoritesOnly = searchParams.get('favoritesOnly') === '1';
+  const rarityParam = searchParams.get('rarity');
+
+  const rarity: RarityTier | null = (RARITY_TIERS as readonly string[]).includes(rarityParam ?? '')
+    ? (rarityParam as RarityTier)
+    : null;
+
+  const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
+  const limit = Math.min(
+    Math.max(Number.isFinite(limitParam) ? limitParam : DEFAULT_LIMIT, 1),
+    MAX_LIMIT,
+  );
+
+  const where = {
+    userId,
+    ...(favoritesOnly ? { isFavorite: true } : {}),
+    ...(rarity ? { card: { rarity } } : {}),
+    ...(search
+      ? {
+          OR: [
+            { card: { displayTitle: { contains: search, mode: 'insensitive' as const } } },
+            { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
+          ],
+        }
+      : {}),
+  };
+
+  try {
+    /*
+     * Two sequential queries rather than three parallel ones.
+     *
+     * `coins`, `username` and the *total* collection size all come from one
+     * `_count` aggregate on the user row, which replaces a separate
+     * `userCard.count()` round-trip. The two remaining queries are issued
+     * sequentially: they are cheap, they run against a pooled connection, and
+     * the extra round-trip is negligible next to the page render this feeds.
+     */
+    const owner = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        coins: true,
+        username: true,
+        _count: { select: { collection: true } },
+      },
+    });
+
+    // The session outlived the account (deleted while a cookie was still held).
+    if (!owner) {
+      return NextResponse.json({ error: 'Account no longer exists.' }, { status: 401 });
+    }
+
+    const rows = await prisma.userCard.findMany({
+      where,
+      include: { card: true },
+      orderBy: { acquiredAt: 'desc' },
+      take: limit,
+    });
+
+    return NextResponse.json({
+      cards: rows.map((row) => {
+        const card = row.card;
+        return {
+          id: card.id,
+          wikiTitle: card.wikiTitle,
+          displayTitle: card.displayTitle,
+          snippet: card.snippet,
+          imageUrl: card.imageUrl,
+          pageUrl:
+            card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+          rarity: card.rarity,
+          rarityLabel: RARITY_LABELS[card.rarity],
+          raritySlug: RARITY_SLUGS[card.rarity],
+          atk: card.atk,
+          def: card.def,
+          power: computePower(card.atk, card.def, card.rarity),
+          pageviews: card.pageviews,
+          categories: card.categories,
+          isFavorite: row.isFavorite,
+          acquiredAt: row.acquiredAt.toISOString(),
+        };
+      }),
+      totalCount: owner._count.collection,
+      returnedCount: rows.length,
+      coins: owner.coins,
+      username: owner.username,
+    });
+  } catch (error) {
+    console.error('[collection] query failed:', error);
+    return NextResponse.json({ error: 'Could not read your collection.' }, { status: 500 });
+  }
+}
