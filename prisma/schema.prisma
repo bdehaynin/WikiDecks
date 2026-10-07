@@ -50,14 +50,6 @@ enum AuctionStatus {
   EXPIRED
 }
 
-enum TradeStatus {
-  PENDING
-  ACCEPTED
-  DECLINED
-  CANCELLED
-  COMPLETED
-}
-
 /// A player.
 model User {
   id       String  @id @default(cuid())
@@ -162,7 +154,6 @@ model Card {
   updatedAt DateTime @updatedAt
 
   owners   UserCard[]
-  trades   TradeCard[]
   purchases PackPurchaseCard[]
   sales    MarketSale[]
 
@@ -184,6 +175,7 @@ model UserCard {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   card     Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
   auctions Auction[]
+  tradeCards TradeCard[]
 
   /// A player owns a given card once; duplicate copies are a future feature
   /// (see README > Known gaps).
@@ -415,12 +407,25 @@ model MarketSale {
   @@map("market_sales")
 }
 
-/// A card-to-card swap between two players.
+/// A direct card swap proposed by one player to another.
+///
+/// ## Lifecycle
+///
+/// `PENDING` = awaiting the receiver's decision. `ACCEPTED` = the atomic
+/// swap ran (ownership moved, status stamped, `resolvedAt` set). `REJECTED`
+/// = receiver declined. `CANCELLED` = sender withdrew, or the swap engine
+/// invalidated the proposal because one of its cards moved elsewhere first.
+///
+/// ## Why `String`, not an enum
+///
+/// Same rationale as `Duel.status` and `User.subscriptionTier`: future
+/// states (counter-offers, expiry) must not require a schema migration.
+/// The valid values are enforced in `lib/trades.ts` and the routes.
 model Trade {
   id           String     @id @default(cuid())
   senderId     String
   receiverId   String
-  status       TradeStatus @default(PENDING)
+  status       String     @default("PENDING")
   senderNote   String?
   receiverNote String?
   createdAt    DateTime   @default(now())
@@ -428,30 +433,30 @@ model Trade {
   /// Set when the trade reaches a terminal state.
   resolvedAt   DateTime?
 
-  sender   User        @relation("TradeSender", fields: [senderId], references: [id], onDelete: Cascade)
-  receiver User        @relation("TradeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
-  cards    TradeCard[]
+  sender       User        @relation("TradeSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver     User        @relation("TradeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  offeredCards TradeCard[]
 
   @@index([receiverId, status])
   @@index([senderId, status])
   @@map("trades")
 }
 
-/// Join table listing what each side is offering.
+/// One exact card copy on one side of a trade.
 ///
-/// Required for `Trade` to mean anything: without it a trade carries no
-/// payload and cannot be fulfilled.
+/// Points at `UserCard` (not `Card`) so acceptance swaps *specific copies*:
+/// ownership moves by rewriting `UserCard.userId`, which is only safe when
+/// the row being moved is pinned down. `side` is `"SENDER"` or `"RECEIVER"`.
 model TradeCard {
-  id      String @id @default(cuid())
-  tradeId String
-  cardId  String
-  /// Which side of the trade this card sits on.
-  offeredBySenderId String
+  id         String @id @default(cuid())
+  tradeId    String
+  userCardId String
+  side       String
 
-  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
-  card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  trade    Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  userCard UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
 
-  @@unique([tradeId, cardId])
+  @@unique([tradeId, userCardId])
   @@index([tradeId])
   @@map("trade_cards")
 }

@@ -659,3 +659,104 @@ export function getLeaderboard(): Promise<{
 export function getAchievements(): Promise<{ achievements: AchievementView[] }> {
   return request<{ achievements: AchievementView[] }>('/api/achievements');
 }
+
+// ---------------------------------------------------------------------------
+// Direct trades
+// ---------------------------------------------------------------------------
+
+export interface TradeCardView {
+  userCardId: string;
+  side: 'SENDER' | 'RECEIVER';
+  card: {
+    id: string;
+    wikiTitle: string;
+    displayTitle: string;
+    snippet: string;
+    imageUrl: string | null;
+    rarity: string;
+    rarityLabel: string;
+    raritySlug: string;
+    atk: number;
+    def: number;
+    power: number;
+    pageviews: number;
+  };
+}
+
+export interface TradeView {
+  id: string;
+  status: string;
+  sender: { id: string; username: string };
+  receiver: { id: string; username: string };
+  senderNote: string | null;
+  receiverNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  offeredCards: TradeCardView[];
+}
+
+export interface TradeBuckets {
+  incoming: TradeView[];
+  outgoing: TradeView[];
+  history: TradeView[];
+}
+
+export interface PublicInventoryCard extends TradeCardView {
+  acquiredAt: string | null;
+}
+
+/** The caller's trades: incoming, outgoing and settled history. */
+export function listTrades(): Promise<TradeBuckets> {
+  return request<TradeBuckets>('/api/trades');
+}
+
+/** Propose a swap: your copies for specific copies of theirs. */
+export function createTrade(input: {
+  receiverId: string;
+  senderCardIds: string[];
+  receiverCardIds: string[];
+  senderNote?: string;
+}): Promise<{ trade: { id: string } }> {
+  return request<{ trade: { id: string } }>('/api/trades/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+export type TradeRespondAction = 'ACCEPT' | 'REJECT' | 'CANCEL';
+
+/** Answer a proposal. ACCEPT runs the atomic swap. */
+export function respondTrade(
+  tradeId: string,
+  action: TradeRespondAction,
+): Promise<{
+  tradeId: string;
+  status: string;
+  invalidatedTrades: number;
+  invalidatedAuctions: number;
+}> {
+  return request<{
+    tradeId: string;
+    status: string;
+    invalidatedTrades: number;
+    invalidatedAuctions: number;
+  }>('/api/trades/respond', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tradeId, action }),
+  });
+}
+
+/** Another player's public inventory for the trade picker. */
+export function getPublicInventory(userId: string): Promise<{
+  user: { id: string; username: string };
+  cards: PublicInventoryCard[];
+  note: string;
+}> {
+  return request<{
+    user: { id: string; username: string };
+    cards: PublicInventoryCard[];
+    note: string;
+  }>(`/api/users/inventory?userId=${encodeURIComponent(userId)}`);
+}

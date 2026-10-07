@@ -1,0 +1,232 @@
+/**
+ * lib/trades.test.ts
+ * ---------------------------------------------------------------------------
+ * Unit tests for direct-trade proposal parsing, acceptance validation and
+ * swap planning.
+ *
+ * Everything here is pure: no database, no network. The properties under
+ * test are that a swap moves each pinned copy to exactly the right new
+ * owner, that stale or auction-locked copies block acceptance, and that
+ * conflicting proposals are identified by copy — never by catalogue card.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  conflictingTradeIds,
+  parseTradeProposal,
+  planSwapMoves,
+  TRADE_MAX_CARDS_PER_SIDE,
+  validateAccept,
+} from './trades';
+
+const SENDER = 'sender-id';
+const RECEIVER = 'receiver-id';
+const THIRD = 'third-id';
+
+// ---------------------------------------------------------------------------
+// Proposal parsing
+// ---------------------------------------------------------------------------
+
+describe('parseTradeProposal', () => {
+  it('accepts a well-formed two-sided proposal', () => {
+    expect(
+      parseTradeProposal({
+        receiverId: RECEIVER,
+        senderCardIds: ['copy-a'],
+        receiverCardIds: ['copy-b'],
+        senderNote: 'Thoughts?',
+      }),
+    ).toEqual({
+      ok: true,
+      input: {
+        receiverId: RECEIVER,
+        senderCardIds: ['copy-a'],
+        receiverCardIds: ['copy-b'],
+        senderNote: 'Thoughts?',
+      },
+    });
+  });
+
+  it('requires a receiver and both sides non-empty', () => {
+    expect(parseTradeProposal({ senderCardIds: ['a'], receiverCardIds: ['b'] })).toEqual({
+      ok: false,
+      reason: 'RECEIVER_REQUIRED',
+    });
+    expect(
+      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: [], receiverCardIds: ['b'] }),
+    ).toEqual({ ok: false, reason: 'EMPTY_SIDE', side: 'SENDER' });
+    expect(
+      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: ['a'], receiverCardIds: [] }),
+    ).toEqual({ ok: false, reason: 'EMPTY_SIDE', side: 'RECEIVER' });
+  });
+
+  it('caps each side independently', () => {
+    const many = Array.from({ length: TRADE_MAX_CARDS_PER_SIDE + 1 }, (_, i) => `copy-${i}`);
+    expect(
+      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: many, receiverCardIds: ['b'] }),
+    ).toEqual({ ok: false, reason: 'TOO_MANY_CARDS', side: 'SENDER' });
+    expect(
+      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: ['a'], receiverCardIds: many }),
+    ).toEqual({ ok: false, reason: 'TOO_MANY_CARDS', side: 'RECEIVER' });
+  });
+
+  it('rejects a copy pinned on both sides', () => {
+    expect(
+      parseTradeProposal({
+        receiverId: RECEIVER,
+        senderCardIds: ['copy-a'],
+        receiverCardIds: ['copy-a'],
+      }),
+    ).toEqual({ ok: false, reason: 'DUPLICATE_CARD', userCardId: 'copy-a' });
+  });
+
+  it('rejects repeats within one side', () => {
+    expect(
+      parseTradeProposal({
+        receiverId: RECEIVER,
+        senderCardIds: ['copy-a', 'copy-a'],
+        receiverCardIds: ['copy-b'],
+      }),
+    ).toEqual({ ok: false, reason: 'DUPLICATE_CARD', userCardId: 'copy-a' });
+  });
+
+  it('caps notes at a tagline and trims them', () => {
+    expect(
+      parseTradeProposal({
+        receiverId: RECEIVER,
+        senderCardIds: ['a'],
+        receiverCardIds: ['b'],
+        senderNote: 'x'.repeat(281),
+      }),
+    ).toEqual({ ok: false, reason: 'NOTE_TOO_LONG' });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Acceptance validation
+// ---------------------------------------------------------------------------
+
+function liveSlots() {
+  return [
+    { userCardId: 'copy-a', side: 'SENDER' as const, ownerId: SENDER },
+    { userCardId: 'copy-b', side: 'RECEIVER' as const, ownerId: RECEIVER },
+  ];
+}
+
+describe('validateAccept', () => {
+  const base = {
+    status: 'PENDING',
+    senderId: SENDER,
+    receiverId: RECEIVER,
+    callerId: RECEIVER,
+    lockedCopyIds: new Set<string>(),
+  };
+
+  it('accepts a clean swap', () => {
+    expect(validateAccept({ ...base, slots: liveSlots() })).toEqual({ ok: true });
+  });
+
+  it('only honours PENDING trades', () => {
+    expect(validateAccept({ ...base, status: 'ACCEPTED', slots: liveSlots() })).toEqual({
+      ok: false,
+      reason: 'NOT_PENDING',
+    });
+  });
+
+  it('only the receiver may accept', () => {
+    for (const callerId of [SENDER, THIRD]) {
+      expect(validateAccept({ ...base, callerId, slots: liveSlots() })).toEqual({
+        ok: false,
+        reason: 'NOT_RECEIVER',
+      });
+    }
+  });
+
+  it('blocks copies that changed hands', () => {
+    const slots = [
+      { userCardId: 'copy-a', side: 'SENDER' as const, ownerId: THIRD },
+      { userCardId: 'copy-b', side: 'RECEIVER' as const, ownerId: RECEIVER },
+    ];
+    expect(validateAccept({ ...base, slots })).toEqual({
+      ok: false,
+      reason: 'STALE_OWNERSHIP',
+      userCardId: 'copy-a',
+    });
+  });
+
+  it('blocks copies on the auction block', () => {
+    expect(
+      validateAccept({
+        ...base,
+        slots: liveSlots(),
+        lockedCopyIds: new Set(['copy-b']),
+      }),
+    ).toEqual({ ok: false, reason: 'LOCKED_IN_AUCTION', userCardId: 'copy-b' });
+  });
+
+  it('checks lifecycle before ownership: settled beats stale', () => {
+    const slots = [{ userCardId: 'copy-a', side: 'SENDER' as const, ownerId: THIRD }];
+    expect(validateAccept({ ...base, status: 'CANCELLED', slots })).toEqual({
+      ok: false,
+      reason: 'NOT_PENDING',
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Swap planning
+// ---------------------------------------------------------------------------
+
+describe('planSwapMoves', () => {
+  it('sends each side to the other side', () => {
+    expect(
+      planSwapMoves({
+        senderId: SENDER,
+        receiverId: RECEIVER,
+        slots: [
+          { userCardId: 'copy-a', side: 'SENDER' },
+          { userCardId: 'copy-b', side: 'SENDER' },
+          { userCardId: 'copy-c', side: 'RECEIVER' },
+        ],
+      }),
+    ).toEqual([
+      { userCardId: 'copy-a', fromUserId: SENDER, toUserId: RECEIVER },
+      { userCardId: 'copy-b', fromUserId: SENDER, toUserId: RECEIVER },
+      { userCardId: 'copy-c', fromUserId: RECEIVER, toUserId: SENDER },
+    ]);
+  });
+
+  it('plans nothing for an empty slot list', () => {
+    expect(planSwapMoves({ senderId: SENDER, receiverId: RECEIVER, slots: [] })).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Conflict detection
+// ---------------------------------------------------------------------------
+
+describe('conflictingTradeIds', () => {
+  const swaps = [{ userCardId: 'copy-a' }, { userCardId: 'copy-b' }];
+
+  it('flags rival proposals pinning a swapped copy', () => {
+    expect(
+      conflictingTradeIds(swaps, [
+        { tradeId: 'rival-1', userCardIds: ['copy-a'] },
+        { tradeId: 'rival-2', userCardIds: ['copy-z'] },
+        { tradeId: 'rival-3', userCardIds: ['copy-b', 'copy-y'] },
+      ]).sort(),
+    ).toEqual(['rival-1', 'rival-3']);
+  });
+
+  it('matches by copy, never by catalogue card', () => {
+    // Same article, different copy: no conflict.
+    expect(
+      conflictingTradeIds(swaps, [{ tradeId: 'other-copy', userCardIds: ['copy-a2'] }]),
+    ).toEqual([]);
+  });
+
+  it('returns nothing when nothing overlaps', () => {
+    expect(conflictingTradeIds([], [{ tradeId: 'rival-1', userCardIds: ['copy-a'] }])).toEqual([]);
+  });
+});

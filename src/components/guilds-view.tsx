@@ -19,6 +19,7 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
   Award,
+  ArrowLeftRight,
   Crown,
   Loader2,
   LogIn,
@@ -49,6 +50,8 @@ import {
 } from '@/lib/api-client';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
+
+import { TradeProposalModal } from './trade-proposal-modal';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const CHAT_POLL_MS = 5_000;
@@ -470,6 +473,9 @@ function GuildDashboard({
   const [isLeaving, setIsLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
+  const [tradeTarget, setTradeTarget] = useState<{ id: string; username: string } | null>(null);
+  const { data: session } = useSession();
+  const selfId = session?.user?.id ?? null;
 
   async function leave() {
     setIsLeaving(true);
@@ -608,6 +614,17 @@ function GuildDashboard({
                 <span className="shrink-0 font-mono text-sm tabular-nums text-amber-300">
                   {formatNumber(member.score)}
                 </span>
+                {selfId !== null && member.userId !== selfId ? (
+                  <button
+                    type="button"
+                    onClick={() => setTradeTarget({ id: member.userId, username: member.username })}
+                    title={`Propose a trade to ${member.username}`}
+                    aria-label={`Propose a trade to ${member.username}`}
+                    className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-surface-raised hover:text-blue-300"
+                  >
+                    <ArrowLeftRight className="h-4 w-4" aria-hidden />
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -616,6 +633,15 @@ function GuildDashboard({
         {/* ------------------------------------------------------------ Chat */}
         <GuildChat guildId={guild.id} />
       </div>
+
+      {tradeTarget ? (
+        <TradeProposalModal
+          receiverId={tradeTarget.id}
+          receiverUsername={tradeTarget.username}
+          onClose={() => setTradeTarget(null)}
+          onCreated={() => setTradeTarget(null)}
+        />
+      ) : null}
 
       {/* ---------------------------------------------------- Achievements */}
       <section className="panel space-y-3 p-4" aria-label="Achievements">

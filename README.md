@@ -222,10 +222,10 @@ Rarity, ATK and DEF are decided server-side only.
 
 ### Why PostgreSQL
 
-The schema uses native enums (`Rarity`, `AuctionStatus`, `TradeStatus`) and
+The schema uses native enums (`Rarity`, `AuctionStatus`) and
 scalar lists (`Card.categories String[]`). Prisma supports neither on SQLite
 and only inconsistently on MySQL. `docker-compose.yml` provides a matching
-local instance.
+local instance. (Trade status is deliberately a plain string — see `Trade`.)
 
 ---
 
@@ -401,6 +401,8 @@ wiki-masters-english/
 │   │       ├── guilds/mine/        Caller's guild + scored roster
 │   │       ├── leaderboard/        Top players + top guilds (public)
 │   │       ├── achievements/       Catalogue + unlock state
+│   │       ├── trades/             GET buckets; POST create/respond
+│   │       ├── users/inventory/    Public cards for the trade picker
 │   │       ├── duels/allowance/     Read-only daily allowance
 │   │       ├── duels/history/       Recent duels with labels
 │   │       ├── duels/match/         Open duel + issue quiz (tier-gated)
@@ -523,7 +525,11 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
   was created, and outbid rows stay as the refund audit trail.
 - **`MarketSale`** — per-card realised price history, written on every
   settlement; the PRO chart reads this, not the auction rows.
-- **`Trade`** — a swap between two players.
+- **`Trade`** — a swap between two players: string `status`
+  (`PENDING`/`ACCEPTED`/`REJECTED`/`CANCELLED`), notes, `resolvedAt`, and
+  `offeredCards`.
+- **`TradeCard`** — one exact copy per side (`UserCard` + `SENDER`/`RECEIVER`),
+  unique per trade. Acceptance swaps ownership by rewriting `UserCard.userId`.
 - **`Guild`** — a persistent group: unique `name`, optional `description` and
   `iconUrl` badge, `leaderId`, plus `members` and `messages`.
 - **`GuildMember`** — roster row with `role` (`LEADER`/`OFFICER`/`MEMBER`),
@@ -546,8 +552,9 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 Three join tables exist beyond the base model, because without them the models
 cannot function:
 
-- **`TradeCard`** — which cards each side is offering. Without it a `Trade`
-  carries no payload and cannot be fulfilled.
+- **`TradeCard`** — which exact copies each side is offering (`UserCard` +
+  `SENDER`/`RECEIVER` side). Without it a `Trade` carries no payload and
+  cannot be fulfilled.
 - **`GuildMember`** — guild membership and role. Without it a guild is
   permanently a single member.
 - **`PackPurchaseCard`** — the audit trail for a purchase.
@@ -772,6 +779,21 @@ Members-only guild chat: `?guildId=…` lists the latest 50 messages
 oldest-first (`&before=ISO` pages backwards); posting takes
 `{"guildId","content"}` (1–500 chars). Both return `403` for non-members.
 
+### `POST /api/trades/create`
+
+```bash
+curl -X POST localhost:3000/api/trades/create \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"receiverId":"…","senderCardIds":["…"],"receiverCardIds":["…"]}'
+```
+
+Proposes a swap pinning exact owned copies (1–6 per side). `201` on success;
+`409` for stale ownership, auction-locked cards, or duplicate holdings.
+Answering is `POST /api/trades/respond {"tradeId":"…","action":"ACCEPT"}` —
+ACCEPT atomically swaps ownership, stamps ACCEPTED, and cancels rival
+pending trades plus live auctions on those copies. `GET /api/trades` returns
+incoming/outgoing/history buckets.
+
 ### `POST /api/duels/match`
 
 ```bash
@@ -948,7 +970,7 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   stat math, `packs.ts` seeded draws, `pro.ts` entitlements, artwork
   precedence, product catalogue, duel combat + quiz, auction bidding/escrow/
   settlement rules). The purchase, webhook,
-  perk, auction, duel and guild routes were reviewed by hand (the duel allowance SQL
+  perk, auction, duel, guild and trade routes were reviewed by hand (the duel allowance SQL
   was additionally executed against real Postgres semantics) but nothing
   re-checks them automatically. Route-level integration tests are the obvious
   next step.

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import {
+  ArrowLeftRight,
   BookMarked,
   Crown,
   LayoutGrid,
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { href: '/collection', label: 'Collection', icon: BookMarked },
   { href: '/marketplace', label: 'Marketplace', icon: Store },
   { href: '/guilds', label: 'Guilds', icon: Users },
+  { href: '/trades', label: 'Trades', icon: ArrowLeftRight },
   { href: '/leaderboard', label: 'Ranks', icon: Trophy },
   { href: '/duels', label: 'Duels', icon: Swords },
 ] as const;
