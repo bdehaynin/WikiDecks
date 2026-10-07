@@ -116,6 +116,8 @@ export type {
   AuctionStatus,
   Bid,
   Card,
+  DirectMessage,
+  Friendship,
   Guild,
   GuildMember,
   GuildMessage,

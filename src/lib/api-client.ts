@@ -224,6 +224,14 @@ export interface ProDailyResult {
   nextClaimAt: string;
 }
 
+export interface FreeBoosterResult {
+  opening: PackOpening;
+  granted: number;
+  duplicates: number;
+  boosters: number;
+  nextRefillAt: string;
+}
+
 export interface AuctionResult {
   auction: { id: string; startingBid: number; expiresAt: string; status: string };
   activeLimit: number;
@@ -719,6 +727,214 @@ export function getLeaderboard(): Promise<{
 /** Achievement catalogue with the caller's unlock state. */
 export function getAchievements(): Promise<{ achievements: AchievementView[] }> {
   return request<{ achievements: AchievementView[] }>('/api/achievements');
+}
+
+// ---------------------------------------------------------------------------
+// Free boosters
+// ---------------------------------------------------------------------------
+
+export interface BoosterState {
+  boosters: number;
+  cap: number;
+  nextRefillAt: string;
+}
+
+/** Read-only stockpile view (no spend). */
+export function getBoosters(): Promise<BoosterState> {
+  return request<BoosterState>('/api/packs/boosters');
+}
+
+/** Spend one stockpiled booster. Single-use Turnstile token required. */
+export function openFreeBooster(turnstileToken?: string | null): Promise<FreeBoosterResult> {
+  return request<FreeBoosterResult>('/api/packs/open-free', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(turnstileToken ? { turnstileToken } : {}),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Friends, messages, presence
+// ---------------------------------------------------------------------------
+
+export interface FriendView {
+  friendshipId: string;
+  userId: string;
+  username: string;
+  avatar: string | null;
+  lastSeenAt: string | null;
+  online: boolean;
+}
+
+export interface FriendRequestView {
+  friendshipId: string;
+  userId: string;
+  username: string;
+  avatar: string | null;
+  createdAt: string;
+}
+
+export interface DirectMessageView {
+  id: string;
+  content: string;
+  createdAt: string;
+  senderId: string;
+  isMine: boolean;
+}
+
+export interface MessageThreadView {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  unread: number;
+  lastMessage: { content: string; createdAt: string; isMine: boolean };
+}
+
+/** Friends, incoming and outgoing requests. */
+export function listFriends(): Promise<{
+  friends: FriendView[];
+  incoming: FriendRequestView[];
+  outgoing: FriendRequestView[];
+}> {
+  return request<{
+    friends: FriendView[];
+    incoming: FriendRequestView[];
+    outgoing: FriendRequestView[];
+  }>('/api/friends');
+}
+
+/** Ask another player to be friends (reverse pending auto-accepts). */
+export function sendFriendRequest(
+  userId: string,
+): Promise<{ friendshipId: string; status: string; autoAccepted?: boolean }> {
+  return request<{ friendshipId: string; status: string; autoAccepted?: boolean }>(
+    '/api/friends/request',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId }),
+    },
+  );
+}
+
+/** Answer a pending request (addressee only). */
+export function respondFriendRequest(
+  friendshipId: string,
+  action: 'ACCEPT' | 'REJECT',
+): Promise<{ friendshipId: string; status: string }> {
+  return request<{ friendshipId: string; status: string }>('/api/friends/respond', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ friendshipId, action }),
+  });
+}
+
+/** End a friendship or withdraw a request (either side). */
+export function removeFriend(friendshipId: string): Promise<{ friendshipId: string }> {
+  return request<{ friendshipId: string }>('/api/friends/remove', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ friendshipId }),
+  });
+}
+
+/** One thread with a friend (marks their messages read). */
+export function getThread(
+  userId: string,
+  before?: string,
+): Promise<{ messages: DirectMessageView[] }> {
+  const params = new URLSearchParams({ with: userId });
+  if (before) params.set('before', before);
+  return request<{ messages: DirectMessageView[] }>(`/api/messages?${params.toString()}`);
+}
+
+/** Whisper to a friend (friends-only). */
+export function sendDirectMessage(
+  receiverId: string,
+  content: string,
+): Promise<{ message: DirectMessageView }> {
+  return request<{ message: DirectMessageView }>('/api/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ receiverId, content }),
+  });
+}
+
+/** Latest conversation per partner, newest first. */
+export function listThreads(): Promise<{ threads: MessageThreadView[] }> {
+  return request<{ threads: MessageThreadView[] }>('/api/messages/threads');
+}
+
+/** Stamp presence (drives friend online status). Fire-and-forget. */
+export function sendHeartbeat(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/presence/heartbeat', { method: 'POST' });
+}
+
+// ---------------------------------------------------------------------------
+// Profiles & catalogue
+// ---------------------------------------------------------------------------
+
+export interface PlayerProfileView {
+  user: { id: string; username: string; avatar: string | null };
+  level: number;
+  levelProgress: { current: number; needed: number };
+  experience: number;
+  stats: {
+    cards: number;
+    duelsPlayed: number;
+    duelsWon: number;
+    auctionsWon: number;
+    tradesCompleted: number;
+  };
+  completion: { owned: number; total: number; percent: number };
+  showcase: Array<{
+    userCardId: string;
+    displayTitle: string;
+    imageUrl: string | null;
+    rarity: string;
+    rarityLabel: string;
+    atk: number;
+    def: number;
+    power: number;
+  }>;
+}
+
+/** The caller's showcase. */
+export function getMyProfile(): Promise<{ profile: PlayerProfileView }> {
+  return request<{ profile: PlayerProfileView }>('/api/profile');
+}
+
+/** Another player's public showcase. */
+export function getPublicProfile(userId: string): Promise<{ profile: PlayerProfileView }> {
+  return request<{ profile: PlayerProfileView }>(
+    `/api/users/profile?userId=${encodeURIComponent(userId)}`,
+  );
+}
+
+export interface CatalogueQuery {
+  q?: string;
+  rarity?: RarityTier | null;
+  limit?: number;
+}
+
+/** Global encyclopedia of discoverable cards (public). */
+export function getCatalogue(query: CatalogueQuery = {}): Promise<{
+  cards: PurchasedCard[];
+  totalCount: number;
+  returnedCount: number;
+  countByRarity: Record<string, number>;
+}> {
+  const params = new URLSearchParams();
+  if (query.q?.trim()) params.set('q', query.q.trim());
+  if (query.rarity) params.set('rarity', query.rarity);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return request<{
+    cards: PurchasedCard[];
+    totalCount: number;
+    returnedCount: number;
+    countByRarity: Record<string, number>;
+  }>(`/api/catalog${qs ? `?${qs}` : ''}`);
 }
 
 // ---------------------------------------------------------------------------

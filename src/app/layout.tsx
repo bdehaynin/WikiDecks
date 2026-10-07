@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 
 import { AuthProvider } from '@/components/auth-provider';
 import { PlayerProvider } from '@/components/player-provider';
+import { PresenceBeacon } from '@/components/presence-beacon';
 import { SiteHeader } from '@/components/site-header';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ToastProvider } from '@/components/toast-provider';
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <PlayerProvider>
             <ToastProvider>
               <ThemeProvider>
+                <PresenceBeacon />
                 <SiteHeader />
 
                 <main className="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">

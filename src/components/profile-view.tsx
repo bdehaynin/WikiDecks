@@ -1,0 +1,250 @@
+'use client';
+
+/**
+ * components/profile-view.tsx
+ * ---------------------------------------------------------------------------
+ * The player showcase: Dex level with progress, lifetime stats, top-5 cards
+ * and catalogue completion.
+ *
+ * Self view by default; `?userId=` opens another player's public showcase
+ * (same shape — the builder never selects coins or email, so nothing private
+ * can leak through the shared payload).
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import {
+  Award,
+  BookMarked,
+  Coins,
+  Loader2,
+  LogIn,
+  Repeat,
+  Shield,
+  Swords,
+  Trophy,
+  UserRound,
+} from 'lucide-react';
+
+import {
+  errorMessage,
+  getMyProfile,
+  getPublicProfile,
+  type PlayerProfileView,
+} from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
+
+import { RarityBadge } from './rarity-badge';
+import type { RarityTier } from '@/lib/scoring';
+
+export function ProfileView({ userId }: { userId: string | null }) {
+  const { data: session, status } = useSession();
+  const [profile, setProfile] = useState<PlayerProfileView | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const result = userId ? await getPublicProfile(userId) : await getMyProfile();
+      setProfile(result.profile);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not load the profile.'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (status === 'loading') return;
+    if (!userId && !session?.user) {
+      setIsLoading(false);
+      return;
+    }
+    void load();
+  }, [status, session?.user, userId, load]);
+
+  if (status === 'loading' || isLoading) {
+    return (
+      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <span className="sr-only">Loading profile</span>
+      </div>
+    );
+  }
+
+  if (!userId && !session?.user) {
+    return (
+      <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
+        <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
+        <div>
+          <h2 className="text-lg font-semibold text-white">Sign in to see your profile</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+            Levels, stats and showcase cards live on your account.
+          </p>
+        </div>
+        <Link href="/login?callbackUrl=/profile" className="btn-primary">
+          <LogIn className="h-4 w-4" aria-hidden />
+          Sign in
+        </Link>
+      </div>
+    );
+  }
+
+  if (error || !profile) {
+    return (
+      <p
+        role="alert"
+        className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+      >
+        {error ?? 'Player not found.'}
+      </p>
+    );
+  }
+
+  const progress =
+    profile.levelProgress.needed > 0
+      ? Math.round((profile.levelProgress.current / profile.levelProgress.needed) * 100)
+      : 100;
+
+  return (
+    <div className="space-y-6">
+      {/* ------------------------------------------------------------ Header */}
+      <div className="panel flex flex-wrap items-center gap-4 p-4">
+        <span
+          aria-hidden
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-600 text-2xl font-bold uppercase text-white ring-1 ring-blue-500/40"
+        >
+          {profile.user.username.charAt(0)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-bold text-white">{profile.user.username}</h2>
+          <p className="font-mono text-xs tabular-nums text-slate-400">
+            Level {profile.level} · {formatNumber(profile.experience)} XP
+          </p>
+          <div
+            className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-surface-sunken"
+            role="img"
+            aria-label={`Level ${profile.level}, ${progress}% to next`}
+          >
+            <div
+              className="h-full bg-gradient-to-r from-blue-500 to-violet-500"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
+        <dl className="flex gap-5 text-sm">
+          <div className="text-center">
+            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Cards</dt>
+            <dd className="font-mono text-lg font-semibold tabular-nums text-white">
+              {formatNumber(profile.stats.cards)}
+            </dd>
+          </div>
+          <div className="text-center">
+            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Completion</dt>
+            <dd className="font-mono text-lg font-semibold tabular-nums text-amber-300">
+              {profile.completion.percent}%
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      {/* -------------------------------------------------------------- Stats */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <StatTile
+          icon={<BookMarked className="h-4 w-4 text-blue-400" aria-hidden />}
+          label="Cards"
+          value={profile.stats.cards}
+        />
+        <StatTile
+          icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
+          label="Duels played"
+          value={profile.stats.duelsPlayed}
+        />
+        <StatTile
+          icon={<Trophy className="h-4 w-4 text-amber-400" aria-hidden />}
+          label="Duels won"
+          value={profile.stats.duelsWon}
+        />
+        <StatTile
+          icon={<Coins className="h-4 w-4 text-amber-400" aria-hidden />}
+          label="Auctions won"
+          value={profile.stats.auctionsWon}
+        />
+        <StatTile
+          icon={<Repeat className="h-4 w-4 text-emerald-400" aria-hidden />}
+          label="Trades closed"
+          value={profile.stats.tradesCompleted}
+        />
+      </div>
+
+      {/* ----------------------------------------------------------- Showcase */}
+      <section className="panel space-y-3 p-4" aria-label="Top cards">
+        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+          <Award className="h-4 w-4 text-amber-400" aria-hidden />
+          Strongest cards
+        </h3>
+        {profile.showcase.length > 0 ? (
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {profile.showcase.map((card) => (
+              <li
+                key={card.userCardId}
+                className="rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
+              >
+                <p className="truncate text-sm font-medium text-slate-200">{card.displayTitle}</p>
+                <div className="mt-1.5 flex items-center justify-between">
+                  <RarityBadge rarity={card.rarity as RarityTier} />
+                  <span className="font-mono text-xs tabular-nums text-amber-300">
+                    {formatNumber(card.power)}
+                  </span>
+                </div>
+                <p className="mt-1 font-mono text-[11px] tabular-nums text-slate-500">
+                  {card.atk} ATK · {card.def} DEF
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="inline-flex items-center gap-2 text-sm text-slate-500">
+            <Shield className="h-4 w-4" aria-hidden />
+            No cards yet — the showcase fills as the binder grows.
+          </p>
+        )}
+      </section>
+
+      {/* --------------------------------------------------------- Completion */}
+      <section className="panel space-y-2 p-4" aria-label="Collection completion">
+        <h3 className="text-sm font-semibold text-white">Collection completion</h3>
+        <div
+          className="h-3 overflow-hidden rounded-full bg-surface-sunken"
+          role="img"
+          aria-label={`${profile.completion.percent}% complete`}
+        >
+          <div
+            className="h-full bg-gradient-to-r from-emerald-500 to-blue-500"
+            style={{ width: `${profile.completion.percent}%` }}
+          />
+        </div>
+        <p className="font-mono text-xs tabular-nums text-slate-400">
+          {formatNumber(profile.completion.owned)} / {formatNumber(profile.completion.total)} known
+          cards
+        </p>
+      </section>
+    </div>
+  );
+}
+
+function StatTile({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+  return (
+    <div className="panel flex items-center gap-3 p-3">
+      <span className="shrink-0">{icon}</span>
+      <span>
+        <span className="block font-mono text-lg font-semibold tabular-nums text-white">
+          {formatNumber(value)}
+        </span>
+        <span className="block text-[11px] uppercase tracking-wider text-slate-500">{label}</span>
+      </span>
+    </div>
+  );
+}

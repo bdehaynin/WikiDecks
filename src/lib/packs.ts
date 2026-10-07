@@ -21,7 +21,7 @@
  */
 
 import type { CardSource, DisplayCard } from './card-types';
-import { RARITY_TIERS, type RarityTier } from './scoring';
+import { RARITY_TIERS, rarityRank, type RarityTier } from './scoring';
 
 /**
  * A fully-opened booster pack.
@@ -126,6 +126,79 @@ export function getPack(packId: string): PackDefinition {
     throw new Error(`Unknown pack "${packId}". Known packs: ${[...PACKS_BY_ID.keys()].join(', ')}`);
   }
   return pack;
+}
+
+// ---------------------------------------------------------------------------
+// Official drop rates & the free booster
+// ---------------------------------------------------------------------------
+
+/**
+ * Official per-card drop weights, in percent. Paid boosters keep their own
+ * differentiated tables (that is the monetisation ladder); the free booster
+ * rolls on this table so its odds are exactly the published ones.
+ *
+ *   C 60 / PC 22 / R 11 / SR 5 / UR 1.6 / L 0.38 / L+ 0.02  (= 100)
+ */
+export const OFFICIAL_DROP_WEIGHTS: Record<RarityTier, number> = {
+  COMMON: 60,
+  PC: 22,
+  RARE: 11,
+  SUPER_RARE: 5,
+  ULTRA_RARE: 1.6,
+  LEGENDARY: 0.38,
+  LEGENDARY_PLUS: 0.02,
+};
+
+/** Cards minted per free booster opening. */
+export const FREE_BOOSTER_CARD_COUNT = 5;
+
+/** Floor of the guarantee: every booster holds at least this tier or better. */
+export const FREE_BOOSTER_GUARANTEED_MINIMUM: RarityTier = 'RARE';
+
+/**
+ * The free-booster definition. Deliberately *not* a member of `PACKS`: it
+ * costs nothing and is never sold, so the store UI (which lists `PACKS`)
+ * cannot offer it and the purchase route (which looks packs up in
+ * `PACKS_BY_ID`) cannot charge for it.
+ */
+export const FREE_BOOSTER_DEFINITION: PackDefinition = {
+  id: 'free-booster',
+  name: 'Free Booster',
+  description: 'On the house: 5 cards on official drop rates, minimum one Rare or better.',
+  cardCount: FREE_BOOSTER_CARD_COUNT,
+  cost: 0,
+  weights: OFFICIAL_DROP_WEIGHTS,
+  accent: 'from-emerald-500/20 to-emerald-800/5 border-emerald-500/40',
+};
+
+/**
+ * Roll a booster line-up on the official weights.
+ *
+ * Drawn as a single pass so the distribution is reproducible from the seed.
+ */
+export function rollBoosterRarities(count: number, random: () => number): RarityTier[] {
+  return Array.from({ length: Math.max(0, Math.floor(count)) }, () =>
+    drawRarity(OFFICIAL_DROP_WEIGHTS, random),
+  );
+}
+
+/**
+ * Enforce the guaranteed minimum: if no slot rolled `minimum` or better, a
+ * uniformly-chosen slot is upgraded to exactly `minimum`.
+ *
+ * Upgrading (never downgrading) keeps the published odds honest as lower
+ * bounds: every tier's realised rate is *at least* its table rate.
+ */
+export function ensureMinimumRarity(
+  rolled: readonly RarityTier[],
+  minimum: RarityTier,
+  random: () => number,
+): RarityTier[] {
+  if (rolled.length === 0) return [];
+  const floor = rarityRank(minimum);
+  if (rolled.some((tier) => rarityRank(tier) >= floor)) return [...rolled];
+  const lucky = Math.min(Math.floor(random() * rolled.length), rolled.length - 1);
+  return rolled.map((tier, index) => (index === lucky ? minimum : tier));
 }
 
 /** Total weight across all tiers; used to normalise the draw. */

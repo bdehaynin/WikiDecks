@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+
 import { DuelsView } from '@/components/duels-view';
 
 export const metadata = {
@@ -9,7 +11,8 @@ export const metadata = {
 /**
  * The arena is fully client-driven (session-gated fetches, staged flow), so
  * this page holds no data-fetching logic of its own — same split as
- * `/collection`. Static shell, dynamic island.
+ * `/collection`. Static shell, dynamic island. `useSearchParams` in the view
+ * (for `?rival=` duel invites) needs the Suspense boundary below.
  */
 export default function DuelsPage() {
   return (
@@ -22,7 +25,9 @@ export default function DuelsPage() {
         </p>
       </header>
 
-      <DuelsView />
+      <Suspense>
+        <DuelsView />
+      </Suspense>
     </div>
   );
 }

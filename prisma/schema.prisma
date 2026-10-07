@@ -62,6 +62,14 @@ model User {
   coins  Int       @default(0)
   avatar String?
   bio    String?
+  /// Free-booster stockpile (see `lib/boosters.ts`). `freeBoosters` is the
+  /// last reconciled count; `lastBoosterRefillAt` anchors the accrual clock
+  /// (null until the first reconciliation).
+  freeBoosters       Int       @default(0)
+  lastBoosterRefillAt DateTime?
+  /// Last activity heartbeat (see `POST /api/presence/heartbeat`). Friends
+  /// lists read this as "online" within a 10-minute window.
+  lastSeenAt DateTime?
   /// scrypt hash of the password, in the format produced by
   /// `src/lib/auth/password.ts`. Null for accounts created before
   /// authentication existed, or via OAuth; those users must use a
@@ -108,6 +116,10 @@ model User {
   coinPurchases   CoinPurchase[]
   duelsStarted    Duel[]         @relation("DuelChallenger")
   duelsWon        Duel[]         @relation("DuelWinner")
+  friendshipsRequested Friendship[]    @relation("FriendRequester")
+  friendshipsReceived  Friendship[]    @relation("FriendAddressee")
+  messagesSent     DirectMessage[] @relation("MessageSender")
+  messagesReceived DirectMessage[] @relation("MessageReceiver")
 
   @@index([createdAt])
   @@map("users")
@@ -553,4 +565,50 @@ model UserAchievement {
   @@unique([userId, achievementId])
   @@index([userId])
   @@map("user_achievements")
+}
+
+/// A friend request between two players.
+///
+/// `status` is "PENDING", "ACCEPTED" or "REJECTED" (plain string, same
+/// rationale as `Trade.status`). The ordered pair is unique; the reverse
+/// pair is rejected application-side (a request B→A while A→B is PENDING
+/// auto-accepts instead), so at most one row ever describes a relationship.
+model Friendship {
+  id          String   @id @default(cuid())
+  requesterId String
+  addresseeId String
+  status      String   @default("PENDING")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  requester User @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@index([requesterId, status])
+  @@map("friendships")
+}
+
+/// One peer-to-peer direct message.
+///
+/// DMs are friends-only both ways (enforced in the message routes): open
+/// chat already exists in guild rooms, so whispers stay spam-free by
+/// requiring a mutual friendship first. `readAt` is null until the receiver
+/// opens the thread, which drives unread badges.
+model DirectMessage {
+  id         String    @id @default(cuid())
+  senderId   String
+  receiverId String
+  /// Trimmed plain text, 1–1000 chars (length enforced by the route).
+  content    String
+  createdAt  DateTime  @default(now())
+  readAt     DateTime?
+
+  sender   User @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([receiverId, createdAt])
+  @@index([senderId, receiverId, createdAt])
+  @@map("direct_messages")
 }

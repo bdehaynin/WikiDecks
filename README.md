@@ -393,7 +393,16 @@ wiki-masters-english/
 │   │       ├── packs/open/         Deterministic pack preview (free)
 │   │       ├── packs/purchase/     Buy a pack with coins (transactional)
 │   │       ├── packs/free/         Free pack claim (cooldown enforced)
+│   │       ├── packs/open-free/    Spend a stockpiled booster (turnstile)
+│   │       ├── packs/boosters/     Read-only stockpile view
 │   │       ├── packs/pro-daily/    Daily 15-card PRO pack (PRO + 24h gate)
+│   │       ├── friends/            GET graph; POST request/respond/remove
+│   │       ├── messages/           Friends-only whispers (GET + POST)
+│   │       ├── messages/threads/   Latest conversation per partner
+│   │       ├── presence/heartbeat/ Stamp lastSeenAt (online status)
+│   │       ├── profile/            Caller's showcase (level, stats, completion)
+│   │       ├── users/profile/      Public showcase for leaderboards/rosters
+│   │       ├── catalog/            Global encyclopedia (public)
 │   │       ├── stripe/checkout/    Start coin/PRO checkout
 │   │       ├── stripe/portal/      Customer Portal link
 │   │       ├── stripe/webhook/     Grant coins + PRO (signature-verified)
@@ -726,6 +735,41 @@ No body. Free claims enforce the 10-min / 3-min cooldown (`429` with
 `nextClaimAt` while cooling); the daily pack requires live PRO (`403` with an
 upgrade hint otherwise) and a 24-hour window. Both return a `PackOpening` the
 reveal animation renders directly.
+
+### `POST /api/packs/open-free` and `GET /api/packs/boosters`
+
+The stockpiled free booster: 1 pack accrues per 10 minutes up to 10, no cron
+(the read reconciles from `lastBoosterRefillAt`; the clock parks at cap).
+Opening spends one under optimistic concurrency, requires a Turnstile token
+(`400` missing / `403` rejected), and mints 5 cards on the official drop
+rates below with a guaranteed Rare-or-better floor. `429` when empty (with
+`nextRefillAt`); the read-only view reports `{ boosters, cap, nextRefillAt }`.
+
+### Official drop rates (free booster, per card)
+
+| C   | PC  | R   | SR  | UR   | L     | L+    |
+| --- | --- | --- | --- | ---- | ----- | ----- |
+| 60% | 22% | 11% | 5%  | 1.6% | 0.38% | 0.02% |
+
+Paid boosters keep their own differentiated tables (the monetisation
+ladder); only the free booster rolls on this table, so its odds are exactly
+the published ones. The guarantee upgrades (never downgrades) one slot when
+nothing hits Rare, keeping every rate an honest lower bound.
+
+### Friends, messages, profile, catalog
+
+- `POST /api/friends/request {"userId"}` — `201` pending, or auto-accepts a
+  reverse pending (`200`). `409` for self/duplicates.
+- `POST /api/friends/respond {"friendshipId","action":"ACCEPT"|"REJECT"}`
+  (addressee only) and `POST /api/friends/remove` (either side).
+- `GET /api/friends` — mutual roster with online status (heartbeat within
+  10 min) plus incoming/outgoing pendings.
+- `GET` + `POST /api/messages` (`?with=`, thread oldest-first with read
+  receipts) and `GET /api/messages/threads` — friends-only both ways.
+- `GET /api/profile` (self) and `GET /api/users/profile?userId=` (public) —
+  Dex level, lifetime stats, top-5 showcase, catalogue completion %.
+- `GET /api/catalog` — public encyclopedia with rarity counts, `q` and
+  `rarity` filters.
 
 ### `POST /api/auctions` (and `/api/auctions/create`)
 

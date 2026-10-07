@@ -14,11 +14,16 @@ import { describe, expect, it } from 'vitest';
 import {
   createRandom,
   drawRarity,
+  ensureMinimumRarity,
+  FREE_BOOSTER_CARD_COUNT,
+  FREE_BOOSTER_GUARANTEED_MINIMUM,
   getPack,
   hashSeed,
   highestRarity,
+  OFFICIAL_DROP_WEIGHTS,
   packOddsForTier,
   PACKS,
+  rollBoosterRarities,
   rollPackRarities,
   tierProbability,
   totalWeight,
@@ -275,5 +280,99 @@ describe('highestRarity', () => {
 
   it('defaults to COMMON for an empty set', () => {
     expect(highestRarity([])).toBe('COMMON');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Official drop rates & the free booster
+// ---------------------------------------------------------------------------
+
+describe('OFFICIAL_DROP_WEIGHTS', () => {
+  it('publishes the official percentages totalling 100', () => {
+    expect(OFFICIAL_DROP_WEIGHTS).toEqual({
+      COMMON: 60,
+      PC: 22,
+      RARE: 11,
+      SUPER_RARE: 5,
+      ULTRA_RARE: 1.6,
+      LEGENDARY: 0.38,
+      LEGENDARY_PLUS: 0.02,
+    });
+    expect(totalWeight(OFFICIAL_DROP_WEIGHTS)).toBeCloseTo(100, 10);
+  });
+
+  it('hits exact cumulative boundaries with stubbed rolls', () => {
+    // Cumulative edges (percent of 100): 60 / 82 / 93 / 98 / 99.6 / 99.98.
+    // Interior points only: exact edges are binary-float ambiguous.
+    const cases: Array<[number, RarityTier]> = [
+      [0, 'COMMON'],
+      [0.59, 'COMMON'],
+      [0.61, 'PC'],
+      [0.81, 'PC'],
+      [0.83, 'RARE'],
+      [0.92, 'RARE'],
+      [0.94, 'SUPER_RARE'],
+      [0.97, 'SUPER_RARE'],
+      [0.985, 'ULTRA_RARE'],
+      [0.995, 'ULTRA_RARE'],
+      [0.997, 'LEGENDARY'],
+      [0.9997, 'LEGENDARY'],
+      [0.9999, 'LEGENDARY_PLUS'],
+      [0.99999, 'LEGENDARY_PLUS'],
+    ];
+    for (const [roll, expected] of cases) {
+      expect(drawRarity(OFFICIAL_DROP_WEIGHTS, () => roll)).toBe(expected);
+    }
+  });
+
+  it('deals roughly the published distribution over many draws', () => {
+    const counts = new Map<RarityTier, number>();
+    const random = createRandom(hashSeed('official-drops'));
+    const draws = 50_000;
+    for (let i = 0; i < draws; i += 1) {
+      const tier = drawRarity(OFFICIAL_DROP_WEIGHTS, random);
+      counts.set(tier, (counts.get(tier) ?? 0) + 1);
+    }
+    // Generous bands (commons within 2 points, rares within 30% relative):
+    // distribution tests guard against table corruption, not RNG exactness.
+    expect((counts.get('COMMON') ?? 0) / draws).toBeGreaterThan(0.58);
+    expect((counts.get('COMMON') ?? 0) / draws).toBeLessThan(0.62);
+    expect((counts.get('PC') ?? 0) / draws).toBeGreaterThan(0.2);
+    expect((counts.get('PC') ?? 0) / draws).toBeLessThan(0.24);
+    expect((counts.get('RARE') ?? 0) / draws).toBeGreaterThan(0.09);
+    expect(counts.get('LEGENDARY') ?? 0).toBeGreaterThan(0);
+    expect((counts.get('SUPER_RARE') ?? 0) / draws).toBeGreaterThan(0.04);
+  });
+});
+
+describe('rollBoosterRarities and ensureMinimumRarity', () => {
+  it('rolls five slots by default', () => {
+    expect(FREE_BOOSTER_CARD_COUNT).toBe(5);
+    expect(FREE_BOOSTER_GUARANTEED_MINIMUM).toBe('RARE');
+    const rolled = rollBoosterRarities(5, createRandom(42));
+    expect(rolled).toHaveLength(5);
+  });
+
+  it('leaves qualifying line-ups untouched', () => {
+    const line: RarityTier[] = ['COMMON', 'RARE', 'COMMON', 'PC', 'COMMON'];
+    expect(ensureMinimumRarity(line, 'RARE', () => 0.5)).toEqual(line);
+  });
+
+  it('upgrades exactly one slot when nothing qualifies', () => {
+    const line: RarityTier[] = ['COMMON', 'PC', 'COMMON', 'PC', 'COMMON'];
+    // random() = 0 picks slot 0.
+    expect(ensureMinimumRarity(line, 'RARE', () => 0)).toEqual([
+      'RARE',
+      'PC',
+      'COMMON',
+      'PC',
+      'COMMON',
+    ]);
+  });
+
+  it('never downgrades and handles empties', () => {
+    expect(ensureMinimumRarity([], 'RARE', () => 0)).toEqual([]);
+    const line: RarityTier[] = ['LEGENDARY', 'COMMON', 'COMMON', 'COMMON', 'COMMON'];
+    expect(ensureMinimumRarity(line, 'RARE', () => 0.99)).toEqual(line);
   });
 });

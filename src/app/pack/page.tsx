@@ -7,6 +7,7 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { PackPurchasePanel } from '@/components/pack-purchase-panel';
+import { FreeBoostersPanel } from '@/components/free-boosters-panel';
 import { PerkClaims } from '@/components/perk-claims';
 
 export const dynamic = 'force-dynamic';
@@ -145,6 +146,9 @@ export default async function PackPage({
 
       {/* ------------------------------------------------------------ Reveal */}
       <PackPurchasePanel pack={active} />
+
+      {/* -------------------------------------------------- Free boosters */}
+      <FreeBoostersPanel />
 
       {/* -------------------------------------------------- Free daily perks */}
       <PerkClaims />

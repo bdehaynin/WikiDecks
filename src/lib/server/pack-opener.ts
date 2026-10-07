@@ -28,7 +28,19 @@
 import 'server-only';
 
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import { createRandom, getPack, hashSeed, rollPackRarities, type PackOpening } from '@/lib/packs';
+import {
+  createRandom,
+  ensureMinimumRarity,
+  FREE_BOOSTER_CARD_COUNT,
+  FREE_BOOSTER_DEFINITION,
+  FREE_BOOSTER_GUARANTEED_MINIMUM,
+  getPack,
+  hashSeed,
+  rollBoosterRarities,
+  rollPackRarities,
+  type PackDefinition,
+  type PackOpening,
+} from '@/lib/packs';
 
 import { getCatalogueCards, type DisplayCard } from './cards';
 
@@ -106,15 +118,21 @@ export function newPackSeed(): string {
  *               previous opening exactly
  */
 export async function openPack(packId: string, seed: string = newPackSeed()): Promise<PackOpening> {
-  const pack = getPack(packId);
+  return openPackFromDefinition(getPack(packId), seed);
+}
 
-  // Ask for more than we need so duplicate draws are avoidable when the
-  // catalogue allows it.
-  const catalogue = await getCatalogueCards(pack.cardCount * 2);
+/**
+ * Open the free booster: official drop rates with the guaranteed minimum.
+ *
+ * The free booster is not a member of `PACKS` (it is never sold), so it
+ * opens through its own definition rather than `openPack`.
+ */
+export async function openFreeBooster(seed: string = newPackSeed()): Promise<PackOpening> {
+  const catalogue = await getCatalogueCards(FREE_BOOSTER_CARD_COUNT * 2);
 
   if (catalogue.cards.length === 0) {
     return {
-      pack,
+      pack: FREE_BOOSTER_DEFINITION,
       seed,
       cards: [],
       deliveredRarities: [],
@@ -127,12 +145,36 @@ export async function openPack(packId: string, seed: string = newPackSeed()): Pr
     };
   }
 
-  const everyCard = catalogue.cards;
+  const random = createRandom(hashSeed(`${FREE_BOOSTER_DEFINITION.id}:${seed}`));
+  const requestedRarities = ensureMinimumRarity(
+    rollBoosterRarities(FREE_BOOSTER_CARD_COUNT, random),
+    FREE_BOOSTER_GUARANTEED_MINIMUM,
+    random,
+  );
+
+  return dealFromRarities(
+    FREE_BOOSTER_DEFINITION,
+    seed,
+    requestedRarities,
+    catalogue.cards,
+    random,
+    catalogue,
+  );
+}
+
+/**
+ * Shared dealing: draw concrete cards for rolled rarities with the
+ * walk-down-the-ladder rule from `drawCard`.
+ */
+function dealFromRarities(
+  pack: PackDefinition,
+  seed: string,
+  requestedRarities: RarityTier[],
+  everyCard: DisplayCard[],
+  random: () => number,
+  catalogue: { source: PackOpening['source']; notice: string | null },
+): PackOpening {
   const buckets = bucketByRarity(everyCard);
-  const random = createRandom(hashSeed(`${pack.id}:${seed}`));
-
-  const requestedRarities = rollPackRarities(pack, random);
-
   const used = new Set<string>();
   const cards: DisplayCard[] = [];
   const deliveredRarities: RarityTier[] = [];
@@ -155,4 +197,33 @@ export async function openPack(packId: string, seed: string = newPackSeed()): Pr
     source: catalogue.source,
     notice: catalogue.notice,
   };
+}
+/**
+ * Open a pack from its definition: the shared entry for `openPack` and any
+ * future non-`PACKS` definitions.
+ */
+export async function openPackFromDefinition(
+  definition: PackDefinition,
+  seed: string = newPackSeed(),
+): Promise<PackOpening> {
+  const catalogue = await getCatalogueCards(definition.cardCount * 2);
+
+  if (catalogue.cards.length === 0) {
+    return {
+      pack: definition,
+      seed,
+      cards: [],
+      deliveredRarities: [],
+      requestedRarities: [],
+      downgraded: false,
+      source: catalogue.source,
+      notice:
+        catalogue.notice ??
+        'The card catalogue is empty. Run `npm run db:seed` to generate cards from Wikipedia.',
+    };
+  }
+
+  const random = createRandom(hashSeed(`${definition.id}:${seed}`));
+  const requestedRarities = rollPackRarities(definition, random);
+  return dealFromRarities(definition, seed, requestedRarities, catalogue.cards, random, catalogue);
 }

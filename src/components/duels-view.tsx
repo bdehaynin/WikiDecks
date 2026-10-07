@@ -16,8 +16,9 @@
  * balances itself.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   Bot,
@@ -66,6 +67,7 @@ export function DuelsView() {
   const { data: session, status } = useSession();
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
+  const searchParams = useSearchParams();
 
   const [stage, setStage] = useState<Stage>({ name: 'setup' });
   const [collection, setCollection] = useState<DisplayCard[]>([]);
@@ -110,6 +112,11 @@ export function DuelsView() {
     if (status === 'authenticated') void loadSetup();
   }, [status, loadSetup]);
 
+  // Duel invitations deep-link here as `/duels?rival=<username>`: prefill,
+  // switch tabs and look them up. Runs once per param value.
+  const invitedRival = searchParams.get('rival')?.trim() || null;
+  const lookedUpRival = useRef<string | null>(null);
+
   function toggleDeckCard(id: string) {
     setDeckIds((current) => {
       if (current.includes(id)) return current.filter((entry) => entry !== id);
@@ -118,31 +125,43 @@ export function DuelsView() {
     });
   }
 
-  const handleLookup = useCallback(async () => {
-    const name = rivalName.trim();
-    if (!name) return;
-    setLookingUp(true);
-    setRival(null);
-    setError(null);
-    try {
-      const found = await lookupPlayer(name);
-      if (found.isSelf) {
-        setError('That is you — challenge someone else.');
-        return;
+  const handleLookup = useCallback(
+    async (overrideName?: string) => {
+      const name = (overrideName ?? rivalName).trim();
+      if (!name) return;
+      setLookingUp(true);
+      setRival(null);
+      setError(null);
+      try {
+        const found = await lookupPlayer(name);
+        if (found.isSelf) {
+          setError('That is you — challenge someone else.');
+          return;
+        }
+        setRival(found);
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 404) {
+          setError(`No player found for "${name}". Check the spelling.`);
+          return;
+        }
+        const message = errorMessage(cause, 'Lookup failed.');
+        setError(message);
+        notify(message);
+      } finally {
+        setLookingUp(false);
       }
-      setRival(found);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 404) {
-        setError(`No player found for "${name}". Check the spelling.`);
-        return;
-      }
-      const message = errorMessage(cause, 'Lookup failed.');
-      setError(message);
-      notify(message);
-    } finally {
-      setLookingUp(false);
+    },
+    [rivalName, notify],
+  );
+
+  useEffect(() => {
+    if (invitedRival && status === 'authenticated' && lookedUpRival.current !== invitedRival) {
+      lookedUpRival.current = invitedRival;
+      setRivalName(invitedRival);
+      setOpponentTab('player');
+      void handleLookup(invitedRival);
     }
-  }, [rivalName, notify]);
+  }, [invitedRival, status, handleLookup]);
 
   const handleStart = useCallback(async () => {
     if (deckIds.length !== DECK_SIZE) {
