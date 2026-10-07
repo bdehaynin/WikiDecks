@@ -48,7 +48,7 @@ export interface PurchaseResult {
 }
 
 export interface CollectionResponse {
-  cards: DisplayCard[];
+  cards: CollectionCard[];
   totalCount: number;
   returnedCount: number;
   coins: number;
@@ -57,6 +57,17 @@ export interface CollectionResponse {
   subscriptionTier: string;
   /** Whether the subscription is currently live (tier + unexpired). */
   isPro: boolean;
+}
+
+/**
+ * An inventory entry: the catalogue card plus the owned-copy id.
+ *
+ * `userCardId` is the `UserCard` row — the handle auction listings take.
+ * Structural (not extending `DisplayCard`) so existing `WikiCard` consumers
+ * keep accepting these rows unchanged.
+ */
+export interface CollectionCard extends DisplayCard {
+  userCardId: string;
 }
 
 export interface CollectionQuery {
@@ -205,8 +216,68 @@ export interface ProDailyResult {
 }
 
 export interface AuctionResult {
-  auction: { id: string; minBid: number; expiresAt: string; status: string };
+  auction: { id: string; startingBid: number; expiresAt: string; status: string };
   activeLimit: number;
+}
+
+export interface AuctionListingCard {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  imageUrl: string | null;
+  rarity: RarityTier;
+  rarityLabel: string;
+  raritySlug: string;
+  atk: number;
+  def: number;
+  power: number;
+  pageviews: number;
+}
+
+export interface AuctionListing {
+  id: string;
+  userCardId: string;
+  startingBid: number;
+  currentBid: number;
+  highestBidderId: string | null;
+  highestBidder: { id: string; username: string } | null;
+  expiresAt: string;
+  createdAt: string;
+  bidsCount: number;
+  seller: { id: string; username: string };
+  isSeller: boolean;
+  isHighestBidder: boolean;
+  card: AuctionListingCard;
+}
+
+export interface BidResult {
+  auctionId: string;
+  amount: number;
+  coinsRemaining: number;
+  outbidBidderId: string | null;
+}
+
+export interface SettleResult {
+  settled: Array<{
+    auctionId: string;
+    outcome: 'sold' | 'expired';
+    price: number | null;
+    winnerId: string | null;
+  }>;
+  count: number;
+}
+
+export interface PriceHistory {
+  cardId: string | null;
+  stats: { count: number; avgSold: number; minSold: number; maxSold: number };
+  points: Array<{
+    price: number;
+    soldAt: string;
+    title: string;
+    wikiTitle: string;
+    rarity: string;
+  }>;
 }
 
 /** Start a Stripe Checkout Session for coins or PRO. */
@@ -236,14 +307,72 @@ export function claimProDailyPack(): Promise<ProDailyResult> {
 /** List an owned copy for auction. */
 export function createAuction(input: {
   userCardId: string;
-  minBid: number;
+  startingBid: number;
   durationHours?: number;
 }): Promise<AuctionResult> {
-  return request<AuctionResult>('/api/auctions', {
+  return request<AuctionResult>('/api/auctions/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
+}
+
+export interface AuctionListQuery {
+  mine?: boolean;
+  rarity?: RarityTier | null;
+  sort?: 'ending' | 'price_asc' | 'price_desc' | 'new';
+  limit?: number;
+}
+
+/** Active auction listings with card previews. */
+export function listAuctions(
+  query: AuctionListQuery = {},
+): Promise<{ auctions: AuctionListing[] }> {
+  const params = new URLSearchParams();
+  if (query.mine) params.set('mine', '1');
+  if (query.rarity) params.set('rarity', query.rarity);
+  if (query.sort) params.set('sort', query.sort);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return request<{ auctions: AuctionListing[] }>(`/api/auctions${qs ? `?${qs}` : ''}`);
+}
+
+/**
+ * Place an escrowed bid. Coins leave the balance immediately; the previous
+ * highest bidder is refunded in the same transaction.
+ */
+export function placeAuctionBid(auctionId: string, amount: number): Promise<BidResult> {
+  return request<BidResult>('/api/auctions/bid', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ auctionId, amount }),
+  });
+}
+
+/** Settle expired auctions (one listing, or every due listing). */
+export function settleAuctions(auctionId?: string): Promise<SettleResult> {
+  return request<SettleResult>('/api/auctions/settle', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(auctionId ? { auctionId } : {}),
+  });
+}
+
+/** Withdraw an unbid listing. Fails with 409 once a bid exists. */
+export function cancelAuction(auctionId: string): Promise<{ auctionId: string; status: string }> {
+  return request<{ auctionId: string; status: string }>('/api/auctions/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ auctionId }),
+  });
+}
+
+/** Realised price history. PRO only (403 otherwise). */
+export function getMarketHistory(cardId?: string, limit = 30): Promise<PriceHistory> {
+  const params = new URLSearchParams();
+  if (cardId) params.set('cardId', cardId);
+  params.set('limit', String(limit));
+  return request<PriceHistory>(`/api/market/history?${params.toString()}`);
 }
 
 export interface MarketStats {

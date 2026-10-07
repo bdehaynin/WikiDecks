@@ -1,9 +1,11 @@
 /**
  * app/api/auctions/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auctions` — list a owned card copy for sale.
+ * `GET /api/auctions` — list ACTIVE auctions with card previews.
+ * `POST /api/auctions` — list an owned card copy for sale.
  *
- * Body: `{ "userCardId": "...", "minBid": 100, "durationHours": 72 }`.
+ * Body: `{ "userCardId": "...", "startingBid": 100, "durationHours": 72 }`
+ * (`minBid` is accepted as an alias for `startingBid`).
  *
  * ## The cap is the PRO perk
  *
@@ -25,23 +27,109 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import { computePower, RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS } from '@/lib/scoring';
+import { createListing } from '@/lib/server/auctions';
+import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
+import { TIER_LIMITS } from '@/lib/pro';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const DEFAULT_DURATION_HOURS = 72;
-const MAX_DURATION_HOURS = 168; // one week
-const MIN_BID = 1;
-
-interface AuctionBody {
-  userCardId?: unknown;
-  minBid?: unknown;
-  durationHours?: unknown;
-}
-
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
   return NextResponse.json({ error: message, ...extra }, { status });
+}
+
+const LIST_LIMIT = 60;
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const callerId = await getCurrentUserId().catch(() => null);
+
+  const mine = searchParams.get('mine') === '1';
+  const rarityParam = searchParams.get('rarity');
+  const rarity = (RARITY_TIERS as readonly string[]).includes(rarityParam ?? '')
+    ? rarityParam
+    : null;
+  const sort = searchParams.get('sort') ?? 'ending';
+  const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
+  const limit = Math.min(
+    Math.max(Number.isFinite(limitParam) ? limitParam : LIST_LIMIT, 1),
+    LIST_LIMIT,
+  );
+
+  if (mine && !callerId) {
+    return fail('You must be signed in to view your listings.', 401);
+  }
+
+  try {
+    const rows = await prisma.auction.findMany({
+      where: {
+        status: 'ACTIVE',
+        ...(mine && callerId ? { sellerId: callerId } : {}),
+        ...(rarity
+          ? { userCard: { card: { rarity: rarity as (typeof RARITY_TIERS)[number] } } }
+          : {}),
+      },
+      include: {
+        userCard: { include: { card: true } },
+        seller: { select: { id: true, username: true } },
+        highestBidder: { select: { id: true, username: true } },
+        _count: { select: { bids: true } },
+      },
+      orderBy:
+        sort === 'price_asc'
+          ? { currentBid: 'asc' }
+          : sort === 'price_desc'
+            ? { currentBid: 'desc' }
+            : sort === 'new'
+              ? { createdAt: 'desc' }
+              : { expiresAt: 'asc' },
+      take: limit,
+    });
+
+    return NextResponse.json({
+      auctions: rows.map((row) => {
+        const card = row.userCard.card;
+        const art = resolveCardImage({
+          wikiTitle: card.wikiTitle,
+          customImageUrl: card.customImageUrl,
+          imageUrl: card.imageUrl,
+        });
+        return {
+          id: row.id,
+          userCardId: row.userCardId,
+          startingBid: row.startingBid,
+          currentBid: row.currentBid,
+          highestBidderId: row.highestBidderId,
+          highestBidder: row.highestBidder,
+          expiresAt: row.expiresAt.toISOString(),
+          createdAt: row.createdAt.toISOString(),
+          bidsCount: row._count.bids,
+          seller: row.seller,
+          isSeller: callerId !== null && callerId === row.sellerId,
+          isHighestBidder: callerId !== null && callerId === row.highestBidderId,
+          card: {
+            id: card.id,
+            wikiTitle: card.wikiTitle,
+            displayTitle: card.displayTitle,
+            snippet: card.snippet,
+            imageUrl: art.url,
+            rarity: card.rarity,
+            rarityLabel: RARITY_LABELS[card.rarity],
+            raritySlug: RARITY_SLUGS[card.rarity],
+            atk: card.atk,
+            def: card.def,
+            power: computePower(card.atk, card.def, card.rarity),
+            pageviews: card.pageviews,
+          },
+        };
+      }),
+    });
+  } catch (error) {
+    console.error('[auctions] list failed:', error);
+    return fail('Could not load auctions.', 500);
+  }
 }
 
 export async function POST(request: Request) {
@@ -53,69 +141,27 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: AuctionBody;
+  let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as AuctionBody;
+    body = (await request.json()) as Record<string, unknown>;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
 
-  const userCardId = typeof body.userCardId === 'string' ? body.userCardId : '';
-  const minBid = typeof body.minBid === 'number' ? Math.floor(body.minBid) : NaN;
-  const durationHours =
-    typeof body.durationHours === 'number'
-      ? Math.floor(body.durationHours)
-      : DEFAULT_DURATION_HOURS;
-
-  if (!userCardId) return fail('userCardId is required.', 400);
-  if (!Number.isInteger(minBid) || minBid < MIN_BID) {
-    return fail(`minBid must be an integer of at least ${MIN_BID} coin.`, 400);
-  }
-  if (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > MAX_DURATION_HOURS) {
-    return fail(`durationHours must be between 1 and ${MAX_DURATION_HOURS}.`, 400);
+  const parsed = parseListingInput(body);
+  if (!parsed.ok) {
+    switch (parsed.reason) {
+      case 'USER_CARD_ID_REQUIRED':
+        return fail('userCardId is required.', 400);
+      case 'BAD_STARTING_BID':
+        return fail('startingBid must be an integer of at least 1 coin.', 400);
+      case 'BAD_DURATION':
+        return fail(`durationHours must be between 1 and ${AUCTION_MAX_DURATION_HOURS}.`, 400);
+    }
   }
 
   try {
-    const result = await prisma.$transaction(async (tx) => {
-      const copy = await tx.userCard.findUnique({
-        where: { id: userCardId },
-        select: { id: true, userId: true },
-      });
-      if (!copy) return { kind: 'not_found' as const };
-      if (copy.userId !== userId) return { kind: 'not_owned' as const };
-
-      const live = await tx.auction.findFirst({
-        where: { userCardId, status: 'ACTIVE' },
-        select: { id: true },
-      });
-      if (live) return { kind: 'already_listed' as const };
-
-      const seller = await tx.user.findUnique({
-        where: { id: userId },
-        select: { subscriptionTier: true, subscriptionExpiresAt: true },
-      });
-      if (!seller) return { kind: 'not_found' as const };
-
-      const cap = limitsForUser(seller).maxActiveAuctions;
-      const activeCount = await tx.auction.count({
-        where: { sellerId: userId, status: 'ACTIVE' },
-      });
-      if (activeCount >= cap) {
-        return { kind: 'capped' as const, cap, activeCount };
-      }
-
-      const auction = await tx.auction.create({
-        data: {
-          userCardId,
-          sellerId: userId,
-          minBid,
-          currentBid: 0,
-          expiresAt: new Date(Date.now() + durationHours * 3_600_000),
-        },
-        select: { id: true, minBid: true, expiresAt: true, status: true },
-      });
-      return { kind: 'ok' as const, auction, cap };
-    });
+    const result = await createListing(userId, parsed.input);
 
     switch (result.kind) {
       case 'not_found':
@@ -135,7 +181,13 @@ export async function POST(request: Request) {
         );
       case 'ok':
         return NextResponse.json(
-          { auction: result.auction, activeLimit: result.cap },
+          {
+            auction: {
+              ...result.auction,
+              expiresAt: result.auction.expiresAt.toISOString(),
+            },
+            activeLimit: result.cap,
+          },
           { status: 201 },
         );
     }

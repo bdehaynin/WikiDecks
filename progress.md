@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-Ship the Card Duels / Quiz Combat Engine (PvP + bots) with daily limits, per mission brief. Afterwards: purchase-route integration tests.
+Ship the Auction House & Marketplace (trading & bidding system) with escrowed bids, settlement and PRO-gated analytics, per mission brief. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 
@@ -16,14 +16,14 @@ Ship the Card Duels / Quiz Combat Engine (PvP + bots) with daily limits, per mis
 
 ## Active TODO
 
-- [x] Schema: Duel model, User.dailyDuelsCount/lastDuelDate, migration.
-- [x] Pure engine in src/lib/duels.ts (combat, quiz gen, rewards, reset math).
-- [x] Server helpers (atomic allowance, bot/champion drafts, quiz parsing).
-- [x] Routes: match/submit/history/allowance + users/lookup.
-- [x] UI: /duels arena (picker, VS, quiz, result, history) + nav entry + api-client.
-- [x] Unit tests for duels.ts (27 pass); allowance SQL executed against real Postgres semantics.
-- [x] Ran verify + build, committed (ae470f6), pushed to origin main (SHA match).
+- [x] Schema: `Bid` + `MarketSale` models, `Auction.startingBid` (renamed from `minBid`) + `highestBidderId`, `COMPLETED` status, migration `20261007000001_auction_house`, `prisma generate`.
+- [x] Pure engine in `src/lib/auctions.ts` (min bids, validation, escrow math, settlement outcomes, listing parsing).
+- [x] Server helpers in `src/lib/server/auctions.ts` (tier-capped create, atomic bid/escrow/refund, settle with ownership transfer + seller payout + `MarketSale`, unbid-only cancel).
+- [x] Routes: `GET` board + `POST` list, `create` alias, `bid`, `settle`, `cancel`, `GET /api/market/history` (PRO); stats detail counts `SOLD` + `COMPLETED`; collection exposes `userCardId`.
+- [x] UI: `/marketplace` (board, countdowns, bid modal with PRO price history, create-listing modal, analytics + FREE teaser) + nav entry + api-client.
+- [x] Unit tests for `auctions.ts` (28 pass, 162 total); verify + build green, pushed to origin main.
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
+- [ ] Apply pending migrations to the live database (`prisma migrate deploy`) — no local DB on this machine, migration is hand-written in Prisma style and untested against a server.
 
 ## Completed
 

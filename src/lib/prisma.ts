@@ -110,4 +110,14 @@ export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
 });
 
 /** Re-export the generated model/enum types for convenience. */
-export type { Auction, Card, Guild, Trade, User, UserCard } from '@/generated/prisma/client';
+export type {
+  Auction,
+  AuctionStatus,
+  Bid,
+  Card,
+  Guild,
+  MarketSale,
+  Trade,
+  User,
+  UserCard,
+} from '@/generated/prisma/client';

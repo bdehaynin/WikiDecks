@@ -11,6 +11,7 @@ import {
   LogIn,
   LogOut,
   PackageOpen,
+  Store,
   Swords,
   UserRound,
   Wallet,
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutGrid },
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
   { href: '/collection', label: 'Collection', icon: BookMarked },
+  { href: '/marketplace', label: 'Marketplace', icon: Store },
   { href: '/duels', label: 'Duels', icon: Swords },
 ] as const;
 

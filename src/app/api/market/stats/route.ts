@@ -12,9 +12,11 @@
  *     min / max realised prices per rarity, and the most recent sales.
  *     Anything else gets a 403 with an upgrade hint.
  *
- * "Sold" means `status: 'SOLD'` with `currentBid > 0` as the realised price.
- * Young markets have few sales; empty buckets return zeros rather than
- * errors, so the charts render an honest flat line instead of breaking.
+ * "Sold" means `status` in `('SOLD', 'COMPLETED')` with `currentBid > 0` as
+ * the realised price. `SOLD` is the legacy settled state, `COMPLETED` what
+ * `POST /api/auctions/settle` writes now — both count. Young markets have
+ * few sales; empty buckets return zeros rather than errors, so the charts
+ * render an honest flat line instead of breaking.
  */
 
 import { NextResponse } from 'next/server';
@@ -65,7 +67,7 @@ export async function GET(request: Request) {
     const active = await prisma.auction.findMany({
       where: { status: 'ACTIVE' },
       select: {
-        minBid: true,
+        startingBid: true,
         expiresAt: true,
         userCard: { select: { card: { select: { rarity: true } } } },
       },
@@ -85,8 +87,8 @@ export async function GET(request: Request) {
     for (const listing of active) {
       const tier = listing.userCard.card.rarity;
       countByRarity[tier] += 1;
-      if (floorByRarity[tier] === null || listing.minBid < floorByRarity[tier]) {
-        floorByRarity[tier] = listing.minBid;
+      if (floorByRarity[tier] === null || listing.startingBid < floorByRarity[tier]) {
+        floorByRarity[tier] = listing.startingBid;
       }
       if (listing.expiresAt.getTime() <= soonCutoff) endingSoon += 1;
     }
@@ -104,7 +106,11 @@ export async function GET(request: Request) {
 
     const since = new Date(Date.now() - HISTORY_DAYS * 86_400_000);
     const sold = await prisma.auction.findMany({
-      where: { status: 'SOLD', updatedAt: { gte: since }, currentBid: { gt: 0 } },
+      where: {
+        status: { in: ['SOLD', 'COMPLETED'] },
+        updatedAt: { gte: since },
+        currentBid: { gt: 0 },
+      },
       select: {
         currentBid: true,
         updatedAt: true,

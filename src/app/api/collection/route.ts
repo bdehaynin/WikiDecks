@@ -116,6 +116,10 @@ export async function GET(request: Request) {
         });
         return {
           id: card.id,
+          // The collection copy id. The catalogue id above (`card.id`)
+          // identifies the article; this identifies the player's owned copy,
+          // which is what auction listings reference.
+          userCardId: row.id,
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,

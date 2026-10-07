@@ -45,6 +45,7 @@ enum Rarity {
 enum AuctionStatus {
   ACTIVE
   SOLD
+  COMPLETED
   CANCELLED
   EXPIRED
 }
@@ -102,6 +103,8 @@ model User {
 
   collection      UserCard[]
   auctions        Auction[]      @relation("AuctionSeller")
+  highestBids     Auction[]      @relation("AuctionHighestBidder")
+  bids            Bid[]          @relation("BidderBids")
   tradesSent      Trade[]        @relation("TradeSender")
   tradesReceived  Trade[]        @relation("TradeReceiver")
   guildsLed       Guild[]        @relation("GuildLeader")
@@ -159,6 +162,7 @@ model Card {
   owners   UserCard[]
   trades   TradeCard[]
   purchases PackPurchaseCard[]
+  sales    MarketSale[]
 
   @@index([rarity])
   @@index([atk])
@@ -318,26 +322,95 @@ model CoinPurchase {
 }
 
 /// A listed-for-sale copy of a specific `UserCard`.
+///
+/// ## Price columns
+///
+/// `startingBid` is the reserve set by the seller (renamed from `minBid` in
+/// the `20261007000001_auction_house` migration; same semantics).
+/// `currentBid` is the standing highest offer, `0` while nobody has bid.
+/// `highestBidderId` mirrors the latest row in `Bid` so the list query does
+/// not need an aggregate per auction.
+///
+/// ## Money movement
+///
+/// Bids are escrowed, not promised: `POST /api/auctions/bid` deducts the
+/// bidder's coins immediately and refunds the outbid player in the same
+/// transaction. Settlement therefore only *credits* the seller — the
+/// winner's coins already left their balance when they bid.
+///
+/// ## Terminal states
+///
+/// `SOLD` is the legacy settled-with-winner state; new settlements write
+/// `COMPLETED`. Both count as realised sales everywhere (market stats query
+/// `status IN ('SOLD', 'COMPLETED')`). `EXPIRED` means the clock ran out
+/// with no bids; `CANCELLED` means the seller withdrew an unbid listing.
 model Auction {
   id         String        @id @default(cuid())
   /// The exact copy being sold. Points at `UserCard` rather than `Card` so a
   /// player cannot list the same copy twice.
   userCardId String
   sellerId   String
+  /// Reserve price set by the seller at listing time.
+  startingBid Int
+  /// Standing highest offer. `0` while nobody has bid.
   currentBid Int           @default(0)
-  minBid     Int
+  /// Mirrors the latest `Bid` row; null while nobody has bid.
+  highestBidderId String?
   expiresAt  DateTime
   status     AuctionStatus @default(ACTIVE)
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
 
-  userCard UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
-  seller   User     @relation("AuctionSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  userCard      UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+  seller        User     @relation("AuctionSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  highestBidder User?    @relation("AuctionHighestBidder", fields: [highestBidderId], references: [id], onDelete: SetNull)
+  bids          Bid[]
 
   @@index([status, expiresAt])
   @@index([sellerId, status])
   @@index([currentBid])
   @@map("auctions")
+}
+
+/// One escrowed offer on an `Auction`.
+///
+/// Every row is a funds movement, not just a record: the bidder's coins were
+/// deducted when the row was created. Outbid rows stay as history — the
+/// refund is a separate coin credit, so the table is the audit trail for
+/// "where did my coins go".
+model Bid {
+  id        String   @id @default(cuid())
+  auctionId String
+  bidderId  String
+  /// Coins escrowed by this bid. Deducted from the bidder at creation time.
+  amount    Int
+  createdAt DateTime @default(now())
+
+  auction Auction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  bidder  User    @relation("BidderBids", fields: [bidderId], references: [id], onDelete: Cascade)
+
+  @@index([auctionId, createdAt])
+  @@index([bidderId, createdAt])
+  @@map("bids")
+}
+
+/// One realised secondary-market sale, per card.
+///
+/// Written by auction settlement (`COMPLETED` auctions). Separate from the
+/// `Auction` row on purpose: the auction row is per-*copy* (and carries the
+/// listing lifecycle), while this row is per-*card* price history — exactly
+/// what the PRO price-history chart reads via `GET /api/market/history`.
+model MarketSale {
+  id     String   @id @default(cuid())
+  cardId String
+  price  Int
+  soldAt DateTime @default(now())
+
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId, soldAt])
+  @@index([soldAt])
+  @@map("market_sales")
 }
 
 /// A card-to-card swap between two players.

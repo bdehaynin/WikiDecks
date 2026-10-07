@@ -265,7 +265,7 @@ async function createDemoAuction(userId: string): Promise<void> {
       userCardId: userCard.id,
       sellerId: userId,
       currentBid: 120,
-      minBid: 100,
+      startingBid: 100,
       expiresAt: new Date(Date.now() + 3 * 86_400_000),
     },
   });

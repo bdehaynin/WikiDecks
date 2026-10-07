@@ -389,8 +389,13 @@ wiki-masters-english/
 │   │       ├── stripe/checkout/    Start coin/PRO checkout
 │   │       ├── stripe/portal/      Customer Portal link
 │   │       ├── stripe/webhook/     Grant coins + PRO (signature-verified)
-│   │       ├── auctions/           POST: list a copy (tier-capped)
+│   │       ├── auctions/           GET board; POST: list a copy (tier-capped)
+│   │       ├── auctions/bid/       Escrowed bids (refunds outbid players)
+│   │       ├── auctions/settle/    Close expired listings, credit sellers
+│   │       ├── auctions/cancel/    Withdraw an unbid listing
+│   │       ├── auctions/create/    Listing alias for trading clients
 │   │       ├── market/stats/       Summary public, history PRO-gated
+│   │       ├── market/history/     Per-card realised prices (PRO only)
 │   │       ├── duels/allowance/     Read-only daily allowance
 │   │       ├── duels/history/       Recent duels with labels
 │   │       ├── duels/match/         Open duel + issue quiz (tier-gated)
@@ -506,7 +511,13 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 - **`UserCard`** — one copy of a card in a player's collection, with
   `isFavorite` and `acquiredAt`.
 - **`Auction`** — a listed copy, referencing `UserCard` (not `Card`) so the
-  same copy cannot be listed twice.
+  same copy cannot be listed twice. Carries the seller's `startingBid` reserve,
+  the standing `currentBid`, and `highestBidderId`; settles to `COMPLETED`
+  (legacy rows: `SOLD`), `EXPIRED` when bidless, `CANCELLED` on withdrawal.
+- **`Bid`** — one escrowed offer: coins left the bidder's balance when the row
+  was created, and outbid rows stay as the refund audit trail.
+- **`MarketSale`** — per-card realised price history, written on every
+  settlement; the PRO chart reads this, not the auction rows.
 - **`Trade`** — a swap between two players.
 - **`Guild`** — a persistent group with a `leaderId`.
 - **`PackPurchase`** — an immutable record of a paid opening: `seed` (unique),
@@ -677,16 +688,45 @@ No body. Free claims enforce the 10-min / 3-min cooldown (`429` with
 upgrade hint otherwise) and a 24-hour window. Both return a `PackOpening` the
 reveal animation renders directly.
 
-### `POST /api/auctions`
+### `POST /api/auctions` (and `/api/auctions/create`)
 
 ```bash
-curl -X POST localhost:3000/api/auctions \
+curl -X POST localhost:3000/api/auctions/create \
   -H 'Content-Type: application/json' -b '…' \
-  -d '{"userCardId":"…","minBid":100,"durationHours":72}'
+  -d '{"userCardId":"…","startingBid":100,"durationHours":72}'
 ```
 
 Lists an owned copy. `201` on success; `403` with `code: 'AUCTION_LIMIT'`
 past the tier cap (5 FREE / 10 PRO); `409` if the copy is already listed.
+
+### `POST /api/auctions/bid`
+
+```bash
+curl -X POST localhost:3000/api/auctions/bid \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"auctionId":"…","amount":150}'
+```
+
+Escrowed bidding: the amount leaves the bidder's balance immediately and the
+previous highest bidder is refunded in the same transaction. Opening bids must
+meet `startingBid`; later bids must raise by at least 1 coin. `201` on
+success; `402` for insufficient coins, `409` when too low (`minimum` in the
+body) or when the bidder already owns the card, `410` once the clock runs
+out, `403` on your own listing.
+
+### `POST /api/auctions/settle`
+
+Closes expired `ACTIVE` listings: ownership moves to the highest bidder, the
+seller is credited, and a `MarketSale` row records the realised price.
+Bidless listings expire with no movement. Omit the body to settle every due
+listing (the marketplace page does this on load); pass `{"auctionId":"…"}`
+for one. Permissionless apart from sign-in, and idempotent.
+
+### `GET /api/market/history`
+
+Per-card (or global) realised prices from `market_sales` with
+count/avg/min/max aggregates — PRO only (`401` signed out, `403` FREE tier).
+Powers the price-history chart in the bidding modal.
 
 ### `GET /api/market/stats`
 
@@ -860,12 +900,16 @@ Deliberately not built yet, so nobody mistakes them for oversights:
 - **Duplicate card copies.** `UserCard` is unique per (user, card), so pulling a
   duplicate refunds the slot rather than adding a second copy. Supporting real
   duplicates would mean dropping that constraint or adding a `quantity` column.
-- **No auction bid history.** `Auction` tracks the current bid only.
+- **Auction bid history lives in `bids`, not on the row.** `Auction` tracks
+  the standing bid only; every escrowed offer (including outbid ones) is a
+  `Bid` row, so refunds are auditable. Realised prices accumulate in
+  `market_sales` for the PRO history chart.
 - **In-memory caching and rate limiting.** Both are per-process. A
   multi-instance deployment needs Redis.
 - **No integration tests.** `npm test` covers the pure layers (`scoring.ts`
   stat math, `packs.ts` seeded draws, `pro.ts` entitlements, artwork
-  precedence, product catalogue, duel combat + quiz). The purchase, webhook,
+  precedence, product catalogue, duel combat + quiz, auction bidding/escrow/
+  settlement rules). The purchase, webhook,
   perk, auction and duel routes were reviewed by hand (the duel allowance SQL
   was additionally executed against real Postgres semantics) but nothing
   re-checks them automatically. Route-level integration tests are the obvious
