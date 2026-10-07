@@ -43,6 +43,7 @@ import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
+import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 
 interface PackPurchasePanelProps {
@@ -61,9 +62,14 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
   const [lastPurchase, setLastPurchase] = useState<PurchaseResult | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [isBuying, setIsBuying] = useState(false);
+  // Single-use bot token, issued by the widget. Fresh challenge per attempt:
+  // the signal below resets the widget after every buy, success or failure.
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileSignal, setTurnstileSignal] = useState(0);
 
   const isSignedIn = Boolean(session?.user);
   const canAfford = coins !== null && coins >= pack.cost;
+  const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
 
   const buy = useCallback(async () => {
     setIsBuying(true);
@@ -71,7 +77,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
 
     try {
       // Only the pack id is sent; the seed is minted server-side.
-      const result = await purchasePack(pack.id);
+      const result = await purchasePack(pack.id, turnstileToken);
 
       // Trust the server's figure, not our own arithmetic.
       setCoins(result.coinsRemaining);
@@ -94,8 +100,11 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
       notify(message);
     } finally {
       setIsBuying(false);
+      // The token is single-use either way: force a fresh challenge for the
+      // next attempt instead of replaying a spent token.
+      setTurnstileSignal((signal) => signal + 1);
     }
-  }, [pack, setCoins, notify]);
+  }, [pack, setCoins, notify, turnstileToken]);
 
   // ---------------------------------------------------------------- signed out
   if (status === 'loading') {
@@ -157,7 +166,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
           <button
             type="button"
             onClick={() => void buy()}
-            disabled={isBuying}
+            disabled={isBuying || !botCheckPassed}
             className="btn-ghost"
             title={`Costs ${formatNumber(pack.cost)} coins`}
           >
@@ -165,6 +174,10 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
             {isBuying ? 'Opening…' : `Buy another (${formatNumber(pack.cost)})`}
           </button>
         </div>
+
+        {isTurnstileConfigured ? (
+          <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
+        ) : null}
 
         <BoosterReveal opening={opening} />
       </div>
@@ -194,7 +207,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
       <button
         type="button"
         onClick={() => void buy()}
-        disabled={isBuying || coins === null || !canAfford}
+        disabled={isBuying || coins === null || !canAfford || !botCheckPassed}
         className="btn-primary mt-5 w-full sm:w-auto"
       >
         {isBuying ? (
@@ -204,6 +217,17 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
         )}
         {isBuying ? 'Minting cards…' : `Buy for ${formatNumber(pack.cost)} coins`}
       </button>
+
+      {isTurnstileConfigured ? (
+        <div className="mt-4">
+          <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
+          {!botCheckPassed && !isBuying ? (
+            <p className="mt-1 text-xs text-slate-500">
+              Complete the challenge above to unlock the buy button.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {/*
         A disabled button with no explanation is a dead end, so the reason is

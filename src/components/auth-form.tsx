@@ -20,6 +20,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
+import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
+
 export type AuthMode = 'login' | 'register';
 
 interface AuthFormProps {
@@ -36,8 +38,13 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Single-use bot token for registration. Bumped after a rejected attempt
+  // so the next try solves a fresh challenge.
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileSignal, setTurnstileSignal] = useState(0);
 
   const isRegister = mode === 'register';
+  const botCheckPassed = !isRegister || !isTurnstileConfigured || turnstileToken !== null;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,13 +56,15 @@ export function AuthForm({ mode }: AuthFormProps) {
         const response = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, username, password }),
+          body: JSON.stringify({ email, username, password, turnstileToken }),
         });
 
         const data = (await response.json()) as { error?: string };
 
         if (!response.ok) {
           setError(data.error ?? 'Could not create your account.');
+          // A spent or rejected token never works twice: fresh challenge.
+          setTurnstileSignal((signal) => signal + 1);
           return;
         }
       }
@@ -134,6 +143,10 @@ export function AuthForm({ mode }: AuthFormProps) {
           {...(isRegister ? { hint: 'At least 8 characters.' } : {})}
         />
 
+        {isRegister && isTurnstileConfigured ? (
+          <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
+        ) : null}
+
         {error ? (
           <p
             role="alert"
@@ -144,7 +157,12 @@ export function AuthForm({ mode }: AuthFormProps) {
           </p>
         ) : null}
 
-        <button type="submit" disabled={pending} className="btn-primary w-full">
+        <button
+          type="submit"
+          disabled={pending || !botCheckPassed}
+          className="btn-primary w-full"
+          title={botCheckPassed ? undefined : 'Complete the challenge above first'}
+        >
           {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
           {pending ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'}
         </button>

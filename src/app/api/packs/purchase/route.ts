@@ -8,6 +8,10 @@
  *
  *   1. **Authentication.** No session, no purchase. Checked before any
  *      database work so an anonymous flood costs nothing.
+ *   2. **Bot verification.** A Cloudflare Turnstile token must accompany the
+ *      request (missing: 400, rejected: 403), verified before any database
+ *      or upstream work. Without it, scripts could mint cards at machine
+ *      speed.
  *   2. **Server-minted seed.** The request body may *not* contain a seed. A
  *      client that could choose its own seed could re-roll until it liked the
  *      result. The seed is generated here from `crypto.randomUUID()` (122 bits
@@ -38,6 +42,8 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { clientIpFromHeaders } from '@/lib/rate-limit';
+import { verifyTurnstileToken } from '@/lib/turnstile';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { createRandom, hashSeed, PACKS, rollPackRarities, type PackDefinition } from '@/lib/packs';
 import {
@@ -54,6 +60,8 @@ export const dynamic = 'force-dynamic';
 
 interface PurchaseBody {
   packId?: unknown;
+  /** Cloudflare Turnstile token, issued by the widget and single-use. */
+  turnstileToken?: unknown;
 }
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
@@ -110,6 +118,25 @@ export async function POST(request: Request) {
   const pack = PACKS.find((candidate) => candidate.id === packId);
   if (!pack) {
     return fail('Unknown pack.', 400, { available: PACKS.map((candidate) => candidate.id) });
+  }
+
+  // 2b. Bot check before any database or upstream work. A missing token is a
+  // client bug (400); a token Cloudflare rejects is a bot (403). Tokens are
+  // single-use, so the client resets the widget after every attempt.
+  const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
+  if (!turnstileToken) {
+    return fail('Bot verification is required to open a pack.', 400, {
+      code: 'TURNSTILE_REQUIRED',
+    });
+  }
+  const turnstile = await verifyTurnstileToken(
+    turnstileToken,
+    clientIpFromHeaders(request.headers),
+  );
+  if (!turnstile.ok) {
+    return fail('Bot verification failed. Complete the challenge and try again.', 403, {
+      code: 'TURNSTILE_FAILED',
+    });
   }
 
   // 3. The catalogue must be in the database. Drawing from the live Wikipedia

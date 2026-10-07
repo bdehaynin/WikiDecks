@@ -18,6 +18,10 @@
  *   `Retry-After` hint). The bucket lives in process memory — see
  *   `lib/rate-limit.ts` — so a multi-instance deployment needs a shared
  *   store before this faces real abuse.
+ * - A Cloudflare Turnstile token is required (missing: 400, rejected: 403),
+ *   verified before validation so scripts cannot probe the endpoint cheaply.
+ *   Local development bypasses verification only when no secret is
+ *   configured — see `lib/turnstile.ts`.
  * - Every failure path returns the same shape so clients never have to parse
  *   prose.
  */
@@ -26,6 +30,7 @@ import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
 import { clientIpFromHeaders, registerLimiter } from '@/lib/rate-limit';
+import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
 
 export const runtime = 'nodejs';
@@ -43,6 +48,8 @@ interface RegisterBody {
   email?: unknown;
   username?: unknown;
   password?: unknown;
+  /** Cloudflare Turnstile token, issued by the widget and single-use. */
+  turnstileToken?: unknown;
 }
 
 function fail(message: string, status: number, field?: string) {
@@ -73,6 +80,25 @@ export async function POST(request: Request) {
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const username = typeof body.username === 'string' ? body.username.trim() : '';
   const password = typeof body.password === 'string' ? body.password : '';
+  const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
+
+  // Bot check rides with the rate limit, before validation and before any
+  // database work: scripts must not learn which emails exist (409s) for free.
+  // Missing token is a client bug (400); a rejected token is a bot (403).
+  if (!turnstileToken) {
+    return fail('Bot verification is required to create an account.', 400, 'turnstileToken');
+  }
+  const turnstile = await verifyTurnstileToken(
+    turnstileToken,
+    clientIpFromHeaders(request.headers),
+  );
+  if (!turnstile.ok) {
+    return fail(
+      'Bot verification failed. Complete the challenge and try again.',
+      403,
+      'turnstileToken',
+    );
+  }
 
   if (!email || !username || !password) {
     return fail('Email, username and password are all required.', 400);

@@ -39,6 +39,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@marsidev/react-turnstile": "^1.6.1",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "@stripe/stripe-js": "^10.0.0",

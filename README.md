@@ -641,19 +641,22 @@ Buys a pack with coins and persists the result. Requires a session.
 curl -X POST localhost:3000/api/packs/purchase \
   -H 'Content-Type: application/json' \
   -b 'next-auth.session-token=…' \
-  -d '{"packId":"frontier-pack"}'
+  -d '{"packId":"frontier-pack","turnstileToken":"…"}'
 ```
 
-The request body may **only** contain `packId`. A client-supplied `seed` is
-ignored — that is deliberate, not an oversight.
+The request body may **only** contain `packId` plus a Cloudflare Turnstile
+token (issued by the widget, single-use — the client resets it after every
+attempt). A client-supplied `seed` is ignored — that is deliberate, not an
+oversight.
 
-| Status | Meaning                                    |
-| ------ | ------------------------------------------ |
-| `201`  | Purchased; cards are now in the collection |
-| `400`  | Unknown pack, or malformed JSON            |
-| `401`  | Not signed in                              |
-| `402`  | Not enough coins (nothing is charged)      |
-| `503`  | Catalogue is empty; run `npm run db:seed`  |
+| Status | Meaning                                            |
+| ------ | -------------------------------------------------- |
+| `201`  | Purchased; cards are now in the collection         |
+| `400`  | Unknown pack, malformed JSON, or missing bot token |
+| `401`  | Not signed in                                      |
+| `402`  | Not enough coins (nothing is charged)              |
+| `403`  | Bot verification failed                            |
+| `503`  | Catalogue is empty; run `npm run db:seed`          |
 
 ```jsonc
 {
@@ -865,7 +868,8 @@ curl -X POST localhost:3000/api/auth/register \
   -d '{"email":"you@example.com","username":"you","password":"at-least-8-chars"}'
 ```
 
-Returns `201` with the created user, `400` for invalid input, `409` if the
+Returns `201` with the created user, `400` for invalid input (or a missing bot
+token), `403` for a rejected bot challenge, `409` if the
 email or username is taken, or `429` past the per-IP registration budget
 (10 attempts / 10 minutes, with a `Retry-After` hint). New accounts start
 with **1,000 coins**.

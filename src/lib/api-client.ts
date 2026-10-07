@@ -171,14 +171,18 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
 /**
  * Buys a pack.
  *
- * The body deliberately carries only `packId`: the server mints the seed, and
- * sending one would be silently ignored anyway.
+ * The body deliberately carries only `packId` plus the single-use Turnstile
+ * token: the server mints the seed, and sending one would be silently
+ * ignored anyway.
  */
-export function purchasePack(packId: string): Promise<PurchaseResult> {
+export function purchasePack(
+  packId: string,
+  turnstileToken?: string | null,
+): Promise<PurchaseResult> {
   return request<PurchaseResult>('/api/packs/purchase', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ packId }),
+    body: JSON.stringify(turnstileToken ? { packId, turnstileToken } : { packId }),
   });
 }
 
