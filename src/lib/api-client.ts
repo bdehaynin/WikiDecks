@@ -402,6 +402,177 @@ export function getMarketStats(detail = false): Promise<MarketStats> {
 }
 
 // ---------------------------------------------------------------------------
+// Guilds, chat, leaderboards
+// ---------------------------------------------------------------------------
+
+export interface GuildSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  leaderUsername: string;
+  createdAt: string;
+  memberCount: number;
+  collectionScore: number;
+  isMember: boolean;
+}
+
+export interface GuildListResult {
+  guilds: GuildSummary[];
+  myGuildId: string | null;
+  myRole: string | null;
+}
+
+export interface GuildRosterEntry {
+  userId: string;
+  username: string;
+  role: string;
+  joinedAt: string;
+  cardCount: number;
+  collectionScore: number;
+}
+
+export interface GuildDetail {
+  id: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  leaderUsername: string;
+  createdAt: string;
+  memberCount: number;
+  collectionScore: number;
+}
+
+export interface GuildDetailResult {
+  guild: GuildDetail;
+  roster: GuildRosterEntry[];
+  myRole: string | null;
+  isMember: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  content: string;
+  createdAt: string;
+  author: { id: string; username: string };
+}
+
+export interface MessagesResult {
+  messages: ChatMessage[];
+  hasMore: boolean;
+  oldestCursor: string | null;
+}
+
+export interface BoardEntry {
+  id: string;
+  username?: string;
+  name?: string;
+  score: number;
+  rank: number;
+  [key: string]: unknown;
+}
+
+export interface LeaderboardResult {
+  players: {
+    byPower: BoardEntry[];
+    byDuelsWon: BoardEntry[];
+    byCards: BoardEntry[];
+  };
+  guilds: BoardEntry[];
+}
+
+/** Public guild directory; membership hints appear when signed in. */
+export function listGuilds(query: { q?: string; limit?: number } = {}): Promise<GuildListResult> {
+  const params = new URLSearchParams();
+  if (query.q?.trim()) params.set('q', query.q.trim());
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return request<GuildListResult>(`/api/guilds${qs ? `?${qs}` : ''}`);
+}
+
+/** Full guild detail with roster. Public; `myRole` is null for outsiders. */
+export function getGuild(id: string): Promise<GuildDetailResult> {
+  return request<GuildDetailResult>(`/api/guilds/${encodeURIComponent(id)}`);
+}
+
+/** Found a guild; the creator becomes LEADER. */
+export function createGuild(input: {
+  name: string;
+  description?: string;
+  iconUrl?: string;
+}): Promise<{ guild: { id: string; name: string } }> {
+  return request<{ guild: { id: string; name: string } }>('/api/guilds/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Join a guild (one guild per player, enforced server-side). */
+export function joinGuild(
+  guildId: string,
+): Promise<{ guild: { id: string; name: string }; role: string; memberCount: number }> {
+  return request('/api/guilds/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId }),
+  });
+}
+
+/** Leave the current guild (leadership passes or the guild disbands). */
+export function leaveGuild(): Promise<{
+  kind: string;
+  guildDeleted: boolean;
+  newLeader: { userId: string; username: string } | null;
+}> {
+  return request('/api/guilds/leave', { method: 'POST' });
+}
+
+/** Change a member's rank (leader only). */
+export function setGuildRole(
+  guildId: string,
+  userId: string,
+  role: string,
+): Promise<{ username: string; role: string; changed: boolean }> {
+  return request('/api/guilds/role', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId, userId, role }),
+  });
+}
+
+/** Chat history, newest last; `before` paginates backwards. */
+export function getGuildMessages(
+  guildId: string,
+  query: { before?: string; limit?: number } = {},
+): Promise<MessagesResult> {
+  const params = new URLSearchParams();
+  if (query.before) params.set('before', query.before);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return request<MessagesResult>(
+    `/api/guilds/messages?guildId=${encodeURIComponent(guildId)}${qs ? `&${qs}` : ''}`,
+  );
+}
+
+/** Post a chat message (members only). */
+export function sendGuildMessage(
+  guildId: string,
+  content: string,
+): Promise<{ message: ChatMessage }> {
+  return request<{ message: ChatMessage }>('/api/guilds/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId, content }),
+  });
+}
+
+/** Public rankings: three player boards plus top guilds. */
+export function getLeaderboard(limit = 20): Promise<LeaderboardResult> {
+  return request<LeaderboardResult>(`/api/leaderboard?limit=${limit}`);
+}
+
+// ---------------------------------------------------------------------------
 // Duels
 // ---------------------------------------------------------------------------
 

@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-Ship the Auction House & Marketplace (trading & bidding system) with escrowed bids, settlement and PRO-gated analytics, per mission brief. Afterwards: purchase-route integration tests.
+Ship the social Guild feature, team leaderboards and chat system on branch `feature/guilds-and-leaderboards`, per mission brief. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 
@@ -16,20 +16,20 @@ Ship the Auction House & Marketplace (trading & bidding system) with escrowed bi
 
 ## Active TODO
 
-- [x] Schema: `Bid` + `MarketSale` models, `Auction.startingBid` (renamed from `minBid`) + `highestBidderId`, `COMPLETED` status, migration `20261007000001_auction_house`, `prisma generate`.
-- [x] Pure engine in `src/lib/auctions.ts` (min bids, validation, escrow math, settlement outcomes, listing parsing).
-- [x] Server helpers in `src/lib/server/auctions.ts` (tier-capped create, atomic bid/escrow/refund, settle with ownership transfer + seller payout + `MarketSale`, unbid-only cancel).
-- [x] Routes: `GET` board + `POST` list, `create` alias, `bid`, `settle`, `cancel`, `GET /api/market/history` (PRO); stats detail counts `SOLD` + `COMPLETED`; collection exposes `userCardId`.
-- [x] UI: `/marketplace` (board, countdowns, bid modal with PRO price history, create-listing modal, analytics + FREE teaser) + nav entry + api-client.
-- [x] Unit tests for `auctions.ts` (28 pass, 162 total); verify + build green, pushed to origin main.
+- [x] Schema: Guild.iconUrl, GuildMessage model, User.messagesSent back-ref, migration.
+- [x] Pure engine in src/lib/guilds.ts (roles, scoring, message rules).
+- [x] Routes: list/create/join/leave/role/detail/messages + public leaderboard.
+- [x] UI: /guilds hub (directory, create modal, dashboard, roster, chat) + /leaderboard + nav + api-client.
+- [x] Unit tests for guilds.ts.
+- [ ] Run verify + build, commit, push feature/guilds-and-leaderboards.
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
-- [ ] Apply pending migrations to the live database (`prisma migrate deploy`) — no local DB on this machine, migration is hand-written in Prisma style and untested against a server.
 
 ## Completed
 
 - [x] Created progress.md.
 - [x] Reviewed project structure; picked next safe improvement (unit tests for pure layers).
 - [x] Added Vitest + `npm test` / `test:watch`; 77 tests for `scoring.ts` and `packs.ts` pass; `verify` green; README scripts table and test-gap bullet updated.
+- [x] Auction House & Marketplace mission (other machine): `Bid` + `MarketSale` models, escrowed bidding, settlement, PRO analytics, pushed to `main`.
 
 ## Backlog Ideas
 

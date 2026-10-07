@@ -378,6 +378,8 @@ wiki-masters-english/
 │   │   ├── collection/page.tsx    Collection grid + rarity/search filters
 │   │   ├── pack/page.tsx          Pack selector, real odds table, reveal
 │   │   ├── duels/page.tsx         Duel arena (client)
+│   │   ├── guilds/page.tsx        Guild hub: directory, dashboard, chat (client)
+│   │   ├── leaderboard/page.tsx  Public rankings (client)
 │   │   └── api/
 │   │       ├── auth/[...nextauth]/  NextAuth handler
 │   │       ├── auth/register/      POST: create an account
@@ -401,6 +403,14 @@ wiki-masters-english/
 │   │       ├── duels/match/         Open duel + issue quiz (tier-gated)
 │   │       ├── duels/submit/        Grade, resolve, mint rewards
 │   │       ├── users/lookup/        Resolve a rival by username
+│   │       ├── guilds/               Directory with scores
+│   │       ├── guilds/create/        Found a guild (become LEADER)
+│   │       ├── guilds/join/          Join a guild (one per player)
+│   │       ├── guilds/leave/         Leave; leadership passes or guild disbands
+│   │       ├── guilds/role/          Leader-only rank changes
+│   │       ├── guilds/[id]/          Detail with roster and scores
+│   │       ├── guilds/messages/      Member-only chat, cursor-paginated
+│   │       ├── leaderboard/         Public player + guild rankings
 │   │       └── collection/         The signed-in player's inventory
 │   ├── components/
 │   │   ├── wiki-card.tsx          The card
@@ -414,6 +424,8 @@ wiki-masters-english/
 │   │   ├── pro-checkout.tsx       Stripe checkout buttons (client)
 │   │   ├── collection-view.tsx    Inventory grid + filters (client)
 │   │   ├── duels-view.tsx         Arena: picker, VS, quiz, result (client)
+│   │   ├── guilds-view.tsx        Hub: directory, dashboard, chat (client)
+│   │   ├── leaderboard-view.tsx   Ranking tables (client)
 │   │   └── site-header.tsx        Navigation + session state (client)
 │   └── lib/
 │       ├── scoring.ts             ★ pure stat math, no I/O
@@ -429,6 +441,7 @@ wiki-masters-english/
 │       ├── artwork-overrides.ts   Legal image overrides + precedence
 │       ├── api-client.ts          Typed browser access to backend routes
 │       ├── duels.ts               Combat math + quiz generation, pure
+│       ├── guilds.ts              Roles, scoring, message rules, pure
 │       ├── card-pool.ts           Curated article pool
 │       ├── card-types.ts          Types shared across the RSC boundary
 │       ├── rarity-styles.ts       Tailwind-safe tier class maps
@@ -519,7 +532,12 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 - **`MarketSale`** — per-card realised price history, written on every
   settlement; the PRO chart reads this, not the auction rows.
 - **`Trade`** — a swap between two players.
-- **`Guild`** — a persistent group with a `leaderId`.
+- **`Guild`** — a persistent group with a `leaderId`, optional `iconUrl`, roster
+  and chat history (both cascade on delete).
+- **`GuildMember`** — one row per player per guild, with a `LEADER` /
+  `OFFICER` / `MEMBER` rank. `userId` is unique: one guild per player.
+- **`GuildMessage`** — one guild channel's chat, plain text, indexed by
+  `(guildId, createdAt)` for cursor pagination.
 - **`PackPurchase`** — an immutable record of a paid opening: `seed` (unique),
   `cost`, `refunded`.
 - **`PackPurchaseCard`** — which cards a purchase delivered, in slot order.
@@ -769,6 +787,30 @@ and a read-only view of today's remaining allowance. Both require a session.
 
 Resolves a rival for PvP challenges (`404` when unknown). Session required;
 returns only id and username, so it cannot enumerate the user table.
+
+### Guilds: `GET /api/guilds`, `/create`, `/join`, `/leave`, `/role`, `/[id]`
+
+Public directory (`GET /api/guilds`, with name search and member counts plus
+aggregate collection scores) and member-gated detail (`/[id]`, with roster
+and your rank). Founding (`/create`) makes you LEADER in the same
+transaction that creates the guild. Joining is one-guild-per-player (`409`
+otherwise). Leaving promotes the longest-standing member when the leader
+goes, and disbands the guild when the last member leaves — leadership can
+never dangle. Role changes are leader-only, and promoting someone else to
+LEADER transfers leadership (you step down to OFFICER) atomically.
+
+### `GET` and `POST /api/guilds/messages`
+
+One channel per guild, cursor-paginated (`before`, `limit` capped at 50).
+Both directions check membership first: guild ids cannot be used to snoop
+other guilds' chat. Messages are plain text, 1–500 chars, polling every few
+seconds (no websocket at this stage).
+
+### `GET /api/leaderboard`
+
+Public rankings in one round trip: top collections by power, most duel wins,
+biggest collections, and top guilds by aggregate member power (`limit`
+capped at 50). Ties break by id so ranks never jitter between loads.
 
 ### `POST /api/auth/register`
 

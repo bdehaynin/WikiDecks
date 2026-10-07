@@ -109,6 +109,7 @@ model User {
   tradesReceived  Trade[]        @relation("TradeReceiver")
   guildsLed       Guild[]        @relation("GuildLeader")
   guildMembership GuildMember[]
+  messagesSent    GuildMessage[] @relation("GuildAuthor")
   packPurchases   PackPurchase[]
   coinPurchases   CoinPurchase[]
   duelsStarted    Duel[]         @relation("DuelChallenger")
@@ -459,12 +460,15 @@ model Guild {
   id          String  @id @default(cuid())
   name        String  @unique
   description String?
+  /// Optional badge image (uploaded/stored URL, never scraped).
+  iconUrl     String?
   leaderId    String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   leader  User          @relation("GuildLeader", fields: [leaderId], references: [id], onDelete: Cascade)
   members GuildMember[]
+  messages GuildMessage[]
 
   @@map("guilds")
 }
@@ -486,4 +490,24 @@ model GuildMember {
   @@unique([guildId, userId])
   @@unique([userId])
   @@map("guild_members")
+}
+
+/// A chat message in a guild channel.
+///
+/// One channel per guild (no threads/DMs); visibility equals membership —
+/// every read/write route checks the caller holds a GuildMember row first.
+/// History is kept indefinitely; pagination is cursor-based on `createdAt`.
+model GuildMessage {
+  id        String   @id @default(cuid())
+  guildId   String
+  authorId  String
+  /// Plain text, 1–500 chars enforced by route validation.
+  content   String
+  createdAt DateTime @default(now())
+
+  guild  Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  author User  @relation("GuildAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, createdAt])
+  @@map("guild_messages")
 }
