@@ -32,6 +32,7 @@ import {
   type CardStats,
   type RarityTier,
 } from './scoring';
+import { getArtworkOverride } from './artwork-overrides';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -1019,6 +1020,15 @@ export interface CardProfile {
   extract: string;
   imageUrl: string | null;
   thumbnailUrl: string | null;
+  /**
+   * Legal artwork override for this title, from `ARTWORK_OVERRIDES`.
+   * Takes precedence over `imageUrl`/`thumbnailUrl` wherever the card is
+   * rendered (see `resolveCardImage`). Null for titles without an override —
+   * those keep their Wikipedia thumbnail.
+   */
+  customImageUrl: string | null;
+  /** True when `customImageUrl` is set. Persisted to `Card.isCustomArtwork`. */
+  isCustomArtwork: boolean;
   pageUrl: string;
   wikibaseItem: string | null;
 
@@ -1103,6 +1113,25 @@ export async function getCardProfile(
 }
 
 /**
+ * Resolve the legal artwork override for a canonical title.
+ *
+ * Kept as a named helper (rather than inline) so the precedence rule has one
+ * home even inside this file: the override map wins over scraped thumbnails,
+ * and a title with no entry keeps Wikipedia art. A DB-level `customImageUrl`
+ * set later still outranks this — see `resolveCardImage`.
+ */
+function legalArtwork(canonical: string): {
+  customImageUrl: string | null;
+  isCustomArtwork: boolean;
+} {
+  const override = getArtworkOverride(canonical);
+  return {
+    customImageUrl: override?.url ?? null,
+    isCustomArtwork: override !== null,
+  };
+}
+
+/**
  * Turn already-fetched metrics into a finished card.
  *
  * Split out from `getCardProfile` so `getCardProfiles` can reuse the metrics
@@ -1169,6 +1198,11 @@ async function composeCardProfile(
     extract: summary?.extract ?? '',
     imageUrl: summary?.imageUrl ?? null,
     thumbnailUrl: summary?.thumbnailUrl ?? null,
+    // Legal override, resolved at the single composition point so every
+    // consumer (seed, API routes, preview script) inherits the precedence
+    // without reimplementing it. The raw Wikipedia URLs above are kept
+    // intact for provenance; rendering prefers `customImageUrl`.
+    ...legalArtwork(canonical),
     pageUrl: summary?.pageUrl ?? `https://en.wikipedia.org/wiki/${encodeTitlePath(canonical)}`,
     wikibaseItem: summary?.wikibaseItem ?? metrics.wikibaseItem,
 

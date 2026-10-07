@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import {
   BookMarked,
+  Crown,
   LayoutGrid,
   Loader2,
   LogIn,
@@ -28,7 +29,7 @@ const NAV_ITEMS = [
 export function SiteHeader() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
-  const { coins, isLoading: isLoadingCoins } = usePlayer();
+  const { coins, isLoading: isLoadingCoins, isPro } = usePlayer();
 
   return (
     <header className="sticky top-0 z-40 border-b border-surface-border bg-surface/80 backdrop-blur-md">
@@ -84,6 +85,26 @@ export function SiteHeader() {
               straight back after each purchase.
             */}
             <CoinBalance coins={coins} isLoading={isLoadingCoins} />
+
+            {isPro ? (
+              <Link
+                href="/pro"
+                title="WikiMasters PRO — manage subscription"
+                className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-black shadow-card transition-transform hover:scale-105"
+              >
+                <Crown className="h-3.5 w-3.5" aria-hidden />
+                <span className="hidden sm:inline">Pro</span>
+              </Link>
+            ) : (
+              <Link
+                href="/pro"
+                title="Get WikiMasters PRO"
+                className="hidden items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-300/80 ring-1 ring-inset ring-amber-400/30 transition-colors hover:text-amber-200 hover:ring-amber-400/60 md:inline-flex"
+              >
+                <Crown className="h-3.5 w-3.5" aria-hidden />
+                Go Pro
+              </Link>
+            )}
 
             <Link
               href="/collection"

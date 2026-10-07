@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-Harden wiki-masters-english incrementally with safe, reviewable improvements: automated tests first, then purchase-route integration tests.
+Ship artwork fallbacks + Stripe monetization (credits + WikiMasters PRO) with enforced perks, per mission brief. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 
@@ -16,6 +16,13 @@ Harden wiki-masters-english incrementally with safe, reviewable improvements: au
 
 ## Active TODO
 
+- [x] Schema: Card.customImageUrl/isCustomArtwork, User Stripe+PRO fields, CoinPurchase, migration.
+- [x] Artwork overrides map (6 verified Commons URLs) + precedence in wikipedia.ts/seed/routes.
+- [x] Stripe client + checkout/portal/webhook routes.
+- [x] PRO perks module + free/pro-daily claim routes + auction caps + market gating.
+- [x] UI: /pro page, header PRO badge, pack claim buttons, api-client additions.
+- [x] Unit tests for pro/products/artwork modules.
+- [ ] Run verify + build, commit, push to origin main.
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
 
 ## Completed

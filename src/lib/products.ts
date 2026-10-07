@@ -1,0 +1,57 @@
+/**
+ * lib/products.ts
+ * ---------------------------------------------------------------------------
+ * The product catalogue: coin bundles and price formatting.
+ *
+ * Pure module with zero server dependencies, so the `/pro` page can render
+ * prices without bundling the Stripe server SDK into client JavaScript.
+ * `lib/stripe.ts` re-exports these for server convenience; the definitions
+ * live here exactly once.
+ *
+ * All prices are in Canadian dollars, matching the Stripe dashboard.
+ */
+
+export interface CoinBundle {
+  /** Stable id, stored in checkout metadata and the webhook record. */
+  id: string;
+  coins: number;
+  /** Amount charged, in cents. */
+  priceCents: number;
+  /** Marketing label shown on the /pro page. */
+  label: string;
+  /** Short pitch shown under the label. */
+  blurb: string;
+}
+
+export const COIN_BUNDLES: readonly CoinBundle[] = [
+  {
+    id: 'coins-1000',
+    coins: 1_000,
+    priceCents: 249,
+    label: 'Pouch of Coins',
+    blurb: 'Enough for a Frontier Pack with change.',
+  },
+  {
+    id: 'coins-5500',
+    coins: 5_500,
+    priceCents: 999,
+    label: 'Chest of Coins',
+    blurb: 'Ten percent bonus coins included.',
+  },
+  {
+    id: 'coins-13000',
+    coins: 13_000,
+    priceCents: 1999,
+    label: 'Vault of Coins',
+    blurb: 'Thirty percent bonus coins included.',
+  },
+];
+
+export function getCoinBundle(bundleId: string): CoinBundle | null {
+  return COIN_BUNDLES.find((bundle) => bundle.id === bundleId) ?? null;
+}
+
+/** Human price, e.g. 999 -> "$9.99". */
+export function formatCents(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}

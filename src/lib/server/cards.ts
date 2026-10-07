@@ -32,6 +32,7 @@ import {
   type RarityTier,
 } from '@/lib/scoring';
 import type { CardCollection, DisplayCard } from '@/lib/card-types';
+import { resolveCardImage } from '@/lib/artwork-overrides';
 import { prisma } from '@/lib/prisma';
 import { getCardProfiles, type CardProfile } from '@/lib/wikipedia';
 
@@ -97,12 +98,18 @@ async function loadLiveCatalogue(): Promise<DisplayCard[]> {
 }
 
 export function toDisplayCard(profile: CardProfile): DisplayCard {
+  // Legal override wins over the scraped thumbnail; see artwork-overrides.ts.
+  const art = resolveCardImage({
+    wikiTitle: profile.wikiTitle,
+    customImageUrl: profile.customImageUrl,
+    imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+  });
   return {
     id: profile.wikiTitle,
     wikiTitle: profile.wikiTitle,
     displayTitle: profile.displayTitle,
     snippet: profile.description,
-    imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+    imageUrl: art.url,
     rarity: profile.rarity,
     rarityLabel: profile.rarityLabel,
     raritySlug: profile.raritySlug,
@@ -125,6 +132,7 @@ function rowToDisplayCard(row: {
   displayTitle: string;
   snippet: string;
   imageUrl: string | null;
+  customImageUrl: string | null;
   rarity: RarityTier;
   atk: number;
   def: number;
@@ -134,12 +142,18 @@ function rowToDisplayCard(row: {
   isFavorite: boolean;
   acquiredAt: Date | null;
 }): DisplayCard {
+  // DB custom value first, then the override map, then the scraped thumbnail.
+  const art = resolveCardImage({
+    wikiTitle: row.wikiTitle,
+    customImageUrl: row.customImageUrl,
+    imageUrl: row.imageUrl,
+  });
   return {
     id: row.id,
     wikiTitle: row.wikiTitle,
     displayTitle: row.displayTitle,
     snippet: row.snippet,
-    imageUrl: row.imageUrl,
+    imageUrl: art.url,
     rarity: row.rarity,
     rarityLabel: RARITY_LABELS[row.rarity],
     raritySlug: RARITY_SLUGS[row.rarity],
@@ -350,6 +364,11 @@ export async function upsertCardFromProfile(profile: CardProfile) {
       displayTitle: profile.displayTitle,
       snippet: profile.description,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      // Persist the legal override alongside the scraped thumbnail so reads
+      // never need the override map. Refresh on re-seed without blanking a
+      // hand-curated DB value (same rule as prisma/seed.ts).
+      customImageUrl: profile.customImageUrl,
+      isCustomArtwork: profile.isCustomArtwork,
       rarity: profile.rarity,
       atk: profile.atk,
       def: profile.def,
@@ -363,6 +382,9 @@ export async function upsertCardFromProfile(profile: CardProfile) {
       displayTitle: profile.displayTitle,
       snippet: profile.description,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      ...(profile.customImageUrl
+        ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
+        : {}),
       rarity: profile.rarity,
       atk: profile.atk,
       def: profile.def,

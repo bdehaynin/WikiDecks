@@ -12,6 +12,7 @@
  */
 
 import type { DisplayCard } from './card-types';
+import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 
 // ---------------------------------------------------------------------------
@@ -52,6 +53,10 @@ export interface CollectionResponse {
   returnedCount: number;
   coins: number;
   username: string | null;
+  /** Subscription tier string ("FREE" / "PRO"). Display only, not authority. */
+  subscriptionTier: string;
+  /** Whether the subscription is currently live (tier + unexpired). */
+  isPro: boolean;
 }
 
 export interface CollectionQuery {
@@ -147,12 +152,6 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   return request<CollectionResponse>(`/api/collection${qs ? `?${qs}` : ''}`);
 }
 
-/** Reads only the coin balance. */
-export async function getCoinBalance(): Promise<number> {
-  const response = await getCollection({ limit: 1 });
-  return response.coins;
-}
-
 /**
  * Buys a pack.
  *
@@ -177,4 +176,98 @@ export function toDisplayCard(card: PurchasedCard): DisplayCard {
     acquiredAt: null,
     degraded: [],
   };
+}
+
+// ---------------------------------------------------------------------------
+// Payments, perks, auctions, market
+// ---------------------------------------------------------------------------
+
+export interface CheckoutResult {
+  sessionId: string;
+  url: string | null;
+  priceCadMonthly?: number;
+}
+
+export interface FreePackResult {
+  opening: PackOpening;
+  granted: number;
+  duplicates: number;
+  tier: string;
+  cooldownMs: number;
+  nextClaimAt: string;
+}
+
+export interface ProDailyResult {
+  opening: PackOpening;
+  granted: number;
+  duplicates: number;
+  nextClaimAt: string;
+}
+
+export interface AuctionResult {
+  auction: { id: string; minBid: number; expiresAt: string; status: string };
+  activeLimit: number;
+}
+
+/** Start a Stripe Checkout Session for coins or PRO. */
+export function startCheckout(kind: 'coins' | 'pro', bundleId?: string): Promise<CheckoutResult> {
+  return request<CheckoutResult>('/api/stripe/checkout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(bundleId ? { kind, bundleId } : { kind }),
+  });
+}
+
+/** Open the Stripe Customer Portal. */
+export function openBillingPortal(): Promise<{ url: string }> {
+  return request<{ url: string }>('/api/stripe/portal');
+}
+
+/** Claim the free pack (cooldown enforced server-side). */
+export function claimFreePack(): Promise<FreePackResult> {
+  return request<FreePackResult>('/api/packs/free', { method: 'POST' });
+}
+
+/** Claim the daily PRO pack (PRO + 24h window enforced server-side). */
+export function claimProDailyPack(): Promise<ProDailyResult> {
+  return request<ProDailyResult>('/api/packs/pro-daily', { method: 'POST' });
+}
+
+/** List an owned copy for auction. */
+export function createAuction(input: {
+  userCardId: string;
+  minBid: number;
+  durationHours?: number;
+}): Promise<AuctionResult> {
+  return request<AuctionResult>('/api/auctions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+export interface MarketStats {
+  summary: {
+    activeListings: number;
+    endingSoon: number;
+    countByRarity: Record<string, number>;
+    floorByRarity: Record<string, number | null>;
+  };
+  detail?: {
+    windowDays: number;
+    salesCount: number;
+    byRarity: Record<string, { count: number; avgSold: number; minSold: number; maxSold: number }>;
+    recentSales: Array<{
+      title: string;
+      wikiTitle: string;
+      rarity: string;
+      price: number;
+      soldAt: string;
+    }>;
+  };
+}
+
+/** Market overview; `detail: true` requires PRO (403 otherwise). */
+export function getMarketStats(detail = false): Promise<MarketStats> {
+  return request<MarketStats>(`/api/market/stats${detail ? '?detail=1' : ''}`);
 }

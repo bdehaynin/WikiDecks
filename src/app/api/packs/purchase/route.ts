@@ -38,6 +38,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { resolveCardImage } from '@/lib/artwork-overrides';
 import { createRandom, hashSeed, PACKS, rollPackRarities, type PackDefinition } from '@/lib/packs';
 import {
   computePower,
@@ -66,6 +67,7 @@ interface CatalogueCard {
   displayTitle: string;
   snippet: string;
   imageUrl: string | null;
+  customImageUrl: string | null;
   pageUrl: string | null;
   rarity: RarityTier;
   atk: number;
@@ -80,6 +82,7 @@ const CARD_SELECT = {
   displayTitle: true,
   snippet: true,
   imageUrl: true,
+  customImageUrl: true,
   pageUrl: true,
   rarity: true,
   atk: true,
@@ -352,12 +355,18 @@ function drawPack(
 
 /** Shape returned to the client for a granted card. */
 function toRewardCard(card: CatalogueCard) {
+  // Same precedence as everywhere else: DB custom value, override map, scraped art.
+  const art = resolveCardImage({
+    wikiTitle: card.wikiTitle,
+    customImageUrl: card.customImageUrl,
+    imageUrl: card.imageUrl,
+  });
   return {
     id: card.id,
     wikiTitle: card.wikiTitle,
     displayTitle: card.displayTitle,
     snippet: card.snippet,
-    imageUrl: card.imageUrl,
+    imageUrl: art.url,
     pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
     rarity: card.rarity,
     rarityLabel: RARITY_LABELS[card.rarity],

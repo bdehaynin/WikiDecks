@@ -1,0 +1,182 @@
+'use client';
+
+/**
+ * components/pro-checkout.tsx
+ * ---------------------------------------------------------------------------
+ * Purchase buttons for the /pro page: coin bundles, PRO subscription, and
+ * portal management.
+ *
+ * All money decisions happen server-side. This component only starts a
+ * Checkout Session and redirects the browser to Stripe — card data never
+ * touches our servers. Prices displayed come from the same `COIN_BUNDLES`
+ * table the checkout route charges from, so the UI cannot advertise a price
+ * the server will not honour.
+ */
+
+import { useState } from 'react';
+import { AlertCircle, Coins, Crown, Loader2, Settings2 } from 'lucide-react';
+
+import { COIN_BUNDLES, formatCents } from '@/lib/products';
+import { errorMessage, openBillingPortal, startCheckout } from '@/lib/api-client';
+import { usePlayer } from './player-provider';
+
+/**
+ * Redirect to a Checkout Session.
+ *
+ * Stripe's current integration path is a plain redirect to the session URL
+ * returned by our checkout route (the legacy `redirectToCheckout` helper no
+ * longer exists in `@stripe/stripe-js`). Nothing sensitive is involved: the
+ * URL is single-use and Stripe-hosted.
+ */
+function redirectToSession(url: string | null): void {
+  if (!url) {
+    throw new Error('Checkout started but no redirect URL was returned.');
+  }
+  window.location.href = url;
+}
+
+export function ProCheckout() {
+  const { isPro } = usePlayer();
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(actionId: string, task: () => Promise<void>) {
+    if (pending) return;
+    setPending(actionId);
+    setError(null);
+    try {
+      await task();
+    } catch (cause) {
+      // 409 = already PRO, 503 = Stripe keys missing: the route already
+      // phrased these for players, so surface them verbatim.
+      setError(errorMessage(cause, 'Checkout failed. Please try again.'));
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const buyBundle = (bundleId: string) =>
+    run(`bundle:${bundleId}`, async () => {
+      const session = await startCheckout('coins', bundleId);
+      redirectToSession(session.url);
+    });
+
+  const subscribe = () =>
+    run('pro', async () => {
+      const session = await startCheckout('pro');
+      redirectToSession(session.url);
+    });
+
+  const manage = () =>
+    run('portal', async () => {
+      const { url } = await openBillingPortal();
+      window.location.href = url;
+    });
+
+  return (
+    <div className="space-y-8">
+      {error ? (
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          {error}
+        </p>
+      ) : null}
+
+      {/* ------------------------------------------------------- PRO plan */}
+      <section aria-labelledby="pro-plan" className="panel overflow-hidden">
+        <div className="bg-gradient-to-r from-amber-400/15 to-yellow-500/5 px-6 py-5">
+          <h2 id="pro-plan" className="flex items-center gap-2 text-lg font-semibold text-white">
+            <Crown className="h-5 w-5 text-amber-400" aria-hidden />
+            WikiMasters PRO
+          </h2>
+          <p className="mt-1 text-sm text-slate-400">
+            <span className="font-mono text-xl tabular-nums text-white">$9.99</span>{' '}
+            <span className="text-slate-500">CAD / month. Cancel anytime from the portal.</span>
+          </p>
+        </div>
+        <div className="px-6 py-5">
+          <ul className="grid gap-2 text-sm text-slate-300 sm:grid-cols-2">
+            <li>3-minute free-pack cooldown (vs 10 minutes)</li>
+            <li>Daily pack of 15 high-rarity cards</li>
+            <li>20 daily duels (vs 3) once duels launch</li>
+            <li>10 active auction listings (vs 5)</li>
+            <li>Full market price history and charts</li>
+          </ul>
+          {isPro ? (
+            <button
+              type="button"
+              onClick={() => void manage()}
+              disabled={pending !== null}
+              className="btn-ghost mt-5"
+            >
+              {pending === 'portal' ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <Settings2 className="h-4 w-4" aria-hidden />
+              )}
+              {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void subscribe()}
+              disabled={pending !== null}
+              className="btn-primary mt-5"
+            >
+              {pending === 'pro' ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <Crown className="h-4 w-4" aria-hidden />
+              )}
+              {pending === 'pro' ? 'Starting checkout…' : 'Subscribe to PRO'}
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------- Coin bundles */}
+      <section aria-labelledby="coin-bundles">
+        <h2 id="coin-bundles" className="mb-3 text-lg font-semibold text-white">
+          Buy coins
+        </h2>
+        <p className="mb-4 text-sm text-slate-400">
+          One-time purchases. Coins land when Stripe confirms payment — usually within seconds of
+          checkout completing.
+        </p>
+        <ul className="grid gap-4 md:grid-cols-3">
+          {COIN_BUNDLES.map((bundle) => {
+            const actionId = `bundle:${bundle.id}`;
+            const busy = pending === actionId;
+            return (
+              <li key={bundle.id} className="panel flex flex-col p-5">
+                <h3 className="text-base font-semibold text-white">{bundle.label}</h3>
+                <p className="mt-0.5 text-xs text-slate-500">{bundle.blurb}</p>
+                <p className="mt-3 flex items-baseline gap-2">
+                  <span className="flex items-center gap-1 font-mono text-lg tabular-nums text-amber-300">
+                    <Coins className="h-4 w-4" aria-hidden />
+                    {bundle.coins.toLocaleString('en-US')}
+                  </span>
+                  <span className="font-mono text-sm tabular-nums text-slate-400">
+                    {formatCents(bundle.priceCents)} CAD
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void buyBundle(bundle.id)}
+                  disabled={pending !== null}
+                  className="btn-primary mt-4 w-full"
+                >
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                  {busy ? 'Starting checkout…' : `Buy for ${formatCents(bundle.priceCents)}`}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
+}

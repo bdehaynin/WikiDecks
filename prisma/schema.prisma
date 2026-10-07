@@ -75,6 +75,21 @@ model User {
   ///
   /// Never selected into a session payload — see `src/lib/auth.ts`.
   passwordHash String?
+  /// Stripe customer id, set on first checkout. Unique so a Stripe customer
+  /// can never be linked to two accounts.
+  stripeCustomerId String? @unique
+  /// "FREE" or "PRO". Kept as a plain string (not an enum) so future tiers
+  /// don't require a schema migration. Only ever *granted* by the Stripe
+  /// webhook — never set from client input.
+  subscriptionTier String @default("FREE")
+  /// When the current PRO period ends. Null means lifetime/not-expiring only
+  /// if tier is PRO via other means; normally set by the webhook.
+  subscriptionExpiresAt DateTime?
+  /// Last daily PRO pack claim. Null = never claimed.
+  dailyProPackClaimedAt DateTime?
+  /// Last free-pack claim. Drives the 10-min FREE / 3-min PRO cooldown.
+  /// (Addition beyond the original spec: the cooldown needs a timestamp.)
+  lastFreePackClaimedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -85,6 +100,7 @@ model User {
   guildsLed       Guild[]        @relation("GuildLeader")
   guildMembership GuildMember[]
   packPurchases   PackPurchase[]
+  coinPurchases   CoinPurchase[]
 
   @@index([createdAt])
   @@map("users")
@@ -102,8 +118,19 @@ model Card {
   displayTitle String
   /// Short flavour line from the Page Summary API.
   snippet String
+  /// Raw thumbnail from the Wikipedia Page Summary API. May be a non-free
+  /// fair-use image for fictional characters and pop culture — see
+  /// `customImageUrl` below, which takes precedence wherever it is set.
   imageUrl String?
-  /// Full-resolution lead image; `snippet` cards fall back to a placeholder.
+  /// Legal override for the Wikipedia thumbnail. Takes precedence over
+  /// `imageUrl` everywhere (see `resolveCardImage` in artwork-overrides.ts).
+  /// Used for fictional characters, pop culture and other subjects whose
+  /// upstream artwork is non-free/fair-use. Set by the seed from
+  /// ARTWORK_OVERRIDES; never scraped.
+  customImageUrl String?
+  /// True when `customImageUrl` is an intentional override, so the UI can
+  /// credit it instead of linking back to the article's file page.
+  isCustomArtwork Boolean @default(false)
   rarity    Rarity @default(COMMON)
   atk       Int    @default(10)
   def       Int    @default(10)
@@ -208,6 +235,33 @@ model PackPurchaseCard {
   @@unique([purchaseId, slot])
   @@index([cardId])
   @@map("pack_purchase_cards")
+}
+
+/// Record of a one-time coin purchase paid through Stripe.
+///
+/// ## Why this table exists
+///
+/// Stripe retries webhook delivery until it gets a 2xx, so
+/// `checkout.session.completed` can arrive more than once. Crediting coins on
+/// every delivery would duplicate funds. `stripeSessionId` is unique, so the
+/// first delivery wins and retries become no-ops inside one transaction —
+/// the same replay-protection pattern as `PackPurchase.seed`.
+model CoinPurchase {
+  id     String @id @default(cuid())
+  userId String
+  /// `checkout.session.id`. Unique: Stripe retries share the session id.
+  stripeSessionId String @unique
+  /// Coins credited for this purchase.
+  coins Int
+  /// Amount actually charged, in the smallest currency unit (cents).
+  amountCents Int
+  currency    String @default("cad")
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("coin_purchases")
 }
 
 /// A listed-for-sale copy of a specific `UserCard`.

@@ -21,6 +21,8 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import { isProTier } from '@/lib/pro';
 import {
   computePower,
   RARITY_LABELS,
@@ -86,6 +88,8 @@ export async function GET(request: Request) {
       select: {
         coins: true,
         username: true,
+        subscriptionTier: true,
+        subscriptionExpiresAt: true,
         _count: { select: { collection: true } },
       },
     });
@@ -105,12 +109,17 @@ export async function GET(request: Request) {
     return NextResponse.json({
       cards: rows.map((row) => {
         const card = row.card;
+        const art = resolveCardImage({
+          wikiTitle: card.wikiTitle,
+          customImageUrl: card.customImageUrl,
+          imageUrl: card.imageUrl,
+        });
         return {
           id: card.id,
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
-          imageUrl: card.imageUrl,
+          imageUrl: art.url,
           pageUrl:
             card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
           rarity: card.rarity,
@@ -129,6 +138,11 @@ export async function GET(request: Request) {
       returnedCount: rows.length,
       coins: owner.coins,
       username: owner.username,
+      // Subscription state rides along so the header can badge PRO members
+      // without a second round-trip. Tier alone is not authorization: every
+      // gated route re-reads the row and checks expiry itself.
+      subscriptionTier: owner.subscriptionTier,
+      isPro: isProTier(owner.subscriptionTier, owner.subscriptionExpiresAt),
     });
   } catch (error) {
     console.error('[collection] query failed:', error);

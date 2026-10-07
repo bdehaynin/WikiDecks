@@ -21,6 +21,7 @@ with almost no stats.
 
 - [Quick start](#quick-start)
 - [Architecture](#architecture)
+- [Payments and PRO](#payments-and-pro)
 - [How a card is measured](#how-a-card-is-measured)
   - [Rarity](#rarity--pageviews)
   - [ATK](#atk--article-length)
@@ -146,6 +147,54 @@ that rolls a card you already own would violate `user_cards_userId_cardId_key`,
 roll back the whole transaction, and leave you **broke and unrewarded**. Instead
 those slots are skipped and refunded at `cost / cardCount`, which keeps the
 expected value of a duplicate neutral.
+
+## Payments and PRO
+
+Real money enters through Stripe, in two forms: one-time coin bundles and the
+**WikiMasters PRO** subscription ($9.99 CAD/month). The `/pro` page sells both;
+every rule below lives in `src/lib/pro.ts` (pure, unit-tested) and is enforced
+in the routes, never just in the UI.
+
+| Perk                    | FREE              | PRO                              |
+| ----------------------- | ----------------- | -------------------------------- |
+| Free-pack cooldown      | 10 minutes        | 3 minutes                        |
+| Daily PRO pack          | —                 | 15 high-rarity cards, every 24 h |
+| Daily duels             | 3                 | 20 (engine pending)              |
+| Active auction listings | 5                 | 10                               |
+| Market price history    | Live summary only | Full 30-day history              |
+
+### Money flow
+
+1. `POST /api/stripe/checkout` creates a Checkout Session. Prices come from
+   `src/lib/products.ts`, never from the request — a client that could name
+   its own price would pay $0.01 for a vault. The `userId` in metadata comes
+   from the session for the same reason.
+2. The player pays on Stripe's hosted page. Card data never touches our
+   servers.
+3. Stripe calls `POST /api/stripe/webhook`, authenticated by HMAC signature
+   against `STRIPE_WEBHOOK_SECRET` (the raw body is verified byte-identical;
+   it is never parsed first). `checkout.session.completed` credits coins or
+   activates PRO; `customer.subscription.updated` / `.deleted` move the tier.
+4. The webhook is retried until it returns 2xx, so every handler is
+   idempotent: coin credit wins exactly once via `CoinPurchase.stripeSessionId`
+   (unique), and subscription updates just re-set the same values.
+
+Coins and PRO status are granted **only** by the webhook. Returning from
+Checkout proves a visit, not a payment — the `/pro/success` banner therefore
+says "processing", not "done".
+
+### Subscription semantics
+
+A cancelled subscription stays `PRO` with a past `subscriptionExpiresAt` until
+the paid period ends (cancel-at-period-end). Every check goes through
+`isProTier`, which requires a live period — the tier string alone never
+grants anything.
+
+### Local development without Stripe
+
+Leave the `STRIPE_*` variables unset: checkout and portal return `503` with an
+explanation, and everything else works. To test webhooks end to end, use the
+Stripe CLI: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
 
 ### Design rules worth knowing
 
@@ -292,6 +341,7 @@ wiki-masters-english/
 │   │   ├── globals.css            Design tokens, .card-frame, components
 │   │   ├── login/page.tsx         Sign in
 │   │   ├── register/page.tsx      Sign up
+│   │   ├── pro/page.tsx           PRO perks, coin bundles, checkout
 │   │   ├── collection/page.tsx    Collection grid + rarity/search filters
 │   │   ├── pack/page.tsx          Pack selector, real odds table, reveal
 │   │   └── api/
@@ -300,6 +350,13 @@ wiki-masters-english/
 │   │       ├── cards/[title]/      Any article -> a playable card
 │   │       ├── packs/open/         Deterministic pack preview (free)
 │   │       ├── packs/purchase/     Buy a pack with coins (transactional)
+│   │       ├── packs/free/         Free pack claim (cooldown enforced)
+│   │       ├── packs/pro-daily/    Daily 15-card PRO pack (PRO + 24h gate)
+│   │       ├── stripe/checkout/    Start coin/PRO checkout
+│   │       ├── stripe/portal/      Customer Portal link
+│   │       ├── stripe/webhook/     Grant coins + PRO (signature-verified)
+│   │       ├── auctions/           POST: list a copy (tier-capped)
+│   │       ├── market/stats/       Summary public, history PRO-gated
 │   │       └── collection/         The signed-in player's inventory
 │   ├── components/
 │   │   ├── wiki-card.tsx          The card
@@ -307,6 +364,11 @@ wiki-masters-english/
 │   │   ├── booster-reveal.tsx     Animated opening (client)
 │   │   ├── auth-form.tsx          Sign in / sign up (client)
 │   │   ├── auth-provider.tsx      SessionProvider (client)
+│   │   ├── player-provider.tsx    Coins + PRO tier (client)
+│   │   ├── pack-purchase-panel.tsx  Paid pack flow (client)
+│   │   ├── perk-claims.tsx        Free + daily PRO claims (client)
+│   │   ├── pro-checkout.tsx       Stripe checkout buttons (client)
+│   │   ├── collection-view.tsx    Inventory grid + filters (client)
 │   │   └── site-header.tsx        Navigation + session state (client)
 │   └── lib/
 │       ├── scoring.ts             ★ pure stat math, no I/O
@@ -316,6 +378,11 @@ wiki-masters-english/
 │       ├── auth/
 │       │   ├── password.ts        scrypt hashing, zero dependencies
 │       │   └── session.ts         getCurrentUser / getCurrentUserId
+│       ├── pro.ts                 PRO tiers, limits, entitlement checks
+│       ├── stripe.ts              Stripe client + catalogue (server)
+│       ├── products.ts            Coin bundles + prices (client-safe)
+│       ├── artwork-overrides.ts   Legal image overrides + precedence
+│       ├── api-client.ts          Typed browser access to backend routes
 │       ├── card-pool.ts           Curated article pool
 │       ├── card-types.ts          Types shared across the RSC boundary
 │       ├── rarity-styles.ts       Tailwind-safe tier class maps
@@ -336,20 +403,24 @@ wiki-masters-english/
 
 ## Environment variables
 
-| Variable                            | Required | Purpose                                                                       |
-| ----------------------------------- | -------- | ----------------------------------------------------------------------------- |
-| `DATABASE_URL`                      | for DB   | PostgreSQL connection string                                                  |
-| `NEXTAUTH_SECRET`                   | for auth | NextAuth signing secret (`npx auth secret`)                                   |
-| `NEXTAUTH_URL`                      | for auth | Canonical app URL. Must match the served origin, or Credentials sign-in fails |
-| `SEED_DEMO_PASSWORD`                | no       | Password for the seeded demo account (default `wiki-masters-demo`)            |
-| `WIKIMEDIA_USER_AGENT`              | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429                   |
-| `WIKIPEDIA_ORIGIN`                  | no       | Override the API host (tests/mocks)                                           |
-| `WIKIMEDIA_ORIGIN`                  | no       | Override the pageviews host                                                   |
-| `WIKIPEDIA_REQUEST_TIMEOUT_MS`      | no       | Per-request timeout (default 12000)                                           |
-| `WIKIPEDIA_CACHE_TTL_MS`            | no       | Response cache TTL (default 6h)                                               |
-| `WIKIPEDIA_MAX_CACHE_ENTRIES`       | no       | Cache size cap (default 500)                                                  |
-| `WIKIPEDIA_MIN_REQUEST_INTERVAL_MS` | no       | Minimum gap between requests (default 120)                                    |
-| `WIKIPEDIA_MAX_RETRIES`             | no       | Retries on 429/5xx (default 3)                                                |
+| Variable                             | Required | Purpose                                                                       |
+| ------------------------------------ | -------- | ----------------------------------------------------------------------------- |
+| `DATABASE_URL`                       | for DB   | PostgreSQL connection string                                                  |
+| `NEXTAUTH_SECRET`                    | for auth | NextAuth signing secret (`npx auth secret`)                                   |
+| `NEXTAUTH_URL`                       | for auth | Canonical app URL. Must match the served origin, or Credentials sign-in fails |
+| `STRIPE_SECRET_KEY`                  | for pay  | Stripe secret key (`sk_test_...` / `sk_live_...`)                             |
+| `STRIPE_WEBHOOK_SECRET`              | for pay  | Webhook signing secret (`whsec_...`) for `/api/stripe/webhook`                |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | for pay  | Publishable key (`pk_test_...` / `pk_live_...`) for checkout redirects        |
+| `STRIPE_PRO_PRICE_ID`                | for pay  | Recurring $9.99 CAD/month PRO price (`price_...`)                             |
+| `SEED_DEMO_PASSWORD`                 | no       | Password for the seeded demo account (default `wiki-masters-demo`)            |
+| `WIKIMEDIA_USER_AGENT`               | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429                   |
+| `WIKIPEDIA_ORIGIN`                   | no       | Override the API host (tests/mocks)                                           |
+| `WIKIMEDIA_ORIGIN`                   | no       | Override the pageviews host                                                   |
+| `WIKIPEDIA_REQUEST_TIMEOUT_MS`       | no       | Per-request timeout (default 12000)                                           |
+| `WIKIPEDIA_CACHE_TTL_MS`             | no       | Response cache TTL (default 6h)                                               |
+| `WIKIPEDIA_MAX_CACHE_ENTRIES`        | no       | Cache size cap (default 500)                                                  |
+| `WIKIPEDIA_MIN_REQUEST_INTERVAL_MS`  | no       | Minimum gap between requests (default 120)                                    |
+| `WIKIPEDIA_MAX_RETRIES`              | no       | Retries on 429/5xx (default 3)                                                |
 
 ---
 
@@ -383,9 +454,13 @@ wiki-masters-english/
 Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 
 - **`User`** — `username`, `email`, `coins`, `avatar`, `passwordHash`. Owns
-  cards, auctions, trades, guilds and pack purchases.
+  cards, auctions, trades, guilds and pack purchases. Plus billing state:
+  `stripeCustomerId`, `subscriptionTier` ("FREE"/"PRO"), `subscriptionExpiresAt`,
+  `dailyProPackClaimedAt`, `lastFreePackClaimedAt` — see
+  [Payments and PRO](#payments-and-pro).
 - **`Card`** — one row per _article_, not per copy. Unique on `wikiTitle`.
-  Holds `rarity`, `atk`, `def`, `pageviews`, `categories String[]`.
+  Holds `rarity`, `atk`, `def`, `pageviews`, `categories String[]`, plus
+  `customImageUrl` / `isCustomArtwork` for the legal artwork override.
 - **`UserCard`** — one copy of a card in a player's collection, with
   `isFavorite` and `acquiredAt`.
 - **`Auction`** — a listed copy, referencing `UserCard` (not `Card`) so the
@@ -395,6 +470,8 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 - **`PackPurchase`** — an immutable record of a paid opening: `seed` (unique),
   `cost`, `refunded`.
 - **`PackPurchaseCard`** — which cards a purchase delivered, in slot order.
+- **`CoinPurchase`** — a Stripe one-time purchase: unique `stripeSessionId`
+  (webhook replay protection), `coins`, `amountCents`, `currency`.
 
 Three join tables exist beyond the base model, because without them the models
 cannot function:
@@ -512,7 +589,58 @@ curl 'localhost:3000/api/collection?rarity=ULTRA_RARE&q=einstein&limit=50' -b '�
 ```
 
 Accepts `rarity`, `q`, `favoritesOnly` and `limit` (capped at 200). Returns the
-cards plus the player's live `coins` balance.
+cards plus the player's live `coins` balance, `subscriptionTier` and `isPro`
+(the header reads those for the PRO badge; gated routes still re-check).
+
+### `POST /api/stripe/checkout`
+
+```bash
+curl -X POST localhost:3000/api/stripe/checkout \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"kind":"coins","bundleId":"coins-5500"}'
+# or: -d '{"kind":"pro"}'
+```
+
+Requires a session. Returns `201` with `{ sessionId, url }` — redirect the
+browser to `url`. `400` for unknown bundles, `409` if already PRO, `503` when
+Stripe keys are missing. Nothing is granted here; the webhook does that.
+
+### `GET /api/stripe/portal`
+
+Requires a session. Returns `{ url }` for the Stripe Customer Portal.
+`409` with `code: 'NO_CUSTOMER'` when the account has never checked out.
+
+### `POST /api/stripe/webhook`
+
+Stripe only — HMAC-signed, no session. Handles `checkout.session.completed`
+(credit coins once via `CoinPurchase`, or activate PRO),
+`customer.subscription.updated` (tier follows status) and
+`customer.subscription.deleted` (tier back to FREE). Always test with the
+Stripe CLI: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
+
+### `POST /api/packs/free` and `POST /api/packs/pro-daily`
+
+No body. Free claims enforce the 10-min / 3-min cooldown (`429` with
+`nextClaimAt` while cooling); the daily pack requires live PRO (`403` with an
+upgrade hint otherwise) and a 24-hour window. Both return a `PackOpening` the
+reveal animation renders directly.
+
+### `POST /api/auctions`
+
+```bash
+curl -X POST localhost:3000/api/auctions \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"userCardId":"…","minBid":100,"durationHours":72}'
+```
+
+Lists an owned copy. `201` on success; `403` with `code: 'AUCTION_LIMIT'`
+past the tier cap (5 FREE / 10 PRO); `409` if the copy is already listed.
+
+### `GET /api/market/stats`
+
+Public summary: live counts, per-rarity floor prices, listings ending soon.
+`?detail=1` adds 30-day sold volume, average/min/max realised prices and
+recent sales — PRO only (`401` signed out, `403` FREE tier).
 
 ### `POST /api/auth/register`
 
@@ -644,15 +772,17 @@ Deliberately not built yet, so nobody mistakes them for oversights:
 - **Duplicate card copies.** `UserCard` is unique per (user, card), so pulling a
   duplicate refunds the slot rather than adding a second copy. Supporting real
   duplicates would mean dropping that constraint or adding a `quantity` column.
+- **No duel engine.** `TIER_LIMITS` reserves 3 vs 20 daily duels, but nothing
+  enforces them because duels do not exist yet. The engine must adopt those
+  numbers (plus a duel ledger) instead of inventing new ones when it lands.
 - **No auction bid history.** `Auction` tracks the current bid only.
 - **In-memory caching and rate limiting.** Both are per-process. A
   multi-instance deployment needs Redis.
 - **No integration tests.** `npm test` covers the pure layers (`scoring.ts`
-  stat math, `packs.ts` seeded draws — 77 assertions, no I/O). The purchase
-  path was verified by hand against a live PostgreSQL — auth rejection, the
-  atomic spend guard, seed-rigging resistance, duplicate refunds and the `402`
-  path — but nothing re-checks that automatically. Route-level integration
-  tests are the obvious next step.
+  stat math, `packs.ts` seeded draws, `pro.ts` entitlements, artwork
+  precedence, product catalogue). The purchase, webhook and perk routes were
+  reviewed by hand but nothing re-checks them automatically. Route-level
+  integration tests are the obvious next step.
 
 ---
 

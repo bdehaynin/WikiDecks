@@ -33,7 +33,7 @@ import {
 } from 'react';
 import { useSession } from 'next-auth/react';
 
-import { getCoinBalance } from '@/lib/api-client';
+import { getCollection } from '@/lib/api-client';
 
 interface PlayerContextValue {
   /** Live balance, or `null` while unknown / signed out. */
@@ -44,6 +44,10 @@ interface PlayerContextValue {
   setCoins: (coins: number) => void;
   /** Re-read the balance from the server. */
   refresh: () => Promise<void>;
+  /** Subscription tier string ("FREE" / "PRO"). Display only. */
+  tier: string;
+  /** Whether PRO is currently live. Display only — routes re-check. */
+  isPro: boolean;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -51,6 +55,8 @@ const PlayerContext = createContext<PlayerContextValue | null>(null);
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { data: session, status } = useSession();
   const [coins, setCoinsState] = useState<number | null>(null);
+  const [tier, setTier] = useState('FREE');
+  const [isPro, setIsPro] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const userId = session?.user?.id ?? null;
@@ -58,16 +64,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!userId) {
       setCoinsState(null);
+      setTier('FREE');
+      setIsPro(false);
       return;
     }
     setIsLoading(true);
     try {
-      // `limit=1` because only the balance is wanted here; the collection
-      // screen fetches its own cards.
-      setCoinsState(await getCoinBalance());
+      // `limit=1` because only the balance + tier are wanted here; the
+      // collection screen fetches its own cards.
+      const profile = await getCollection({ limit: 1 });
+      setCoinsState(profile.coins);
+      setTier(profile.subscriptionTier);
+      setIsPro(profile.isPro);
     } catch {
-      // Leave the previous value in place; a transient network blip should not
-      // make a player's balance read as zero.
+      // Leave the previous values in place; a transient network blip should
+      // not make a player's balance read as zero or drop their PRO badge.
     } finally {
       setIsLoading(false);
     }
@@ -82,8 +93,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const setCoins = useCallback((next: number) => setCoinsState(next), []);
 
   const value = useMemo<PlayerContextValue>(
-    () => ({ coins, isLoading, setCoins, refresh }),
-    [coins, isLoading, setCoins, refresh],
+    () => ({ coins, isLoading, setCoins, refresh, tier, isPro }),
+    [coins, isLoading, setCoins, refresh, tier, isPro],
   );
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
@@ -104,5 +115,7 @@ export function usePlayer(): PlayerContextValue {
     isLoading: false,
     setCoins: () => undefined,
     refresh: async () => undefined,
+    tier: 'FREE',
+    isPro: false,
   };
 }

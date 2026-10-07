@@ -136,6 +136,10 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         displayTitle: profile.displayTitle,
         snippet: profile.description,
         imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+        // Legal override from ARTWORK_OVERRIDES (resolved in wikipedia.ts).
+        // Persisted so rendering never needs the map at read time.
+        customImageUrl: profile.customImageUrl,
+        isCustomArtwork: profile.isCustomArtwork,
         rarity: profile.rarity,
         atk: profile.atk,
         def: profile.def,
@@ -149,6 +153,11 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         displayTitle: profile.displayTitle,
         snippet: profile.description,
         imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+        // Refresh the override on re-seed, but never blank a hand-curated DB
+        // value: a null profile override leaves an existing custom image alone.
+        ...(profile.customImageUrl
+          ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
+          : {}),
         rarity: profile.rarity,
         atk: profile.atk,
         def: profile.def,
