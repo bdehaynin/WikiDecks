@@ -267,7 +267,8 @@ export async function getFeaturedCards(limit = 4): Promise<DisplayCard[]> {
 /**
  * A player's collection, filtered by rarity and free-text search.
  *
- * Search matches the display title or the wiki title, case-insensitively.
+ * Search matches the display title, the wiki title or the snippet,
+ * case-insensitively.
  */
 export async function getCollectionCards(filters: CollectionFilters = {}): Promise<CardCollection> {
   const { rarity, search, favoritesOnly = false, userId } = filters;
@@ -291,6 +292,7 @@ export async function getCollectionCards(filters: CollectionFilters = {}): Promi
               OR: [
                 { card: { displayTitle: { contains: search, mode: 'insensitive' } } },
                 { card: { wikiTitle: { contains: search, mode: 'insensitive' } } },
+                { card: { snippet: { contains: search, mode: 'insensitive' } } },
               ],
             }
           : {}),
@@ -334,7 +336,7 @@ function applyFilters(
     if (filters.rarity && card.rarity !== filters.rarity) return false;
     if (filters.favoritesOnly && !card.isFavorite) return false;
     if (search) {
-      const haystack = `${card.displayTitle} ${card.wikiTitle}`.toLowerCase();
+      const haystack = `${card.displayTitle} ${card.wikiTitle} ${card.snippet}`.toLowerCase();
       if (!haystack.includes(search)) return false;
     }
     return true;

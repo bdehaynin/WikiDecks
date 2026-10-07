@@ -54,7 +54,7 @@ export async function GET(request: Request) {
     if (!user || !isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
       return NextResponse.json(
         {
-          error: 'Detailed market history is a WikiMasters PRO perk.',
+          error: 'Detailed market history is a WikiDex PRO perk.',
           code: 'PRO_REQUIRED',
           upgradeUrl: '/pro',
         },

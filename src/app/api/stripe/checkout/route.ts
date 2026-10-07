@@ -113,7 +113,7 @@ export async function POST(request: Request) {
             price_data: {
               currency: STRIPE_CURRENCY,
               unit_amount: bundle.priceCents,
-              product_data: { name: `WikiMasters — ${bundle.label} (${bundle.coins} coins)` },
+              product_data: { name: `WikiDex — ${bundle.label} (${bundle.coins} coins)` },
             },
             quantity: 1,
           },

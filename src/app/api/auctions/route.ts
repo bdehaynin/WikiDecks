@@ -31,6 +31,7 @@ import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS } from '@/lib/scoring';
 import { createListing } from '@/lib/server/auctions';
 import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
+import { parseAuctionSort, sortAuctions } from '@/lib/market';
 import { TIER_LIMITS } from '@/lib/pro';
 
 export const runtime = 'nodejs';
@@ -41,6 +42,8 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 }
 
 const LIST_LIMIT = 60;
+/** Fetch window for JS-side sorting; sliced to `limit` after ordering. */
+const BOARD_FETCH_LIMIT = 100;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -51,7 +54,8 @@ export async function GET(request: Request) {
   const rarity = (RARITY_TIERS as readonly string[]).includes(rarityParam ?? '')
     ? rarityParam
     : null;
-  const sort = searchParams.get('sort') ?? 'ending';
+  const sort = parseAuctionSort(searchParams.get('sort'));
+  const search = searchParams.get('q')?.trim() ?? '';
   const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
   const limit = Math.min(
     Math.max(Number.isFinite(limitParam) ? limitParam : LIST_LIMIT, 1),
@@ -63,13 +67,24 @@ export async function GET(request: Request) {
   }
 
   try {
+    const cardFilter: {
+      rarity?: (typeof RARITY_TIERS)[number];
+      OR?: Array<Record<string, { contains: string; mode: 'insensitive' }>>;
+    } = {};
+    if (rarity) cardFilter.rarity = rarity as (typeof RARITY_TIERS)[number];
+    if (search) {
+      cardFilter.OR = [
+        { displayTitle: { contains: search, mode: 'insensitive' } },
+        { wikiTitle: { contains: search, mode: 'insensitive' } },
+        { snippet: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
     const rows = await prisma.auction.findMany({
       where: {
         status: 'ACTIVE',
         ...(mine && callerId ? { sellerId: callerId } : {}),
-        ...(rarity
-          ? { userCard: { card: { rarity: rarity as (typeof RARITY_TIERS)[number] } } }
-          : {}),
+        ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
       },
       include: {
         userCard: { include: { card: true } },
@@ -77,19 +92,15 @@ export async function GET(request: Request) {
         highestBidder: { select: { id: true, username: true } },
         _count: { select: { bids: true } },
       },
-      orderBy:
-        sort === 'price_asc'
-          ? { currentBid: 'asc' }
-          : sort === 'price_desc'
-            ? { currentBid: 'desc' }
-            : sort === 'new'
-              ? { createdAt: 'desc' }
-              : { expiresAt: 'asc' },
-      take: limit,
+      // Fetch wide, sort in JS: effective-price ordering (standing bid with
+      // reserve fallback) has no Prisma `orderBy` equivalent. See lib/market.
+      take: BOARD_FETCH_LIMIT,
     });
 
+    const ordered = sortAuctions(rows, sort).slice(0, limit);
+
     return NextResponse.json({
-      auctions: rows.map((row) => {
+      auctions: ordered.map((row) => {
         const card = row.userCard.card;
         const art = resolveCardImage({
           wikiTitle: card.wikiTitle,

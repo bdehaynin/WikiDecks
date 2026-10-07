@@ -1,0 +1,30 @@
+/**
+ * lib/brand.test.ts
+ * ---------------------------------------------------------------------------
+ * Brand assertions: the product name is WikiDex everywhere it matters, and
+ * the old name survives nowhere in the brand module.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import { APP_NAME, APP_SHORT_TAGLINE, APP_SUBTITLE, APP_TAGLINE, PRO_NAME } from './brand';
+
+describe('WikiDex brand', () => {
+  it('names the app WikiDex', () => {
+    expect(APP_NAME).toBe('WikiDex');
+    expect(PRO_NAME).toBe('WikiDex PRO');
+  });
+
+  it('keeps taglines non-empty', () => {
+    expect(APP_TAGLINE.length).toBeGreaterThan(20);
+    expect(APP_SHORT_TAGLINE.length).toBeGreaterThan(20);
+    expect(APP_SUBTITLE).toBe('English');
+  });
+
+  it('contains no trace of the old name', () => {
+    for (const value of [APP_NAME, PRO_NAME, APP_SUBTITLE, APP_TAGLINE, APP_SHORT_TAGLINE]) {
+      expect(value).not.toMatch(/wikimasters/i);
+      expect(value).not.toMatch(/wiki-masters/i);
+    }
+  });
+});

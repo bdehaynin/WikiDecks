@@ -31,6 +31,7 @@ import {
   DEF_WEIGHTS,
   isRarityAtLeast,
   normalizeRange,
+  RARITY_CODES,
   RARITY_LABELS,
   RARITY_POWER_BONUS,
   RARITY_SLUGS,
@@ -230,7 +231,9 @@ describe('computeRarity', () => {
     [200_000, 'ULTRA_RARE'],
     [1_199_999, 'ULTRA_RARE'],
     [1_200_000, 'LEGENDARY'],
-    [50_000_000, 'LEGENDARY'],
+    [4_999_999, 'LEGENDARY'],
+    [5_000_000, 'LEGENDARY_PLUS'],
+    [50_000_000, 'LEGENDARY_PLUS'],
   ])('maps %i pageviews to %s', (views, expected) => {
     expect(computeRarity(views).rarity).toBe(expected);
   });
@@ -274,10 +277,29 @@ describe('computePower', () => {
       computePower(ATK_MIN, DEF_MIN, 'COMMON') + RARITY_POWER_BONUS.LEGENDARY,
     );
   });
+
+  it('amplifies Legendary+ beyond Legendary', () => {
+    expect(computePower(100, 80, 'LEGENDARY_PLUS')).toBe(100 + 80 + 220);
+    expect(RARITY_POWER_BONUS.LEGENDARY_PLUS).toBeGreaterThan(RARITY_POWER_BONUS.LEGENDARY);
+  });
+
+  it('labels PC as Uncommon and codes every tier', () => {
+    expect(RARITY_LABELS.PC).toBe('Uncommon');
+    expect(RARITY_LABELS.LEGENDARY_PLUS).toBe('Legendary+');
+    expect(RARITY_CODES).toEqual({
+      COMMON: 'C',
+      PC: 'PC',
+      RARE: 'R',
+      SUPER_RARE: 'SR',
+      ULTRA_RARE: 'UR',
+      LEGENDARY: 'L',
+      LEGENDARY_PLUS: 'L+',
+    });
+  });
 });
 
 describe('rarity ordering', () => {
-  it('lists all six tiers from most to least common', () => {
+  it('lists all seven tiers from most to least common', () => {
     expect([...RARITY_TIERS]).toEqual([
       'COMMON',
       'PC',
@@ -285,12 +307,13 @@ describe('rarity ordering', () => {
       'SUPER_RARE',
       'ULTRA_RARE',
       'LEGENDARY',
+      'LEGENDARY_PLUS',
     ]);
   });
 
   it('ranks strictly increasing with rarity', () => {
     const ranks = RARITY_TIERS.map(rarityRank);
-    expect(ranks).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(ranks).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 
   it('compares tiers inclusively', () => {

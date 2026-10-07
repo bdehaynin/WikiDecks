@@ -1,7 +1,7 @@
 /**
  * lib/scoring.ts
  * ---------------------------------------------------------------------------
- * Pure, dependency-free stat math for wiki-masters-english.
+ * Pure, dependency-free stat math for wikidex.
  *
  * This module is deliberately free of any I/O. It takes a bag of raw metrics
  * scraped from the Wikimedia APIs and turns it into ATK, DEF and a rarity
@@ -30,18 +30,37 @@ export const RARITY_TIERS = [
   'SUPER_RARE',
   'ULTRA_RARE',
   'LEGENDARY',
+  'LEGENDARY_PLUS',
 ] as const;
 
 export type RarityTier = (typeof RARITY_TIERS)[number];
 
-/** Human-facing labels. The key `PC` is the canonical tier name in the DB. */
+/**
+ * Human-facing labels. The keys `PC` and `LEGENDARY_PLUS` are the canonical
+ * tier names in the DB; `PC` displays as "Uncommon".
+ */
 export const RARITY_LABELS: Record<RarityTier, string> = {
   COMMON: 'Common',
-  PC: 'PC',
+  PC: 'Uncommon',
   RARE: 'Rare',
   SUPER_RARE: 'Super Rare',
   ULTRA_RARE: 'Ultra Rare',
   LEGENDARY: 'Legendary',
+  LEGENDARY_PLUS: 'Legendary+',
+};
+
+/**
+ * Compact badge codes shown on auction cards and duel matchups.
+ * `PC` keeps its historic code even though it displays as "Uncommon".
+ */
+export const RARITY_CODES: Record<RarityTier, string> = {
+  COMMON: 'C',
+  PC: 'PC',
+  RARE: 'R',
+  SUPER_RARE: 'SR',
+  ULTRA_RARE: 'UR',
+  LEGENDARY: 'L',
+  LEGENDARY_PLUS: 'L+',
 };
 
 /**
@@ -51,11 +70,10 @@ export const RARITY_LABELS: Record<RarityTier, string> = {
 export const RARITY_TIER_LABEL = RARITY_LABELS;
 
 /**
- * Flavour text for tiers whose acronym needs expanding in the UI.
- * `PC` predates this file and stands for "Platinum Classic" in-game.
+ * Flavour text for tiers whose code needs expanding in the UI.
  */
 export const RARITY_FLAVOR: Partial<Record<RarityTier, string>> = {
-  PC: 'Platinum Classic',
+  LEGENDARY_PLUS: 'Beyond Legendary — nothing observed has ever qualified',
 };
 
 /** Kebab-case slug per tier, matching the Tailwind `rarity-*` colour tokens. */
@@ -66,6 +84,7 @@ export const RARITY_SLUGS: Record<RarityTier, string> = {
   SUPER_RARE: 'super-rare',
   ULTRA_RARE: 'ultra-rare',
   LEGENDARY: 'legendary',
+  LEGENDARY_PLUS: 'legendary-plus',
 };
 
 /** Position of a tier in `RARITY_TIERS`. Higher means rarer. */
@@ -173,12 +192,14 @@ export const DEF_WEIGHTS = {
  * Tuned against live English Wikipedia traffic (Oct 2026) so that the ladder
  * stays legible and every tier is actually reachable:
  *
- *   < 300        COMMON      the long tail of the encyclopedia
- *   < 3K         PC          notable but niche subjects
- *   < 30K        RARE        well-known topics
- *   < 200K       SUPER_RARE  significant cultural topics
- *   < 1.2M       ULTRA_RARE  global news events ("World War II")
- *   >= 1.2M      LEGENDARY   perennial chart-toppers ("ChatGPT")
+ *   < 300        COMMON        the long tail of the encyclopedia
+ *   < 3K         UNCOMMON      notable but niche subjects
+ *   < 30K        RARE          well-known topics
+ *   < 200K       SUPER_RARE    significant cultural topics
+ *   < 1.2M       ULTRA_RARE    global news events ("World War II")
+ *   < 5M         LEGENDARY     perennial chart-toppers ("ChatGPT")
+ *   >= 5M        LEGENDARY_PLUS  reserved for breakout phenomena — nothing
+ *                observed (max ~1.8M) has ever qualified
  *
  * Observed reference points: "Racket (programming language)" 3.3K,
  * "Dune (novel)" 80K, "Taylor Swift" 574K, "ChatGPT" 1.8M.
@@ -191,6 +212,7 @@ export const RARITY_PAGEVIEW_THRESHOLDS: ReadonlyArray<{
   rarity: RarityTier;
   minPageviews: number;
 }> = [
+  { rarity: 'LEGENDARY_PLUS', minPageviews: 5_000_000 },
   { rarity: 'LEGENDARY', minPageviews: 1_200_000 },
   { rarity: 'ULTRA_RARE', minPageviews: 200_000 },
   { rarity: 'SUPER_RARE', minPageviews: 30_000 },
@@ -205,7 +227,9 @@ export const RARITY_PAGEVIEW_THRESHOLDS: ReadonlyArray<{
 
 /**
  * Flat bonus folded into the power rating so that a low-stat legendary is
- * still desirable — which mirrors how real TCG grading works.
+ * still desirable — which mirrors how real TCG grading works. This is the
+ * amplified stat weighting for the top tiers: L/L+ lift power far beyond
+ * what ATK+DEF alone grant.
  */
 export const RARITY_POWER_BONUS: Record<RarityTier, number> = {
   COMMON: 0,
@@ -214,6 +238,7 @@ export const RARITY_POWER_BONUS: Record<RarityTier, number> = {
   SUPER_RARE: 50,
   ULTRA_RARE: 90,
   LEGENDARY: 150,
+  LEGENDARY_PLUS: 220,
 };
 
 // ---------------------------------------------------------------------------

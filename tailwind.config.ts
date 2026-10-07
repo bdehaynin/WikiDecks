@@ -33,10 +33,18 @@ const rarityPalette = {
     base: '#f59e0b', // amber-500
     glow: 'rgba(245, 158, 11, 0.55)',
   },
+  'legendary-plus': {
+    base: '#ff2d55', // white-hot rose, past amber
+    glow: 'rgba(255, 45, 85, 0.6)',
+  },
 } as const;
 
 const config: Config = {
   content: ['./src/**/*.{ts,tsx,mdx}'],
+  // Class-based dark mode: the `dark` class is managed by ThemeProvider.
+  // No `dark:` variants exist yet (the UI is dark-first), so this changes
+  // nothing visually today — it is the switch a future light theme flips.
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {

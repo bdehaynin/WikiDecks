@@ -27,15 +27,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { BookMarked, Coins, Loader2, LogIn, PackageOpen, Search, Star, X } from 'lucide-react';
+import {
+  BookMarked,
+  Coins,
+  Loader2,
+  LogIn,
+  PackageOpen,
+  Pencil,
+  Search,
+  Star,
+  X,
+} from 'lucide-react';
 
-import { getCollection, errorMessage, ApiError, type CollectionResponse } from '@/lib/api-client';
+import {
+  getCollection,
+  errorMessage,
+  ApiError,
+  setCardTags,
+  setFavorite,
+  type CollectionCard,
+  type CollectionResponse,
+} from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RARITY_CHIP, RARITY_TEXT } from '@/lib/rarity-styles';
+import { TAG_MAX_LENGTH } from '@/lib/tags';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
+import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 
 /** Milliseconds to wait after the last keystroke before querying. */
@@ -51,10 +71,13 @@ export function CollectionView() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [tag, setTag] = useState<string | null>(null);
+  const [tagEditor, setTagEditor] = useState<CollectionCard | null>(null);
 
   const [data, setData] = useState<CollectionResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { notify } = useToast();
 
   const isSignedIn = Boolean(session?.user);
 
@@ -82,6 +105,7 @@ export function CollectionView() {
         q: debouncedSearch,
         rarity,
         favoritesOnly,
+        tag,
         limit: PAGE_LIMIT,
       });
 
@@ -101,19 +125,51 @@ export function CollectionView() {
     } finally {
       if (id === requestId.current) setIsLoading(false);
     }
-  }, [debouncedSearch, favoritesOnly, isSignedIn, rarity, setCoins]);
+  }, [debouncedSearch, favoritesOnly, isSignedIn, rarity, setCoins, tag]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const hasFilters = Boolean(search || rarity || favoritesOnly);
+  // Keep the tag filter valid: a retag can orphan the selected value.
+  const userTags = data?.userTags ?? [];
+  useEffect(() => {
+    if (tag !== null && !userTags.includes(tag)) setTag(null);
+    // Runs only when the tag list itself changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.userTags]);
+
+  const hasFilters = Boolean(search || rarity || favoritesOnly || tag);
 
   const clearFilters = useCallback(() => {
     setSearch('');
     setRarity(null);
     setFavoritesOnly(false);
+    setTag(null);
   }, []);
+
+  async function toggleFavorite(card: CollectionCard) {
+    const next = !card.isFavorite;
+    // Optimistic: flip the star now, reconcile on the next load.
+    setData((current) =>
+      current
+        ? {
+            ...current,
+            cards: current.cards.map((entry) =>
+              entry.userCardId === card.userCardId ? { ...entry, isFavorite: next } : entry,
+            ),
+          }
+        : current,
+    );
+    try {
+      await setFavorite(card.userCardId, next);
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not update the favourite.');
+      setError(message);
+      notify(message);
+      void load();
+    }
+  }
 
   const cards = data?.cards ?? [];
   const ownedCount = data?.totalCount ?? 0;
@@ -201,7 +257,7 @@ export function CollectionView() {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Article title…"
+                placeholder="Title or article text…"
                 className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
@@ -242,6 +298,30 @@ export function CollectionView() {
             <Star className="h-3.5 w-3.5 text-amber-400" aria-hidden />
             Favourites only
           </label>
+
+          {userTags.length > 0 ? (
+            <div>
+              <label
+                htmlFor="collection-tag"
+                className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              >
+                Tag
+              </label>
+              <select
+                id="collection-tag"
+                value={tag ?? ''}
+                onChange={(event) => setTag(event.target.value || null)}
+                className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                <option value="">All tags</option>
+                {userTags.map((entry) => (
+                  <option key={entry} value={entry}>
+                    #{entry}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
           {hasFilters ? (
             <button type="button" onClick={clearFilters} className="btn-ghost pb-0.5">
@@ -295,8 +375,50 @@ export function CollectionView() {
             )}
           >
             {cards.map((card) => (
-              <li key={card.id}>
+              <li key={card.userCardId} className="relative">
                 <WikiCard card={card} />
+                <button
+                  type="button"
+                  onClick={() => void toggleFavorite(card)}
+                  aria-pressed={card.isFavorite}
+                  aria-label={
+                    card.isFavorite
+                      ? `Unfavourite ${card.displayTitle}`
+                      : `Favourite ${card.displayTitle}`
+                  }
+                  title={card.isFavorite ? 'Remove favourite' : 'Mark as favourite'}
+                  className={cn(
+                    'absolute right-2 top-2 rounded-full p-1.5 shadow-card backdrop-blur-md transition-colors',
+                    card.isFavorite
+                      ? 'bg-amber-400/90 text-black'
+                      : 'bg-black/60 text-slate-300 ring-1 ring-inset ring-surface-border hover:text-amber-300',
+                  )}
+                >
+                  <Star
+                    className="h-4 w-4"
+                    aria-hidden
+                    fill={card.isFavorite ? 'currentColor' : 'none'}
+                  />
+                </button>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">
+                  {card.tags.map((entry) => (
+                    <span
+                      key={entry}
+                      className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
+                    >
+                      #{entry}
+                    </span>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setTagEditor(card)}
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-slate-500 ring-1 ring-inset ring-surface-border transition-colors hover:text-slate-200"
+                    aria-label={`Edit tags for ${card.displayTitle}`}
+                  >
+                    <Pencil className="h-3 w-3" aria-hidden />
+                    Tags
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -309,6 +431,17 @@ export function CollectionView() {
       ) : (
         <EmptyState hasFilters={hasFilters} onClear={clearFilters} ownedCount={ownedCount} />
       )}
+
+      {tagEditor ? (
+        <TagEditorModal
+          card={tagEditor}
+          onClose={() => setTagEditor(null)}
+          onSaved={() => {
+            setTagEditor(null);
+            void load();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -387,5 +520,103 @@ function FilterChip({
     >
       {label}
     </button>
+  );
+}
+
+function TagEditorModal({
+  card,
+  onClose,
+  onSaved,
+}: {
+  card: CollectionCard;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [draft, setDraft] = useState(card.tags.join(', '));
+  const [isSaving, setIsSaving] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const { notify } = useToast();
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    setIsSaving(true);
+    setFeedback(null);
+    try {
+      const tags = draft
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0);
+      const saved = await setCardTags(card.userCardId, tags);
+      // Adopt the server-normalised set so the UI shows exactly what stored.
+      setDraft(saved.tags.join(', '));
+      notify('Tags saved.', 'success');
+      onSaved();
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not save the tags.');
+      setFeedback(message);
+      notify(message);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Edit tags for ${card.displayTitle}`}
+        className="panel w-full max-w-md space-y-4 p-5"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="truncate text-base font-semibold text-white">
+            Tags · {card.displayTitle}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+        <form onSubmit={save} className="space-y-3">
+          <div>
+            <label
+              htmlFor="card-tags"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+            >
+              Comma-separated tags (max 10, 24 chars each)
+            </label>
+            <input
+              id="card-tags"
+              type="text"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="trade-bait, deck fire"
+              maxLength={10 * (TAG_MAX_LENGTH + 2)}
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          {feedback ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+            >
+              {feedback}
+            </p>
+          ) : null}
+          <button type="submit" disabled={isSaving} className="btn-primary w-full">
+            {isSaving ? 'Saving…' : 'Save tags'}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }

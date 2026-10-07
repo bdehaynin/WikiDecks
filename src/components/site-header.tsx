@@ -12,6 +12,7 @@ import {
   LogIn,
   LogOut,
   PackageOpen,
+  Settings,
   Store,
   Swords,
   Trophy,
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { href: '/trades', label: 'Trades', icon: ArrowLeftRight },
   { href: '/leaderboard', label: 'Ranks', icon: Trophy },
   { href: '/duels', label: 'Duels', icon: Swords },
+  { href: '/settings', label: 'Settings', icon: Settings },
 ] as const;
 
 export function SiteHeader() {
@@ -53,7 +55,7 @@ export function SiteHeader() {
           </span>
           <span className="flex flex-col leading-tight">
             <span className="text-sm font-semibold text-white group-hover:text-blue-300">
-              Wiki Masters
+              WikiDex
             </span>
             <span className="text-[10px] uppercase tracking-widest text-slate-500">English</span>
           </span>
@@ -99,7 +101,7 @@ export function SiteHeader() {
             {isPro ? (
               <Link
                 href="/pro"
-                title="WikiMasters PRO — manage subscription"
+                title="WikiDex PRO — manage subscription"
                 className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-black shadow-card transition-transform hover:scale-105"
               >
                 <Crown className="h-3.5 w-3.5" aria-hidden />
@@ -108,7 +110,7 @@ export function SiteHeader() {
             ) : (
               <Link
                 href="/pro"
-                title="Get WikiMasters PRO"
+                title="Get WikiDex PRO"
                 className="hidden items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-300/80 ring-1 ring-inset ring-amber-400/30 transition-colors hover:text-amber-200 hover:ring-amber-400/60 md:inline-flex"
               >
                 <Crown className="h-3.5 w-3.5" aria-hidden />

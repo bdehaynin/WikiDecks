@@ -35,6 +35,7 @@ const ALL_COMMON: Record<RarityTier, number> = {
   SUPER_RARE: 0,
   ULTRA_RARE: 0,
   LEGENDARY: 0,
+  LEGENDARY_PLUS: 0,
 };
 
 // ---------------------------------------------------------------------------
@@ -177,6 +178,7 @@ describe('drawRarity', () => {
       SUPER_RARE: 0,
       ULTRA_RARE: 0,
       LEGENDARY: 0,
+      LEGENDARY_PLUS: 0,
     };
     expect(() => drawRarity(empty, () => 0.5)).toThrow(/sum to zero/);
   });

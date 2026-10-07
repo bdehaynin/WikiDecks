@@ -1,4 +1,4 @@
-# Wiki Masters: English
+# WikiDex
 
 A collectible trading card game generated from English Wikipedia articles.
 
@@ -60,7 +60,7 @@ npm run dev                   # http://localhost:3000
 The seed creates a demo account you can sign in with:
 
 ```
-demo@wiki-masters.local / wiki-masters-demo     (5,000 coins)
+demo@wikidex.local / wikidex-demo     (5,000 coins)
 ```
 
 ### You can skip the database
@@ -82,7 +82,7 @@ with a generic or absent User-Agent are answered with **HTTP 429**. If the app
 reports rate-limit errors, this is almost always why.
 
 ```dotenv
-WIKIMEDIA_USER_AGENT="wiki-masters-english/0.1 (https://github.com/bdehaynin/wiki-masters-english; you@example.com)"
+WIKIMEDIA_USER_AGENT="wikidex/0.1 (https://github.com/bdehaynin/wiki-masters-english; you@example.com)"
 ```
 
 ---
@@ -152,7 +152,7 @@ expected value of a duplicate neutral.
 ## Payments and PRO
 
 Real money enters through Stripe, in two forms: one-time coin bundles and the
-**WikiMasters PRO** subscription ($9.99 CAD/month). The `/pro` page sells both;
+**WikiDex PRO** subscription ($9.99 CAD/month). The `/pro` page sells both;
 every rule below lives in `src/lib/pro.ts` (pure, unit-tested) and is enforced
 in the routes, never just in the UI.
 
@@ -240,7 +240,7 @@ for the win. Combat math and quiz generation live in `src/lib/duels.ts`
 | Rule        | Detail                                                                                        |
 | ----------- | --------------------------------------------------------------------------------------------- |
 | Decks       | 3 unique owned cards per side; bot draws randomly, PvP fields the 3 strongest                 |
-| Quiz scale  | Questions per round by the challenger's card rarity: 1/2/3/4/5/5 (C→PC→R→SR→UR→Legendary)     |
+| Quiz scale  | Questions per round by the challenger's card rarity: 1/2/2/3/4/5/5 (C/PC/R/SR/UR/L/L+)        |
 | Combat      | Per round: boosted challenger ATK vs opponent DEF, and vice versa; damage floored at zero     |
 | Quiz boost  | +20% attack and +10 score points per correct answer                                           |
 | Match score | Sum of the 3 round scores; ties break on summed card power, then stand as a draw              |
@@ -278,14 +278,19 @@ way that keeps each tier meaningfully populated.
 Step function over the 30-day pageview total from
 `wikimedia.org/api/rest_v1/metrics/pageviews/per-article`.
 
-| Tier       | 30-day pageviews |
-| ---------- | ---------------- |
-| Common     | `< 300`          |
-| PC         | `< 3K`           |
-| Rare       | `< 30K`          |
-| Super Rare | `< 200K`         |
-| Ultra Rare | `< 1.2M`         |
-| Legendary  | `>= 1.2M`        |
+| Tier       | 30-day pageviews | Badge |
+| ---------- | ---------------- | ----- |
+| Common     | `< 300`          | `C`   |
+| Uncommon   | `< 3K`           | `PC`  |
+| Rare       | `< 30K`          | `R`   |
+| Super Rare | `< 200K`         | `SR`  |
+| Ultra Rare | `< 1.2M`         | `UR`  |
+| Legendary  | `< 5M`           | `L`   |
+| Legendary+ | `>= 5M`          | `L+`  |
+
+Legendary+ is reserved for breakout phenomena — nothing observed (max
+~1.8M) has ever qualified. Power bonuses climb 0/10/25/50/90/150/220 down
+the ladder, so L/L+ lift power far beyond raw ATK+DEF.
 
 Observed reference points (Oct 2026): `Racket (programming language)` 3.3K,
 `Dune (novel)` 80K, `Taylor Swift` 574K, `ChatGPT` 1.8M.
@@ -469,7 +474,7 @@ wiki-masters-english/
 | `STRIPE_WEBHOOK_SECRET`              | for pay  | Webhook signing secret (`whsec_...`) for `/api/stripe/webhook`                |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | for pay  | Publishable key (`pk_test_...` / `pk_live_...`) for checkout redirects        |
 | `STRIPE_PRO_PRICE_ID`                | for pay  | Recurring $9.99 CAD/month PRO price (`price_...`)                             |
-| `SEED_DEMO_PASSWORD`                 | no       | Password for the seeded demo account (default `wiki-masters-demo`)            |
+| `SEED_DEMO_PASSWORD`                 | no       | Password for the seeded demo account (default `wikidex-demo`)                 |
 | `WIKIMEDIA_USER_AGENT`               | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429                   |
 | `WIKIPEDIA_ORIGIN`                   | no       | Override the API host (tests/mocks)                                           |
 | `WIKIMEDIA_ORIGIN`                   | no       | Override the pageviews host                                                   |
@@ -674,9 +679,17 @@ The signed-in player's inventory. Requires a session.
 curl 'localhost:3000/api/collection?rarity=ULTRA_RARE&q=einstein&limit=50' -b '…'
 ```
 
-Accepts `rarity`, `q`, `favoritesOnly` and `limit` (capped at 200). Returns the
-cards plus the player's live `coins` balance, `subscriptionTier` and `isPro`
-(the header reads those for the PRO badge; gated routes still re-check).
+Accepts `rarity`, `q`, `tag`, `favoritesOnly` and `limit` (capped at 200).
+`q` matches title, wiki title or snippet text; `tag` matches one player tag
+exactly. Returns the cards (with `userCardId`, `isFavorite` and `tags`), the
+distinct `userTags` list for the filter dropdown, plus the player's live
+`coins` balance, `subscriptionTier` and `isPro` (the header reads those for
+the PRO badge; gated routes still re-check).
+
+Starring is `POST /api/collection/favorite {"userCardId","isFavorite"}`;
+retagging is `POST /api/collection/tags {"userCardId","tags":[…]}` (whole-set
+replacement, max 10 tags of 24 chars, de-duplicated). Both require ownership
+and return `404` otherwise.
 
 ### `POST /api/stripe/checkout`
 
@@ -721,6 +734,13 @@ curl -X POST localhost:3000/api/auctions/create \
 
 Lists an owned copy. `201` on success; `403` with `code: 'AUCTION_LIMIT'`
 past the tier cap (5 FREE / 10 PRO); `409` if the copy is already listed.
+
+### `GET /api/auctions`
+
+Board query: `?mine=1`, `?rarity=`, `?q=` (title, wiki title or snippet) and
+`?sort=` — `ending` (default), `recent` (newest first), `lowest` / `highest`
+by effective price (standing bid, reserve while unbid; ties break on expiry).
+Legacy values `new`, `price_asc`, `price_desc` still map.
 
 ### `POST /api/auctions/bid`
 
@@ -888,18 +908,18 @@ Set these in the Vercel project (Production + Preview as appropriate).
 `DATABASE_URL` is the only one Prisma, NextAuth and Stripe all indirectly
 depend on — a bad value fails the build fast rather than at 3 a.m.
 
-| Variable                             | Required | Notes                                                                                                                      |
-| ------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                       | Yes      | Supabase/Neon pooled connection string (`?schema=public`).                                                                 |
-| `NEXTAUTH_SECRET`                    | Yes      | 32+ random bytes. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.                 |
-| `NEXTAUTH_URL`                       | Yes      | Production origin, e.g. `https://wiki-masters.example.com`. Sign-in fails on mismatch.                                     |
-| `STRIPE_SECRET_KEY`                  | Yes      | `sk_live_…` for production.                                                                                                |
-| `STRIPE_WEBHOOK_SECRET`              | Yes      | Signing secret of the webhook below (`whsec_…`).                                                                           |
-| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Yes      | `pk_live_…`.                                                                                                               |
-| `STRIPE_PRO_PRICE_ID`                | Yes      | Recurring $9.99 CAD/month PRO price (`price_…`).                                                                           |
-| `WIKIMEDIA_USER_AGENT`               | Yes      | Descriptive UA with contact, e.g. `wiki-masters/1.0 (https://your.domain; you@domain)`. Generic UAs get HTTP 429 upstream. |
-| `SEED_DEMO_PASSWORD`                 | No       | Only for first-launch seeding; leave unset afterwards.                                                                     |
-| `WIKIPEDIA_*`                        | No       | Timeouts, cache TTL/size, retry counts — defaults in `.env.example` are sane.                                              |
+| Variable                             | Required | Notes                                                                                                                 |
+| ------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                       | Yes      | Supabase/Neon pooled connection string (`?schema=public`).                                                            |
+| `NEXTAUTH_SECRET`                    | Yes      | 32+ random bytes. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.            |
+| `NEXTAUTH_URL`                       | Yes      | Production origin, e.g. `https://wikidex.example.com`. Sign-in fails on mismatch.                                     |
+| `STRIPE_SECRET_KEY`                  | Yes      | `sk_live_…` for production.                                                                                           |
+| `STRIPE_WEBHOOK_SECRET`              | Yes      | Signing secret of the webhook below (`whsec_…`).                                                                      |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Yes      | `pk_live_…`.                                                                                                          |
+| `STRIPE_PRO_PRICE_ID`                | Yes      | Recurring $9.99 CAD/month PRO price (`price_…`).                                                                      |
+| `WIKIMEDIA_USER_AGENT`               | Yes      | Descriptive UA with contact, e.g. `wikidex/1.0 (https://your.domain; you@domain)`. Generic UAs get HTTP 429 upstream. |
+| `SEED_DEMO_PASSWORD`                 | No       | Only for first-launch seeding; leave unset afterwards.                                                                |
+| `WIKIPEDIA_*`                        | No       | Timeouts, cache TTL/size, retry counts — defaults in `.env.example` are sane.                                         |
 
 ### 3. Stripe webhooks
 

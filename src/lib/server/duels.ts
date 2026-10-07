@@ -15,7 +15,7 @@
 
 import 'server-only';
 
-import { computePower } from '@/lib/scoring';
+import { computePower, type RarityTier } from '@/lib/scoring';
 import { DECK_SIZE } from '@/lib/duels';
 import { allowanceAfterReset, startOfUtcDay, type QuizQuestion } from '@/lib/duels';
 import { prisma } from '@/lib/prisma';
@@ -104,7 +104,7 @@ export interface BotCard {
   categories: string[];
   atk: number;
   def: number;
-  rarity: 'COMMON' | 'PC' | 'RARE' | 'SUPER_RARE' | 'ULTRA_RARE' | 'LEGENDARY';
+  rarity: RarityTier;
   imageUrl: string | null;
   customImageUrl: string | null;
   pageviews: number;

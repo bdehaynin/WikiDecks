@@ -289,7 +289,7 @@ export function allowanceAfterReset(
 }
 
 // ---------------------------------------------------------------------------
-// 3v3 decks & rarity-scaled quizzes (WikiMasters rules)
+// 3v3 decks & rarity-scaled quizzes (WikiDex rules)
 // ---------------------------------------------------------------------------
 
 /** Cards fielded per side: Card 1 vs Card 1, Card 2 vs Card 2, Card 3 vs Card 3. */
@@ -323,16 +323,17 @@ export function validateDeck(ids: unknown): DeckValidation {
 /**
  * Questions per round, scaled by the *challenger's* active card rarity.
  *
- * Rarer cards demand more trivia: a Legendary must survive five questions
- * while a Common faces one. PC is the "Uncommon" step of the ladder.
+ * Rarer cards demand more trivia: a Legendary faces five questions while a
+ * Common faces one. PC is the "Uncommon" step of the ladder.
  */
 export const QUESTIONS_PER_RARITY: Record<RarityTier, number> = {
   COMMON: 1,
   PC: 2,
-  RARE: 3,
-  SUPER_RARE: 4,
-  ULTRA_RARE: 5,
+  RARE: 2,
+  SUPER_RARE: 3,
+  ULTRA_RARE: 4,
   LEGENDARY: 5,
+  LEGENDARY_PLUS: 5,
 };
 
 export function questionsForRarity(rarity: RarityTier): number {

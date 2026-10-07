@@ -33,6 +33,7 @@ import {
   Loader2,
   LogIn,
   Plus,
+  Search,
   Store,
   Timer,
   TrendingUp,
@@ -56,7 +57,7 @@ import {
   type PriceHistory,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
-import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { RARITY_CODES, RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -66,6 +67,8 @@ import { useToast } from './toast-provider';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
 const COUNTDOWN_TICK_MS = 20_000;
+/** Milliseconds to wait after the last keystroke before querying. */
+const SEARCH_DEBOUNCE_MS = 300;
 const DURATION_OPTIONS = [24, 48, 72, 168] as const;
 
 function timeLeft(expiresAt: string, now: number): string {
@@ -103,8 +106,10 @@ export function MarketplaceView() {
   const [now, setNow] = useState(() => Date.now());
 
   const [rarity, setRarity] = useState<RarityTier | null>(null);
-  const [sort, setSort] = useState<'ending' | 'price_asc' | 'price_desc' | 'new'>('ending');
+  const [sort, setSort] = useState<'ending' | 'recent' | 'lowest' | 'highest'>('ending');
   const [mineOnly, setMineOnly] = useState(false);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
 
   const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -122,7 +127,7 @@ export function MarketplaceView() {
         /* offline or anonymous — the board below matters more */
       }
       const [board, market] = await Promise.all([
-        listAuctions({ rarity, sort, mine: mineOnly, limit: 60 }),
+        listAuctions({ rarity, sort, mine: mineOnly, q: debouncedSearch, limit: 60 }),
         getMarketStats(isPro).catch((cause: unknown) => {
           // FREE players get a 403 on `detail=1`; the summary alone renders.
           if (cause instanceof ApiError && cause.status === 403) return getMarketStats(false);
@@ -136,12 +141,18 @@ export function MarketplaceView() {
     } finally {
       setIsLoading(false);
     }
-  }, [rarity, sort, mineOnly, isPro]);
+  }, [rarity, sort, mineOnly, debouncedSearch, isPro]);
 
   useEffect(() => {
     setIsLoading(true);
     void refresh();
   }, [refresh]);
+
+  // Debounce the board search so typing does not fire a request per keystroke.
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), COUNTDOWN_TICK_MS);
@@ -204,6 +215,20 @@ export function MarketplaceView() {
 
       {/* ---------------------------------------------------------- Toolbar */}
       <div className="panel flex flex-wrap items-center gap-3 p-4">
+        <div className="relative min-w-[12rem] flex-1">
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search title or article text…"
+            aria-label="Search auctions"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
         <div className="flex flex-wrap gap-2">
           <FilterChip onClick={() => setRarity(null)} active={rarity === null} label="All" />
           {RARITY_TIERS.map((tier) => (
@@ -229,15 +254,15 @@ export function MarketplaceView() {
           <select
             value={sort}
             onChange={(event) =>
-              setSort(event.target.value as 'ending' | 'price_asc' | 'price_desc' | 'new')
+              setSort(event.target.value as 'ending' | 'recent' | 'lowest' | 'highest')
             }
             className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             aria-label="Sort auctions"
           >
             <option value="ending">Ending soon</option>
-            <option value="new">Newest</option>
-            <option value="price_asc">Price: low to high</option>
-            <option value="price_desc">Price: high to low</option>
+            <option value="recent">Recently listed</option>
+            <option value="lowest">Lowest bid</option>
+            <option value="highest">Highest bid</option>
           </select>
           <button type="button" onClick={() => setShowCreate(true)} className="btn-primary">
             <Plus className="h-4 w-4" aria-hidden />
@@ -352,6 +377,18 @@ function FilterChip({
   );
 }
 
+/** Compact rarity code chip (C, PC, R, SR, UR, L, L+) for auction rows. */
+function RarityCode({ code }: { code: string }) {
+  return (
+    <span
+      className="rounded bg-surface-sunken px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-slate-300 ring-1 ring-inset ring-surface-border"
+      title={`Rarity ${code}`}
+    >
+      {code}
+    </span>
+  );
+}
+
 function AuctionMeta({
   auction,
   now,
@@ -379,8 +416,9 @@ function AuctionMeta({
       </div>
 
       <div className="flex items-baseline justify-between">
-        <span className="text-[11px] uppercase tracking-wider text-slate-500">
+        <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-slate-500">
           {hasBids ? 'Current bid' : 'Starting at'}
+          <RarityCode code={RARITY_CODES[auction.card.rarity as RarityTier]} />
         </span>
         <span className="inline-flex items-center gap-1 font-mono text-lg font-semibold tabular-nums text-amber-300">
           <Coins className="h-4 w-4" aria-hidden />
@@ -577,7 +615,7 @@ function MarketAnalytics({ stats, isPro }: { stats: MarketStats | null; isPro: b
               30-day price history, per-rarity averages and recent sales
             </p>
             <p className="max-w-md text-xs text-slate-400">
-              Detailed market history is a WikiMasters PRO perk — upgrade to see what cards actually
+              Detailed market history is a WikiDex PRO perk — upgrade to see what cards actually
               sell for before you bid.
             </p>
             <Link href="/pro" className="btn-primary mt-1">

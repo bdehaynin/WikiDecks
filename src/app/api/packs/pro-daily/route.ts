@@ -59,7 +59,7 @@ export async function POST() {
     if (!isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
       return NextResponse.json(
         {
-          error: 'The daily pack is a WikiMasters PRO perk.',
+          error: 'The daily pack is a WikiDex PRO perk.',
           code: 'PRO_REQUIRED',
           upgradeUrl: '/pro',
         },

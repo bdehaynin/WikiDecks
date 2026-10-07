@@ -59,7 +59,7 @@
 
   /*
    * Rarity-tinted card frame. `--rarity` is set inline per card, so one class
-   * covers all six tiers instead of maintaining six near-identical blocks.
+   * covers all seven tiers instead of maintaining seven near-identical blocks.
    *
    * `color-mix()` requires an explicit colour space (`in srgb`). Omitting it
    * makes the whole declaration invalid, and the border silently falls back to

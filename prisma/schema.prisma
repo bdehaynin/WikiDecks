@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// wiki-masters-english — Prisma schema
+// wikidex — Prisma schema
 //
 // Data model: articles from English Wikipedia become cards, users collect and
 // trade them.
@@ -40,6 +40,7 @@ enum Rarity {
   SUPER_RARE
   ULTRA_RARE
   LEGENDARY
+  LEGENDARY_PLUS
 }
 
 enum AuctionStatus {
@@ -170,6 +171,9 @@ model UserCard {
   userId String
   cardId String
   isFavorite Boolean  @default(false)
+  /// Free-form player tags for organising the binder ("trade-bait",
+  /// "deck-fire"). Capped at 10 x 24 chars by the route, not here.
+  tags String[] @default([])
   acquiredAt DateTime @default(now())
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)

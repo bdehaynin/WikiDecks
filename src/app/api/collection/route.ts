@@ -13,7 +13,8 @@
  * Query parameters:
  *   rarity=RARE          exact tier match
  *   favoritesOnly=1      favourites only
- *   q=<text>             matches display or wiki title
+ *   tag=<text>           exact player-tag match (case-insensitive)
+ *   q=<text>             matches display title, wiki title or snippet
  *   limit=<n>            capped at 200
  */
 
@@ -47,6 +48,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const search = searchParams.get('q')?.trim() ?? '';
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
+  const tag = searchParams.get('tag')?.trim() ?? '';
   const rarityParam = searchParams.get('rarity');
 
   const rarity: RarityTier | null = (RARITY_TIERS as readonly string[]).includes(rarityParam ?? '')
@@ -62,12 +64,14 @@ export async function GET(request: Request) {
   const where = {
     userId,
     ...(favoritesOnly ? { isFavorite: true } : {}),
+    ...(tag ? { tags: { has: tag } } : {}),
     ...(rarity ? { card: { rarity } } : {}),
     ...(search
       ? {
           OR: [
             { card: { displayTitle: { contains: search, mode: 'insensitive' as const } } },
             { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
+            { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
           ],
         }
       : {}),
@@ -106,6 +110,16 @@ export async function GET(request: Request) {
       take: limit,
     });
 
+    // Distinct player tags for the filter dropdown. Bounded: one narrow
+    // select over the user's copies, computed in JS.
+    const tagRows = await prisma.userCard.findMany({
+      where: { userId },
+      select: { tags: true },
+    });
+    const userTags = [...new Set(tagRows.flatMap((row) => row.tags))].sort((a, b) =>
+      a.localeCompare(b),
+    );
+
     return NextResponse.json({
       cards: rows.map((row) => {
         const card = row.card;
@@ -135,11 +149,13 @@ export async function GET(request: Request) {
           pageviews: card.pageviews,
           categories: card.categories,
           isFavorite: row.isFavorite,
+          tags: row.tags,
           acquiredAt: row.acquiredAt.toISOString(),
         };
       }),
       totalCount: owner._count.collection,
       returnedCount: rows.length,
+      userTags,
       coins: owner.coins,
       username: owner.username,
       // Subscription state rides along so the header can badge PRO members

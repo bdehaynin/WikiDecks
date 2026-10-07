@@ -5,15 +5,14 @@ import { cn } from '@/lib/cn';
 interface RarityBadgeProps {
   rarity: RarityTier;
   className?: string;
-  /** Expand the acronym (e.g. "PC" -> "Platinum Classic") as a tooltip. */
+  /** Expand the code (e.g. "L+" -> flavor text) as a tooltip. */
   explain?: boolean;
 }
 
 /**
  * The tier pill shown on every card and in the collection filter.
  *
- * `PC` is an opaque acronym inherited from the original design, so the
- * explanation is exposed as a native `title` rather than cluttering the pill.
+ * Explanations render as a native `title` rather than cluttering the pill.
  */
 export function RarityBadge({ rarity, className, explain = false }: RarityBadgeProps) {
   const flavor = RARITY_FLAVOR[rarity];

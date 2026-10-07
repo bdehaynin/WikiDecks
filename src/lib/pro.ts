@@ -1,7 +1,7 @@
 /**
  * lib/pro.ts
  * ---------------------------------------------------------------------------
- * WikiMasters PRO: tiers, limits and entitlement checks.
+ * WikiDex PRO: tiers, limits and entitlement checks.
  *
  * Pure module — no I/O, no Stripe calls — so every rule here is unit-testable.
  * It answers exactly one question: "what may this player do?" All enforcement

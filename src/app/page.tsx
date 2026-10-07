@@ -82,7 +82,7 @@ export default async function HomePage() {
             title="Rarity"
             tier="From pageviews"
             endpoint="Wikimedia Pageviews API"
-            formula="30-day total views bucketed into six tiers"
+            formula="30-day total views bucketed into seven tiers"
             detail="A page read by millions of people is rarer than a page read by dozens. The thresholds are tuned so each tier stays meaningfully populated."
           />
           <Explainer

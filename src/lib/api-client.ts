@@ -51,6 +51,8 @@ export interface CollectionResponse {
   cards: CollectionCard[];
   totalCount: number;
   returnedCount: number;
+  /** Distinct player tags across the whole collection, for the filter. */
+  userTags: string[];
   coins: number;
   username: string | null;
   /** Subscription tier string ("FREE" / "PRO"). Display only, not authority. */
@@ -68,12 +70,14 @@ export interface CollectionResponse {
  */
 export interface CollectionCard extends DisplayCard {
   userCardId: string;
+  tags: string[];
 }
 
 export interface CollectionQuery {
   q?: string;
   rarity?: RarityTier | null;
   favoritesOnly?: boolean;
+  tag?: string | null;
   limit?: number;
 }
 
@@ -157,6 +161,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
+  if (query.tag?.trim()) params.set('tag', query.tag.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
 
   const qs = params.toString();
@@ -304,6 +309,33 @@ export function claimProDailyPack(): Promise<ProDailyResult> {
   return request<ProDailyResult>('/api/packs/pro-daily', { method: 'POST' });
 }
 
+/** Star or unstar an owned copy. */
+export function setFavorite(
+  userCardId: string,
+  isFavorite: boolean,
+): Promise<{
+  userCardId: string;
+  isFavorite: boolean;
+}> {
+  return request<{ userCardId: string; isFavorite: boolean }>('/api/collection/favorite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardId, isFavorite }),
+  });
+}
+
+/** Replace the tag set on an owned copy (validated server-side). */
+export function setCardTags(
+  userCardId: string,
+  tags: string[],
+): Promise<{ userCardId: string; tags: string[] }> {
+  return request<{ userCardId: string; tags: string[] }>('/api/collection/tags', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardId, tags }),
+  });
+}
+
 /** List an owned copy for auction. */
 export function createAuction(input: {
   userCardId: string;
@@ -320,7 +352,8 @@ export function createAuction(input: {
 export interface AuctionListQuery {
   mine?: boolean;
   rarity?: RarityTier | null;
-  sort?: 'ending' | 'price_asc' | 'price_desc' | 'new';
+  sort?: 'ending' | 'recent' | 'lowest' | 'highest';
+  q?: string;
   limit?: number;
 }
 
@@ -332,6 +365,7 @@ export function listAuctions(
   if (query.mine) params.set('mine', '1');
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.sort) params.set('sort', query.sort);
+  if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   const qs = params.toString();
   return request<{ auctions: AuctionListing[] }>(`/api/auctions${qs ? `?${qs}` : ''}`);
