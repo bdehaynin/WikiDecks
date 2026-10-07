@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-Ship the Auction House & Marketplace (trading & bidding system) with escrowed bids, settlement and PRO-gated analytics, per mission brief. Afterwards: purchase-route integration tests.
+Ship the Guild System & Leaderboards (teams, members-only chat, achievements, ranked boards) per mission brief. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 
@@ -16,14 +16,14 @@ Ship the Auction House & Marketplace (trading & bidding system) with escrowed bi
 
 ## Active TODO
 
-- [x] Schema: `Bid` + `MarketSale` models, `Auction.startingBid` (renamed from `minBid`) + `highestBidderId`, `COMPLETED` status, migration `20261007000001_auction_house`, `prisma generate`.
-- [x] Pure engine in `src/lib/auctions.ts` (min bids, validation, escrow math, settlement outcomes, listing parsing).
-- [x] Server helpers in `src/lib/server/auctions.ts` (tier-capped create, atomic bid/escrow/refund, settle with ownership transfer + seller payout + `MarketSale`, unbid-only cancel).
-- [x] Routes: `GET` board + `POST` list, `create` alias, `bid`, `settle`, `cancel`, `GET /api/market/history` (PRO); stats detail counts `SOLD` + `COMPLETED`; collection exposes `userCardId`.
-- [x] UI: `/marketplace` (board, countdowns, bid modal with PRO price history, create-listing modal, analytics + FREE teaser) + nav entry + api-client.
-- [x] Unit tests for `auctions.ts` (28 pass, 162 total); verify + build green, pushed to origin main.
+- [x] Schema: `Guild.iconUrl` + `messages`, `GuildMessage`, `Achievement` + `UserAchievement` models, migration `20261007000002_guilds_chat_achievements`, `prisma generate`.
+- [x] Pure engine in `src/lib/guilds.ts` (input parsing, succession, collection/duel scoring, ranking) + catalogue in `src/lib/achievements.ts`.
+- [x] Server helpers in `src/lib/server/guilds.ts` (atomic create/join/leave with leader handover, members-only chat, idempotent awards, ranked directory + leaderboard).
+- [x] Routes: `GET` guilds, `create`/`join`/`leave`/`mine`, `GET`+`POST` messages, `GET /api/leaderboard` (public), `GET /api/achievements`.
+- [x] UI: `/guilds` hub (browse/search, found modal, dashboard with roster/chat/achievements) + `/leaderboard` (players + guilds) + nav entries + api-client.
+- [x] Unit tests for `guilds.ts` (21 pass); verify + build green, pushed to origin main.
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
-- [ ] Apply pending migrations to the live database (`prisma migrate deploy`) — no local DB on this machine, migration is hand-written in Prisma style and untested against a server.
+- [ ] Apply pending migrations to the live database (`prisma migrate deploy`) — no local DB on this machine, migrations are hand-written in Prisma style and untested against a server.
 
 ## Completed
 

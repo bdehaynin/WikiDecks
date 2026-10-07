@@ -512,3 +512,150 @@ export function lookupPlayer(
 export function getDuelAllowance(): Promise<DuelAllowanceState & { pro: boolean }> {
   return request<DuelAllowanceState & { pro: boolean }>('/api/duels/allowance');
 }
+
+// ---------------------------------------------------------------------------
+// Guilds, chat, achievements, leaderboards
+// ---------------------------------------------------------------------------
+
+export interface GuildListEntry {
+  id: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  leader: string;
+  memberCount: number;
+  cardCount: number;
+  score: number;
+  createdAt: string;
+}
+
+export interface GuildRosterEntry {
+  userId: string;
+  username: string;
+  role: string;
+  joinedAt: string;
+  cardCount: number;
+  duelsWon: number;
+  score: number;
+}
+
+export interface MyGuild {
+  id: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  leaderId: string;
+  role: string;
+  memberCount: number;
+  cardCount: number;
+  score: number;
+  roster: GuildRosterEntry[];
+}
+
+export interface GuildChatMessage {
+  id: string;
+  content: string;
+  createdAt: string;
+  author: { id: string; username: string };
+}
+
+export interface LeaderboardPlayer {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  cardCount: number;
+  duelsWon: number;
+  score: number;
+  achievements: string[];
+}
+
+export interface LeaderboardGuild {
+  guildId: string;
+  name: string;
+  memberCount: number;
+  cardCount: number;
+  score: number;
+}
+
+export interface AchievementView {
+  code: string;
+  name: string;
+  description: string;
+  unlocked: boolean;
+  unlockedAt: string | null;
+}
+
+/** Public guild directory, ranked by member score. */
+export function listGuilds(q = ''): Promise<{ guilds: GuildListEntry[] }> {
+  const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+  return request<{ guilds: GuildListEntry[] }>(`/api/guilds${qs}`);
+}
+
+/** Found a guild; the caller becomes LEADER. */
+export function createGuild(input: {
+  name: string;
+  description?: string;
+  iconUrl?: string;
+}): Promise<{ guild: { id: string; name: string } }> {
+  return request<{ guild: { id: string; name: string } }>('/api/guilds/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Join a guild as MEMBER. */
+export function joinGuild(guildId: string): Promise<{ guild: { id: string; name: string } }> {
+  return request<{ guild: { id: string; name: string } }>('/api/guilds/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId }),
+  });
+}
+
+/** Leave the current guild (leadership passes or the guild disbands). */
+export function leaveGuild(): Promise<{ guildDeleted: boolean; newLeaderId: string | null }> {
+  return request<{ guildDeleted: boolean; newLeaderId: string | null }>('/api/guilds/leave', {
+    method: 'POST',
+  });
+}
+
+/** The caller's guild with its scored roster, or `{ guild: null }`. */
+export function getMyGuild(): Promise<{ guild: MyGuild | null }> {
+  return request<{ guild: MyGuild | null }>('/api/guilds/mine');
+}
+
+/** Latest guild chat messages (members only). */
+export function getGuildMessages(
+  guildId: string,
+  before?: string,
+): Promise<{ messages: GuildChatMessage[] }> {
+  const params = new URLSearchParams({ guildId });
+  if (before) params.set('before', before);
+  return request<{ messages: GuildChatMessage[] }>(`/api/guilds/messages?${params.toString()}`);
+}
+
+/** Post a chat message (members only). */
+export function postGuildMessage(
+  guildId: string,
+  content: string,
+): Promise<{ message: GuildChatMessage }> {
+  return request<{ message: GuildChatMessage }>('/api/guilds/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId, content }),
+  });
+}
+
+/** Top players and top guilds. */
+export function getLeaderboard(): Promise<{
+  players: LeaderboardPlayer[];
+  guilds: LeaderboardGuild[];
+}> {
+  return request<{ players: LeaderboardPlayer[]; guilds: LeaderboardGuild[] }>('/api/leaderboard');
+}
+
+/** Achievement catalogue with the caller's unlock state. */
+export function getAchievements(): Promise<{ achievements: AchievementView[] }> {
+  return request<{ achievements: AchievementView[] }>('/api/achievements');
+}

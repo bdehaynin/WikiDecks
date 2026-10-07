@@ -13,6 +13,8 @@ import {
   PackageOpen,
   Store,
   Swords,
+  Trophy,
+  Users,
   UserRound,
   Wallet,
 } from 'lucide-react';
@@ -27,6 +29,8 @@ const NAV_ITEMS = [
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
   { href: '/collection', label: 'Collection', icon: BookMarked },
   { href: '/marketplace', label: 'Marketplace', icon: Store },
+  { href: '/guilds', label: 'Guilds', icon: Users },
+  { href: '/leaderboard', label: 'Ranks', icon: Trophy },
   { href: '/duels', label: 'Duels', icon: Swords },
 ] as const;
 

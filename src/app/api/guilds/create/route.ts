@@ -1,0 +1,70 @@
+/**
+ * app/api/guilds/create/route.ts
+ * ---------------------------------------------------------------------------
+ * `POST /api/guilds/create` — found a guild and become its LEADER.
+ *
+ * Body: `{ "name": "...", "description": "…"?, "iconUrl": "…" ? }`.
+ *
+ * One guild per user: callers already in a guild get 409. Names are globally
+ * unique (409 when taken). The founder earns GUILD_FOUNDER + GUILD_MEMBER.
+ */
+
+import { NextResponse } from 'next/server';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { createGuild } from '@/lib/server/guilds';
+import { parseGuildInput } from '@/lib/guilds';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+function fail(message: string, status: number, extra?: Record<string, unknown>) {
+  return NextResponse.json({ error: message, ...extra }, { status });
+}
+
+export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    return fail('You must be signed in to found a guild.', 401);
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return fail('Request body must be valid JSON.', 400);
+  }
+
+  const parsed = parseGuildInput(body);
+  if (!parsed.ok) {
+    switch (parsed.reason) {
+      case 'NAME_REQUIRED':
+        return fail('A guild name is required.', 400);
+      case 'NAME_TOO_SHORT':
+        return fail('Guild names need at least 3 characters.', 400);
+      case 'NAME_TOO_LONG':
+        return fail('Guild names must be 30 characters or fewer.', 400);
+      case 'DESCRIPTION_TOO_LONG':
+        return fail('Descriptions must be 280 characters or fewer.', 400);
+      case 'BAD_ICON_URL':
+        return fail('iconUrl must be an http(s) URL.', 400);
+    }
+  }
+
+  try {
+    const result = await createGuild(userId, parsed.input);
+    switch (result.kind) {
+      case 'already_in_guild':
+        return fail('You are already in a guild. Leave it before founding a new one.', 409, {
+          code: 'ALREADY_IN_GUILD',
+        });
+      case 'name_taken':
+        return fail('That guild name is taken.', 409, { code: 'NAME_TAKEN' });
+      case 'ok':
+        return NextResponse.json({ guild: result.guild }, { status: 201 });
+    }
+  } catch (error) {
+    console.error('[guilds/create] failed:', error);
+    return fail('Could not create the guild.', 500);
+  }
+}

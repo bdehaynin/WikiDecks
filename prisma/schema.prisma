@@ -109,6 +109,8 @@ model User {
   tradesReceived  Trade[]        @relation("TradeReceiver")
   guildsLed       Guild[]        @relation("GuildLeader")
   guildMembership GuildMember[]
+  guildMessages   GuildMessage[] @relation("GuildMessageAuthor")
+  achievements    UserAchievement[]
   packPurchases   PackPurchase[]
   coinPurchases   CoinPurchase[]
   duelsStarted    Duel[]         @relation("DuelChallenger")
@@ -459,12 +461,15 @@ model Guild {
   id          String  @id @default(cuid())
   name        String  @unique
   description String?
+  /// Optional badge image (remote URL, like avatars). Null = initial letter.
+  iconUrl     String?
   leaderId    String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  leader  User          @relation("GuildLeader", fields: [leaderId], references: [id], onDelete: Cascade)
-  members GuildMember[]
+  leader   User           @relation("GuildLeader", fields: [leaderId], references: [id], onDelete: Cascade)
+  members  GuildMember[]
+  messages GuildMessage[]
 
   @@map("guilds")
 }
@@ -486,4 +491,57 @@ model GuildMember {
   @@unique([guildId, userId])
   @@unique([userId])
   @@map("guild_members")
+}
+
+/// One chat message in a guild room.
+///
+/// Members-only both ways: only roster members may post, and only roster
+/// members may read (enforced in the messages routes, not here — the table
+/// itself carries no visibility flag).
+model GuildMessage {
+  id        String   @id @default(cuid())
+  guildId   String
+  authorId  String
+  /// Trimmed plain text, 1–500 chars (length enforced by the route).
+  content   String
+  createdAt DateTime @default(now())
+
+  guild  Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  author User  @relation("GuildMessageAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, createdAt])
+  @@map("guild_messages")
+}
+
+/// A named achievement players unlock through play.
+///
+/// Rows are the catalogue, not the unlocks: the set of codes is defined in
+/// `src/lib/achievements.ts` and upserted the first time one is awarded, so
+/// deploying needs no seed run. `UserAchievement` records who earned what.
+model Achievement {
+  id          String   @id @default(cuid())
+  /// Stable code from the catalogue (e.g. "GUILD_FOUNDER"). Unique so the
+  /// upsert in the award helper can never mint duplicates.
+  code        String   @unique
+  name        String
+  description String
+
+  unlockedBy UserAchievement[]
+
+  @@map("achievements")
+}
+
+/// One earned achievement.
+model UserAchievement {
+  id            String   @id @default(cuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+  @@map("user_achievements")
 }

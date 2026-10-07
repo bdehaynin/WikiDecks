@@ -396,6 +396,11 @@ wiki-masters-english/
 │   │       ├── auctions/create/    Listing alias for trading clients
 │   │       ├── market/stats/       Summary public, history PRO-gated
 │   │       ├── market/history/     Per-card realised prices (PRO only)
+│   │       ├── guilds/             GET directory (ranked); POST create/join/leave
+│   │       ├── guilds/messages/    Members-only chat (GET + POST)
+│   │       ├── guilds/mine/        Caller's guild + scored roster
+│   │       ├── leaderboard/        Top players + top guilds (public)
+│   │       ├── achievements/       Catalogue + unlock state
 │   │       ├── duels/allowance/     Read-only daily allowance
 │   │       ├── duels/history/       Recent duels with labels
 │   │       ├── duels/match/         Open duel + issue quiz (tier-gated)
@@ -519,7 +524,14 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 - **`MarketSale`** — per-card realised price history, written on every
   settlement; the PRO chart reads this, not the auction rows.
 - **`Trade`** — a swap between two players.
-- **`Guild`** — a persistent group with a `leaderId`.
+- **`Guild`** — a persistent group: unique `name`, optional `description` and
+  `iconUrl` badge, `leaderId`, plus `members` and `messages`.
+- **`GuildMember`** — roster row with `role` (`LEADER`/`OFFICER`/`MEMBER`),
+  unique on both `(guildId, userId)` and `userId` (one guild per player).
+- **`GuildMessage`** — one members-only chat message.
+- **`Achievement` / `UserAchievement`** — catalogue (unique `code`) plus one
+  row per unlock; awarded for founding/joining a guild, chatting, and growing
+  a roster to five.
 - **`PackPurchase`** — an immutable record of a paid opening: `seed` (unique),
   `cost`, `refunded`.
 - **`PackPurchaseCard`** — which cards a purchase delivered, in slot order.
@@ -734,6 +746,32 @@ Public summary: live counts, per-rarity floor prices, listings ending soon.
 `?detail=1` adds 30-day sold volume, average/min/max realised prices and
 recent sales — PRO only (`401` signed out, `403` FREE tier).
 
+### `GET /api/leaderboard`
+
+Public top-20 players and top-20 guilds. Score = collection power plus a
+bounty per duel won, summed across members for guilds. Candidates are the top
+200 collectors merged with the top 200 duelists, then scored and sliced.
+
+### `POST /api/guilds/create`
+
+```bash
+curl -X POST localhost:3000/api/guilds/create \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"name":"Lore Keepers","description":"We read so you bleed."}'
+```
+
+Founds a guild with the caller as LEADER (`201`). `409` when already in a
+guild (`ALREADY_IN_GUILD`) or the name is taken (`NAME_TAKEN`). Joining is
+`POST /api/guilds/join {"guildId":"…"}`, leaving is `POST /api/guilds/leave`
+(no body — one guild per user). A departing leader passes command to the
+longest-standing member; the last member out disbands the guild.
+
+### `GET` & `POST /api/guilds/messages`
+
+Members-only guild chat: `?guildId=…` lists the latest 50 messages
+oldest-first (`&before=ISO` pages backwards); posting takes
+`{"guildId","content"}` (1–500 chars). Both return `403` for non-members.
+
 ### `POST /api/duels/match`
 
 ```bash
@@ -910,7 +948,7 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   stat math, `packs.ts` seeded draws, `pro.ts` entitlements, artwork
   precedence, product catalogue, duel combat + quiz, auction bidding/escrow/
   settlement rules). The purchase, webhook,
-  perk, auction and duel routes were reviewed by hand (the duel allowance SQL
+  perk, auction, duel and guild routes were reviewed by hand (the duel allowance SQL
   was additionally executed against real Postgres semantics) but nothing
   re-checks them automatically. Route-level integration tests are the obvious
   next step.
