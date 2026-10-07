@@ -361,6 +361,8 @@ wiki-masters-english/
 | `npm run build`         | Production build                            |
 | `npm start`             | Serve the production build                  |
 | `npm run typecheck`     | `tsc --noEmit`                              |
+| `npm run test`          | Vitest unit tests (scoring + pack draws)    |
+| `npm run test:watch`    | Vitest in watch mode                        |
 | `npm run lint`          | ESLint (flat config)                        |
 | `npm run lint:fix`      | ESLint with autofix                         |
 | `npm run format`        | Prettier write                              |
@@ -645,10 +647,12 @@ Deliberately not built yet, so nobody mistakes them for oversights:
 - **No auction bid history.** `Auction` tracks the current bid only.
 - **In-memory caching and rate limiting.** Both are per-process. A
   multi-instance deployment needs Redis.
-- **No automated tests.** The purchase path was verified by hand against a live
-  PostgreSQL — auth rejection, the atomic spend guard, seed-rigging resistance,
-  duplicate refunds and the `402` path. Adding Vitest for `scoring.ts` plus
-  integration tests for the purchase route is the obvious next step.
+- **No integration tests.** `npm test` covers the pure layers (`scoring.ts`
+  stat math, `packs.ts` seeded draws — 77 assertions, no I/O). The purchase
+  path was verified by hand against a live PostgreSQL — auth rejection, the
+  atomic spend guard, seed-rigging resistance, duplicate refunds and the `402`
+  path — but nothing re-checks that automatically. Route-level integration
+  tests are the obvious next step.
 
 ---
 
