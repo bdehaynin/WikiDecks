@@ -20,8 +20,8 @@ Ship the social Guild feature, team leaderboards and chat system on branch `feat
 - [x] Pure engine in src/lib/guilds.ts (roles, scoring, message rules).
 - [x] Routes: list/create/join/leave/role/detail/messages + public leaderboard.
 - [x] UI: /guilds hub (directory, create modal, dashboard, roster, chat) + /leaderboard + nav + api-client.
-- [x] Unit tests for guilds.ts.
-- [ ] Run verify + build, commit, push feature/guilds-and-leaderboards.
+- [x] Unit tests for guilds.ts (15 pass, 177 total).
+- [x] Ran verify + build, committed (30ba1c3), pushed feature/guilds-and-leaderboards (SHA match).
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
 
 ## Completed
