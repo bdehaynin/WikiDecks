@@ -39,6 +39,7 @@ import { cn } from '@/lib/cn';
 
 import { RarityBadge } from './rarity-badge';
 import { TradeProposalModal } from './trade-proposal-modal';
+import { useToast } from './toast-provider';
 import type { RarityTier } from '@/lib/scoring';
 
 type Tab = 'incoming' | 'outgoing' | 'history';
@@ -58,17 +59,20 @@ export function TradesView() {
   const [tab, setTab] = useState<Tab>('incoming');
   const [proposeTarget, setProposeTarget] = useState<{ id: string; username: string } | null>(null);
   const [showLookup, setShowLookup] = useState(false);
+  const { notify } = useToast();
 
   const refresh = useCallback(async () => {
     setError(null);
     try {
       setBuckets(await listTrades());
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not load trades.'));
+      const message = errorMessage(cause, 'Could not load trades.');
+      setError(message);
+      notify(message);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
     void refresh();
@@ -206,6 +210,7 @@ export function TradesView() {
           onClose={() => setProposeTarget(null)}
           onCreated={() => {
             setProposeTarget(null);
+            notify('Trade proposed — it is waiting on their board.', 'success');
             setTab('outgoing');
             setIsLoading(true);
             void refresh();
@@ -231,6 +236,7 @@ function TradeCard({
 }) {
   const [isWorking, setIsWorking] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const { notify } = useToast();
 
   const isSender = trade.sender.id === selfId;
   const give = trade.offeredCards.filter((slot) =>
@@ -250,6 +256,9 @@ function TradeCard({
     setFeedback(null);
     try {
       const result = await respondTrade(trade.id, action);
+      if (action === 'ACCEPT') {
+        notify('Swap complete. The cards changed hands.', 'success');
+      }
       if (action === 'ACCEPT' && (result.invalidatedTrades > 0 || result.invalidatedAuctions > 0)) {
         setFeedback(
           `Swapped. ${result.invalidatedTrades} rival trade${result.invalidatedTrades === 1 ? '' : 's'} and ${result.invalidatedAuctions} auction${result.invalidatedAuctions === 1 ? '' : 's'} on those cards were cancelled.`,
@@ -257,7 +266,9 @@ function TradeCard({
       }
       onChanged();
     } catch (cause) {
-      setFeedback(errorMessage(cause, 'That did not go through. The trade may have changed.'));
+      const message = errorMessage(cause, 'That did not go through. The trade may have changed.');
+      setFeedback(message);
+      notify(message);
     } finally {
       setIsWorking(false);
     }

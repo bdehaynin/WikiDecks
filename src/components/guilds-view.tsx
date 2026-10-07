@@ -52,6 +52,7 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { TradeProposalModal } from './trade-proposal-modal';
+import { useToast } from './toast-provider';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const CHAT_POLL_MS = 5_000;
@@ -205,15 +206,19 @@ function GuildBrowser({
 }) {
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const { notify } = useToast();
 
   async function join(guildId: string) {
     setJoiningId(guildId);
     setJoinError(null);
     try {
       await joinGuild(guildId);
+      notify('Welcome to the guild.', 'success');
       onJoined();
     } catch (cause) {
-      setJoinError(errorMessage(cause, 'Could not join the guild.'));
+      const message = errorMessage(cause, 'Could not join the guild.');
+      setJoinError(message);
+      notify(message);
     } finally {
       setJoiningId(null);
     }
@@ -358,6 +363,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const { notify } = useToast();
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -368,9 +374,12 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
         name: name.trim(),
         ...(description.trim() ? { description: description.trim() } : {}),
       });
+      notify('Guild founded. You are its leader.', 'success');
       onCreated();
     } catch (cause) {
-      setFeedback(errorMessage(cause, 'Could not found the guild.'));
+      const message = errorMessage(cause, 'Could not found the guild.');
+      setFeedback(message);
+      notify(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -474,6 +483,7 @@ function GuildDashboard({
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [tradeTarget, setTradeTarget] = useState<{ id: string; username: string } | null>(null);
+  const { notify } = useToast();
   const { data: session } = useSession();
   const selfId = session?.user?.id ?? null;
 
@@ -482,9 +492,12 @@ function GuildDashboard({
     setLeaveError(null);
     try {
       await leaveGuild();
+      notify('You left the guild.', 'success');
       onChanged();
     } catch (cause) {
-      setLeaveError(errorMessage(cause, 'Could not leave the guild.'));
+      const message = errorMessage(cause, 'Could not leave the guild.');
+      setLeaveError(message);
+      notify(message);
     } finally {
       setIsLeaving(false);
       setConfirmingLeave(false);
@@ -697,6 +710,7 @@ function GuildChat({ guildId }: { guildId: string }) {
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const { notify } = useToast();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -731,7 +745,9 @@ function GuildChat({ guildId }: { guildId: string }) {
       // Append locally for instant feedback, then reconcile on next poll.
       setMessages((current) => [...current, result.message]);
     } catch (cause) {
-      setFeedback(errorMessage(cause, 'Could not send the message.'));
+      const message = errorMessage(cause, 'Could not send the message.');
+      setFeedback(message);
+      notify(message);
     } finally {
       setIsSending(false);
     }

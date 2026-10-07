@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 
 import { LeaderboardView } from '@/components/leaderboard-view';
 
-export const metadata: Metadata = { title: 'Leaderboard' };
+export const metadata: Metadata = {
+  title: 'Leaderboard',
+  description: 'Top players and top guilds by collection power and duel victories.',
+};
 
 /**
  * Rankings are public — the shop window for signed-out visitors — so this

@@ -14,6 +14,10 @@
  * - Duplicate email/username are reported with `409` and the *specific* field,
  *   because this is a first-party form where the user typed the value; it is
  *   not an enumeration oracle for arbitrary queries.
+ * - Registration is rate-limited per IP (10 attempts / 10 min, `429` with a
+ *   `Retry-After` hint). The bucket lives in process memory — see
+ *   `lib/rate-limit.ts` — so a multi-instance deployment needs a shared
+ *   store before this faces real abuse.
  * - Every failure path returns the same shape so clients never have to parse
  *   prose.
  */
@@ -21,6 +25,7 @@
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
+import { clientIpFromHeaders, registerLimiter } from '@/lib/rate-limit';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
 
 export const runtime = 'nodejs';
@@ -45,6 +50,19 @@ function fail(message: string, status: number, field?: string) {
 }
 
 export async function POST(request: Request) {
+  // Abuse guard first: enumeration and mass-creation cost nothing to attempt,
+  // so they must cost little to reject. Runs before JSON parsing on purpose.
+  const decision = registerLimiter.attempt(clientIpFromHeaders(request.headers));
+  if (!decision.allowed) {
+    return NextResponse.json(
+      { error: 'Too many registration attempts. Try again shortly.' },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(decision.retryAfterSeconds) },
+      },
+    );
+  }
+
   let body: RegisterBody;
   try {
     body = (await request.json()) as RegisterBody;

@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 
 import { MarketplaceView } from '@/components/marketplace-view';
 
-export const metadata: Metadata = { title: 'Marketplace' };
+export const metadata: Metadata = {
+  title: 'Marketplace',
+  description: 'Bid on fellow players’ card auctions or list your own cards to the highest bidder.',
+};
 
 /**
  * The auction house is session-dependent (balances, PRO analytics) and

@@ -11,7 +11,11 @@ import { PerkClaims } from '@/components/perk-claims';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Booster Packs' };
+export const metadata = {
+  title: 'Booster Packs',
+  description:
+    'Open Wikipedia-powered booster packs: rarity from real pageviews, ATK from article length.',
+};
 
 export default async function PackPage({
   searchParams,

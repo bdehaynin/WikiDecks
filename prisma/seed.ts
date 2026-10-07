@@ -36,6 +36,7 @@ import { CARD_POOL } from '../src/lib/card-pool';
 import { prisma } from '../src/lib/prisma';
 import { getCardProfiles, type CardProfile } from '../src/lib/wikipedia';
 import { rarityRank } from '../src/lib/scoring';
+import { ACHIEVEMENTS } from '../src/lib/achievements';
 import { hashPassword } from '../src/lib/auth/password';
 
 /**
@@ -250,6 +251,21 @@ async function grantDemoCollection(userId: string): Promise<void> {
   });
 }
 
+/**
+ * Seed the achievement catalogue. The award helper upserts these on first
+ * use, so this is belt-and-braces: a fresh database shows the full trophy
+ * shelf (all locked) before anyone earns anything.
+ */
+async function seedAchievements(): Promise<void> {
+  for (const def of ACHIEVEMENTS) {
+    await prisma.achievement.upsert({
+      where: { code: def.code },
+      create: { code: def.code, name: def.name, description: def.description },
+      update: { name: def.name, description: def.description },
+    });
+  }
+}
+
 /** One live listing, so the auction schema is exercised by the seed. */
 async function createDemoAuction(userId: string): Promise<void> {
   const existing = await prisma.auction.findFirst({
@@ -315,6 +331,8 @@ async function main(): Promise<void> {
 
   await persistCards(profiles);
   printSummary(profiles);
+
+  await seedAchievements();
 
   const userId = await createDemoUser();
   await createDemoGuild(userId);

@@ -2,7 +2,11 @@ import type { Metadata } from 'next';
 
 import { GuildsView } from '@/components/guilds-view';
 
-export const metadata: Metadata = { title: 'Guilds' };
+export const metadata: Metadata = {
+  title: 'Guilds',
+  description:
+    'Team up with other players, chat with your guild, and climb the guild board together.',
+};
 
 /**
  * Membership, chat and scores are session-dependent and refresh after every

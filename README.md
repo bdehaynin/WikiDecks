@@ -838,12 +838,89 @@ curl -X POST localhost:3000/api/auth/register \
   -d '{"email":"you@example.com","username":"you","password":"at-least-8-chars"}'
 ```
 
-Returns `201` with the created user, `400` for invalid input, or `409` if the
-email or username is taken. New accounts start with **1,000 coins**.
+Returns `201` with the created user, `400` for invalid input, `409` if the
+email or username is taken, or `429` past the per-IP registration budget
+(10 attempts / 10 minutes, with a `Retry-After` hint). New accounts start
+with **1,000 coins**.
 
 All other auth endpoints (`/api/auth/signin`, `/api/auth/session`,
 `/api/auth/callback/*`, `/api/auth/signout`, `/api/auth/csrf`) are NextAuth's.
 The UI lives at `/login` and `/register`.
+
+---
+
+## Deployment
+
+Production is Vercel + managed PostgreSQL (Supabase or Neon) + Stripe. The
+app is stateless apart from the database: sessions are JWTs, rate-limit
+buckets and Wikipedia caches are per-process (acceptable until horizontal
+scaling — then Redis).
+
+### 1. Database (Supabase / Neon)
+
+Create a PostgreSQL database and copy its connection string. It must be a
+real PostgreSQL instance: the schema uses native enums and scalar lists,
+which SQLite/MySQL cannot serve.
+
+```bash
+# Against the production database (DATABASE_URL pointing at Supabase/Neon):
+npm run db:deploy    # applies prisma/migrations in order — no resets, ever
+npm run db:generate  # refresh the client (CI does this implicitly via build)
+```
+
+Seed **only** for a first launch, never against a live player base:
+
+```bash
+npm run db:seed      # catalogue + demo account + achievements; refuses
+                     # non-empty databases unless SEED_DEMO_PASSWORD is set
+```
+
+### 2. Environment variables
+
+Set these in the Vercel project (Production + Preview as appropriate).
+`DATABASE_URL` is the only one Prisma, NextAuth and Stripe all indirectly
+depend on — a bad value fails the build fast rather than at 3 a.m.
+
+| Variable                             | Required | Notes                                                                                                                      |
+| ------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                       | Yes      | Supabase/Neon pooled connection string (`?schema=public`).                                                                 |
+| `NEXTAUTH_SECRET`                    | Yes      | 32+ random bytes. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.                 |
+| `NEXTAUTH_URL`                       | Yes      | Production origin, e.g. `https://wiki-masters.example.com`. Sign-in fails on mismatch.                                     |
+| `STRIPE_SECRET_KEY`                  | Yes      | `sk_live_…` for production.                                                                                                |
+| `STRIPE_WEBHOOK_SECRET`              | Yes      | Signing secret of the webhook below (`whsec_…`).                                                                           |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Yes      | `pk_live_…`.                                                                                                               |
+| `STRIPE_PRO_PRICE_ID`                | Yes      | Recurring $9.99 CAD/month PRO price (`price_…`).                                                                           |
+| `WIKIMEDIA_USER_AGENT`               | Yes      | Descriptive UA with contact, e.g. `wiki-masters/1.0 (https://your.domain; you@domain)`. Generic UAs get HTTP 429 upstream. |
+| `SEED_DEMO_PASSWORD`                 | No       | Only for first-launch seeding; leave unset afterwards.                                                                     |
+| `WIKIPEDIA_*`                        | No       | Timeouts, cache TTL/size, retry counts — defaults in `.env.example` are sane.                                              |
+
+### 3. Stripe webhooks
+
+```bash
+# One-time: forward production events to the app
+stripe listen --forward-to https://YOUR-APP/api/stripe/webhook
+# Or in the dashboard: Developers > Webhooks > Add endpoint, listening for
+# `checkout.session.completed` (+ subscription lifecycle events for PRO).
+```
+
+The handler is signature-verified and idempotent (unique `stripeSessionId`
+/ price-grant records make retries no-ops). After pointing the endpoint at
+production, buy a coin bundle with a test clock or `4242…` card in live-test
+mode and confirm the coins land before announcing.
+
+### 4. Vercel project settings
+
+- Framework preset: Next.js. Build command: `next build` (default).
+- The build runs `lint` + `typecheck` via `next build`'s defaults plus
+  `npm run verify` in CI — keep all three green.
+- No persistent filesystem is used; uploads/avatars are remote URLs only.
+
+### 5. Post-deploy checklist
+
+- [ ] `GET /api/market/stats` returns a summary (DB reachable).
+- [ ] Register + login flow works (`NEXTAUTH_URL` matches the origin).
+- [ ] Stripe test purchase credits coins (webhook verified, 2xx).
+- [ ] `npm run db:seed` was run exactly once (catalogue non-empty).
 
 ---
 
@@ -953,9 +1030,11 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   server-side denylist, so a stolen cookie stays valid until it expires
   (30 days). Acceptable for a game, not for anything else. The fix is either
   database sessions (one query per request) or a token-version column.
-- **No rate limiting on `/api/auth/register`.** An attacker can enumerate
-  accounts by watching for `409`s, or simply fill the table. Needs a per-IP
-  limiter before this faces the public internet.
+- **Rate limiting is per-process.** `POST /api/auth/register` allows 10
+  attempts per 10 minutes per IP (`429` + `Retry-After`), and the Wikipedia
+  client throttles itself upstream — but both buckets live in process memory.
+  A multi-instance deployment needs Redis before this faces real abuse, and
+  the register budget is the first thing to move there.
 - **No email verification or password reset.** Both need an email provider.
 - **Duplicate card copies.** `UserCard` is unique per (user, card), so pulling a
   duplicate refunds the slot rather than adding a second copy. Supporting real

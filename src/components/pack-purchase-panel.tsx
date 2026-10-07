@@ -42,6 +42,7 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
+import { useToast } from './toast-provider';
 import { BoosterReveal } from './booster-reveal';
 
 interface PackPurchasePanelProps {
@@ -54,6 +55,7 @@ type Failure = { kind: 'coins' | 'auth' | 'catalogue' | 'unknown'; message: stri
 export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
+  const { notify } = useToast();
 
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [lastPurchase, setLastPurchase] = useState<PurchaseResult | null>(null);
@@ -84,13 +86,16 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
         else if (error.status === 401) setFailure({ kind: 'auth', message: error.message });
         else if (error.status === 503) setFailure({ kind: 'catalogue', message: error.message });
         else setFailure({ kind: 'unknown', message: error.message });
+        notify(errorMessage(error, 'Could not buy that pack.'));
         return;
       }
-      setFailure({ kind: 'unknown', message: errorMessage(error, 'Could not buy that pack.') });
+      const message = errorMessage(error, 'Could not buy that pack.');
+      setFailure({ kind: 'unknown', message });
+      notify(message);
     } finally {
       setIsBuying(false);
     }
-  }, [pack, setCoins]);
+  }, [pack, setCoins, notify]);
 
   // ---------------------------------------------------------------- signed out
   if (status === 'loading') {

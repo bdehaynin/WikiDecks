@@ -1,6 +1,10 @@
 import { DuelsView } from '@/components/duels-view';
 
-export const metadata = { title: 'Duels' };
+export const metadata = {
+  title: 'Duels',
+  description:
+    'Field a card, answer quiz questions from real article stats, and mint coins for the win.',
+};
 
 /**
  * The arena is fully client-driven (session-gated fetches, staged flow), so

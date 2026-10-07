@@ -62,6 +62,7 @@ import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
+import { useToast } from './toast-provider';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
 const COUNTDOWN_TICK_MS = 20_000;
@@ -148,17 +149,21 @@ export function MarketplaceView() {
   }, []);
 
   const listedCopyIds = useMemo(() => new Set(auctions.map((a) => a.userCardId)), [auctions]);
+  const { notify } = useToast();
 
   const cancelListing = useCallback(
     async (auctionId: string) => {
       try {
         await cancelAuction(auctionId);
+        notify('Listing cancelled.', 'success');
         await refresh();
       } catch (cause) {
-        setError(errorMessage(cause, 'Could not cancel the listing.'));
+        const message = errorMessage(cause, 'Could not cancel the listing.');
+        setError(message);
+        notify(message);
       }
     },
-    [refresh],
+    [refresh, notify],
   );
 
   if (status === 'loading') {
@@ -612,6 +617,7 @@ function BidModal({
     null,
   );
   const [history, setHistory] = useState<PriceHistory | null>(null);
+  const { notify } = useToast();
 
   // Keep the floor in step if a rival bids while the modal is open.
   useEffect(() => {
@@ -664,17 +670,16 @@ function BidModal({
         kind: 'success',
         text: `Bid of ${formatNumber(result.amount)} coins placed — you are the highest bidder. Coins are held in escrow until someone outbids you.`,
       });
+      notify(`Bid of ${formatNumber(result.amount)} coins placed.`, 'success');
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 402) {
-        setFeedback({
-          kind: 'error',
-          text: 'Not enough coins for that bid. Lower the amount or buy more coins.',
-        });
-      } else if (cause instanceof ApiError && cause.status === 410) {
-        setFeedback({ kind: 'error', text: 'That auction just ended. Your coins were not moved.' });
-      } else {
-        setFeedback({ kind: 'error', text: errorMessage(cause, 'Could not place the bid.') });
-      }
+      const message =
+        cause instanceof ApiError && cause.status === 402
+          ? 'Not enough coins for that bid. Lower the amount or buy more coins.'
+          : cause instanceof ApiError && cause.status === 410
+            ? 'That auction just ended. Your coins were not moved.'
+            : errorMessage(cause, 'Could not place the bid.');
+      setFeedback({ kind: 'error', text: message });
+      notify(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -815,6 +820,7 @@ function CreateListingModal({
   const [durationHours, setDurationHours] = useState<number>(72);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const { notify } = useToast();
 
   useEffect(() => {
     let cancelled = false;
@@ -856,13 +862,15 @@ function CreateListingModal({
     setFeedback(null);
     try {
       await createAuction({ userCardId: selectedId, startingBid: bid, durationHours });
+      notify('Auction listed. Good luck, seller.', 'success');
       onCreated();
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 403) {
-        setFeedback(`${cause.message} Upgrade to PRO for more listing slots.`);
-      } else {
-        setFeedback(errorMessage(cause, 'Could not create the listing.'));
-      }
+      const message =
+        cause instanceof ApiError && cause.status === 403
+          ? `${cause.message} Upgrade to PRO for more listing slots.`
+          : errorMessage(cause, 'Could not create the listing.');
+      setFeedback(message);
+      notify(message);
     } finally {
       setIsSubmitting(false);
     }

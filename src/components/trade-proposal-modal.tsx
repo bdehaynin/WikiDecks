@@ -27,6 +27,7 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { RarityBadge } from './rarity-badge';
+import { useToast } from './toast-provider';
 
 interface Pickable {
   userCardId: string;
@@ -71,6 +72,7 @@ export function TradeProposalModal({
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const { notify } = useToast();
 
   useEffect(() => {
     let cancelled = false;
@@ -123,11 +125,12 @@ export function TradeProposalModal({
       });
       onCreated();
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 409) {
-        setFeedback(`${cause.message} Their inventory may have changed — re-pick and retry.`);
-      } else {
-        setFeedback(errorMessage(cause, 'Could not propose the trade.'));
-      }
+      const message =
+        cause instanceof ApiError && cause.status === 409
+          ? `${cause.message} Their inventory may have changed — re-pick and retry.`
+          : errorMessage(cause, 'Could not propose the trade.');
+      setFeedback(message);
+      notify(message);
     } finally {
       setIsSubmitting(false);
     }

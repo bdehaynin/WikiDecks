@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 
 import { TradesView } from '@/components/trades-view';
 
-export const metadata: Metadata = { title: 'Trades' };
+export const metadata: Metadata = {
+  title: 'Trades',
+  description: 'Propose direct card swaps with other players — no auction, no bidding war.',
+};
 
 /**
  * Proposals and swaps are session-dependent and refresh after every action,

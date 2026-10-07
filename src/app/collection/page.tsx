@@ -1,6 +1,9 @@
 import { CollectionView } from '@/components/collection-view';
 
-export const metadata = { title: 'Collection' };
+export const metadata = {
+  title: 'Collection',
+  description: 'Every card you own, generated from a real English Wikipedia article.',
+};
 
 /**
  * The inventory is read from `GET /api/collection` in the browser, so this page
