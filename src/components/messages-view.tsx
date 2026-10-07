@@ -18,6 +18,7 @@ import { Loader2, LogIn, MessageCircle, Send, UserRound } from 'lucide-react';
 
 import {
   errorMessage,
+  getPublicProfile,
   getThread,
   listThreads,
   sendDirectMessage,
@@ -37,6 +38,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
 
   const [threads, setThreads] = useState<MessageThreadView[]>([]);
   const [activeId, setActiveId] = useState<string | null>(initialWith);
+  const [activeName, setActiveName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadThreads = useCallback(async () => {
@@ -55,6 +57,30 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     const timer = setInterval(() => void loadThreads(), THREAD_POLL_MS);
     return () => clearInterval(timer);
   }, [status, loadThreads]);
+
+  const active = threads.find((thread) => thread.userId === activeId) ?? null;
+
+  // Deep-linked threads may have no messages yet (no thread row exists):
+  // resolve the name so the conversation still opens. All hooks stay above
+  // the early returns below (rules-of-hooks).
+  useEffect(() => {
+    if (!activeId || active || status !== 'authenticated') return;
+    let cancelled = false;
+    void getPublicProfile(activeId)
+      .then((result) => {
+        if (!cancelled) setActiveName(result.profile.user.username);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveName(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId, active, status]);
+
+  useEffect(() => {
+    if (active) setActiveName(null);
+  }, [active]);
 
   if (status === 'loading') {
     return (
@@ -82,8 +108,6 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       </div>
     );
   }
-
-  const active = threads.find((thread) => thread.userId === activeId) ?? null;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_1fr]">
@@ -143,6 +167,13 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           key={active.userId}
           userId={active.userId}
           username={active.username}
+          onSent={() => void loadThreads()}
+        />
+      ) : activeId && activeName ? (
+        <Conversation
+          key={activeId}
+          userId={activeId}
+          username={activeName}
           onSent={() => void loadThreads()}
         />
       ) : (

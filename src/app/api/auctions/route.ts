@@ -94,6 +94,7 @@ export async function GET(request: Request) {
       },
       // Fetch wide, sort in JS: effective-price ordering (standing bid with
       // reserve fallback) has no Prisma `orderBy` equivalent. See lib/market.
+      // Boards past the fetch window sort approximately — fine at game scale.
       take: BOARD_FETCH_LIMIT,
     });
 

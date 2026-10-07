@@ -4,9 +4,10 @@
  * `POST /api/friends/request` — ask another player to be friends.
  *
  * Body: `{ "userId": "…" }`. One friendship per pair: an
- * existing ACCEPTED row conflicts, an outgoing PENDING conflicts, and a
- * reverse PENDING auto-accepts (both players evidently want it) instead of
- * piling up a second row.
+ * existing ACCEPTED row conflicts, an outgoing PENDING conflicts, a reverse
+ * PENDING auto-accepts (both players evidently want it) instead of piling up
+ * a second row, and a REJECTED row revives to PENDING so re-requests never
+ * collide with the ordered-pair unique constraint.
  */
 
 import { NextResponse } from 'next/server';
@@ -61,6 +62,23 @@ export async function POST(request: Request) {
       return fail('A request to them is already pending.', 409, { code: 'ALREADY_PENDING' });
     }
 
+    // A rejected request can be sent again: revive the settled row instead
+    // of colliding with the ordered-pair unique constraint. Works either
+    // way round — reviving my row re-asks them, reviving their row
+    // re-opens it for my answer.
+    if (relationship.kind === 'rejected') {
+      const revived = await prisma.friendship.updateMany({
+        where: { id: relationship.friendshipId, status: 'REJECTED' },
+        data: { status: 'PENDING' },
+      });
+      if (revived.count > 0) {
+        return NextResponse.json(
+          { friendshipId: relationship.friendshipId, status: 'PENDING' },
+          { status: 200 },
+        );
+      }
+    }
+
     // Reverse pending: accept it rather than storing a mirror row.
     if (relationship.kind === 'pending_incoming') {
       const accepted = await prisma.friendship.updateMany({
@@ -80,6 +98,13 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ friendshipId: created.id, status: 'PENDING' }, { status: 201 });
   } catch (error) {
+    // Unique-constraint race: a mirror request landed between the check and
+    // the insert. Report it as a normal conflict rather than a 500.
+    if (error instanceof Error && error.message.includes('Unique constraint')) {
+      return fail('A request between you two already exists.', 409, {
+        code: 'ALREADY_PENDING',
+      });
+    }
     console.error('[friends/request] failed:', error);
     return fail('Could not send the friend request.', 500);
   }

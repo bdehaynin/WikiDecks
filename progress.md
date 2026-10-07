@@ -33,7 +33,6 @@ Ship the free-booster refill system, official drop rates, and the missing commun
 
 ## Backlog Ideas
 
-- [ ] Rate-limit `POST /api/auth/register` per IP (account-enumeration via 409s).
 - [ ] Revocable sessions (token-version column or DB sessions) — JWTs currently live 30 days unrevokable.
 
 ## Blocked

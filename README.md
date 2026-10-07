@@ -759,7 +759,8 @@ nothing hits Rare, keeping every rate an honest lower bound.
 ### Friends, messages, profile, catalog
 
 - `POST /api/friends/request {"userId"}` — `201` pending, or auto-accepts a
-  reverse pending (`200`). `409` for self/duplicates.
+  reverse pending (`200`). `400` for self/missing, `409` for duplicates,
+  revived to `PENDING` after a rejection.
 - `POST /api/friends/respond {"friendshipId","action":"ACCEPT"|"REJECT"}`
   (addressee only) and `POST /api/friends/remove` (either side).
 - `GET /api/friends` — mutual roster with online status (heartbeat within

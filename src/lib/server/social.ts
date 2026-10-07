@@ -51,7 +51,7 @@ export interface FriendView {
 
 const ONLINE_WINDOW_MS = 10 * 60 * 1000;
 
-/** Everyone sharing an ACCEPTED row with `userId`, newest heartbeat first. */
+/** Everyone sharing an ACCEPTED row with `userId`, most recent first. */
 export async function friendsOf(userId: string): Promise<FriendView[]> {
   const rows = await prisma.friendship.findMany({
     where: {

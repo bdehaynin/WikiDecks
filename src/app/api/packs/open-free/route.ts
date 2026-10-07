@@ -105,8 +105,9 @@ export async function POST(request: Request) {
   });
 
   if (result.kind === 'conflict') {
-    // One retry against fresh state; a second conflict means genuine
-    // contention, reported as empty rather than an error.
+    // No retry of the spend itself: the winner already consumed the pack, so
+    // re-reading fresh state can only confirm emptiness. Report it as empty
+    // (with the live count and next refill) rather than an error.
     const fresh = await prisma.user.findUnique({
       where: { id: userId },
       select: { freeBoosters: true, lastBoosterRefillAt: true },

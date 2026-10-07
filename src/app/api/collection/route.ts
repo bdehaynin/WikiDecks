@@ -13,7 +13,8 @@
  * Query parameters:
  *   rarity=RARE          exact tier match
  *   favoritesOnly=1      favourites only
- *   tag=<text>           exact player-tag match (case-insensitive)
+ *   tag=<text>           exact player-tag match (case-sensitive; the UI
+ *                        sends values verbatim from the `userTags` list)
  *   q=<text>             matches display title, wiki title or snippet
  *   limit=<n>            capped at 200
  */

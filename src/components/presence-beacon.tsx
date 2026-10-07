@@ -19,15 +19,16 @@ const HEARTBEAT_MS = 5 * 60 * 1000;
 
 export function PresenceBeacon() {
   const { data: session, status } = useSession();
+  const userId = session?.user?.id ?? null;
 
   useEffect(() => {
-    if (status !== 'authenticated' || !session?.user) return;
+    if (status !== 'authenticated' || !userId) return;
     void sendHeartbeat().catch(() => undefined);
     const timer = setInterval(() => {
       void sendHeartbeat().catch(() => undefined);
     }, HEARTBEAT_MS);
     return () => clearInterval(timer);
-  }, [status, session?.user?.id]);
+  }, [status, userId]);
 
   return null;
 }
