@@ -90,6 +90,13 @@ model User {
   /// Last free-pack claim. Drives the 10-min FREE / 3-min PRO cooldown.
   /// (Addition beyond the original spec: the cooldown needs a timestamp.)
   lastFreePackClaimedAt DateTime?
+  /// Duel attempts used since the start of the current UTC day. Reset logic
+  /// lives in `consumeDuelAllowance` (src/lib/server/duels.ts): when
+  /// `lastDuelDate` is before today UTC, the next duel resets the counter
+  /// to 1 instead of incrementing.
+  dailyDuelsCount Int       @default(0)
+  /// UTC date of the most recent counted duel. Null = never dueled.
+  lastDuelDate DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -101,6 +108,8 @@ model User {
   guildMembership GuildMember[]
   packPurchases   PackPurchase[]
   coinPurchases   CoinPurchase[]
+  duelsStarted    Duel[]         @relation("DuelChallenger")
+  duelsWon        Duel[]         @relation("DuelWinner")
 
   @@index([createdAt])
   @@map("users")
@@ -235,6 +244,50 @@ model PackPurchaseCard {
   @@unique([purchaseId, slot])
   @@index([cardId])
   @@map("pack_purchase_cards")
+}
+
+/// A card duel: one combat round plus a 3-question quiz, challenger vs a bot
+/// deck or another player's auto-fielded champion.
+///
+/// ## Lifecycle
+///
+/// `PENDING` = created by `POST /api/duels/match`, quiz issued, awaiting the
+/// challenger's answers. `COMPLETED` = resolved by `POST /api/duels/submit`.
+/// There is no accept step: bot cards are drawn server-side, and PvP opponents
+/// are represented by their strongest owned card (no stakes are taken from the
+/// opponent, so no consent is needed — rewards are minted, not transferred).
+///
+/// ## Identity columns
+///
+/// `opponentId` is a plain string, not a foreign key: it holds either a User
+/// id or the literal `"BOT"`. A relation would forbid the BOT sentinel (and a
+/// fake BOT user row would pollute the users table and auth). Same for
+/// `winnerId`, which is null on draws and bot victories.
+/// `quiz` stores the issued questions *with* answers so submission can be
+/// verified without trusting the client or recomputing.
+model Duel {
+  id              String   @id @default(cuid())
+  challengerId    String
+  opponentId      String
+  challengerCardId String
+  opponentCardId  String
+  /// "PENDING" or "COMPLETED". Plain string (not an enum) so future states
+  /// don't require a schema migration — same rationale as subscriptionTier.
+  status          String   @default("PENDING")
+  winnerId        String?
+  challengerScore Int      @default(0)
+  opponentScore   Int      @default(0)
+  /// The issued quiz including correct answers. Never sent to the client;
+  /// `POST /api/duels/match` strips answers before responding.
+  quiz            Json?
+  createdAt       DateTime @default(now())
+
+  challenger User  @relation("DuelChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  winner     User? @relation("DuelWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+
+  @@index([challengerId, createdAt])
+  @@index([status, createdAt])
+  @@map("duels")
 }
 
 /// Record of a one-time coin purchase paid through Stripe.

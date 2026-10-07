@@ -22,6 +22,7 @@ with almost no stats.
 - [Quick start](#quick-start)
 - [Architecture](#architecture)
 - [Payments and PRO](#payments-and-pro)
+- [Duels](#duels)
 - [How a card is measured](#how-a-card-is-measured)
   - [Rarity](#rarity--pageviews)
   - [ATK](#atk--article-length)
@@ -159,7 +160,7 @@ in the routes, never just in the UI.
 | ----------------------- | ----------------- | -------------------------------- |
 | Free-pack cooldown      | 10 minutes        | 3 minutes                        |
 | Daily PRO pack          | —                 | 15 high-rarity cards, every 24 h |
-| Daily duels             | 3                 | 20 (engine pending)              |
+| Daily duels             | 3                 | 20                               |
 | Active auction listings | 5                 | 10                               |
 | Market price history    | Live summary only | Full 30-day history              |
 
@@ -225,6 +226,38 @@ The schema uses native enums (`Rarity`, `AuctionStatus`, `TradeStatus`) and
 scalar lists (`Card.categories String[]`). Prisma supports neither on SQLite
 and only inconsistently on MySQL. `docker-compose.yml` provides a matching
 local instance.
+
+---
+
+## Duels
+
+Players fight bot decks or each other on `/duels`: field a card, answer 3 quiz
+questions drawn from the two cards' real stats, and mint coins for the win.
+Combat math and quiz generation live in `src/lib/duels.ts` (pure,
+unit-tested); enforcement lives in the routes.
+
+| Rule       | Detail                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| Combat     | Boosted challenger ATK vs opponent DEF, and vice versa; damage floored at zero           |
+| Quiz boost | +20% attack and +10 score points per correct answer                                      |
+| Ties       | Higher card power wins; perfect ties stand as a draw                                     |
+| Rewards    | Winner: 40 + 20 per rarity rank of the loser's card; loser: 10; draw: 20 each, minted    |
+| Daily cap  | 3 duels/day FREE, 20 PRO, resetting at UTC midnight                                      |
+| PvP        | Rival auto-fields their strongest owned card, shown face-up; they spend and risk nothing |
+
+### Trust model
+
+- `POST /api/duels/match` verifies ownership (a catalogue id alone proves
+  nothing — it is resolved through the owned copy), consumes one attempt via
+  a single atomic `UPDATE ... RETURNING` (check, reset-or-increment and cap
+  are the same statement), then issues quiz questions **without** answers and
+  ledgers a PENDING duel.
+- `POST /api/duels/submit` grades against the stored answer key, resolves in
+  the same transaction that mints rewards, and replays (never re-mints) on a
+  repeated submission.
+- `GET /api/duels/history` and `GET /api/duels/allowance` are read-only;
+  `GET /api/users/lookup?username=` resolves PvP rivals without exposing the
+  user table.
 
 ---
 
@@ -344,6 +377,7 @@ wiki-masters-english/
 │   │   ├── pro/page.tsx           PRO perks, coin bundles, checkout
 │   │   ├── collection/page.tsx    Collection grid + rarity/search filters
 │   │   ├── pack/page.tsx          Pack selector, real odds table, reveal
+│   │   ├── duels/page.tsx         Duel arena (client)
 │   │   └── api/
 │   │       ├── auth/[...nextauth]/  NextAuth handler
 │   │       ├── auth/register/      POST: create an account
@@ -357,6 +391,11 @@ wiki-masters-english/
 │   │       ├── stripe/webhook/     Grant coins + PRO (signature-verified)
 │   │       ├── auctions/           POST: list a copy (tier-capped)
 │   │       ├── market/stats/       Summary public, history PRO-gated
+│   │       ├── duels/allowance/     Read-only daily allowance
+│   │       ├── duels/history/       Recent duels with labels
+│   │       ├── duels/match/         Open duel + issue quiz (tier-gated)
+│   │       ├── duels/submit/        Grade, resolve, mint rewards
+│   │       ├── users/lookup/        Resolve a rival by username
 │   │       └── collection/         The signed-in player's inventory
 │   ├── components/
 │   │   ├── wiki-card.tsx          The card
@@ -369,6 +408,7 @@ wiki-masters-english/
 │   │   ├── perk-claims.tsx        Free + daily PRO claims (client)
 │   │   ├── pro-checkout.tsx       Stripe checkout buttons (client)
 │   │   ├── collection-view.tsx    Inventory grid + filters (client)
+│   │   ├── duels-view.tsx         Arena: picker, VS, quiz, result (client)
 │   │   └── site-header.tsx        Navigation + session state (client)
 │   └── lib/
 │       ├── scoring.ts             ★ pure stat math, no I/O
@@ -383,6 +423,7 @@ wiki-masters-english/
 │       ├── products.ts            Coin bundles + prices (client-safe)
 │       ├── artwork-overrides.ts   Legal image overrides + precedence
 │       ├── api-client.ts          Typed browser access to backend routes
+│       ├── duels.ts               Combat math + quiz generation, pure
 │       ├── card-pool.ts           Curated article pool
 │       ├── card-types.ts          Types shared across the RSC boundary
 │       ├── rarity-styles.ts       Tailwind-safe tier class maps
@@ -391,7 +432,8 @@ wiki-masters-english/
 │       ├── prisma.ts              Client singleton
 │       └── server/                `server-only` modules
 │           ├── cards.ts           Catalogue + collection queries
-│           └── pack-opener.ts     Seed -> cards
+│           ├── pack-opener.ts     Seed -> cards
+│           ├── duels.ts               Allowance, bot/champion drafts (server-only)
 └── src/generated/prisma/          Generated client (git-ignored)
 ```
 
@@ -472,6 +514,11 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 - **`PackPurchaseCard`** — which cards a purchase delivered, in slot order.
 - **`CoinPurchase`** — a Stripe one-time purchase: unique `stripeSessionId`
   (webhook replay protection), `coins`, `amountCents`, `currency`.
+- **`Duel`** — one combat round plus quiz: challenger/opponent ids and card
+  ids, `PENDING`/`COMPLETED` status, scores, optional winner, and the issued
+  quiz _with_ answers as JSON (never sent to clients). `opponentId` is a plain
+  string — a User id or `"BOT"` — because a foreign key cannot hold the
+  sentinel, and a fake BOT user would pollute auth.
 
 Three join tables exist beyond the base model, because without them the models
 cannot function:
@@ -496,6 +543,11 @@ A few deliberate decisions:
   [Accounts, coins and packs](#accounts-coins-and-packs).
 - **`passwordHash` is nullable and never enters the JWT.** Nullable so OAuth
   accounts can exist later without a local password.
+- **Duel allowance is two counters, not a ledger scan.** `dailyDuelsCount` +
+  `lastDuelDate` are consumed by one atomic `UPDATE ... RETURNING`: the reset
+  check and the increment are the same statement, so concurrent matches cannot
+  overshoot the cap. Counting `Duel` rows per day would have a read-then-write
+  race under the same concurrency.
 
 ---
 
@@ -642,6 +694,42 @@ Public summary: live counts, per-rarity floor prices, listings ending soon.
 `?detail=1` adds 30-day sold volume, average/min/max realised prices and
 recent sales — PRO only (`401` signed out, `403` FREE tier).
 
+### `POST /api/duels/match`
+
+```bash
+curl -X POST localhost:3000/api/duels/match \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"challengerCardId":"…","opponent":{"type":"bot"}}'
+# or: -d '{"challengerCardId":"…","opponent":{"type":"player","userId":"…"}}'
+```
+
+Opens a duel and issues the quiz (answers stripped). `201` with the duel id,
+both cards, questions and remaining allowance. `403` for a card you do not
+own (or duelling yourself), `404` for unknown opponents, `409` when a rival
+owns no cards, `429` past the daily cap, `503` on an empty catalogue.
+
+### `POST /api/duels/submit`
+
+```bash
+curl -X POST localhost:3000/api/duels/submit \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"duelId":"…","answers":[0,2,1]}'
+```
+
+Grades against the stored key, resolves combat and mints rewards in one
+transaction. Replays return the stored outcome without paying twice.
+Only the challenger may submit (`403` otherwise).
+
+### `GET /api/duels/history` and `GET /api/duels/allowance`
+
+Recent duels (opponents and cards resolved to labels, `limit` capped at 50)
+and a read-only view of today's remaining allowance. Both require a session.
+
+### `GET /api/users/lookup?username=...`
+
+Resolves a rival for PvP challenges (`404` when unknown). Session required;
+returns only id and username, so it cannot enumerate the user table.
+
 ### `POST /api/auth/register`
 
 ```bash
@@ -772,17 +860,16 @@ Deliberately not built yet, so nobody mistakes them for oversights:
 - **Duplicate card copies.** `UserCard` is unique per (user, card), so pulling a
   duplicate refunds the slot rather than adding a second copy. Supporting real
   duplicates would mean dropping that constraint or adding a `quantity` column.
-- **No duel engine.** `TIER_LIMITS` reserves 3 vs 20 daily duels, but nothing
-  enforces them because duels do not exist yet. The engine must adopt those
-  numbers (plus a duel ledger) instead of inventing new ones when it lands.
 - **No auction bid history.** `Auction` tracks the current bid only.
 - **In-memory caching and rate limiting.** Both are per-process. A
   multi-instance deployment needs Redis.
 - **No integration tests.** `npm test` covers the pure layers (`scoring.ts`
   stat math, `packs.ts` seeded draws, `pro.ts` entitlements, artwork
-  precedence, product catalogue). The purchase, webhook and perk routes were
-  reviewed by hand but nothing re-checks them automatically. Route-level
-  integration tests are the obvious next step.
+  precedence, product catalogue, duel combat + quiz). The purchase, webhook,
+  perk, auction and duel routes were reviewed by hand (the duel allowance SQL
+  was additionally executed against real Postgres semantics) but nothing
+  re-checks them automatically. Route-level integration tests are the obvious
+  next step.
 
 ---
 

@@ -271,3 +271,115 @@ export interface MarketStats {
 export function getMarketStats(detail = false): Promise<MarketStats> {
   return request<MarketStats>(`/api/market/stats${detail ? '?detail=1' : ''}`);
 }
+
+// ---------------------------------------------------------------------------
+// Duels
+// ---------------------------------------------------------------------------
+
+export interface DuelCardView {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  atk: number;
+  def: number;
+  rarity: RarityTier;
+  rarityLabel: string;
+  imageUrl: string | null;
+  pageviews: number;
+}
+
+export interface DuelQuizQuestion {
+  id: string;
+  prompt: string;
+  options: [string, string, string];
+}
+
+export interface DuelAllowanceState {
+  used: number;
+  limit: number;
+  resetsAt: string;
+}
+
+export interface DuelMatchResult {
+  duelId: string;
+  challenger: DuelCardView;
+  opponent: DuelCardView;
+  isBot: boolean;
+  quiz: DuelQuizQuestion[];
+  allowance: DuelAllowanceState;
+}
+
+export type DuelWinnerLabel = 'challenger' | 'opponent' | 'draw';
+
+export interface DuelSubmitResult {
+  duelId: string;
+  replayed: boolean;
+  challengerScore: number;
+  opponentScore: number;
+  challengerCorrect?: number;
+  winner: DuelWinnerLabel;
+  winnerId: string | null;
+  rewards?: {
+    winnerCoins: number;
+    loserCoins: number;
+    challengerGranted: number;
+    opponentGranted: number;
+  };
+}
+
+export interface DuelHistoryEntry {
+  id: string;
+  status: string;
+  isBot: boolean;
+  opponent: string;
+  challengerCard: { displayTitle: string; rarity: string; rarityLabel: string } | null;
+  opponentCard: { displayTitle: string; rarity: string; rarityLabel: string } | null;
+  challengerScore: number;
+  opponentScore: number;
+  winner: DuelWinnerLabel | null;
+  createdAt: string;
+}
+
+/**
+ * Open a duel. Send the catalogue card id — the route resolves it through
+ * the owned copy (unique per player), so ownership is still proven
+ * server-side. A copy id also works and takes precedence.
+ */
+export function startDuel(
+  challengerCardId: string,
+  opponent: { type: 'bot' } | { type: 'player'; userId: string },
+): Promise<DuelMatchResult> {
+  return request<DuelMatchResult>('/api/duels/match', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ challengerCardId, opponent }),
+  });
+}
+
+/** Submit quiz answers; resolves the duel and mints rewards. */
+export function submitDuelAnswers(duelId: string, answers: number[]): Promise<DuelSubmitResult> {
+  return request<DuelSubmitResult>('/api/duels/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ duelId, answers }),
+  });
+}
+
+/** Recent duels for the signed-in player. */
+export function getDuelHistory(limit = 20): Promise<{ duels: DuelHistoryEntry[] }> {
+  return request<{ duels: DuelHistoryEntry[] }>(`/api/duels/history?limit=${limit}`);
+}
+
+/** Resolve a username to a player id for PvP challenges. */
+export function lookupPlayer(
+  username: string,
+): Promise<{ id: string; username: string; isSelf: boolean }> {
+  return request<{ id: string; username: string; isSelf: boolean }>(
+    `/api/users/lookup?username=${encodeURIComponent(username)}`,
+  );
+}
+
+/** Read-only view of today's duel allowance (no write, never consumes). */
+export function getDuelAllowance(): Promise<DuelAllowanceState & { pro: boolean }> {
+  return request<DuelAllowanceState & { pro: boolean }>('/api/duels/allowance');
+}

@@ -1,0 +1,24 @@
+import { DuelsView } from '@/components/duels-view';
+
+export const metadata = { title: 'Duels' };
+
+/**
+ * The arena is fully client-driven (session-gated fetches, staged flow), so
+ * this page holds no data-fetching logic of its own — same split as
+ * `/collection`. Static shell, dynamic island.
+ */
+export default function DuelsPage() {
+  return (
+    <div className="space-y-6">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-white">Duels</h1>
+        <p className="mt-1 max-w-2xl text-sm text-slate-400">
+          Field a card against the house deck or a rival&apos;s champion, prove your knowledge in
+          the quiz round, and mint coins for the win.
+        </p>
+      </header>
+
+      <DuelsView />
+    </div>
+  );
+}

@@ -11,6 +11,7 @@ import {
   LogIn,
   LogOut,
   PackageOpen,
+  Swords,
   UserRound,
   Wallet,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutGrid },
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
   { href: '/collection', label: 'Collection', icon: BookMarked },
+  { href: '/duels', label: 'Duels', icon: Swords },
 ] as const;
 
 export function SiteHeader() {

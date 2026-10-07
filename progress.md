@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-Ship artwork fallbacks + Stripe monetization (credits + WikiMasters PRO) with enforced perks, per mission brief. Afterwards: purchase-route integration tests.
+Ship the Card Duels / Quiz Combat Engine (PvP + bots) with daily limits, per mission brief. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 
@@ -16,13 +16,13 @@ Ship artwork fallbacks + Stripe monetization (credits + WikiMasters PRO) with en
 
 ## Active TODO
 
-- [x] Schema: Card.customImageUrl/isCustomArtwork, User Stripe+PRO fields, CoinPurchase, migration.
-- [x] Artwork overrides map (6 verified Commons URLs) + precedence in wikipedia.ts/seed/routes.
-- [x] Stripe client + checkout/portal/webhook routes.
-- [x] PRO perks module + free/pro-daily claim routes + auction caps + market gating.
-- [x] UI: /pro page, header PRO badge, pack claim buttons, api-client additions.
-- [x] Unit tests for pro/products/artwork modules (107/107 pass).
-- [x] Ran verify + build, committed (2ab775c), pushed to origin main (SHA match).
+- [x] Schema: Duel model, User.dailyDuelsCount/lastDuelDate, migration.
+- [x] Pure engine in src/lib/duels.ts (combat, quiz gen, rewards, reset math).
+- [x] Server helpers (atomic allowance, bot/champion drafts, quiz parsing).
+- [x] Routes: match/submit/history/allowance + users/lookup.
+- [x] UI: /duels arena (picker, VS, quiz, result, history) + nav entry + api-client.
+- [x] Unit tests for duels.ts (27 pass); allowance SQL executed against real Postgres semantics.
+- [ ] Run verify + build, commit, push to origin main.
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
 
 ## Completed
