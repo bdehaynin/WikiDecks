@@ -622,13 +622,15 @@ This project depends on Wikimedia's free infrastructure.
 
 Deliberately not built yet, so nobody mistakes them for oversights:
 
-- **The pack-opening UI does not call `/api/packs/purchase` yet.** The preview
-  screen still uses the free `/api/packs/open`. The paid route is complete,
-  tested against a live database and wired to PostgreSQL; what is missing is the
-  button that calls it and a reveal animation for the returned `slots`.
-- **`/collection` still renders the catalogue, not the signed-in player's
-  cards.** `/api/collection` serves the real inventory; the page has not been
-  switched over to it yet.
+- **Refunds are computed, not re-derived.** The purchase route credits
+  duplicate-slot refunds inside the same transaction, and the balance invariant
+  (`after = before − cost + refunded`) was verified against a live database.
+  But there is no reconciliation job: if a future code path ever grants cards
+  without going through the route, nothing will notice.
+- **The free preview endpoint still exists.** `/api/packs/open` draws packs
+  without charging. That is intentional (it powers the odds display and lets
+  reviewers try the reveal without an account), but it means pack _contents_
+  are visible without paying — only ownership costs coins.
 - **JWT sessions cannot be revoked.** With `strategy: 'jwt'` there is no
   server-side denylist, so a stolen cookie stays valid until it expires
   (30 days). Acceptable for a game, not for anything else. The fix is either

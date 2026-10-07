@@ -1,0 +1,108 @@
+'use client';
+
+/**
+ * components/player-provider.tsx
+ * ---------------------------------------------------------------------------
+ * Holds the signed-in player's live coin balance.
+ *
+ * ## Why the balance needs its own context
+ *
+ * Two places need it and neither can derive it locally:
+ *
+ *   - the navbar, on every page
+ *   - the pack screen, immediately after a purchase
+ *
+ * Putting the balance in the NextAuth session would mean re-issuing a session
+ * token on every purchase and waiting for a round-trip before the navbar could
+ * update. Instead the balance is fetched from `/api/collection` (which reads it
+ * from the database, never from the JWT) and pushed into this context by
+ * whichever component performed the purchase.
+ *
+ * `coins` is `null` while unknown, which is distinct from `0`. Rendering "0
+ * coins" during the initial fetch would flash a lie at a player who has plenty.
+ */
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useSession } from 'next-auth/react';
+
+import { getCoinBalance } from '@/lib/api-client';
+
+interface PlayerContextValue {
+  /** Live balance, or `null` while unknown / signed out. */
+  coins: number | null;
+  /** True while the balance is being fetched. */
+  isLoading: boolean;
+  /** Adopt a balance the server just reported (e.g. after a purchase). */
+  setCoins: (coins: number) => void;
+  /** Re-read the balance from the server. */
+  refresh: () => Promise<void>;
+}
+
+const PlayerContext = createContext<PlayerContextValue | null>(null);
+
+export function PlayerProvider({ children }: { children: ReactNode }) {
+  const { data: session, status } = useSession();
+  const [coins, setCoinsState] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const userId = session?.user?.id ?? null;
+
+  const refresh = useCallback(async () => {
+    if (!userId) {
+      setCoinsState(null);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      // `limit=1` because only the balance is wanted here; the collection
+      // screen fetches its own cards.
+      setCoinsState(await getCoinBalance());
+    } catch {
+      // Leave the previous value in place; a transient network blip should not
+      // make a player's balance read as zero.
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId]);
+
+  // Re-read whenever the signed-in identity changes (including on sign-out).
+  useEffect(() => {
+    if (status === 'loading') return;
+    void refresh();
+  }, [status, refresh]);
+
+  const setCoins = useCallback((next: number) => setCoinsState(next), []);
+
+  const value = useMemo<PlayerContextValue>(
+    () => ({ coins, isLoading, setCoins, refresh }),
+    [coins, isLoading, setCoins, refresh],
+  );
+
+  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+}
+
+/**
+ * Read the player's balance.
+ *
+ * Falls back to a no-op context rather than throwing when used outside the
+ * provider, so a component can be rendered in isolation (tests, Storybook)
+ * without a crash.
+ */
+export function usePlayer(): PlayerContextValue {
+  const context = useContext(PlayerContext);
+  if (context) return context;
+  return {
+    coins: null,
+    isLoading: false,
+    setCoins: () => undefined,
+    refresh: async () => undefined,
+  };
+}

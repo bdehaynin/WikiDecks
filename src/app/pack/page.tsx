@@ -1,13 +1,12 @@
 import Link from 'next/link';
 import { Coins } from 'lucide-react';
 
-import { PACKS, getPack, packOddsForTier } from '@/lib/packs';
+import { PACKS, getPack, packOddsForTier, totalWeight } from '@/lib/packs';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { openPack } from '@/lib/server/pack-opener';
 
-import { BoosterReveal } from '@/components/booster-reveal';
+import { PackPurchasePanel } from '@/components/pack-purchase-panel';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,14 +24,23 @@ export default async function PackPage({
   // bookmark still shows something useful.
   const active = PACKS.some((pack) => pack.id === requested) ? getPack(requested!) : PACKS[0]!;
 
-  const opening = await openPack(active.id);
+  /*
+   * No pack is opened here.
+   *
+   * This page used to call `openPack()` directly, which drew a pack from the
+   * catalogue and revealed it for free — no coins, no `UserCard` rows. The
+   * opening is now server-side in `POST /api/packs/purchase`, and the client
+   * drives it from `PackPurchasePanel`. That also means this page no longer
+   * needs the catalogue at all, so it renders instantly instead of waiting on
+   * a database read.
+   */
 
   return (
     <div className="space-y-8">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-white">Booster packs</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-400">
-          Each pack is generated from a seed, so the same seed always reveals the same cards. Odds
+          Packs are bought with coins and minted on the server, so a pull cannot be re-rolled. Odds
           below are the real per-card probabilities for this pack.
         </p>
       </header>
@@ -107,7 +115,7 @@ export default async function PackPage({
                 const perCard =
                   active.weights[tier] <= 0
                     ? 0
-                    : (active.weights[tier] / packWeightTotal(active)) * 100;
+                    : (active.weights[tier] / totalWeight(active.weights)) * 100;
                 return (
                   <tr key={tier} className="border-b border-surface-border/40 last:border-0">
                     <th scope="row" className="py-2 pr-4 text-left font-medium text-slate-300">
@@ -131,12 +139,7 @@ export default async function PackPage({
       </section>
 
       {/* ------------------------------------------------------------ Reveal */}
-      <BoosterReveal initialOpening={opening} />
+      <PackPurchasePanel pack={active} />
     </div>
   );
-}
-
-/** Local helper so the table can show per-card odds without extra exports. */
-function packWeightTotal(pack: (typeof PACKS)[number]): number {
-  return RARITY_TIERS.reduce((sum, tier) => sum + Math.max(0, pack.weights[tier]), 0);
 }

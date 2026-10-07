@@ -3,9 +3,21 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
-import { BookMarked, LayoutGrid, LogIn, LogOut, PackageOpen, UserRound } from 'lucide-react';
+import {
+  BookMarked,
+  LayoutGrid,
+  Loader2,
+  LogIn,
+  LogOut,
+  PackageOpen,
+  UserRound,
+  Wallet,
+} from 'lucide-react';
 
 import { cn } from '@/lib/cn';
+import { formatNumber } from '@/lib/format';
+
+import { usePlayer } from './player-provider';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutGrid },
@@ -16,6 +28,7 @@ const NAV_ITEMS = [
 export function SiteHeader() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
+  const { coins, isLoading: isLoadingCoins } = usePlayer();
 
   return (
     <header className="sticky top-0 z-40 border-b border-surface-border bg-surface/80 backdrop-blur-md">
@@ -59,49 +72,106 @@ export function SiteHeader() {
           })}
         </nav>
 
-        {/*
-          Session-aware account area.
+        {status === 'loading' ? (
+          <div className="h-8 w-28 animate-pulse rounded-lg bg-surface-raised" aria-hidden />
+        ) : session?.user ? (
+          <div className="flex items-center gap-2">
+            {/*
+              The balance is not read from the session JWT — it changes on every
+              purchase, and a token that goes stale would tell a player they can
+              afford something they cannot. `PlayerProvider` keeps it current
+              from the database, and the pack screen writes the server's figure
+              straight back after each purchase.
+            */}
+            <CoinBalance coins={coins} isLoading={isLoadingCoins} />
 
-          The coin balance is deliberately *not* rendered from the session: the
-          JWT does not carry it, and a stale balance held in client state would
-          show a player an amount they no longer have right after a purchase.
-          The live balance is served by `/api/collection`.
-        */}
-        <div className="flex items-center gap-2">
-          {status === 'loading' ? (
-            <div className="h-8 w-20 animate-pulse rounded-lg bg-surface-raised" aria-hidden />
-          ) : session?.user ? (
-            <>
-              <Link
-                href="/collection"
-                className="hidden items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-slate-200 ring-1 ring-surface-border transition-colors hover:bg-surface-raised/70 sm:inline-flex"
-                title={session.user.email}
-              >
-                <UserRound className="h-4 w-4 text-blue-400" aria-hidden />
-                <span className="max-w-[8rem] truncate">{session.user.username}</span>
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => void signOut({ callbackUrl: '/' })}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-slate-400 transition-colors hover:text-slate-100"
-                title="Sign out"
-              >
-                <LogOut className="h-4 w-4" aria-hidden />
-                <span className="hidden md:inline">Sign out</span>
-              </button>
-            </>
-          ) : (
             <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-500"
+              href="/collection"
+              className="inline-flex items-center gap-2 rounded-lg bg-surface-raised py-1 pl-1 pr-3 text-sm text-slate-200 ring-1 ring-surface-border transition-colors hover:bg-surface-raised/70"
+              title={session.user.email}
             >
-              <LogIn className="h-4 w-4" aria-hidden />
-              <span className="hidden sm:inline">Sign in</span>
+              <Avatar username={session.user.username} src={session.user.avatar} />
+              <span className="hidden max-w-[8rem] truncate sm:inline">
+                {session.user.username}
+              </span>
             </Link>
-          )}
-        </div>
+
+            <button
+              type="button"
+              onClick={() => void signOut({ callbackUrl: '/' })}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-slate-400 transition-colors hover:text-slate-100"
+              title="Sign out"
+            >
+              <LogOut className="h-4 w-4" aria-hidden />
+              <span className="hidden md:inline">Sign out</span>
+            </button>
+          </div>
+        ) : (
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-500"
+          >
+            <LogIn className="h-4 w-4" aria-hidden />
+            <span className="hidden sm:inline">Sign in</span>
+          </Link>
+        )}
       </div>
     </header>
+  );
+}
+
+/**
+ * Live coin balance.
+ *
+ * Renders an em dash rather than `0` while the value is unknown, so a player is
+ * never briefly told they are broke during a page load.
+ */
+function CoinBalance({ coins, isLoading }: { coins: number | null; isLoading: boolean }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-slate-300 ring-1 ring-surface-border"
+      title="Coin balance"
+    >
+      <Wallet className="h-4 w-4 text-amber-400" aria-hidden />
+      {isLoading && coins === null ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden />
+      ) : (
+        <span className="font-mono tabular-nums text-white">
+          {coins === null ? '—' : formatNumber(coins)}
+        </span>
+      )}
+      <span className="sr-only">coins</span>
+    </span>
+  );
+}
+
+/**
+ * Avatar, falling back to the username's initial.
+ *
+ * Avatars are user-supplied remote URLs, so `next/image` would require another
+ * allow-listed host; a plain `<img>` keeps this dependency-free and the
+ * fallback covers accounts with no avatar set.
+ */
+function Avatar({ username, src }: { username: string; src: string | null | undefined }) {
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- user-supplied remote URL
+      <img
+        src={src}
+        alt=""
+        width={24}
+        height={24}
+        className="h-6 w-6 rounded-full object-cover ring-1 ring-surface-border"
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden
+      className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600/30 text-[11px] font-semibold uppercase text-blue-200 ring-1 ring-blue-500/40"
+    >
+      {username?.charAt(0) ?? <UserRound className="h-3 w-3" />}
+    </span>
   );
 }

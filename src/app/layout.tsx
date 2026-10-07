@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 
 import { AuthProvider } from '@/components/auth-provider';
+import { PlayerProvider } from '@/components/player-provider';
 import { SiteHeader } from '@/components/site-header';
 
 import './globals.css';
@@ -30,27 +31,45 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="min-h-screen font-sans">
+        {/*
+          AuthProvider must wrap PlayerProvider: the latter reads the session to
+          decide whether to fetch a balance at all.
+        */}
+        {/*
+          The providers must wrap the *entire* body, not just the header.
+
+          Wrapping only `<SiteHeader />` left `{children}` outside the
+          `SessionProvider`, so `useSession()` returned `undefined` in
+          `CollectionView` and `PackPurchasePanel` — a runtime crash, caught
+          here by prerendering `/collection`.
+        */}
         <AuthProvider>
-          <SiteHeader />
+          <PlayerProvider>
+            <SiteHeader />
+
+            <main className="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+              {children}
+            </main>
+
+            <footer className="border-t border-surface-border py-8">
+              <div className="mx-auto w-full max-w-7xl px-4 text-xs text-slate-500 sm:px-6 lg:px-8">
+                <p>
+                  Card data derived from{' '}
+                  <a
+                    href="https://en.wikipedia.org"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-slate-400 underline underline-offset-2 hover:text-blue-400"
+                  >
+                    English Wikipedia
+                  </a>{' '}
+                  via the Wikimedia APIs. Article content and images are licensed by their
+                  respective authors under CC BY-SA 4.0.
+                </p>
+              </div>
+            </footer>
+          </PlayerProvider>
         </AuthProvider>
-        <main className="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">{children}</main>
-        <footer className="border-t border-surface-border py-8">
-          <div className="mx-auto w-full max-w-7xl px-4 text-xs text-slate-500 sm:px-6 lg:px-8">
-            <p>
-              Card data derived from{' '}
-              <a
-                href="https://en.wikipedia.org"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-slate-400 underline underline-offset-2 hover:text-blue-400"
-              >
-                English Wikipedia
-              </a>{' '}
-              via the Wikimedia APIs. Article content and images are licensed by their respective
-              authors under CC BY-SA 4.0.
-            </p>
-          </div>
-        </footer>
       </body>
     </html>
   );

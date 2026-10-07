@@ -189,7 +189,19 @@ export async function POST(request: Request) {
         });
       }
 
-      // 9. Record the purchase. `PackPurchase.seed` is unique, so an
+      // 9. Credit the refund. `PackPurchase.refunded` below only *records* the
+      //    amount; without this update the coins would never actually return.
+      //    An earlier revision had exactly that bug: the response said
+      //    "refunded 150" while the balance stayed debited. The credit must
+      //    happen inside this transaction, before the final balance read.
+      if (refundedCoins > 0) {
+        await tx.user.update({
+          where: { id: userId },
+          data: { coins: { increment: refundedCoins } },
+        });
+      }
+
+      // 10. Record the purchase. `PackPurchase.seed` is unique, so an
       //    (implausible) collision is a hard error and the transaction rolls
       //    back rather than double-charging.
       const purchase = await tx.packPurchase.create({
