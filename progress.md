@@ -21,8 +21,8 @@ Ship artwork fallbacks + Stripe monetization (credits + WikiMasters PRO) with en
 - [x] Stripe client + checkout/portal/webhook routes.
 - [x] PRO perks module + free/pro-daily claim routes + auction caps + market gating.
 - [x] UI: /pro page, header PRO badge, pack claim buttons, api-client additions.
-- [x] Unit tests for pro/products/artwork modules.
-- [ ] Run verify + build, commit, push to origin main.
+- [x] Unit tests for pro/products/artwork modules (107/107 pass).
+- [x] Ran verify + build, committed (2ab775c), pushed to origin main (SHA match).
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
 
 ## Completed
