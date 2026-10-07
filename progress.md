@@ -22,7 +22,7 @@ Ship the Card Duels / Quiz Combat Engine (PvP + bots) with daily limits, per mis
 - [x] Routes: match/submit/history/allowance + users/lookup.
 - [x] UI: /duels arena (picker, VS, quiz, result, history) + nav entry + api-client.
 - [x] Unit tests for duels.ts (27 pass); allowance SQL executed against real Postgres semantics.
-- [ ] Run verify + build, commit, push to origin main.
+- [x] Ran verify + build, committed (ae470f6), pushed to origin main (SHA match).
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
 
 ## Completed
