@@ -289,7 +289,7 @@ export function allowanceAfterReset(
 }
 
 // ---------------------------------------------------------------------------
-// 3v3 decks & rarity-scaled quizzes (WikiDex rules)
+// 3v3 decks & rarity-scaled quizzes (WikiDecks rules)
 // ---------------------------------------------------------------------------
 
 /** Cards fielded per side: Card 1 vs Card 1, Card 2 vs Card 2, Card 3 vs Card 3. */

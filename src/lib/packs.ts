@@ -66,7 +66,7 @@ export const PACKS: readonly PackDefinition[] = [
   {
     id: 'starter-folio',
     name: 'Starter Folio',
-    description: 'Cheap, mostly commons. The place every WikiDex beginner begins.',
+    description: 'Cheap, mostly commons. The place every WikiDecks beginner begins.',
     cardCount: 5,
     cost: 250,
     weights: {

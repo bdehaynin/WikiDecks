@@ -55,7 +55,7 @@ const nextConfig = {
   },
 
   env: {
-    NEXT_PUBLIC_APP_NAME: 'WikiDex',
+    NEXT_PUBLIC_APP_NAME: 'WikiDecks',
   },
 };
 

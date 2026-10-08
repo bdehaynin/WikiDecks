@@ -161,12 +161,12 @@ export default async function PackPage({
 
       {/* -------------------------------------------------------- PRO box */}
       <section
-        aria-label="WikiDex PRO"
+        aria-label="WikiDecks PRO"
         className="rounded-2xl border border-violet-500/40 bg-gradient-to-br from-violet-600/20 via-surface to-surface p-5 shadow-[0_0_40px_-10px_rgba(139,92,246,0.5)]"
       >
         <h2 className="inline-flex items-center gap-2 text-base font-bold text-white">
           <Crown className="h-5 w-5 text-amber-300" aria-hidden />
-          WikiDex PRO
+          WikiDecks PRO
         </h2>
         <ul className="mt-2 grid gap-1.5 text-sm text-slate-300 sm:grid-cols-2">
           <li>15-card premium pack, claimable daily</li>
@@ -188,7 +188,7 @@ export default async function PackPage({
 
 /**
  * Stylised physical booster pack, pure CSS: crimped top and bottom seals,
- * glossy body, centered WikiDex emblem. Decorative, so screen readers skip
+ * glossy body, centered WikiDecks emblem. Decorative, so screen readers skip
  * it entirely.
  */
 function BoosterArtwork() {

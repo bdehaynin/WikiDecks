@@ -615,7 +615,7 @@ function MarketAnalytics({ stats, isPro }: { stats: MarketStats | null; isPro: b
               30-day price history, per-rarity averages and recent sales
             </p>
             <p className="max-w-md text-xs text-slate-400">
-              Detailed market history is a WikiDex PRO perk — upgrade to see what cards actually
+              Detailed market history is a WikiDecks PRO perk — upgrade to see what cards actually
               sell for before you bid.
             </p>
             <Link href="/pro" className="btn-primary mt-1">

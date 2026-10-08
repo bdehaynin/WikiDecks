@@ -5,7 +5,7 @@ import { CollectionSetsView } from '@/components/collection-sets-view';
 
 export const metadata: Metadata = {
   title: 'Collection Sets',
-  description: 'Complete category sets on WikiDex for coin rewards.',
+  description: 'Complete category sets on WikiDecks for coin rewards.',
 };
 
 /**

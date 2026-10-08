@@ -163,7 +163,7 @@ function Logo() {
       >
         W
       </span>
-      <span className="text-sm font-semibold text-white group-hover:text-blue-300">WikiDex</span>
+      <span className="text-sm font-semibold text-white group-hover:text-blue-300">WikiDecks</span>
     </Link>
   );
 }
@@ -218,7 +218,7 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
                   ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
                   : 'text-amber-300/80 ring-1 ring-inset ring-amber-400/30 hover:text-amber-200 hover:ring-amber-400/60',
               )}
-              title={isPro ? 'WikiDex PRO — manage subscription' : 'Get WikiDex PRO'}
+              title={isPro ? 'WikiDecks PRO — manage subscription' : 'Get WikiDecks PRO'}
             >
               <Crown className="h-3.5 w-3.5" aria-hidden />
               {isPro ? 'Pro' : 'Go Pro'}

@@ -1,4 +1,4 @@
-# WikiDex
+# WikiDecks
 
 A collectible trading card game generated from English Wikipedia articles.
 
@@ -60,7 +60,7 @@ npm run dev                   # http://localhost:3000
 The seed creates a demo account you can sign in with:
 
 ```
-demo@wikidex.local / wikidex-demo     (5,000 coins)
+demo@wikidecks.local / wikidecks-demo     (5,000 coins)
 ```
 
 ### You can skip the database
@@ -82,7 +82,7 @@ with a generic or absent User-Agent are answered with **HTTP 429**. If the app
 reports rate-limit errors, this is almost always why.
 
 ```dotenv
-WIKIMEDIA_USER_AGENT="wikidex/0.1 (https://github.com/bdehaynin/wiki-masters-english; you@example.com)"
+WIKIMEDIA_USER_AGENT="wikidecks/0.1 (https://github.com/bdehaynin/wiki-masters-english; you@example.com)"
 ```
 
 ---
@@ -152,7 +152,7 @@ expected value of a duplicate neutral.
 ## Payments and PRO
 
 Real money enters through Stripe, in two forms: one-time coin bundles and the
-**WikiDex PRO** subscription ($9.99 CAD/month). The `/pro` page sells both;
+**WikiDecks PRO** subscription ($9.99 CAD/month). The `/pro` page sells both;
 every rule below lives in `src/lib/pro.ts` (pure, unit-tested) and is enforced
 in the routes, never just in the UI.
 
@@ -484,7 +484,7 @@ wiki-masters-english/
 | `STRIPE_WEBHOOK_SECRET`              | for pay  | Webhook signing secret (`whsec_...`) for `/api/stripe/webhook`                |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | for pay  | Publishable key (`pk_test_...` / `pk_live_...`) for checkout redirects        |
 | `STRIPE_PRO_PRICE_ID`                | for pay  | Recurring $9.99 CAD/month PRO price (`price_...`)                             |
-| `SEED_DEMO_PASSWORD`                 | no       | Password for the seeded demo account (default `wikidex-demo`)                 |
+| `SEED_DEMO_PASSWORD`                 | no       | Password for the seeded demo account (default `wikidecks-demo`)               |
 | `WIKIMEDIA_USER_AGENT`               | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429                   |
 | `WIKIPEDIA_ORIGIN`                   | no       | Override the API host (tests/mocks)                                           |
 | `WIKIMEDIA_ORIGIN`                   | no       | Override the pageviews host                                                   |
@@ -978,18 +978,18 @@ Set these in the Vercel project (Production + Preview as appropriate).
 `DATABASE_URL` is the only one Prisma, NextAuth and Stripe all indirectly
 depend on — a bad value fails the build fast rather than at 3 a.m.
 
-| Variable                             | Required | Notes                                                                                                                 |
-| ------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                       | Yes      | Supabase/Neon pooled connection string (`?schema=public`).                                                            |
-| `NEXTAUTH_SECRET`                    | Yes      | 32+ random bytes. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.            |
-| `NEXTAUTH_URL`                       | Yes      | Production origin, e.g. `https://wikidex.example.com`. Sign-in fails on mismatch.                                     |
-| `STRIPE_SECRET_KEY`                  | Yes      | `sk_live_…` for production.                                                                                           |
-| `STRIPE_WEBHOOK_SECRET`              | Yes      | Signing secret of the webhook below (`whsec_…`).                                                                      |
-| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Yes      | `pk_live_…`.                                                                                                          |
-| `STRIPE_PRO_PRICE_ID`                | Yes      | Recurring $9.99 CAD/month PRO price (`price_…`).                                                                      |
-| `WIKIMEDIA_USER_AGENT`               | Yes      | Descriptive UA with contact, e.g. `wikidex/1.0 (https://your.domain; you@domain)`. Generic UAs get HTTP 429 upstream. |
-| `SEED_DEMO_PASSWORD`                 | No       | Only for first-launch seeding; leave unset afterwards.                                                                |
-| `WIKIPEDIA_*`                        | No       | Timeouts, cache TTL/size, retry counts — defaults in `.env.example` are sane.                                         |
+| Variable                             | Required | Notes                                                                                                                   |
+| ------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                       | Yes      | Supabase/Neon pooled connection string (`?schema=public`).                                                              |
+| `NEXTAUTH_SECRET`                    | Yes      | 32+ random bytes. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.              |
+| `NEXTAUTH_URL`                       | Yes      | Production origin, e.g. `https://wikidecks.example.com`. Sign-in fails on mismatch.                                     |
+| `STRIPE_SECRET_KEY`                  | Yes      | `sk_live_…` for production.                                                                                             |
+| `STRIPE_WEBHOOK_SECRET`              | Yes      | Signing secret of the webhook below (`whsec_…`).                                                                        |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Yes      | `pk_live_…`.                                                                                                            |
+| `STRIPE_PRO_PRICE_ID`                | Yes      | Recurring $9.99 CAD/month PRO price (`price_…`).                                                                        |
+| `WIKIMEDIA_USER_AGENT`               | Yes      | Descriptive UA with contact, e.g. `wikidecks/1.0 (https://your.domain; you@domain)`. Generic UAs get HTTP 429 upstream. |
+| `SEED_DEMO_PASSWORD`                 | No       | Only for first-launch seeding; leave unset afterwards.                                                                  |
+| `WIKIPEDIA_*`                        | No       | Timeouts, cache TTL/size, retry counts — defaults in `.env.example` are sane.                                           |
 
 ### 3. Stripe webhooks
 

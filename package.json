@@ -1,5 +1,5 @@
 {
-  "name": "wikidex",
+  "name": "wikidecks",
   "version": "0.1.0",
   "private": true,
   "description": "A collectible trading card game generated from English Wikipedia articles. Rarity, ATK and DEF are derived from live Wikimedia API metrics.",

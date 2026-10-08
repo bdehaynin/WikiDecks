@@ -22,7 +22,7 @@
  *
  * ## The demo account
  *
- * `SEED_DEMO_PASSWORD` (default `wikidex-demo`) is hashed with the same
+ * `SEED_DEMO_PASSWORD` (default `wikidecks-demo`) is hashed with the same
  * scrypt implementation the sign-in flow uses, so the seeded account can
  * actually log in and exercise the authenticated routes. A fixed default is
  * acceptable *only* because this is local development data; the seed refuses
@@ -81,12 +81,12 @@ const SEED_TITLES: readonly string[] = [
 
 const DEMO_USER = {
   username: 'demo_wiki_master',
-  email: 'demo@wikidex.local',
+  email: 'demo@wikidecks.local',
   bio: 'Playing the demo account. Cards are generated from real English Wikipedia articles.',
   coins: 5000,
 } as const;
 
-const DEFAULT_DEMO_PASSWORD = 'wikidex-demo';
+const DEFAULT_DEMO_PASSWORD = 'wikidecks-demo';
 
 const DEMO_GUILD = {
   name: 'The Footnotes',

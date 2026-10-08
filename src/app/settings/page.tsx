@@ -4,7 +4,7 @@ import { SettingsView } from '@/components/settings-view';
 
 export const metadata: Metadata = {
   title: 'Settings',
-  description: 'Your WikiDex profile, appearance and subscription.',
+  description: 'Your WikiDecks profile, appearance and subscription.',
 };
 
 /**

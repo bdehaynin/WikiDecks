@@ -4,7 +4,7 @@ import { MessagesView } from '@/components/messages-view';
 
 export const metadata: Metadata = {
   title: 'Messages',
-  description: 'Friends-only whispers and conversation history on WikiDex.',
+  description: 'Friends-only whispers and conversation history on WikiDecks.',
 };
 
 /**

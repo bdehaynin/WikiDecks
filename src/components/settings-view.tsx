@@ -90,7 +90,7 @@ export function SettingsView() {
             onPick={setPreference}
             icon={<Moon className="h-4 w-4" aria-hidden />}
             label="Dark"
-            hint="The WikiDex look"
+            hint="The WikiDecks look"
           />
           <ThemeOption
             value="system"
@@ -102,8 +102,8 @@ export function SettingsView() {
           />
         </div>
         <p className="text-xs text-slate-500">
-          Saved on this device. WikiDex is dark-first today; your choice is remembered for when more
-          themes arrive.
+          Saved on this device. WikiDecks is dark-first today; your choice is remembered for when
+          more themes arrive.
         </p>
       </section>
     </div>

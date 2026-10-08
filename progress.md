@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-Navbox-based collection sets, category-pill removal and card visual sign-off per mission brief. Afterwards: purchase-route integration tests.
+Rebrand WikiDex → WikiDecks across user-facing strings (package, metadata, UI, docs) while preserving identifiers, routes and schemas. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 

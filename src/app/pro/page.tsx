@@ -6,7 +6,7 @@ import { formatCents } from '@/lib/products';
 
 import { ProCheckout } from '@/components/pro-checkout';
 
-export const metadata = { title: 'WikiDex PRO' };
+export const metadata = { title: 'WikiDecks PRO' };
 
 interface ProPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -70,7 +70,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           <Crown className="h-3.5 w-3.5" aria-hidden />
           Membership
         </p>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Coins and WikiDex PRO</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-white">Coins and WikiDecks PRO</h1>
         <p className="mx-auto mt-1 max-w-xl text-sm text-slate-400">
           Top up coins for packs and auctions, or go PRO for{' '}
           <span className="font-mono tabular-nums text-white">

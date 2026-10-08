@@ -4,7 +4,7 @@ import { ProfileView } from '@/components/profile-view';
 
 export const metadata: Metadata = {
   title: 'Profile',
-  description: 'Dex level, lifetime stats, strongest cards and completion on WikiDex.',
+  description: 'Dex level, lifetime stats, strongest cards and completion on WikiDecks.',
 };
 
 /**

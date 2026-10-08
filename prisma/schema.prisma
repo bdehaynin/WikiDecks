@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// wikidex — Prisma schema
+// wikidecks — Prisma schema
 //
 // Data model: articles from English Wikipedia become cards, users collect and
 // trade them.

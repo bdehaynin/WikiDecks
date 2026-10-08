@@ -5,7 +5,7 @@
  * ---------------------------------------------------------------------------
  * Class-based theme state, persisted in `localStorage`.
  *
- * WikiDex ships a single dark-first theme: every surface token in
+ * WikiDecks ships a single dark-first theme: every surface token in
  * `tailwind.config.ts` is dark, and no `dark:` variants exist anywhere, so
  * the resolved theme is always dark. This provider still owns the toggle
  * plumbing (preference state, `dark` class on `<html>`, `color-scheme`)

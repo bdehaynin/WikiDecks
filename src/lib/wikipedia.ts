@@ -58,7 +58,7 @@ const config = {
    */
   userAgent:
     process.env.WIKIMEDIA_USER_AGENT ??
-    'wikidex/0.1 (https://github.com/bdehaynin/wiki-masters-english; set WIKIMEDIA_USER_AGENT)',
+    'wikidecks/0.1 (https://github.com/bdehaynin/wiki-masters-english; set WIKIMEDIA_USER_AGENT)',
   timeoutMs: envNumber('WIKIPEDIA_REQUEST_TIMEOUT_MS', 12_000),
   cacheTtlMs: envNumber('WIKIPEDIA_CACHE_TTL_MS', 6 * 60 * 60 * 1000),
   maxCacheEntries: envNumber('WIKIPEDIA_MAX_CACHE_ENTRIES', 500),

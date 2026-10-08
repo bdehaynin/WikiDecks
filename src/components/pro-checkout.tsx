@@ -90,7 +90,7 @@ export function ProCheckout() {
         <div className="bg-gradient-to-r from-amber-400/15 to-yellow-500/5 px-6 py-5">
           <h2 id="pro-plan" className="flex items-center gap-2 text-lg font-semibold text-white">
             <Crown className="h-5 w-5 text-amber-400" aria-hidden />
-            WikiDex PRO
+            WikiDecks PRO
           </h2>
           <p className="mt-1 text-sm text-slate-400">
             <span className="font-mono text-xl tabular-nums text-white">$9.99</span>{' '}

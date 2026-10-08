@@ -1,7 +1,7 @@
 /**
  * lib/scoring.ts
  * ---------------------------------------------------------------------------
- * Pure, dependency-free stat math for wikidex.
+ * Pure, dependency-free stat math for wikidecks.
  *
  * This module is deliberately free of any I/O. It takes a bag of raw metrics
  * scraped from the Wikimedia APIs and turns it into ATK, DEF and a rarity

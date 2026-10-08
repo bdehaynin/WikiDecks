@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   if (!user || !isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
     return NextResponse.json(
       {
-        error: 'Market price history is a WikiDex PRO perk.',
+        error: 'Market price history is a WikiDecks PRO perk.',
         code: 'PRO_REQUIRED',
         upgradeUrl: '/pro',
       },
