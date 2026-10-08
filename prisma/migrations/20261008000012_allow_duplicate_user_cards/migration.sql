@@ -6,9 +6,24 @@
 -- auctions, trades and crafting already pin — no other table changes.
 -- A plain composite index keeps per-player lookups fast. Existing rows are
 -- untouched: one row per card simply becomes the first of possibly many.
+--
+-- Defensive drops: Neon error 42704 showed the constraint name on the live
+-- database does not match the local one (snake_case variants arise from
+-- `db push` or older naming), so every known name is dropped IF EXISTS —
+-- as a constraint first (which removes its backing index), then as a
+-- standalone index. Re-running this migration is a no-op.
 
--- DropIndex
-ALTER TABLE "user_cards" DROP CONSTRAINT "user_cards_userId_cardId_key";
+-- DropConstraint (standard Prisma name)
+ALTER TABLE "user_cards" DROP CONSTRAINT IF EXISTS "user_cards_userId_cardId_key";
+
+-- DropConstraint (snake_case variant)
+ALTER TABLE "user_cards" DROP CONSTRAINT IF EXISTS "user_cards_user_id_card_id_key";
+
+-- DropIndex (standalone unique index, camelCase)
+DROP INDEX IF EXISTS "user_cards_userId_cardId_key";
+
+-- DropIndex (standalone unique index, snake_case)
+DROP INDEX IF EXISTS "user_cards_user_id_card_id_key";
 
 -- CreateIndex
-CREATE INDEX "user_cards_userId_cardId_idx" ON "user_cards"("userId", "cardId");
+CREATE INDEX IF NOT EXISTS "user_cards_userId_cardId_idx" ON "user_cards"("userId", "cardId");
