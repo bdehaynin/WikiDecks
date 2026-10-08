@@ -112,7 +112,6 @@ export function WikiCard({
   action,
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
-  const categories = card.categories.slice(0, 3);
 
   return (
     <article
@@ -164,24 +163,13 @@ export function WikiCard({
           {card.displayTitle}
         </h3>
         {card.snippet ? (
-          <p className="mt-1 line-clamp-2 min-h-[2rem] px-0.5 text-center text-[11px] leading-snug text-slate-700">
+          <p className="mt-1 line-clamp-3 min-h-[3.75rem] px-0.5 text-center text-[11px] leading-snug text-slate-700">
             {card.snippet}
           </p>
         ) : null}
 
-        {categories.length > 0 ? (
-          <ul className="mt-1.5 flex flex-wrap justify-center gap-1">
-            {categories.map((category) => (
-              <li
-                key={category}
-                className="max-w-[9rem] truncate rounded-full bg-white/60 px-2 py-0.5 text-[10px] font-medium text-slate-700"
-                title={category}
-              >
-                {category}
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        {/* Raw Wikipedia categories stay in the data model (sets,
+            search, quiz content) but off the physical card face. */}
 
         <hr className="mx-0.5 mb-1.5 mt-2 border-black/15" />
 

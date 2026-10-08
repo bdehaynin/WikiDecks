@@ -778,10 +778,14 @@ nothing hits Rare, keeping every rate an honest lower bound.
 
 ### Category collections (`/collection/sets`)
 
-Every card belongs to exactly one set: its most popular non-maintenance
-Wikipedia category (`Card.primaryCategory`, ranked by member pageviews —
-see `lib/categories/popular.ts`, backfilled by re-seeding). Completing a
-set (`owned == total`) unlocks a coin reward of
+Every card belongs to exactly one set, resolved at seed time: the card's
+best navigation template first (`lib/categories/navbox.ts` — real navboxes
+detected by `{{Navbox}}`/`{{#invoke:navbox}}` usage, ranked by member
+pageviews), falling back to its most popular non-maintenance Wikipedia
+category (`lib/categories/popular.ts`). The winning set name lands in
+`Card.primaryCategory`, so `GET /api/collections/sets` and
+`POST /api/collections/claims` work unchanged whatever the source.
+Completing a set (`owned == total`) unlocks a coin reward of
 `total × 100 × multiplier(rarest tier)` (1x Common … 8x Legendary+), claimed
 once via `POST /api/collections/claims {"category"}` — the unique
 `(userId, category)` pair turns double submits into `409`, and the coins

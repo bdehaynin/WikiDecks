@@ -385,6 +385,28 @@ function prettifyIssues(error: z.ZodError): string {
     .join('; ');
 }
 
+/**
+ * Raw MediaWiki `action API` GET with the module's cache, throttle, retry
+ * and User-Agent handling.
+ *
+ * Prefer the purpose-built fetchers (`getCardProfile`, …) for article data.
+ * This exists for one-off endpoints those don't cover — currently navbox
+ * discovery (`lib/categories/navbox.ts`). `format`/`formatversion` are set
+ * automatically; callers pass only their endpoint's parameters.
+ */
+export async function fetchMediaWikiJson<T>(
+  params: Record<string, string>,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  const query = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    formatversion: '2',
+    ...params,
+  });
+  return fetchJson(`${config.wikipediaOrigin}/w/api.php?${query.toString()}`, schema);
+}
+
 // ---------------------------------------------------------------------------
 // Response schemas
 // ---------------------------------------------------------------------------

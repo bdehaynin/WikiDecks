@@ -37,6 +37,7 @@ import { prisma } from '../src/lib/prisma';
 import { getCardProfiles, type CardProfile } from '../src/lib/wikipedia';
 import { rarityRank } from '../src/lib/scoring';
 import { categoryPopularity, primaryCategoryFor } from '../src/lib/categories/popular';
+import { resolvePrimarySet } from '../src/lib/categories/navbox';
 import { ACHIEVEMENTS } from '../src/lib/achievements';
 import { hashPassword } from '../src/lib/auth/password';
 
@@ -136,9 +137,26 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
   const popularity = categoryPopularity(
     profiles.map((profile) => ({ categories: profile.categories, pageviews: profile.pageviews })),
   );
+  // Batch pageviews keyed by canonical title for navbox scoring.
+  const batchPageviews = new Map(
+    profiles.map((profile) => [profile.wikiTitle, profile.pageviews] as const),
+  );
 
   for (const profile of profiles) {
-    const primaryCategory = primaryCategoryFor(profile.categories, popularity);
+    // Navbox sets first (curated "v-t-e" groupings beat raw categories);
+    // the category resolver is the fallback when no clean navbox exists.
+    // A null assignment leaves any previously stored value alone rather
+    // than blanking a good set with a bad fetch.
+    const resolved = await resolvePrimarySet(
+      {
+        wikiTitle: profile.wikiTitle,
+        categories: profile.categories,
+        pageviews: profile.pageviews,
+      },
+      batchPageviews,
+      popularity,
+    );
+    const primaryCategory = resolved.name ?? primaryCategoryFor(profile.categories, popularity);
     await prisma.card.upsert({
       where: { wikiTitle: profile.wikiTitle },
       create: {
@@ -174,7 +192,9 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         def: profile.def,
         pageviews: profile.pageviews,
         categories: profile.categories,
-        primaryCategory,
+        // A null assignment (no navbox, no topical category) leaves any
+        // previously stored set alone rather than blanking it.
+        ...(primaryCategory ? { primaryCategory } : {}),
         wikibaseItem: profile.wikibaseItem,
         pageUrl: profile.pageUrl,
         defAt: new Date(),
