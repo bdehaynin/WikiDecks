@@ -1,0 +1,114 @@
+/**
+ * app/api/cosmetics/buy/route.ts
+ * ---------------------------------------------------------------------------
+ * `POST /api/cosmetics/buy` — buy a mat or room background.
+ *
+ * Body: `{ "cosmeticId": "mat-neon-cyberpunk" }`. Coin items deduct and
+ * grant atomically; real-money items return a Stripe Checkout URL and grant
+ * on webhook receipt (`kind: 'cosmetic'`). Prices come from the catalogue
+ * row, never the request; PRO exclusives refuse without a live subscription.
+ */
+
+import { NextResponse } from 'next/server';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import { buyCosmetic } from '@/lib/server/cosmetics';
+import { getAppUrl, getStripe, STRIPE_CURRENCY } from '@/lib/stripe';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+function fail(message: string, status: number, extra?: Record<string, unknown>) {
+  return NextResponse.json({ error: message, ...extra }, { status });
+}
+
+export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    return fail('You must be signed in to buy cosmetics.', 401);
+  }
+
+  let body: { cosmeticId?: unknown };
+  try {
+    body = (await request.json()) as { cosmeticId?: unknown };
+  } catch {
+    return fail('Request body must be valid JSON.', 400);
+  }
+
+  const cosmeticId = typeof body.cosmeticId === 'string' ? body.cosmeticId : '';
+  if (!cosmeticId) return fail('cosmeticId is required.', 400);
+
+  try {
+    const result = await buyCosmetic(userId, cosmeticId, async (item) => {
+      const stripe = getStripe();
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true, username: true, stripeCustomerId: true },
+      });
+      if (!user) throw new Error('Account no longer exists.');
+      let customerId = user.stripeCustomerId;
+      if (!customerId) {
+        const customer = await stripe.customers.create({
+          email: user.email,
+          name: user.username,
+          metadata: { userId },
+        });
+        customerId = customer.id;
+        await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: customerId } });
+      }
+      const appUrl = getAppUrl();
+      const session = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        customer: customerId,
+        line_items: [
+          {
+            price_data: {
+              currency: STRIPE_CURRENCY,
+              unit_amount: item.priceCents,
+              product_data: { name: `WikiDecks — ${item.name} (cosmetic)` },
+            },
+            quantity: 1,
+          },
+        ],
+        metadata: { userId, kind: 'cosmetic', cosmeticId: item.id },
+        success_url: `${appUrl}/shop?bought=${item.id}`,
+        cancel_url: `${appUrl}/shop?cancelled=1`,
+      });
+      return { sessionId: session.id, url: session.url };
+    });
+
+    switch (result.kind) {
+      case 'not_found':
+        return fail('Account no longer exists.', 401);
+      case 'unknown_item':
+        return fail('Unknown cosmetic.', 404);
+      case 'already_owned':
+        return fail('You already own that cosmetic.', 409, { code: 'ALREADY_OWNED' });
+      case 'pro_required':
+        return fail('That cosmetic is PRO exclusive.', 403, {
+          code: 'PRO_REQUIRED',
+          upgradeUrl: '/pro',
+        });
+      case 'insufficient':
+        return fail('Not enough coins for that cosmetic.', 402, { required: result.required });
+      case 'unpriced':
+        return fail('That cosmetic is not for sale.', 400);
+      case 'payments_unavailable':
+        return fail(result.message, 503);
+      case 'stripe':
+        return NextResponse.json(
+          { sessionId: result.sessionId, url: result.url, cosmeticId },
+          { status: 201 },
+        );
+      case 'ok':
+        return NextResponse.json(
+          { cosmeticId: result.cosmeticId, coinsRemaining: result.coinsRemaining },
+          { status: 201 },
+        );
+    }
+  } catch (error) {
+    console.error('[cosmetics/buy] failed:', error);
+    return fail('Could not complete the purchase.', 500);
+  }
+}

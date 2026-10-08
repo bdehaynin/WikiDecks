@@ -25,6 +25,11 @@ vi.mock('next/image', () => ({
   ),
 }));
 
+// Guest path: the stage falls back to device-local picks without a session.
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: null, status: 'unauthenticated' }),
+}));
+
 function testCard(id: string, title: string): DisplayCard {
   return {
     id,
@@ -91,28 +96,23 @@ afterEach(() => {
 });
 
 describe('PackOpeningExperience', () => {
-  it('starts sealed with a cut control and mat pickers', () => {
+  it('starts sealed with an auto-cutting pack and mat pickers', () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
-    expect(screen.getByRole('img', { name: /sealed free booster/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /cut open/i })).toBeDefined();
+    expect(screen.getByRole('img', { name: /opening free booster/i })).toBeDefined();
     expect(screen.getByRole('group', { name: /play mat/i })).toBeDefined();
   });
 
-  it('cuts to peeking, then draws the flip stack', async () => {
+  it('auto-advances sealed → stack with no gestures', async () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /cut open/i }));
-    expect(await screen.findByRole('button', { name: /draw the stack/i })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: /draw the stack/i }));
-    expect(screen.getByRole('button', { name: /face-down card/i })).toBeDefined();
+    expect(
+      await screen.findByRole('button', { name: /face-down card/i }, { timeout: 5000 }),
+    ).toBeDefined();
   });
 
   it('flips the top card by keyboard and trays everything via reveal-all', async () => {
     const onComplete = vi.fn();
     render(<PackOpeningExperience opening={testOpening()} onComplete={onComplete} />);
-    fireEvent.click(screen.getByRole('button', { name: /cut open/i }));
-    fireEvent.click(await screen.findByRole('button', { name: /draw the stack/i }));
-
-    const top = screen.getByRole('button', { name: /face-down card/i });
+    const top = await screen.findByRole('button', { name: /face-down card/i }, { timeout: 5000 });
     fireEvent.keyDown(top, { key: 'Enter' });
     expect(screen.getByRole('button', { name: /face up/i })).toBeDefined();
 

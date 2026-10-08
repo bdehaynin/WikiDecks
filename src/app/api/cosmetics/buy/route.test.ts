@@ -1,0 +1,92 @@
+/**
+ * app/api/cosmetics/buy/route.test.ts
+ * ---------------------------------------------------------------------------
+ * Route tests for cosmetic purchases: auth, validation, coin deduction,
+ * Stripe handoff and every engine outcome. The engine is mocked — threshold
+ * truth (ownership, PRO gates) lives in `lib/server/cosmetics.test.ts`.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { buyCosmetic } from '@/lib/server/cosmetics';
+import { POST } from './route';
+
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/lib/server/cosmetics', () => ({ buyCosmetic: vi.fn() }));
+vi.mock('@/lib/stripe', () => ({
+  getAppUrl: () => 'http://localhost:3000',
+  getStripe: () => ({}),
+  STRIPE_CURRENCY: 'cad',
+}));
+vi.mock('@/lib/prisma', () => ({ prisma: {} }));
+
+const mockedUserId = vi.mocked(getCurrentUserId);
+const mockedBuy = vi.mocked(buyCosmetic);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedUserId.mockResolvedValue(null);
+});
+
+function post(body?: unknown): Request {
+  return new Request('http://localhost/api/cosmetics/buy', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+describe('POST /api/cosmetics/buy', () => {
+  it('requires sign-in', async () => {
+    expect((await POST(post({ cosmeticId: 'mat-neon-cyberpunk' }))).status).toBe(401);
+    expect(mockedBuy).not.toHaveBeenCalled();
+  });
+
+  it('requires a cosmeticId', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    expect((await POST(post({}))).status).toBe(400);
+  });
+
+  it('deducts coins at 201', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedBuy.mockResolvedValue({
+      kind: 'ok',
+      cosmeticId: 'mat-neon-cyberpunk',
+      coinsRemaining: 500,
+    });
+    const res = await POST(post({ cosmeticId: 'mat-neon-cyberpunk' }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ cosmeticId: 'mat-neon-cyberpunk', coinsRemaining: 500 });
+    // Prices come from the catalogue row: the route passes ids only.
+    expect(mockedBuy.mock.calls[0]?.[1]).toBe('mat-neon-cyberpunk');
+  });
+
+  it('hands real-money items to Stripe at 201', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedBuy.mockResolvedValue({
+      kind: 'stripe',
+      sessionId: 's-1',
+      url: 'https://stripe.test/s-1',
+    });
+    const res = await POST(post({ cosmeticId: 'mat-royal-velvet' }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual(
+      expect.objectContaining({ sessionId: 's-1', url: 'https://stripe.test/s-1' }),
+    );
+  });
+
+  it.each([
+    ['unknown_item', 404],
+    ['already_owned', 409],
+    ['pro_required', 403],
+    ['insufficient', 402],
+    ['unpriced', 400],
+    ['payments_unavailable', 503],
+    ['not_found', 401],
+  ])('maps %s to %i', async (kind, status) => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedBuy.mockResolvedValue({ kind } as Awaited<ReturnType<typeof buyCosmetic>>);
+    expect((await POST(post({ cosmeticId: 'x' }))).status).toBe(status);
+  });
+});

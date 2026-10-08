@@ -25,6 +25,7 @@
  *   - coin credit: `CoinPurchase.stripeSessionId` is unique; the second
  *     delivery hits the constraint and becomes a no-op inside one transaction.
  *   - pack recharge: same pattern on `PackRecharge.stripeSessionId`.
+ *   - cosmetic grant: `UserCosmetic` unique pair absorbs the redelivery.
  *   - subscription updates: setting the same tier/expiry twice is harmless.
  *
  * A 500 (DB down) intentionally triggers a Stripe retry later; the same
@@ -74,7 +75,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
   const metadata = session.metadata ?? {};
   const userId = typeof metadata.userId === 'string' ? metadata.userId : null;
   const kind = metadata.kind;
-  if (!userId || (kind !== 'coins' && kind !== 'packs' && kind !== 'pro')) {
+  if (!userId || (kind !== 'coins' && kind !== 'packs' && kind !== 'cosmetic' && kind !== 'pro')) {
     console.warn('[stripe/webhook] session without usable metadata:', session.id);
     return;
   }
@@ -142,6 +143,24 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
     } catch (error) {
       if (error instanceof Error && error.message.includes('Unique constraint')) {
         return; // Redelivery of an already-credited recharge.
+      }
+      throw error;
+    }
+    return;
+  }
+
+  // kind === 'cosmetic': grant ownership, idempotent on the unique pair.
+  if (kind === 'cosmetic') {
+    const cosmeticId = typeof metadata.cosmeticId === 'string' ? metadata.cosmeticId : '';
+    if (!cosmeticId) {
+      console.warn('[stripe/webhook] cosmetic session without cosmeticId:', session.id);
+      return;
+    }
+    try {
+      await prisma.userCosmetic.create({ data: { userId, cosmeticId } });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('Unique constraint')) {
+        return; // Redelivery of an already-granted cosmetic.
       }
       throw error;
     }

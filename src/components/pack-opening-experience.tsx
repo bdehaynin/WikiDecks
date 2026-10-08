@@ -27,7 +27,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { MousePointer2, Scissors, Sparkles, Wand2 } from 'lucide-react';
+import { Sparkles, Wand2 } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
@@ -35,14 +35,7 @@ import type { CardVariant } from '@/lib/cards/variants';
 import { STANDARD_VARIANT } from '@/lib/cards/variants';
 import type { RarityTier } from '@/lib/scoring';
 import { RARITY_LABELS, rarityRank } from '@/lib/scoring';
-import {
-  cutComplete,
-  cutProgress,
-  PLAY_MATS,
-  ROOM_BACKGROUNDS,
-  useSelectedBackground,
-  useSelectedMat,
-} from '@/lib/cosmetics';
+import { PLAY_MATS, ROOM_BACKGROUNDS, useStageCosmetics } from '@/lib/cosmetics';
 import { cn } from '@/lib/cn';
 
 import { WikiCard } from './wiki-card';
@@ -70,13 +63,11 @@ export function PackOpeningExperience({
   onComplete: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>('sealed');
-  const [cut, setCut] = useState(0);
-  const [cutting, setCutting] = useState(false);
   const [flipped, setFlipped] = useState<boolean[]>(() => opening.cards.map(() => false));
   const [tray, setTray] = useState<number[]>([]);
   const [streamerGlow, setStreamerGlow] = useState(true);
-  const [mat, selectMat] = useSelectedMat();
-  const [room, selectBackground] = useSelectedBackground();
+  // Server slots when signed in, device-local picks for guests.
+  const { mat, room, selectMat, selectRoom } = useStageCosmetics();
   const completed = useRef(false);
 
   const total = opening.cards.length;
@@ -84,19 +75,31 @@ export function PackOpeningExperience({
   // A new opening is a new seed: reset the whole sequence.
   useEffect(() => {
     setPhase('sealed');
-    setCut(0);
-    setCutting(false);
     setFlipped(opening.cards.map(() => false));
     setTray([]);
     completed.current = false;
   }, [opening.seed, opening.cards]);
 
-  // The tear plays, then card tops peek out of the sleeve.
+  // Hands-free opening chain: laser cut, foil tear, peek, auto-deal.
+  // Timings zero out for reduced-motion players (instant cut).
   useEffect(() => {
-    if (phase !== 'tearing') return;
-    const timer = setTimeout(() => setPhase('peeking'), 650);
-    return () => clearTimeout(timer);
-  }, [phase]);
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pace = reduced ? 0 : 1;
+    const timers: ReturnType<typeof setTimeout>[] = [
+      // Sealed (laser sweep) -> tearing.
+      setTimeout(() => setPhase('tearing'), 750 * pace),
+      // Tearing (slice slides away) -> peeking.
+      setTimeout(() => setPhase('peeking'), (750 + 650) * pace),
+      // Peeking (cards slide out) -> dealt stack.
+      setTimeout(() => setPhase('stack'), (750 + 650 + 900) * pace),
+    ];
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [opening.seed]);
 
   const remaining = opening.cards.map((_, index) => index).filter((index) => !tray.includes(index));
   const top = remaining[0];
@@ -156,7 +159,7 @@ export function PackOpeningExperience({
             <button
               key={option.id}
               type="button"
-              onClick={() => selectBackground(option.id)}
+              onClick={() => selectRoom(option.id)}
               aria-pressed={room.id === option.id}
               title={option.name}
               className={cn(
@@ -175,44 +178,31 @@ export function PackOpeningExperience({
       </div>
 
       {phase === 'sealed' || phase === 'tearing' ? (
-        <SealedPack
-          name={opening.pack.name}
-          total={total}
-          cut={cut}
-          tearing={phase === 'tearing'}
-          cutting={cutting}
-          onCutStart={() => setCutting(true)}
-          onCutMove={setCut}
-          onCutEnd={(progress) => {
-            setCutting(false);
-            if (cutComplete(progress)) setPhase('tearing');
-            else setCut(0);
-          }}
-          onCutButton={() => setPhase('tearing')}
-        />
+        <AutoCutPack name={opening.pack.name} total={total} tearing={phase === 'tearing'} />
       ) : null}
 
       {phase === 'peeking' ? (
-        <div className="flex flex-col items-center gap-4 px-4 py-8">
+        <div className="flex flex-col items-center gap-4 px-4 py-8" aria-live="polite">
           <div className="relative flex h-44 items-end justify-center" aria-hidden>
             <div className="absolute bottom-0 h-28 w-64 rounded-t-2xl bg-gradient-to-b from-slate-300/40 to-slate-500/20 ring-1 ring-white/20" />
             {opening.cards.slice(0, 5).map((card, index) => (
               <div
                 key={`${opening.seed}-peek-${card.id}-${index}`}
-                className="mx-[-1.25rem] h-36 w-24 rounded-lg bg-gradient-to-br from-blue-600 to-violet-700 ring-2 ring-white/30"
+                className="mx-[-1.25rem]"
                 style={{
                   transform: `rotate(${(index - 2) * 9}deg) translateY(${Math.abs(index - 2) * 4}px)`,
                 }}
-              />
+              >
+                <div
+                  className="h-36 w-24 animate-peek-up rounded-lg bg-gradient-to-br from-blue-600 to-violet-700 ring-2 ring-white/30 motion-reduce:animate-none"
+                  style={{ animationDelay: `${index * 90}ms` }}
+                />
+              </div>
             ))}
           </div>
           <p className="text-sm text-slate-300">
-            {total} cards peeking out of the {opening.pack.name}
+            {total} cards sliding out of the {opening.pack.name}…
           </p>
-          <button type="button" onClick={() => setPhase('stack')} className="btn-primary">
-            <MousePointer2 className="h-4 w-4" aria-hidden />
-            Draw the stack
-          </button>
         </div>
       ) : null}
 
@@ -405,100 +395,24 @@ function DraggableFlipCard({
   );
 }
 
-function SealedPack({
-  name,
-  total,
-  cut,
-  tearing,
-  cutting,
-  onCutStart,
-  onCutMove,
-  onCutEnd,
-  onCutButton,
-}: {
-  name: string;
-  total: number;
-  cut: number;
-  tearing: boolean;
-  cutting: boolean;
-  onCutStart: () => void;
-  onCutMove: (progress: number) => void;
-  onCutEnd: (progress: number) => void;
-  onCutButton: () => void;
-}) {
-  const sealRef = useRef<HTMLDivElement>(null);
-  const activePointer = useRef<number | null>(null);
-
-  function progressFromClientX(clientX: number): number {
-    const seal = sealRef.current?.getBoundingClientRect();
-    if (!seal) return 0;
-    return cutProgress(clientX, seal.left, seal.width);
-  }
-
+function AutoCutPack({ name, total, tearing }: { name: string; total: number; tearing: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-4 px-4 py-8">
+    <div className="flex flex-col items-center gap-4 px-4 py-8" aria-live="polite">
       <div
         className={cn(
-          'relative w-52 overflow-hidden rounded-2xl bg-gradient-to-b from-slate-200 via-slate-100 to-slate-300 shadow-card ring-1 ring-white/40 transition-transform duration-500 motion-reduce:transition-none',
+          'relative w-52 overflow-hidden rounded-2xl bg-gradient-to-b from-slate-200 via-slate-100 to-slate-300 shadow-card ring-1 ring-white/40 transition-all duration-500 motion-reduce:transition-none',
           tearing && '-translate-y-10 opacity-0',
         )}
-        aria-label={`Sealed ${name}, ${total} cards inside`}
+        aria-label={`Opening ${name}, ${total} cards inside`}
         role="img"
       >
         {/* Top crimp */}
         <div className="h-3 bg-[repeating-linear-gradient(45deg,#cbd5e1_0_6px,#94a3b8_6px_12px)]" />
-        {/* Dotted seal line */}
-        <div
-          ref={sealRef}
-          onPointerDown={(event) => {
-            activePointer.current = event.pointerId;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            onCutStart();
-            onCutMove(progressFromClientX(event.clientX));
-          }}
-          onPointerMove={(event) => {
-            if (activePointer.current !== event.pointerId) return;
-            onCutMove(progressFromClientX(event.clientX));
-          }}
-          onPointerUp={(event) => {
-            if (activePointer.current !== event.pointerId) return;
-            activePointer.current = null;
-            onCutEnd(progressFromClientX(event.clientX));
-          }}
-          onPointerCancel={() => {
-            activePointer.current = null;
-            onCutEnd(0);
-          }}
-          className="relative flex h-10 cursor-ew-resize touch-none items-center border-y-2 border-dashed border-red-400/80 bg-white/30"
-          role="slider"
-          aria-label="Cut along the dotted line"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(cut * 100)}
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              onCutButton();
-            }
-          }}
-        >
-          <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-widest text-red-500/80">
-            Cut here
-          </span>
-          {/* Scissors cursor */}
+        {/* Laser cut line: sweeps once across the seal, then the slice goes. */}
+        <div className="relative h-8 overflow-hidden border-y border-cyan-200/60 bg-white/40">
           <span
             aria-hidden
-            className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-slate-700 transition-opacity"
-            style={{ left: `calc(${(cutting ? cut : 0) * 100}% - 12px)` }}
-          >
-            <Scissors className="h-5 w-5 -scale-x-100" />
-          </span>
-          {/* Cut trail */}
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 left-0 bg-red-400/30"
-            style={{ width: `${cut * 100}%` }}
+            className="absolute inset-y-0 w-10 animate-cut-laser bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_18px_4px_rgba(103,232,249,0.9)] motion-reduce:animate-none motion-reduce:opacity-0"
           />
         </div>
         {/* Body */}
@@ -516,12 +430,8 @@ function SealedPack({
       </div>
 
       <p className="text-xs text-slate-400">
-        Drag the scissors across the dotted line — or cut instantly:
+        {tearing ? 'Foil tearing…' : 'Laser cutting the seal…'}
       </p>
-      <button type="button" onClick={onCutButton} className="btn-primary">
-        <Scissors className="h-4 w-4" aria-hidden />
-        Cut open
-      </button>
     </div>
   );
 }

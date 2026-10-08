@@ -102,11 +102,26 @@ const config: Config = {
           '0%': { backgroundPosition: '-200% 0' },
           '100%': { backgroundPosition: '200% 0' },
         },
+        // Pack-opening automatics: the laser line crossing the seal and
+        // cards sliding up out of the sleeve. One-shot (`both` fill at the
+        // call site); reduced-motion players skip them via `motion-reduce`.
+        'cut-laser': {
+          '0%': { transform: 'translateX(-120%)', opacity: '0' },
+          '15%': { opacity: '1' },
+          '85%': { opacity: '1' },
+          '100%': { transform: 'translateX(320%)', opacity: '0' },
+        },
+        'peek-up': {
+          '0%': { transform: 'translateY(70%)', opacity: '0' },
+          '100%': { transform: 'translateY(0)', opacity: '1' },
+        },
       },
       animation: {
         'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'float-slow': 'float-slow 6s ease-in-out infinite',
         foil: 'foil 3.5s linear infinite',
+        'cut-laser': 'cut-laser 0.75s ease-in-out both',
+        'peek-up': 'peek-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
   },

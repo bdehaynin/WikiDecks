@@ -3,14 +3,20 @@
  * ---------------------------------------------------------------------------
  * Pack-opening cosmetics: play mats and room backgrounds.
  *
- * Device-local like the other preferences (`lib/settings.ts`): the selected
- * mat and background persist in `localStorage`, need no account, and degrade
- * to the defaults when storage is unavailable. Mats are pure CSS class sets
- * so the reveal stage never fetches assets; backgrounds are gradient stacks
- * for the same reason — no network, no layout shift, instant equip.
+ * Two layers: the static style catalogues below (pure CSS class sets keyed
+ * by local id — Tailwind cannot generate classes that only exist as
+ * database strings, so new `CosmeticItem` rows need a matching entry here
+ * to render) and the server catalogue/ownership in `lib/server/cosmetics.ts`.
+ * Server ids carry a `mat-` / `room-` prefix; the helpers translate both
+ * ways. Signed-in players equip server-side, guests fall back to
+ * device-local picks, and `useStageCosmetics` hides the split: the reveal
+ * and the settings pickers share one hook.
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { useSession } from 'next-auth/react';
+
+import { equipCosmetic, getCosmetics } from './api-client';
 
 export const MAT_STORAGE_KEY = 'wikidecks:mat';
 export const BACKGROUND_STORAGE_KEY = 'wikidecks:background';
@@ -118,22 +124,6 @@ function writeKey(key: string, value: string): void {
   }
 }
 
-/**
- * Cut progress from a horizontal drag across the seal: 0 at the left edge,
- * 1 at the right. Clamped, pointer-agnostic (mouse + touch unify through
- * Pointer Events at the call site) and pure, so the gesture math is
- * unit-tested without a DOM.
- */
-export function cutProgress(clientX: number, sealLeft: number, sealWidth: number): number {
-  if (!Number.isFinite(clientX) || !Number.isFinite(sealLeft) || sealWidth <= 0) return 0;
-  return Math.min(1, Math.max(0, (clientX - sealLeft) / sealWidth));
-}
-
-/** True once the scissors have travelled far enough to tear the seal. */
-export function cutComplete(progress: number): boolean {
-  return progress >= 0.92;
-}
-
 /** Currently equipped mat id, live across tabs via the storage event. */
 export function useSelectedMat(): [PlayMat, (id: string) => void] {
   const [id, setId] = useState(DEFAULT_MAT_ID);
@@ -168,4 +158,109 @@ export function useSelectedBackground(): [RoomBackground, (id: string) => void] 
     writeKey(BACKGROUND_STORAGE_KEY, parseBackgroundId(next));
   }, []);
   return [backgroundById(id), select];
+}
+
+/** Server catalogue id for a local mat id (`default-felt` → `mat-default-felt`). */
+export function serverMatId(localId: string): string {
+  return `mat-${parseMatId(localId)}`;
+}
+
+/** Server catalogue id for a local background id. */
+export function serverRoomId(localId: string): string {
+  return `room-${parseBackgroundId(localId)}`;
+}
+
+/** Local id for a server catalogue id (`mat-neon-cyberpunk` → `neon-cyberpunk`). */
+export function localMatId(serverId: string | null | undefined): string {
+  return parseMatId(
+    typeof serverId === 'string' && serverId.startsWith('mat-') ? serverId.slice(4) : serverId,
+  );
+}
+
+/** Local id for a server room id. */
+export function localRoomId(serverId: string | null | undefined): string {
+  return parseBackgroundId(
+    typeof serverId === 'string' && serverId.startsWith('room-') ? serverId.slice(5) : serverId,
+  );
+}
+
+export type StageSource = 'server' | 'local';
+
+/**
+ * Stage cosmetics with one owner: signed-in players read and write the
+ * server slots (falling back to local picks until the fetch lands and when
+ * it fails); guests use device-local picks only. Both the reveal rails and
+ * the settings pickers share this hook, so equipping anywhere reflects
+ * everywhere.
+ */
+export function useStageCosmetics(): {
+  mat: PlayMat;
+  room: RoomBackground;
+  source: StageSource;
+  selectMat: (localId: string) => void;
+  selectRoom: (localId: string) => void;
+} {
+  const { data: session, status } = useSession();
+  const [localMat, selectLocalMat] = useSelectedMat();
+  const [localRoom, selectLocalRoom] = useSelectedBackground();
+  const [server, setServer] = useState<{ matId: string | null; roomBgId: string | null } | null>(
+    null,
+  );
+
+  const signedIn = Boolean(session?.user);
+  const settled = status !== 'loading';
+
+  useEffect(() => {
+    if (!settled || !signedIn) {
+      setServer(null);
+      return;
+    }
+    let cancelled = false;
+    void getCosmetics()
+      .then((state) => {
+        if (!cancelled) setServer(state.equipped);
+      })
+      .catch(() => {
+        if (!cancelled) setServer(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [settled, signedIn]);
+
+  const selectMat = useCallback(
+    (localId: string) => {
+      selectLocalMat(localId);
+      if (!(settled && signedIn)) return;
+      const serverId = serverMatId(localId);
+      // Optimistic: the rail reflects the pick immediately. A rejection
+      // (unowned, PRO-gated) keeps the local preview — the server truth
+      // returns on next mount — so a failed equip never blanks the stage.
+      setServer((current) => ({ matId: serverId, roomBgId: current?.roomBgId ?? null }));
+      void equipCosmetic('mat', serverId).catch(() => setServer(null));
+    },
+    [settled, signedIn, selectLocalMat],
+  );
+
+  const selectRoom = useCallback(
+    (localId: string) => {
+      selectLocalRoom(localId);
+      if (!(settled && signedIn)) return;
+      const serverId = serverRoomId(localId);
+      setServer((current) => ({ matId: current?.matId ?? null, roomBgId: serverId }));
+      void equipCosmetic('room', serverId).catch(() => setServer(null));
+    },
+    [settled, signedIn, selectLocalRoom],
+  );
+
+  if (settled && signedIn && server) {
+    return {
+      mat: matById(localMatId(server.matId)),
+      room: backgroundById(localRoomId(server.roomBgId)),
+      source: 'server',
+      selectMat,
+      selectRoom,
+    };
+  }
+  return { mat: localMat, room: localRoom, source: 'local', selectMat, selectRoom };
 }

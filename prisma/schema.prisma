@@ -116,6 +116,11 @@ model User {
   packPurchases   PackPurchase[]
   coinPurchases   CoinPurchase[]
   packRecharges   PackRecharge[]
+  cosmetics       UserCosmetic[]
+  /// Equipped play mat (`CosmeticItem.id`). Null = default felt.
+  equippedMatId String?
+  /// Equipped room background (`CosmeticItem.id`). Null = default arena.
+  equippedRoomBgId String?
   duelsStarted    Duel[]         @relation("DuelChallenger")
   duelsWon        Duel[]         @relation("DuelWinner")
   friendshipsRequested Friendship[]    @relation("FriendRequester")
@@ -678,4 +683,43 @@ model PackRecharge {
 
   @@index([userId, createdAt])
   @@map("pack_recharges")
+}
+
+/// Cosmetics catalogue: play mats and room backgrounds for the pack reveal.
+///
+/// Static rows seeded by migration (ids are the contract — `mat-*`,
+/// `room-*`). `cssClass` holds the Tailwind surface/backdrop classes the
+/// stage renders; no asset fetches. Pricing is either/or: `priceCoins` for
+/// the coin balance, `priceCents` for a Stripe Checkout. Both null = free.
+/// `isProExclusive` gates buying *and* equipping on a live PRO subscription.
+model CosmeticItem {
+  id            String  @id
+  /// "MAT" or "ROOM_BG". Plain string so future slots need no migration.
+  type          String
+  name          String
+  description   String
+  cssClass      String
+  priceCoins    Int?
+  priceCents    Int?
+  isProExclusive Boolean @default(false)
+
+  owners UserCosmetic[]
+
+  @@map("cosmetic_items")
+}
+
+/// One owned cosmetic. The unique pair makes grant retries and webhook
+/// redeliveries converge instead of duplicating.
+model UserCosmetic {
+  id          String   @id @default(cuid())
+  userId      String
+  cosmeticId  String
+  purchasedAt DateTime @default(now())
+
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cosmetic CosmeticItem @relation(fields: [cosmeticId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cosmeticId])
+  @@index([userId])
+  @@map("user_cosmetics")
 }

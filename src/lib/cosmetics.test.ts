@@ -9,8 +9,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   backgroundById,
-  cutComplete,
-  cutProgress,
   DEFAULT_BACKGROUND_ID,
   DEFAULT_MAT_ID,
   matById,
@@ -46,27 +44,5 @@ describe('catalogue', () => {
     expect(parseMatId('junk')).toBe(DEFAULT_MAT_ID);
     expect(parseBackgroundId('deep-space')).toBe('deep-space');
     expect(parseBackgroundId(null)).toBe(DEFAULT_BACKGROUND_ID);
-  });
-});
-
-describe('cutProgress', () => {
-  it('maps seal position to 0–1, clamped', () => {
-    expect(cutProgress(0, 0, 200)).toBe(0);
-    expect(cutProgress(100, 0, 200)).toBe(0.5);
-    expect(cutProgress(200, 0, 200)).toBe(1);
-    expect(cutProgress(-50, 0, 200)).toBe(0);
-    expect(cutProgress(500, 0, 200)).toBe(1);
-  });
-
-  it('degrades garbage geometry to zero', () => {
-    expect(cutProgress(NaN, 0, 200)).toBe(0);
-    expect(cutProgress(100, 0, 0)).toBe(0);
-    expect(cutProgress(100, 0, -10)).toBe(0);
-  });
-
-  it('completes past the tear threshold', () => {
-    expect(cutComplete(0.91)).toBe(false);
-    expect(cutComplete(0.92)).toBe(true);
-    expect(cutComplete(1)).toBe(true);
   });
 });

@@ -30,6 +30,7 @@ import {
   Palette,
   ShieldAlert,
   Sparkles,
+  Store,
   Trash2,
   UserRound,
   Volume2,
@@ -45,12 +46,7 @@ import {
   type AccountInfo,
 } from '@/lib/api-client';
 import { setArtworkBlurPreference, useArtworkBlur, useSoundEnabled } from '@/lib/settings';
-import {
-  PLAY_MATS,
-  ROOM_BACKGROUNDS,
-  useSelectedBackground,
-  useSelectedMat,
-} from '@/lib/cosmetics';
+import { PLAY_MATS, ROOM_BACKGROUNDS, useStageCosmetics } from '@/lib/cosmetics';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -386,14 +382,21 @@ function ArtworkBlurSwitch() {
 }
 
 function CosmeticsSection() {
-  const [mat, selectMat] = useSelectedMat();
-  const [room, selectBackground] = useSelectedBackground();
+  // Shared with the reveal rails: signed-in picks equip server-side,
+  // guests pick device-local.
+  const { mat, room, selectMat, selectRoom } = useStageCosmetics();
   return (
     <section className="panel space-y-3 p-4" aria-label="Pack opening cosmetics">
-      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-        <Sparkles className="h-4 w-4 text-fuchsia-400" aria-hidden />
-        Pack opening cosmetics
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+          <Sparkles className="h-4 w-4 text-fuchsia-400" aria-hidden />
+          Pack opening cosmetics
+        </h2>
+        <Link href="/shop" className="btn-ghost">
+          <Store className="h-4 w-4" aria-hidden />
+          Full shop
+        </Link>
+      </div>
       <div>
         <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wider text-slate-500">
           Play mat
@@ -428,7 +431,7 @@ function CosmeticsSection() {
             <button
               key={option.id}
               type="button"
-              onClick={() => selectBackground(option.id)}
+              onClick={() => selectRoom(option.id)}
               aria-pressed={room.id === option.id}
               title={option.name}
               className={cn(
