@@ -71,14 +71,7 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   def('FIRST_SUPER_RARE', 'Super Find', 'Pull your first Super Rare card.', 'collection', 10, 1),
   def('FIRST_ULTRA_RARE', 'Ultra Lucky', 'Pull your first Ultra Rare card.', 'collection', 25, 1),
   def('FIRST_LEGENDARY', 'Legendary!', 'Pull your first Legendary card.', 'collection', 75, 1),
-  def(
-    'FIRST_DUPLICATE',
-    'Double Take',
-    'Roll a card you already own in a paid booster.',
-    'collection',
-    75,
-    1,
-  ),
+  def('FIRST_DUPLICATE', 'Double Take', 'Hold two copies of one card.', 'collection', 75, 1),
   def('TEN_FAVORITES', 'Personal Selection', 'Star 10 cards as favourites.', 'collection', 25, 10),
   def(
     'CATEGORY_HOARDER',

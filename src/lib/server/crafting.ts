@@ -13,11 +13,10 @@
  *
  * When every input shares a category tag (`sharedCollectionTag`), the result
  * is drawn from target-tier cards carrying that tag; otherwise from the
- * global target-tier pool. Already-owned candidates are excluded (the
- * unique `(userId, cardId)` constraint would reject them anyway) — an empty
- * pool reports `exhausted` instead of minting a duplicate. A shared tag
- * whose pool is empty falls back to the global pool rather than failing:
- * the player still earned a card.
+ * global target-tier pool. Owned cards stay eligible — the craft mints
+ * another instance — so only a truly empty pool reports `exhausted`. A
+ * shared tag whose pool is empty falls back to the global pool rather than
+ * failing: the player still earned a card.
  */
 
 import { prisma } from '@/lib/prisma';
@@ -128,54 +127,31 @@ export async function tradeUp(userId: string, userCardIds: string[]): Promise<Tr
 
     const inheritedTag = sharedCollectionTag(copies.map((copy) => copy.card.categories));
 
-    const owned = await tx.userCard.findMany({
-      where: { userId },
-      select: { cardId: true },
-    });
-    const ownedIds = new Set(owned.map((row) => row.cardId));
-
     // Target pool: tagged when inheritance applies, else global. Owned
-    // cards are excluded up front; an empty tagged pool falls back to
-    // global rather than failing the craft.
+    // cards stay eligible — the result mints another instance — so only a
+    // truly empty pool (or tag) falls back or exhausts.
     const poolWhere = { rarity: toTier as RarityTier };
-    let pool = await tx.card.findMany({
+    const cardSelect = {
+      id: true,
+      wikiTitle: true,
+      displayTitle: true,
+      snippet: true,
+      imageUrl: true,
+      customImageUrl: true,
+      pageUrl: true,
+      rarity: true,
+      atk: true,
+      def: true,
+      pageviews: true,
+      categories: true,
+    } as const;
+    let candidates = await tx.card.findMany({
       where: inheritedTag ? { ...poolWhere, categories: { has: inheritedTag } } : poolWhere,
-      select: {
-        id: true,
-        wikiTitle: true,
-        displayTitle: true,
-        snippet: true,
-        imageUrl: true,
-        customImageUrl: true,
-        pageUrl: true,
-        rarity: true,
-        atk: true,
-        def: true,
-        pageviews: true,
-        categories: true,
-      },
+      select: cardSelect,
     });
-    let candidates = pool.filter((card) => !ownedIds.has(card.id));
     let effectiveTag = inheritedTag;
     if (candidates.length === 0 && inheritedTag) {
-      pool = await tx.card.findMany({
-        where: poolWhere,
-        select: {
-          id: true,
-          wikiTitle: true,
-          displayTitle: true,
-          snippet: true,
-          imageUrl: true,
-          customImageUrl: true,
-          pageUrl: true,
-          rarity: true,
-          atk: true,
-          def: true,
-          pageviews: true,
-          categories: true,
-        },
-      });
-      candidates = pool.filter((card) => !ownedIds.has(card.id));
+      candidates = await tx.card.findMany({ where: poolWhere, select: cardSelect });
       effectiveTag = null;
     }
     if (candidates.length === 0) return { kind: 'exhausted' } as const;

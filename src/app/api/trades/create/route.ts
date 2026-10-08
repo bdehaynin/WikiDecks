@@ -80,10 +80,6 @@ export async function POST(request: Request) {
           code: 'LOCKED_IN_AUCTION',
           userCardId: result.userCardId,
         });
-      case 'duplicate_card':
-        return fail('One side already owns a card the other side offers.', 409, {
-          code: 'DUPLICATE_CARD',
-        });
       case 'ok':
         return NextResponse.json({ trade: result.trade }, { status: 201 });
     }

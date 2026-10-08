@@ -23,6 +23,7 @@ import {
   type PublicInventoryCard,
 } from '@/lib/api-client';
 import type { RarityTier } from '@/lib/scoring';
+import { copyTags } from '@/lib/collection-groups';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -32,6 +33,8 @@ import { useToast } from './toast-provider';
 interface Pickable {
   userCardId: string;
   displayTitle: string;
+  /** `#n` tag when the same card appears more than once in its list. */
+  copyTag: string | null;
   rarity: RarityTier;
   rarityLabel: string;
   atk: number;
@@ -39,13 +42,14 @@ interface Pickable {
   power: number;
 }
 
-function toPickable(card: CollectionCard | PublicInventoryCard): Pickable {
+function toPickable(card: CollectionCard | PublicInventoryCard, copyTag: string | null): Pickable {
   // Collection rows carry the card face flat; inventory rows nest it under
   // `.card`. Both expose the owned-copy id for pinning the proposal.
   const face = 'card' in card ? card.card : card;
   return {
     userCardId: card.userCardId,
     displayTitle: face.displayTitle,
+    copyTag,
     rarity: face.rarity as RarityTier,
     rarityLabel: face.rarityLabel,
     atk: face.atk,
@@ -79,8 +83,18 @@ export function TradeProposalModal({
     void Promise.all([getCollection({ limit: 200 }), getPublicInventory(receiverId)])
       .then(([collection, inventory]) => {
         if (cancelled) return;
-        setMine(collection.cards.map(toPickable));
-        setTheirs(inventory.cards.map(toPickable));
+        const mineTags = copyTags(
+          collection.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
+        );
+        const theirsTags = copyTags(
+          inventory.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
+        );
+        setMine(
+          collection.cards.map((card) => toPickable(card, mineTags.get(card.userCardId) ?? null)),
+        );
+        setTheirs(
+          inventory.cards.map((card) => toPickable(card, theirsTags.get(card.userCardId) ?? null)),
+        );
       })
       .catch(() => {
         if (!cancelled) {
@@ -282,7 +296,14 @@ function PickerColumn({
                   >
                     ✓
                   </span>
-                  <span className="min-w-0 flex-1 truncate">{card.displayTitle}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {card.displayTitle}
+                    {card.copyTag ? (
+                      <span className="ml-1 font-mono text-[11px] text-slate-500">
+                        {card.copyTag}
+                      </span>
+                    ) : null}
+                  </span>
                   <RarityBadge rarity={card.rarity} />
                   <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
                     {card.atk}/{card.def}

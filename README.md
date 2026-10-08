@@ -134,20 +134,18 @@ have. The purchase route re-reads it inside the transaction.
 `POST /api/packs/purchase` is the one route where money and rewards move, so it
 assumes the caller is hostile:
 
-| Defence                                         | Why                                                                                                           |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Session required (401)                          | Checked before any DB work                                                                                    |
-| Seed minted server-side (`crypto.randomUUID()`) | A client that picks its own seed can re-roll until it likes the result                                        |
-| `UPDATE ... WHERE coins >= cost`                | The balance check and the deduction are the _same_ statement, so two concurrent purchases cannot both succeed |
-| Everything in one transaction                   | A crash cannot take coins without granting cards                                                              |
-| `PackPurchase.seed` unique                      | Makes a replay a hard error rather than a silent double-spend                                                 |
-| Duplicate slots skipped + refunded              | `UserCard` is unique on (userId, cardId), so a rolled card you already own cannot be inserted twice           |
+| Defence                                         | Why                                                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Session required (401)                          | Checked before any DB work                                                                                         |
+| Seed minted server-side (`crypto.randomUUID()`) | A client that picks its own seed can re-roll until it likes the result                                             |
+| `UPDATE ... WHERE coins >= cost`                | The balance check and the deduction are the _same_ statement, so two concurrent purchases cannot both succeed      |
+| Everything in one transaction                   | A crash cannot take coins without granting cards                                                                   |
+| `PackPurchase.seed` unique                      | Makes a replay a hard error rather than a silent double-spend                                                      |
+| Duplicate slots grant new instances             | `UserCard` rows are per-copy instances, so a rolled card you already own grants another row with its own treatment |
 
-The duplicate-refund rule is the subtle one. Without it, buying a second pack
-that rolls a card you already own would violate `user_cards_userId_cardId_key`,
-roll back the whole transaction, and leave you **broke and unrewarded**. Instead
-those slots are skipped and refunded at `cost / cardCount`, which keeps the
-expected value of a duplicate neutral.
+Every pack grants one `UserCard` row per slot — duplicates are real,
+tradable, craftable copies, each carrying its rolled full-art/shiny
+treatment.
 
 ## Payments and PRO
 
@@ -537,7 +535,9 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 - **`CategoryRewardClaim`** — one claimed set reward per `(userId, category)`
   pair with the paid amount; the unique pair is the double-claim backstop.
 - **`UserCard`** — one copy of a card in a player's collection, with
-  `isFavorite` and `acquiredAt`.
+  `isFavorite`, `acquiredAt`, variant flags and escrow lock. Instance-based:
+  a player may hold many copies of one card (no unique pair), so trading,
+  crafting and auctions always pin `UserCard.id`.
 - **`Auction`** — a listed copy, referencing `UserCard` (not `Card`) so the
   same copy cannot be listed twice. Carries the seller's `startingBid` reserve,
   the standing `currentBid`, and `highestBidderId`; settles to `COMPLETED`
@@ -560,7 +560,7 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
   row per unlock; awarded for founding/joining a guild, chatting, and growing
   a roster to five.
 - **`PackPurchase`** — an immutable record of a paid opening: `seed` (unique),
-  `cost`, `refunded`.
+  `cost`, `refunded` (audit column, always 0 since duplicates grant instances).
 - **`PackPurchaseCard`** — which cards a purchase delivered, in slot order.
 - **`CoinPurchase`** — a Stripe one-time purchase: unique `stripeSessionId`
   (webhook replay protection), `coins`, `amountCents`, `currency`.
@@ -590,9 +590,9 @@ A few deliberate decisions:
   [Why PostgreSQL](#why-postgresql).
 - **Cards are one row per article.** Stats stay consistent everywhere while
   Wikipedia's metrics drift; `defAt` records when stats were last refreshed.
-- **`UserCard` is unique on (userId, cardId)** — one row per distinct card.
-  This is why the purchase route refunds duplicate rolls instead of failing; see
-  [Accounts, coins and packs](#accounts-coins-and-packs).
+- **`UserCard` rows are instances, not a set.** No unique pair: one player
+  may hold many copies of one card, so every pack slot grants a row and
+  trades, crafts and auctions pin `UserCard.id`.
 - **`passwordHash` is nullable and never enters the JWT.** Nullable so OAuth
   accounts can exist later without a local password.
 - **Duel allowance is two counters, not a ledger scan.** `dailyDuelsCount` +
@@ -677,12 +677,12 @@ oversight.
   "packId": "frontier-pack",
   "seed": "8639db72-0e5a-4d0b-a515-97b5ef088392", // server-generated
   "cost": 750,
-  "refundedCoins": 150,      // duplicates in this pack
+  "refundedCoins": 0,        // always 0: duplicates grant new instances
   "coinsRemaining": 500,
   "downgraded": false,       // a rolled tier was unavailable
   "slots": [
     { "slot": 0, "duplicate": false, "refundedCoins": 0, "rolledRarity": "RARE",   "card": { … } },
-    { "slot": 1, "duplicate": true,  "refundedCoins": 150, "rolledRarity": "COMMON", "card": null }
+    { "slot": 1, "duplicate": false, "refundedCoins": 0, "rolledRarity": "COMMON", "card": { … } }
   ]
 }
 ```
@@ -1114,11 +1114,10 @@ This project depends on Wikimedia's free infrastructure.
 
 Deliberately not built yet, so nobody mistakes them for oversights:
 
-- **Refunds are computed, not re-derived.** The purchase route credits
-  duplicate-slot refunds inside the same transaction, and the balance invariant
-  (`after = before − cost + refunded`) was verified against a live database.
-  But there is no reconciliation job: if a future code path ever grants cards
-  without going through the route, nothing will notice.
+- **Duplicate card copies are real rows.** `UserCard` has no unique pair:
+  every pack slot grants an instance, and trades, crafts and auctions pin
+  `UserCard.id`. `PackPurchase.refunded` stays as an audit column and
+  records 0.
 - **The free preview endpoint still exists.** `/api/packs/open` draws packs
   without charging. That is intentional (it powers the odds display and lets
   reviewers try the reveal without an account), but it means pack _contents_
@@ -1133,9 +1132,6 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   A multi-instance deployment needs Redis before this faces real abuse, and
   the register budget is the first thing to move there.
 - **No email verification or password reset.** Both need an email provider.
-- **Duplicate card copies.** `UserCard` is unique per (user, card), so pulling a
-  duplicate refunds the slot rather than adding a second copy. Supporting real
-  duplicates would mean dropping that constraint or adding a `quantity` column.
 - **Auction bid history lives in `bids`, not on the row.** `Auction` tracks
   the standing bid only; every escrowed offer (including outbid ones) is a
   `Bid` row, so refunds are auditable. Realised prices accumulate in

@@ -1,0 +1,67 @@
+/**
+ * lib/collection-groups.ts
+ * ---------------------------------------------------------------------------
+ * Duplicate stacking for the collection grid.
+ *
+ * Copies sharing a card *and* a treatment stack into one grid cell with a
+ * quantity badge; distinct treatments (standard / full-art / shiny) stay
+ * separate cells so variants remain visible at a glance. Favourites, tags
+ * and escrow stay per-copy — the representative (first unlocked copy, else
+ * the first copy) is what grid actions and the details modal operate on.
+ */
+
+export interface CopyStack<T> {
+  /** Stable cell key: card + treatment. */
+  key: string;
+  cardId: string;
+  copies: T[];
+  /** Copy grid actions and the inspector operate on. */
+  representative: T;
+}
+
+export interface CopyKeys<T> {
+  cardId: (copy: T) => string;
+  variant: (copy: T) => { isFullArt: boolean; isShiny: boolean };
+  inAuction: (copy: T) => boolean;
+}
+
+/** Stack copies by card + treatment, preserving first-seen order. */
+export function groupCopies<T>(copies: readonly T[], keys: CopyKeys<T>): CopyStack<T>[] {
+  const groups = new Map<string, T[]>();
+  for (const copy of copies) {
+    const treatment = keys.variant(copy);
+    const key = `${keys.cardId(copy)}|${treatment.isFullArt ? 'fa' : ''}|${treatment.isShiny ? 'sh' : ''}`;
+    const group = groups.get(key);
+    if (group) group.push(copy);
+    else groups.set(key, [copy]);
+  }
+  return [...groups.entries()].map(([key, group]) => {
+    const ordered = [...group];
+    const representative = ordered.find((copy) => !keys.inAuction(copy)) ?? ordered[0]!;
+    return { key, cardId: keys.cardId(ordered[0] as T), copies: ordered, representative };
+  });
+}
+
+/**
+ * Disambiguating `#n` tags for pickers, keyed by copy id.
+ *
+ * Cards held once get no tag; the 2nd, 3rd, … copies of a card get `#2`,
+ * `#3`, … in list order — regardless of treatment, so a standard copy and
+ * its shiny twin read `#1` / `#2`, never two `#1`s. Returns an empty map
+ * for an empty list.
+ */
+export function copyTags(
+  copies: readonly { userCardId: string; cardId: string }[],
+): Map<string, string> {
+  const totals = new Map<string, number>();
+  for (const copy of copies) totals.set(copy.cardId, (totals.get(copy.cardId) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  const tags = new Map<string, string>();
+  for (const copy of copies) {
+    if ((totals.get(copy.cardId) ?? 0) < 2) continue;
+    const n = (seen.get(copy.cardId) ?? 0) + 1;
+    seen.set(copy.cardId, n);
+    tags.set(copy.userCardId, `#${n}`);
+  }
+  return tags;
+}

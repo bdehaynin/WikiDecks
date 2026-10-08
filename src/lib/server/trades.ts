@@ -36,8 +36,7 @@ export type CreateTradeResult =
   | { kind: 'receiver_not_found' }
   | { kind: 'self_trade' }
   | { kind: 'not_owned'; userCardId: string; side: TradeSide }
-  | { kind: 'locked'; userCardId: string }
-  | { kind: 'duplicate_card'; cardId: string };
+  | { kind: 'locked'; userCardId: string };
 
 export async function createTrade(
   senderId: string,
@@ -71,29 +70,8 @@ export async function createTrade(
       }
     }
 
-    // Nobody can offer what the other side already owns: the swap rewrites
-    // `UserCard.userId` under a unique (userId, cardId) constraint, so a
-    // duplicate holding would turn acceptance into a constraint violation.
-    const counterpartHoldings = await tx.userCard.findMany({
-      where: {
-        OR: [
-          {
-            userId: input.receiverId,
-            cardId: { in: copies.filter((c) => c.userId === senderId).map((c) => c.cardId) },
-          },
-          {
-            userId: senderId,
-            cardId: {
-              in: copies.filter((c) => c.userId === input.receiverId).map((c) => c.cardId),
-            },
-          },
-        ],
-      },
-      select: { cardId: true },
-    });
-    if (counterpartHoldings.length > 0) {
-      return { kind: 'duplicate_card', cardId: counterpartHoldings[0]?.cardId ?? '' } as const;
-    }
+    // Copies change owners by rewriting `UserCard.userId` per instance, so
+    // receiving a card already in the collection simply adds another copy.
 
     // Copies on the auction block cannot be offered — checked two ways:
     // the ACTIVE-auction query below, plus the explicit escrow flag (which
@@ -288,8 +266,7 @@ export type RespondResult =
   | { kind: 'not_pending' }
   | { kind: 'forbidden'; detail: string }
   | { kind: 'stale'; userCardId: string }
-  | { kind: 'locked'; userCardId: string }
-  | { kind: 'unfulfillable'; cardId: string };
+  | { kind: 'locked'; userCardId: string };
 
 export async function respondTrade(
   callerId: string,
@@ -379,25 +356,8 @@ export async function respondTrade(
       }
     }
 
-    // Duplicate holdings would violate the unique (userId, cardId) pair on
-    // the rewrite below — refuse rather than crash the transaction.
-    const senderCardIds = trade.offeredCards
-      .filter((slot) => slot.side === 'SENDER')
-      .map((slot) => slot.userCard.cardId);
-    const receiverCardIds = trade.offeredCards
-      .filter((slot) => slot.side !== 'SENDER')
-      .map((slot) => slot.userCard.cardId);
-    const clash = await tx.userCard.findFirst({
-      where: {
-        OR: [
-          { userId: trade.receiverId, cardId: { in: senderCardIds } },
-          { userId: trade.senderId, cardId: { in: receiverCardIds } },
-        ],
-      },
-      select: { cardId: true },
-    });
-    if (clash) return { kind: 'unfulfillable', cardId: clash.cardId } as const;
-
+    // Each side simply receives more rows: duplicates are plain instances,
+    // so no fulfilment check is needed before the swap.
     const moves = planSwapMoves({ senderId: trade.senderId, receiverId: trade.receiverId, slots });
     for (const move of moves) {
       await tx.userCard.update({

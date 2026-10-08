@@ -117,7 +117,6 @@ export async function POST(request: Request) {
           isShiny: variant.isShiny,
         };
       }),
-      skipDuplicates: true,
     });
     return { kind: 'ok' as const, grantedCount: granted.count };
   });

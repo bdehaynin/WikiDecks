@@ -145,7 +145,6 @@ export async function POST() {
             isShiny: variant.isShiny,
           };
         }),
-        skipDuplicates: true,
       });
 
       return { kind: 'ok' as const, grantedCount: granted.count };

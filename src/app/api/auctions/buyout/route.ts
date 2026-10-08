@@ -58,10 +58,6 @@ export async function POST(request: Request) {
         return fail('That listing has no buyout price. Bid on it instead.', 409, {
           code: 'NO_BUYOUT',
         });
-      case 'already_owned':
-        return fail('You already own that card, so there is nothing to win.', 409, {
-          code: 'ALREADY_OWNED',
-        });
       case 'insufficient':
         return fail('You do not have enough coins for the buyout price.', 402, {
           code: 'INSUFFICIENT_FUNDS',

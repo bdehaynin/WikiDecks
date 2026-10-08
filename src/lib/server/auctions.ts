@@ -113,7 +113,6 @@ export type PlaceBidResult =
   | { kind: 'not_active' }
   | { kind: 'ended' }
   | { kind: 'own_auction' }
-  | { kind: 'already_owned' }
   | { kind: 'too_low'; minimum: number }
   | { kind: 'insufficient'; minimum: number };
 
@@ -147,18 +146,8 @@ export async function placeBid(
     }
 
     /*
-     * No pointless purchases: a bidder who already owns the card (as their
-     * own copy — `UserCard` is unique per player) cannot bid on another copy.
-     * Besides saving the bidder from themselves, this keeps settlement total:
-     * transferring the copy can never collide with the winner's collection.
-     */
-    const alreadyOwned = await tx.userCard.findUnique({
-      where: { userId_cardId: { userId: bidderId, cardId: auction.userCard.cardId } },
-      select: { id: true },
-    });
-    if (alreadyOwned) return { kind: 'already_owned' } as const;
-
-    /*
+     * Duplicate copies are first-class rows, so winning a card already in
+     * the collection simply adds another instance — no collision possible.
      * A bidder raising their own standing bid only owes the difference — the
      * rest is already escrowed. Everyone else pays the full amount up front,
      * and the previous holder is refunded in this same transaction.
@@ -287,34 +276,10 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
       return { auctionId, outcome: 'expired', price: null, winnerId: null };
     }
 
-    /*
-     * Defensive: bid-time rules forbid bidding on a card you already own, so
-     * the transfer below cannot collide with the winner's collection. If the
-     * data ever disagrees anyway, refund rather than violate the constraint.
-     */
-    const clash = await tx.userCard.findUnique({
-      where: { userId_cardId: { userId: outcome.winnerId, cardId: auction.userCard.cardId } },
-      select: { id: true },
-    });
-    if (clash) {
-      await tx.user.update({
-        where: { id: outcome.winnerId },
-        data: { coins: { increment: outcome.price } },
-      });
-      await tx.auction.update({
-        where: { id: auctionId },
-        data: { status: 'EXPIRED' },
-      });
-      await tx.userCard.update({
-        where: { id: auction.userCardId },
-        data: { inAuction: false },
-      });
-      return { auctionId, outcome: 'expired', price: null, winnerId: null };
-    }
-
     // Ownership moves to the winner; the winner's escrow already left their
     // balance when they bid, so only the seller is credited here. The copy
-    // leaves escrow under its new owner.
+    // leaves escrow under its new owner — duplicates are plain rows, so no
+    // collision check is needed even when the winner owns the card already.
     await tx.userCard.update({
       where: { id: auction.userCardId },
       data: { userId: outcome.winnerId, inAuction: false },
@@ -393,7 +358,6 @@ export type BuyoutResult =
   | { kind: 'ended' }
   | { kind: 'own_auction' }
   | { kind: 'no_buyout' }
-  | { kind: 'already_owned' }
   | { kind: 'insufficient' };
 
 export async function buyoutAuction(auctionId: string, buyerId: string): Promise<BuyoutResult> {
@@ -422,14 +386,6 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
     if (price === null || !Number.isInteger(price) || price <= 0) {
       return { kind: 'no_buyout' } as const;
     }
-
-    // Same no-pointless-purchases rule as bidding: the swap must not collide
-    // with the buyer's collection.
-    const alreadyOwned = await tx.userCard.findUnique({
-      where: { userId_cardId: { userId: buyerId, cardId: auction.userCard.cardId } },
-      select: { id: true },
-    });
-    if (alreadyOwned) return { kind: 'already_owned' } as const;
 
     // Charge the full buyout price atomically; losers of the check hear 402.
     const debited = await tx.user.updateMany({

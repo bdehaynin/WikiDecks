@@ -187,7 +187,6 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
 
   const [
     copies,
-    duplicatePurchases,
     tradesAccepted,
     tradesRejected,
     duelWins,
@@ -203,10 +202,10 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
       where: { userId },
       select: {
         isFavorite: true,
+        cardId: true,
         card: { select: { rarity: true, atk: true, def: true, categories: true } },
       },
     }),
-    prisma.packPurchase.count({ where: { userId, refunded: { gt: 0 } } }),
     prisma.trade.count({
       where: { status: 'ACCEPTED', OR: [{ senderId: userId }, { receiverId: userId }] },
     }),
@@ -253,12 +252,14 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
   const countByRarity: Partial<Record<string, number>> = {};
   const tierSet = new Set<string>();
   const categoryCounts = new Map<string, number>();
+  const cardCounts = new Map<string, number>();
   let favorites = 0;
   let maxAtk = 0;
   let maxDef = 0;
   for (const copy of copies) {
     countByRarity[copy.card.rarity] = (countByRarity[copy.card.rarity] ?? 0) + 1;
     tierSet.add(copy.card.rarity);
+    cardCounts.set(copy.cardId, (cardCounts.get(copy.cardId) ?? 0) + 1);
     if (copy.isFavorite) favorites += 1;
     if (copy.card.atk > maxAtk) maxAtk = copy.card.atk;
     if (copy.card.def > maxDef) maxDef = copy.card.def;
@@ -277,7 +278,8 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     maxDef,
     tiersOwned: [...tierSet],
     maxSharedCategory: Math.max(0, ...categoryCounts.values()),
-    hasDuplicate: duplicatePurchases > 0,
+    // Real duplicates now exist as rows: any card held twice counts.
+    hasDuplicate: [...cardCounts.values()].some((count) => count >= 2),
     tradesAccepted,
     tradesRejected,
     duelWins,

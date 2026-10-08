@@ -2,7 +2,7 @@
  * app/api/packs/purchase/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for paid booster purchases: auth, validation, bot gating and
- * the transactional outcomes (grants, variants, duplicate refunds).
+ * the transactional outcomes (grants, variants, duplicate instances).
  *
  * No database, no network: the session, Turnstile and Prisma are mocked.
  * The draw itself runs for real (seeded by the server at runtime), so the
@@ -206,18 +206,18 @@ describe('POST /api/packs/purchase', () => {
     expect(record.seed.length).toBeGreaterThan(0);
   });
 
-  it('refunds duplicate slots instead of failing the purchase', async () => {
+  it('grants new instances for already-owned cards with no refund', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    // A five-card pool the player fully owns: every slot duplicates.
+    // A five-card pool the player fully owns: every slot still grants.
     const owned = catalogue().slice(0, 5);
     mockedFindMany.mockResolvedValue(owned);
-    const createMany = vi.fn();
+    const createMany = vi.fn().mockResolvedValue({ count: 5 });
     mockedTransaction.mockImplementation(async (fn: unknown) =>
       (fn as (tx: unknown) => Promise<unknown>)({
         user: {
           updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           update: vi.fn().mockResolvedValue({}),
-          findUnique: vi.fn().mockResolvedValue({ coins: 1000 }),
+          findUnique: vi.fn().mockResolvedValue({ coins: 750 }),
         },
         userCard: {
           findMany: vi.fn().mockResolvedValue(owned.map((card) => ({ cardId: card.id }))),
@@ -233,12 +233,31 @@ describe('POST /api/packs/purchase', () => {
     expect(res.status).toBe(201);
     const body = (await res.json()) as {
       refundedCoins: number;
-      slots: Array<{ duplicate: boolean; refundedCoins: number; card: unknown }>;
+      granted: number;
+      duplicates: number;
+      slots: Array<{
+        duplicate: boolean;
+        refundedCoins: number;
+        card: { id: string } | null;
+        variant: { isFullArt: boolean; isShiny: boolean };
+      }>;
     };
-    // 5 duplicates × floor(250/5) per slot.
-    expect(body.refundedCoins).toBe(250);
-    expect(body.slots.every((slot) => slot.duplicate)).toBe(true);
-    expect(body.slots.every((slot) => slot.card === null)).toBe(true);
-    expect(createMany).not.toHaveBeenCalled();
+    // All five slots grant fresh instances; nothing refunds.
+    expect(body.refundedCoins).toBe(0);
+    expect(body.granted).toBe(5);
+    expect(body.duplicates).toBe(0);
+    expect(body.slots.every((slot) => !slot.duplicate)).toBe(true);
+    expect(body.slots.every((slot) => slot.card !== null)).toBe(true);
+    expect(body.slots.every((slot) => slot.refundedCoins === 0)).toBe(true);
+    // One row per slot, each carrying its rolled treatment.
+    expect(createMany).toHaveBeenCalledTimes(1);
+    const rows = createMany.mock.calls[0]?.[0].data as Array<{
+      userId: string;
+      cardId: string;
+      isFullArt: boolean;
+      isShiny: boolean;
+    }>;
+    expect(rows).toHaveLength(5);
+    expect(new Set(rows.map((row) => row.cardId)).size).toBe(5);
   });
 });

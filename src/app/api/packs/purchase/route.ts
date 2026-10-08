@@ -24,9 +24,9 @@
  *   4. **One transaction.** Deduction, the purchase record, the `UserCard`
  *      grants and the `PackPurchaseCard` rows all commit together or not at
  *      all. A crash mid-way cannot take coins without granting cards.
- *   5. **Duplicate handling.** `UserCard` is unique on (userId, cardId), so a
- *      pack that rolls a card the player already owns cannot be inserted twice.
- *      Those slots are skipped and refunded rather than failing the purchase.
+ *   5. **Duplicate handling.** `UserCard` rows are instances, so a
+ *      pack that rolls a card the player already owns grants another copy,
+ *      one row per slot with its rolled treatment.
  *
  * ## Deliberately not done here
  *
@@ -201,50 +201,27 @@ export async function POST(request: Request) {
         return { kind: 'empty' as const };
       }
 
-      // 7. Grant the cards, skipping any the player already owns.
-      const owned = await tx.userCard.findMany({
-        where: { userId, cardId: { in: drawn.map((card) => card.id) } },
-        select: { cardId: true },
+      // 7. Grant every drawn card as its own instance — duplicates are
+      //    real copies now, one row each with its rolled treatment.
+      //    Variants persist per copy, index-aligned with `drawn`.
+      const variantById = new Map(drawn.map((card, index) => [card.id, variants[index]]));
+      await tx.userCard.createMany({
+        data: drawn.map((card) => {
+          const variant = variantById.get(card.id) ?? { isFullArt: false, isShiny: false };
+          return {
+            userId,
+            cardId: card.id,
+            isFullArt: variant.isFullArt,
+            isShiny: variant.isShiny,
+          };
+        }),
       });
-      const ownedIds = new Set(owned.map((row) => row.cardId));
-      const grantable = drawn.filter((card) => !ownedIds.has(card.id));
 
-      // 8. Refund duplicate slots. The player paid for `cardCount` cards;
-      //    delivering fewer without compensation is how you end up on a forum.
-      const duplicateCount = drawn.length - grantable.length;
-      const perCardRefund = Math.floor(pack.cost / pack.cardCount);
-      const refundedCoins = duplicateCount * perCardRefund;
+      // 8. No duplicate refunds: the player paid for `cardCount` cards and
+      //    receives `cardCount` instances. `PackPurchase.refunded` stays as
+      //    the audit column and records 0.
 
-      if (grantable.length > 0) {
-        // Variants persist per copy, index-aligned with `drawn`.
-        const variantById = new Map(drawn.map((card, index) => [card.id, variants[index]]));
-        await tx.userCard.createMany({
-          data: grantable.map((card) => {
-            const variant = variantById.get(card.id) ?? { isFullArt: false, isShiny: false };
-            return {
-              userId,
-              cardId: card.id,
-              isFullArt: variant.isFullArt,
-              isShiny: variant.isShiny,
-            };
-          }),
-          skipDuplicates: true,
-        });
-      }
-
-      // 9. Credit the refund. `PackPurchase.refunded` below only *records* the
-      //    amount; without this update the coins would never actually return.
-      //    An earlier revision had exactly that bug: the response said
-      //    "refunded 150" while the balance stayed debited. The credit must
-      //    happen inside this transaction, before the final balance read.
-      if (refundedCoins > 0) {
-        await tx.user.update({
-          where: { id: userId },
-          data: { coins: { increment: refundedCoins } },
-        });
-      }
-
-      // 10. Record the purchase. `PackPurchase.seed` is unique, so an
+      // 9. Record the purchase. `PackPurchase.seed` is unique, so an
       //    (implausible) collision is a hard error and the transaction rolls
       //    back rather than double-charging.
       const purchase = await tx.packPurchase.create({
@@ -253,29 +230,23 @@ export async function POST(request: Request) {
           packId: pack.id,
           seed,
           cost: pack.cost,
-          refunded: refundedCoins,
+          refunded: 0,
           cards: {
-            create: grantable.map((card, index) => ({ cardId: card.id, slot: index })),
+            create: drawn.map((card, index) => ({ cardId: card.id, slot: index })),
           },
         },
         select: { id: true, createdAt: true },
       });
 
-      const grantedById = new Map(grantable.map((card) => [card.id, card]));
-
-      // Slots are returned in ascending reveal order with their duplicate
-      // flag, so the client animates the sequence the server produced.
+      // Slots are returned in ascending reveal order; every slot grants.
       const slots = drawn.map((card, index) => {
-        const granted = grantedById.get(card.id) ?? null;
         return {
           slot: index,
-          duplicate: granted === null,
-          refundedCoins: granted === null ? perCardRefund : 0,
+          duplicate: false,
+          refundedCoins: 0,
           rolledRarity: deliveredRarities[index] ?? card.rarity,
           variant: variants[index] ?? { isFullArt: false, isShiny: false },
-          card: granted
-            ? toRewardCard(granted, variants[index] ?? { isFullArt: false, isShiny: false })
-            : null,
+          card: toRewardCard(card, variants[index] ?? { isFullArt: false, isShiny: false }),
         };
       });
 
@@ -290,7 +261,7 @@ export async function POST(request: Request) {
         purchaseId: purchase.id,
         purchasedAt: purchase.createdAt,
         cost: pack.cost,
-        refundedCoins,
+        refundedCoins: 0,
         coinsRemaining: after?.coins ?? 0,
         slots,
         downgraded: requestedRarities.some((rarity, index) => rarity !== deliveredRarities[index]),

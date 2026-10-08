@@ -59,6 +59,7 @@ import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { TradeUpPanel } from './trade-up-panel';
+import { groupCopies } from '@/lib/collection-groups';
 
 /** Milliseconds to wait after the last keystroke before querying. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -176,6 +177,15 @@ export function CollectionView() {
 
   const cards = data?.cards ?? [];
   const ownedCount = data?.totalCount ?? 0;
+  // Duplicate copies stack per card + treatment; variants stay separate.
+  // Computed inline (≤200 rows): `cards` is a fresh array per render, so
+  // memoising on it would never hit.
+  const stacks = groupCopies(cards, {
+    cardId: (card) => card.id,
+    variant: (card) => card.variant,
+    inAuction: (card) => card.inAuction,
+  });
+  const stackCopies = stacks.reduce((sum, stack) => sum + stack.copies.length, 0);
 
   // ------------------------------------------------------------- signed out
   if (status === 'loading') {
@@ -377,60 +387,74 @@ export function CollectionView() {
               isLoading && 'opacity-60',
             )}
           >
-            {cards.map((card) => (
-              <li key={card.userCardId}>
-                <WikiCard
-                  card={card}
-                  onSelect={() => setDetails(card)}
-                  action={
+            {stacks.map((stack) => {
+              const card = stack.representative;
+              return (
+                <li key={stack.key} className="relative">
+                  <WikiCard
+                    card={card}
+                    onSelect={() => setDetails(card)}
+                    action={
+                      <button
+                        type="button"
+                        onClick={() => void toggleFavorite(card)}
+                        aria-pressed={card.isFavorite}
+                        aria-label={
+                          card.isFavorite
+                            ? `Unfavourite ${card.displayTitle}`
+                            : `Favourite ${card.displayTitle}`
+                        }
+                        title={card.isFavorite ? 'Remove favourite' : 'Mark as favourite'}
+                        className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm transition-colors hover:text-amber-500"
+                      >
+                        <Star
+                          className={cn(
+                            'h-4 w-4',
+                            card.isFavorite ? 'text-amber-500' : 'text-slate-900/30',
+                          )}
+                          aria-hidden
+                          fill={card.isFavorite ? 'currentColor' : 'none'}
+                        />
+                      </button>
+                    }
+                  />
+                  {stack.copies.length > 1 ? (
+                    <span
+                      aria-label={`${stack.copies.length} copies`}
+                      title={`${stack.copies.length} copies — variants stack separately`}
+                      className="absolute bottom-14 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
+                    >
+                      ×{stack.copies.length}
+                    </span>
+                  ) : null}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">
+                    {card.tags.map((entry) => (
+                      <span
+                        key={entry}
+                        className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
+                      >
+                        #{entry}
+                      </span>
+                    ))}
                     <button
                       type="button"
-                      onClick={() => void toggleFavorite(card)}
-                      aria-pressed={card.isFavorite}
-                      aria-label={
-                        card.isFavorite
-                          ? `Unfavourite ${card.displayTitle}`
-                          : `Favourite ${card.displayTitle}`
-                      }
-                      title={card.isFavorite ? 'Remove favourite' : 'Mark as favourite'}
-                      className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm transition-colors hover:text-amber-500"
+                      onClick={() => setTagEditor(card)}
+                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-slate-500 ring-1 ring-inset ring-surface-border transition-colors hover:text-slate-200"
+                      aria-label={`Edit tags for ${card.displayTitle}`}
                     >
-                      <Star
-                        className={cn(
-                          'h-4 w-4',
-                          card.isFavorite ? 'text-amber-500' : 'text-slate-900/30',
-                        )}
-                        aria-hidden
-                        fill={card.isFavorite ? 'currentColor' : 'none'}
-                      />
+                      <Pencil className="h-3 w-3" aria-hidden />
+                      Tags
                     </button>
-                  }
-                />
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">
-                  {card.tags.map((entry) => (
-                    <span
-                      key={entry}
-                      className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
-                    >
-                      #{entry}
-                    </span>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setTagEditor(card)}
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-slate-500 ring-1 ring-inset ring-surface-border transition-colors hover:text-slate-200"
-                    aria-label={`Edit tags for ${card.displayTitle}`}
-                  >
-                    <Pencil className="h-3 w-3" aria-hidden />
-                    Tags
-                  </button>
-                </div>
-              </li>
-            ))}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
 
           <p className="text-center text-xs text-slate-500">
-            Showing {formatNumber(cards.length)} of {formatNumber(ownedCount)} collected
+            Showing {formatNumber(stacks.length)} stack{stacks.length === 1 ? '' : 's'} (
+            {formatNumber(stackCopies)} {stackCopies === 1 ? 'copy' : 'copies'}) of{' '}
+            {formatNumber(ownedCount)} collected
             {ownedCount > PAGE_LIMIT ? ` (limited to ${PAGE_LIMIT} per page)` : ''}.
           </p>
         </>

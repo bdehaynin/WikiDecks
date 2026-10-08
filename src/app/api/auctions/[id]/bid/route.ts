@@ -67,10 +67,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           return fail('That listing has no buyout price. Bid on it instead.', 409, {
             code: 'NO_BUYOUT',
           });
-        case 'already_owned':
-          return fail('You already own that card, so there is nothing to win.', 409, {
-            code: 'ALREADY_OWNED',
-          });
         case 'insufficient':
           return fail('You do not have enough coins for the buyout price.', 402, {
             code: 'INSUFFICIENT_FUNDS',
@@ -116,10 +112,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         });
       case 'own_auction':
         return fail('You cannot bid on your own listing.', 403);
-      case 'already_owned':
-        return fail('You already own that card, so there is nothing to win.', 409, {
-          code: 'ALREADY_OWNED',
-        });
       case 'too_low':
         return fail(`That bid is too low. The minimum is ${result.minimum} coins.`, 409, {
           code: 'BID_TOO_LOW',

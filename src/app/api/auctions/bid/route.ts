@@ -59,10 +59,6 @@ export async function POST(request: Request) {
         });
       case 'own_auction':
         return fail('You cannot bid on your own listing.', 403);
-      case 'already_owned':
-        return fail('You already own that card, so there is nothing to win.', 409, {
-          code: 'ALREADY_OWNED',
-        });
       case 'too_low':
         return fail(`That bid is too low. The minimum is ${result.minimum} coins.`, 409, {
           code: 'BID_TOO_LOW',

@@ -217,13 +217,13 @@ model UserCard {
   auctions Auction[]
   tradeCards TradeCard[]
 
-  /// A player owns a given card once; duplicate copies are a future feature
-  /// (see README > Known gaps).
-  ///
-  /// NOTE: this constraint makes booster packs non-idempotent — see
-  /// `PackPurchase` below, which is why purchasing needs a purchase record
-  /// rather than just re-inserting `UserCard` rows.
-  @@unique([userId, cardId])
+  /// Instance-based ownership: a player may hold any number of copies of
+  /// one card — each row is a distinct instance with its own id, variant
+  /// flags, favourite and tags. Duplicates power trading, crafting and
+  /// multi-copy auction listings. There is deliberately *no*
+  /// `@@unique([userId, cardId])`: look copies up by `id`, never by the
+  /// pair (the pair is no longer unique, so `findUnique` on it fails).
+  @@index([userId, cardId])
   @@index([userId, acquiredAt])
   @@map("user_cards")
 }
@@ -242,10 +242,9 @@ model UserCard {
 ///      the original result replayed instead of recomputed.
 ///   2. **Auditability.** When a player says "I never got that Legendary",
 ///      this row plus its cards is the proof of what was owed and delivered.
-///   3. **Duplicate tolerance.** `UserCard` is unique on (userId, cardId), so
-///      a pack that rolls a card the player already owns cannot be inserted
-///      twice. That case is resolved by skipping the duplicate and refunding
-///      its slot rather than failing the whole purchase.
+///   3. **Slot audit.** Every drawn slot is recorded in order, including
+///      duplicates — each grants its own `UserCard` instance, so the row
+///      plus its cards is the proof of what was owed and delivered.
 model PackPurchase {
   id     String @id @default(cuid())
   userId String
@@ -254,10 +253,10 @@ model PackPurchase {
   /// Server-minted. The client never supplies this — see
   /// `src/app/api/packs/purchase/route.ts`.
   seed String @unique
-  /// Coins actually charged. Equal to the pack cost unless the purchase was
-  /// refunded for a duplicate roll.
+  /// Coins actually charged. Equal to the pack cost.
   cost    Int
-  /// Coins returned because a rolled card was already owned.
+  /// Audit column, always 0 since duplicates grant instances (kept so
+  /// historical rows still read sensibly).
   refunded Int       @default(0)
   createdAt DateTime @default(now())
 

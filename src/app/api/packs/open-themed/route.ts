@@ -127,41 +127,23 @@ export async function POST(request: Request) {
       });
       if (debited.count === 0) return { kind: 'insufficient' as const };
 
-      const owned = await tx.userCard.findMany({
-        where: { userId, cardId: { in: ordered.cards.map((card) => card.id) } },
-        select: { cardId: true },
+      // Grant every drawn card as its own instance — duplicates are real
+      // copies, one row each with its rolled treatment. No refunds: the
+      // player paid for `cardCount` cards and receives `cardCount` rows.
+      const variantById = new Map(
+        ordered.cards.map((card, index) => [card.id, ordered.variants[index]]),
+      );
+      await tx.userCard.createMany({
+        data: ordered.cards.map((card) => {
+          const variant = variantById.get(card.id) ?? { isFullArt: false, isShiny: false };
+          return {
+            userId,
+            cardId: card.id,
+            isFullArt: variant.isFullArt,
+            isShiny: variant.isShiny,
+          };
+        }),
       });
-      const ownedIds = new Set(owned.map((row) => row.cardId));
-      const grantable = ordered.cards.filter((card) => !ownedIds.has(card.id));
-
-      const duplicateCount = ordered.cards.length - grantable.length;
-      const perCardRefund = Math.floor(theme.cost / theme.cardCount);
-      const refundedCoins = duplicateCount * perCardRefund;
-
-      if (grantable.length > 0) {
-        const variantById = new Map(
-          ordered.cards.map((card, index) => [card.id, ordered.variants[index]]),
-        );
-        await tx.userCard.createMany({
-          data: grantable.map((card) => {
-            const variant = variantById.get(card.id) ?? { isFullArt: false, isShiny: false };
-            return {
-              userId,
-              cardId: card.id,
-              isFullArt: variant.isFullArt,
-              isShiny: variant.isShiny,
-            };
-          }),
-          skipDuplicates: true,
-        });
-      }
-
-      if (refundedCoins > 0) {
-        await tx.user.update({
-          where: { id: userId },
-          data: { coins: { increment: refundedCoins } },
-        });
-      }
 
       const purchase = await tx.packPurchase.create({
         data: {
@@ -169,9 +151,9 @@ export async function POST(request: Request) {
           packId: `themed:${theme.slug}`,
           seed,
           cost: theme.cost,
-          refunded: refundedCoins,
+          refunded: 0,
           cards: {
-            create: grantable.map((card, index) => ({ cardId: card.id, slot: index })),
+            create: ordered.cards.map((card, index) => ({ cardId: card.id, slot: index })),
           },
         },
         select: { id: true, createdAt: true },
@@ -186,7 +168,7 @@ export async function POST(request: Request) {
         kind: 'ok' as const,
         purchaseId: purchase.id,
         purchasedAt: purchase.createdAt,
-        refundedCoins,
+        refundedCoins: 0,
         coinsRemaining: after?.coins ?? 0,
       };
     });

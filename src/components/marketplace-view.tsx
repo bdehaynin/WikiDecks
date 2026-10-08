@@ -60,6 +60,7 @@ import {
   type PriceHistory,
 } from '@/lib/api-client';
 import { minNextBid } from '@/lib/auctions';
+import { copyTags } from '@/lib/collection-groups';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_CODES, RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
@@ -1386,6 +1387,11 @@ function CreateListingModal({
   const listable = (cards ?? []).filter(
     (card) => !card.inAuction && !listedCopyIds.has(card.userCardId),
   );
+  // Duplicate copies read `#n` so sister instances are distinguishable.
+  const copyTagFor = useMemo(
+    () => copyTags((cards ?? []).map((card) => ({ userCardId: card.userCardId, cardId: card.id }))),
+    [cards],
+  );
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -1458,11 +1464,22 @@ function CreateListingModal({
               onChange={(event) => setSelectedId(event.target.value)}
               className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
-              {listable.map((card) => (
-                <option key={card.userCardId} value={card.userCardId}>
-                  {card.displayTitle} · {card.rarityLabel} · {card.atk}/{card.def}
-                </option>
-              ))}
+              {listable.map((card) => {
+                const tag = copyTagFor.get(card.userCardId);
+                const treatments = [
+                  card.variant.isFullArt ? 'Full Art' : '',
+                  card.variant.isShiny ? 'Shiny' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+                return (
+                  <option key={card.userCardId} value={card.userCardId}>
+                    {card.displayTitle}
+                    {tag ? ` ${tag}` : ''} · {card.rarityLabel} · {card.atk}/{card.def}
+                    {treatments ? ` · ${treatments}` : ''}
+                  </option>
+                );
+              })}
             </select>
           </div>
 

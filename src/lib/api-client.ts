@@ -25,7 +25,7 @@ export type PurchasedCard = Omit<DisplayCard, 'isFavorite' | 'acquiredAt' | 'deg
 
 export interface PurchaseSlot {
   slot: number;
-  /** True when the rolled card was already owned, so nothing was granted. */
+  /** Always false now: duplicates grant new instances (kept for shape stability). */
   duplicate: boolean;
   refundedCoins: number;
   rolledRarity: RarityTier;

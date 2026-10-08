@@ -271,6 +271,10 @@ async function grantDemoCollection(userId: string): Promise<void> {
 
   if (cards.length === 0) return;
 
+  // Idempotent without a unique pair to skip on: only the first seed grants.
+  const existing = await prisma.userCard.count({ where: { userId } });
+  if (existing > 0) return;
+
   await prisma.userCard.createMany({
     data: cards.map((card, index) => ({
       userId,
@@ -278,7 +282,6 @@ async function grantDemoCollection(userId: string): Promise<void> {
       // Mark the two best as favourites so the favourites filter has results.
       isFavorite: index < 2,
     })),
-    skipDuplicates: true,
   });
 }
 

@@ -60,10 +60,6 @@ export async function POST(request: Request) {
           code: 'LOCKED_IN_AUCTION',
           userCardId: result.userCardId,
         });
-      case 'unfulfillable':
-        return fail('One side already owns an offered card. The swap cannot complete.', 409, {
-          code: 'DUPLICATE_CARD',
-        });
       case 'ok':
         return NextResponse.json({
           tradeId: result.tradeId,
