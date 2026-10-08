@@ -5,7 +5,7 @@
  *
  * Stockpile: 1 pack accrues per period up to a cap of 10 — every 10 minutes
  * for FREE players, every 3 minutes for PRO (`TIER_LIMITS`) — reconciled
- * from `lastBoosterRefillAt` on every call (see `lib/boosters.ts`) — no cron
+ * from `lastPackRefillAt` on every call (see `lib/boosters.ts`) — no cron
  * needed. The spend runs as optimistic concurrency on the stored counter:
  * the update only lands when the counter still holds the value the
  * reconciliation read, so two concurrent opens cannot spend the same pack;
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     where: { id: userId },
     select: {
       freeBoosters: true,
-      lastBoosterRefillAt: true,
+      lastPackRefillAt: true,
       subscriptionTier: true,
       subscriptionExpiresAt: true,
     },
@@ -62,12 +62,7 @@ export async function POST(request: Request) {
 
   // PRO accrues a pack every 3 minutes, FREE every 10 (TIER_LIMITS).
   const refillMs = limitsForUser(holder).freePackCooldownMs;
-  const reconciled = computeBoosters(
-    holder.freeBoosters,
-    holder.lastBoosterRefillAt,
-    now,
-    refillMs,
-  );
+  const reconciled = computeBoosters(holder.freeBoosters, holder.lastPackRefillAt, now, refillMs);
   if (reconciled.available < 1) {
     const minutes = Math.round(refillMs / 60_000);
     return fail(`No free boosters stockpiled. One accrues every ${minutes} minutes.`, 429, {
@@ -107,7 +102,7 @@ export async function POST(request: Request) {
       where: { id: userId, freeBoosters: holder.freeBoosters },
       data: {
         freeBoosters: reconciled.available - 1,
-        lastBoosterRefillAt: reconciled.lastRefillAt,
+        lastPackRefillAt: reconciled.lastRefillAt,
       },
     });
     if (spent.count === 0) return { kind: 'conflict' as const };
@@ -133,11 +128,11 @@ export async function POST(request: Request) {
     // (with the live count and next refill) rather than an error.
     const fresh = await prisma.user.findUnique({
       where: { id: userId },
-      select: { freeBoosters: true, lastBoosterRefillAt: true },
+      select: { freeBoosters: true, lastPackRefillAt: true },
     });
     const state = computeBoosters(
       fresh?.freeBoosters ?? 0,
-      fresh?.lastBoosterRefillAt ?? null,
+      fresh?.lastPackRefillAt ?? null,
       Date.now(),
       refillMs,
     );

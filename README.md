@@ -743,7 +743,7 @@ reveal animation renders directly.
 ### `POST /api/packs/open-free` and `GET /api/packs/boosters`
 
 The stockpiled free booster: 1 pack accrues per 10 minutes up to 10, no cron
-(the read reconciles from `lastBoosterRefillAt`; the clock parks at cap).
+(the read reconciles from `lastPackRefillAt`; the clock parks at cap).
 Opening spends one under optimistic concurrency, requires a Turnstile token
 (`400` missing / `403` rejected), and mints 5 cards on the official drop
 rates below with a guaranteed Rare-or-better floor. `429` when empty (with

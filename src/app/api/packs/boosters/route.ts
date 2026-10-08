@@ -28,7 +28,7 @@ export async function GET() {
       where: { id: userId },
       select: {
         freeBoosters: true,
-        lastBoosterRefillAt: true,
+        lastPackRefillAt: true,
         subscriptionTier: true,
         subscriptionExpiresAt: true,
       },
@@ -39,7 +39,7 @@ export async function GET() {
     const refillMs = limitsForUser(holder).freePackCooldownMs;
     const state = computeBoosters(
       holder.freeBoosters,
-      holder.lastBoosterRefillAt,
+      holder.lastPackRefillAt,
       Date.now(),
       refillMs,
     );
