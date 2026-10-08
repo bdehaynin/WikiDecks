@@ -72,6 +72,13 @@ export function cardSkin(rarity: RarityTier): CardSkin {
   return CARD_SKIN[rarity];
 }
 
+/**
+ * Artwork anchor for card faces, matching the original game: portraits and
+ * subjects sit high in Wikipedia images, so `center 28%` keeps faces in
+ * frame where `center` decapitates them.
+ */
+export const ARTWORK_POSITION = 'center 28%';
+
 interface WikiCardProps {
   card: DisplayCard;
   /** Adds a hover-lift and scales the artwork. */
@@ -130,6 +137,7 @@ export function WikiCard({
             alt={card.displayTitle}
             fill
             sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 300px"
+            style={{ objectPosition: ARTWORK_POSITION }}
             className="object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (

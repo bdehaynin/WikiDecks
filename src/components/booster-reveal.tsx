@@ -27,7 +27,7 @@ import type { PackOpening } from '@/lib/packs';
 import { RARITY_LABELS, rarityRank, type RarityTier } from '@/lib/scoring';
 import { cn } from '@/lib/cn';
 
-import { WikiCard, ArtworkFallback, cardSkin } from './wiki-card';
+import { WikiCard, ArtworkFallback, cardSkin, ARTWORK_POSITION } from './wiki-card';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_CODES } from '@/lib/scoring';
 import { Shield, Star, Swords } from 'lucide-react';
@@ -246,6 +246,7 @@ function RevealCard({ card }: { card: DisplayCard }) {
             alt={card.displayTitle}
             fill
             sizes="400px"
+            style={{ objectPosition: ARTWORK_POSITION }}
             className="object-cover"
             priority
           />
