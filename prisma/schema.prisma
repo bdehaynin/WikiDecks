@@ -115,6 +115,7 @@ model User {
   categoryRewardClaims CategoryRewardClaim[]
   packPurchases   PackPurchase[]
   coinPurchases   CoinPurchase[]
+  packRecharges   PackRecharge[]
   duelsStarted    Duel[]         @relation("DuelChallenger")
   duelsWon        Duel[]         @relation("DuelWinner")
   friendshipsRequested Friendship[]    @relation("FriendRequester")
@@ -189,6 +190,18 @@ model UserCard {
   userId String
   cardId String
   isFavorite Boolean  @default(false)
+  /// Full-art aesthetic variant, rolled at pull time (5% of eligible SR+).
+  /// Per-copy, not per-card: two players pulling the same article roll
+  /// independently. Rendered as a full-bleed treatment in `WikiCard`.
+  isFullArt Boolean @default(false)
+  /// Shiny aesthetic variant, rolled at pull time (1 in 3,000 per card).
+  /// Per-copy like `isFullArt`; rendered as an inverted-palette foil.
+  isShiny Boolean @default(false)
+  /// True while the copy backs an ACTIVE auction. Set on listing, cleared
+  /// on cancel/settle/buyout — the explicit escrow lock behind the
+  /// one-live-listing-per-copy rule (the ACTIVE-auction check remains as
+  /// the safety net, and trade proposals refuse flagged copies).
+  inAuction Boolean @default(false)
   /// Free-form player tags for organising the binder ("trade-bait",
   /// "deck-fire"). Capped at 10 x 24 chars by the route, not here.
   tags String[] @default([])
@@ -368,6 +381,9 @@ model Auction {
   sellerId   String
   /// Reserve price set by the seller at listing time.
   startingBid Int
+  /// Optional instant-buy price. Null means auction-only. Must exceed the
+  /// reserve; enforced by `parseListingInput`, not here.
+  buyoutPrice Int?
   /// Standing highest offer. `0` while nobody has bid.
   currentBid Int           @default(0)
   /// Mirrors the latest `Bid` row; null while nobody has bid.
@@ -638,4 +654,28 @@ model CategoryRewardClaim {
   @@unique([userId, category])
   @@index([userId])
   @@map("category_reward_claims")
+}
+
+/// Record of a one-time booster recharge paid through Stripe.
+///
+/// Same replay-protection shape as `CoinPurchase`: Stripe retries webhook
+/// delivery until it gets a 2xx, so `checkout.session.completed` can arrive
+/// more than once. `stripeSessionId` is unique, so the first delivery wins
+/// and retries become no-ops inside one transaction.
+model PackRecharge {
+  id     String @id @default(cuid())
+  userId String
+  /// `checkout.session.id`. Unique: Stripe retries share the session id.
+  stripeSessionId String @unique
+  /// Stockpiled packs credited for this purchase.
+  packs Int
+  /// Amount actually charged, in the smallest currency unit (cents).
+  amountCents Int
+  currency    String @default("cad")
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("pack_recharges")
 }

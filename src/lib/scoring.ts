@@ -22,6 +22,8 @@
  * roughly bell-shaped and makes each tier meaningfully populated.
  */
 
+import { rarityForPageviews, SPEC_RARITY_THRESHOLDS } from './cards/rarity';
+
 /** Rarity tiers, ordered from most to least common. */
 export const RARITY_TIERS = [
   'COMMON',
@@ -189,37 +191,16 @@ export const DEF_WEIGHTS = {
 // ---------------------------------------------------------------------------
 
 /**
- * Tuned against live English Wikipedia traffic (Oct 2026) so that the ladder
- * stays legible and every tier is actually reachable:
+ * The spec ladder, rarest first, derived from `lib/cards/rarity.ts`.
  *
- *   < 300        COMMON        the long tail of the encyclopedia
- *   < 3K         UNCOMMON      notable but niche subjects
- *   < 30K        RARE          well-known topics
- *   < 200K       SUPER_RARE    significant cultural topics
- *   < 1.2M       ULTRA_RARE    global news events ("World War II")
- *   < 5M         LEGENDARY     perennial chart-toppers ("ChatGPT")
- *   >= 5M        LEGENDARY_PLUS  reserved for breakout phenomena — nothing
- *                observed (max ~1.8M) has ever qualified
- *
- * Observed reference points: "Racket (programming language)" 3.3K,
- * "Dune (novel)" 80K, "Taylor Swift" 574K, "ChatGPT" 1.8M.
- *
- * Note Wikipedia's overall traffic has fallen substantially since 2023, so
- * these figures are well below the numbers often quoted for peak years. Re-run
- * `npm run cards:preview` before re-tuning.
+ * Kept as a named export (same shape as before) so rarity-adjacent code that
+ * iterates "rarest first" keeps working; the values are the WikiMasters
+ * pageview cutoffs, not the old traffic-tuned ones.
  */
 export const RARITY_PAGEVIEW_THRESHOLDS: ReadonlyArray<{
   rarity: RarityTier;
   minPageviews: number;
-}> = [
-  { rarity: 'LEGENDARY_PLUS', minPageviews: 5_000_000 },
-  { rarity: 'LEGENDARY', minPageviews: 1_200_000 },
-  { rarity: 'ULTRA_RARE', minPageviews: 200_000 },
-  { rarity: 'SUPER_RARE', minPageviews: 30_000 },
-  { rarity: 'RARE', minPageviews: 3_000 },
-  { rarity: 'PC', minPageviews: 300 },
-  { rarity: 'COMMON', minPageviews: 0 },
-] as const;
+}> = SPEC_RARITY_THRESHOLDS;
 
 // ---------------------------------------------------------------------------
 // Power rating (card sorting / collection value)
@@ -368,23 +349,17 @@ export function computeDef(
 }
 
 /**
- * Rarity = f(30-day pageviews), a step function over
- * `RARITY_PAGEVIEW_THRESHOLDS`.
+ * Rarity = f(30-day pageviews), a step function over the WikiMasters spec
+ * ladder (`lib/cards/rarity.ts`).
  *
- * Thresholds are checked from rarest to most common so the first match wins.
+ * Delegates so there is exactly one definition of the cutoffs. `LEGENDARY`
+ * is the ceiling: no view count mints the reserved `LEGENDARY_PLUS`.
  */
 export function computeRarity(pageviews30d: number): {
   rarity: RarityTier;
   threshold: number;
 } {
-  const views = sanitiseCount(pageviews30d);
-  for (const entry of RARITY_PAGEVIEW_THRESHOLDS) {
-    if (views >= entry.minPageviews) {
-      return { rarity: entry.rarity, threshold: entry.minPageviews };
-    }
-  }
-  // Unreachable: the last threshold has minPageviews 0 and views >= 0.
-  return { rarity: 'COMMON', threshold: 0 };
+  return rarityForPageviews(pageviews30d);
 }
 
 /** Combined power rating. */

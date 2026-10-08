@@ -14,17 +14,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Loader2, Search } from 'lucide-react';
 
 import { errorMessage, getCatalogue, toDisplayCard, type PurchasedCard } from '@/lib/api-client';
+import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { WikiCard } from './wiki-card';
+import { CardDetailsModal } from './cards/card-details-modal';
+import { usePlayer } from './player-provider';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const PAGE_LIMIT = 60;
 
 export function CatalogView() {
+  const { isPro } = usePlayer();
+  const [details, setDetails] = useState<DisplayCard | null>(null);
   const [cards, setCards] = useState<PurchasedCard[]>([]);
   const [countByRarity, setCountByRarity] = useState<Record<string, number>>({});
   const [totalCount, setTotalCount] = useState(0);
@@ -130,7 +135,7 @@ export function CatalogView() {
           >
             {cards.map((card) => (
               <li key={card.id}>
-                <WikiCard card={toDisplayCard(card)} />
+                <WikiCard card={toDisplayCard(card)} onSelect={setDetails} />
               </li>
             ))}
           </ul>
@@ -147,6 +152,16 @@ export function CatalogView() {
           </p>
         </div>
       )}
+
+      {details ? (
+        <CardDetailsModal
+          card={details}
+          owner={null}
+          isPro={isPro}
+          onClose={() => setDetails(null)}
+          onChanged={() => {}}
+        />
+      ) : null}
     </div>
   );
 }

@@ -77,3 +77,36 @@ export function parseAuctionSort(value: unknown): AuctionSort {
   if (value === 'highest' || value === 'price_desc') return 'highest';
   return 'ending';
 }
+
+export interface PriceRange {
+  /** Inclusive floor on the effective price, or null for open-ended. */
+  minPrice: number | null;
+  /** Inclusive ceiling on the effective price, or null for open-ended. */
+  maxPrice: number | null;
+}
+
+/**
+ * Parse `minPrice` / `maxPrice` query parameters into an effective-price
+ * range. Non-numeric or negative values are ignored (open-ended) rather
+ * than rejected — a malformed filter should widen the board, never 400 a
+ * browse. An inverted range (min > max) matches nothing.
+ */
+export function parsePriceRange(query: { minPrice?: unknown; maxPrice?: unknown }): PriceRange {
+  const parse = (value: unknown): number | null => {
+    const amount =
+      typeof value === 'string' || typeof value === 'number' ? Math.floor(Number(value)) : NaN;
+    return Number.isInteger(amount) && amount >= 0 ? amount : null;
+  };
+  return { minPrice: parse(query.minPrice), maxPrice: parse(query.maxPrice) };
+}
+
+/** True when a listing's effective price falls inside the range. */
+export function withinPriceRange(
+  auction: Pick<SortableAuction, 'startingBid' | 'currentBid'>,
+  range: PriceRange,
+): boolean {
+  const price = auctionEffectivePrice(auction);
+  if (range.minPrice !== null && price < range.minPrice) return false;
+  if (range.maxPrice !== null && price > range.maxPrice) return false;
+  return true;
+}

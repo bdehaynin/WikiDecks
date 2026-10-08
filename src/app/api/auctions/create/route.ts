@@ -4,14 +4,14 @@
  * `POST /api/auctions/create` — alias for `POST /api/auctions`.
  *
  * Same listing flow (tier-capped, one live listing per copy); the canonical
- * implementation lives in `lib/server/auctions.ts` so the two paths cannot
+ * implementation lives in `lib/auctions/engine.ts` so the two paths cannot
  * drift apart.
  */
 
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { createListing } from '@/lib/server/auctions';
+import { createAuction } from '@/lib/auctions/engine';
 import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
 
@@ -35,22 +35,39 @@ export async function POST(request: Request) {
     return fail('Request body must be valid JSON.', 400);
   }
 
-  const parsed = parseListingInput(body);
+  // Spec alias: `startingPrice` is the seller's reserve, same as
+  // `startingBid`. Normalise before the shared parser runs.
+  const normalised =
+    body.startingBid === undefined && body.minBid === undefined && body.startingPrice !== undefined
+      ? { ...body, startingBid: body.startingPrice }
+      : body;
+  const parsed = parseListingInput(normalised);
   if (!parsed.ok) {
     switch (parsed.reason) {
       case 'USER_CARD_ID_REQUIRED':
         return fail('userCardId is required.', 400);
       case 'BAD_STARTING_BID':
         return fail('startingBid must be an integer of at least 1 coin.', 400);
+      case 'BAD_BUYOUT':
+        return fail('buyoutPrice must be an integer above the starting bid.', 400);
       case 'BAD_DURATION':
         return fail(`durationHours must be between 1 and ${AUCTION_MAX_DURATION_HOURS}.`, 400);
     }
   }
 
   try {
-    const result = await createListing(userId, parsed.input);
+    const result = await createAuction({
+      sellerId: userId,
+      userCardId: parsed.input.userCardId,
+      startingPrice: parsed.input.startingBid,
+      buyoutPrice: parsed.input.buyoutPrice,
+      durationHours: parsed.input.durationHours,
+    });
 
     switch (result.kind) {
+      case 'invalid':
+        // Unreachable: the shared parser above already accepted this body.
+        return fail('Invalid listing parameters.', 400);
       case 'not_found':
         return fail('Card copy not found.', 404);
       case 'not_owned':

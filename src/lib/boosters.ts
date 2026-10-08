@@ -1,19 +1,26 @@
 /**
  * lib/boosters.ts
  * ---------------------------------------------------------------------------
- * Free-booster stockpile math: 1 pack every 10 minutes, capped at 10.
+ * Free-booster stockpile math: 1 pack per period, capped at 10.
  *
  * Pure module — no I/O. The database stores the last reconciled count plus
  * an anchor timestamp; this file derives the live count from elapsed time,
  * so no cron job is needed: every read reconciles. The open-free route
  * persists the reconciled state inside the same transaction that spends a
  * pack, with optimistic concurrency on the stored counter.
+ *
+ * ## Tier-aware periods
+ *
+ * FREE players accrue 1 pack per 10 minutes, PRO players 1 per 3 minutes
+ * (see `TIER_LIMITS.freePackCooldownMs`). The period is a parameter —
+ * `BOOSTER_REFILL_MS` is just the FREE default — so routes pass the caller's
+ * tier period and tests can use short clocks.
  */
 
-/** One booster accrues per this many milliseconds. */
+/** One booster accrues per this many milliseconds (FREE tier default). */
 export const BOOSTER_REFILL_MS = 10 * 60 * 1000;
 
-/** Stockpile ceiling. Accrual past the cap is discarded, not banked. */
+/** Stockpile ceiling for every tier. Accrual past the cap is discarded. */
 export const BOOSTER_CAP = 10;
 
 export interface BoosterState {
@@ -33,18 +40,25 @@ export interface BoosterState {
  * or double-counted. A null anchor (never reconciled) starts the clock now
  * with whatever is stored — new accounts begin empty and earn their first
  * pack after one period.
+ *
+ * `refillMs` is the caller's tier period (`TIER_LIMITS.freePackCooldownMs`:
+ * 10 minutes FREE, 3 minutes PRO). A tier change mid-clock simply re-measures
+ * the same anchor on the new period — no stored migration needed.
  */
 export function computeBoosters(
   stored: number,
   lastRefillAt: Date | string | null | undefined,
   now: number = Date.now(),
+  refillMs: number = BOOSTER_REFILL_MS,
 ): BoosterState {
+  const period =
+    Number.isFinite(refillMs) && refillMs > 0 ? Math.floor(refillMs) : BOOSTER_REFILL_MS;
   const base = Math.max(0, Math.floor(stored));
   if (lastRefillAt === null || lastRefillAt === undefined) {
     return {
       available: Math.min(base, BOOSTER_CAP),
       lastRefillAt: new Date(now),
-      nextRefillInMs: BOOSTER_REFILL_MS,
+      nextRefillInMs: period,
     };
   }
 
@@ -54,15 +68,15 @@ export function computeBoosters(
     return {
       available: Math.min(base, BOOSTER_CAP),
       lastRefillAt: new Date(now),
-      nextRefillInMs: BOOSTER_REFILL_MS,
+      nextRefillInMs: period,
     };
   }
 
   const elapsed = now - anchor;
-  const periods = Math.floor(elapsed / BOOSTER_REFILL_MS);
+  const periods = Math.floor(elapsed / period);
   const available = Math.min(base + periods, BOOSTER_CAP);
   // Advance by whole periods only: the remainder stays on the clock.
-  const advanced = new Date(anchor + periods * BOOSTER_REFILL_MS);
+  const advanced = new Date(anchor + periods * period);
 
   if (available >= BOOSTER_CAP) {
     // At cap the clock parks: banking "would-have-accrued" time would
@@ -72,6 +86,6 @@ export function computeBoosters(
   return {
     available,
     lastRefillAt: advanced,
-    nextRefillInMs: BOOSTER_REFILL_MS - (elapsed % BOOSTER_REFILL_MS),
+    nextRefillInMs: period - (elapsed % period),
   };
 }

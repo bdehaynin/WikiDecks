@@ -219,36 +219,29 @@ describe('computeDef', () => {
 
 describe('computeRarity', () => {
   it.each([
-    // [pageviews, expected tier] — every boundary, both sides.
+    // [pageviews, expected tier] — every boundary, both sides (spec ladder).
     [0, 'COMMON'],
-    [299, 'COMMON'],
-    [300, 'PC'],
-    [2_999, 'PC'],
-    [3_000, 'RARE'],
-    [29_999, 'RARE'],
-    [30_000, 'SUPER_RARE'],
-    [199_999, 'SUPER_RARE'],
-    [200_000, 'ULTRA_RARE'],
-    [1_199_999, 'ULTRA_RARE'],
-    [1_200_000, 'LEGENDARY'],
-    [4_999_999, 'LEGENDARY'],
-    [5_000_000, 'LEGENDARY_PLUS'],
-    [50_000_000, 'LEGENDARY_PLUS'],
+    [49, 'COMMON'],
+    [50, 'PC'],
+    [249, 'PC'],
+    [250, 'RARE'],
+    [999, 'RARE'],
+    [1_000, 'SUPER_RARE'],
+    [4_999, 'SUPER_RARE'],
+    [5_000, 'ULTRA_RARE'],
+    [19_999, 'ULTRA_RARE'],
+    [20_000, 'LEGENDARY'],
+    [50_000_000, 'LEGENDARY'],
   ])('maps %i pageviews to %s', (views, expected) => {
     expect(computeRarity(views).rarity).toBe(expected);
   });
 
-  it('matches the observed live reference points', () => {
-    // Measured Oct 2026 via `npm run cards:preview`. If Wikipedia traffic
-    // shifts enough to move these, the thresholds need retuning — not the test.
-    expect(computeRarity(3_300).rarity).toBe('RARE'); // Racket (programming language)
-    expect(computeRarity(80_000).rarity).toBe('SUPER_RARE'); // Dune (novel)
-    expect(computeRarity(574_000).rarity).toBe('ULTRA_RARE'); // Taylor Swift
-    expect(computeRarity(1_800_000).rarity).toBe('LEGENDARY'); // ChatGPT
+  it('caps the ladder at LEGENDARY — never the reserved LEGENDARY_PLUS', () => {
+    expect(computeRarity(50_000_000).rarity).toBe('LEGENDARY');
   });
 
   it('reports the threshold that was actually crossed', () => {
-    expect(computeRarity(45_000)).toEqual({ rarity: 'SUPER_RARE', threshold: 30_000 });
+    expect(computeRarity(12_400)).toEqual({ rarity: 'ULTRA_RARE', threshold: 5_000 });
     expect(computeRarity(0)).toEqual({ rarity: 'COMMON', threshold: 0 });
   });
 
@@ -356,12 +349,12 @@ describe('computeCardStats', () => {
     expect(stats.power).toBe(computePower(stats.atk, stats.def, stats.rarity));
   });
 
-  it('scores the reference article as a strong Super Rare', () => {
+  it('scores the reference article as Legendary under the spec ladder', () => {
     const stats = computeCardStats(REALISTIC);
-    expect(stats.rarity).toBe('SUPER_RARE');
+    expect(stats.rarity).toBe('LEGENDARY');
     expect(stats.atk).toBe(152);
     expect(stats.def).toBe(164);
-    expect(stats.power).toBe(stats.atk + stats.def + RARITY_POWER_BONUS.SUPER_RARE);
+    expect(stats.power).toBe(stats.atk + stats.def + RARITY_POWER_BONUS.LEGENDARY);
   });
 
   it('exposes an auditable breakdown', () => {
@@ -380,7 +373,7 @@ describe('computeCardStats', () => {
     expect(stats.breakdown.def.quality).toBeLessThanOrEqual(1);
     expect(stats.breakdown.rarity).toEqual({
       pageviews30d: REALISTIC.pageviews30d,
-      threshold: 30_000,
+      threshold: 20_000,
     });
   });
 

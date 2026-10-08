@@ -1,5 +1,5 @@
 /**
- * lib/auctions.test.ts
+ * lib/auctions/rules.test.ts
  * ---------------------------------------------------------------------------
  * Unit tests for the auction-house rules: minimum bids, bid validation,
  * escrow balance math, settlement outcomes and listing input parsing.
@@ -15,15 +15,16 @@ import { describe, expect, it } from 'vitest';
 import {
   applyEscrowBalances,
   AUCTION_MAX_DURATION_HOURS,
-  AUCTION_MIN_INCREMENT,
+  AUCTION_MIN_RAISE_BPS,
   escrowMovement,
   isAuctionExpired,
   minNextBid,
   parseListingInput,
   settleOutcome,
+  splitBuyout,
   validateBid,
   type AuctionLike,
-} from './auctions';
+} from './index';
 
 const SELLER = 'seller-id';
 const BIDDER = 'bidder-id';
@@ -71,8 +72,15 @@ describe('minNextBid', () => {
     expect(minNextBid({ startingBid: 50, currentBid: 0 })).toBe(50);
   });
 
-  it('requires a raise over the standing bid afterwards', () => {
-    expect(minNextBid({ startingBid: 50, currentBid: 120 })).toBe(120 + AUCTION_MIN_INCREMENT);
+  it('requires a 5% raise over the standing bid afterwards', () => {
+    // max(120 + 1, ceil(120 * 1.05)) = max(121, 126) = 126.
+    expect(minNextBid({ startingBid: 50, currentBid: 120 })).toBe(126);
+  });
+
+  it('keeps penny auctions biddable with a +1 floor', () => {
+    // max(1 + 1, ceil(1 * 1.05)) = max(2, 2) = 2.
+    expect(minNextBid({ startingBid: 1, currentBid: 1 })).toBe(2);
+    expect(AUCTION_MIN_RAISE_BPS).toBe(500);
   });
 
   it('floors degenerate reserves at one coin', () => {
@@ -122,21 +130,22 @@ describe('validateBid', () => {
   });
 
   it('enforces the minimum and reports it', () => {
+    // Standing bid 100 → minimum is max(101, ceil(105)) = 105.
     const low = validateBid({
       auction: liveAuction({ currentBid: 100 }),
       bidderId: BIDDER,
       bidderCoins: 10_000,
-      amount: 100,
+      amount: 104,
     });
-    expect(low).toEqual({ ok: false, reason: 'TOO_LOW', minimum: 101 });
+    expect(low).toEqual({ ok: false, reason: 'TOO_LOW', minimum: 105 });
 
     const ok = validateBid({
       auction: liveAuction({ currentBid: 100 }),
       bidderId: BIDDER,
       bidderCoins: 10_000,
-      amount: 101,
+      amount: 105,
     });
-    expect(ok).toEqual({ ok: true, amount: 101 });
+    expect(ok).toEqual({ ok: true, amount: 105 });
   });
 
   it('rejects fractional and non-numeric amounts as too low', () => {
@@ -289,7 +298,7 @@ describe('parseListingInput', () => {
   it('accepts a complete body and defaults the duration', () => {
     expect(parseListingInput({ userCardId: 'copy-1', startingBid: 50 })).toEqual({
       ok: true,
-      input: { userCardId: 'copy-1', startingBid: 50, durationHours: 72 },
+      input: { userCardId: 'copy-1', startingBid: 50, buyoutPrice: null, durationHours: 72 },
     });
   });
 
@@ -298,14 +307,29 @@ describe('parseListingInput', () => {
       parseListingInput({ userCardId: 'copy-1', startingBid: 50.9, durationHours: 24 }),
     ).toEqual({
       ok: true,
-      input: { userCardId: 'copy-1', startingBid: 50, durationHours: 24 },
+      input: { userCardId: 'copy-1', startingBid: 50, buyoutPrice: null, durationHours: 24 },
     });
   });
 
   it('accepts the legacy minBid alias', () => {
     expect(parseListingInput({ userCardId: 'copy-1', minBid: 75 })).toEqual({
       ok: true,
-      input: { userCardId: 'copy-1', startingBid: 75, durationHours: 72 },
+      input: { userCardId: 'copy-1', startingBid: 75, buyoutPrice: null, durationHours: 72 },
+    });
+  });
+
+  it('accepts a buyout above the reserve and rejects one at or below it', () => {
+    expect(parseListingInput({ userCardId: 'copy-1', startingBid: 50, buyoutPrice: 200 })).toEqual({
+      ok: true,
+      input: { userCardId: 'copy-1', startingBid: 50, buyoutPrice: 200, durationHours: 72 },
+    });
+    expect(parseListingInput({ userCardId: 'copy-1', startingBid: 50, buyoutPrice: 50 })).toEqual({
+      ok: false,
+      reason: 'BAD_BUYOUT',
+    });
+    expect(parseListingInput({ userCardId: 'copy-1', startingBid: 50, buyoutPrice: 10 })).toEqual({
+      ok: false,
+      reason: 'BAD_BUYOUT',
     });
   });
 
@@ -333,5 +357,27 @@ describe('parseListingInput', () => {
         durationHours: AUCTION_MAX_DURATION_HOURS + 1,
       }),
     ).toEqual({ ok: false, reason: 'BAD_DURATION' });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Buyout fee split
+// ---------------------------------------------------------------------------
+
+describe('splitBuyout', () => {
+  it('takes 5% and credits the seller the rest', () => {
+    expect(splitBuyout(1000)).toEqual({ price: 1000, fee: 50, sellerReceives: 950 });
+  });
+
+  it('conserves coins: fee plus seller proceeds equal the price', () => {
+    for (const price of [1, 7, 19, 100, 999, 10_000]) {
+      const split = splitBuyout(price);
+      expect(split.fee + split.sellerReceives).toBe(price);
+    }
+  });
+
+  it('rounds the fee down so dust buyouts stay fee-free', () => {
+    expect(splitBuyout(1)).toEqual({ price: 1, fee: 0, sellerReceives: 1 });
+    expect(splitBuyout(19)).toEqual({ price: 19, fee: 0, sellerReceives: 19 });
   });
 });

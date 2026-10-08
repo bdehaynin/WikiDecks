@@ -5,6 +5,7 @@
  *
  * Body:
  *   { "kind": "coins", "bundleId": "coins-5500" }   one-time coin purchase
+ *   { "kind": "packs" }                             10 stockpiled boosters, $1.99 CAD
  *   { "kind": "pro" }                               $9.99 CAD/month subscription
  *
  * Returns `{ sessionId, url }`. The client redirects to `url`; no card data
@@ -12,13 +13,13 @@
  *
  * ## Trust boundaries
  *
- * Prices come from `COIN_BUNDLES` / `STRIPE_PRO_PRICE_ID`, never from the
- * request — a client that could name its own price would pay $0.01 for a
- * vault. The `userId` in metadata comes from the session, not the body, so a
- * purchase cannot be redirected to another account.
+ * Prices come from `products.ts`, never from the request — a client that
+ * could name its own price would pay $0.01 for a vault. The `userId` in
+ * metadata comes from the session, not the body, so a purchase cannot be
+ * redirected to another account.
  *
- * Coins and PRO status are granted by the webhook, not here: returning from
- * Checkout proves nothing (the tab can be closed, the payment can fail
+ * Coins, packs and PRO status are granted by the webhook, not here: returning
+ * from Checkout proves nothing (the tab can be closed, the payment can fail
  * afterwards). See `../webhook/route.ts`.
  */
 
@@ -27,7 +28,16 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { isProTier, PRO_PRICE_CAD_MONTHLY } from '@/lib/pro';
-import { getAppUrl, getCoinBundle, getProPriceId, getStripe, STRIPE_CURRENCY } from '@/lib/stripe';
+import {
+  getAppUrl,
+  getCoinBundle,
+  getProPriceId,
+  getStripe,
+  PACK_RECHARGE_LABEL,
+  PACK_RECHARGE_PACKS,
+  PACK_RECHARGE_PRICE_CENTS,
+  STRIPE_CURRENCY,
+} from '@/lib/stripe';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,9 +64,16 @@ export async function POST(request: Request) {
     return fail('Request body must be valid JSON.', 400);
   }
 
-  const kind = body.kind === 'pro' ? 'pro' : body.kind === 'coins' ? 'coins' : null;
+  const kind =
+    body.kind === 'pro'
+      ? 'pro'
+      : body.kind === 'packs'
+        ? 'packs'
+        : body.kind === 'coins'
+          ? 'coins'
+          : null;
   if (!kind) {
-    return fail('kind must be "coins" or "pro".', 400);
+    return fail('kind must be "coins", "packs" or "pro".', 400);
   }
 
   let stripe;
@@ -126,6 +143,42 @@ export async function POST(request: Request) {
       });
 
       return NextResponse.json({ sessionId: session.id, url: session.url }, { status: 201 });
+    }
+
+    if (kind === 'packs') {
+      // Instant stockpile recharge: 10 boosters for $1.99 CAD, one-time.
+      // Priced inline via `price_data` (like the coin bundles) so no
+      // dashboard price id is needed; the pack count credited comes from
+      // `PACK_RECHARGE_PACKS` in the webhook, never from the request.
+      const session = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        customer: customerId,
+        line_items: [
+          {
+            price_data: {
+              currency: STRIPE_CURRENCY,
+              unit_amount: PACK_RECHARGE_PRICE_CENTS,
+              product_data: {
+                name: `WikiDecks — ${PACK_RECHARGE_LABEL} (${PACK_RECHARGE_PACKS} boosters)`,
+              },
+            },
+            quantity: 1,
+          },
+        ],
+        metadata: { userId, kind: 'packs', packs: String(PACK_RECHARGE_PACKS) },
+        success_url: `${appUrl}/pack?recharged=1`,
+        cancel_url: `${appUrl}/pro?cancelled=1`,
+      });
+
+      return NextResponse.json(
+        {
+          sessionId: session.id,
+          url: session.url,
+          packs: PACK_RECHARGE_PACKS,
+          priceCents: PACK_RECHARGE_PRICE_CENTS,
+        },
+        { status: 201 },
+      );
     }
 
     // kind === 'pro'

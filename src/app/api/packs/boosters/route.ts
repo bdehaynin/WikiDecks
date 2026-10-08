@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP, computeBoosters } from '@/lib/boosters';
+import { limitsForUser } from '@/lib/pro';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,15 +26,27 @@ export async function GET() {
   try {
     const holder = await prisma.user.findUnique({
       where: { id: userId },
-      select: { freeBoosters: true, lastBoosterRefillAt: true },
+      select: {
+        freeBoosters: true,
+        lastBoosterRefillAt: true,
+        subscriptionTier: true,
+        subscriptionExpiresAt: true,
+      },
     });
     if (!holder) {
       return NextResponse.json({ error: 'Account no longer exists.' }, { status: 401 });
     }
-    const state = computeBoosters(holder.freeBoosters, holder.lastBoosterRefillAt);
+    const refillMs = limitsForUser(holder).freePackCooldownMs;
+    const state = computeBoosters(
+      holder.freeBoosters,
+      holder.lastBoosterRefillAt,
+      Date.now(),
+      refillMs,
+    );
     return NextResponse.json({
       boosters: state.available,
       cap: BOOSTER_CAP,
+      refillMinutes: refillMs / 60_000,
       nextRefillAt: new Date(Date.now() + state.nextRefillInMs).toISOString(),
     });
   } catch (error) {

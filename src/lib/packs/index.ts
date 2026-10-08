@@ -1,5 +1,5 @@
 /**
- * lib/packs.ts
+ * lib/packs/index.ts
  * ---------------------------------------------------------------------------
  * Pure booster-pack definitions and weighted randomness.
  *
@@ -20,8 +20,9 @@
  * input and re-validate the resulting cards against its own record.
  */
 
-import type { CardSource, DisplayCard } from './card-types';
-import { RARITY_TIERS, rarityRank, type RarityTier } from './scoring';
+import type { CardSource, DisplayCard } from '../card-types';
+import { RARITY_TIERS, rarityRank, type RarityTier } from '../scoring';
+import type { CardVariant } from '../cards/variants';
 
 /**
  * A fully-opened booster pack.
@@ -38,6 +39,8 @@ export interface PackOpening {
   deliveredRarities: RarityTier[];
   /** Rarities the pack rolled but could not honour. */
   requestedRarities: RarityTier[];
+  /** Variant treatment per slot, index-aligned with `cards`. */
+  variants: CardVariant[];
   /** True when any slot came out below its rolled rarity. */
   downgraded: boolean;
   source: CardSource;

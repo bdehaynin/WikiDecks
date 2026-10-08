@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn';
 
 import { PackPurchasePanel } from '@/components/pack-purchase-panel';
 import { FreeBoostersPanel } from '@/components/free-boosters-panel';
+import { ThemedPacksPanel } from '@/components/themed-packs-panel';
 import { PackOddsModal, type OddsTable } from '@/components/pack-odds-modal';
 import { PerkClaims } from '@/components/perk-claims';
 
@@ -157,6 +158,17 @@ export default async function PackPage({
         </nav>
 
         <PackPurchasePanel pack={active} />
+      </section>
+
+      {/* ----------------------------------------------------- Themed shop */}
+      <section aria-label="Themed boosters" className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Themed boosters</h2>
+          <p className="mt-0.5 text-sm text-slate-400">
+            Target one collection: every card belongs to it. Premium price for premium aim.
+          </p>
+        </div>
+        <ThemedPacksPanel />
       </section>
 
       {/* -------------------------------------------------------- PRO box */}

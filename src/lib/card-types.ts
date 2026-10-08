@@ -14,6 +14,7 @@
  */
 
 import type { RarityTier } from './scoring';
+import type { CardVariant } from './cards/variants';
 
 export interface DisplayCard {
   /** Database id when available, otherwise the wiki title. */
@@ -40,6 +41,12 @@ export interface DisplayCard {
   acquiredAt: string | null;
   /** Non-empty when stats could not be fully refreshed from the APIs. */
   degraded: string[];
+  /**
+   * Pull treatment (full-art / shiny). Present on freshly opened cards and
+   * owned copies; absent on catalogue rows that never rolled one. Renderers
+   * treat a missing variant as the standard printing.
+   */
+  variant?: CardVariant;
 }
 
 /** Where a set of cards came from, so the UI can label a fallback honestly. */

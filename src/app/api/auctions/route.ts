@@ -5,7 +5,8 @@
  * `POST /api/auctions` — list an owned card copy for sale.
  *
  * Body: `{ "userCardId": "...", "startingBid": 100, "durationHours": 72 }`
- * (`minBid` is accepted as an alias for `startingBid`).
+ * (`minBid` is accepted as an alias for `startingBid`, as is the spec name
+ * `startingPrice`). Both write paths delegate to `lib/auctions/engine.ts`.
  *
  * ## The cap is the PRO perk
  *
@@ -29,9 +30,9 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS } from '@/lib/scoring';
-import { createListing } from '@/lib/server/auctions';
+import { createAuction } from '@/lib/auctions/engine';
 import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
-import { parseAuctionSort, sortAuctions } from '@/lib/market';
+import { parseAuctionSort, parsePriceRange, sortAuctions, withinPriceRange } from '@/lib/market';
 import { TIER_LIMITS } from '@/lib/pro';
 
 export const runtime = 'nodejs';
@@ -56,11 +57,17 @@ export async function GET(request: Request) {
     : null;
   const sort = parseAuctionSort(searchParams.get('sort'));
   const search = searchParams.get('q')?.trim() ?? '';
+  const priceRange = parsePriceRange({
+    minPrice: searchParams.get('minPrice'),
+    maxPrice: searchParams.get('maxPrice'),
+  });
   const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
   const limit = Math.min(
     Math.max(Number.isFinite(limitParam) ? limitParam : LIST_LIMIT, 1),
     LIST_LIMIT,
   );
+  const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
+  const offset = Number.isFinite(offsetParam) && offsetParam > 0 ? Math.floor(offsetParam) : 0;
 
   if (mine && !callerId) {
     return fail('You must be signed in to view your listings.', 401);
@@ -92,13 +99,17 @@ export async function GET(request: Request) {
         highestBidder: { select: { id: true, username: true } },
         _count: { select: { bids: true } },
       },
-      // Fetch wide, sort in JS: effective-price ordering (standing bid with
-      // reserve fallback) has no Prisma `orderBy` equivalent. See lib/market.
-      // Boards past the fetch window sort approximately — fine at game scale.
+      // Fetch wide, then filter + sort in JS: both the effective-price range
+      // and ordering have no Prisma equivalent (standing bid with reserve
+      // fallback). See lib/market. Boards past the fetch window sort
+      // approximately — fine at game scale.
       take: BOARD_FETCH_LIMIT,
     });
 
-    const ordered = sortAuctions(rows, sort).slice(0, limit);
+    const ordered = sortAuctions(
+      rows.filter((row) => withinPriceRange(row, priceRange)),
+      sort,
+    ).slice(offset, offset + limit);
 
     return NextResponse.json({
       auctions: ordered.map((row) => {
@@ -112,6 +123,7 @@ export async function GET(request: Request) {
           id: row.id,
           userCardId: row.userCardId,
           startingBid: row.startingBid,
+          buyoutPrice: row.buyoutPrice,
           currentBid: row.currentBid,
           highestBidderId: row.highestBidderId,
           highestBidder: row.highestBidder,
@@ -160,22 +172,41 @@ export async function POST(request: Request) {
     return fail('Request body must be valid JSON.', 400);
   }
 
-  const parsed = parseListingInput(body);
+  // Spec alias: `startingPrice` is the seller's reserve, same as
+  // `startingBid`. Normalise before the shared parser runs.
+  const normalised =
+    body.startingBid === undefined && body.minBid === undefined && body.startingPrice !== undefined
+      ? { ...body, startingBid: body.startingPrice }
+      : body;
+  const parsed = parseListingInput(normalised);
   if (!parsed.ok) {
     switch (parsed.reason) {
       case 'USER_CARD_ID_REQUIRED':
         return fail('userCardId is required.', 400);
       case 'BAD_STARTING_BID':
         return fail('startingBid must be an integer of at least 1 coin.', 400);
+      case 'BAD_BUYOUT':
+        return fail('buyoutPrice must be an integer above the starting bid.', 400);
       case 'BAD_DURATION':
         return fail(`durationHours must be between 1 and ${AUCTION_MAX_DURATION_HOURS}.`, 400);
     }
   }
 
   try {
-    const result = await createListing(userId, parsed.input);
+    const result = await createAuction({
+      sellerId: userId,
+      userCardId: parsed.input.userCardId,
+      startingPrice: parsed.input.startingBid,
+      buyoutPrice: parsed.input.buyoutPrice,
+      durationHours: parsed.input.durationHours,
+    });
 
     switch (result.kind) {
+      case 'invalid':
+        // Unreachable: the shared parser above already accepted this body,
+        // and the engine validates the same rules. Kept so a future rule
+        // change on either side surfaces as a 400, not a 500.
+        return fail('Invalid listing parameters.', 400);
       case 'not_found':
         return fail('Card copy not found.', 404);
       case 'not_owned':

@@ -8,13 +8,13 @@
  * The bid deducts `amount` from the bidder immediately (atomic
  * `UPDATE ... WHERE coins >= amount`, so two concurrent bids cannot both
  * spend the same coins) and refunds the previous highest bidder in the same
- * transaction. See `lib/server/auctions.ts` and `lib/auctions.ts`.
+ * transaction. See `lib/auctions/engine.ts` and `lib/auctions/index.ts`.
  */
 
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { placeBid } from '@/lib/server/auctions';
+import { placeBid } from '@/lib/auctions/engine';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,9 +44,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await placeBid(auctionId, userId, amount);
+    const result = await placeBid({ auctionId, bidderId: userId, amount });
 
     switch (result.kind) {
+      case 'invalid':
+        return fail('amount must be a positive integer coin value.', 400);
       case 'not_found':
         return fail('Auction not found.', 404);
       case 'not_active':

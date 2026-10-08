@@ -92,7 +92,15 @@ export async function POST() {
       }
 
       const granted = await tx.userCard.createMany({
-        data: opening.cards.map((card) => ({ userId, cardId: card.id })),
+        data: opening.cards.map((card, index) => {
+          const variant = opening.variants[index] ?? { isFullArt: false, isShiny: false };
+          return {
+            userId,
+            cardId: card.id,
+            isFullArt: variant.isFullArt,
+            isShiny: variant.isShiny,
+          };
+        }),
         skipDuplicates: true,
       });
 

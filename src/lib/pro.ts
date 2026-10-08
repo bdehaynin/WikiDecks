@@ -17,9 +17,8 @@
  *
  * ## Duels
  *
- * There is no duel engine yet, so `dailyDuels` has no enforcement point.
- * The numbers live here so the engine adopts them instead of inventing new
- * ones when it lands — see README > Known gaps.
+ * `dailyDuels` is enforced by `consumeDuelAllowance` (3 FREE / 20 PRO per
+ * UTC day) at match time — see `app/api/duels/match`.
  */
 
 export const SUBSCRIPTION_TIERS = ['FREE', 'PRO'] as const;

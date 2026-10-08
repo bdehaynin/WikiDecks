@@ -11,7 +11,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { cancelListing } from '@/lib/server/auctions';
+import { cancelAuction } from '@/lib/auctions/engine';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,8 +37,10 @@ export async function POST(request: Request) {
   if (!auctionId) return fail('auctionId is required.', 400);
 
   try {
-    const result = await cancelListing(auctionId, userId);
+    const result = await cancelAuction({ auctionId, sellerId: userId });
     switch (result.kind) {
+      case 'invalid':
+        return fail('auctionId is required.', 400);
       case 'not_found':
         return fail('Auction not found.', 404);
       case 'forbidden':

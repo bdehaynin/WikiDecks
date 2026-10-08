@@ -1,0 +1,385 @@
+// @vitest-environment jsdom
+/**
+ * components/cards/CardDetailsModal.test.tsx
+ * ---------------------------------------------------------------------------
+ * Component tests for the card inspection modal and the `WikiCard` trigger.
+ *
+ * Runs in jsdom (see `vitest.config.ts` environment globs). Network and
+ * storage boundaries are mocked: the market and dust routes via the
+ * api-client mock, `next/image` and `next/link` via lightweight stand-ins
+ * (the real ones need the app router). What this pins is the modal contract
+ * — layout slots, tab gating, wishlist persistence, attribution compliance
+ * and the owner-action guards.
+ */
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { DisplayCard } from '@/lib/card-types';
+import { WikiCard } from '@/components/wiki-card';
+import { FullArtCard, ShinyCard } from './card-variants';
+import { CardDetailsModal } from './card-details-modal';
+
+vi.mock('@/lib/api-client', () => {
+  class ApiError extends Error {
+    readonly status: number;
+    constructor(message: string, options: { status: number }) {
+      super(message);
+      this.status = options.status;
+    }
+  }
+  return {
+    ApiError,
+    dustCard: vi.fn(),
+    getMarketHistory: vi.fn(),
+    errorMessage: (cause: unknown, fallback: string) =>
+      cause instanceof Error ? cause.message : fallback,
+  };
+});
+
+vi.mock('next/image', () => ({
+  default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} {...rest} />
+  ),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+import { dustCard, getMarketHistory } from '@/lib/api-client';
+
+const mockedDust = vi.mocked(dustCard);
+const mockedHistory = vi.mocked(getMarketHistory);
+
+function testCard(overrides: Partial<DisplayCard> = {}): DisplayCard {
+  return {
+    id: 'card-1',
+    wikiTitle: 'Ada Lovelace',
+    displayTitle: 'Ada Lovelace',
+    snippet: 'Pioneer of computing.',
+    imageUrl: null,
+    rarity: 'RARE',
+    rarityLabel: 'Rare',
+    raritySlug: 'rare',
+    atk: 80,
+    def: 127,
+    power: 232,
+    pageviews: 12_400,
+    categories: ['Computing'],
+    pageUrl: 'https://en.wikipedia.org/wiki/Ada_Lovelace',
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+    ...overrides,
+  };
+}
+
+const OWNER = { userCardId: 'copy-1', inAuction: false };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+// ---------------------------------------------------------------------------
+// Trigger
+// ---------------------------------------------------------------------------
+
+describe('WikiCard trigger', () => {
+  it('calls onSelect when the card is clicked', () => {
+    const onSelect = vi.fn();
+    render(<WikiCard card={testCard()} onSelect={onSelect} />);
+    fireEvent.click(screen.getByRole('button', { name: /view details/i }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'card-1' }));
+  });
+
+  it('opens via keyboard and stays inert without a handler', () => {
+    const onSelect = vi.fn();
+    const { unmount } = render(<WikiCard card={testCard()} onSelect={onSelect} />);
+    fireEvent.keyDown(screen.getByRole('button', { name: /view details/i }), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // No handler: a static article, no button role, clicks do nothing.
+    render(<WikiCard card={testCard()} />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Details panel
+// ---------------------------------------------------------------------------
+
+describe('CardDetailsModal details', () => {
+  it('renders the header, rarity pill and stat grid', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={OWNER}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByRole('dialog', { name: /ada lovelace/i })).toBeDefined();
+    expect(screen.getByText(/R · Rare/)).toBeDefined();
+    // ATK/DEF render twice: once on the card face, once in the stat grid.
+    expect(screen.getAllByText('80')).toHaveLength(2); // ATK
+    expect(screen.getAllByText('127')).toHaveLength(2); // DEF
+    expect(screen.getByText('12,400')).toBeDefined(); // views
+    // Q-Score: (127 - 5) / (250 - 5) = 49.8% → 50.
+    expect(screen.getByText('50')).toBeDefined();
+  });
+
+  it('closes on Escape and on backdrop click', () => {
+    const onClose = vi.fn();
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={onClose}
+        onChanged={() => {}}
+      />,
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('carries CC BY-SA attribution and a new-tab Wikipedia link', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByText(/CC BY-SA 4\.0/)).toBeDefined();
+    const link = screen.getByRole('link', { name: /view article on wikipedia/i });
+    expect(link.getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Ada_Lovelace');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Market tab
+// ---------------------------------------------------------------------------
+
+describe('CardDetailsModal market tab', () => {
+  it('teases PRO for free players without fetching history', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /market/i }));
+    expect(screen.getByRole('link', { name: /upgrade to pro/i })).toBeDefined();
+    expect(mockedHistory).not.toHaveBeenCalled();
+  });
+
+  it('loads realised prices for PRO members', async () => {
+    mockedHistory.mockResolvedValue({
+      cardId: 'card-1',
+      stats: { count: 2, avgSold: 150, minSold: 100, maxSold: 200 },
+      points: [
+        {
+          price: 100,
+          soldAt: '2026-10-01T00:00:00Z',
+          title: 'Ada',
+          wikiTitle: 'Ada',
+          rarity: 'RARE',
+        },
+        {
+          price: 200,
+          soldAt: '2026-10-02T00:00:00Z',
+          title: 'Ada',
+          wikiTitle: 'Ada',
+          rarity: 'RARE',
+        },
+      ],
+    });
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /market/i }));
+    expect(mockedHistory).toHaveBeenCalledWith('card-1', 10);
+    await waitFor(() => expect(screen.getByText(/avg 150/)).toBeDefined());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Wishlist
+// ---------------------------------------------------------------------------
+
+describe('CardDetailsModal wishlist', () => {
+  it('toggles and persists across mounts, with a notify preference', () => {
+    const first = render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /add to wishlist/i }));
+    expect(JSON.parse(window.localStorage.getItem('wikidecks:wishlist') ?? '[]')).toEqual([
+      { cardId: 'card-1', notify: true },
+    ]);
+    first.unmount();
+
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /remove from wishlist/i })).toBeDefined();
+    const notify = screen.getByRole('checkbox', { name: /notify me/i });
+    expect((notify as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(notify);
+    expect(JSON.parse(window.localStorage.getItem('wikidecks:wishlist') ?? '[]')).toEqual([
+      { cardId: 'card-1', notify: false },
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Owner actions
+// ---------------------------------------------------------------------------
+
+describe('CardDetailsModal owner actions', () => {
+  it('offers Sell and a two-step Dust that refreshes and closes', async () => {
+    const onClose = vi.fn();
+    const onChanged = vi.fn();
+    mockedDust.mockResolvedValue({ userCardId: 'copy-1', coinsCredited: 1, coins: 101 });
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={OWNER}
+        isPro={false}
+        onClose={onClose}
+        onChanged={onChanged}
+      />,
+    );
+    expect(screen.getByRole('link', { name: /sell on auction house/i })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /recycle/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm recycle/i }));
+    await waitFor(() => expect(mockedDust).toHaveBeenCalledWith('copy-1'));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('locks dusting while the copy sits in escrow', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={{ userCardId: 'copy-1', inAuction: true }}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /recycle/i })).toBeNull();
+    expect(screen.getByText(/cancel the listing to recycle/i)).toBeDefined();
+    expect(mockedDust).not.toHaveBeenCalled();
+  });
+
+  it('hides owner actions for unowned copies', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /recycle/i })).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Variant treatments
+// ---------------------------------------------------------------------------
+
+describe('card variants', () => {
+  it('renders a standard printing with no badges, scrim or foil', () => {
+    render(<WikiCard card={testCard()} />);
+    expect(screen.queryByTestId('variant-full-art')).toBeNull();
+    expect(screen.queryByTestId('variant-shiny')).toBeNull();
+    expect(screen.queryByTestId('full-art-scrim')).toBeNull();
+    expect(screen.queryByTestId('shiny-foil')).toBeNull();
+  });
+
+  it('renders full art with its scrim badge and contrast overlay', () => {
+    render(
+      <WikiCard
+        card={{ ...testCard(), rarity: 'SUPER_RARE', rarityLabel: 'Super Rare' }}
+        variant={{ isFullArt: true, isShiny: false }}
+      />,
+    );
+    expect(screen.getByTestId('variant-full-art')).toBeDefined();
+    expect(screen.getByTestId('full-art-scrim')).toBeDefined();
+    expect(screen.queryByTestId('shiny-foil')).toBeNull();
+  });
+
+  it('renders shiny with its foil badge and sweep overlay', () => {
+    render(<WikiCard card={testCard()} variant={{ isFullArt: false, isShiny: true }} />);
+    expect(screen.getByTestId('variant-shiny')).toBeDefined();
+    expect(screen.getByTestId('shiny-foil')).toBeDefined();
+    expect(screen.queryByTestId('full-art-scrim')).toBeNull();
+  });
+
+  it('composes both treatments through the named pipelines', () => {
+    const card = { ...testCard(), imageUrl: 'https://example.com/art.jpg' };
+    render(<FullArtCard card={card} />);
+    expect(screen.getByTestId('variant-full-art')).toBeDefined();
+    cleanup();
+    render(<ShinyCard card={card} />);
+    expect(screen.getByTestId('variant-shiny')).toBeDefined();
+    expect(screen.getByTestId('shiny-foil')).toBeDefined();
+  });
+
+  it('reads the variant off the card when no prop is given', () => {
+    render(<WikiCard card={{ ...testCard(), variant: { isFullArt: false, isShiny: true } }} />);
+    expect(screen.getByTestId('variant-shiny')).toBeDefined();
+  });
+});

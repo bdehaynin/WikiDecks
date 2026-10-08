@@ -54,7 +54,7 @@ export async function createTrade(
 
     const copies = await tx.userCard.findMany({
       where: { id: { in: [...input.senderCardIds, ...input.receiverCardIds] } },
-      select: { id: true, userId: true, cardId: true },
+      select: { id: true, userId: true, cardId: true, inAuction: true },
     });
     const byId = new Map(copies.map((copy) => [copy.id, copy]));
 
@@ -95,7 +95,13 @@ export async function createTrade(
       return { kind: 'duplicate_card', cardId: counterpartHoldings[0]?.cardId ?? '' } as const;
     }
 
-    // Copies on the auction block cannot be offered.
+    // Copies on the auction block cannot be offered — checked two ways:
+    // the ACTIVE-auction query below, plus the explicit escrow flag (which
+    // also covers inconsistent states where the flag outlives its auction).
+    const flagged = [...byId.values()].find((copy) => copy.inAuction);
+    if (flagged) {
+      return { kind: 'locked', userCardId: flagged.id } as const;
+    }
     const locked = await tx.auction.findMany({
       where: { userCardId: { in: ownership.map((entry) => entry.id) }, status: 'ACTIVE' },
       select: { userCardId: true },

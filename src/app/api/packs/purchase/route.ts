@@ -46,6 +46,8 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { createRandom, hashSeed, PACKS, rollPackRarities, type PackDefinition } from '@/lib/packs';
+import type { CardVariant } from '@/lib/cards/variants';
+import { finalizePackLineup } from '@/lib/packs/generation';
 import {
   computePower,
   RARITY_LABELS,
@@ -186,6 +188,7 @@ export async function POST(request: Request) {
         cards: drawn,
         deliveredRarities,
         requestedRarities,
+        variants,
       } = drawPack(pack, seed, catalogue);
 
       if (drawn.length === 0) {
@@ -213,8 +216,18 @@ export async function POST(request: Request) {
       const refundedCoins = duplicateCount * perCardRefund;
 
       if (grantable.length > 0) {
+        // Variants persist per copy, index-aligned with `drawn`.
+        const variantById = new Map(drawn.map((card, index) => [card.id, variants[index]]));
         await tx.userCard.createMany({
-          data: grantable.map((card) => ({ userId, cardId: card.id })),
+          data: grantable.map((card) => {
+            const variant = variantById.get(card.id) ?? { isFullArt: false, isShiny: false };
+            return {
+              userId,
+              cardId: card.id,
+              isFullArt: variant.isFullArt,
+              isShiny: variant.isShiny,
+            };
+          }),
           skipDuplicates: true,
         });
       }
@@ -250,8 +263,8 @@ export async function POST(request: Request) {
 
       const grantedById = new Map(grantable.map((card) => [card.id, card]));
 
-      // Slots are returned in roll order with their duplicate flag, so the
-      // client can animate the reveal in the sequence the server produced.
+      // Slots are returned in ascending reveal order with their duplicate
+      // flag, so the client animates the sequence the server produced.
       const slots = drawn.map((card, index) => {
         const granted = grantedById.get(card.id) ?? null;
         return {
@@ -259,7 +272,10 @@ export async function POST(request: Request) {
           duplicate: granted === null,
           refundedCoins: granted === null ? perCardRefund : 0,
           rolledRarity: deliveredRarities[index] ?? card.rarity,
-          card: granted ? toRewardCard(granted) : null,
+          variant: variants[index] ?? { isFullArt: false, isShiny: false },
+          card: granted
+            ? toRewardCard(granted, variants[index] ?? { isFullArt: false, isShiny: false })
+            : null,
         };
       });
 
@@ -334,6 +350,7 @@ function drawPack(
   cards: CatalogueCard[];
   deliveredRarities: RarityTier[];
   requestedRarities: RarityTier[];
+  variants: CardVariant[];
 } {
   const random = createRandom(hashSeed(`${pack.id}:${seed}`));
   const requestedRarities = rollPackRarities(pack, random);
@@ -377,11 +394,27 @@ function drawPack(
     deliveredRarities.push(picked.rarity);
   }
 
-  return { cards, deliveredRarities, requestedRarities };
+  // Ascending reveal order (C → L) with variants rolled pre-sort:
+  // `finalizePackLineup` permutes cards, tiers and variants together so
+  // slot i, its rarity and its treatment stay aligned. Slots are stored in
+  // reveal order — still reproducible from the seed, since rolls and sort
+  // are deterministic.
+  const variantRandom = createRandom(hashSeed(`${pack.id}:${seed}:variants`));
+  const ordered = finalizePackLineup(cards, deliveredRarities, variantRandom);
+  const orderedRequested = [...requestedRarities].sort(
+    (a, b) => RARITY_TIERS.indexOf(a) - RARITY_TIERS.indexOf(b),
+  );
+
+  return {
+    cards: ordered.cards,
+    deliveredRarities: ordered.tiers,
+    requestedRarities: orderedRequested,
+    variants: ordered.variants,
+  };
 }
 
 /** Shape returned to the client for a granted card. */
-function toRewardCard(card: CatalogueCard) {
+function toRewardCard(card: CatalogueCard, variant: CardVariant) {
   // Same precedence as everywhere else: DB custom value, override map, scraped art.
   const art = resolveCardImage({
     wikiTitle: card.wikiTitle,
@@ -403,5 +436,6 @@ function toRewardCard(card: CatalogueCard) {
     power: computePower(card.atk, card.def, card.rarity),
     pageviews: card.pageviews,
     categories: card.categories,
+    variant,
   };
 }

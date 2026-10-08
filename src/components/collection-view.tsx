@@ -57,6 +57,8 @@ import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
+import { CardDetailsModal } from './cards/card-details-modal';
+import { TradeUpPanel } from './trade-up-panel';
 
 /** Milliseconds to wait after the last keystroke before querying. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -73,6 +75,7 @@ export function CollectionView() {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [tagEditor, setTagEditor] = useState<CollectionCard | null>(null);
+  const [details, setDetails] = useState<CollectionCard | null>(null);
 
   const [data, setData] = useState<CollectionResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -378,6 +381,7 @@ export function CollectionView() {
               <li key={card.userCardId}>
                 <WikiCard
                   card={card}
+                  onSelect={() => setDetails(card)}
                   action={
                     <button
                       type="button"
@@ -442,6 +446,19 @@ export function CollectionView() {
             setTagEditor(null);
             void load();
           }}
+        />
+      ) : null}
+
+      <TradeUpPanel onCrafted={() => void load()} />
+
+      {details ? (
+        <CardDetailsModal
+          card={details}
+          owner={{ userCardId: details.userCardId, inAuction: details.inAuction }}
+          isPro={data?.isPro ?? false}
+          notify={notify}
+          onClose={() => setDetails(null)}
+          onChanged={() => void load()}
         />
       ) : null}
     </div>

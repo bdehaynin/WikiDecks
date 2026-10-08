@@ -43,6 +43,7 @@ import {
 } from '@/lib/packs';
 
 import { getCatalogueCards, type DisplayCard } from './cards';
+import { finalizePackLineup } from '@/lib/packs/generation';
 
 export type { PackOpening } from '@/lib/packs';
 
@@ -137,6 +138,7 @@ export async function openFreeBooster(seed: string = newPackSeed()): Promise<Pac
       cards: [],
       deliveredRarities: [],
       requestedRarities: [],
+      variants: [],
       downgraded: false,
       source: catalogue.source,
       notice:
@@ -165,6 +167,10 @@ export async function openFreeBooster(seed: string = newPackSeed()): Promise<Pac
 /**
  * Shared dealing: draw concrete cards for rolled rarities with the
  * walk-down-the-ladder rule from `drawCard`.
+ *
+ * The reveal is sorted ascending by tier (C → L): pairs are ordered together
+ * so `cards[i]`, `deliveredRarities[i]` and `requestedRarities[i]` stay
+ * aligned and the downgrade check below keeps comparing like with like.
  */
 function dealFromRarities(
   pack: PackDefinition,
@@ -187,13 +193,19 @@ function dealFromRarities(
     deliveredRarities.push(drawn.tier);
   }
 
+  const orderedCards = finalizePackLineup(cards, deliveredRarities, random);
+  const orderedRequested = [...requestedRarities].sort(
+    (a, b) => RARITY_TIERS.indexOf(a) - RARITY_TIERS.indexOf(b),
+  );
+
   return {
     pack,
     seed,
-    cards,
-    requestedRarities,
-    deliveredRarities,
-    downgraded: requestedRarities.some((rarity, index) => rarity !== deliveredRarities[index]),
+    cards: orderedCards.cards,
+    requestedRarities: orderedRequested,
+    deliveredRarities: orderedCards.tiers,
+    variants: orderedCards.variants,
+    downgraded: orderedRequested.some((rarity, index) => rarity !== orderedCards.tiers[index]),
     source: catalogue.source,
     notice: catalogue.notice,
   };
@@ -215,6 +227,7 @@ export async function openPackFromDefinition(
       cards: [],
       deliveredRarities: [],
       requestedRarities: [],
+      variants: [],
       downgraded: false,
       source: catalogue.source,
       notice:

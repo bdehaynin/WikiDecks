@@ -286,6 +286,7 @@ function toOpening(pack: PackDefinition, result: PurchaseResult): PackOpening {
     cards: grantedSlots.map((slot) => toDisplayCard(slot.card)),
     deliveredRarities: grantedSlots.map((slot) => slot.rolledRarity),
     requestedRarities: grantedSlots.map((slot) => slot.rolledRarity),
+    variants: grantedSlots.map((slot) => slot.variant),
     downgraded: result.downgraded,
     source: 'database',
     notice: null,

@@ -27,7 +27,8 @@ import type { PackOpening } from '@/lib/packs';
 import { RARITY_LABELS, rarityRank, type RarityTier } from '@/lib/scoring';
 import { cn } from '@/lib/cn';
 
-import { WikiCard, ArtworkFallback, cardSkin, ARTWORK_POSITION } from './wiki-card';
+import { WikiCard, ArtworkFallback, cardSkin, ARTWORK_POSITION, VariantBadges } from './wiki-card';
+import { STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_CODES } from '@/lib/scoring';
 import { Shield, Star, Swords } from 'lucide-react';
@@ -99,7 +100,6 @@ export function BoosterReveal({ opening }: BoosterRevealProps) {
   if (!collected) {
     const card = opening.cards[index];
     if (!card) return null;
-
     return (
       <div
         className="rounded-2xl bg-black/60 px-4 py-6 sm:px-8"
@@ -113,7 +113,7 @@ export function BoosterReveal({ opening }: BoosterRevealProps) {
 
         {/* Single focused card. */}
         <div key={`${opening.seed}-${card.id}-${index}`} className="mx-auto mt-4 max-w-[19rem]">
-          <RevealCard card={card} />
+          <RevealCard card={card} variant={opening.variants[index]} />
         </div>
 
         {/* Carousel controls: arrows with progress dots between. */}
@@ -207,7 +207,7 @@ export function BoosterReveal({ opening }: BoosterRevealProps) {
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {opening.cards.map((card, cardIndex) => (
           <li key={`${opening.seed}-${card.id}-${cardIndex}`}>
-            <WikiCard card={card} interactive={false} />
+            <WikiCard card={card} interactive={false} variant={opening.variants[cardIndex]} />
           </li>
         ))}
       </ul>
@@ -226,9 +226,13 @@ export function BoosterReveal({ opening }: BoosterRevealProps) {
  * Single-card focus face for the carousel: the shared pastel skin, code
  * pill, favourite star, artwork with watermark fallback, title plus a short
  * article extract, a divider, and a red-ATK / blue-DEF footer.
+ *
+ * Variant treatments ride along: shiny inverts the photo under a foil
+ * sweep, full art drops a scrim behind light text, and both add pills.
  */
-function RevealCard({ card }: { card: DisplayCard }) {
+function RevealCard({ card, variant }: { card: DisplayCard; variant?: CardVariant }) {
   const skin = cardSkin(card.rarity);
+  const treatment = variant ?? STANDARD_VARIANT;
 
   return (
     <article
@@ -237,6 +241,7 @@ function RevealCard({ card }: { card: DisplayCard }) {
         'flex flex-col overflow-hidden rounded-2xl border-2 shadow-card',
         skin.body,
         skin.frame,
+        treatment.isShiny && 'ring-2 ring-fuchsia-300/70',
       )}
     >
       <div className="relative aspect-[8/3] w-full overflow-hidden bg-white/40">
@@ -247,22 +252,41 @@ function RevealCard({ card }: { card: DisplayCard }) {
             fill
             sizes="400px"
             style={{ objectPosition: ARTWORK_POSITION }}
-            className="object-cover"
+            className={cn(
+              'object-cover',
+              treatment.isShiny && '[filter:invert(1)_hue-rotate(180deg)]',
+            )}
             priority
           />
         ) : (
           <ArtworkFallback label={card.displayTitle} />
         )}
 
+        {treatment.isFullArt ? (
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/25"
+          />
+        ) : null}
+        {treatment.isShiny ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(255,255,255,0.35)_45%,rgba(190,160,255,0.45)_50%,rgba(255,255,255,0.35)_55%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
+          />
+        ) : null}
+
         <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
-          <span
-            className={cn(
-              'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums shadow-sm',
-              skin.pill,
-            )}
-            title={card.rarityLabel}
-          >
-            {RARITY_CODES[card.rarity]}
+          <span className="flex flex-wrap items-center gap-1">
+            <span
+              className={cn(
+                'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums shadow-sm',
+                skin.pill,
+              )}
+              title={card.rarityLabel}
+            >
+              {RARITY_CODES[card.rarity]}
+            </span>
+            <VariantBadges treatment={treatment} />
           </span>
           <span
             role="img"

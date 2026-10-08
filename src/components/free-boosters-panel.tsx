@@ -5,7 +5,8 @@
  * ---------------------------------------------------------------------------
  * The free-booster stockpile: live count, refill countdown, and opening.
  *
- * One booster accrues per 10 minutes up to 10 (see `lib/boosters.ts`); each
+ * One booster accrues per period up to 10 (10 min FREE, 3 min PRO — see
+ * `lib/boosters.ts` and `TIER_LIMITS`); each
  * opening spends one and mints 5 cards on the official drop rates with a
  * guaranteed Rare-or-better floor. Openings carry a single-use Turnstile
  * token like paid purchases — free packs are the most farmable surface.
@@ -116,8 +117,9 @@ export function FreeBoostersPanel() {
                 <span className="font-mono tabular-nums text-white">
                   {stock.boosters}/{stock.cap}
                 </span>{' '}
-                stockpiled · next in {countdown(new Date(stock.nextRefillAt).getTime() - now)} · 5
-                cards, Rare-or-better guaranteed
+                stockpiled · one every {stock.refillMinutes ?? 10} min · next in{' '}
+                {countdown(new Date(stock.nextRefillAt).getTime() - now)} · 5 cards, Rare-or-better
+                guaranteed
               </>
             )}
           </p>

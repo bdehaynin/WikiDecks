@@ -1,5 +1,5 @@
 /**
- * lib/packs.test.ts
+ * lib/packs/rules.test.ts
  * ---------------------------------------------------------------------------
  * Unit tests for pack definitions and the seeded draw.
  *
@@ -28,8 +28,8 @@ import {
   tierProbability,
   totalWeight,
   type PackDefinition,
-} from './packs';
-import type { RarityTier } from './scoring';
+} from './index';
+import type { RarityTier } from '../scoring';
 
 const STARTER = getPack('starter-folio');
 

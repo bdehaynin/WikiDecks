@@ -1,0 +1,521 @@
+'use client';
+
+/**
+ * components/cards/card-details-modal.tsx
+ * ---------------------------------------------------------------------------
+ * Card inspection drawer: full-fidelity `WikiCard` preview on the left,
+ * details and actions on the right.
+ *
+ * ## Layout (mirrors the WikiMasters inspector)
+ *
+ * Left panel renders the physical card face unchanged. Right panel holds the
+ * header (title, snippet, rarity pill), a Details/Market segmented control,
+ * a stat grid (ATK, DEF, Q-Score, 30-day pageviews), wishlist + attribution,
+ * and — for owned copies — Sell and Dust actions.
+ *
+ * ## Labels
+ *
+ * WikiMasters ships in French (`Vues (30j)`, `Ajouter à la liste de
+ * souhaits`); WikiDecks is English-first, so the same slots render in
+ * English. No separate i18n layer exists yet — when one lands, these strings
+ * move there together.
+ *
+ * ## Data
+ *
+ * Wishlist state is client-local (`localStorage`, see `lib/card-details.ts`)
+ * until a server wishlist lands. Market history is PRO-gated through the
+ * existing `/api/market/history` endpoint. Dusting and selling go through
+ * their routes; `onChanged` lets the parent refresh afterwards.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  Bell,
+  BellOff,
+  ChartColumn,
+  Crown,
+  ExternalLink,
+  Eye,
+  Gavel,
+  Gauge,
+  Heart,
+  Loader2,
+  Recycle,
+  Shield,
+  Swords,
+  X,
+} from 'lucide-react';
+
+import {
+  ApiError,
+  dustCard,
+  errorMessage,
+  getMarketHistory,
+  type PriceHistory,
+} from '@/lib/api-client';
+import {
+  attributionText,
+  dustValue,
+  isWishlisted,
+  parseWishlist,
+  qScoreFromDef,
+  serialiseWishlist,
+  setWishlistNotify,
+  toggleWishlist,
+  wikipediaArticleUrl,
+  WISHLIST_STORAGE_KEY,
+  type WishlistEntry,
+} from '@/lib/card-details';
+import type { DisplayCard } from '@/lib/card-types';
+import { RARITY_CODES } from '@/lib/scoring';
+import { formatNumber } from '@/lib/format';
+import { cn } from '@/lib/cn';
+
+import { WikiCard } from '../wiki-card';
+
+export interface CardDetailsOwner {
+  /** The owned-copy id dust/sell act on. */
+  userCardId: string;
+  /** True while the copy backs an ACTIVE auction (escrow lock). */
+  inAuction: boolean;
+}
+
+export function CardDetailsModal({
+  card,
+  owner,
+  isPro,
+  onClose,
+  onChanged,
+  notify,
+}: {
+  card: DisplayCard;
+  /** Null when the viewer does not own this copy (catalogue, others' listings). */
+  owner: CardDetailsOwner | null;
+  isPro: boolean;
+  onClose: () => void;
+  /** Refresh the parent after dusting (the copy is gone). */
+  onChanged: () => void;
+  /** Optional toast sink; falls back to inline feedback only. */
+  notify?: (message: string, kind?: 'success' | 'error' | 'info') => void;
+}) {
+  const [tab, setTab] = useState<'details' | 'market'>('details');
+  const [wishlist, setWishlist] = useState<WishlistEntry[]>(() =>
+    typeof window === 'undefined'
+      ? []
+      : parseWishlist(window.localStorage.getItem(WISHLIST_STORAGE_KEY)),
+  );
+  const [history, setHistory] = useState<PriceHistory | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [confirmingDust, setConfirmingDust] = useState(false);
+  const [isDusting, setIsDusting] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const tell = useCallback(
+    (message: string, kind: 'success' | 'error' | 'info' = 'info') => {
+      setFeedback(message);
+      notify?.(message, kind);
+    },
+    [notify],
+  );
+
+  // Backdrop Escape closes; body scroll locks while open.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [onClose]);
+
+  // PRO market data loads lazily on first tab open, never blocking details.
+  useEffect(() => {
+    if (tab !== 'market' || !isPro || history || historyLoading) return;
+    setHistoryLoading(true);
+    let cancelled = false;
+    void getMarketHistory(card.id, 10)
+      .then((result) => {
+        if (!cancelled) setHistory(result);
+      })
+      .catch(() => {
+        if (!cancelled) tell('Could not load price history.', 'error');
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, isPro, card.id]);
+
+  function persist(next: WishlistEntry[]) {
+    setWishlist(next);
+    try {
+      window.localStorage.setItem(WISHLIST_STORAGE_KEY, serialiseWishlist(next));
+    } catch {
+      // Private-mode quota errors must not break the modal.
+    }
+  }
+
+  const wished = isWishlisted(wishlist, card.id);
+  const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
+
+  async function dust() {
+    if (!owner || isDusting) return;
+    setIsDusting(true);
+    try {
+      const result = await dustCard(owner.userCardId);
+      tell(
+        `Recycled for ${formatNumber(result.coinsCredited)} coin. Balance now ${formatNumber(result.coins)}.`,
+        'success',
+      );
+      onChanged();
+      onClose();
+    } catch (cause) {
+      const message =
+        cause instanceof ApiError && cause.status === 409
+          ? 'That copy is locked (auction or trade) and cannot be recycled.'
+          : errorMessage(cause, 'Could not recycle the card.');
+      tell(message, 'error');
+    } finally {
+      setIsDusting(false);
+      setConfirmingDust(false);
+    }
+  }
+
+  const articleUrl = wikipediaArticleUrl(card.wikiTitle);
+  const qScore = qScoreFromDef(card.def);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Details for ${card.displayTitle}`}
+        className="panel grid max-h-[90vh] w-full max-w-3xl gap-5 overflow-y-auto p-5 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {/* -------------------------------------------------- Left: preview */}
+        <div className="min-w-0">
+          <WikiCard card={card} interactive={false} />
+        </div>
+
+        {/* ------------------------------------------------- Right: details */}
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-bold text-white">{card.displayTitle}</h2>
+              {card.snippet ? (
+                <p className="mt-0.5 line-clamp-2 text-xs text-slate-400">{card.snippet}</p>
+              ) : null}
+              <p className="mt-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-inset ring-slate-400">
+                  {RARITY_CODES[card.rarity]} · {card.rarityLabel}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details"
+              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+
+          {/* Segmented control */}
+          <div
+            className="flex gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
+            role="tablist"
+            aria-label="Card panels"
+          >
+            <PanelTab
+              active={tab === 'details'}
+              onClick={() => setTab('details')}
+              label="Details"
+            />
+            <PanelTab
+              active={tab === 'market'}
+              onClick={() => setTab('market')}
+              label={
+                <>
+                  Market{' '}
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                    <Crown className="h-2.5 w-2.5" aria-hidden />
+                    Pro
+                  </span>
+                </>
+              }
+            />
+          </div>
+
+          {tab === 'details' ? (
+            <>
+              {/* Stats grid */}
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <StatTile
+                  label="Attack"
+                  value={String(card.atk)}
+                  icon={<Swords className="h-4 w-4 text-red-400" aria-hidden fill="currentColor" />}
+                />
+                <StatTile
+                  label="Defense"
+                  value={String(card.def)}
+                  icon={
+                    <Shield className="h-4 w-4 text-blue-400" aria-hidden fill="currentColor" />
+                  }
+                />
+                <StatTile
+                  label="Q-Score"
+                  value={String(qScore)}
+                  hint="editorial quality"
+                  icon={<Gauge className="h-4 w-4 text-violet-400" aria-hidden />}
+                />
+                <StatTile
+                  label="Views (30d)"
+                  value={formatNumber(card.pageviews)}
+                  icon={<Eye className="h-4 w-4 text-slate-400" aria-hidden />}
+                />
+              </dl>
+
+              {/* Wishlist */}
+              <div className="space-y-2 rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
+                <button
+                  type="button"
+                  onClick={() => persist(toggleWishlist(wishlist, card.id))}
+                  aria-pressed={wished}
+                  className={cn('btn-ghost w-full', wished && 'text-rose-300')}
+                >
+                  <Heart className="h-4 w-4" aria-hidden fill={wished ? 'currentColor' : 'none'} />
+                  {wished ? 'Remove from wishlist' : 'Add to wishlist'}
+                </button>
+                {wished && wishEntry ? (
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-400">
+                    <input
+                      type="checkbox"
+                      checked={wishEntry.notify}
+                      onChange={(event) =>
+                        persist(setWishlistNotify(wishlist, card.id, event.target.checked))
+                      }
+                      className="h-4 w-4 rounded border-surface-border bg-surface-raised text-blue-500"
+                    />
+                    <span className="inline-flex items-center gap-1">
+                      {wishEntry.notify ? (
+                        <Bell className="h-3.5 w-3.5" aria-hidden />
+                      ) : (
+                        <BellOff className="h-3.5 w-3.5" aria-hidden />
+                      )}
+                      Notify me about this card
+                    </span>
+                  </label>
+                ) : null}
+              </div>
+
+              {/* Attribution + external link */}
+              <div className="space-y-1.5 text-xs text-slate-500">
+                <p>{attributionText()}</p>
+                <a
+                  href={card.pageUrl || articleUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-blue-400 hover:text-blue-300"
+                >
+                  View article on Wikipedia
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                </a>
+              </div>
+
+              {/* Owner actions */}
+              {owner ? (
+                <div className="flex flex-wrap gap-2 border-t border-surface-border pt-3">
+                  {owner.inAuction ? (
+                    <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500">
+                      Listed on the Auction House — cancel the listing to recycle it.
+                    </p>
+                  ) : (
+                    <>
+                      <Link href="/auctions" className="btn-primary flex-1 text-center">
+                        <Gavel className="h-4 w-4" aria-hidden />
+                        Sell on Auction House
+                      </Link>
+                      {confirmingDust ? (
+                        <button
+                          type="button"
+                          disabled={isDusting}
+                          onClick={() => void dust()}
+                          className="btn-ghost flex-1 border-red-500/40 text-red-300 hover:bg-red-500/10"
+                        >
+                          {isDusting ? (
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                          ) : (
+                            <Recycle className="h-4 w-4" aria-hidden />
+                          )}
+                          {isDusting ? 'Recycling…' : `Confirm recycle for ${dustValue()} coin`}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmingDust(true)}
+                          className="btn-ghost flex-1"
+                          title={`Recycle this copy for ${dustValue()} coin`}
+                        >
+                          <Recycle className="h-4 w-4" aria-hidden />
+                          Recycle (+{dustValue()})
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <MarketPanel
+              displayTitle={card.displayTitle}
+              isPro={isPro}
+              history={history}
+              loading={historyLoading}
+            />
+          )}
+
+          {feedback ? (
+            <p role="status" className="text-xs text-slate-400">
+              {feedback}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PanelTab({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn(
+        'flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+        active ? 'bg-surface-raised text-white shadow' : 'text-slate-400 hover:text-slate-200',
+      )}
+    >
+      {label}
+    </button>
+  );
+}
+
+function StatTile({
+  label,
+  value,
+  hint,
+  icon,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl bg-surface-sunken p-2.5 text-center ring-1 ring-surface-border">
+      <dt className="flex items-center justify-center gap-1 text-[11px] font-medium uppercase tracking-wider text-slate-500">
+        {icon}
+        {label}
+      </dt>
+      <dd className="mt-1 font-mono text-base font-bold tabular-nums text-white">{value}</dd>
+      {hint ? <dd className="text-[10px] text-slate-600">{hint}</dd> : null}
+    </div>
+  );
+}
+
+function MarketPanel({
+  displayTitle,
+  isPro,
+  history,
+  loading,
+}: {
+  displayTitle: string;
+  isPro: boolean;
+  history: PriceHistory | null;
+  loading: boolean;
+}) {
+  if (!isPro) {
+    return (
+      <div className="space-y-2 rounded-xl bg-surface-sunken p-4 text-center ring-1 ring-surface-border">
+        <p className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-200">
+          <ChartColumn className="h-4 w-4 text-blue-400" aria-hidden />
+          Realised sale prices live here
+        </p>
+        <p className="text-xs text-slate-500">
+          Per-card price history, averages and trend charts are a WikiDecks PRO perk.
+        </p>
+        <Link href="/pro" className="btn-primary mt-1 inline-flex">
+          <Crown className="h-4 w-4" aria-hidden />
+          Upgrade to PRO
+        </Link>
+      </div>
+    );
+  }
+
+  if (loading || !history) {
+    return (
+      <p className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
+        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+        Loading realised prices…
+      </p>
+    );
+  }
+
+  if (history.points.length === 0) {
+    return (
+      <p className="rounded-xl bg-surface-sunken px-4 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
+        No recorded sales for {displayTitle} yet — a listing here would set the market.
+      </p>
+    );
+  }
+
+  const max = Math.max(...history.points.map((point) => point.price));
+  return (
+    <div>
+      <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+        <ChartColumn className="h-3.5 w-3.5" aria-hidden />
+        Last {history.points.length} sales · avg {formatNumber(history.stats.avgSold)}
+      </h3>
+      <ul className="space-y-1.5">
+        {history.points.map((point) => (
+          <li key={`${point.soldAt}-${point.price}`} className="flex items-center gap-2 text-xs">
+            <span className="w-16 shrink-0 font-mono tabular-nums text-amber-300">
+              {formatNumber(point.price)}
+            </span>
+            <span
+              className="h-2.5 rounded bg-blue-500/60"
+              style={{ width: `${Math.max(4, Math.round((point.price / max) * 100))}%` }}
+            />
+            <span className="shrink-0 text-slate-500">
+              {new Date(point.soldAt).toLocaleDateString()}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

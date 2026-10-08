@@ -12,6 +12,7 @@
  */
 
 import type { DisplayCard } from './card-types';
+import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 
@@ -28,6 +29,8 @@ export interface PurchaseSlot {
   duplicate: boolean;
   refundedCoins: number;
   rolledRarity: RarityTier;
+  /** Pull treatment for this slot (shown on duplicates too). */
+  variant: CardVariant;
   /** `null` for a duplicate slot; use `rolledRarity` to label it. */
   card: PurchasedCard | null;
 }
@@ -71,6 +74,10 @@ export interface CollectionResponse {
 export interface CollectionCard extends DisplayCard {
   userCardId: string;
   tags: string[];
+  /** True while the copy backs an ACTIVE auction (escrow lock). */
+  inAuction: boolean;
+  /** Pull treatment of this copy (rolled at open time). */
+  variant: CardVariant;
 }
 
 export interface CollectionQuery {
@@ -233,7 +240,13 @@ export interface FreeBoosterResult {
 }
 
 export interface AuctionResult {
-  auction: { id: string; startingBid: number; expiresAt: string; status: string };
+  auction: {
+    id: string;
+    startingBid: number;
+    buyoutPrice: number | null;
+    expiresAt: string;
+    status: string;
+  };
   activeLimit: number;
 }
 
@@ -256,6 +269,8 @@ export interface AuctionListing {
   id: string;
   userCardId: string;
   startingBid: number;
+  /** Instant-buy price, or null for auction-only listings. */
+  buyoutPrice: number | null;
   currentBid: number;
   highestBidderId: string | null;
   highestBidder: { id: string; username: string } | null;
@@ -297,12 +312,82 @@ export interface PriceHistory {
   }>;
 }
 
-/** Start a Stripe Checkout Session for coins or PRO. */
-export function startCheckout(kind: 'coins' | 'pro', bundleId?: string): Promise<CheckoutResult> {
+/** Start a Stripe Checkout Session for coins, pack recharges or PRO. */
+export function startCheckout(
+  kind: 'coins' | 'packs' | 'pro',
+  bundleId?: string,
+): Promise<CheckoutResult> {
   return request<CheckoutResult>('/api/stripe/checkout', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(bundleId ? { kind, bundleId } : { kind }),
+  });
+}
+
+export interface TradeUpResult {
+  reward: {
+    id: string;
+    wikiTitle: string;
+    displayTitle: string;
+    snippet: string;
+    imageUrl: string | null;
+    pageUrl: string;
+    rarity: RarityTier;
+    rarityLabel: string;
+    raritySlug: string;
+    atk: number;
+    def: number;
+    power: number;
+    pageviews: number;
+    categories: string[];
+    variant: CardVariant;
+  };
+  consumedCount: number;
+  inheritedTag: string | null;
+}
+
+/**
+ * Fuse 5 copies of one tier into 1 of the next. Shared-tag inputs inherit
+ * their collection; mixed inputs draw from the global pool.
+ */
+export function tradeUpCraft(userCardIds: string[]): Promise<TradeUpResult> {
+  return request<TradeUpResult>('/api/crafting/trade-up', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardIds }),
+  });
+}
+
+export interface ThemedSlot {
+  slot: number;
+  rarity: RarityTier;
+  variant: CardVariant;
+  card: PurchasedCard;
+}
+
+export interface ThemedPackResult {
+  purchaseId: string;
+  theme: string;
+  themeName: string;
+  cost: number;
+  refundedCoins: number;
+  coinsRemaining: number;
+  slots: ThemedSlot[];
+  purchasedAt: string;
+}
+
+/**
+ * Open a collection-themed booster: every card carries the theme's
+ * category. Premium coin price for targeted pulls.
+ */
+export function openThemedPack(
+  theme: string,
+  turnstileToken?: string | null,
+): Promise<ThemedPackResult> {
+  return request<ThemedPackResult>('/api/packs/open-themed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ theme, ...(turnstileToken ? { turnstileToken } : {}) }),
   });
 }
 
@@ -336,6 +421,25 @@ export function setFavorite(
   });
 }
 
+export interface DustResult {
+  userCardId: string;
+  coinsCredited: number;
+  coins: number;
+}
+
+/**
+ * Recycle an owned copy for 1 coin. Locked copies (auction escrow, pending
+ * trades) are refused with 409 — the modal surfaces that before calling,
+ * this is the enforcement.
+ */
+export function dustCard(userCardId: string): Promise<DustResult> {
+  return request<DustResult>('/api/collection/dust', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardId }),
+  });
+}
+
 /** Replace the tag set on an owned copy (validated server-side). */
 export function setCardTags(
   userCardId: string,
@@ -352,6 +456,8 @@ export function setCardTags(
 export function createAuction(input: {
   userCardId: string;
   startingBid: number;
+  /** Optional instant-buy price; must exceed the starting bid. */
+  buyoutPrice?: number | null;
   durationHours?: number;
 }): Promise<AuctionResult> {
   return request<AuctionResult>('/api/auctions/create', {
@@ -411,6 +517,61 @@ export function cancelAuction(auctionId: string): Promise<{ auctionId: string; s
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ auctionId }),
   });
+}
+
+export interface BuyoutResult {
+  auctionId: string;
+  price: number;
+  fee: number;
+  sellerReceives: number;
+  coinsRemaining: number;
+  invalidatedTrades: number;
+}
+
+/**
+ * Instantly buy a listing at its buyout price. The seller is credited minus
+ * the 5% burned marketplace fee; a standing bidder's escrow is refunded.
+ */
+export function buyoutAuction(auctionId: string): Promise<BuyoutResult> {
+  return request<BuyoutResult>(`/api/auctions/${auctionId}/bid`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ buyout: true }),
+  });
+}
+
+export interface MyBid {
+  auctionId: string;
+  status: string;
+  startingBid: number;
+  buyoutPrice: number | null;
+  currentBid: number;
+  highestBidderId: string | null;
+  expiresAt: string;
+  bidsCount: number;
+  /** My latest escrowed amount on this auction. */
+  myBid: number | null;
+  /** True when I hold the standing bid. */
+  winning: boolean;
+  seller: { id: string; username: string };
+  card: {
+    id: string;
+    displayTitle: string;
+    imageUrl: string | null;
+    rarity: string;
+    rarityLabel: string;
+    atk: number;
+    def: number;
+    power: number;
+  };
+}
+
+/**
+ * The bidder's dashboard: live auctions I have bid on plus settled ones I
+ * touched. Refunded, outbid attempts stay visible in `history`.
+ */
+export function getMyBids(): Promise<{ active: MyBid[]; history: MyBid[] }> {
+  return request<{ active: MyBid[]; history: MyBid[] }>('/api/auctions/bids');
 }
 
 /** Realised price history. PRO only (403 otherwise). */
@@ -782,6 +943,8 @@ export function claimSetReward(category: string): Promise<{
 export interface BoosterState {
   boosters: number;
   cap: number;
+  /** Minutes per pack on the caller's tier (10 FREE, 3 PRO). Absent on old cached reads. */
+  refillMinutes?: number;
   nextRefillAt: string;
 }
 

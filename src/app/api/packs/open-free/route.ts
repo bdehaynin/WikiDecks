@@ -3,7 +3,8 @@
  * ---------------------------------------------------------------------------
  * `POST /api/packs/open-free` — spend one stockpiled free booster.
  *
- * Stockpile: 1 pack accrues per 10 minutes up to a cap of 10, reconciled
+ * Stockpile: 1 pack accrues per period up to a cap of 10 — every 10 minutes
+ * for FREE players, every 3 minutes for PRO (`TIER_LIMITS`) — reconciled
  * from `lastBoosterRefillAt` on every call (see `lib/boosters.ts`) — no cron
  * needed. The spend runs as optimistic concurrency on the stored counter:
  * the update only lands when the counter still holds the value the
@@ -22,6 +23,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { computeBoosters } from '@/lib/boosters';
+import { limitsForUser } from '@/lib/pro';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { openFreeBooster } from '@/lib/server/pack-opener';
@@ -49,13 +51,26 @@ export async function POST(request: Request) {
   const now = Date.now();
   const holder = await prisma.user.findUnique({
     where: { id: userId },
-    select: { freeBoosters: true, lastBoosterRefillAt: true },
+    select: {
+      freeBoosters: true,
+      lastBoosterRefillAt: true,
+      subscriptionTier: true,
+      subscriptionExpiresAt: true,
+    },
   });
   if (!holder) return fail('Account no longer exists.', 401);
 
-  const reconciled = computeBoosters(holder.freeBoosters, holder.lastBoosterRefillAt, now);
+  // PRO accrues a pack every 3 minutes, FREE every 10 (TIER_LIMITS).
+  const refillMs = limitsForUser(holder).freePackCooldownMs;
+  const reconciled = computeBoosters(
+    holder.freeBoosters,
+    holder.lastBoosterRefillAt,
+    now,
+    refillMs,
+  );
   if (reconciled.available < 1) {
-    return fail('No free boosters stockpiled. One accrues every 10 minutes.', 429, {
+    const minutes = Math.round(refillMs / 60_000);
+    return fail(`No free boosters stockpiled. One accrues every ${minutes} minutes.`, 429, {
       code: 'NO_BOOSTERS',
       boosters: 0,
       nextRefillAt: new Date(now + reconciled.nextRefillInMs).toISOString(),
@@ -98,7 +113,15 @@ export async function POST(request: Request) {
     if (spent.count === 0) return { kind: 'conflict' as const };
 
     const granted = await tx.userCard.createMany({
-      data: opening.cards.map((card) => ({ userId, cardId: card.id })),
+      data: opening.cards.map((card, index) => {
+        const variant = opening.variants[index] ?? { isFullArt: false, isShiny: false };
+        return {
+          userId,
+          cardId: card.id,
+          isFullArt: variant.isFullArt,
+          isShiny: variant.isShiny,
+        };
+      }),
       skipDuplicates: true,
     });
     return { kind: 'ok' as const, grantedCount: granted.count };
@@ -112,7 +135,12 @@ export async function POST(request: Request) {
       where: { id: userId },
       select: { freeBoosters: true, lastBoosterRefillAt: true },
     });
-    const state = computeBoosters(fresh?.freeBoosters ?? 0, fresh?.lastBoosterRefillAt ?? null);
+    const state = computeBoosters(
+      fresh?.freeBoosters ?? 0,
+      fresh?.lastBoosterRefillAt ?? null,
+      Date.now(),
+      refillMs,
+    );
     return fail('That booster was just spent elsewhere. Try again.', 429, {
       code: 'NO_BOOSTERS',
       boosters: state.available,
@@ -123,7 +151,7 @@ export async function POST(request: Request) {
   const remaining = reconciled.available - 1;
   // Re-derive the clock from the persisted state: at cap the anchor parks at
   // spend time, otherwise the leftover fraction carries forward.
-  const after = computeBoosters(remaining, reconciled.lastRefillAt, Date.now());
+  const after = computeBoosters(remaining, reconciled.lastRefillAt, Date.now(), refillMs);
   return NextResponse.json(
     {
       opening,

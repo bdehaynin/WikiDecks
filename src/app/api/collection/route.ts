@@ -150,6 +150,10 @@ export async function GET(request: Request) {
           pageviews: card.pageviews,
           categories: card.categories,
           isFavorite: row.isFavorite,
+          // Escrow lock: the sell modal hides copies already on the block.
+          inAuction: row.inAuction,
+          // Pull treatment of this copy (rolled at open time).
+          variant: { isFullArt: row.isFullArt, isShiny: row.isShiny },
           tags: row.tags,
           acquiredAt: row.acquiredAt.toISOString(),
         };

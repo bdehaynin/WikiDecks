@@ -54,7 +54,7 @@ const NAV_ITEMS = [
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
   { href: '/collection', label: 'Collection', icon: BookMarked },
   { href: '/trades', label: 'Trades', icon: ArrowLeftRight },
-  { href: '/marketplace', label: 'Marketplace', icon: Store },
+  { href: '/auctions', label: 'Auctions', icon: Store },
   { href: '/profile', label: 'Profile', icon: UserRound },
   { href: '/catalog', label: 'Catalog', icon: BookOpen },
   { href: '/guilds', label: 'Guilds', icon: Users },

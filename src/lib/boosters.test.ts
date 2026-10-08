@@ -74,3 +74,26 @@ describe('computeBoosters', () => {
     expect(stored).toBe(3);
   });
 });
+
+describe('tier periods', () => {
+  const PRO_REFILL_MS = 3 * MIN;
+
+  it('accrues three times faster on the PRO period', () => {
+    const free = computeBoosters(0, new Date(T0), T0 + 9 * MIN);
+    expect(free.available).toBe(0);
+    const pro = computeBoosters(0, new Date(T0), T0 + 9 * MIN, PRO_REFILL_MS);
+    expect(pro.available).toBe(3);
+    expect(pro.nextRefillInMs).toBe(PRO_REFILL_MS);
+  });
+
+  it('keeps the same cap on every tier', () => {
+    const pro = computeBoosters(9, new Date(T0), T0 + 60 * MIN, PRO_REFILL_MS);
+    expect(pro.available).toBe(BOOSTER_CAP);
+    expect(pro.nextRefillInMs).toBe(0);
+  });
+
+  it('falls back to the FREE period for garbage input', () => {
+    expect(computeBoosters(0, null, T0, NaN).nextRefillInMs).toBe(BOOSTER_REFILL_MS);
+    expect(computeBoosters(0, null, T0, -5).nextRefillInMs).toBe(BOOSTER_REFILL_MS);
+  });
+});

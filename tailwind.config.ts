@@ -94,10 +94,19 @@ const config: Config = {
             transform: 'translateY(-8px)',
           },
         },
+        // Holographic foil sweep for shiny printings: a diagonal sheen
+        // travelling across the frame. Background-position animates so no
+        // JS is involved and `prefers-reduced-motion` still applies via
+        // the shared `motion-safe` variant at the call site.
+        foil: {
+          '0%': { backgroundPosition: '-200% 0' },
+          '100%': { backgroundPosition: '200% 0' },
+        },
       },
       animation: {
         'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'float-slow': 'float-slow 6s ease-in-out infinite',
+        foil: 'foil 3.5s linear infinite',
       },
     },
   },

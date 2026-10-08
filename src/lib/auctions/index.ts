@@ -1,5 +1,5 @@
 /**
- * lib/auctions.ts
+ * lib/auctions/index.ts
  * ---------------------------------------------------------------------------
  * Auction-house rules: minimum bids, bid validation, escrow balance math and
  * settlement outcomes.
@@ -20,8 +20,21 @@
 
 export const AUCTION_MIN_BID = 1;
 
-/** Minimum raise over the standing bid. Kept at 1 coin: simple, legible. */
-export const AUCTION_MIN_INCREMENT = 1;
+/**
+ * Minimum raise over the standing bid, in basis points (500 = 5%).
+ *
+ * Raises must beat both +1 coin (so penny auctions stay biddable) and +5%
+ * (so whales cannot snipe a 10,000-coin listing for 10,001). Whichever is
+ * larger wins.
+ */
+export const AUCTION_MIN_RAISE_BPS = 500;
+
+/**
+ * Marketplace fee on instant buyouts, in basis points (500 = 5%). Burned —
+ * credited to nobody — as a coin sink against economy inflation. Auctions
+ * won by bidding pay no fee.
+ */
+export const MARKETPLACE_FEE_BPS = 500;
 
 /** Default listing duration when the client omits it. */
 export const AUCTION_DEFAULT_DURATION_HOURS = 72;
@@ -49,10 +62,17 @@ export function isAuctionExpired(expiresAt: Date | string, now: number = Date.no
  * Lowest acceptable amount for the next bid.
  *
  * The opening bid must meet the seller's reserve; every later bid must beat
- * the standing bid by at least `AUCTION_MIN_INCREMENT`.
+ * the standing bid by at least 1 coin *and* at least 5%, whichever demands
+ * more. Raises are rounded up so fractional thresholds never admit a bid
+ * below the true +5% line.
  */
 export function minNextBid(auction: Pick<AuctionLike, 'startingBid' | 'currentBid'>): number {
-  if (auction.currentBid > 0) return auction.currentBid + AUCTION_MIN_INCREMENT;
+  if (auction.currentBid > 0) {
+    return Math.max(
+      auction.currentBid + 1,
+      Math.ceil((auction.currentBid * (10_000 + AUCTION_MIN_RAISE_BPS)) / 10_000),
+    );
+  }
   return Math.max(AUCTION_MIN_BID, Math.floor(auction.startingBid));
 }
 
@@ -187,24 +207,31 @@ export function settleOutcome(input: {
 export interface ListingInput {
   userCardId: string;
   startingBid: number;
+  /** Optional instant-buy price. Null = auction-only. */
+  buyoutPrice: number | null;
   durationHours: number;
 }
 
 export type ListingInputError =
   | { ok: false; reason: 'USER_CARD_ID_REQUIRED' }
   | { ok: false; reason: 'BAD_STARTING_BID' }
+  | { ok: false; reason: 'BAD_BUYOUT' }
   | { ok: false; reason: 'BAD_DURATION' };
 
 /**
  * Parse and normalise a create-listing body.
  *
  * Accepts the legacy `minBid` field as an alias for `startingBid` so older
- * clients keep working after the column rename.
+ * clients keep working after the column rename. A buyout price, when given,
+ * must be a positive integer strictly above the reserve — a buyout at or
+ * below the opening bid would let the first bidder end the auction for
+ * nothing extra.
  */
 export function parseListingInput(body: {
   userCardId?: unknown;
   startingBid?: unknown;
   minBid?: unknown;
+  buyoutPrice?: unknown;
   durationHours?: unknown;
 }): { ok: true; input: ListingInput } | ListingInputError {
   const userCardId = typeof body.userCardId === 'string' ? body.userCardId : '';
@@ -214,6 +241,15 @@ export function parseListingInput(body: {
   const startingBid = typeof rawBid === 'number' ? Math.floor(rawBid) : NaN;
   if (!Number.isInteger(startingBid) || startingBid < AUCTION_MIN_BID) {
     return { ok: false, reason: 'BAD_STARTING_BID' };
+  }
+
+  let buyoutPrice: number | null = null;
+  if (body.buyoutPrice !== undefined && body.buyoutPrice !== null) {
+    const parsed = typeof body.buyoutPrice === 'number' ? Math.floor(body.buyoutPrice) : NaN;
+    if (!Number.isInteger(parsed) || parsed <= startingBid) {
+      return { ok: false, reason: 'BAD_BUYOUT' };
+    }
+    buyoutPrice = parsed;
   }
 
   const durationHours =
@@ -228,5 +264,66 @@ export function parseListingInput(body: {
     return { ok: false, reason: 'BAD_DURATION' };
   }
 
-  return { ok: true, input: { userCardId, startingBid, durationHours } };
+  return { ok: true, input: { userCardId, startingBid, buyoutPrice, durationHours } };
+}
+
+export interface BuyoutSplit {
+  /** What the buyer pays (the listed buyout price). */
+  price: number;
+  /** Marketplace fee, burned as a coin sink. */
+  fee: number;
+  /** What the seller is credited. */
+  sellerReceives: number;
+}
+
+/**
+ * Split a buyout price into buyer cost, burned fee and seller proceeds.
+ *
+ * The fee rounds down, so the seller is never shorted by a fraction and a
+ * 1-coin buyout stays fee-free rather than rounding against someone.
+ */
+export function splitBuyout(price: number): BuyoutSplit {
+  const fee = Math.floor((price * MARKETPLACE_FEE_BPS) / 10_000);
+  return { price, fee, sellerReceives: price - fee };
+}
+
+export type BuyoutRejection =
+  'NOT_ACTIVE' | 'ENDED' | 'OWN_AUCTION' | 'NO_BUYOUT' | 'INSUFFICIENT_FUNDS';
+
+export type BuyoutValidation = { ok: true; price: number } | { ok: false; reason: BuyoutRejection };
+
+/**
+ * Decide whether an instant buyout may proceed, before any coins move.
+ *
+ * Same check order as `validateBid` (lifecycle, ownership, offer, funds)
+ * so both entry points report the same way. Unlike bidding there is no
+ * minimum to compute — the price is the seller's fixed offer.
+ */
+export function validateBuyout(input: {
+  auction: AuctionLike & { buyoutPrice: number | null };
+  buyerId: string;
+  /** Current coin balance of the buyer (before payment). */
+  buyerCoins: number;
+  now?: number;
+}): BuyoutValidation {
+  const { auction, buyerId, buyerCoins } = input;
+  const now = input.now ?? Date.now();
+
+  if (auction.status !== 'ACTIVE') {
+    return { ok: false, reason: 'NOT_ACTIVE' };
+  }
+  if (isAuctionExpired(auction.expiresAt, now)) {
+    return { ok: false, reason: 'ENDED' };
+  }
+  if (auction.sellerId === buyerId) {
+    return { ok: false, reason: 'OWN_AUCTION' };
+  }
+  const price = auction.buyoutPrice;
+  if (price === null || !Number.isInteger(price) || price <= 0) {
+    return { ok: false, reason: 'NO_BUYOUT' };
+  }
+  if (!Number.isInteger(buyerCoins) || buyerCoins < price) {
+    return { ok: false, reason: 'INSUFFICIENT_FUNDS' };
+  }
+  return { ok: true, price };
 }

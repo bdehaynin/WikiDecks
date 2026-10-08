@@ -20,7 +20,16 @@
 
 import Stripe from 'stripe';
 
-import { COIN_BUNDLES, formatCents, getCoinBundle, type CoinBundle } from './products';
+import {
+  COIN_BUNDLES,
+  formatCents,
+  getCoinBundle,
+  PACK_RECHARGE_BLURB,
+  PACK_RECHARGE_LABEL,
+  PACK_RECHARGE_PACKS,
+  PACK_RECHARGE_PRICE_CENTS,
+  type CoinBundle,
+} from './products';
 
 /** All prices are in Canadian dollars. */
 export const STRIPE_CURRENCY = 'cad' as const;
@@ -29,7 +38,15 @@ export const STRIPE_CURRENCY = 'cad' as const;
 // place. Client components must import from `./products` instead — importing
 // this module would bundle the Stripe server SDK into browser JavaScript.
 export type { CoinBundle };
-export { COIN_BUNDLES, formatCents, getCoinBundle };
+export {
+  COIN_BUNDLES,
+  formatCents,
+  getCoinBundle,
+  PACK_RECHARGE_BLURB,
+  PACK_RECHARGE_LABEL,
+  PACK_RECHARGE_PACKS,
+  PACK_RECHARGE_PRICE_CENTS,
+};
 
 function requiredEnv(name: string): string {
   const value = process.env[name];

@@ -24,6 +24,7 @@
  * repeats:
  *   - coin credit: `CoinPurchase.stripeSessionId` is unique; the second
  *     delivery hits the constraint and becomes a no-op inside one transaction.
+ *   - pack recharge: same pattern on `PackRecharge.stripeSessionId`.
  *   - subscription updates: setting the same tier/expiry twice is harmless.
  *
  * A 500 (DB down) intentionally triggers a Stripe retry later; the same
@@ -34,6 +35,8 @@ import { NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 
 import { prisma } from '@/lib/prisma';
+import { BOOSTER_CAP } from '@/lib/boosters';
+import { PACK_RECHARGE_PACKS } from '@/lib/stripe';
 import { getStripe, getWebhookSecret } from '@/lib/stripe';
 
 export const runtime = 'nodejs';
@@ -71,7 +74,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
   const metadata = session.metadata ?? {};
   const userId = typeof metadata.userId === 'string' ? metadata.userId : null;
   const kind = metadata.kind;
-  if (!userId || (kind !== 'coins' && kind !== 'pro')) {
+  if (!userId || (kind !== 'coins' && kind !== 'packs' && kind !== 'pro')) {
     console.warn('[stripe/webhook] session without usable metadata:', session.id);
     return;
   }
@@ -104,6 +107,41 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
     } catch (error) {
       if (error instanceof Error && error.message.includes('Unique constraint')) {
         return; // Redelivery of an already-credited purchase.
+      }
+      throw error;
+    }
+    return;
+  }
+
+  if (kind === 'packs') {
+    // Instant booster recharge: credit PACK_RECHARGE_PACKS stockpiled packs,
+    // capped at BOOSTER_CAP. The count comes from the server table, never
+    // from session metadata — a forged `packs` value buys nothing extra.
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.packRecharge.create({
+          data: {
+            userId,
+            stripeSessionId: session.id,
+            packs: PACK_RECHARGE_PACKS,
+            amountCents: session.amount_total ?? 0,
+            currency: (session.currency ?? 'cad').toLowerCase(),
+          },
+        });
+        const holder = await tx.user.findUnique({
+          where: { id: userId },
+          select: { freeBoosters: true },
+        });
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            freeBoosters: Math.min(BOOSTER_CAP, (holder?.freeBoosters ?? 0) + PACK_RECHARGE_PACKS),
+          },
+        });
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('Unique constraint')) {
+        return; // Redelivery of an already-credited recharge.
       }
       throw error;
     }

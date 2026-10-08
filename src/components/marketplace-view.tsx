@@ -42,20 +42,24 @@ import {
 
 import {
   ApiError,
+  buyoutAuction,
   cancelAuction,
   createAuction,
   errorMessage,
   getCollection,
   getMarketHistory,
   getMarketStats,
+  getMyBids,
   listAuctions,
   placeAuctionBid,
   settleAuctions,
   type AuctionListing,
   type CollectionCard,
   type MarketStats,
+  type MyBid,
   type PriceHistory,
 } from '@/lib/api-client';
+import { minNextBid } from '@/lib/auctions';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_CODES, RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
@@ -63,6 +67,7 @@ import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
+import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
@@ -95,6 +100,46 @@ function toDisplayCard(listing: AuctionListing): DisplayCard {
   };
 }
 
+/**
+ * Adapt a bids-dashboard row to the shape `BidModal` edits.
+ *
+ * Only the modal consumes this: it reads the id, prices, bids and display
+ * title, and re-fetches the board after bidding. The catalogue placeholders
+ * below (wiki title, snippet, slug) never render — the modal shows no card
+ * artwork — so they are filled from the display title rather than fetched.
+ */
+function myBidToListing(bid: MyBid): AuctionListing {
+  return {
+    id: bid.auctionId,
+    userCardId: '',
+    startingBid: bid.startingBid,
+    buyoutPrice: bid.buyoutPrice,
+    currentBid: bid.currentBid,
+    highestBidderId: bid.highestBidderId,
+    highestBidder: null,
+    expiresAt: bid.expiresAt,
+    createdAt: bid.expiresAt,
+    bidsCount: bid.bidsCount,
+    seller: bid.seller,
+    isSeller: false,
+    isHighestBidder: bid.winning,
+    card: {
+      id: bid.card.id,
+      wikiTitle: bid.card.displayTitle,
+      displayTitle: bid.card.displayTitle,
+      snippet: '',
+      imageUrl: bid.card.imageUrl,
+      rarity: bid.card.rarity as RarityTier,
+      rarityLabel: bid.card.rarityLabel,
+      raritySlug: '',
+      atk: bid.card.atk,
+      def: bid.card.def,
+      power: bid.card.power,
+      pageviews: 0,
+    },
+  };
+}
+
 export function MarketplaceView() {
   const { data: session, status } = useSession();
   const { coins, setCoins, isPro } = usePlayer();
@@ -112,7 +157,15 @@ export function MarketplaceView() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
   const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
+  const [details, setDetails] = useState<AuctionListing | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [tab, setTab] = useState<'market' | 'bids' | 'listings'>('market');
+
+  const [myListings, setMyListings] = useState<AuctionListing[]>([]);
+  const [listingsLoading, setListingsLoading] = useState(false);
+  const [bids, setBids] = useState<{ active: MyBid[]; history: MyBid[] } | null>(null);
+  const [bidsLoading, setBidsLoading] = useState(false);
+  const [claimNote, setClaimNote] = useState<string | null>(null);
 
   const isSignedIn = Boolean(session?.user);
 
@@ -137,7 +190,7 @@ export function MarketplaceView() {
       setAuctions(board.auctions);
       setStats(market);
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not load the marketplace.'));
+      setError(errorMessage(cause, 'Could not load the auction house.'));
     } finally {
       setIsLoading(false);
     }
@@ -162,19 +215,72 @@ export function MarketplaceView() {
   const listedCopyIds = useMemo(() => new Set(auctions.map((a) => a.userCardId)), [auctions]);
   const { notify } = useToast();
 
+  const refreshListings = useCallback(async () => {
+    setListingsLoading(true);
+    try {
+      const board = await listAuctions({ mine: true, sort: 'ending', limit: 60 });
+      setMyListings(board.auctions);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load your listings.'));
+    } finally {
+      setListingsLoading(false);
+    }
+  }, [notify]);
+
+  const refreshBids = useCallback(async () => {
+    setBidsLoading(true);
+    try {
+      setBids(await getMyBids());
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load your bids.'));
+    } finally {
+      setBidsLoading(false);
+    }
+  }, [notify]);
+
+  // "Claim" finished auctions: settlement is permissionless and idempotent,
+  // so anyone can close due listings. Running it here credits sellers and
+  // transfers won copies, then every tab refreshes to show the outcome.
+  const claimFinished = useCallback(async () => {
+    setClaimNote(null);
+    try {
+      const result = await settleAuctions();
+      const sold = result.settled.filter((row) => row.outcome === 'sold').length;
+      const expired = result.settled.length - sold;
+      const note =
+        result.settled.length === 0
+          ? 'Nothing to claim — no auctions have finished yet.'
+          : `Settled ${result.settled.length}: ${sold} sold, ${expired} returned to seller.`;
+      setClaimNote(note);
+      notify(note, 'success');
+      await Promise.all([refresh(), refreshListings(), refreshBids()]);
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not settle finished auctions.');
+      setClaimNote(message);
+      notify(message);
+    }
+  }, [refresh, refreshListings, refreshBids, notify]);
+
+  // Opening a tab lazily loads its data once; mutations refresh explicitly.
+  useEffect(() => {
+    if (tab === 'listings' && myListings.length === 0 && !listingsLoading) void refreshListings();
+    if (tab === 'bids' && bids === null && !bidsLoading) void refreshBids();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
   const cancelListing = useCallback(
     async (auctionId: string) => {
       try {
         await cancelAuction(auctionId);
         notify('Listing cancelled.', 'success');
-        await refresh();
+        await Promise.all([refresh(), refreshListings()]);
       } catch (cause) {
         const message = errorMessage(cause, 'Could not cancel the listing.');
         setError(message);
         notify(message);
       }
     },
-    [refresh, notify],
+    [refresh, refreshListings, notify],
   );
 
   if (status === 'loading') {
@@ -191,13 +297,13 @@ export function MarketplaceView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Store className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to enter the marketplace</h2>
+          <h2 className="text-lg font-semibold text-white">Sign in to enter the auction house</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Auctions, bidding and market history live on your account.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
-          <Link href="/login?callbackUrl=/marketplace" className="btn-primary">
+          <Link href="/login?callbackUrl=/auctions" className="btn-primary">
             <LogIn className="h-4 w-4" aria-hidden />
             Sign in
           </Link>
@@ -213,110 +319,160 @@ export function MarketplaceView() {
     <div className="space-y-6">
       <MarketSummary stats={stats} />
 
-      {/* ---------------------------------------------------------- Toolbar */}
-      <div className="panel flex flex-wrap items-center gap-3 p-4">
-        <div className="relative min-w-[12rem] flex-1">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search title or article text…"
-            aria-label="Search auctions"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <FilterChip onClick={() => setRarity(null)} active={rarity === null} label="All" />
-          {RARITY_TIERS.map((tier) => (
-            <FilterChip
-              key={tier}
-              onClick={() => setRarity(rarity === tier ? null : tier)}
-              active={rarity === tier}
-              label={RARITY_LABELS[tier]}
-            />
-          ))}
-        </div>
-
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-xs text-slate-400">
-            <input
-              type="checkbox"
-              checked={mineOnly}
-              onChange={(event) => setMineOnly(event.target.checked)}
-              className="h-4 w-4 rounded border-surface-border bg-surface-sunken text-blue-500"
-            />
-            My listings
-          </label>
-          <select
-            value={sort}
-            onChange={(event) =>
-              setSort(event.target.value as 'ending' | 'recent' | 'lowest' | 'highest')
-            }
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            aria-label="Sort auctions"
-          >
-            <option value="ending">Ending soon</option>
-            <option value="recent">Recently listed</option>
-            <option value="lowest">Lowest bid</option>
-            <option value="highest">Highest bid</option>
-          </select>
-          <button type="button" onClick={() => setShowCreate(true)} className="btn-primary">
-            <Plus className="h-4 w-4" aria-hidden />
-            Sell a card
-          </button>
-        </div>
+      <div
+        className="flex gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
+        role="tablist"
+        aria-label="Auction sections"
+      >
+        <SectionTab active={tab === 'market'} onClick={() => setTab('market')} label="Market" />
+        <SectionTab
+          active={tab === 'bids'}
+          onClick={() => setTab('bids')}
+          label={`My bids${bids ? ` (${bids.active.length})` : ''}`}
+        />
+        <SectionTab
+          active={tab === 'listings'}
+          onClick={() => setTab('listings')}
+          label={`My listings${myListings.length > 0 ? ` (${myListings.length})` : ''}`}
+        />
       </div>
 
-      {error ? (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
-        >
-          {error}
-        </p>
+      {tab === 'market' ? (
+        <>
+          {/* ---------------------------------------------------------- Toolbar */}
+          <div className="panel flex flex-wrap items-center gap-3 p-4">
+            <div className="relative min-w-[12rem] flex-1">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search title or article text…"
+                aria-label="Search auctions"
+                className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <FilterChip onClick={() => setRarity(null)} active={rarity === null} label="All" />
+              {RARITY_TIERS.map((tier) => (
+                <FilterChip
+                  key={tier}
+                  onClick={() => setRarity(rarity === tier ? null : tier)}
+                  active={rarity === tier}
+                  label={RARITY_LABELS[tier]}
+                />
+              ))}
+            </div>
+
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-xs text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={mineOnly}
+                  onChange={(event) => setMineOnly(event.target.checked)}
+                  className="h-4 w-4 rounded border-surface-border bg-surface-sunken text-blue-500"
+                />
+                My listings
+              </label>
+              <select
+                value={sort}
+                onChange={(event) =>
+                  setSort(event.target.value as 'ending' | 'recent' | 'lowest' | 'highest')
+                }
+                className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                aria-label="Sort auctions"
+              >
+                <option value="ending">Ending soon</option>
+                <option value="recent">Recently listed</option>
+                <option value="lowest">Lowest bid</option>
+                <option value="highest">Highest bid</option>
+              </select>
+              <button type="button" onClick={() => setShowCreate(true)} className="btn-primary">
+                <Plus className="h-4 w-4" aria-hidden />
+                Sell a card
+              </button>
+            </div>
+          </div>
+
+          {error ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+            >
+              {error}
+            </p>
+          ) : null}
+
+          {/* -------------------------------------------------------------- Grid */}
+          {isLoading && auctions.length === 0 ? (
+            <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+              <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+              <span className="sr-only">Loading auctions</span>
+            </div>
+          ) : auctions.length > 0 ? (
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {auctions.map((auction) => (
+                <li key={auction.id} className="flex flex-col gap-2">
+                  <WikiCard card={toDisplayCard(auction)} onSelect={() => setDetails(auction)} />
+                  <AuctionMeta
+                    auction={auction}
+                    now={now}
+                    onBid={() => setBidTarget(auction)}
+                    onCancel={() => void cancelListing(auction.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
+              <Gavel className="h-9 w-9 text-slate-600" aria-hidden />
+              <h2 className="text-lg font-semibold text-white">No auctions right now</h2>
+              <p className="max-w-md text-sm text-slate-400">
+                {mineOnly
+                  ? 'You have no listings matching these filters. List a card to start your first auction.'
+                  : 'Be the first to list a card — every auction starts below.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowCreate(true)}
+                className="btn-primary mt-1"
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                Sell a card
+              </button>
+            </div>
+          )}
+        </>
       ) : null}
 
-      {/* -------------------------------------------------------------- Grid */}
-      {isLoading && auctions.length === 0 ? (
-        <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-          <span className="sr-only">Loading auctions</span>
-        </div>
-      ) : auctions.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {auctions.map((auction) => (
-            <li key={auction.id} className="flex flex-col gap-2">
-              <WikiCard card={toDisplayCard(auction)} />
-              <AuctionMeta
-                auction={auction}
-                now={now}
-                onBid={() => setBidTarget(auction)}
-                onCancel={() => void cancelListing(auction.id)}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-          <Gavel className="h-9 w-9 text-slate-600" aria-hidden />
-          <h2 className="text-lg font-semibold text-white">No auctions right now</h2>
-          <p className="max-w-md text-sm text-slate-400">
-            {mineOnly
-              ? 'You have no listings matching these filters. List a card to start your first auction.'
-              : 'Be the first to list a card — every auction starts below.'}
-          </p>
-          <button type="button" onClick={() => setShowCreate(true)} className="btn-primary mt-1">
-            <Plus className="h-4 w-4" aria-hidden />
-            Sell a card
-          </button>
-        </div>
-      )}
+      {tab === 'listings' ? (
+        <MyListingsPanel
+          listings={myListings}
+          isLoading={listingsLoading}
+          now={now}
+          claimNote={claimNote}
+          onClaim={() => void claimFinished()}
+          onRefresh={() => void refreshListings()}
+          onCancel={(id) => void cancelListing(id)}
+          onOpenSell={() => setShowCreate(true)}
+          onOpenDetails={setDetails}
+        />
+      ) : null}
 
-      <MarketAnalytics stats={stats} isPro={isPro} />
+      {tab === 'bids' ? (
+        <MyBidsPanel
+          bids={bids}
+          isLoading={bidsLoading}
+          now={now}
+          onRefresh={() => void refreshBids()}
+          onOpenBid={(bid) => setBidTarget(myBidToListing(bid))}
+        />
+      ) : null}
+
+      {tab === 'market' ? <MarketAnalytics stats={stats} isPro={isPro} /> : null}
 
       {bidTarget ? (
         <BidModal
@@ -329,6 +485,20 @@ export function MarketplaceView() {
             void refresh();
           }}
           onBalance={setCoins}
+        />
+      ) : null}
+
+      {details ? (
+        <CardDetailsModal
+          card={toDisplayCard(details)}
+          owner={details.isSeller ? { userCardId: details.userCardId, inAuction: true } : null}
+          isPro={isPro}
+          notify={notify}
+          onClose={() => setDetails(null)}
+          onChanged={() => {
+            void refresh();
+            void refreshListings();
+          }}
         />
       ) : null}
 
@@ -350,6 +520,31 @@ export function MarketplaceView() {
 // ---------------------------------------------------------------------------
 // Board pieces
 // ---------------------------------------------------------------------------
+
+function SectionTab({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn(
+        'flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+        active ? 'bg-surface-raised text-white shadow' : 'text-slate-400 hover:text-slate-200',
+      )}
+    >
+      {label}
+    </button>
+  );
+}
 
 function FilterChip({
   onClick,
@@ -430,15 +625,27 @@ function AuctionMeta({
         <p className="rounded-lg bg-emerald-500/10 px-2 py-1 text-center text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
           You hold the highest bid
         </p>
-      ) : auction.highestBidder ? (
-        <p className="truncate text-center text-xs text-slate-500">
-          Highest bidder: <span className="text-slate-300">{auction.highestBidder.username}</span>
-        </p>
       ) : (
-        <p className="text-center text-xs text-slate-500">
+        <p className="truncate text-center text-xs text-slate-500">
           Listed by <span className="text-slate-300">{auction.seller.username}</span>
+          {auction.highestBidder ? (
+            <>
+              {' '}
+              · top bid <span className="text-slate-300">{auction.highestBidder.username}</span>
+            </>
+          ) : null}
         </p>
       )}
+
+      {auction.buyoutPrice ? (
+        <p className="flex items-center justify-between rounded-lg bg-surface-sunken px-2 py-1 text-xs ring-1 ring-surface-border">
+          <span className="uppercase tracking-wider text-slate-500">Buy now</span>
+          <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-amber-300">
+            <Coins className="h-3.5 w-3.5" aria-hidden />
+            {formatNumber(auction.buyoutPrice)}
+          </span>
+        </p>
+      ) : null}
 
       <div className="flex gap-2">
         {auction.isSeller ? (
@@ -455,10 +662,228 @@ function AuctionMeta({
         ) : (
           <button type="button" onClick={onBid} className="btn-primary flex-1">
             <Gavel className="h-4 w-4" aria-hidden />
-            {hasBids ? 'Bid' : 'Place opening bid'}
+            {auction.buyoutPrice ? 'Bid / Buy' : hasBids ? 'Bid' : 'Place opening bid'}
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// My auctions: listings, bids and claiming finished auctions
+// ---------------------------------------------------------------------------
+
+function MyListingsPanel({
+  listings,
+  isLoading,
+  now,
+  claimNote,
+  onClaim,
+  onRefresh,
+  onCancel,
+  onOpenSell,
+  onOpenDetails,
+}: {
+  listings: AuctionListing[];
+  isLoading: boolean;
+  now: number;
+  claimNote: string | null;
+  onClaim: () => void;
+  onRefresh: () => void;
+  onCancel: (auctionId: string) => void;
+  onOpenSell: () => void;
+  onOpenDetails: (auction: AuctionListing) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="panel flex flex-wrap items-center gap-3 p-4">
+        <div className="min-w-[12rem] flex-1">
+          <h2 className="text-sm font-semibold text-white">Your listings</h2>
+          <p className="text-xs text-slate-500">
+            Finished auctions settle on their own, but claiming closes them right away: winners
+            receive the card and you receive the coins.
+          </p>
+        </div>
+        <button type="button" onClick={onRefresh} className="btn-ghost">
+          Refresh
+        </button>
+        <button type="button" onClick={onClaim} className="btn-primary">
+          <HandCoins className="h-4 w-4" aria-hidden />
+          Claim finished auctions
+        </button>
+      </div>
+
+      {claimNote ? (
+        <p
+          role="status"
+          className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-2.5 text-xs text-blue-200"
+        >
+          {claimNote}
+        </p>
+      ) : null}
+
+      {isLoading && listings.length === 0 ? (
+        <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <span className="sr-only">Loading your listings</span>
+        </div>
+      ) : listings.length > 0 ? (
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {listings.map((auction) => (
+            <li key={auction.id} className="flex flex-col gap-2">
+              <WikiCard card={toDisplayCard(auction)} onSelect={() => onOpenDetails(auction)} />
+              <AuctionMeta
+                auction={auction}
+                now={now}
+                onBid={() => {}}
+                onCancel={() => onCancel(auction.id)}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
+          <Store className="h-9 w-9 text-slate-600" aria-hidden />
+          <h2 className="text-lg font-semibold text-white">No active listings</h2>
+          <p className="max-w-md text-sm text-slate-400">
+            List a card and it will appear here until the clock runs out or you cancel it.
+          </p>
+          <button type="button" onClick={onOpenSell} className="btn-primary mt-1">
+            <Plus className="h-4 w-4" aria-hidden />
+            Sell a card
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MyBidsPanel({
+  bids,
+  isLoading,
+  now,
+  onRefresh,
+  onOpenBid,
+}: {
+  bids: { active: MyBid[]; history: MyBid[] } | null;
+  isLoading: boolean;
+  now: number;
+  onRefresh: () => void;
+  onOpenBid: (bid: MyBid) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="panel flex flex-wrap items-center gap-3 p-4">
+        <div className="min-w-[12rem] flex-1">
+          <h2 className="text-sm font-semibold text-white">Your bids</h2>
+          <p className="text-xs text-slate-500">
+            Live escrow first, then everything you have touched — outbid attempts stay visible after
+            the refund.
+          </p>
+        </div>
+        <button type="button" onClick={onRefresh} className="btn-ghost">
+          Refresh
+        </button>
+      </div>
+
+      {isLoading && bids === null ? (
+        <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <span className="sr-only">Loading your bids</span>
+        </div>
+      ) : (
+        <>
+          <section aria-label="Live bids">
+            <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+              Live ({bids?.active.length ?? 0})
+            </h3>
+            {bids && bids.active.length > 0 ? (
+              <ul className="space-y-2">
+                {bids.active.map((bid) => (
+                  <li key={bid.auctionId} className="panel flex flex-wrap items-center gap-3 p-3">
+                    {bid.card.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={bid.card.imageUrl}
+                        alt=""
+                        className="h-12 w-12 rounded-lg object-cover ring-1 ring-surface-border"
+                      />
+                    ) : null}
+                    <div className="min-w-[10rem] flex-1">
+                      <p className="truncate text-sm font-medium text-slate-100">
+                        {bid.card.displayTitle}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Listed by {bid.seller.username} · {bid.bidsCount} bid
+                        {bid.bidsCount === 1 ? '' : 's'} · ends in {timeLeft(bid.expiresAt, now)}
+                      </p>
+                    </div>
+                    <div className="text-right font-mono text-sm tabular-nums">
+                      <p className="text-slate-400">
+                        Standing{' '}
+                        <span className="text-amber-300">
+                          {formatNumber(bid.currentBid > 0 ? bid.currentBid : bid.startingBid)}
+                        </span>
+                      </p>
+                      <p className="text-slate-400">
+                        Yours <span className="text-slate-100">{formatNumber(bid.myBid ?? 0)}</span>
+                      </p>
+                    </div>
+                    {bid.winning ? (
+                      <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+                        Winning
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 ring-1 ring-inset ring-red-500/30">
+                        Outbid
+                      </span>
+                    )}
+                    <button type="button" onClick={() => onOpenBid(bid)} className="btn-primary">
+                      <Gavel className="h-4 w-4" aria-hidden />
+                      {bid.buyoutPrice ? 'Bid / Buy' : 'Bid again'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="panel px-4 py-6 text-center text-sm text-slate-500">
+                No live bids — find a listing on the Market tab to enter escrow.
+              </p>
+            )}
+          </section>
+
+          <section aria-label="Bid history">
+            <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+              Settled ({bids?.history.length ?? 0})
+            </h3>
+            {bids && bids.history.length > 0 ? (
+              <ul className="divide-y divide-surface-border rounded-xl bg-surface-sunken ring-1 ring-surface-border">
+                {bids.history.map((bid) => (
+                  <li
+                    key={bid.auctionId}
+                    className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm"
+                  >
+                    <span className="min-w-[10rem] flex-1 truncate text-slate-200">
+                      {bid.card.displayTitle}
+                    </span>
+                    <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-400 ring-1 ring-inset ring-surface-border">
+                      {bid.status}
+                    </span>
+                    <span className="font-mono tabular-nums text-slate-400">
+                      {bid.currentBid > 0 ? `${formatNumber(bid.currentBid)} final` : 'no bids'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="panel px-4 py-6 text-center text-sm text-slate-500">
+                Nothing settled yet.
+              </p>
+            )}
+          </section>
+        </>
+      )}
     </div>
   );
 }
@@ -648,9 +1073,12 @@ function BidModal({
   onBid: (next: AuctionListing) => void;
   onBalance: (coins: number) => void;
 }) {
-  const minimum = auction.currentBid > 0 ? auction.currentBid + 1 : auction.startingBid;
+  // Same +5% raise rule as the server: the floor beats both +1 coin (so
+  // penny auctions stay biddable) and +5% (so whales cannot snipe by a coin).
+  const minimum = minNextBid({ startingBid: auction.startingBid, currentBid: auction.currentBid });
   const [amount, setAmount] = useState(String(minimum));
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isBuyingOut, setIsBuyingOut] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
     null,
   );
@@ -679,6 +1107,46 @@ function BidModal({
       cancelled = true;
     };
   }, [isPro, auction.card.id]);
+
+  async function buyout() {
+    if (auction.buyoutPrice === null) return;
+    setIsBuyingOut(true);
+    setFeedback(null);
+    try {
+      const result = await buyoutAuction(auction.id);
+      onBalance(result.coinsRemaining);
+      const board = await listAuctions({ limit: 60 });
+      // A completed buyout leaves the board: fall back to a local snapshot
+      // so the parent still refreshes (same pattern as the bid flow below).
+      const next = board.auctions.find((entry) => entry.id === auction.id) ?? {
+        ...auction,
+        currentBid: result.price,
+        highestBidderId: 'you',
+        bidsCount: auction.bidsCount + 1,
+        isHighestBidder: true,
+      };
+      onBid(next);
+      setFeedback({
+        kind: 'success',
+        text: `Bought for ${formatNumber(result.price)} coins — the card is yours. The seller received ${formatNumber(result.sellerReceives)} after the 5% market fee.`,
+      });
+      notify(
+        `Bought ${auction.card.displayTitle} for ${formatNumber(result.price)} coins.`,
+        'success',
+      );
+    } catch (cause) {
+      const message =
+        cause instanceof ApiError && cause.status === 402
+          ? 'Not enough coins for the buyout price.'
+          : cause instanceof ApiError && cause.status === 410
+            ? 'That auction just ended. Your coins were not moved.'
+            : errorMessage(cause, 'Could not complete the buyout.');
+      setFeedback({ kind: 'error', text: message });
+      notify(message);
+    } finally {
+      setIsBuyingOut(false);
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -781,6 +1249,34 @@ function BidModal({
         </button>
       </form>
 
+      {auction.buyoutPrice !== null ? (
+        <div className="space-y-2 rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-slate-400">…or skip the bidding war</span>
+            <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-amber-300">
+              <Coins className="h-4 w-4" aria-hidden />
+              {formatNumber(auction.buyoutPrice)}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={isBuyingOut}
+            onClick={() => void buyout()}
+            className="btn-ghost w-full"
+          >
+            {isBuyingOut ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <HandCoins className="h-4 w-4" aria-hidden />
+            )}
+            {isBuyingOut ? 'Buying…' : `Buy now for ${formatNumber(auction.buyoutPrice)}`}
+          </button>
+          <p className="text-center text-[11px] text-slate-500">
+            Instant transfer — no waiting for the clock, no fee for you.
+          </p>
+        </div>
+      ) : null}
+
       {isPro ? (
         <PriceHistoryBlock history={history} />
       ) : (
@@ -855,6 +1351,7 @@ function CreateListingModal({
   const [isLoadingCards, setIsLoadingCards] = useState(true);
   const [selectedId, setSelectedId] = useState('');
   const [startingBid, setStartingBid] = useState('50');
+  const [buyout, setBuyout] = useState('');
   const [durationHours, setDurationHours] = useState<number>(72);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -883,7 +1380,12 @@ function CreateListingModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const listable = (cards ?? []).filter((card) => !listedCopyIds.has(card.userCardId));
+  // Eligible means owned AND out of escrow: the `inAuction` flag is the
+  // source of truth, with the board snapshot as a belt-and-braces fallback
+  // for listings created moments ago on another device.
+  const listable = (cards ?? []).filter(
+    (card) => !card.inAuction && !listedCopyIds.has(card.userCardId),
+  );
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -896,10 +1398,19 @@ function CreateListingModal({
       setFeedback('The starting bid must be at least 1 coin.');
       return;
     }
+    let buyoutPrice: number | null = null;
+    if (buyout.trim() !== '') {
+      const parsed = Number.parseInt(buyout, 10);
+      if (!Number.isInteger(parsed) || parsed <= bid) {
+        setFeedback('The buyout price must be above the starting bid (or left empty).');
+        return;
+      }
+      buyoutPrice = parsed;
+    }
     setIsSubmitting(true);
     setFeedback(null);
     try {
-      await createAuction({ userCardId: selectedId, startingBid: bid, durationHours });
+      await createAuction({ userCardId: selectedId, startingBid: bid, buyoutPrice, durationHours });
       notify('Auction listed. Good luck, seller.', 'success');
       onCreated();
     } catch (cause) {
@@ -993,6 +1504,29 @@ function CreateListingModal({
                 ))}
               </select>
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="listing-buyout"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+            >
+              Buyout price (optional)
+            </label>
+            <input
+              id="listing-buyout"
+              type="number"
+              min={1}
+              step={1}
+              value={buyout}
+              placeholder="No buyout — auction only"
+              onChange={(event) => setBuyout(event.target.value)}
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 placeholder:font-sans placeholder:text-xs placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Lets a buyer end the auction instantly. You receive 95% — 5% is burned as a market
+              fee.
+            </p>
           </div>
 
           {feedback ? (

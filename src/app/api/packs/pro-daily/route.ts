@@ -26,6 +26,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { isProTier, PRO_DAILY_WINDOW_MS, TIER_LIMITS } from '@/lib/pro';
 import { getPack, type PackOpening } from '@/lib/packs';
+import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { openPack } from '@/lib/server/pack-opener';
 import type { DisplayCard } from '@/lib/card-types';
 
@@ -94,19 +95,34 @@ export async function POST() {
       );
     }
 
-    // Flatten the three openings, keeping first-seen order, capped at 15.
+    // Flatten the three openings, keeping first-seen order, capped at 15 —
+    // then reveal ascending, like every other pack. Variants ride along
+    // from their source openings (rolled at open time), not re-rolled.
     const seen = new Set<string>();
     const picked: DisplayCard[] = [];
     const deliveredRarities: PackOpening['deliveredRarities'] = [];
+    const pickedVariants: PackOpening['variants'] = [];
     for (const opening of openings) {
       opening.cards.forEach((card, index) => {
         if (picked.length >= PACK_SIZE || seen.has(card.id)) return;
         seen.add(card.id);
         picked.push(card);
         deliveredRarities.push(opening.deliveredRarities[index] ?? card.rarity);
+        pickedVariants.push(opening.variants[index] ?? { isFullArt: false, isShiny: false });
       });
     }
-
+    const order = picked.map((_, index) => index);
+    order.sort((a, b) => {
+      const byTier =
+        RARITY_TIERS.indexOf(deliveredRarities[a] as RarityTier) -
+        RARITY_TIERS.indexOf(deliveredRarities[b] as RarityTier);
+      return byTier !== 0 ? byTier : a - b;
+    });
+    const ordered = {
+      cards: order.map((index) => picked[index] as DisplayCard),
+      tiers: order.map((index) => deliveredRarities[index] as RarityTier),
+      variants: order.map((index) => pickedVariants[index] as PackOpening['variants'][number]),
+    };
     const result = await prisma.$transaction(async (tx) => {
       const claimed = await tx.user.updateMany({
         where: {
@@ -120,7 +136,15 @@ export async function POST() {
       }
 
       const granted = await tx.userCard.createMany({
-        data: picked.map((card) => ({ userId, cardId: card.id })),
+        data: ordered.cards.map((card, index) => {
+          const variant = ordered.variants[index] ?? { isFullArt: false, isShiny: false };
+          return {
+            userId,
+            cardId: card.id,
+            isFullArt: variant.isFullArt,
+            isShiny: variant.isShiny,
+          };
+        }),
         skipDuplicates: true,
       });
 
@@ -138,9 +162,10 @@ export async function POST() {
     const opening: PackOpening = {
       pack: vault,
       seed,
-      cards: picked,
-      deliveredRarities,
-      requestedRarities: [...deliveredRarities],
+      cards: ordered.cards,
+      deliveredRarities: ordered.tiers,
+      requestedRarities: [...ordered.tiers],
+      variants: ordered.variants,
       downgraded: false,
       source: 'database',
       notice: null,
@@ -150,7 +175,7 @@ export async function POST() {
       {
         opening,
         granted: result.grantedCount,
-        duplicates: picked.length - result.grantedCount,
+        duplicates: ordered.cards.length - result.grantedCount,
         nextClaimAt: new Date(Date.now() + PRO_DAILY_WINDOW_MS).toISOString(),
       },
       { status: 201 },

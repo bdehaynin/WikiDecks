@@ -1,8 +1,11 @@
+'use client';
+
 import Image from 'next/image';
 import { Puzzle, Shield, Star, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
+import { STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
 import type { DisplayCard } from '@/lib/card-types';
 
 /**
@@ -91,6 +94,17 @@ interface WikiCardProps {
    * Defaults to a static star reflecting `card.isFavorite`.
    */
   action?: React.ReactNode;
+  /**
+   * Open the card details modal. When present the whole card becomes a
+   * keyboard-operable button (Enter/Space) with a pointer cursor; when
+   * absent the card stays a static article — server-render friendly.
+   */
+  onSelect?: (card: DisplayCard) => void;
+  /**
+   * Pull treatment. Defaults to the variant carried by the card itself
+   * (fresh openings and owned copies) — standard printing otherwise.
+   */
+  variant?: CardVariant;
 }
 
 /**
@@ -99,10 +113,9 @@ interface WikiCardProps {
  * pastel content section with centered title, short extract, category pills,
  * a divider, and a compact red-ATK / blue-DEF footer.
  *
- * Server component by default: it renders inside the app router's server
- * tree, so `next/image` optimisation and the RSC payload both work without
- * shipping any client JavaScript for the card itself. Pass `action` for an
- * interactive corner (the caller owns the client boundary).
+ * Server-render friendly by default (no handlers unless `onSelect` is
+ * passed); the corner `action` slot keeps working either way because the
+ * caller owns that client boundary.
  */
 export function WikiCard({
   card,
@@ -110,8 +123,20 @@ export function WikiCard({
   className,
   revealDelayMs,
   action,
+  onSelect,
+  variant,
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
+  const treatment = variant ?? card.variant ?? STANDARD_VARIANT;
+  const selectable = typeof onSelect === 'function';
+
+  // Full art spans the artwork across the whole face: the image becomes
+  // the background and every glyph sits on a scrim, so contrast holds
+  // (white on an 85%-black gradient foot clears WCAG AA) no matter how
+  // bright the source photo is. Shiny inverts the photo and sweeps a foil
+  // sheen across the frame; the two treatments compose freely.
+  const fullArt = treatment.isFullArt;
+  const shiny = treatment.isShiny;
 
   return (
     <article
@@ -119,17 +144,50 @@ export function WikiCard({
         // Stagger pack reveals by passing an increasing delay per card.
         revealDelayMs !== undefined ? { animationDelay: `${revealDelayMs}ms` } : undefined
       }
+      onClick={
+        selectable
+          ? (event) => {
+              // The corner action (favourite star, …) is its own button:
+              // clicks there must not also open the details modal.
+              if ((event.target as HTMLElement).closest('button')) return;
+              onSelect(card);
+            }
+          : undefined
+      }
+      onKeyDown={
+        selectable
+          ? (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onSelect(card);
+              }
+            }
+          : undefined
+      }
+      role={selectable ? 'button' : undefined}
+      tabIndex={selectable ? 0 : undefined}
+      aria-label={selectable ? `View details for ${card.displayTitle}` : undefined}
+      title={selectable ? 'View details' : undefined}
       className={cn(
-        'group flex flex-col overflow-hidden rounded-2xl border-2 shadow-card',
+        'group relative flex flex-col overflow-hidden rounded-2xl border-2 shadow-card',
         skin.body,
         skin.frame,
+        shiny && 'ring-2 ring-fuchsia-300/70',
         interactive && 'transition-transform hover:-translate-y-1',
+        selectable &&
+          'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
         revealDelayMs !== undefined && 'animate-reveal-card',
         className,
       )}
     >
-      {/* Artwork zone, full-bleed with overlaid header. ~35-40% of the face. */}
-      <div className="relative aspect-[8/3] w-full overflow-hidden bg-white/40">
+      {/* Artwork zone: a 40%-of-face band normally, the full-bleed
+          background for full-art printings. */}
+      <div
+        className={cn(
+          'relative w-full overflow-hidden bg-white/40',
+          fullArt ? 'absolute inset-0' : 'aspect-[8/3]',
+        )}
+      >
         {card.imageUrl ? (
           <Image
             src={card.imageUrl}
@@ -137,33 +195,68 @@ export function WikiCard({
             fill
             sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 300px"
             style={{ objectPosition: ARTWORK_POSITION }}
-            className="object-cover transition-transform duration-300 group-hover:scale-105"
+            className={cn(
+              'object-cover transition-transform duration-300 group-hover:scale-105',
+              shiny && '[filter:invert(1)_hue-rotate(180deg)]',
+            )}
           />
         ) : (
           <ArtworkFallback label={card.displayTitle} />
         )}
 
+        {fullArt ? (
+          <div
+            aria-hidden
+            data-testid="full-art-scrim"
+            className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/25"
+          />
+        ) : null}
+        {shiny ? (
+          <div
+            aria-hidden
+            data-testid="shiny-foil"
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(255,255,255,0.35)_45%,rgba(190,160,255,0.45)_50%,rgba(255,255,255,0.35)_55%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
+          />
+        ) : null}
+
         <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
-          <span
-            className={cn(
-              'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums shadow-sm',
-              skin.pill,
-            )}
-            title={card.rarityLabel}
-          >
-            {RARITY_CODES[card.rarity]}
+          <span className="flex flex-wrap items-center gap-1">
+            <span
+              className={cn(
+                'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums shadow-sm',
+                skin.pill,
+              )}
+              title={card.rarityLabel}
+            >
+              {RARITY_CODES[card.rarity]}
+            </span>
+            <VariantBadges treatment={treatment} />
           </span>
           {action ?? <CornerStar active={card.isFavorite} label={card.displayTitle} />}
         </div>
       </div>
 
-      {/* Content section on the pastel body. */}
-      <div className="flex flex-1 flex-col px-3 pb-3 pt-2">
-        <h3 className={cn('line-clamp-1 text-center text-sm font-bold leading-snug', skin.ink)}>
+      {/* Content section: pastel body normally, scrim-overlaid foot for
+          full art (the spacer keeps the face the same height). */}
+      {fullArt ? <div aria-hidden className="aspect-[8/3] w-full" /> : null}
+      <div
+        className={cn('flex flex-1 flex-col px-3 pb-3 pt-2', fullArt && 'relative bg-transparent')}
+      >
+        <h3
+          className={cn(
+            'line-clamp-1 text-center text-sm font-bold leading-snug',
+            fullArt ? 'text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]' : skin.ink,
+          )}
+        >
           {card.displayTitle}
         </h3>
         {card.snippet ? (
-          <p className="mt-1 line-clamp-3 min-h-[3.75rem] px-0.5 text-center text-[11px] leading-snug text-slate-700">
+          <p
+            className={cn(
+              'mt-1 line-clamp-3 min-h-[3.75rem] px-0.5 text-center text-[11px] leading-snug',
+              fullArt ? 'text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-slate-700',
+            )}
+          >
             {card.snippet}
           </p>
         ) : null}
@@ -171,18 +264,24 @@ export function WikiCard({
         {/* Raw Wikipedia categories stay in the data model (sets,
             search, quiz content) but off the physical card face. */}
 
-        <hr className="mx-0.5 mb-1.5 mt-2 border-black/15" />
+        <hr className={cn('mx-0.5 mb-1.5 mt-2', fullArt ? 'border-white/25' : 'border-black/15')} />
 
         <div className="mt-auto flex items-center justify-between px-1 pb-0.5 font-mono text-xs font-bold tabular-nums">
           <span
-            className="inline-flex items-center gap-1 text-red-600"
+            className={cn(
+              'inline-flex items-center gap-1',
+              fullArt ? 'text-red-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-red-600',
+            )}
             title={`Attack ${card.atk}`}
           >
             <Swords className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
             {card.atk}
           </span>
           <span
-            className="inline-flex items-center gap-1 text-blue-700"
+            className={cn(
+              'inline-flex items-center gap-1',
+              fullArt ? 'text-blue-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-blue-700',
+            )}
             title={`Defense ${card.def}`}
           >
             <Shield className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
@@ -191,6 +290,35 @@ export function WikiCard({
         </div>
       </div>
     </article>
+  );
+}
+
+/**
+ * Treatment pills beside the rarity code. Rendered only when a treatment
+ * applies, so standard printings keep the exact face they always had.
+ */
+export function VariantBadges({ treatment }: { treatment: CardVariant }) {
+  return (
+    <>
+      {treatment.isFullArt ? (
+        <span
+          data-testid="variant-full-art"
+          title="Full-art printing"
+          className="rounded-md bg-amber-400 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-black shadow-sm"
+        >
+          FULL ART
+        </span>
+      ) : null}
+      {treatment.isShiny ? (
+        <span
+          data-testid="variant-shiny"
+          title="Shiny printing: 1 in 3,000"
+          className="rounded-md bg-fuchsia-500 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white shadow-sm"
+        >
+          SHINY
+        </span>
+      ) : null}
+    </>
   );
 }
 
