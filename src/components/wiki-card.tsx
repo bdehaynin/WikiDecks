@@ -11,7 +11,22 @@ import type { DisplayCard } from '@/lib/card-types';
  * a deep tone of the same hue. Common and Legendary+ sit at opposite ends
  * of the temperature ramp.
  */
-const CARD_SKIN: Record<RarityTier, { body: string; frame: string; pill: string; ink: string }> = {
+interface CardSkin {
+  body: string;
+  frame: string;
+  pill: string;
+  ink: string;
+}
+
+/**
+ * Pastel skin lookup, shared with the step-by-step reveal card so both
+ * faces stay in sync when tiers change.
+ */
+export function cardSkin(rarity: RarityTier): CardSkin {
+  return CARD_SKIN[rarity];
+}
+
+const CARD_SKIN: Record<RarityTier, CardSkin> = {
   COMMON: {
     body: 'bg-[#d9f2e4]',
     frame: 'border-[#6fbf92]',

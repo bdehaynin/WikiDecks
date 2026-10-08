@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-UI/UX refactor to WikiMasters visual alignment: fixed sidebar, physical TCG cards, pack hero with odds modal, no "English" labels. Afterwards: purchase-route integration tests.
+Pack reveal carousel matching the WikiMasters step-by-step sequence. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 
@@ -21,7 +21,8 @@ UI/UX refactor to WikiMasters visual alignment: fixed sidebar, physical TCG card
 - [x] Routes: `POST /api/packs/open-free` (OCC spend + turnstile + 5-card mint), `GET /api/packs/boosters`, friends request/respond/remove/list, messages + threads (friends-only, read receipts), presence heartbeat, profile (self + public), catalog (public).
 - [x] UI: `/pack` booster panel (countdown, turnstile, reveal), `/friends` (requests, online dots, duel/message links), `/messages` (threads + polling conversation), `/catalog` (ladder counts + filters), `/profile` (level, stats, showcase, completion), presence beacon, nav entries, `/duels?rival=` invites.
 - [x] UI/UX refactor: fixed sidebar + drawer + top-right coins (`app-shell.tsx`, header removed), pastel physical `WikiCard` (code pill, star, watermark fallback, compact ATK/DEF), pack hero (CSS booster art, free panel, odds modal, PRO box), `APP_SUBTITLE` + language labels removed.
-- [x] Unit tests (292 pass incl. brand subtitle assertion); verify + build green, pushed to origin main.
+- [x] Reveal carousel (`booster-reveal.tsx`): closed pack → one focused card per step on a dark stage (`Card i / n`), arrows + neon-green progress dots, progressive CTA (`N remaining cards` → `Collect all`), then the summary grid with best pull and a `View in collection` link. Shared pastel `cardSkin()` keeps the reveal face in sync with `WikiCard`.
+- [x] Unit tests (292 pass); verify + build green, carousel click-through verified in-browser, pushed to origin main.
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
 - [ ] Consider Turnstile on `/api/packs/free` + `/api/packs/pro-daily` (same farming abuse surface, follow-up).
 - [ ] Apply pending migrations to the live database (`prisma migrate deploy`) — no local DB on this machine, migrations are hand-written in Prisma style and untested against a server.
