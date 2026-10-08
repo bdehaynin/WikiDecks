@@ -112,6 +112,7 @@ model User {
   guildMembership GuildMember[]
   guildMessages   GuildMessage[] @relation("GuildMessageAuthor")
   achievements    UserAchievement[]
+  categoryRewardClaims CategoryRewardClaim[]
   packPurchases   PackPurchase[]
   coinPurchases   CoinPurchase[]
   duelsStarted    Duel[]         @relation("DuelChallenger")
@@ -157,6 +158,10 @@ model Card {
   pageviews Int      @default(0)
   /// Category names, `Category:` prefix stripped.
   categories String[] @default([])
+  /// The card's single collection set: its most popular non-maintenance
+  /// category (see `lib/categories/popular.ts`). Null when no category
+  /// qualifies. Set by the seed; re-seeds recompute it from the batch.
+  primaryCategory String?
   /// Wikidata Q-id, e.g. "Q185039". Stable identity across title changes.
   wikibaseItem String?
   pageUrl      String?
@@ -174,6 +179,7 @@ model Card {
   @@index([atk])
   @@index([def])
   @@index([pageviews])
+  @@index([primaryCategory])
   @@map("cards")
 }
 
@@ -611,4 +617,25 @@ model DirectMessage {
   @@index([receiverId, createdAt])
   @@index([senderId, receiverId, createdAt])
   @@map("direct_messages")
+}
+
+/// One claimed category-set reward.
+///
+/// The `(userId, category)` pair is unique, so double-claiming is a
+/// constraint violation rather than a race the route must win — the claim
+/// transaction creates this row and credits the coins atomically, and a
+/// retry collides here instead of paying twice. `reward` records what was
+/// paid, so support can audit without recomputing history.
+model CategoryRewardClaim {
+  id        String   @id @default(cuid())
+  userId    String
+  category  String
+  reward    Int
+  claimedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category])
+  @@index([userId])
+  @@map("category_reward_claims")
 }

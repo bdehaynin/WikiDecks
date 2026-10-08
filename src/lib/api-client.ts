@@ -730,6 +730,52 @@ export function getAchievements(): Promise<{ achievements: AchievementView[] }> 
 }
 
 // ---------------------------------------------------------------------------
+// Category collections
+// ---------------------------------------------------------------------------
+
+export interface SetCardView {
+  cardId: string;
+  displayTitle: string;
+  imageUrl: string | null;
+  rarity: RarityTier;
+  rarityLabel: string;
+  atk: number;
+  def: number;
+  power: number;
+  owned: boolean;
+}
+
+export interface CollectionSetView {
+  category: string;
+  owned: number;
+  total: number;
+  percent: number;
+  complete: boolean;
+  reward: number;
+  claimed: boolean;
+  claimedAt: string | null;
+  cards: SetCardView[];
+}
+
+/** Every category set with the caller's progress and claim state. */
+export function listCollectionSets(): Promise<{ sets: CollectionSetView[] }> {
+  return request<{ sets: CollectionSetView[] }>('/api/collections/sets');
+}
+
+/** Claim a completed set's coin reward (atomic with the claim record). */
+export function claimSetReward(category: string): Promise<{
+  category: string;
+  reward: number;
+  coins: number;
+}> {
+  return request<{ category: string; reward: number; coins: number }>('/api/collections/claims', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category }),
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Free boosters
 // ---------------------------------------------------------------------------
 

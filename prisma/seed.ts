@@ -36,6 +36,7 @@ import { CARD_POOL } from '../src/lib/card-pool';
 import { prisma } from '../src/lib/prisma';
 import { getCardProfiles, type CardProfile } from '../src/lib/wikipedia';
 import { rarityRank } from '../src/lib/scoring';
+import { categoryPopularity, primaryCategoryFor } from '../src/lib/categories/popular';
 import { ACHIEVEMENTS } from '../src/lib/achievements';
 import { hashPassword } from '../src/lib/auth/password';
 
@@ -129,7 +130,15 @@ async function generateCatalogue(): Promise<CardProfile[]> {
 }
 
 async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
+  // One popularity map for the whole batch, so every card's primary
+  // category is ranked against the same totals the sets builder would
+  // derive from this catalogue. Re-seeds recompute identically.
+  const popularity = categoryPopularity(
+    profiles.map((profile) => ({ categories: profile.categories, pageviews: profile.pageviews })),
+  );
+
   for (const profile of profiles) {
+    const primaryCategory = primaryCategoryFor(profile.categories, popularity);
     await prisma.card.upsert({
       where: { wikiTitle: profile.wikiTitle },
       create: {
@@ -146,6 +155,7 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         def: profile.def,
         pageviews: profile.pageviews,
         categories: profile.categories,
+        primaryCategory,
         wikibaseItem: profile.wikibaseItem,
         pageUrl: profile.pageUrl,
         defAt: new Date(),
@@ -164,6 +174,7 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         def: profile.def,
         pageviews: profile.pageviews,
         categories: profile.categories,
+        primaryCategory,
         wikibaseItem: profile.wikibaseItem,
         pageUrl: profile.pageUrl,
         defAt: new Date(),

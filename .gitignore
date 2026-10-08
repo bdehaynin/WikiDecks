@@ -55,3 +55,4 @@ Thumbs.db
 
 # Local agent/tooling state, not part of the project
 .opencode/
+.neon

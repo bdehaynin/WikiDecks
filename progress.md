@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-Pack reveal carousel matching the WikiMasters step-by-step sequence. Afterwards: purchase-route integration tests.
+Ship the Category Collections system (single primary category, set completion, atomic reward claims, `/collection/sets`) per mission brief. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 
@@ -23,6 +23,8 @@ Pack reveal carousel matching the WikiMasters step-by-step sequence. Afterwards:
 - [x] UI/UX refactor: fixed sidebar + drawer + top-right coins (`app-shell.tsx`, header removed), pastel physical `WikiCard` (code pill, star, watermark fallback, compact ATK/DEF), pack hero (CSS booster art, free panel, odds modal, PRO box), `APP_SUBTITLE` + language labels removed.
 - [x] Reveal carousel (`booster-reveal.tsx`): closed pack → one focused card per step on a dark stage (`Card i / n`), arrows + neon-green progress dots, progressive CTA (`N remaining cards` → `Collect all`), then the summary grid with best pull and a `View in collection` link. Shared pastel `cardSkin()` keeps the reveal face in sync with `WikiCard`.
 - [x] Card spec polish: full-bleed 8/3 artwork (~0.39 of face, measured live), puzzle-piece fallback, category pills on the reveal face, divider + filled red-ATK/blue-DEF footer on both faces, boosted rarity saturation, extract on grid cards.
+- [x] Sets engine: `lib/categories/popular` (maintenance filter, popularity, primary pick) + `lib/collections` (reward = total × 100 × rarest-tier multiplier, progress), `Card.primaryCategory` + `CategoryRewardClaim`, migration `20261007000006_category_collections`, seed backfill.
+- [x] Routes + UI: `GET /api/collections/sets` (sorted, previews), `POST /api/collections/claims` (atomic pay, P2002-safe), `/collection/sets` page (progress bars, silhouettes, claim buttons); verify + build green, pushed to origin main.
 - [x] Unit tests (292 pass); verify + build green, carousel + spec points click-through verified in-browser, pushed to origin main.
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
 - [ ] Consider Turnstile on `/api/packs/free` + `/api/packs/pro-daily` (same farming abuse surface, follow-up).

@@ -531,8 +531,11 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
   `dailyProPackClaimedAt`, `lastFreePackClaimedAt` — see
   [Payments and PRO](#payments-and-pro).
 - **`Card`** — one row per _article_, not per copy. Unique on `wikiTitle`.
-  Holds `rarity`, `atk`, `def`, `pageviews`, `categories String[]`, plus
-  `customImageUrl` / `isCustomArtwork` for the legal artwork override.
+  Holds `rarity`, `atk`, `def`, `pageviews`, `categories String[]`,
+  `primaryCategory` (single collection set), plus `customImageUrl` /
+  `isCustomArtwork` for the legal artwork override.
+- **`CategoryRewardClaim`** — one claimed set reward per `(userId, category)`
+  pair with the paid amount; the unique pair is the double-claim backstop.
 - **`UserCard`** — one copy of a card in a player's collection, with
   `isFavorite` and `acquiredAt`.
 - **`Auction`** — a listed copy, referencing `UserCard` (not `Card`) so the
@@ -772,6 +775,19 @@ nothing hits Rare, keeping every rate an honest lower bound.
   Dex level, lifetime stats, top-5 showcase, catalogue completion %.
 - `GET /api/catalog` — public encyclopedia with rarity counts, `q` and
   `rarity` filters.
+
+### Category collections (`/collection/sets`)
+
+Every card belongs to exactly one set: its most popular non-maintenance
+Wikipedia category (`Card.primaryCategory`, ranked by member pageviews —
+see `lib/categories/popular.ts`, backfilled by re-seeding). Completing a
+set (`owned == total`) unlocks a coin reward of
+`total × 100 × multiplier(rarest tier)` (1x Common … 8x Legendary+), claimed
+once via `POST /api/collections/claims {"category"}` — the unique
+`(userId, category)` pair turns double submits into `409`, and the coins
+land in the same transaction, immediately spendable in the Auction House.
+`GET /api/collections/sets` returns every set with progress, reward, claim
+state and card previews (unowned render as silhouettes).
 
 ### `POST /api/auctions` (and `/api/auctions/create`)
 
