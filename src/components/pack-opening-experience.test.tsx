@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+/**
+ * components/pack-opening-experience.test.tsx
+ * ---------------------------------------------------------------------------
+ * Component tests for the interactive opening: sealed pack, instant-cut
+ * fallback, stack draw, keyboard flip and reveal-all handoff.
+ *
+ * Pointer-drag geometry needs layout and is covered by `cutProgress` unit
+ * tests in `lib/cosmetics.test.ts`; what this pins is the stage machine —
+ * every phase reachable by buttons alone, so touch/mouse/keyboard players
+ * all share one path to the tray.
+ */
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PackOpening } from '@/lib/packs';
+import type { DisplayCard } from '@/lib/card-types';
+import { PackOpeningExperience } from './pack-opening-experience';
+
+vi.mock('next/image', () => ({
+  default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} {...rest} />
+  ),
+}));
+
+function testCard(id: string, title: string): DisplayCard {
+  return {
+    id,
+    wikiTitle: title,
+    displayTitle: title,
+    snippet: `${title} snippet.`,
+    imageUrl: null,
+    rarity: 'COMMON',
+    rarityLabel: 'Common',
+    raritySlug: 'common',
+    atk: 40,
+    def: 30,
+    power: 70,
+    pageviews: 10,
+    categories: [],
+    pageUrl: `https://en.wikipedia.org/wiki/${title}`,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+  };
+}
+
+function testOpening(): PackOpening {
+  const cards = [testCard('c-1', 'Alpha'), testCard('c-2', 'Beta')];
+  return {
+    pack: {
+      id: 'free-booster',
+      name: 'Free Booster',
+      description: 'Test pack.',
+      cardCount: 2,
+      cost: 0,
+      weights: {
+        COMMON: 1,
+        PC: 0,
+        RARE: 0,
+        SUPER_RARE: 0,
+        ULTRA_RARE: 0,
+        LEGENDARY: 0,
+        LEGENDARY_PLUS: 0,
+      },
+      accent: '',
+    },
+    seed: 'test-seed-1',
+    cards,
+    deliveredRarities: ['COMMON', 'COMMON'],
+    requestedRarities: ['COMMON', 'COMMON'],
+    variants: [
+      { isFullArt: false, isShiny: false },
+      { isFullArt: false, isShiny: false },
+    ],
+    downgraded: false,
+    source: 'database',
+    notice: null,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('PackOpeningExperience', () => {
+  it('starts sealed with a cut control and mat pickers', () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    expect(screen.getByRole('img', { name: /sealed free booster/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /cut open/i })).toBeDefined();
+    expect(screen.getByRole('group', { name: /play mat/i })).toBeDefined();
+  });
+
+  it('cuts to peeking, then draws the flip stack', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /cut open/i }));
+    expect(await screen.findByRole('button', { name: /draw the stack/i })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /draw the stack/i }));
+    expect(screen.getByRole('button', { name: /face-down card/i })).toBeDefined();
+  });
+
+  it('flips the top card by keyboard and trays everything via reveal-all', async () => {
+    const onComplete = vi.fn();
+    render(<PackOpeningExperience opening={testOpening()} onComplete={onComplete} />);
+    fireEvent.click(screen.getByRole('button', { name: /cut open/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /draw the stack/i }));
+
+    const top = screen.getByRole('button', { name: /face-down card/i });
+    fireEvent.keyDown(top, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: /face up/i })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /reveal all/i }));
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/revealed \(2\/2\)/i)).toBeDefined();
+  });
+
+  it('equips a mat persistently', () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /neon cyberpunk/i }));
+    expect(window.localStorage.getItem('wikidecks:mat')).toBe('neon-cyberpunk');
+  });
+});

@@ -29,6 +29,7 @@ import {
   Moon,
   Palette,
   ShieldAlert,
+  Sparkles,
   Trash2,
   UserRound,
   Volume2,
@@ -44,6 +45,12 @@ import {
   type AccountInfo,
 } from '@/lib/api-client';
 import { setArtworkBlurPreference, useArtworkBlur, useSoundEnabled } from '@/lib/settings';
+import {
+  PLAY_MATS,
+  ROOM_BACKGROUNDS,
+  useSelectedBackground,
+  useSelectedMat,
+} from '@/lib/cosmetics';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -318,6 +325,8 @@ export function SettingsView() {
         </button>
       </section>
 
+      <CosmeticsSection />
+
       <DangerZone username={session.user.username} />
     </div>
   );
@@ -373,6 +382,72 @@ function ArtworkBlurSwitch() {
       onChange={(event) => setArtworkBlurPreference(event.target.checked)}
       className="h-5 w-5 accent-blue-500"
     />
+  );
+}
+
+function CosmeticsSection() {
+  const [mat, selectMat] = useSelectedMat();
+  const [room, selectBackground] = useSelectedBackground();
+  return (
+    <section className="panel space-y-3 p-4" aria-label="Pack opening cosmetics">
+      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <Sparkles className="h-4 w-4 text-fuchsia-400" aria-hidden />
+        Pack opening cosmetics
+      </h2>
+      <div>
+        <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wider text-slate-500">
+          Play mat
+        </h3>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Play mat">
+          {PLAY_MATS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => selectMat(option.id)}
+              aria-pressed={mat.id === option.id}
+              title={option.blurb}
+              className={cn(
+                'rounded-xl border p-2 text-left transition-colors',
+                mat.id === option.id
+                  ? 'border-white/60 bg-white/10'
+                  : 'border-surface-border bg-surface-sunken hover:border-slate-500',
+              )}
+            >
+              <span aria-hidden className={cn('block h-10 rounded-lg', option.surface)} />
+              <span className="mt-1.5 block text-xs font-medium text-slate-200">{option.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wider text-slate-500">
+          Room background
+        </h3>
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Room background">
+          {ROOM_BACKGROUNDS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => selectBackground(option.id)}
+              aria-pressed={room.id === option.id}
+              title={option.name}
+              className={cn(
+                'rounded-xl border p-2 text-left transition-colors',
+                room.id === option.id
+                  ? 'border-white/60 bg-white/10'
+                  : 'border-surface-border bg-surface-sunken hover:border-slate-500',
+              )}
+            >
+              <span aria-hidden className={cn('block h-10 rounded-lg', option.backdrop)} />
+              <span className="mt-1.5 block text-xs font-medium text-slate-200">{option.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="text-xs text-slate-500">
+        Equipped instantly on every pack opening, saved on this device.
+      </p>
+    </section>
   );
 }
 
