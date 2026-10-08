@@ -27,7 +27,7 @@ import type { PackOpening } from '@/lib/packs';
 import { RARITY_LABELS, rarityRank, type RarityTier } from '@/lib/scoring';
 import { cn } from '@/lib/cn';
 
-import { WikiCard, cardSkin } from './wiki-card';
+import { WikiCard, ArtworkFallback, cardSkin } from './wiki-card';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_CODES } from '@/lib/scoring';
 import { Shield, Star, Swords } from 'lucide-react';
@@ -233,28 +233,13 @@ function RevealCard({ card }: { card: DisplayCard }) {
   return (
     <article
       aria-label={`${card.displayTitle}, ${card.rarityLabel}`}
-      className={cn('flex flex-col rounded-2xl border-2 p-2.5 shadow-card', skin.body, skin.frame)}
+      className={cn(
+        'flex flex-col overflow-hidden rounded-2xl border-2 shadow-card',
+        skin.body,
+        skin.frame,
+      )}
     >
-      <div className="flex items-center justify-between px-0.5 pb-2">
-        <span
-          className={cn(
-            'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums',
-            skin.pill,
-          )}
-          title={card.rarityLabel}
-        >
-          {RARITY_CODES[card.rarity]}
-        </span>
-        <span
-          role="img"
-          aria-label={card.isFavorite ? 'Favourited' : 'Not favourited'}
-          className="rounded-md p-1 text-slate-900/35"
-        >
-          <Star className="h-4 w-4" aria-hidden fill={card.isFavorite ? 'currentColor' : 'none'} />
-        </span>
-      </div>
-
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-white/50 ring-1 ring-black/10">
+      <div className="relative aspect-[8/3] w-full overflow-hidden bg-white/40">
         {card.imageUrl ? (
           <Image
             src={card.imageUrl}
@@ -265,45 +250,75 @@ function RevealCard({ card }: { card: DisplayCard }) {
             priority
           />
         ) : (
-          <div
-            aria-hidden
-            className="flex h-full items-center justify-center bg-gradient-to-br from-white/70 to-transparent"
-          >
-            <span className="flex h-16 w-16 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-3xl font-bold text-white/90 shadow-card">
-              W
-            </span>
-          </div>
+          <ArtworkFallback label={card.displayTitle} />
         )}
+
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
+          <span
+            className={cn(
+              'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums shadow-sm',
+              skin.pill,
+            )}
+            title={card.rarityLabel}
+          >
+            {RARITY_CODES[card.rarity]}
+          </span>
+          <span
+            role="img"
+            aria-label={card.isFavorite ? 'Favourited' : 'Not favourited'}
+            className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm"
+          >
+            <Star
+              className={cn('h-4 w-4', card.isFavorite ? 'text-amber-500' : 'text-slate-900/30')}
+              aria-hidden
+              fill={card.isFavorite ? 'currentColor' : 'none'}
+            />
+          </span>
+        </div>
       </div>
 
-      <h3
-        className={cn('mt-2.5 line-clamp-1 text-center text-base font-bold leading-snug', skin.ink)}
-      >
-        {card.displayTitle}
-      </h3>
-      {card.snippet ? (
-        <p className="mt-1 line-clamp-3 min-h-[3.75rem] px-1 text-center text-xs leading-relaxed text-slate-700">
-          {card.snippet}
-        </p>
-      ) : null}
+      <div className="flex flex-1 flex-col px-3 pb-3 pt-2">
+        <h3 className={cn('line-clamp-1 text-center text-base font-bold leading-snug', skin.ink)}>
+          {card.displayTitle}
+        </h3>
+        {card.snippet ? (
+          <p className="mt-1 line-clamp-3 min-h-[3.75rem] px-1 text-center text-xs leading-relaxed text-slate-700">
+            {card.snippet}
+          </p>
+        ) : null}
 
-      <hr className="mx-1 mb-2 mt-2 border-black/15" />
+        {card.categories.slice(0, 3).length > 0 ? (
+          <ul className="mt-1.5 flex flex-wrap justify-center gap-1">
+            {card.categories.slice(0, 3).map((category) => (
+              <li
+                key={category}
+                className="max-w-[9rem] truncate rounded-full bg-white/60 px-2 py-0.5 text-[10px] font-medium text-slate-700"
+                title={category}
+              >
+                {category}
+              </li>
+            ))}
+          </ul>
+        ) : null}
 
-      <div className="flex items-center justify-between px-2 pb-1 font-mono text-sm font-bold tabular-nums">
-        <span
-          className="inline-flex items-center gap-1.5 text-red-600"
-          title={`Attack ${card.atk}`}
-        >
-          <Swords className="h-4 w-4" aria-hidden />
-          {card.atk}
-        </span>
-        <span
-          className="inline-flex items-center gap-1.5 text-blue-700"
-          title={`Defense ${card.def}`}
-        >
-          <Shield className="h-4 w-4" aria-hidden />
-          {card.def}
-        </span>
+        <hr className="mx-0.5 mb-2 mt-2 border-black/15" />
+
+        <div className="mt-auto flex items-center justify-between px-2 pb-1 font-mono text-sm font-bold tabular-nums">
+          <span
+            className="inline-flex items-center gap-1.5 text-red-600"
+            title={`Attack ${card.atk}`}
+          >
+            <Swords className="h-4 w-4" aria-hidden fill="currentColor" />
+            {card.atk}
+          </span>
+          <span
+            className="inline-flex items-center gap-1.5 text-blue-700"
+            title={`Defense ${card.def}`}
+          >
+            <Shield className="h-4 w-4" aria-hidden fill="currentColor" />
+            {card.def}
+          </span>
+        </div>
       </div>
     </article>
   );

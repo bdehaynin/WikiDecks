@@ -389,10 +389,13 @@ export function CollectionView() {
                           : `Favourite ${card.displayTitle}`
                       }
                       title={card.isFavorite ? 'Remove favourite' : 'Mark as favourite'}
-                      className="rounded-md p-1 text-slate-900/40 transition-colors hover:text-amber-500"
+                      className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm transition-colors hover:text-amber-500"
                     >
                       <Star
-                        className="h-4 w-4"
+                        className={cn(
+                          'h-4 w-4',
+                          card.isFavorite ? 'text-amber-500' : 'text-slate-900/30',
+                        )}
                         aria-hidden
                         fill={card.isFavorite ? 'currentColor' : 'none'}
                       />

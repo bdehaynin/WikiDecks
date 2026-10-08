@@ -1,16 +1,62 @@
 import Image from 'next/image';
-import { Shield, Star, Swords } from 'lucide-react';
+import { Puzzle, Shield, Star, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
 import type { DisplayCard } from '@/lib/card-types';
 
 /**
- * Soft pastel card body per tier, mirroring the physical WikiDex cards: the
- * body carries a light tint, the frame a saturated border, and the code pill
- * a deep tone of the same hue. Common and Legendary+ sit at opposite ends
- * of the temperature ramp.
+ * Saturated pastel skins per tier: the body carries a tinted tone, the
+ * frame a strong saturated border, and the code pill a deep tone of the
+ * same hue. Common runs cool mint; heat climbs the ladder to the
+ * Legendary+ red edge. The artwork zone is full-bleed (image or neutral
+ * fallback) while the content section below wears the pastel body.
  */
+const CARD_SKIN: Record<RarityTier, CardSkin> = {
+  COMMON: {
+    body: 'bg-[#c8ecd6]',
+    frame: 'border-[#4fae7c]',
+    pill: 'bg-[#0b6b43] text-white',
+    ink: 'text-slate-800',
+  },
+  PC: {
+    body: 'bg-[#cfe4fa]',
+    frame: 'border-[#5ea2e8]',
+    pill: 'bg-[#175aae] text-white',
+    ink: 'text-slate-800',
+  },
+  RARE: {
+    body: 'bg-[#ddd5fa]',
+    frame: 'border-[#9a7ff0]',
+    pill: 'bg-[#4f33d8] text-white',
+    ink: 'text-slate-800',
+  },
+  SUPER_RARE: {
+    body: 'bg-[#f9cde8]',
+    frame: 'border-[#ec7fbf]',
+    pill: 'bg-[#b31e73] text-white',
+    ink: 'text-slate-800',
+  },
+  ULTRA_RARE: {
+    body: 'bg-[#ffe3ae]',
+    frame: 'border-[#eda72e]',
+    pill: 'bg-[#8a5600] text-white',
+    ink: 'text-slate-800',
+  },
+  LEGENDARY: {
+    body: 'bg-[#ffdd94]',
+    frame: 'border-[#e29a12]',
+    pill: 'bg-[#7c5200] text-white',
+    ink: 'text-slate-900',
+  },
+  LEGENDARY_PLUS: {
+    body: 'bg-[#ffd68a]',
+    frame: 'border-[#ff2d55]',
+    pill: 'bg-[#b30f31] text-white',
+    ink: 'text-slate-900',
+  },
+};
+
 interface CardSkin {
   body: string;
   frame: string;
@@ -25,51 +71,6 @@ interface CardSkin {
 export function cardSkin(rarity: RarityTier): CardSkin {
   return CARD_SKIN[rarity];
 }
-
-const CARD_SKIN: Record<RarityTier, CardSkin> = {
-  COMMON: {
-    body: 'bg-[#d9f2e4]',
-    frame: 'border-[#6fbf92]',
-    pill: 'bg-[#0e7a4d] text-white',
-    ink: 'text-slate-800',
-  },
-  PC: {
-    body: 'bg-[#dcecfb]',
-    frame: 'border-[#7fb5ef]',
-    pill: 'bg-[#1d5fb8] text-white',
-    ink: 'text-slate-800',
-  },
-  RARE: {
-    body: 'bg-[#e7e1fb]',
-    frame: 'border-[#a68ff1]',
-    pill: 'bg-[#5b3df0] text-white',
-    ink: 'text-slate-800',
-  },
-  SUPER_RARE: {
-    body: 'bg-[#fbdcef]',
-    frame: 'border-[#ef8fc6]',
-    pill: 'bg-[#c2257f] text-white',
-    ink: 'text-slate-800',
-  },
-  ULTRA_RARE: {
-    body: 'bg-[#ffedc2]',
-    frame: 'border-[#f0ad3c]',
-    pill: 'bg-[#9a6200] text-white',
-    ink: 'text-slate-800',
-  },
-  LEGENDARY: {
-    body: 'bg-[#ffe6a8]',
-    frame: 'border-[#e8a41f]',
-    pill: 'bg-[#8a5a00] text-white',
-    ink: 'text-slate-900',
-  },
-  LEGENDARY_PLUS: {
-    body: 'bg-[#ffdf9e]',
-    frame: 'border-[#ff2d55]',
-    pill: 'bg-[#c21036] text-white',
-    ink: 'text-slate-900',
-  },
-};
 
 interface WikiCardProps {
   card: DisplayCard;
@@ -86,10 +87,10 @@ interface WikiCardProps {
 }
 
 /**
- * A single playable card, styled like the physical collectible: compact
- * vertical ratio, rarity-tinted body and frame, code pill top-left, star
- * top-right, artwork frame, centered title, category pills and a compact
- * ATK/DEF footer.
+ * A single playable card, styled like the physical collectible: full-bleed
+ * artwork (~40% of the face) with the rarity code and star overlaid, then a
+ * pastel content section with centered title, short extract, category pills,
+ * a divider, and a compact red-ATK / blue-DEF footer.
  *
  * Server component by default: it renders inside the app router's server
  * tree, so `next/image` optimisation and the RSC payload both work without
@@ -104,7 +105,7 @@ export function WikiCard({
   action,
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
-  const categories = card.categories.slice(0, 2);
+  const categories = card.categories.slice(0, 3);
 
   return (
     <article
@@ -113,7 +114,7 @@ export function WikiCard({
         revealDelayMs !== undefined ? { animationDelay: `${revealDelayMs}ms` } : undefined
       }
       className={cn(
-        'group flex flex-col rounded-2xl border-2 p-2 shadow-card',
+        'group flex flex-col overflow-hidden rounded-2xl border-2 shadow-card',
         skin.body,
         skin.frame,
         interactive && 'transition-transform hover:-translate-y-1',
@@ -121,22 +122,8 @@ export function WikiCard({
         className,
       )}
     >
-      {/* Header: rarity code + favourite star. */}
-      <div className="flex items-center justify-between px-0.5 pb-1.5">
-        <span
-          className={cn(
-            'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums',
-            skin.pill,
-          )}
-          title={card.rarityLabel}
-        >
-          {RARITY_CODES[card.rarity]}
-        </span>
-        {action ?? <CornerStar active={card.isFavorite} label={card.displayTitle} />}
-      </div>
-
-      {/* Artwork frame, with a watermark fallback when Wikipedia has none. */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-white/50 ring-1 ring-black/10">
+      {/* Artwork zone, full-bleed with overlaid header. ~35-40% of the face. */}
+      <div className="relative aspect-[8/3] w-full overflow-hidden bg-white/40">
         {card.imageUrl ? (
           <Image
             src={card.imageUrl}
@@ -146,58 +133,84 @@ export function WikiCard({
             className="object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
-          <div
-            aria-hidden
-            className="flex h-full items-center justify-center bg-gradient-to-br from-white/70 to-transparent"
-          >
-            <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-2xl font-bold text-white/90 shadow-card">
-              W
-            </span>
-          </div>
+          <ArtworkFallback label={card.displayTitle} />
         )}
+
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
+          <span
+            className={cn(
+              'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums shadow-sm',
+              skin.pill,
+            )}
+            title={card.rarityLabel}
+          >
+            {RARITY_CODES[card.rarity]}
+          </span>
+          {action ?? <CornerStar active={card.isFavorite} label={card.displayTitle} />}
+        </div>
       </div>
 
-      {/* Title + categories. */}
-      <h3
-        className={cn(
-          'mt-2 line-clamp-2 min-h-[2.5rem] text-center text-sm font-bold leading-snug',
-          skin.ink,
-        )}
-      >
-        {card.displayTitle}
-      </h3>
+      {/* Content section on the pastel body. */}
+      <div className="flex flex-1 flex-col px-3 pb-3 pt-2">
+        <h3 className={cn('line-clamp-1 text-center text-sm font-bold leading-snug', skin.ink)}>
+          {card.displayTitle}
+        </h3>
+        {card.snippet ? (
+          <p className="mt-1 line-clamp-2 min-h-[2rem] px-0.5 text-center text-[11px] leading-snug text-slate-700">
+            {card.snippet}
+          </p>
+        ) : null}
 
-      {categories.length > 0 ? (
-        <ul className="mt-1 flex flex-wrap justify-center gap-1">
-          {categories.map((category) => (
-            <li
-              key={category}
-              className="max-w-[9rem] truncate rounded-full bg-white/60 px-2 py-0.5 text-[10px] font-medium text-slate-700"
-              title={category}
-            >
-              {category}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+        {categories.length > 0 ? (
+          <ul className="mt-1.5 flex flex-wrap justify-center gap-1">
+            {categories.map((category) => (
+              <li
+                key={category}
+                className="max-w-[9rem] truncate rounded-full bg-white/60 px-2 py-0.5 text-[10px] font-medium text-slate-700"
+                title={category}
+              >
+                {category}
+              </li>
+            ))}
+          </ul>
+        ) : null}
 
-      {/* Compact footer: attack left, defence right. */}
-      <div
-        className={cn(
-          'mt-auto flex items-center justify-between px-1 pb-0.5 pt-2 font-mono text-xs font-bold tabular-nums',
-          skin.ink,
-        )}
-      >
-        <span className="inline-flex items-center gap-1" title={`Attack ${card.atk}`}>
-          <Swords className="h-3.5 w-3.5" aria-hidden />
-          {card.atk}
-        </span>
-        <span className="inline-flex items-center gap-1" title={`Defense ${card.def}`}>
-          <Shield className="h-3.5 w-3.5" aria-hidden />
-          {card.def}
-        </span>
+        <hr className="mx-0.5 mb-1.5 mt-2 border-black/15" />
+
+        <div className="mt-auto flex items-center justify-between px-1 pb-0.5 font-mono text-xs font-bold tabular-nums">
+          <span
+            className="inline-flex items-center gap-1 text-red-600"
+            title={`Attack ${card.atk}`}
+          >
+            <Swords className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
+            {card.atk}
+          </span>
+          <span
+            className="inline-flex items-center gap-1 text-blue-700"
+            title={`Defense ${card.def}`}
+          >
+            <Shield className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
+            {card.def}
+          </span>
+        </div>
       </div>
     </article>
+  );
+}
+
+/**
+ * Neutral puzzle-piece fallback shared by both card faces when Wikipedia
+ * has no artwork for the article.
+ */
+export function ArtworkFallback({ label }: { label: string }) {
+  return (
+    <div
+      aria-label={`No artwork available for ${label}`}
+      role="img"
+      className="flex h-full items-center justify-center bg-gradient-to-br from-slate-200 via-slate-100 to-slate-300"
+    >
+      <Puzzle className="h-14 w-14 text-slate-400" strokeWidth={1.5} aria-hidden />
+    </div>
   );
 }
 
@@ -208,9 +221,13 @@ function CornerStar({ active, label }: { active: boolean; label: string }) {
       role="img"
       aria-label={active ? `Favourited: ${label}` : `Not favourited: ${label}`}
       title={active ? 'Favourited' : 'Not favourited'}
-      className={cn('rounded-md p-1', active ? 'text-amber-500' : 'text-slate-900/25')}
+      className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm"
     >
-      <Star className="h-4 w-4" aria-hidden fill={active ? 'currentColor' : 'none'} />
+      <Star
+        className={cn('h-4 w-4', active ? 'text-amber-500' : 'text-slate-900/30')}
+        aria-hidden
+        fill={active ? 'currentColor' : 'none'}
+      />
     </span>
   );
 }
