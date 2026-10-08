@@ -402,3 +402,31 @@ describe('card variants', () => {
     expect(screen.queryByTestId('variant-shiny')).toBeNull();
   });
 });
+
+describe('card backgrounds', () => {
+  it('paints the text section over the tier PNG with a contrast scrim', () => {
+    render(<WikiCard card={{ ...testCard(), rarity: 'ULTRA_RARE', rarityLabel: 'Ultra Rare' }} />);
+    const body = screen.getByTestId('card-body');
+    expect(body.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.png');
+    expect(screen.getByTestId('card-body-scrim')).toBeDefined();
+  });
+
+  it('maps every tier to its own asset', () => {
+    const tiers = [
+      ['COMMON', 'common.png'],
+      ['PC', 'uncommon.png'],
+      ['RARE', 'rare.png'],
+      ['SUPER_RARE', 'super_rare.png'],
+      ['ULTRA_RARE', 'ultra_rare.png'],
+      ['LEGENDARY', 'legendary.png'],
+      ['LEGENDARY_PLUS', 'legendary_plus.png'],
+    ] as const;
+    for (const [rarity, file] of tiers) {
+      const { unmount } = render(
+        <WikiCard card={{ ...testCard(), rarity, rarityLabel: rarity }} />,
+      );
+      expect(screen.getByTestId('card-body').getAttribute('style')).toContain(file);
+      unmount();
+    }
+  });
+});

@@ -6,16 +6,17 @@ import { Puzzle, Shield, Star, Swords } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
 import { STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
+import { cardBackgroundUrl } from '@/lib/card-backgrounds';
 import { useArtworkBlur } from '@/lib/settings';
 import type { DisplayCard } from '@/lib/card-types';
 
 /**
- * Saturated pastel skins per tier: the body carries a tinted tone, the
- * frame a strong saturated border, and the code pill a deep tone of the
- * same hue. Common runs cool mint; heat climbs the ladder to the
- * Legendary gold edge. Legendary+ breaks the scale: an anthracite face with
- * gold topographic lines and a gold badge. The artwork zone is full-bleed (image or neutral
- * fallback) while the content section below wears the pastel body.
+ * Saturated pastel skins per tier: the frame carries a strong saturated
+ * border and the code pill a deep tone of the same hue. The body tint shows
+ * only while the tier's PNG background (see `lib/card-backgrounds.ts`)
+ * loads — text always renders white-on-scrim. Common runs cool mint; heat
+ * climbs the ladder to the Legendary gold edge. Legendary+ breaks the scale:
+ * an anthracite face with gold topographic lines and a gold badge.
  */
 const CARD_SKIN: Record<RarityTier, CardSkin> = {
   COMMON: {
@@ -141,9 +142,6 @@ export function WikiCard({
   const shiny = treatment.isShiny;
   // Moderation preference (device-local): blur every card photo.
   const blurArtwork = useArtworkBlur();
-  // Dark faces (full-art scrims, anthracite L+) share the light-ink
-  // treatment so body copy and stats hold contrast on near-black.
-  const darkFace = fullArt || card.rarity === 'LEGENDARY_PLUS';
 
   return (
     <article
@@ -176,7 +174,7 @@ export function WikiCard({
       aria-label={selectable ? `View details for ${card.displayTitle}` : undefined}
       title={selectable ? 'View details' : undefined}
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-2xl border-2 shadow-card',
+        'group relative flex aspect-[5/7] flex-col overflow-hidden rounded-2xl border-2 shadow-card',
         skin.body,
         skin.frame,
         shiny && 'ring-2 ring-fuchsia-300/70',
@@ -187,12 +185,12 @@ export function WikiCard({
         className,
       )}
     >
-      {/* Artwork zone: a 40%-of-face band normally, the full-bleed
-          background for full-art printings. */}
+      {/* Artwork viewport: 38% of the face (inside the 35–40% spec band),
+          the full-bleed background for full-art printings. */}
       <div
         className={cn(
-          'relative w-full overflow-hidden',
-          fullArt ? 'absolute inset-0' : 'aspect-[8/3]',
+          'relative w-full shrink-0 overflow-hidden',
+          fullArt ? 'absolute inset-0' : 'h-[38%]',
           card.rarity === 'LEGENDARY_PLUS' ? 'bg-black/60' : 'bg-white/40',
         )}
       >
@@ -246,61 +244,58 @@ export function WikiCard({
         </div>
       </div>
 
-      {/* Content section: pastel body normally, scrim-overlaid foot for
-          full art (the spacer keeps the face the same height). */}
-      {fullArt ? <div aria-hidden className="aspect-[8/3] w-full" /> : null}
+      {/* Text & stats section: the remaining ~62% of the face, painted
+          over the tier's PNG background (full art keeps its photo scrim
+          instead). A 55%-black overlay plus white shadowed glyphs holds
+          WCAG AA on every asset. */}
+      {fullArt ? <div aria-hidden className="h-[38%] w-full" /> : null}
       <div
-        className={cn('flex flex-1 flex-col px-3 pb-3 pt-2', fullArt && 'relative bg-transparent')}
+        data-testid="card-body"
+        className={cn('relative flex flex-1 flex-col', fullArt && 'bg-transparent')}
+        style={
+          fullArt
+            ? undefined
+            : {
+                backgroundImage: `url("${cardBackgroundUrl(card.rarity)}")`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }
+        }
       >
-        <h3
-          className={cn(
-            'line-clamp-1 text-center text-sm font-bold leading-snug',
-            darkFace ? 'text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]' : skin.ink,
-          )}
-        >
-          {card.displayTitle}
-        </h3>
-        {card.snippet ? (
-          <p
-            className={cn(
-              'mt-1 line-clamp-3 min-h-[3.75rem] px-0.5 text-center text-[11px] leading-snug',
-              darkFace
-                ? 'text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]'
-                : 'text-slate-700',
-            )}
-          >
-            {card.snippet}
-          </p>
-        ) : null}
+        {fullArt ? null : (
+          <div aria-hidden data-testid="card-body-scrim" className="absolute inset-0 bg-black/55" />
+        )}
+        <div className="relative flex flex-1 flex-col px-3 pb-3 pt-2">
+          <h3 className="line-clamp-1 text-center text-sm font-bold leading-snug text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]">
+            {card.displayTitle}
+          </h3>
+          {card.snippet ? (
+            <p className="mt-1 line-clamp-3 min-h-[3.75rem] px-0.5 text-center text-[11px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
+              {card.snippet}
+            </p>
+          ) : null}
 
-        {/* Raw Wikipedia categories stay in the data model (sets,
-            search, quiz content) but off the physical card face. */}
+          {/* Raw Wikipedia categories stay in the data model (sets,
+              search, quiz content) but off the physical card face. */}
 
-        <hr
-          className={cn('mx-0.5 mb-1.5 mt-2', darkFace ? 'border-white/25' : 'border-black/15')}
-        />
+          <hr className="mx-0.5 mb-1.5 mt-2 border-white/25" />
 
-        <div className="mt-auto flex items-center justify-between px-1 pb-0.5 font-mono text-xs font-bold tabular-nums">
-          <span
-            className={cn(
-              'inline-flex items-center gap-1',
-              darkFace ? 'text-red-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-red-600',
-            )}
-            title={`Attack ${card.atk}`}
-          >
-            <Swords className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
-            {card.atk}
-          </span>
-          <span
-            className={cn(
-              'inline-flex items-center gap-1',
-              darkFace ? 'text-blue-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-blue-700',
-            )}
-            title={`Defense ${card.def}`}
-          >
-            <Shield className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
-            {card.def}
-          </span>
+          <div className="mt-auto flex items-center justify-between px-1 pb-0.5 font-mono text-xs font-bold tabular-nums">
+            <span
+              className="inline-flex items-center gap-1 text-red-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
+              title={`Attack ${card.atk}`}
+            >
+              <Swords className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
+              {card.atk}
+            </span>
+            <span
+              className="inline-flex items-center gap-1 text-blue-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
+              title={`Defense ${card.def}`}
+            >
+              <Shield className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
+              {card.def}
+            </span>
+          </div>
         </div>
       </div>
     </article>
