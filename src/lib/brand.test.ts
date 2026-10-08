@@ -7,7 +7,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { APP_NAME, APP_SHORT_TAGLINE, APP_SUBTITLE, APP_TAGLINE, PRO_NAME } from './brand';
+import { APP_NAME, APP_SHORT_TAGLINE, APP_TAGLINE, PRO_NAME } from './brand';
+import * as brand from './brand';
 
 describe('WikiDex brand', () => {
   it('names the app WikiDex', () => {
@@ -18,11 +19,19 @@ describe('WikiDex brand', () => {
   it('keeps taglines non-empty', () => {
     expect(APP_TAGLINE.length).toBeGreaterThan(20);
     expect(APP_SHORT_TAGLINE.length).toBeGreaterThan(20);
-    expect(APP_SUBTITLE).toBe('English');
+  });
+
+  it('exposes no language subtitle: English is the default, not a label', () => {
+    expect(Object.keys(brand).sort()).toEqual([
+      'APP_NAME',
+      'APP_SHORT_TAGLINE',
+      'APP_TAGLINE',
+      'PRO_NAME',
+    ]);
   });
 
   it('contains no trace of the old name', () => {
-    for (const value of [APP_NAME, PRO_NAME, APP_SUBTITLE, APP_TAGLINE, APP_SHORT_TAGLINE]) {
+    for (const value of [APP_NAME, PRO_NAME, APP_TAGLINE, APP_SHORT_TAGLINE]) {
       expect(value).not.toMatch(/wikimasters/i);
       expect(value).not.toMatch(/wiki-masters/i);
     }

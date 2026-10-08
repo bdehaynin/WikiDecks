@@ -1,0 +1,318 @@
+'use client';
+
+/**
+ * components/app-shell.tsx
+ * ---------------------------------------------------------------------------
+ * Application frame: fixed left sidebar on desktop, drawer + top bar on
+ * mobile, coin balance pinned top-right of the content area.
+ *
+ * ## Layout contract
+ *
+ * - Desktop (`lg:` and up): `w-60` sidebar fixed to the viewport edge on a
+ *   near-black background; content is offset with `lg:pl-60`.
+ * - Mobile: the sidebar becomes a slide-over drawer behind a slim top bar
+ *   (menu button, logo, coins). The drawer closes on navigation.
+ *
+ * Session and balance state come from the existing providers, so this file
+ * owns no data fetching — it only arranges what `useSession` and
+ * `usePlayer` already provide.
+ */
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { signOut, useSession } from 'next-auth/react';
+import { useState, type ReactNode } from 'react';
+import {
+  ArrowLeftRight,
+  Award,
+  BookMarked,
+  BookOpen,
+  Crown,
+  Loader2,
+  LogIn,
+  LogOut,
+  Menu,
+  MessageCircle,
+  PackageOpen,
+  Settings,
+  Store,
+  Swords,
+  Trophy,
+  UserPlus,
+  UserRound,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+
+import { cn } from '@/lib/cn';
+import { formatNumber } from '@/lib/format';
+
+import { usePlayer } from './player-provider';
+
+const NAV_ITEMS = [
+  { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
+  { href: '/collection', label: 'Collection', icon: BookMarked },
+  { href: '/trades', label: 'Trades', icon: ArrowLeftRight },
+  { href: '/marketplace', label: 'Marketplace', icon: Store },
+  { href: '/profile', label: 'Profile', icon: UserRound },
+  { href: '/catalog', label: 'Catalog', icon: BookOpen },
+  { href: '/guilds', label: 'Guilds', icon: Users },
+  { href: '/friends', label: 'Friends', icon: UserPlus },
+  { href: '/messages', label: 'Messages', icon: MessageCircle },
+  { href: '/duels', label: 'Battle', icon: Swords },
+  // No dedicated achievements page exists: the trophy shelf renders inside
+  // the guild dashboard, so this entry deep-links there.
+  { href: '/guilds', label: 'Achievements', icon: Award },
+  { href: '/leaderboard', label: 'Leaderboard', icon: Trophy },
+  { href: '/settings', label: 'Settings', icon: Settings },
+] as const;
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  return (
+    <div className="min-h-screen">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/10 bg-zinc-950 lg:flex">
+        <SidebarBody onNavigate={() => undefined} />
+      </aside>
+
+      {/* Mobile top bar */}
+      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-white/10 bg-zinc-950/90 px-4 py-3 backdrop-blur-md lg:hidden">
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="Open navigation"
+          className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+        >
+          <Menu className="h-5 w-5" aria-hidden />
+        </button>
+        <Logo />
+        <div className="ml-auto">
+          <TopCoins />
+        </div>
+      </div>
+
+      {/* Mobile drawer */}
+      {drawerOpen ? (
+        <div
+          className="fixed inset-0 z-50 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation"
+        >
+          <div
+            className="absolute inset-0 bg-black/70"
+            onClick={() => setDrawerOpen(false)}
+            aria-hidden
+          />
+          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-white/10 bg-zinc-950">
+            <div className="flex items-center justify-between px-4 pb-2 pt-4">
+              <Logo />
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close navigation"
+                className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
+            <SidebarBody onNavigate={() => setDrawerOpen(false)} />
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Content: offset for the desktop sidebar, coins pinned top-right. */}
+      <div className="lg:pl-60">
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="hidden items-center justify-end gap-2 pt-5 lg:flex">
+            <TopCoins />
+          </div>
+
+          <main className="pb-16 pt-4 lg:pt-2">{children}</main>
+
+          <footer className="border-t border-surface-border py-8">
+            <p className="text-xs text-slate-500">
+              Card data derived from{' '}
+              <a
+                href="https://en.wikipedia.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-slate-400 underline underline-offset-2 hover:text-blue-400"
+              >
+                English Wikipedia
+              </a>{' '}
+              via the Wikimedia APIs. Article content and images are licensed by their respective
+              authors under CC BY-SA 4.0.
+            </p>
+          </footer>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Logo() {
+  return (
+    <Link href="/" className="group flex items-center gap-2.5">
+      <span
+        aria-hidden
+        className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 font-bold text-white shadow-card"
+      >
+        W
+      </span>
+      <span className="text-sm font-semibold text-white group-hover:text-blue-300">WikiDex</span>
+    </Link>
+  );
+}
+
+function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
+  const pathname = usePathname();
+  const { data: session, status } = useSession();
+  const { isPro } = usePlayer();
+
+  return (
+    <>
+      <div className="px-4 pb-2 pt-4">
+        <Logo />
+      </div>
+
+      <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = pathname.startsWith(item.href);
+
+          return (
+            <Link
+              key={`${item.href}-${item.label}`}
+              href={item.href}
+              onClick={onNavigate}
+              aria-current={isActive ? 'page' : undefined}
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors',
+                isActive
+                  ? 'bg-white/10 font-medium text-white ring-1 ring-inset ring-white/10'
+                  : 'text-slate-400 hover:bg-white/5 hover:text-slate-100',
+              )}
+            >
+              <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="space-y-2 border-t border-white/10 p-3">
+        {status === 'loading' ? (
+          <div className="h-10 animate-pulse rounded-xl bg-white/5" aria-hidden />
+        ) : session?.user ? (
+          <>
+            <Link
+              href="/pro"
+              onClick={onNavigate}
+              className={cn(
+                'flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
+                isPro
+                  ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
+                  : 'text-amber-300/80 ring-1 ring-inset ring-amber-400/30 hover:text-amber-200 hover:ring-amber-400/60',
+              )}
+              title={isPro ? 'WikiDex PRO — manage subscription' : 'Get WikiDex PRO'}
+            >
+              <Crown className="h-3.5 w-3.5" aria-hidden />
+              {isPro ? 'Pro' : 'Go Pro'}
+            </Link>
+
+            <div className="flex items-center gap-2.5 rounded-xl bg-white/5 px-3 py-2 ring-1 ring-inset ring-white/10">
+              <Avatar username={session.user.username} src={session.user.avatar} />
+              <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
+                {session.user.username}
+              </span>
+              <button
+                type="button"
+                onClick={() => void signOut({ callbackUrl: '/' })}
+                title="Sign out"
+                aria-label="Sign out"
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-slate-100"
+              >
+                <LogOut className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+          </>
+        ) : (
+          <Link
+            href="/login"
+            onClick={onNavigate}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500"
+          >
+            <LogIn className="h-4 w-4" aria-hidden />
+            Sign in
+          </Link>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Live coin balance, pinned top-right of the content area.
+ *
+ * Renders an em dash rather than `0` while the value is unknown, so a player
+ * is never briefly told they are broke during a page load. Balances come
+ * from `PlayerProvider` (the database, never the JWT) for the same reason.
+ */
+function TopCoins() {
+  const { data: session, status } = useSession();
+  const { coins, isLoading } = usePlayer();
+
+  if (status === 'loading' || !session?.user) return null;
+
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-slate-300 ring-1 ring-surface-border"
+      title="Coin balance"
+    >
+      <Wallet className="h-4 w-4 text-amber-400" aria-hidden />
+      {isLoading && coins === null ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden />
+      ) : (
+        <span className="font-mono tabular-nums text-white">
+          {coins === null ? '—' : formatNumber(coins)}
+        </span>
+      )}
+      <span className="sr-only">coins</span>
+    </span>
+  );
+}
+
+/**
+ * Avatar, falling back to the username's initial.
+ *
+ * Avatars are user-supplied remote URLs, so `next/image` would require another
+ * allow-listed host; a plain `<img>` keeps this dependency-free and the
+ * fallback covers accounts with no avatar set.
+ */
+function Avatar({ username, src }: { username: string; src: string | null | undefined }) {
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- user-supplied remote URL
+      <img
+        src={src}
+        alt=""
+        width={28}
+        height={28}
+        className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-white/20"
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600/30 text-xs font-semibold uppercase text-blue-200 ring-1 ring-blue-500/40"
+    >
+      {username?.charAt(0) ?? <UserRound className="h-3 w-3" />}
+    </span>
+  );
+}

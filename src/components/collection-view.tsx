@@ -375,31 +375,30 @@ export function CollectionView() {
             )}
           >
             {cards.map((card) => (
-              <li key={card.userCardId} className="relative">
-                <WikiCard card={card} />
-                <button
-                  type="button"
-                  onClick={() => void toggleFavorite(card)}
-                  aria-pressed={card.isFavorite}
-                  aria-label={
-                    card.isFavorite
-                      ? `Unfavourite ${card.displayTitle}`
-                      : `Favourite ${card.displayTitle}`
+              <li key={card.userCardId}>
+                <WikiCard
+                  card={card}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => void toggleFavorite(card)}
+                      aria-pressed={card.isFavorite}
+                      aria-label={
+                        card.isFavorite
+                          ? `Unfavourite ${card.displayTitle}`
+                          : `Favourite ${card.displayTitle}`
+                      }
+                      title={card.isFavorite ? 'Remove favourite' : 'Mark as favourite'}
+                      className="rounded-md p-1 text-slate-900/40 transition-colors hover:text-amber-500"
+                    >
+                      <Star
+                        className="h-4 w-4"
+                        aria-hidden
+                        fill={card.isFavorite ? 'currentColor' : 'none'}
+                      />
+                    </button>
                   }
-                  title={card.isFavorite ? 'Remove favourite' : 'Mark as favourite'}
-                  className={cn(
-                    'absolute right-2 top-2 rounded-full p-1.5 shadow-card backdrop-blur-md transition-colors',
-                    card.isFavorite
-                      ? 'bg-amber-400/90 text-black'
-                      : 'bg-black/60 text-slate-300 ring-1 ring-inset ring-surface-border hover:text-amber-300',
-                  )}
-                >
-                  <Star
-                    className="h-4 w-4"
-                    aria-hidden
-                    fill={card.isFavorite ? 'currentColor' : 'none'}
-                  />
-                </button>
+                />
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">
                   {card.tags.map((entry) => (
                     <span

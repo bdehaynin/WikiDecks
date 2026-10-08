@@ -29,5 +29,13 @@
     ".next/types/**/*.ts",
     "src/generated/prisma/**/*.ts"
   ],
-  "exclude": ["node_modules", ".next"]
+  "exclude": [
+    "node_modules",
+    ".next",
+    // Machine-local tooling bootstraps, not part of the project. Without
+    // this, an environment-owned file can fail `npm run typecheck` for
+    // everyone (e.g. `neon.ts` importing an uninstalled package).
+    "neon.ts",
+    ".agents"
+  ]
 }

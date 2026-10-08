@@ -10,7 +10,9 @@
  * colour. Every class below is therefore a complete, literal string in a file
  * the scanner reads, and lookups go through these maps.
  *
- * The colours mirror the `rarityPalette` in `tailwind.config.ts`.
+ * The colours mirror the `rarityPalette` in `tailwind.config.ts`. The card
+ * face itself (`wiki-card.tsx`) carries its own pastel skins; these tokens
+ * serve badges, chips, pickers and filter lists across the app.
  */
 
 import type { RarityTier } from './scoring';

@@ -2,7 +2,7 @@
 
 ## Current Goal
 
-Ship the free-booster refill system, official drop rates, and the missing community pages (friends, messages, catalog, profile) per mission brief. Afterwards: purchase-route integration tests.
+UI/UX refactor to WikiMasters visual alignment: fixed sidebar, physical TCG cards, pack hero with odds modal, no "English" labels. Afterwards: purchase-route integration tests.
 
 ## Agent Rules
 
@@ -20,7 +20,8 @@ Ship the free-booster refill system, official drop rates, and the missing commun
 - [x] Pure engines: `lib/boosters` (10-min accrual, cap 10, parked clock), official drop weights + 5-card guarantee in `packs`, `lib/social` (relationships, threads, validation), `lib/levels` (quadratic Dex levels from leaderboard score).
 - [x] Routes: `POST /api/packs/open-free` (OCC spend + turnstile + 5-card mint), `GET /api/packs/boosters`, friends request/respond/remove/list, messages + threads (friends-only, read receipts), presence heartbeat, profile (self + public), catalog (public).
 - [x] UI: `/pack` booster panel (countdown, turnstile, reveal), `/friends` (requests, online dots, duel/message links), `/messages` (threads + polling conversation), `/catalog` (ladder counts + filters), `/profile` (level, stats, showcase, completion), presence beacon, nav entries, `/duels?rival=` invites.
-- [x] Unit tests (refill, cap, drop boundaries + distribution, guarantee, social, levels); verify + build green, pushed to origin main.
+- [x] UI/UX refactor: fixed sidebar + drawer + top-right coins (`app-shell.tsx`, header removed), pastel physical `WikiCard` (code pill, star, watermark fallback, compact ATK/DEF), pack hero (CSS booster art, free panel, odds modal, PRO box), `APP_SUBTITLE` + language labels removed.
+- [x] Unit tests (292 pass incl. brand subtitle assertion); verify + build green, pushed to origin main.
 - [ ] Add route-level integration tests for `POST /api/packs/purchase` (spend guard, refunds, 402 path).
 - [ ] Consider Turnstile on `/api/packs/free` + `/api/packs/pro-daily` (same farming abuse surface, follow-up).
 - [ ] Apply pending migrations to the live database (`prisma migrate deploy`) — no local DB on this machine, migrations are hand-written in Prisma style and untested against a server.

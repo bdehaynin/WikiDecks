@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { AuthProvider } from '@/components/auth-provider';
 import { PlayerProvider } from '@/components/player-provider';
 import { PresenceBeacon } from '@/components/presence-beacon';
-import { SiteHeader } from '@/components/site-header';
+import { AppShell } from '@/components/app-shell';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ToastProvider } from '@/components/toast-provider';
 
@@ -47,9 +47,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           decide whether to fetch a balance at all.
         */}
         {/*
-          The providers must wrap the *entire* body, not just the header.
+          The providers must wrap the *entire* body, not just the sidebar.
 
-          Wrapping only `<SiteHeader />` left `{children}` outside the
+          Wrapping only the sidebar would leave `{children}` outside the
           `SessionProvider`, so `useSession()` returned `undefined` in
           `CollectionView` and `PackPurchasePanel` — a runtime crash, caught
           here by prerendering `/collection`.
@@ -59,29 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <ToastProvider>
               <ThemeProvider>
                 <PresenceBeacon />
-                <SiteHeader />
-
-                <main className="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
-                  {children}
-                </main>
-
-                <footer className="border-t border-surface-border py-8">
-                  <div className="mx-auto w-full max-w-7xl px-4 text-xs text-slate-500 sm:px-6 lg:px-8">
-                    <p>
-                      Card data derived from{' '}
-                      <a
-                        href="https://en.wikipedia.org"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-slate-400 underline underline-offset-2 hover:text-blue-400"
-                      >
-                        English Wikipedia
-                      </a>{' '}
-                      via the Wikimedia APIs. Article content and images are licensed by their
-                      respective authors under CC BY-SA 4.0.
-                    </p>
-                  </div>
-                </footer>
+                <AppShell>{children}</AppShell>
               </ThemeProvider>
             </ToastProvider>
           </PlayerProvider>

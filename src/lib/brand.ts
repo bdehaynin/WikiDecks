@@ -15,9 +15,6 @@ export const APP_NAME = 'WikiDex';
 
 export const PRO_NAME = 'WikiDex PRO';
 
-/** Article source retained from the original game. */
-export const APP_SUBTITLE = 'English';
-
 export const APP_TAGLINE =
   'A collectible trading card game generated from English Wikipedia. Rarity comes from real pageviews, ATK from article length, DEF from sourcing.';
 

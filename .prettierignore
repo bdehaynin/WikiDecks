@@ -13,3 +13,8 @@ src/generated/prisma
 prisma/migrations
 *.tsbuildinfo
 next-env.d.ts
+
+# Machine-local agent/tooling files, not part of the project
+.agents
+neon.ts
+skills-lock.json

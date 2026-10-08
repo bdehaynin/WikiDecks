@@ -377,14 +377,14 @@ wiki-masters-english/
 │   └── preview-cards.ts           Balance-tuning CLI
 ├── src/
 │   ├── app/
-│   │   ├── layout.tsx             App shell, header, footer
+│   │   ├── layout.tsx             Providers + app shell
 │   │   ├── page.tsx               Home dashboard
-│   │   ├── globals.css            Design tokens, .card-frame, components
+│   │   ├── globals.css            Design tokens, components
 │   │   ├── login/page.tsx         Sign in
 │   │   ├── register/page.tsx      Sign up
 │   │   ├── pro/page.tsx           PRO perks, coin bundles, checkout
 │   │   ├── collection/page.tsx    Collection grid + rarity/search filters
-│   │   ├── pack/page.tsx          Pack selector, real odds table, reveal
+│   │   ├── pack/page.tsx          Pack hero, odds modal, reveal
 │   │   ├── duels/page.tsx         Duel arena (client)
 │   │   └── api/
 │   │       ├── auth/[...nextauth]/  NextAuth handler
@@ -438,7 +438,8 @@ wiki-masters-english/
 │   │   ├── pro-checkout.tsx       Stripe checkout buttons (client)
 │   │   ├── collection-view.tsx    Inventory grid + filters (client)
 │   │   ├── duels-view.tsx         Arena: picker, VS, quiz, result (client)
-│   │   └── site-header.tsx        Navigation + session state (client)
+│   │   ├── app-shell.tsx          Sidebar, coins, session state (client)
+│   │   └── wiki-card.tsx          Physical TCG card face (server)
 │   └── lib/
 │       ├── scoring.ts             ★ pure stat math, no I/O
 │       ├── wikipedia.ts           ★ the only network-touching module
@@ -695,8 +696,8 @@ Accepts `rarity`, `q`, `tag`, `favoritesOnly` and `limit` (capped at 200).
 `q` matches title, wiki title or snippet text; `tag` matches one player tag
 exactly. Returns the cards (with `userCardId`, `isFavorite` and `tags`), the
 distinct `userTags` list for the filter dropdown, plus the player's live
-`coins` balance, `subscriptionTier` and `isPro` (the header reads those for
-the PRO badge; gated routes still re-check).
+`coins` balance, `subscriptionTier` and `isPro` (the sidebar coin counter
+reads those; gated routes still re-check).
 
 Starring is `POST /api/collection/favorite {"userCardId","isFavorite"}`;
 retagging is `POST /api/collection/tags {"userCardId","tags":[…]}` (whole-set
