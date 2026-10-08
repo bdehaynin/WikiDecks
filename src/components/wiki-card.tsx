@@ -6,13 +6,15 @@ import { Puzzle, Shield, Star, Swords } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
 import { STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
+import { useArtworkBlur } from '@/lib/settings';
 import type { DisplayCard } from '@/lib/card-types';
 
 /**
  * Saturated pastel skins per tier: the body carries a tinted tone, the
  * frame a strong saturated border, and the code pill a deep tone of the
  * same hue. Common runs cool mint; heat climbs the ladder to the
- * Legendary+ red edge. The artwork zone is full-bleed (image or neutral
+ * Legendary gold edge. Legendary+ breaks the scale: an anthracite face with
+ * gold topographic lines and a gold badge. The artwork zone is full-bleed (image or neutral
  * fallback) while the content section below wears the pastel body.
  */
 const CARD_SKIN: Record<RarityTier, CardSkin> = {
@@ -53,10 +55,10 @@ const CARD_SKIN: Record<RarityTier, CardSkin> = {
     ink: 'text-slate-900',
   },
   LEGENDARY_PLUS: {
-    body: 'bg-[#ffd68a]',
-    frame: 'border-[#ff2d55]',
-    pill: 'bg-[#b30f31] text-white',
-    ink: 'text-slate-900',
+    body: 'bg-[#16181d]',
+    frame: 'border-[#d4af37]',
+    pill: 'bg-[#d4af37] text-black',
+    ink: 'text-slate-100',
   },
 };
 
@@ -137,6 +139,11 @@ export function WikiCard({
   // sheen across the frame; the two treatments compose freely.
   const fullArt = treatment.isFullArt;
   const shiny = treatment.isShiny;
+  // Moderation preference (device-local): blur every card photo.
+  const blurArtwork = useArtworkBlur();
+  // Dark faces (full-art scrims, anthracite L+) share the light-ink
+  // treatment so body copy and stats hold contrast on near-black.
+  const darkFace = fullArt || card.rarity === 'LEGENDARY_PLUS';
 
   return (
     <article
@@ -184,8 +191,9 @@ export function WikiCard({
           background for full-art printings. */}
       <div
         className={cn(
-          'relative w-full overflow-hidden bg-white/40',
+          'relative w-full overflow-hidden',
           fullArt ? 'absolute inset-0' : 'aspect-[8/3]',
+          card.rarity === 'LEGENDARY_PLUS' ? 'bg-black/60' : 'bg-white/40',
         )}
       >
         {card.imageUrl ? (
@@ -198,6 +206,7 @@ export function WikiCard({
             className={cn(
               'object-cover transition-transform duration-300 group-hover:scale-105',
               shiny && '[filter:invert(1)_hue-rotate(180deg)]',
+              blurArtwork && 'scale-110 blur-md',
             )}
           />
         ) : (
@@ -211,6 +220,7 @@ export function WikiCard({
             className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/25"
           />
         ) : null}
+        {card.rarity === 'LEGENDARY_PLUS' ? <LegendaryPlusTopo /> : null}
         {shiny ? (
           <div
             aria-hidden
@@ -245,7 +255,7 @@ export function WikiCard({
         <h3
           className={cn(
             'line-clamp-1 text-center text-sm font-bold leading-snug',
-            fullArt ? 'text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]' : skin.ink,
+            darkFace ? 'text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]' : skin.ink,
           )}
         >
           {card.displayTitle}
@@ -254,7 +264,9 @@ export function WikiCard({
           <p
             className={cn(
               'mt-1 line-clamp-3 min-h-[3.75rem] px-0.5 text-center text-[11px] leading-snug',
-              fullArt ? 'text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-slate-700',
+              darkFace
+                ? 'text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]'
+                : 'text-slate-700',
             )}
           >
             {card.snippet}
@@ -264,13 +276,15 @@ export function WikiCard({
         {/* Raw Wikipedia categories stay in the data model (sets,
             search, quiz content) but off the physical card face. */}
 
-        <hr className={cn('mx-0.5 mb-1.5 mt-2', fullArt ? 'border-white/25' : 'border-black/15')} />
+        <hr
+          className={cn('mx-0.5 mb-1.5 mt-2', darkFace ? 'border-white/25' : 'border-black/15')}
+        />
 
         <div className="mt-auto flex items-center justify-between px-1 pb-0.5 font-mono text-xs font-bold tabular-nums">
           <span
             className={cn(
               'inline-flex items-center gap-1',
-              fullArt ? 'text-red-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-red-600',
+              darkFace ? 'text-red-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-red-600',
             )}
             title={`Attack ${card.atk}`}
           >
@@ -280,7 +294,7 @@ export function WikiCard({
           <span
             className={cn(
               'inline-flex items-center gap-1',
-              fullArt ? 'text-blue-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-blue-700',
+              darkFace ? 'text-blue-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]' : 'text-blue-700',
             )}
             title={`Defense ${card.def}`}
           >
@@ -319,6 +333,28 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
         </span>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Gold topographic contour overlay for Legendary+ printings.
+ *
+ * Anthracite face, gold topo lines, gold L+ badge — the spec look. Drawn as
+ * an inline SVG (concentric wobbled contours, not a real elevation map)
+ * tiled across the artwork zone at low opacity: decorative, so screen
+ * readers skip it and contrast math never depends on it.
+ */
+const TOPO_PATTERN =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23d4af37' stroke-width='1' opacity='0.55'%3E%3Cpath d='M-10,30 C20,10 50,50 90,25 C110,15 125,25 135,20'/%3E%3Cpath d='M-10,45 C25,25 55,65 95,40 C115,30 125,40 135,35'/%3E%3Cpath d='M-10,60 C30,40 60,80 100,55 C120,45 125,55 135,50'/%3E%3Cpath d='M-10,75 C35,55 65,95 105,70 C125,60 125,70 135,65'/%3E%3Cpath d='M-10,90 C40,70 70,110 110,85 C130,75 125,85 135,80'/%3E%3Cpath d='M-10,105 C45,85 75,125 115,100 C135,90 125,100 135,95'/%3E%3C/g%3E%3C/svg%3E\")";
+
+function LegendaryPlusTopo() {
+  return (
+    <div
+      aria-hidden
+      data-testid="legendary-plus-topo"
+      className="pointer-events-none absolute inset-0 opacity-20"
+      style={{ backgroundImage: TOPO_PATTERN }}
+    />
   );
 }
 

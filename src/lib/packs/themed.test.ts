@@ -9,7 +9,11 @@ import { describe, expect, it } from 'vitest';
 
 import { createRandom, hashSeed } from './index';
 import {
+  CORE_THEMED_PACKS,
   dealThemeIndexes,
+  FEATURED_ROTATION_MS,
+  featuredTheme,
+  FEATURED_THEMED_PACKS,
   filterThemePool,
   getThemedPack,
   matchesTheme,
@@ -30,17 +34,39 @@ describe('themed catalogue', () => {
   });
 
   it('resolves slugs and rejects unknown ones', () => {
-    expect(getThemedPack('quantum-physics')?.category).toBe('Quantum mechanics');
+    expect(getThemedPack('quantum-physics')?.categories).toEqual(['Quantum mechanics']);
     expect(getThemedPack('nope')).toBeNull();
+  });
+
+  it('ships four permanent cores plus a featured pool', () => {
+    expect(CORE_THEMED_PACKS).toHaveLength(4);
+    expect(CORE_THEMED_PACKS.every((pack) => pack.kind === 'core')).toBe(true);
+    expect(FEATURED_THEMED_PACKS.length).toBeGreaterThan(0);
+    expect(THEMED_PACKS).toHaveLength(CORE_THEMED_PACKS.length + FEATURED_THEMED_PACKS.length);
+  });
+});
+
+describe('featuredTheme', () => {
+  it('rotates weekly through the featured pool', () => {
+    const first = featuredTheme(0);
+    expect(FEATURED_THEMED_PACKS).toContain(first);
+    // Same week, same spotlight; next week, the next one.
+    expect(featuredTheme(FEATURED_ROTATION_MS - 1).slug).toBe(first.slug);
+    const second = featuredTheme(FEATURED_ROTATION_MS);
+    expect(second.slug).toBe(
+      FEATURED_THEMED_PACKS[
+        (FEATURED_THEMED_PACKS.indexOf(first) + 1) % FEATURED_THEMED_PACKS.length
+      ]?.slug,
+    );
   });
 });
 
 describe('matchesTheme', () => {
-  const theme = { category: 'Space exploration' };
+  const theme = { categories: ['Space exploration', 'Astronomy'] };
 
-  it('matches exactly, case-insensitively', () => {
+  it('matches any listed category, case-insensitively', () => {
     expect(matchesTheme(['Space Exploration'], theme)).toBe(true);
-    expect(matchesTheme(['  space exploration  '], theme)).toBe(true);
+    expect(matchesTheme(['  astronomy  '], theme)).toBe(true);
   });
 
   it('rejects near-misses and empty lists', () => {
@@ -55,13 +81,13 @@ describe('matchesTheme', () => {
 });
 
 describe('filterThemePool', () => {
-  it('keeps only cards carrying the theme category', () => {
+  it('keeps only cards carrying a theme category', () => {
     const pool = [
       { id: 'a', categories: ['Cheeses', 'France'] },
       { id: 'b', categories: ['Physics'] },
       { id: 'c', categories: ['cheeses'] },
     ];
-    expect(filterThemePool(pool, { category: 'Cheeses' }).map((card) => card.id)).toEqual([
+    expect(filterThemePool(pool, { categories: ['Cheeses'] }).map((card) => card.id)).toEqual([
       'a',
       'c',
     ]);

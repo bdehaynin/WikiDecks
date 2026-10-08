@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Coins, Loader2, LogIn, PackageOpen } from 'lucide-react';
 
-import { THEMED_PACKS, type ThemedPack } from '@/lib/packs/themed';
+import { type ThemedPack } from '@/lib/packs/themed';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
 import { ApiError, errorMessage, openThemedPack, toDisplayCard } from '@/lib/api-client';
 import { formatNumber } from '@/lib/format';
@@ -28,12 +28,20 @@ import { useToast } from './toast-provider';
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 
-export function ThemedPacksPanel() {
+export function ThemedPacksPanel({
+  themes,
+  featuredSlug = null,
+}: {
+  /** Themes this panel sells. Empty hides the panel entirely. */
+  themes: readonly ThemedPack[];
+  /** Slug getting the rotating-spotlight badge, if any. */
+  featuredSlug?: string | null;
+}) {
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
   const { notify } = useToast();
 
-  const [theme, setTheme] = useState<ThemedPack>(THEMED_PACKS[0] as ThemedPack);
+  const [theme, setTheme] = useState<ThemedPack | null>(themes[0] ?? null);
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBuying, setIsBuying] = useState(false);
@@ -41,11 +49,11 @@ export function ThemedPacksPanel() {
   const [turnstileSignal, setTurnstileSignal] = useState(0);
 
   const isSignedIn = Boolean(session?.user);
-  const canAfford = coins !== null && coins >= theme.cost;
+  const canAfford = theme !== null && coins !== null && coins >= theme.cost;
   const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
 
   async function buy() {
-    if (isBuying) return;
+    if (isBuying || !theme) return;
     setIsBuying(true);
     setError(null);
     try {
@@ -89,6 +97,8 @@ export function ThemedPacksPanel() {
     }
   }
 
+  if (themes.length === 0 || !theme) return null;
+
   if (status === 'loading') {
     return (
       <div className="panel flex h-40 items-center justify-center" aria-busy="true">
@@ -101,8 +111,9 @@ export function ThemedPacksPanel() {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {THEMED_PACKS.map((pack) => {
+        {themes.map((pack) => {
           const isActive = pack.slug === theme.slug;
+          const spotlight = featuredSlug === pack.slug;
           return (
             <button
               key={pack.slug}
@@ -121,6 +132,11 @@ export function ThemedPacksPanel() {
               >
                 {pack.name}
               </span>
+              {spotlight ? (
+                <span className="mt-1 inline-block rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                  Featured this week
+                </span>
+              ) : null}
               <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
               <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
                 <Coins className="h-3.5 w-3.5" aria-hidden />

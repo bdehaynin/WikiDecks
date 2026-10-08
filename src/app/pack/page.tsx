@@ -10,6 +10,7 @@ import {
   packOddsForTier,
   totalWeight,
 } from '@/lib/packs';
+import { CORE_THEMED_PACKS, FEATURED_ROTATION_MS, featuredTheme } from '@/lib/packs/themed';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -61,6 +62,11 @@ export default async function PackPage({
   // Unknown ids fall back to the cheapest pack instead of 404-ing, so a stale
   // bookmark still shows something useful.
   const active = PACKS.some((pack) => pack.id === requested) ? getPack(requested!) : PACKS[0]!;
+  const nowMs = Date.now();
+  const featured = featuredTheme(nowMs);
+  const featuredUntil = new Date(
+    Math.floor(nowMs / FEATURED_ROTATION_MS) * FEATURED_ROTATION_MS + FEATURED_ROTATION_MS,
+  ).toLocaleDateString();
 
   const officialTotal = totalWeight(OFFICIAL_DROP_WEIGHTS);
   const tables: OddsTable[] = [
@@ -168,7 +174,18 @@ export default async function PackPage({
             Target one collection: every card belongs to it. Premium price for premium aim.
           </p>
         </div>
-        <ThemedPacksPanel />
+        <ThemedPacksPanel themes={CORE_THEMED_PACKS} />
+      </section>
+
+      {/* -------------------------------------------------- Featured theme */}
+      <section aria-label="Featured theme" className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Featured collection</h2>
+          <p className="mt-0.5 text-sm text-slate-400">
+            Rotating weekly spotlight — {featured.name} through {featuredUntil}.
+          </p>
+        </div>
+        <ThemedPacksPanel themes={[featured]} featuredSlug={featured.slug} />
       </section>
 
       {/* -------------------------------------------------------- PRO box */}

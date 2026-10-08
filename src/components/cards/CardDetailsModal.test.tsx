@@ -382,4 +382,23 @@ describe('card variants', () => {
     render(<WikiCard card={{ ...testCard(), variant: { isFullArt: false, isShiny: true } }} />);
     expect(screen.getByTestId('variant-shiny')).toBeDefined();
   });
+
+  it('dresses Legendary+ in anthracite, gold topo lines and a gold badge', () => {
+    const { container } = render(
+      <WikiCard
+        card={{
+          ...testCard(),
+          rarity: 'LEGENDARY_PLUS',
+          rarityLabel: 'Legendary+',
+        }}
+      />,
+    );
+    expect(screen.getByTestId('legendary-plus-topo')).toBeDefined();
+    // Gold L+ badge, anthracite face.
+    expect(screen.getByTitle('Legendary+').className).toContain('bg-[#d4af37]');
+    expect(container.querySelector('article')?.className).toContain('bg-[#16181d]');
+    // No variant badges leak onto a standard L+ printing.
+    expect(screen.queryByTestId('variant-full-art')).toBeNull();
+    expect(screen.queryByTestId('variant-shiny')).toBeNull();
+  });
 });

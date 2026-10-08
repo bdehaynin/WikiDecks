@@ -36,14 +36,14 @@ import {
   ApiError,
   createGuild,
   errorMessage,
-  getAchievements,
+  getAchievementProgress,
   getGuildMessages,
   getMyGuild,
   joinGuild,
   leaveGuild,
   listGuilds,
   postGuildMessage,
-  type AchievementView,
+  type AchievementEntry,
   type GuildChatMessage,
   type GuildListEntry,
   type MyGuild,
@@ -62,7 +62,7 @@ export function GuildsView() {
 
   const [myGuild, setMyGuild] = useState<MyGuild | null>(null);
   const [directory, setDirectory] = useState<GuildListEntry[]>([]);
-  const [achievements, setAchievements] = useState<AchievementView[]>([]);
+  const [achievements, setAchievements] = useState<AchievementEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -82,11 +82,11 @@ export function GuildsView() {
       const [mine, browsed, unlocked] = await Promise.all([
         getMyGuild(),
         listGuilds(debouncedSearch),
-        getAchievements().catch(() => ({ achievements: [] as AchievementView[] })),
+        getAchievementProgress().catch(() => ({ entries: [] as AchievementEntry[] })),
       ]);
       setMyGuild(mine.guild);
       setDirectory(browsed.guilds);
-      setAchievements(unlocked.achievements);
+      setAchievements(unlocked.entries);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         setMyGuild(null);
@@ -476,7 +476,7 @@ function GuildDashboard({
   onChanged,
 }: {
   guild: MyGuild;
-  achievements: AchievementView[];
+  achievements: AchievementEntry[];
   onChanged: () => void;
 }) {
   const [isLeaving, setIsLeaving] = useState(false);
@@ -678,7 +678,7 @@ function GuildDashboard({
                     ? 'bg-amber-400/10 ring-amber-400/30'
                     : 'bg-surface-sunken opacity-60 ring-surface-border',
                 )}
-                title={entry.unlocked ? `Unlocked ${entry.unlockedAt ?? ''}` : 'Locked'}
+                title={entry.unlocked ? 'Unlocked' : 'Locked'}
               >
                 <p
                   className={cn(

@@ -33,6 +33,7 @@ import {
   getCoinBundle,
   getProPriceId,
   getStripe,
+  COIN_BUNDLES,
   PACK_RECHARGE_LABEL,
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
@@ -118,7 +119,7 @@ export async function POST(request: Request) {
       const bundle = getCoinBundle(bundleId);
       if (!bundle) {
         return fail('Unknown coin bundle.', 400, {
-          available: ['coins-1000', 'coins-5500', 'coins-13000'],
+          available: COIN_BUNDLES.map((entry) => entry.id),
         });
       }
 

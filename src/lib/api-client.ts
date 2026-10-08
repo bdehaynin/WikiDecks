@@ -574,6 +574,67 @@ export function getMyBids(): Promise<{ active: MyBid[]; history: MyBid[] }> {
   return request<{ active: MyBid[]; history: MyBid[] }>('/api/auctions/bids');
 }
 
+// ---------------------------------------------------------------------------
+// Achievements
+// ---------------------------------------------------------------------------
+
+export interface AchievementEntry {
+  code: string;
+  name: string;
+  description: string;
+  category: string;
+  rewardWB: number;
+  target: number | null;
+  progress: number;
+  percent: number;
+  unlocked: boolean;
+  claimed: boolean;
+}
+
+/** Catalogue with the caller's live progress. */
+export function getAchievementProgress(): Promise<{ entries: AchievementEntry[] }> {
+  return request<{ entries: AchievementEntry[] }>('/api/achievements');
+}
+
+/** Claim an earned achievement's WikiBidous. */
+export function claimAchievement(code: string): Promise<{
+  code: string;
+  rewardWB: number;
+  coins: number;
+}> {
+  return request<{ code: string; rewardWB: number; coins: number }>('/api/achievements/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Account
+// ---------------------------------------------------------------------------
+
+export interface AccountInfo {
+  username: string;
+  email: string;
+  memberSince: string;
+  tier: string;
+  isPro: boolean;
+}
+
+/** Settings profile for the signed-in player. */
+export function getAccount(): Promise<AccountInfo> {
+  return request<AccountInfo>('/api/account');
+}
+
+/** Erase the account. Requires typing the exact username. */
+export function deleteAccount(username: string): Promise<{ deleted: boolean }> {
+  return request<{ deleted: boolean }>('/api/account', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: username }),
+  });
+}
+
 /** Realised price history. PRO only (403 otherwise). */
 export function getMarketHistory(cardId?: string, limit = 30): Promise<PriceHistory> {
   const params = new URLSearchParams();
@@ -807,14 +868,6 @@ export interface LeaderboardGuild {
   score: number;
 }
 
-export interface AchievementView {
-  code: string;
-  name: string;
-  description: string;
-  unlocked: boolean;
-  unlockedAt: string | null;
-}
-
 /** Public guild directory, ranked by member score. */
 export function listGuilds(q = ''): Promise<{ guilds: GuildListEntry[] }> {
   const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
@@ -883,11 +936,6 @@ export function getLeaderboard(): Promise<{
   guilds: LeaderboardGuild[];
 }> {
   return request<{ players: LeaderboardPlayer[]; guilds: LeaderboardGuild[] }>('/api/leaderboard');
-}
-
-/** Achievement catalogue with the caller's unlock state. */
-export function getAchievements(): Promise<{ achievements: AchievementView[] }> {
-  return request<{ achievements: AchievementView[] }>('/api/achievements');
 }
 
 // ---------------------------------------------------------------------------

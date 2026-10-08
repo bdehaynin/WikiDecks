@@ -14,9 +14,9 @@ import { describe, expect, it } from 'vitest';
 import { COIN_BUNDLES, formatCents, getCoinBundle } from './products';
 
 describe('COIN_BUNDLES', () => {
-  it('defines three bundles with unique ids', () => {
+  it('defines five bundles with unique ids, ordered by size', () => {
     const ids = COIN_BUNDLES.map((bundle) => bundle.id);
-    expect(ids).toEqual(['coins-1000', 'coins-5500', 'coins-13000']);
+    expect(ids).toEqual(['coins-1000', 'coins-2500', 'coins-5000', 'coins-5500', 'coins-13000']);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -29,12 +29,15 @@ describe('COIN_BUNDLES', () => {
     }
   });
 
-  it('improves the per-coin rate with size', () => {
+  it('prices larger bundles below the pouch rate, vault best', () => {
+    // The $8.99 Hoard narrowly beats the legacy $9.99 Chest per coin, so
+    // strict monotonicity is not asserted — only that bulk beats the pouch
+    // and the vault beats everything.
     const rates = COIN_BUNDLES.map((bundle) => bundle.priceCents / bundle.coins);
-    expect(rates.length).toBe(3);
-    const [small, medium, large] = rates as [number, number, number];
-    expect(medium).toBeLessThan(small);
-    expect(large).toBeLessThan(medium);
+    expect(rates.length).toBe(5);
+    const [pouch, ...rest] = rates as [number, ...number[]];
+    for (const rate of rest) expect(rate).toBeLessThan(pouch);
+    expect(Math.min(...rates)).toBe(rates[rates.length - 1]);
   });
 });
 

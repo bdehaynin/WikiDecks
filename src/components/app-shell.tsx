@@ -61,9 +61,7 @@ const NAV_ITEMS = [
   { href: '/friends', label: 'Friends', icon: UserPlus },
   { href: '/messages', label: 'Messages', icon: MessageCircle },
   { href: '/duels', label: 'Battle', icon: Swords },
-  // No dedicated achievements page exists: the trophy shelf renders inside
-  // the guild dashboard, so this entry deep-links there.
-  { href: '/guilds', label: 'Achievements', icon: Award },
+  { href: '/achievements', label: 'Achievements', icon: Award },
   { href: '/leaderboard', label: 'Leaderboard', icon: Trophy },
   { href: '/settings', label: 'Settings', icon: Settings },
 ] as const;

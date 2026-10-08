@@ -32,6 +32,20 @@ export const COIN_BUNDLES: readonly CoinBundle[] = [
     blurb: 'Enough for a Frontier Pack with change.',
   },
   {
+    id: 'coins-2500',
+    coins: 2_500,
+    priceCents: 499,
+    label: 'Stack of WikiBidous',
+    blurb: 'Two themed boosters with change.',
+  },
+  {
+    id: 'coins-5000',
+    coins: 5_000,
+    priceCents: 899,
+    label: 'Hoard of WikiBidous',
+    blurb: 'Serious auction capital.',
+  },
+  {
     id: 'coins-5500',
     coins: 5_500,
     priceCents: 999,
