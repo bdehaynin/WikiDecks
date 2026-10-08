@@ -5,8 +5,8 @@
  *
  * Body:
  *   { "kind": "coins", "bundleId": "coins-5500" }   one-time coin purchase
- *   { "kind": "packs" }                             10 stockpiled boosters, $1.99 CAD
- *   { "kind": "pro" }                               $9.99 CAD/month subscription
+ *   { "kind": "packs" }                             10 stockpiled boosters, $1.99 USD
+ *   { "kind": "pro" }                               $9.99 USD/month subscription
  *
  * Returns `{ sessionId, url }`. The client redirects to `url`; no card data
  * ever touches our servers.
@@ -27,7 +27,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { isProTier, PRO_PRICE_CAD_MONTHLY } from '@/lib/pro';
+import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import {
   getAppUrl,
   getCoinBundle,
@@ -147,7 +147,7 @@ export async function POST(request: Request) {
     }
 
     if (kind === 'packs') {
-      // Instant stockpile recharge: 10 boosters for $1.99 CAD, one-time.
+      // Instant stockpile recharge: 10 boosters for $1.99 USD, one-time.
       // Priced inline via `price_data` (like the coin bundles) so no
       // dashboard price id is needed; the pack count credited comes from
       // `PACK_RECHARGE_PACKS` in the webhook, never from the request.
@@ -203,7 +203,7 @@ export async function POST(request: Request) {
       {
         sessionId: session.id,
         url: session.url,
-        priceCadMonthly: PRO_PRICE_CAD_MONTHLY,
+        priceUsdMonthly: PRO_PRICE_USD_MONTHLY,
       },
       { status: 201 },
     );

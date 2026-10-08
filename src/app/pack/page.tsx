@@ -205,7 +205,7 @@ export default async function PackPage({
         </ul>
         <Link href="/pro" className="btn-primary mt-4 inline-flex">
           <Crown className="h-4 w-4" aria-hidden />
-          Get PRO — $9.99 CAD/month
+          Get PRO — $9.99 USD/month
         </Link>
       </section>
 

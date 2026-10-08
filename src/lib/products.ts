@@ -8,7 +8,7 @@
  * `lib/stripe.ts` re-exports these for server convenience; the definitions
  * live here exactly once.
  *
- * All prices are in Canadian dollars, matching the Stripe dashboard.
+ * All prices are in US dollars, matching the Stripe dashboard.
  */
 
 export interface CoinBundle {
@@ -66,7 +66,7 @@ export function getCoinBundle(bundleId: string): CoinBundle | null {
 }
 
 /**
- * Instant booster recharge: 10 stockpiled packs for $1.99 CAD.
+ * Instant booster recharge: 10 stockpiled packs for $1.99 USD.
  *
  * Unlike coin bundles this credits `User.freeBoosters` (capped at
  * `BOOSTER_CAP` — overflow is discarded, same as accrual), not coins. Sold
@@ -83,7 +83,11 @@ export const PACK_RECHARGE_LABEL = 'Booster Recharge';
 export const PACK_RECHARGE_BLURB =
   'Ten free boosters stockpiled instantly. Overflow past the 10-pack cap is lost — spend down first.';
 
-/** Human price, e.g. 999 -> "$9.99". */
+/** Human price in USD, e.g. 999 -> "$9.99". */
 export function formatCents(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+  }).format(cents / 100);
 }

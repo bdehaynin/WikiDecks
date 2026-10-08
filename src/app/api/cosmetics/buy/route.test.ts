@@ -17,7 +17,7 @@ vi.mock('@/lib/server/cosmetics', () => ({ buyCosmetic: vi.fn() }));
 vi.mock('@/lib/stripe', () => ({
   getAppUrl: () => 'http://localhost:3000',
   getStripe: () => ({}),
-  STRIPE_CURRENCY: 'cad',
+  STRIPE_CURRENCY: 'usd',
 }));
 vi.mock('@/lib/prisma', () => ({ prisma: {} }));
 

@@ -97,7 +97,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
             stripeSessionId: session.id,
             coins,
             amountCents: session.amount_total ?? 0,
-            currency: (session.currency ?? 'cad').toLowerCase(),
+            currency: (session.currency ?? 'usd').toLowerCase(),
           },
         });
         await tx.user.update({
@@ -126,7 +126,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
             stripeSessionId: session.id,
             packs: PACK_RECHARGE_PACKS,
             amountCents: session.amount_total ?? 0,
-            currency: (session.currency ?? 'cad').toLowerCase(),
+            currency: (session.currency ?? 'usd').toLowerCase(),
           },
         });
         const holder = await tx.user.findUnique({

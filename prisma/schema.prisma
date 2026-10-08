@@ -345,7 +345,7 @@ model CoinPurchase {
   coins Int
   /// Amount actually charged, in the smallest currency unit (cents).
   amountCents Int
-  currency    String @default("cad")
+  currency    String @default("usd")
   createdAt   DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -675,7 +675,7 @@ model PackRecharge {
   packs Int
   /// Amount actually charged, in the smallest currency unit (cents).
   amountCents Int
-  currency    String @default("cad")
+  currency    String @default("usd")
   createdAt   DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

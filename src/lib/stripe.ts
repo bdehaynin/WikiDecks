@@ -14,7 +14,7 @@
  *
  * Coin bundles and the PRO price id live in this file so the checkout route,
  * the webhook and the `/pro` page cannot disagree about what was sold. Prices
- * are in the smallest currency unit (cents) and in CAD, matching the Stripe
+ * are in the smallest currency unit (cents) and in USD, matching the Stripe
  * dashboard configuration.
  */
 
@@ -31,8 +31,8 @@ import {
   type CoinBundle,
 } from './products';
 
-/** All prices are in Canadian dollars. */
-export const STRIPE_CURRENCY = 'cad' as const;
+/** All prices are in US dollars. */
+export const STRIPE_CURRENCY = 'usd' as const;
 
 // Re-exported so server code can import everything Stripe-related from one
 // place. Client components must import from `./products` instead — importing

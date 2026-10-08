@@ -53,7 +53,7 @@ describe('getCoinBundle', () => {
 });
 
 describe('formatCents', () => {
-  it('formats CAD amounts', () => {
+  it('formats USD amounts', () => {
     expect(formatCents(249)).toBe('$2.49');
     expect(formatCents(999)).toBe('$9.99');
     expect(formatCents(1999)).toBe('$19.99');

@@ -212,7 +212,7 @@ export function toDisplayCard(card: PurchasedCard): DisplayCard {
 export interface CheckoutResult {
   sessionId: string;
   url: string | null;
-  priceCadMonthly?: number;
+  priceUsdMonthly?: number;
 }
 
 export interface FreePackResult {

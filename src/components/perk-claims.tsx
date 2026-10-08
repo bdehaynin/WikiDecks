@@ -171,7 +171,7 @@ function ProDailyClaim({ isPro }: { isPro: boolean }) {
             </p>
             <Link href="/pro" className="btn-primary mt-4">
               <Crown className="h-4 w-4" aria-hidden />
-              Get PRO — $9.99 CAD/month
+              Get PRO — $9.99 USD/month
             </Link>
           </div>
         ) : !opening ? (

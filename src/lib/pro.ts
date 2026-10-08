@@ -29,7 +29,7 @@ export const PRO_TIER: SubscriptionTier = 'PRO';
 export const FREE_TIER: SubscriptionTier = 'FREE';
 
 /** PRO price, mirrored from the Stripe dashboard price. Single source: env. */
-export const PRO_PRICE_CAD_MONTHLY = 9.99;
+export const PRO_PRICE_USD_MONTHLY = 9.99;
 
 export interface TierLimits {
   /** Minimum ms between free-pack claims. */

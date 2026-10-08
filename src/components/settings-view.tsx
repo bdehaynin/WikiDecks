@@ -196,7 +196,7 @@ export function SettingsView() {
         </ul>
         <Link href="/pro" className="btn-ghost w-full sm:w-auto">
           <Crown className="h-4 w-4" aria-hidden />
-          {isPro ? 'Manage PRO ($9.99 CAD/mo)' : 'Get PRO — $9.99 CAD/month'}
+          {isPro ? 'Manage PRO ($9.99 USD/mo)' : 'Get PRO — $9.99 USD/month'}
         </Link>
       </section>
 

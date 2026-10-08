@@ -107,7 +107,7 @@ export function ProCheckout() {
           </h2>
           <p className="mt-1 text-sm text-slate-400">
             <span className="font-mono text-xl tabular-nums text-white">$9.99</span>{' '}
-            <span className="text-slate-500">CAD / month. Cancel anytime from the portal.</span>
+            <span className="text-slate-500">USD / month. Cancel anytime from the portal.</span>
           </p>
         </div>
         <div className="px-6 py-5">
@@ -173,7 +173,7 @@ export function ProCheckout() {
                     {bundle.coins.toLocaleString('en-US')}
                   </span>
                   <span className="font-mono text-sm tabular-nums text-slate-400">
-                    {formatCents(bundle.priceCents)} CAD
+                    {formatCents(bundle.priceCents)} USD
                   </span>
                 </p>
                 <button
@@ -208,7 +208,7 @@ export function ProCheckout() {
                 {PACK_RECHARGE_PACKS} boosters
               </span>
               <span className="font-mono text-sm tabular-nums text-slate-400">
-                {formatCents(PACK_RECHARGE_PRICE_CENTS)} CAD
+                {formatCents(PACK_RECHARGE_PRICE_CENTS)} USD
               </span>
             </p>
           </div>
