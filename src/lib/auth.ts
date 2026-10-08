@@ -2,7 +2,8 @@
  * lib/auth.ts
  * ---------------------------------------------------------------------------
  * NextAuth (Auth.js v4) configuration with a Credentials provider backed by
- * PostgreSQL.
+ * PostgreSQL, plus opt-in Google OAuth (linked by verified email, so one
+ * address is always one account).
  *
  * ## Why JWT sessions rather than database sessions
  *
@@ -30,9 +31,94 @@
 
 import type { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
+import GoogleProvider from 'next-auth/providers/google';
 
 import { prisma } from '@/lib/prisma';
 import { verifyPassword } from '@/lib/auth/password';
+
+/** Google OAuth is offered only when both server credentials are set. */
+export const isGoogleAuthConfigured =
+  typeof process.env.GOOGLE_CLIENT_ID === 'string' &&
+  process.env.GOOGLE_CLIENT_ID.length > 0 &&
+  typeof process.env.GOOGLE_CLIENT_SECRET === 'string' &&
+  process.env.GOOGLE_CLIENT_SECRET.length > 0;
+
+/**
+ * Derive a valid username from an OAuth profile (no database involved).
+ *
+ * Strips everything outside `[a-zA-Z0-9_-]`, falls back to the email local
+ * part and finally to `"trainer"`, then truncates to 24 chars. Uniqueness
+ * is handled by the caller (`ensureOAuthUser` appends a numeric suffix),
+ * so this stays pure and unit-testable.
+ */
+export function sanitizeOAuthUsername(name: string | null | undefined, email: string): string {
+  const localPart = email.split('@')[0] ?? '';
+  const raw = (name ?? '').trim() || localPart;
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+  if (cleaned.length >= 3) return cleaned;
+  const fromEmail = localPart.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+  if (fromEmail.length >= 3) return fromEmail;
+  return 'trainer';
+}
+
+/**
+ * Find-or-create for OAuth sign-ins, keyed by verified email.
+ *
+ * An existing row (credentials or prior OAuth) is linked by returning it —
+ * duplicate emails never throw, they just sign into the same account.
+ * Fresh accounts get a unique username (`base`, `base-2`, …), the Google
+ * avatar when present, no local password, and the standard 1,000-coin
+ * starting balance. A lost uniqueness race re-reads instead of failing.
+ */
+export async function ensureOAuthUser(input: {
+  email: string;
+  name?: string | null;
+  avatar?: string | null;
+}): Promise<{ id: string; username: string; email: string; avatar: string | null }> {
+  const email = input.email.trim().toLowerCase();
+  const existing = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, username: true, email: true, avatar: true },
+  });
+  if (existing) return existing;
+
+  const base = sanitizeOAuthUsername(input.name, email);
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const username = attempt === 0 ? base : `${base.slice(0, 22)}-${attempt + 1}`;
+    try {
+      return await prisma.user.create({
+        data: {
+          email,
+          username,
+          passwordHash: null,
+          avatar: input.avatar ?? null,
+          coins: 1000,
+        },
+        select: { id: true, username: true, email: true, avatar: true },
+      });
+    } catch (error) {
+      // Lost a username race (or the email appeared concurrently): re-read
+      // and return whoever owns it now instead of throwing.
+      if (error instanceof Error && error.message.includes('Unique constraint')) {
+        const winner = await prisma.user.findUnique({
+          where: { email },
+          select: { id: true, username: true, email: true, avatar: true },
+        });
+        if (winner) return winner;
+      }
+      throw error;
+    }
+  }
+
+  // Practically unreachable (25 distinct usernames collided): fall back to
+  // whatever owns the email now, or fail loudly rather than looping forever.
+  const fallback = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, username: true, email: true, avatar: true },
+  });
+  if (!fallback) throw new Error('[auth] could not provision OAuth user');
+  return fallback;
+}
 
 /** Shape stored in the JWT / exposed through `useSession`. */
 export interface SessionUser {
@@ -84,6 +170,17 @@ export const authOptions: NextAuthOptions = {
   },
 
   providers: [
+    // Google OAuth is opt-in per deployment: without client credentials the
+    // provider is omitted (rather than misconfigured) and the UI hides its
+    // button by reading `/api/auth/providers`.
+    ...(isGoogleAuthConfigured
+      ? [
+          GoogleProvider({
+            clientId: process.env.GOOGLE_CLIENT_ID as string,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+          }),
+        ]
+      : []),
     CredentialsProvider({
       name: 'Email and password',
       credentials: {
@@ -134,6 +231,37 @@ export const authOptions: NextAuthOptions = {
   ],
 
   callbacks: {
+    /**
+     * Link OAuth accounts to rows: a verified Google email either finds its
+     * user (credentials or prior OAuth — same account, no duplicates) or
+     * provisions one. Returning `true` continues the sign-in; `false` would
+     * bounce to the error page, so failures here deny access safely.
+     */
+    async signIn({ user, account }) {
+      if (account?.provider === 'google') {
+        const email = user.email?.trim().toLowerCase();
+        if (!email) {
+          console.warn('[auth] Google sign-in without a verified email');
+          return false;
+        }
+        try {
+          const linked = await ensureOAuthUser({
+            email,
+            name: user.name,
+            avatar: user.image,
+          });
+          user.id = linked.id;
+          user.username = linked.username;
+          user.avatar = linked.avatar;
+          return true;
+        } catch (error) {
+          console.error('[auth] Google account linking failed:', error);
+          return false;
+        }
+      }
+      return true;
+    },
+
     /**
      * Run on sign-in and on every session read. Keeps the session payload
      * minimal and guarantees `session.user.id` is always present — the
