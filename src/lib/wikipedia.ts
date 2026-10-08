@@ -455,6 +455,10 @@ const actionQuerySchema = z.object({
             invalid: z.union([z.boolean(), z.literal('')]).optional(),
             length: z.coerce.number().optional(),
             size: z.coerce.number().optional(),
+            /** Present when `prop=pageimages` resolves an image. */
+            thumbnail: z.object({ source: z.string() }).optional(),
+            /** Bare filename of the page image, when one exists. */
+            pageimage: z.string().optional(),
             categories: z
               .array(
                 z.object({
@@ -554,6 +558,12 @@ export interface ArticleSummary {
  * GET /api/rest_v1/page/summary/{title}
  *
  * Supplies the card's name plate, flavour text and artwork.
+ *
+ * When the summary carries no lead image (abstract topics like "Jazz" often
+ * have none), the MediaWiki Action API (`prop=pageimages`) is queried for
+ * the first body image instead of leaving the card artless — see
+ * `getPageImageFallback`. A failed fallback degrades to `null`, never to an
+ * exception: missing art must not fail card generation.
  */
 export async function getArticleSummary(title: string): Promise<ArticleSummary> {
   const normalized = normalizeTitle(title);
@@ -562,19 +572,53 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
   const url = `${config.wikipediaOrigin}/api/rest_v1/page/summary/${encodeTitlePath(normalized)}`;
   const data = await fetchJson(url, summarySchema);
 
+  let thumbnailUrl = data.thumbnail?.source ?? null;
+  let imageUrl = data.originalimage?.source ?? data.thumbnail?.source ?? null;
+  if (thumbnailUrl === null && imageUrl === null) {
+    const fallback = await getPageImageFallback(normalized);
+    thumbnailUrl = fallback;
+    imageUrl = fallback;
+  }
+
   return {
     title: data.title,
     displayTitle: toPlainText(data.displaytitle ?? data.title.replace(/_/g, ' ')),
     description: toPlainText(data.description ?? ''),
     extract: data.extract ?? '',
-    thumbnailUrl: data.thumbnail?.source ?? null,
-    imageUrl: data.originalimage?.source ?? data.thumbnail?.source ?? null,
+    thumbnailUrl,
+    imageUrl,
     pageUrl:
       data.content_urls?.desktop?.page ??
       `https://en.wikipedia.org/wiki/${encodeTitlePath(data.title)}`,
     wikibaseItem: data.wikibase_item ?? null,
     type: data.type ?? 'standard',
   };
+}
+
+/**
+ * First body image for a title via the Action API (`prop=pageimages`).
+ *
+ * Returns the 1000px thumbnail URL, or `null` when the article has no
+ * suitable image — or when the lookup itself fails. Callers treat `null`
+ * as "render the artless fallback", so this function never throws.
+ */
+export async function getPageImageFallback(title: string): Promise<string | null> {
+  try {
+    const data = await fetchMediaWikiJson(
+      {
+        titles: title,
+        prop: 'pageimages',
+        piprop: 'thumbnail',
+        pithumbsize: '1000',
+      },
+      actionQuerySchema,
+    );
+    const page =
+      data.query?.pages.find((entry) => entry.missing === undefined) ?? data.query?.pages[0];
+    return page?.thumbnail?.source ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
