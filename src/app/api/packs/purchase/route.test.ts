@@ -1,0 +1,244 @@
+/**
+ * app/api/packs/purchase/route.test.ts
+ * ---------------------------------------------------------------------------
+ * Route tests for paid booster purchases: auth, validation, bot gating and
+ * the transactional outcomes (grants, variants, duplicate refunds).
+ *
+ * No database, no network: the session, Turnstile and Prisma are mocked.
+ * The draw itself runs for real (seeded by the server at runtime), so the
+ * assertions pin structural properties — slot count, ascending reveal,
+ * per-slot variants — rather than exact cards. Atomicity and race safety
+ * live in the `UPDATE ... WHERE coins >= cost` pattern, which the
+ * insufficient-funds case exercises from the route's side.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { verifyTurnstileToken } from '@/lib/turnstile';
+import { prisma } from '@/lib/prisma';
+import { POST } from './route';
+
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/lib/turnstile', () => ({ verifyTurnstileToken: vi.fn() }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: { card: { findMany: vi.fn() }, $transaction: vi.fn() },
+}));
+
+const mockedUserId = vi.mocked(getCurrentUserId);
+const mockedTurnstile = vi.mocked(verifyTurnstileToken);
+const mockedFindMany = vi.mocked(prisma.card.findMany);
+const mockedTransaction = vi.mocked(prisma.$transaction);
+
+function catalogueCard(id: string, rarity: string, title: string) {
+  return {
+    id,
+    wikiTitle: title,
+    displayTitle: title,
+    snippet: `${title} snippet.`,
+    imageUrl: null,
+    customImageUrl: null,
+    pageUrl: null,
+    rarity,
+    atk: 60,
+    def: 55,
+    pageviews: 1000,
+    categories: ['Physics'],
+  };
+}
+
+function catalogue() {
+  return [
+    catalogueCard('c-common', 'COMMON', 'Common Card'),
+    catalogueCard('c-pc', 'PC', 'Uncommon Card'),
+    catalogueCard('c-rare', 'RARE', 'Rare Card'),
+    catalogueCard('c-sr', 'SUPER_RARE', 'Super Rare Card'),
+    catalogueCard('c-ur', 'ULTRA_RARE', 'Ultra Rare Card'),
+    catalogueCard('c-l', 'LEGENDARY', 'Legendary Card'),
+    // The mocked `card.findMany` is typed as the full Card model; the route
+    // only reads the CARD_SELECT subset, so the fixture is cast at the seam.
+  ] as unknown as Awaited<ReturnType<typeof prisma.card.findMany>>;
+}
+
+function post(body?: unknown): Request {
+  return new Request('http://localhost/api/packs/purchase', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+const RANK = ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY', 'LEGENDARY_PLUS'];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedUserId.mockResolvedValue(null);
+  mockedTurnstile.mockResolvedValue({ ok: true });
+});
+
+describe('POST /api/packs/purchase', () => {
+  it('requires sign-in before any database work', async () => {
+    const res = await POST(post({ packId: 'starter-folio', turnstileToken: 't' }));
+    expect(res.status).toBe(401);
+    expect(mockedFindMany).not.toHaveBeenCalled();
+    expect(mockedTransaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid JSON and unknown packs', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    expect(
+      (
+        await POST(
+          new Request('http://localhost/api/packs/purchase', { method: 'POST', body: '{oops' }),
+        )
+      ).status,
+    ).toBe(400);
+
+    const unknown = await POST(post({ packId: 'nope', turnstileToken: 't' }));
+    expect(unknown.status).toBe(400);
+    const body = (await unknown.json()) as { available: string[] };
+    expect(body.available).toContain('starter-folio');
+    expect(mockedTransaction).not.toHaveBeenCalled();
+  });
+
+  it('gates bots: missing token 400, rejected token 403', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    const missing = await POST(post({ packId: 'starter-folio' }));
+    expect(missing.status).toBe(400);
+    expect(await missing.json()).toEqual(expect.objectContaining({ code: 'TURNSTILE_REQUIRED' }));
+
+    mockedTurnstile.mockResolvedValue({ ok: false, reason: 'failed' });
+    const rejected = await POST(post({ packId: 'starter-folio', turnstileToken: 'bad' }));
+    expect(rejected.status).toBe(403);
+    expect(mockedFindMany).not.toHaveBeenCalled();
+  });
+
+  it('reports an empty catalogue as 503 without charging', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedFindMany.mockResolvedValue([]);
+    const res = await POST(post({ packId: 'starter-folio', turnstileToken: 't' }));
+    expect(res.status).toBe(503);
+    expect(mockedTransaction).not.toHaveBeenCalled();
+  });
+
+  it('reports unaffordable packs as 402', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedFindMany.mockResolvedValue(catalogue());
+    mockedTransaction.mockImplementation(async (fn: unknown) =>
+      (fn as (tx: unknown) => Promise<unknown>)({
+        user: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      }),
+    );
+    const res = await POST(post({ packId: 'starter-folio', turnstileToken: 't' }));
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual(expect.objectContaining({ required: 250 }));
+  });
+
+  it('sells a pack at 201 with ascending slots, variants and no refund', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedFindMany.mockResolvedValue(catalogue());
+    const createMany = vi.fn().mockResolvedValue({ count: 5 });
+    const purchaseCreate = vi
+      .fn()
+      .mockResolvedValue({ id: 'p-1', createdAt: new Date('2026-10-08T12:00:00Z') });
+    mockedTransaction.mockImplementation(async (fn: unknown) =>
+      (fn as (tx: unknown) => Promise<unknown>)({
+        user: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          update: vi.fn().mockResolvedValue({}),
+          findUnique: vi.fn().mockResolvedValue({ coins: 750 }),
+        },
+        userCard: { findMany: vi.fn().mockResolvedValue([]), createMany },
+        packPurchase: { create: purchaseCreate },
+      }),
+    );
+
+    const res = await POST(post({ packId: 'starter-folio', turnstileToken: 't' }));
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as {
+      purchaseId: string;
+      cost: number;
+      refundedCoins: number;
+      coinsRemaining: number;
+      downgraded: boolean;
+      slots: Array<{
+        slot: number;
+        duplicate: boolean;
+        rolledRarity: string;
+        variant: { isFullArt: boolean; isShiny: boolean };
+        card: { id: string } | null;
+      }>;
+    };
+    expect(body.purchaseId).toBe('p-1');
+    expect(body.cost).toBe(250);
+    expect(body.refundedCoins).toBe(0);
+    expect(body.coinsRemaining).toBe(750);
+    expect(body.slots).toHaveLength(5);
+    // Ascending reveal: ranks never descend.
+    const ranks = body.slots.map((slot) => RANK.indexOf(slot.rolledRarity));
+    expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
+    // Every slot carries a variant treatment and a granted card.
+    for (const slot of body.slots) {
+      expect(slot.duplicate).toBe(false);
+      expect(slot.card).not.toBeNull();
+      expect(typeof slot.variant.isFullArt).toBe('boolean');
+      expect(typeof slot.variant.isShiny).toBe('boolean');
+    }
+    // Grants persist the rolled treatments per copy.
+    expect(createMany).toHaveBeenCalledTimes(1);
+    const granted = createMany.mock.calls[0]?.[0].data as Array<{
+      userId: string;
+      cardId: string;
+      isFullArt: boolean;
+      isShiny: boolean;
+    }>;
+    expect(granted).toHaveLength(5);
+    expect(granted[0]).toEqual(expect.objectContaining({ userId: 'u-1' }));
+    // Purchase record carries the server-minted seed and pack id.
+    expect(purchaseCreate).toHaveBeenCalledTimes(1);
+    const record = purchaseCreate.mock.calls[0]?.[0].data as {
+      packId: string;
+      seed: string;
+      cost: number;
+    };
+    expect(record.packId).toBe('starter-folio');
+    expect(typeof record.seed).toBe('string');
+    expect(record.seed.length).toBeGreaterThan(0);
+  });
+
+  it('refunds duplicate slots instead of failing the purchase', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    // A five-card pool the player fully owns: every slot duplicates.
+    const owned = catalogue().slice(0, 5);
+    mockedFindMany.mockResolvedValue(owned);
+    const createMany = vi.fn();
+    mockedTransaction.mockImplementation(async (fn: unknown) =>
+      (fn as (tx: unknown) => Promise<unknown>)({
+        user: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          update: vi.fn().mockResolvedValue({}),
+          findUnique: vi.fn().mockResolvedValue({ coins: 1000 }),
+        },
+        userCard: {
+          findMany: vi.fn().mockResolvedValue(owned.map((card) => ({ cardId: card.id }))),
+          createMany,
+        },
+        packPurchase: {
+          create: vi.fn().mockResolvedValue({ id: 'p-2', createdAt: new Date() }),
+        },
+      }),
+    );
+
+    const res = await POST(post({ packId: 'starter-folio', turnstileToken: 't' }));
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as {
+      refundedCoins: number;
+      slots: Array<{ duplicate: boolean; refundedCoins: number; card: unknown }>;
+    };
+    // 5 duplicates × floor(250/5) per slot.
+    expect(body.refundedCoins).toBe(250);
+    expect(body.slots.every((slot) => slot.duplicate)).toBe(true);
+    expect(body.slots.every((slot) => slot.card === null)).toBe(true);
+    expect(createMany).not.toHaveBeenCalled();
+  });
+});
