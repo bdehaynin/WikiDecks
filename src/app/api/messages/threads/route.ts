@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { groupConversations } from '@/lib/social';
+import { avatarCardSelect, toAvatarCardView } from '@/lib/avatar';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,25 +36,37 @@ export async function GET() {
     const threads = groupConversations(userId, recent);
     const others = await prisma.user.findMany({
       where: { id: { in: threads.map((thread) => thread.otherId) } },
-      select: { id: true, username: true, avatar: true },
+      select: {
+        id: true,
+        username: true,
+        avatar: true,
+        avatarCardId: true,
+        avatarFocalX: true,
+        avatarFocalY: true,
+        avatarCard: { select: avatarCardSelect },
+      },
     });
     const byId = new Map(others.map((user) => [user.id, user]));
 
     return NextResponse.json({
-      threads: threads.map((thread) => ({
-        userId: thread.otherId,
-        username: byId.get(thread.otherId)?.username ?? '?',
-        avatar: byId.get(thread.otherId)?.avatar ?? null,
-        unread: thread.unread,
-        lastMessage: {
-          content: thread.lastMessage.content,
-          createdAt:
-            thread.lastMessage.createdAt instanceof Date
-              ? thread.lastMessage.createdAt.toISOString()
-              : new Date(thread.lastMessage.createdAt).toISOString(),
-          isMine: thread.lastMessage.senderId === userId,
-        },
-      })),
+      threads: threads.map((thread) => {
+        const other = byId.get(thread.otherId);
+        return {
+          userId: thread.otherId,
+          username: other?.username ?? '?',
+          avatar: other?.avatar ?? null,
+          avatarCard: other ? toAvatarCardView(other) : null,
+          unread: thread.unread,
+          lastMessage: {
+            content: thread.lastMessage.content,
+            createdAt:
+              thread.lastMessage.createdAt instanceof Date
+                ? thread.lastMessage.createdAt.toISOString()
+                : new Date(thread.lastMessage.createdAt).toISOString(),
+            isMine: thread.lastMessage.senderId === userId,
+          },
+        };
+      }),
     });
   } catch (error) {
     console.error('[messages/threads] failed:', error);

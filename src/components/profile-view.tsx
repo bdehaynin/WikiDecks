@@ -17,6 +17,7 @@ import { useSession } from 'next-auth/react';
 import {
   Award,
   BookMarked,
+  Camera,
   Coins,
   Loader2,
   LogIn,
@@ -29,20 +30,53 @@ import {
 
 import {
   errorMessage,
+  getCollection,
   getMyProfile,
   getPublicProfile,
+  removeUserAvatar,
+  setUserAvatar,
   type PlayerProfileView,
 } from '@/lib/api-client';
 import { formatNumber } from '@/lib/format';
 
 import { RarityBadge } from './rarity-badge';
 import type { RarityTier } from '@/lib/scoring';
+import { useToast } from './toast-provider';
+import { UserAvatar } from './user-avatar';
+import {
+  ProfileAvatarCropModal,
+  ProfileAvatarPickerModal,
+  type AvatarPickerCard,
+} from './profile-avatar-picker';
+
+/** Refresh the navbar photo after a pick (the session JWT predates it). */
+export function notifyAvatarChanged(): void {
+  try {
+    window.dispatchEvent(new Event('wikidecks:avatar-changed'));
+  } catch {
+    // Non-browser render: nothing is listening.
+  }
+}
 
 export function ProfileView({ userId }: { userId: string | null }) {
   const { data: session, status } = useSession();
+  const { notify } = useToast();
   const [profile, setProfile] = useState<PlayerProfileView | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Card-photo flow: picker (unique owned articles + search) then crop
+  // (focal sliders over the circular viewport). Self view only.
+  const [photoView, setPhotoView] = useState<'picker' | 'crop' | null>(null);
+  const [pickerCards, setPickerCards] = useState<AvatarPickerCard[]>([]);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [cropCard, setCropCard] = useState<AvatarPickerCard | null>(null);
+  const [focalX, setFocalX] = useState(50);
+  const [focalY, setFocalY] = useState(50);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isRemoving, setIsRemoving] = useState(false);
+
+  const isSelf = !userId;
 
   const load = useCallback(async () => {
     setError(null);
@@ -64,6 +98,75 @@ export function ProfileView({ userId }: { userId: string | null }) {
     }
     void load();
   }, [status, session?.user, userId, load]);
+
+  /** Open the picker and grid every unique owned article. */
+  async function openPhotoPicker() {
+    setPhotoView('picker');
+    setPickerLoading(true);
+    try {
+      const collection = await getCollection({ limit: 200 });
+      const seen = new Map<string, AvatarPickerCard>();
+      for (const card of collection.cards) {
+        if (seen.has(card.id)) continue;
+        seen.set(card.id, {
+          cardId: card.id,
+          displayTitle: card.displayTitle,
+          snippet: card.snippet,
+          imageUrl: card.imageUrl,
+          rarity: card.rarity,
+          atk: card.atk,
+          def: card.def,
+        });
+      }
+      setPickerCards([...seen.values()]);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load your collection.'));
+      setPhotoView(null);
+    } finally {
+      setPickerLoading(false);
+    }
+  }
+
+  /** Move to framing, seeding the sliders from the saved photo when re-framing. */
+  function pickPhotoCard(card: AvatarPickerCard) {
+    const current = profile?.user.avatarCard ?? null;
+    setCropCard(card);
+    setFocalX(current && current.cardId === card.cardId ? current.focalX : 50);
+    setFocalY(current && current.cardId === card.cardId ? current.focalY : 50);
+    setPhotoView('crop');
+  }
+
+  async function savePhoto() {
+    if (!cropCard || isSaving) return;
+    setIsSaving(true);
+    try {
+      await setUserAvatar(cropCard.cardId, focalX, focalY);
+      notify('Profile photo saved.', 'success');
+      setPhotoView(null);
+      notifyAvatarChanged();
+      await load();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not save your photo.'));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function removePhoto() {
+    if (isRemoving) return;
+    setIsRemoving(true);
+    try {
+      await removeUserAvatar();
+      notify('Profile photo removed.', 'success');
+      setPhotoView(null);
+      notifyAvatarChanged();
+      await load();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not remove your photo.'));
+    } finally {
+      setIsRemoving(false);
+    }
+  }
 
   if (status === 'loading' || isLoading) {
     return (
@@ -112,11 +215,26 @@ export function ProfileView({ userId }: { userId: string | null }) {
     <div className="space-y-6">
       {/* ------------------------------------------------------------ Header */}
       <div className="panel flex flex-wrap items-center gap-4 p-4">
-        <span
-          aria-hidden
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-600 text-2xl font-bold uppercase text-white ring-1 ring-blue-500/40"
-        >
-          {profile.user.username.charAt(0)}
+        <span className="relative shrink-0">
+          <UserAvatar
+            username={profile.user.username}
+            src={profile.user.avatar}
+            avatarCard={profile.user.avatarCard}
+            size={56}
+            roundedClass="rounded-2xl"
+            textClassName="text-2xl"
+          />
+          {isSelf ? (
+            <button
+              type="button"
+              onClick={() => void openPhotoPicker()}
+              title="Change profile photo"
+              aria-label="Change profile photo"
+              className="absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-slate-300 ring-1 ring-surface-border transition-colors hover:text-white"
+            >
+              <Camera className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          ) : null}
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg font-bold text-white">{profile.user.username}</h2>
@@ -231,6 +349,33 @@ export function ProfileView({ userId }: { userId: string | null }) {
           cards
         </p>
       </section>
+
+      {/* ----------------------------------------------------- Photo modals */}
+      {isSelf && photoView === 'picker' ? (
+        <ProfileAvatarPickerModal
+          cards={pickerCards}
+          isLoading={pickerLoading}
+          hasCurrentPhoto={profile.user.avatarCard !== null}
+          onPick={pickPhotoCard}
+          onRemove={() => void removePhoto()}
+          isRemoving={isRemoving}
+          onClose={() => setPhotoView(null)}
+        />
+      ) : null}
+      {isSelf && photoView === 'crop' && cropCard ? (
+        <ProfileAvatarCropModal
+          card={cropCard}
+          current={profile.user.avatarCard}
+          focalX={focalX}
+          focalY={focalY}
+          onFocalX={setFocalX}
+          onFocalY={setFocalY}
+          isSaving={isSaving}
+          onBack={() => setPhotoView('picker')}
+          onSave={() => void savePhoto()}
+          onClose={() => setPhotoView(null)}
+        />
+      ) : null}
     </div>
   );
 }

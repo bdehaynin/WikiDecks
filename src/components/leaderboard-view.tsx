@@ -24,6 +24,8 @@ import { DUEL_WIN_SCORE_POINTS } from '@/lib/guilds';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
+import { UserAvatar } from './user-avatar';
+
 function rankMedal(rank: number): string | null {
   if (rank === 1) return 'text-amber-300';
   if (rank === 2) return 'text-slate-300';
@@ -111,23 +113,11 @@ export function LeaderboardView() {
                   >
                     {medal ? <Medal className="h-4 w-4" aria-hidden /> : rank}
                   </span>
-                  {player.avatar ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- user-supplied remote URL
-                    <img
-                      src={player.avatar}
-                      alt=""
-                      width={32}
-                      height={32}
-                      className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-surface-border"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600/30 text-xs font-semibold uppercase text-blue-200 ring-1 ring-blue-500/40"
-                    >
-                      {player.username.charAt(0)}
-                    </span>
-                  )}
+                  <UserAvatar
+                    username={player.username}
+                    src={player.avatar}
+                    avatarCard={player.avatarCard}
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-1.5 truncate text-sm text-slate-200">
                       {player.username}

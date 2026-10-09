@@ -35,7 +35,9 @@ import {
 } from '@/lib/guilds';
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import type { AvatarCardView } from '@/lib/avatar';
 import { RARITY_LABELS } from '@/lib/scoring';
+import { avatarCardSelect, toAvatarCardView } from '../avatar';
 
 // ---------------------------------------------------------------------------
 // Achievements
@@ -938,6 +940,7 @@ export interface LeaderboardPlayer {
   userId: string;
   username: string;
   avatar: string | null;
+  avatarCard: AvatarCardView | null;
   cardCount: number;
   duelsWon: number;
   score: number;
@@ -962,6 +965,10 @@ export async function getLeaderboard(): Promise<{
         id: true,
         username: true,
         avatar: true,
+        avatarCardId: true,
+        avatarFocalX: true,
+        avatarFocalY: true,
+        avatarCard: { select: avatarCardSelect },
         collection: { select: { card: { select: { atk: true, def: true, rarity: true } } } },
         _count: { select: { collection: true, duelsWon: true } },
         achievements: { select: { achievement: { select: { code: true } } } },
@@ -974,6 +981,10 @@ export async function getLeaderboard(): Promise<{
         id: true,
         username: true,
         avatar: true,
+        avatarCardId: true,
+        avatarFocalX: true,
+        avatarFocalY: true,
+        avatarCard: { select: avatarCardSelect },
         collection: { select: { card: { select: { atk: true, def: true, rarity: true } } } },
         _count: { select: { collection: true, duelsWon: true } },
         achievements: { select: { achievement: { select: { code: true } } } },
@@ -1006,6 +1017,9 @@ export async function getLeaderboard(): Promise<{
     ]),
   );
   const avatarById = new Map([...merged.values()].map((row) => [row.id, row.avatar]));
+  const avatarCardById = new Map(
+    [...merged.values()].map((row) => [row.id, toAvatarCardView(row)]),
+  );
 
   const guildRows = await prisma.guild.findMany({
     select: {
@@ -1048,6 +1062,7 @@ export async function getLeaderboard(): Promise<{
     players: players.map((entry) => ({
       ...entry,
       avatar: avatarById.get(entry.userId) ?? null,
+      avatarCard: avatarCardById.get(entry.userId) ?? null,
       achievements: withAchievements.get(entry.userId) ?? [],
     })),
     guilds,

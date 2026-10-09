@@ -28,6 +28,7 @@ import {
 import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
+import { UserAvatar } from './user-avatar';
 
 const THREAD_POLL_MS = 10_000;
 const OPEN_POLL_MS = 4_000;
@@ -134,7 +135,13 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                       : 'bg-surface-sunken ring-transparent hover:bg-surface-raised/60',
                   )}
                 >
-                  <span className="flex items-center gap-1.5 text-sm text-slate-200">
+                  <span className="flex items-center gap-2 text-sm text-slate-200">
+                    <UserAvatar
+                      username={thread.username}
+                      src={thread.avatar}
+                      avatarCard={thread.avatarCard}
+                      size={24}
+                    />
                     <span className="min-w-0 flex-1 truncate font-medium">{thread.username}</span>
                     {thread.unread > 0 ? (
                       <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">

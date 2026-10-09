@@ -12,7 +12,8 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { friendsOf } from '@/lib/server/social';
+import { friendsOf, friendUserSelect } from '@/lib/server/social';
+import { toAvatarCardView } from '@/lib/avatar';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,12 +29,12 @@ export async function GET() {
       friendsOf(userId),
       prisma.friendship.findMany({
         where: { addresseeId: userId, status: 'PENDING' },
-        include: { requester: { select: { id: true, username: true, avatar: true } } },
+        include: { requester: { select: friendUserSelect } },
         orderBy: { createdAt: 'desc' },
       }),
       prisma.friendship.findMany({
         where: { requesterId: userId, status: 'PENDING' },
-        include: { addressee: { select: { id: true, username: true, avatar: true } } },
+        include: { addressee: { select: friendUserSelect } },
         orderBy: { createdAt: 'desc' },
       }),
     ]);
@@ -45,6 +46,7 @@ export async function GET() {
         userId: row.requester.id,
         username: row.requester.username,
         avatar: row.requester.avatar,
+        avatarCard: toAvatarCardView(row.requester),
         createdAt: row.createdAt.toISOString(),
       })),
       outgoing: outgoing.map((row) => ({
@@ -52,6 +54,7 @@ export async function GET() {
         userId: row.addressee.id,
         username: row.addressee.username,
         avatar: row.addressee.avatar,
+        avatarCard: toAvatarCardView(row.addressee),
         createdAt: row.createdAt.toISOString(),
       })),
     });

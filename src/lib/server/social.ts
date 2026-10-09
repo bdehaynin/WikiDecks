@@ -11,6 +11,8 @@
 import 'server-only';
 
 import { prisma } from '@/lib/prisma';
+import type { AvatarCardView } from '@/lib/avatar';
+import { avatarCardSelect, toAvatarCardView } from '../avatar';
 
 /** Every friendship row mentioning both players, either direction. */
 export async function relationshipRows(selfId: string, otherId: string) {
@@ -45,11 +47,24 @@ export interface FriendView {
   userId: string;
   username: string;
   avatar: string | null;
+  avatarCard: AvatarCardView | null;
   lastSeenAt: string | null;
   online: boolean;
 }
 
 const ONLINE_WINDOW_MS = 10 * 60 * 1000;
+
+/** The user columns every friendship payload carries (legacy + card photo). */
+export const friendUserSelect = {
+  id: true,
+  username: true,
+  avatar: true,
+  avatarCardId: true,
+  avatarFocalX: true,
+  avatarFocalY: true,
+  avatarCard: { select: avatarCardSelect },
+  lastSeenAt: true,
+} as const;
 
 /** Everyone sharing an ACCEPTED row with `userId`, most recent first. */
 export async function friendsOf(userId: string): Promise<FriendView[]> {
@@ -59,8 +74,8 @@ export async function friendsOf(userId: string): Promise<FriendView[]> {
       OR: [{ requesterId: userId }, { addresseeId: userId }],
     },
     include: {
-      requester: { select: { id: true, username: true, avatar: true, lastSeenAt: true } },
-      addressee: { select: { id: true, username: true, avatar: true, lastSeenAt: true } },
+      requester: { select: friendUserSelect },
+      addressee: { select: friendUserSelect },
     },
     orderBy: { updatedAt: 'desc' },
   });
@@ -74,6 +89,7 @@ export async function friendsOf(userId: string): Promise<FriendView[]> {
       userId: other.id,
       username: other.username,
       avatar: other.avatar,
+      avatarCard: toAvatarCardView(other),
       lastSeenAt: other.lastSeenAt?.toISOString() ?? null,
       online: now - seenAt < ONLINE_WINDOW_MS,
     };

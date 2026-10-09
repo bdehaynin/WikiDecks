@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { avatarCardSelect, toAvatarCardView, type AvatarCardView } from '@/lib/avatar';
 import { experienceFor, levelForXp } from '@/lib/levels';
 
 export const runtime = 'nodejs';
@@ -23,6 +24,7 @@ export interface PlayerSearchMatch {
   id: string;
   username: string;
   avatar: string | null;
+  avatarCard: AvatarCardView | null;
   level: number;
   cards: number;
   relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
@@ -46,6 +48,10 @@ export async function GET(request: Request) {
         id: true,
         username: true,
         avatar: true,
+        avatarCardId: true,
+        avatarFocalX: true,
+        avatarFocalY: true,
+        avatarCard: { select: avatarCardSelect },
         collection: {
           select: { card: { select: { atk: true, def: true, rarity: true } } },
         },
@@ -79,6 +85,7 @@ export async function GET(request: Request) {
         id: match.id,
         username: match.username,
         avatar: match.avatar,
+        avatarCard: toAvatarCardView(match),
         level: levelForXp(xp).level,
         cards: match._count.collection,
         relationship:

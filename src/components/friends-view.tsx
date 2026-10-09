@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Check, Loader2, LogIn, Search, Swords, UserPlus, UserRound, Users, X } from 'lucide-react';
+import { Check, Loader2, LogIn, Search, Swords, UserPlus, Users, X } from 'lucide-react';
 
 import {
   errorMessage,
@@ -30,6 +30,7 @@ import {
 import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
+import { UserAvatar } from './user-avatar';
 
 export function FriendsView() {
   const { data: session, status } = useSession();
@@ -190,7 +191,11 @@ export function FriendsView() {
                   key={player.id}
                   className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
                 >
-                  <Avatar username={player.username} src={player.avatar} />
+                  <UserAvatar
+                    username={player.username}
+                    src={player.avatar}
+                    avatarCard={player.avatarCard}
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-slate-100">
                       {player.username}
@@ -240,7 +245,11 @@ export function FriendsView() {
                     key={request.friendshipId}
                     className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
                   >
-                    <Avatar username={request.username} src={request.avatar} />
+                    <UserAvatar
+                      username={request.username}
+                      src={request.avatar}
+                      avatarCard={request.avatarCard}
+                    />
                     <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
                       {request.username}
                     </span>
@@ -277,7 +286,11 @@ export function FriendsView() {
                     className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
                   >
                     <span className="relative shrink-0">
-                      <Avatar username={friend.username} src={friend.avatar} />
+                      <UserAvatar
+                        username={friend.username}
+                        src={friend.avatar}
+                        avatarCard={friend.avatarCard}
+                      />
                       <span
                         aria-label={friend.online ? 'Online' : 'Offline'}
                         title={friend.online ? 'Online' : 'Offline'}
@@ -336,7 +349,11 @@ export function FriendsView() {
                     key={request.friendshipId}
                     className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-slate-400 ring-1 ring-surface-border"
                   >
-                    <Avatar username={request.username} src={request.avatar} />
+                    <UserAvatar
+                      username={request.username}
+                      src={request.avatar}
+                      avatarCard={request.avatarCard}
+                    />
                     <span className="min-w-0 flex-1 truncate">{request.username}</span>
                     <button
                       type="button"
@@ -392,27 +409,4 @@ function RelationshipAction({
         </button>
       );
   }
-}
-
-function Avatar({ username, src }: { username: string; src: string | null }) {
-  if (src) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- user-supplied remote URL
-      <img
-        src={src}
-        alt=""
-        width={32}
-        height={32}
-        className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-surface-border"
-      />
-    );
-  }
-  return (
-    <span
-      aria-hidden
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600/30 text-xs font-semibold uppercase text-blue-200 ring-1 ring-blue-500/40"
-    >
-      {username.charAt(0) || <UserRound className="h-3 w-3" />}
-    </span>
-  );
 }

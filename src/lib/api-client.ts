@@ -15,6 +15,7 @@ import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
+import type { AvatarCardView } from './avatar';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -824,6 +825,8 @@ export interface PlayerSearchMatch {
   id: string;
   username: string;
   avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
   level: number;
   cards: number;
   relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
@@ -1203,6 +1206,8 @@ export interface LeaderboardPlayer {
   userId: string;
   username: string;
   avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
   cardCount: number;
   duelsWon: number;
   score: number;
@@ -1522,6 +1527,8 @@ export interface FriendView {
   userId: string;
   username: string;
   avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
   lastSeenAt: string | null;
   online: boolean;
 }
@@ -1531,6 +1538,8 @@ export interface FriendRequestView {
   userId: string;
   username: string;
   avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
   createdAt: string;
 }
 
@@ -1546,6 +1555,8 @@ export interface MessageThreadView {
   userId: string;
   username: string;
   avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
   unread: number;
   lastMessage: { content: string; createdAt: string; isMine: boolean };
 }
@@ -1635,7 +1646,13 @@ export function sendHeartbeat(): Promise<{ ok: boolean }> {
 // ---------------------------------------------------------------------------
 
 export interface PlayerProfileView {
-  user: { id: string; username: string; avatar: string | null };
+  user: {
+    id: string;
+    username: string;
+    avatar: string | null;
+    /** Card photo with its saved frame (null when never set). */
+    avatarCard: AvatarCardView | null;
+  };
   level: number;
   levelProgress: { current: number; needed: number };
   experience: number;
@@ -1669,6 +1686,33 @@ export function getPublicProfile(userId: string): Promise<{ profile: PlayerProfi
   return request<{ profile: PlayerProfileView }>(
     `/api/users/profile?userId=${encodeURIComponent(userId)}`,
   );
+}
+
+/** The caller's card photo with its saved frame (null when never set). */
+export function getUserAvatar(): Promise<{ avatar: AvatarCardView | null }> {
+  return request<{ avatar: AvatarCardView | null }>('/api/user/avatar');
+}
+
+/** Feature an owned article as the profile photo (focal frame 0–100). */
+export function setUserAvatar(
+  cardId: string,
+  focalX: number,
+  focalY: number,
+): Promise<{ avatar: AvatarCardView }> {
+  return request<{ avatar: AvatarCardView }>('/api/user/avatar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId, focalX, focalY }),
+  });
+}
+
+/** Clear the card photo (falls back to the legacy avatar, then the initial). */
+export function removeUserAvatar(): Promise<{ avatar: null }> {
+  return request<{ avatar: null }>('/api/user/avatar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ removeAvatar: true }),
+  });
 }
 
 export interface CatalogueQuery {

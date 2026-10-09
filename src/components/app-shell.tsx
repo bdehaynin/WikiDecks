@@ -21,7 +21,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
   Award,
@@ -46,10 +46,13 @@ import {
 } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
+import type { AvatarCardView } from '@/lib/avatar';
 import { formatNumber } from '@/lib/format';
+import { getUserAvatar } from '@/lib/api-client';
 
 import { usePlayer } from './player-provider';
 import { NotificationBell } from './notification-bell';
+import { UserAvatar } from './user-avatar';
 
 const NAV_ITEMS = [
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
@@ -173,6 +176,33 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const { isPro } = usePlayer();
+  const [avatarCard, setAvatarCard] = useState<AvatarCardView | null>(null);
+
+  // Card photo for the navbar: the session JWT predates it (signed at
+  // login), so the live frame is read from the database instead — at
+  // sign-in and whenever the profile picker saves or clears a photo.
+  useEffect(() => {
+    if (status !== 'authenticated') {
+      setAvatarCard(null);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      void getUserAvatar()
+        .then((result) => {
+          if (!cancelled) setAvatarCard(result.avatar);
+        })
+        .catch(() => {
+          if (!cancelled) setAvatarCard(null);
+        });
+    };
+    refresh();
+    window.addEventListener('wikidecks:avatar-changed', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('wikidecks:avatar-changed', refresh);
+    };
+  }, [status, session?.user?.id]);
 
   return (
     <>
@@ -226,7 +256,12 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
             </Link>
 
             <div className="flex items-center gap-2.5 rounded-xl bg-white/5 px-3 py-2 ring-1 ring-inset ring-white/10">
-              <Avatar username={session.user.username} src={session.user.avatar} />
+              <UserAvatar
+                username={session.user.username}
+                src={session.user.avatar}
+                avatarCard={avatarCard}
+                size={28}
+              />
               <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
                 {session.user.username}
               </span>
@@ -283,37 +318,6 @@ function TopCoins() {
         </span>
       )}
       <span className="sr-only">coins</span>
-    </span>
-  );
-}
-
-/**
- * Avatar, falling back to the username's initial.
- *
- * Avatars are user-supplied remote URLs, so `next/image` would require another
- * allow-listed host; a plain `<img>` keeps this dependency-free and the
- * fallback covers accounts with no avatar set.
- */
-function Avatar({ username, src }: { username: string; src: string | null | undefined }) {
-  if (src) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- user-supplied remote URL
-      <img
-        src={src}
-        alt=""
-        width={28}
-        height={28}
-        className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-white/20"
-      />
-    );
-  }
-
-  return (
-    <span
-      aria-hidden
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600/30 text-xs font-semibold uppercase text-blue-200 ring-1 ring-blue-500/40"
-    >
-      {username?.charAt(0) ?? <UserRound className="h-3 w-3" />}
     </span>
   );
 }

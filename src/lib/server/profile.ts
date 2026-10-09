@@ -15,8 +15,10 @@ import 'server-only';
 
 import { computePower, RARITY_LABELS } from '@/lib/scoring';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import type { AvatarCardView } from '@/lib/avatar';
 import { experienceFor, levelForXp } from '@/lib/levels';
 import { prisma } from '@/lib/prisma';
+import { avatarCardSelect, toAvatarCardView } from '../avatar';
 
 export interface ProfileStats {
   cards: number;
@@ -38,7 +40,12 @@ export interface ProfileShowcaseCard {
 }
 
 export interface PlayerProfile {
-  user: { id: string; username: string; avatar: string | null };
+  user: {
+    id: string;
+    username: string;
+    avatar: string | null;
+    avatarCard: AvatarCardView | null;
+  };
   level: number;
   levelProgress: { current: number; needed: number };
   experience: number;
@@ -54,6 +61,10 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       id: true,
       username: true,
       avatar: true,
+      avatarCardId: true,
+      avatarFocalX: true,
+      avatarFocalY: true,
+      avatarCard: { select: avatarCardSelect },
       collection: {
         select: {
           id: true,
@@ -119,7 +130,12 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
 
   return {
     profile: {
-      user: { id: user.id, username: user.username, avatar: user.avatar },
+      user: {
+        id: user.id,
+        username: user.username,
+        avatar: user.avatar,
+        avatarCard: toAvatarCardView(user),
+      },
       level,
       levelProgress: { current, needed },
       experience,

@@ -61,6 +61,15 @@ model User {
   /// server/client boundary (unlike `Decimal`).
   coins  Int       @default(0)
   avatar String?
+  /// Profile picture sourced from an owned card (`Card.id`, the article —
+  /// not a single copy, so trading the copy away never orphans the photo).
+  /// Null = no card photo (legacy `avatar` URL or the initial fallback).
+  avatarCardId String?
+  avatarCard   Card?   @relation("UserAvatarCard", fields: [avatarCardId], references: [id], onDelete: SetNull)
+  /// Focal point of the card photo, as percentages (0–100, 50 = centred).
+  /// Rendered as CSS `object-position: X% Y%` inside the circular viewport.
+  avatarFocalX Int @default(50)
+  avatarFocalY Int @default(50)
   bio    String?
   /// Free-booster stockpile (see `lib/boosters.ts`). `freeBoosters` is the
   /// last reconciled count; `lastPackRefillAt` anchors the accrual clock
@@ -190,6 +199,7 @@ model Card {
   wantedBy GuildWishlist[]
   purchases PackPurchaseCard[]
   sales    MarketSale[]
+  avatarUsers User[] @relation("UserAvatarCard")
 
   @@index([rarity])
   @@index([atk])
