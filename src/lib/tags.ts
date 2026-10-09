@@ -9,20 +9,26 @@
  *
  * ## Rules
  *
- * Trimmed, inner whitespace collapsed, at most 24 chars each and 10 per
- * card, de-duplicated case-insensitively (first casing wins). Blank and
- * non-string entries are dropped silently — a picker that sends `["", null]`
- * means "no tags", not "bad request". Only genuinely over-long text and
- * oversized sets are rejected.
+ * Trimmed, leading `#` characters stripped (tags are stored bare — the UI
+ * renders the `#` prefix), inner whitespace collapsed, at most 24 chars
+ * each and 10 per card, de-duplicated case-insensitively (first casing
+ * wins). Blank and non-string entries are dropped silently — a picker that
+ * sends `["", null]` means "no tags", not "bad request". Only genuinely
+ * over-long text and oversized sets are rejected.
  */
 
 export const TAG_MAX_LENGTH = 24;
 export const MAX_TAGS_PER_CARD = 10;
 
+/** Strip the `#` prefixes a player may paste in (`##fire` → `fire`). */
+export function stripTagHashes(tag: string): string {
+  return tag.replace(/^#+/, '');
+}
+
 /** Clean one tag, or null when it carries no content or is too long. */
 export function normalizeTag(tag: unknown): string | null {
   if (typeof tag !== 'string') return null;
-  const clean = tag.trim().replace(/\s+/g, ' ');
+  const clean = stripTagHashes(tag.trim()).trim().replace(/\s+/g, ' ');
   if (clean.length === 0 || clean.length > TAG_MAX_LENGTH) return null;
   return clean;
 }
@@ -45,7 +51,7 @@ export function parseTagList(tags: unknown): { ok: true; tags: string[] } | TagL
   const seen = new Set<string>();
   for (const entry of tags) {
     if (typeof entry !== 'string') continue;
-    const trimmed = entry.trim().replace(/\s+/g, ' ');
+    const trimmed = stripTagHashes(entry.trim()).trim().replace(/\s+/g, ' ');
     if (trimmed.length === 0) continue;
     if (trimmed.length > TAG_MAX_LENGTH) return { ok: false, reason: 'TAG_TOO_LONG', tag: trimmed };
     const lower = trimmed.toLowerCase();

@@ -50,7 +50,7 @@ import {
 } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RARITY_CHIP, RARITY_TEXT } from '@/lib/rarity-styles';
-import { TAG_MAX_LENGTH } from '@/lib/tags';
+import { MAX_TAGS_PER_CARD, stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -314,7 +314,7 @@ export function CollectionView() {
                 <option value="">All tags</option>
                 {userTags.map((entry) => (
                   <option key={entry} value={entry}>
-                    #{entry}
+                    #{stripTagHashes(entry)}
                   </option>
                 ))}
               </select>
@@ -418,7 +418,7 @@ export function CollectionView() {
                         key={entry}
                         className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
                       >
-                        #{entry}
+                        #{stripTagHashes(entry)}
                       </span>
                     ))}
                     <button
@@ -565,6 +565,14 @@ function TagEditorModal({
   const [feedback, setFeedback] = useState<string | null>(null);
   const { notify } = useToast();
 
+  // Live counter, cleaned exactly like the server parses: hashes stripped,
+  // blanks dropped, case-insensitive dedupe. What you see is what stores.
+  const enteredTags = draft
+    .split(',')
+    .map((entry) => stripTagHashes(entry.trim()).trim().replace(/\s+/g, ' '))
+    .filter((entry) => entry.length > 0);
+  const enteredCount = new Set(enteredTags.map((entry) => entry.toLowerCase())).size;
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setIsSaving(true);
@@ -631,6 +639,12 @@ function TagEditorModal({
               maxLength={10 * (TAG_MAX_LENGTH + 2)}
               className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
+            <p
+              className="mt-1 text-right font-mono text-[11px] tabular-nums text-slate-500"
+              aria-live="polite"
+            >
+              {enteredCount}/{MAX_TAGS_PER_CARD} tags
+            </p>
           </div>
           {feedback ? (
             <p

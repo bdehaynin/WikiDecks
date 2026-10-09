@@ -9,11 +9,33 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { MAX_TAGS_PER_CARD, normalizeTag, parseTagList, TAG_MAX_LENGTH } from './tags';
+import {
+  MAX_TAGS_PER_CARD,
+  normalizeTag,
+  parseTagList,
+  stripTagHashes,
+  TAG_MAX_LENGTH,
+} from './tags';
+
+describe('stripTagHashes', () => {
+  it('strips pasted hash prefixes, bare text untouched', () => {
+    expect(stripTagHashes('#fire')).toBe('fire');
+    expect(stripTagHashes('##fire')).toBe('fire');
+    expect(stripTagHashes('fire')).toBe('fire');
+    expect(stripTagHashes('#')).toBe('');
+  });
+});
 
 describe('normalizeTag', () => {
   it('trims and collapses whitespace', () => {
     expect(normalizeTag('  trade   bait ')).toBe('trade bait');
+  });
+
+  it('strips leading hashes before validating', () => {
+    expect(normalizeTag('#trade-bait')).toBe('trade-bait');
+    expect(normalizeTag('  ##deck   fire  ')).toBe('deck fire');
+    expect(normalizeTag('#')).toBeNull();
+    expect(normalizeTag('###')).toBeNull();
   });
 
   it('rejects blanks, non-strings and over-long tags', () => {
@@ -38,6 +60,14 @@ describe('parseTagList', () => {
       ok: true,
       tags: ['Alpha', 'beta'],
     });
+  });
+
+  it('stores tags bare: pasted hashes are stripped, never doubled', () => {
+    expect(parseTagList(['#Viennoiseries', '##Physicists', '#'])).toEqual({
+      ok: true,
+      tags: ['Viennoiseries', 'Physicists'],
+    });
+    expect(parseTagList(['#Alpha', 'alpha'])).toEqual({ ok: true, tags: ['Alpha'] });
   });
 
   it('rejects non-arrays and over-long entries', () => {
