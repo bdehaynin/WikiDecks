@@ -1645,6 +1645,29 @@ export function sendHeartbeat(): Promise<{ ok: boolean }> {
 // Profiles & catalogue
 // ---------------------------------------------------------------------------
 
+export interface ShowcaseCardView {
+  userCardId: string;
+  displayTitle: string;
+  imageUrl: string | null;
+  rarity: string;
+  rarityLabel: string;
+  atk: number;
+  def: number;
+  power: number;
+}
+
+export interface ProfileShowcaseView {
+  slots: number;
+  maxSlots: number;
+  /** Active background theme key. */
+  theme: string;
+  /** Unlocked theme keys. */
+  ownedThemes: string[];
+  cards: ShowcaseCardView[];
+  /** False when the frame shows the strongest fallback, not picks. */
+  customized: boolean;
+}
+
 export interface PlayerProfileView {
   user: {
     id: string;
@@ -1664,16 +1687,7 @@ export interface PlayerProfileView {
     tradesCompleted: number;
   };
   completion: { owned: number; total: number; percent: number };
-  showcase: Array<{
-    userCardId: string;
-    displayTitle: string;
-    imageUrl: string | null;
-    rarity: string;
-    rarityLabel: string;
-    atk: number;
-    def: number;
-    power: number;
-  }>;
+  showcase: ProfileShowcaseView;
 }
 
 /** The caller's showcase. */
@@ -1686,6 +1700,28 @@ export function getPublicProfile(userId: string): Promise<{ profile: PlayerProfi
   return request<{ profile: PlayerProfileView }>(
     `/api/users/profile?userId=${encodeURIComponent(userId)}`,
   );
+}
+
+/** Store featured copies and/or the active theme (locked themes auto-buy when affordable). */
+export function updateShowcase(input: { cardIds?: string[]; themeId?: string }): Promise<{
+  showcase: ProfileShowcaseView;
+  coins: number;
+  purchasedTheme: string | null;
+}> {
+  return request('/api/user/showcase/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Unlock one extra showcase slot for 1,000 coins (max 10). */
+export function unlockShowcaseSlot(): Promise<{
+  showcase: ProfileShowcaseView;
+  slots: number;
+  coins: number;
+}> {
+  return request('/api/user/showcase/unlock-slot', { method: 'POST' });
 }
 
 /** The caller's card photo with its saved frame (null when never set). */

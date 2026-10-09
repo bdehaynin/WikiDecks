@@ -13,12 +13,11 @@
 
 import 'server-only';
 
-import { computePower, RARITY_LABELS } from '@/lib/scoring';
-import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { AvatarCardView } from '@/lib/avatar';
 import { experienceFor, levelForXp } from '@/lib/levels';
 import { prisma } from '@/lib/prisma';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
+import { resolveShowcase, type ShowcaseCardView, type ShowcaseView } from './showcase';
 
 export interface ProfileStats {
   cards: number;
@@ -28,16 +27,8 @@ export interface ProfileStats {
   tradesCompleted: number;
 }
 
-export interface ProfileShowcaseCard {
-  userCardId: string;
-  displayTitle: string;
-  imageUrl: string | null;
-  rarity: string;
-  rarityLabel: string;
-  atk: number;
-  def: number;
-  power: number;
-}
+/** One framed card (shared with the showcase engine). */
+export type ProfileShowcaseCard = ShowcaseCardView;
 
 export interface PlayerProfile {
   user: {
@@ -51,7 +42,7 @@ export interface PlayerProfile {
   experience: number;
   stats: ProfileStats;
   completion: { owned: number; total: number; percent: number };
-  showcase: ProfileShowcaseCard[];
+  showcase: ShowcaseView;
 }
 
 export async function getPlayerProfile(userId: string): Promise<{ profile: PlayerProfile | null }> {
@@ -65,6 +56,10 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       avatarFocalX: true,
       avatarFocalY: true,
       avatarCard: { select: avatarCardSelect },
+      showcaseSlots: true,
+      showcaseCards: true,
+      showcaseTheme: true,
+      showcaseThemes: true,
       collection: {
         select: {
           id: true,
@@ -97,36 +92,22 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     prisma.card.count(),
   ]);
 
-  const scored = user.collection.map((row) => ({
-    row,
-    power: computePower(row.card.atk, row.card.def, row.card.rarity),
-  }));
   const experience = experienceFor(
     user.collection.map((row) => row.card),
     user._count.duelsWon,
   );
   const { level, current, needed } = levelForXp(experience);
 
-  const showcase = [...scored]
-    .sort((a, b) => b.power - a.power)
-    .slice(0, 5)
-    .map(({ row, power }) => {
-      const art = resolveCardImage({
-        wikiTitle: row.card.wikiTitle,
-        customImageUrl: row.card.customImageUrl,
-        imageUrl: row.card.imageUrl,
-      });
-      return {
-        userCardId: row.id,
-        displayTitle: row.card.displayTitle,
-        imageUrl: art.url,
-        rarity: row.card.rarity,
-        rarityLabel: RARITY_LABELS[row.card.rarity],
-        atk: row.card.atk,
-        def: row.card.def,
-        power,
-      };
-    });
+  // Customizable showcase (stored picks, or the strongest fallback when
+  // nothing was ever picked). Power has no SQL equivalent, so the frame is
+  // still scored in JS from the same collection rows.
+  const showcase = resolveShowcase({
+    storedIds: user.showcaseCards,
+    slots: user.showcaseSlots,
+    themeId: user.showcaseTheme,
+    themeIds: user.showcaseThemes,
+    copies: user.collection,
+  });
 
   return {
     profile: {

@@ -70,6 +70,15 @@ model User {
   /// Rendered as CSS `object-position: X% Y%` inside the circular viewport.
   avatarFocalX Int @default(50)
   avatarFocalY Int @default(50)
+  /// Customizable card showcase: unlocked display slots (5 base, up to 10
+  /// via coin unlocks — see `lib/showcase.ts`), ordered `UserCard` ids
+  /// (at most `showcaseSlots`, ownership re-validated on read), the active
+  /// background theme key (default `'default_slate'`, catalogue in
+  /// `lib/showcase.ts`) and unlocked theme keys.
+  showcaseSlots  Int      @default(5)
+  showcaseCards  String[] @default([])
+  showcaseTheme  String   @default("default_slate")
+  showcaseThemes String[] @default(["default_slate"])
   bio    String?
   /// Free-booster stockpile (see `lib/boosters.ts`). `freeBoosters` is the
   /// last reconciled count; `lastPackRefillAt` anchors the accrual clock

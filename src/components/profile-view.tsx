@@ -15,14 +15,12 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
-  Award,
   BookMarked,
   Camera,
   Coins,
   Loader2,
   LogIn,
   Repeat,
-  Shield,
   Swords,
   Trophy,
   UserRound,
@@ -35,14 +33,16 @@ import {
   getPublicProfile,
   removeUserAvatar,
   setUserAvatar,
+  unlockShowcaseSlot,
+  updateShowcase,
   type PlayerProfileView,
 } from '@/lib/api-client';
 import { formatNumber } from '@/lib/format';
 
-import { RarityBadge } from './rarity-badge';
-import type { RarityTier } from '@/lib/scoring';
+import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
+import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import {
   ProfileAvatarCropModal,
   ProfileAvatarPickerModal,
@@ -75,6 +75,13 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const [focalY, setFocalY] = useState(50);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
+
+  // Showcase curation (self only): edit modal over the frame, coin unlocks
+  // for extra slots. Public visitors see the same frame read-only.
+  const [showcaseEditing, setShowcaseEditing] = useState(false);
+  const [isSavingShowcase, setIsSavingShowcase] = useState(false);
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const { setCoins } = usePlayer();
 
   const isSelf = !userId;
 
@@ -165,6 +172,44 @@ export function ProfileView({ userId }: { userId: string | null }) {
       notify(errorMessage(cause, 'Could not remove your photo.'));
     } finally {
       setIsRemoving(false);
+    }
+  }
+
+  /** Persist curated picks + theme (locked themes buy on save when affordable). */
+  async function saveShowcase(cardIds: string[], themeId: string) {
+    if (isSavingShowcase) return;
+    setIsSavingShowcase(true);
+    try {
+      const result = await updateShowcase({ cardIds, themeId });
+      setCoins(result.coins);
+      notify(
+        result.purchasedTheme
+          ? `Showcase saved — “${result.purchasedTheme}” unlocked.`
+          : 'Showcase saved.',
+        'success',
+      );
+      setShowcaseEditing(false);
+      await load();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not save your showcase.'));
+    } finally {
+      setIsSavingShowcase(false);
+    }
+  }
+
+  /** Widen the frame by one slot for 1,000 coins. */
+  async function unlockSlot() {
+    if (isUnlocking) return;
+    setIsUnlocking(true);
+    try {
+      const result = await unlockShowcaseSlot();
+      setCoins(result.coins);
+      notify(`Slot ${result.slots} unlocked.`, 'success');
+      await load();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not unlock a showcase slot.'));
+    } finally {
+      setIsUnlocking(false);
     }
   }
 
@@ -298,38 +343,13 @@ export function ProfileView({ userId }: { userId: string | null }) {
       </div>
 
       {/* ----------------------------------------------------------- Showcase */}
-      <section className="panel space-y-3 p-4" aria-label="Top cards">
-        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-          <Award className="h-4 w-4 text-amber-400" aria-hidden />
-          Strongest cards
-        </h3>
-        {profile.showcase.length > 0 ? (
-          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-            {profile.showcase.map((card) => (
-              <li
-                key={card.userCardId}
-                className="rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
-              >
-                <p className="truncate text-sm font-medium text-slate-200">{card.displayTitle}</p>
-                <div className="mt-1.5 flex items-center justify-between">
-                  <RarityBadge rarity={card.rarity as RarityTier} />
-                  <span className="font-mono text-xs tabular-nums text-amber-300">
-                    {formatNumber(card.power)}
-                  </span>
-                </div>
-                <p className="mt-1 font-mono text-[11px] tabular-nums text-slate-500">
-                  {card.atk} ATK · {card.def} DEF
-                </p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="inline-flex items-center gap-2 text-sm text-slate-500">
-            <Shield className="h-4 w-4" aria-hidden />
-            No cards yet — the showcase fills as the binder grows.
-          </p>
-        )}
-      </section>
+      <ProfileShowcaseComponent
+        showcase={profile.showcase}
+        isSelf={isSelf}
+        isUnlocking={isUnlocking}
+        onEdit={() => setShowcaseEditing(true)}
+        onUnlock={() => void unlockSlot()}
+      />
 
       {/* --------------------------------------------------------- Completion */}
       <section className="panel space-y-2 p-4" aria-label="Collection completion">
@@ -374,6 +394,14 @@ export function ProfileView({ userId }: { userId: string | null }) {
           onBack={() => setPhotoView('picker')}
           onSave={() => void savePhoto()}
           onClose={() => setPhotoView(null)}
+        />
+      ) : null}
+      {isSelf && showcaseEditing ? (
+        <ProfileShowcaseEditModal
+          showcase={profile.showcase}
+          onSave={(cardIds, themeId) => void saveShowcase(cardIds, themeId)}
+          isSaving={isSavingShowcase}
+          onClose={() => setShowcaseEditing(false)}
         />
       ) : null}
     </div>
