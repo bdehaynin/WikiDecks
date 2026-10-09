@@ -11,7 +11,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getArticleSummary, getPageImageFallback, searchWikipediaTitles } from './wikipedia';
+import {
+  fetchRandomTitles,
+  getArticleSummary,
+  getPageImageFallback,
+  searchWikipediaTitles,
+} from './wikipedia';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -174,5 +179,30 @@ describe('searchWikipediaTitles', () => {
     await expect(searchWikipediaTitles('adaq')).resolves.toEqual([
       { title: 'Ada', description: '', url: '' },
     ]);
+  });
+});
+
+describe('fetchRandomTitles', () => {
+  it('returns main-namespace random titles, capped', async () => {
+    const fetch = vi.fn(async (url: string | URL) => {
+      const target = String(url);
+      expect(target).toContain('list=random');
+      expect(target).toContain('rnnamespace=0');
+      return jsonResponse({
+        query: { random: [{ title: 'Jazz' }, { title: '' }, { title: 'Ada' }] },
+      });
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(fetchRandomTitles(3)).resolves.toEqual(['Jazz', 'Ada']);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('degrades to an empty list when the feed is bare', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ batchcomplete: true })),
+    );
+    await expect(fetchRandomTitles(4)).resolves.toEqual([]);
   });
 });

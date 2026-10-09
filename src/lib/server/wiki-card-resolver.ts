@@ -35,8 +35,6 @@ import {
   WikipediaNotFoundError,
   type CardProfile,
 } from '@/lib/wikipedia';
-import { getCachedQuiz } from './battles';
-import { tacticalQuestionsForRarity } from '../battles';
 
 /** A minted (or found) card in the shape card grids render. */
 export interface ResolvedWikiCard {
@@ -158,6 +156,14 @@ async function persistProfile(profile: CardProfile) {
 
   // Warm the battle quiz so the minted card is immediately playable: the
   // quiz derives from the stored article data every other card uses.
+  // Lazy import: `./battles` carries the `server-only` marker, which must
+  // not enter the static import graph (unit tests and non-RSC routes import
+  // this module with mocked dependencies — vitest still intercepts dynamic
+  // imports, so the mock in `wiki-card-resolver.test.ts` keeps working).
+  const [{ getCachedQuiz }, { tacticalQuestionsForRarity }] = await Promise.all([
+    import('./battles'),
+    import('../battles'),
+  ]);
   getCachedQuiz(
     {
       id: created.id,

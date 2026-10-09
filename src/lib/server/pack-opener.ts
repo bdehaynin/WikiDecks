@@ -18,11 +18,12 @@
  * ## Rarity relaxation
  *
  * A pool can be empty at the top tiers — nothing in a 90-card pool may
- * currently be Legendary. Rather than fail the opening or hand out a Common
- * while labelling it Legendary, the opener walks *down* the ladder and records
- * what was actually delivered (`downgraded`). Walking down only keeps the
- * advertised pack odds honest: players never receive a rarer card than they
- * paid odds for.
+ * currently be Legendary. Before dealing, stockless rolled tiers are
+ * topped up from Wikipedia (`ensurePackStock`: bounded, natural-rarity
+ * matches only, persisted as ordinary rows). Whatever stays empty walks
+ * *down* the ladder and records what was actually delivered
+ * (`downgraded`). Walking down only keeps the advertised pack odds honest:
+ * players never receive a rarer card than they paid odds for.
  */
 
 import 'server-only';
@@ -44,6 +45,7 @@ import {
 
 import { getCatalogueCards, type DisplayCard } from './cards';
 import { finalizePackLineup } from '@/lib/packs/generation';
+import { ensurePackStock } from './pack-resolver';
 
 export type { PackOpening } from '@/lib/packs';
 
@@ -104,11 +106,34 @@ function drawCard(
   return null;
 }
 
+/** Count local stock per tier for top-up planning. */
+function countStock(cards: readonly { rarity: RarityTier }[]): Record<RarityTier, number> {
+  const stock = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
+    RarityTier,
+    number
+  >;
+  for (const card of cards) stock[card.rarity] += 1;
+  return stock;
+}
+
 /** Mint a fresh, human-readable seed. */
 export function newPackSeed(): string {
   const random = Math.floor(Math.random() * 0xffffffff).toString(36);
   const stamp = Date.now().toString(36);
   return `${stamp}-${random}`;
+}
+
+/** Mint cover for stockless rolled tiers, then deal from the grown pool. */
+async function dealWithTopUps(
+  pack: PackDefinition,
+  seed: string,
+  requestedRarities: RarityTier[],
+  cards: DisplayCard[],
+  random: () => number,
+  catalogue: { source: PackOpening['source']; notice: string | null },
+): Promise<PackOpening> {
+  const { minted } = await ensurePackStock(requestedRarities, countStock(cards));
+  return dealFromRarities(pack, seed, requestedRarities, [...cards, ...minted], random, catalogue);
 }
 
 /**
@@ -154,7 +179,7 @@ export async function openFreeBooster(seed: string = newPackSeed()): Promise<Pac
     random,
   );
 
-  return dealFromRarities(
+  return dealWithTopUps(
     FREE_BOOSTER_DEFINITION,
     seed,
     requestedRarities,
@@ -238,5 +263,5 @@ export async function openPackFromDefinition(
 
   const random = createRandom(hashSeed(`${definition.id}:${seed}`));
   const requestedRarities = rollPackRarities(definition, random);
-  return dealFromRarities(definition, seed, requestedRarities, catalogue.cards, random, catalogue);
+  return dealWithTopUps(definition, seed, requestedRarities, catalogue.cards, random, catalogue);
 }

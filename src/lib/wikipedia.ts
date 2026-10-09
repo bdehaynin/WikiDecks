@@ -1386,6 +1386,28 @@ export async function searchWikipediaTitles(
     .filter((suggestion) => suggestion.title.length > 0);
 }
 
+/**
+ * Random main-namespace titles (`list=random`).
+ *
+ * Candidate feed for pack top-ups: when a rarity bucket is empty locally,
+ * random articles are resolved through the card pipeline until one lands
+ * naturally in the missing tier. Capped — this is a bounded lottery, not
+ * a trawl.
+ */
+export async function fetchRandomTitles(count = 5): Promise<string[]> {
+  const capped = Math.min(Math.max(Math.floor(count), 1), 10);
+  const schema = z.object({
+    query: z.object({ random: z.array(z.object({ title: z.string() })).optional() }).optional(),
+  });
+  const response = await fetchMediaWikiJson(
+    { list: 'random', rnnamespace: '0', rnlimit: String(capped) },
+    schema,
+  );
+  return (response.query?.random ?? [])
+    .map((entry) => entry.title)
+    .filter((title) => title.length > 0);
+}
+
 /** Runtime configuration, exposed for diagnostics and the `/api/health` route. */
 export function getWikipediaConfig() {
   return {

@@ -46,6 +46,7 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { createRandom, hashSeed, PACKS, rollPackRarities, type PackDefinition } from '@/lib/packs';
+import { ensurePackStock } from '@/lib/server/pack-resolver';
 import type { CardVariant } from '@/lib/cards/variants';
 import { finalizePackLineup } from '@/lib/packs/generation';
 import {
@@ -160,6 +161,39 @@ export async function POST(request: Request) {
   //    makes a rigged (client-chosen) seed impossible.
   const seed = randomUUID();
 
+  // 4b. Top up stockless tiers BEFORE the money transaction (network I/O
+  //     must never hold one open). Minted cards persist as ordinary upserted
+  //     rows and join the draw pool below; the requested tiers roll
+  //     identically inside the transaction (same seed, pure rolls), so the
+  //     deterministic audit is preserved. Tiers that stay empty after the
+  //     bounded lottery fall through to the walk-down draw unchanged.
+  const stockByTier = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
+    RarityTier,
+    number
+  >;
+  for (const card of catalogue) stockByTier[card.rarity] += 1;
+  const { minted } = await ensurePackStock(
+    rollPackRarities(pack, createRandom(hashSeed(`${pack.id}:${seed}`))),
+    stockByTier,
+  );
+  const fullCatalogue: CatalogueCard[] = [
+    ...catalogue,
+    ...minted.map((card) => ({
+      id: card.id,
+      wikiTitle: card.wikiTitle,
+      displayTitle: card.displayTitle,
+      snippet: card.snippet,
+      imageUrl: card.imageUrl,
+      customImageUrl: null,
+      pageUrl: card.pageUrl,
+      rarity: card.rarity,
+      atk: card.atk,
+      def: card.def,
+      pageviews: card.pageviews,
+      categories: card.categories,
+    })),
+  ];
+
   try {
     const result = await prisma.$transaction(async (tx) => {
       /*
@@ -183,13 +217,14 @@ export async function POST(request: Request) {
         return { kind: 'insufficient' as const };
       }
 
-      // 6. Roll the pack from the server-minted seed.
+      // 6. Roll the pack from the server-minted seed over the topped-up
+      //    catalogue (drawn identically outside the transaction above).
       const {
         cards: drawn,
         deliveredRarities,
         requestedRarities,
         variants,
-      } = drawPack(pack, seed, catalogue);
+      } = drawPack(pack, seed, fullCatalogue);
 
       if (drawn.length === 0) {
         // Defensive: unreachable given the catalogue check above, but refund
