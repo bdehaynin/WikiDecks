@@ -38,6 +38,7 @@ import 'dotenv/config';
 
 import { CARD_POOL } from '../src/lib/card-pool';
 import { SEED_TITLES } from '../src/lib/seed-titles';
+import { isSensitiveArticle } from '../src/lib/sensitivity';
 import { prisma } from '../src/lib/prisma';
 import { getCardProfiles, type CardProfile } from '../src/lib/wikipedia';
 import { rarityRank } from '../src/lib/scoring';
@@ -138,6 +139,13 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
       popularity,
     );
     const primaryCategory = resolved.name ?? primaryCategoryFor(profile.categories, popularity);
+    // Moderation flag from live metadata (title, description, categories);
+    // recomputed on every re-seed so newly sensitive topics get flagged.
+    const isSensitive = isSensitiveArticle({
+      wikiTitle: profile.wikiTitle,
+      description: profile.description,
+      categories: profile.categories,
+    });
     await prisma.card.upsert({
       where: { wikiTitle: profile.wikiTitle },
       create: {
@@ -149,6 +157,7 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         // Persisted so rendering never needs the map at read time.
         customImageUrl: profile.customImageUrl,
         isCustomArtwork: profile.isCustomArtwork,
+        isSensitive,
         rarity: profile.rarity,
         atk: profile.atk,
         def: profile.def,
@@ -168,6 +177,7 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         ...(profile.customImageUrl
           ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
           : {}),
+        isSensitive,
         rarity: profile.rarity,
         atk: profile.atk,
         def: profile.def,

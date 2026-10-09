@@ -38,10 +38,12 @@ import {
   type PlayerProfileView,
 } from '@/lib/api-client';
 import { formatNumber } from '@/lib/format';
+import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
+import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import {
   ProfileAvatarCropModal,
@@ -81,6 +83,8 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const [showcaseEditing, setShowcaseEditing] = useState(false);
   const [isSavingShowcase, setIsSavingShowcase] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
+  // Public profiles split into tabs; the self view keeps its single scroll.
+  const [profileTab, setProfileTab] = useState<'showcase' | 'collection'>('showcase');
   const { setCoins } = usePlayer();
 
   const isSelf = !userId;
@@ -260,6 +264,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
     <div className="space-y-6">
       {/* ------------------------------------------------------------ Header */}
       <div className="panel flex flex-wrap items-center gap-4 p-4">
+        {' '}
         <span className="relative shrink-0">
           <UserAvatar
             username={profile.user.username}
@@ -313,62 +318,102 @@ export function ProfileView({ userId }: { userId: string | null }) {
         </dl>
       </div>
 
-      {/* -------------------------------------------------------------- Stats */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatTile
-          icon={<BookMarked className="h-4 w-4 text-blue-400" aria-hidden />}
-          label="Cards"
-          value={profile.stats.cards}
-        />
-        <StatTile
-          icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
-          label="Duels played"
-          value={profile.stats.duelsPlayed}
-        />
-        <StatTile
-          icon={<Trophy className="h-4 w-4 text-amber-400" aria-hidden />}
-          label="Duels won"
-          value={profile.stats.duelsWon}
-        />
-        <StatTile
-          icon={<Coins className="h-4 w-4 text-amber-400" aria-hidden />}
-          label="Auctions won"
-          value={profile.stats.auctionsWon}
-        />
-        <StatTile
-          icon={<Repeat className="h-4 w-4 text-emerald-400" aria-hidden />}
-          label="Trades closed"
-          value={profile.stats.tradesCompleted}
-        />
-      </div>
-
-      {/* ----------------------------------------------------------- Showcase */}
-      <ProfileShowcaseComponent
-        showcase={profile.showcase}
-        isSelf={isSelf}
-        isUnlocking={isUnlocking}
-        onEdit={() => setShowcaseEditing(true)}
-        onUnlock={() => void unlockSlot()}
-      />
-
-      {/* --------------------------------------------------------- Completion */}
-      <section className="panel space-y-2 p-4" aria-label="Collection completion">
-        <h3 className="text-sm font-semibold text-white">Collection completion</h3>
+      {/* --------------------------------------------- Showcase / collection */}
+      {!isSelf && userId ? (
         <div
-          className="h-3 overflow-hidden rounded-full bg-surface-sunken"
-          role="img"
-          aria-label={`${profile.completion.percent}% complete`}
+          className="flex gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border"
+          role="tablist"
+          aria-label="Profile sections"
         >
-          <div
-            className="h-full bg-gradient-to-r from-emerald-500 to-blue-500"
-            style={{ width: `${profile.completion.percent}%` }}
-          />
+          {(
+            [
+              { id: 'showcase', label: 'Showcase' },
+              { id: 'collection', label: 'Full Collection' },
+            ] as const
+          ).map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="tab"
+              aria-selected={profileTab === entry.id}
+              onClick={() => setProfileTab(entry.id)}
+              className={cn(
+                'flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                profileTab === entry.id
+                  ? 'bg-surface-raised text-white shadow'
+                  : 'text-slate-400 hover:text-slate-200',
+              )}
+            >
+              {entry.label}
+            </button>
+          ))}
         </div>
-        <p className="font-mono text-xs tabular-nums text-slate-400">
-          {formatNumber(profile.completion.owned)} / {formatNumber(profile.completion.total)} known
-          cards
-        </p>
-      </section>
+      ) : null}
+
+      {(isSelf || profileTab === 'showcase') && (
+        <>
+          {/* -------------------------------------------------------------- Stats */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <StatTile
+              icon={<BookMarked className="h-4 w-4 text-blue-400" aria-hidden />}
+              label="Cards"
+              value={profile.stats.cards}
+            />
+            <StatTile
+              icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
+              label="Duels played"
+              value={profile.stats.duelsPlayed}
+            />
+            <StatTile
+              icon={<Trophy className="h-4 w-4 text-amber-400" aria-hidden />}
+              label="Duels won"
+              value={profile.stats.duelsWon}
+            />
+            <StatTile
+              icon={<Coins className="h-4 w-4 text-amber-400" aria-hidden />}
+              label="Auctions won"
+              value={profile.stats.auctionsWon}
+            />
+            <StatTile
+              icon={<Repeat className="h-4 w-4 text-emerald-400" aria-hidden />}
+              label="Trades closed"
+              value={profile.stats.tradesCompleted}
+            />
+          </div>
+
+          {/* ----------------------------------------------------------- Showcase */}
+          <ProfileShowcaseComponent
+            showcase={profile.showcase}
+            isSelf={isSelf}
+            isUnlocking={isUnlocking}
+            onEdit={() => setShowcaseEditing(true)}
+            onUnlock={() => void unlockSlot()}
+          />
+
+          {/* --------------------------------------------------------- Completion */}
+          <section className="panel space-y-2 p-4" aria-label="Collection completion">
+            <h3 className="text-sm font-semibold text-white">Collection completion</h3>
+            <div
+              className="h-3 overflow-hidden rounded-full bg-surface-sunken"
+              role="img"
+              aria-label={`${profile.completion.percent}% complete`}
+            >
+              <div
+                className="h-full bg-gradient-to-r from-emerald-500 to-blue-500"
+                style={{ width: `${profile.completion.percent}%` }}
+              />
+            </div>
+            <p className="font-mono text-xs tabular-nums text-slate-400">
+              {formatNumber(profile.completion.owned)} / {formatNumber(profile.completion.total)}{' '}
+              known cards
+            </p>
+          </section>
+        </>
+      )}
+
+      {!isSelf && userId && profileTab === 'collection' ? (
+        <ProfileCollectionTab userId={userId} />
+      ) : null}
 
       {/* ----------------------------------------------------- Photo modals */}
       {isSelf && photoView === 'picker' ? (

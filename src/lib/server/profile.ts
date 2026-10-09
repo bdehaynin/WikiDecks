@@ -72,6 +72,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
               rarity: true,
               atk: true,
               def: true,
+              isSensitive: true,
             },
           },
         },

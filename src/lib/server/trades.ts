@@ -135,6 +135,7 @@ export interface TradeCardView {
     def: number;
     power: number;
     pageviews: number;
+    isSensitive: boolean;
   };
 }
 
@@ -183,6 +184,7 @@ function toTradeView(row: TradeRow): TradeView {
           def: card.def,
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
+          isSensitive: card.isSensitive,
         },
       };
     }),
@@ -208,6 +210,7 @@ const TRADE_INCLUDE = {
               atk: true,
               def: true,
               pageviews: true,
+              isSensitive: true,
             },
           },
         },
@@ -428,48 +431,108 @@ export async function respondTrade(
 }
 
 // ---------------------------------------------------------------------------
-// Public inventory (trade picker)
+// Public inventory (trade picker + profile collection tab)
 // ---------------------------------------------------------------------------
 
 const INVENTORY_LIMIT = 200;
+const INVENTORY_MAX_LIMIT = 500;
 
-export async function getPublicInventory(userId: string): Promise<{
+export interface PublicInventoryCard extends TradeCardView {
+  acquiredAt: string | null;
+  /** Player tags on the copy (drives the profile tab filter). */
+  tags: string[];
+}
+
+export interface PublicInventoryQuery {
+  q?: string;
+  tag?: string | null;
+  limit?: number;
+  offset?: number;
+}
+
+export async function getPublicInventory(
+  userId: string,
+  query: PublicInventoryQuery = {},
+): Promise<{
   user: { id: string; username: string } | null;
-  cards: Array<TradeCardView & { acquiredAt: string | null }>;
+  cards: PublicInventoryCard[];
+  totalCount: number;
+  returnedCount: number;
+  userTags: string[];
 }> {
+  const search = query.q?.trim() ?? '';
+  const tag = query.tag?.trim() ?? '';
+  const limit = Math.min(
+    Math.max(Number.isInteger(query.limit) ? (query.limit as number) : INVENTORY_LIMIT, 1),
+    INVENTORY_MAX_LIMIT,
+  );
+  const offset =
+    Number.isInteger(query.offset) && (query.offset as number) > 0 ? (query.offset as number) : 0;
+
+  const where = {
+    userId,
+    ...(tag ? { tags: { has: tag } } : {}),
+    ...(search
+      ? {
+          OR: [
+            { card: { displayTitle: { contains: search, mode: 'insensitive' as const } } },
+            { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
+            { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
+          ],
+        }
+      : {}),
+  };
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       id: true,
       username: true,
-      collection: {
-        select: {
-          id: true,
-          acquiredAt: true,
-          card: {
-            select: {
-              id: true,
-              wikiTitle: true,
-              displayTitle: true,
-              snippet: true,
-              imageUrl: true,
-              customImageUrl: true,
-              rarity: true,
-              atk: true,
-              def: true,
-              pageviews: true,
-            },
-          },
-        },
-        orderBy: { acquiredAt: 'desc' },
-        take: INVENTORY_LIMIT,
-      },
     },
   });
-  if (!user) return { user: null, cards: [] };
+  if (!user) return { user: null, cards: [], totalCount: 0, returnedCount: 0, userTags: [] };
+
+  const [rows, totalCount, tagRows] = await Promise.all([
+    prisma.userCard.findMany({
+      where,
+      select: {
+        id: true,
+        acquiredAt: true,
+        tags: true,
+        card: {
+          select: {
+            id: true,
+            wikiTitle: true,
+            displayTitle: true,
+            snippet: true,
+            imageUrl: true,
+            customImageUrl: true,
+            rarity: true,
+            atk: true,
+            def: true,
+            pageviews: true,
+            isSensitive: true,
+          },
+        },
+      },
+      orderBy: { acquiredAt: 'desc' },
+      skip: offset,
+      take: limit,
+    }),
+    prisma.userCard.count({ where }),
+    prisma.userCard.findMany({
+      where: { userId },
+      select: { tags: true },
+    }),
+  ]);
+
+  const userTags = [...new Set(tagRows.flatMap((row) => row.tags))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+
   return {
     user: { id: user.id, username: user.username },
-    cards: user.collection.map((row) => {
+    cards: rows.map((row) => {
       const card = row.card;
       const art = resolveCardImage({
         wikiTitle: card.wikiTitle,
@@ -480,6 +543,7 @@ export async function getPublicInventory(userId: string): Promise<{
         userCardId: row.id,
         side: 'SENDER' as TradeSide,
         acquiredAt: row.acquiredAt.toISOString(),
+        tags: row.tags,
         card: {
           id: card.id,
           wikiTitle: card.wikiTitle,
@@ -493,8 +557,12 @@ export async function getPublicInventory(userId: string): Promise<{
           def: card.def,
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
+          isSensitive: card.isSensitive,
         },
       };
     }),
+    totalCount,
+    returnedCount: rows.length,
+    userTags,
   };
 }

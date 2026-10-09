@@ -275,8 +275,8 @@ export function SettingsView() {
           <span className="text-sm text-slate-200">
             Blur sensitive card artwork
             <span className="block text-xs text-slate-500">
-              Applies a blur over every card photo. Saved to your account and this device — click a
-              blurred photo to peek at it.
+              Only artwork flagged as sensitive ever blurs. Saved to your account and this device —
+              click a blurred photo to peek at it.
             </span>
           </span>
           <ArtworkBlurSwitch />

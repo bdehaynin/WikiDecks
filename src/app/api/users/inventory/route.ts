@@ -2,12 +2,16 @@
  * app/api/users/inventory/route.ts
  * ---------------------------------------------------------------------------
  * `GET /api/users/inventory?userId=…` — another player's public card
- * inventory for the trade picker.
+ * inventory for the trade picker and the profile collection tab.
  *
  * Public (like the guild directory and leaderboard): proposing a fair swap
  * requires seeing what the other side holds. Only card data is exposed —
  * never coins, email or subscription state. Returns the owned-copy ids
  * (`userCardId`) because trade proposals pin exact copies.
+ *
+ * Query parameters: `q` (title/wiki/snippet search), `tag` (exact player
+ * tag), `limit` (page size, default 200), `offset` (paging cursor — reset
+ * it whenever the filters change).
  */
 
 import { NextResponse } from 'next/server';
@@ -17,16 +21,27 @@ import { getPublicInventory } from '@/lib/server/trades';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const LIMIT_NOTE = 'Limited to the 200 most recent cards.';
+const LIMIT_NOTE = 'Paginated public inventory (default 200 most recent).';
 
 export async function GET(request: Request) {
-  const userId = new URL(request.url).searchParams.get('userId')?.trim() ?? '';
+  const { searchParams } = new URL(request.url);
+  const userId = searchParams.get('userId')?.trim() ?? '';
   if (!userId) {
     return NextResponse.json({ error: 'userId is required.' }, { status: 400 });
   }
 
+  const q = searchParams.get('q')?.trim() ?? '';
+  const tag = searchParams.get('tag')?.trim() ?? '';
+  const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
+  const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
+
   try {
-    const result = await getPublicInventory(userId);
+    const result = await getPublicInventory(userId, {
+      ...(q ? { q } : {}),
+      ...(tag ? { tag } : {}),
+      ...(Number.isFinite(limitParam) ? { limit: limitParam } : {}),
+      ...(Number.isFinite(offsetParam) ? { offset: offsetParam } : {}),
+    });
     if (!result.user) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
     }

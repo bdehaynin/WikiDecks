@@ -201,6 +201,11 @@ model Card {
   /// Wikidata Q-id, e.g. "Q185039". Stable identity across title changes.
   wikibaseItem String?
   pageUrl      String?
+  /// Moderation: true when the article's topic or imagery is sensitive
+  /// (adult, graphic) per `isSensitiveArticle` in `src/lib/sensitivity.ts`.
+  /// The blur switch only blurs flagged cards; everything else never blurs.
+  /// Recomputed on every re-seed from live categories/descriptions.
+  isSensitive Boolean @default(false)
   /// When the stats were last recalculated from live APIs. Cards go stale as
   /// Wikipedia changes, so the UI surfaces this.
   defAt    DateTime @default(now())

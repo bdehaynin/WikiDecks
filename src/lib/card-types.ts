@@ -42,6 +42,12 @@ export interface DisplayCard {
   /** Non-empty when stats could not be fully refreshed from the APIs. */
   degraded: string[];
   /**
+   * Moderation flag: the article's topic/imagery is sensitive. The blur
+   * switch only blurs flagged cards — `undefined` (older payloads) reads
+   * as unflagged, so nothing ever blurs by accident.
+   */
+  isSensitive?: boolean;
+  /**
    * Pull treatment (full-art / shiny). Present on freshly opened cards and
    * owned copies; absent on catalogue rows that never rolled one. Renderers
    * treat a missing variant as the standard printing.

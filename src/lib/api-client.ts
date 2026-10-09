@@ -1657,6 +1657,7 @@ export interface ShowcaseCardView {
   atk: number;
   def: number;
   power: number;
+  isSensitive: boolean;
 }
 
 export interface ProfileShowcaseView {
@@ -1832,6 +1833,7 @@ export interface TradeCardView {
     def: number;
     power: number;
     pageviews: number;
+    isSensitive: boolean;
   };
 }
 
@@ -1855,6 +1857,16 @@ export interface TradeBuckets {
 
 export interface PublicInventoryCard extends TradeCardView {
   acquiredAt: string | null;
+  /** Player tags on the copy (drives the profile tab filter). */
+  tags: string[];
+}
+
+export interface PublicInventoryQuery {
+  q?: string;
+  tag?: string | null;
+  limit?: number;
+  /** Paging cursor: skip the first N matches (reset when filters change). */
+  offset?: number;
 }
 
 /** The caller's trades: incoming, outgoing and settled history. */
@@ -1901,14 +1913,28 @@ export function respondTrade(
 }
 
 /** Another player's public inventory for the trade picker. */
-export function getPublicInventory(userId: string): Promise<{
+export function getPublicInventory(
+  userId: string,
+  query: PublicInventoryQuery = {},
+): Promise<{
   user: { id: string; username: string };
   cards: PublicInventoryCard[];
+  totalCount: number;
+  returnedCount: number;
+  userTags: string[];
   note: string;
 }> {
+  const params = new URLSearchParams({ userId });
+  if (query.q?.trim()) params.set('q', query.q.trim());
+  if (query.tag?.trim()) params.set('tag', query.tag.trim());
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset !== undefined) params.set('offset', String(query.offset));
   return request<{
     user: { id: string; username: string };
     cards: PublicInventoryCard[];
+    totalCount: number;
+    returnedCount: number;
+    userTags: string[];
     note: string;
-  }>(`/api/users/inventory?userId=${encodeURIComponent(userId)}`);
+  }>(`/api/users/inventory?${params.toString()}`);
 }

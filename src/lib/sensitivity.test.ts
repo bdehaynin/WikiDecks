@@ -1,0 +1,67 @@
+/**
+ * lib/sensitivity.test.ts
+ * ---------------------------------------------------------------------------
+ * Unit tests for sensitive-topic detection: explicit adult/graphic signals
+ * flag, mainstream catalogue topics (including clinical anatomy) never do.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import { isSensitiveArticle } from './sensitivity';
+
+describe('isSensitiveArticle', () => {
+  it('flags explicit adult signals in any metadata field', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'Pornography' })).toBe(true);
+    expect(
+      isSensitiveArticle({ wikiTitle: 'Blue Movie', description: 'American erotic drama film' }),
+    ).toBe(true);
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Muse',
+        categories: ['Depictions of nudity in art', 'Paintings'],
+      }),
+    ).toBe(true);
+  });
+
+  it('flags graphic signals', () => {
+    expect(
+      isSensitiveArticle({ wikiTitle: 'Grand Guignol', description: 'Theatre of gore and horror' }),
+    ).toBe(true);
+    expect(isSensitiveArticle({ wikiTitle: 'Catacombs', categories: ['Corpses'] })).toBe(true);
+  });
+
+  it('matches case-insensitively', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'EROTIC thriller' })).toBe(true);
+  });
+
+  it('leaves the mainstream catalogue (and clinical anatomy) unflagged', () => {
+    for (const title of [
+      'Mona Lisa',
+      'Heart',
+      'Brain',
+      'DNA',
+      'Evolution',
+      'Breast cancer awareness',
+      'The Great Wave off Kanagawa',
+      'Marilyn Monroe',
+      'Titanic',
+      'Anatomy',
+    ]) {
+      expect(isSensitiveArticle({ wikiTitle: title })).toBe(false);
+    }
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Heart',
+        description: 'Muscular organ pumping blood',
+        categories: ['Cardiology', 'Organs'],
+      }),
+    ).toBe(false);
+  });
+
+  it('tolerates missing metadata', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'Mars' })).toBe(false);
+    expect(isSensitiveArticle({ wikiTitle: 'Mars', description: null, categories: null })).toBe(
+      false,
+    );
+  });
+});

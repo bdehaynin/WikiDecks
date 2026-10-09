@@ -37,6 +37,7 @@ export interface ShowcaseCardView {
   atk: number;
   def: number;
   power: number;
+  isSensitive: boolean;
 }
 
 export interface ShowcaseView {
@@ -61,6 +62,7 @@ interface ShowcaseCopy {
     rarity: RarityTier;
     atk: number;
     def: number;
+    isSensitive: boolean;
   };
 }
 
@@ -79,6 +81,7 @@ function toCardView(row: ShowcaseCopy, power: number): ShowcaseCardView {
     atk: row.card.atk,
     def: row.card.def,
     power,
+    isSensitive: row.card.isSensitive,
   };
 }
 

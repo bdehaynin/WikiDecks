@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+/**
+ * components/profile-collection-tab.test.tsx
+ * ---------------------------------------------------------------------------
+ * Component tests for the public collection tab: the grid renders a
+ * friend's cards with their tag pills, the tag selector lists the
+ * friend's own tags, and paging appends while cards remain.
+ */
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ProfileCollectionTab } from './profile-collection-tab';
+
+vi.mock('next/image', () => ({
+  default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} {...rest} />
+  ),
+}));
+
+vi.mock('@/lib/api-client', () => ({
+  errorMessage: (cause: unknown, fallback: string) =>
+    cause instanceof Error ? cause.message : fallback,
+  getPublicInventory: vi.fn(),
+}));
+
+import { getPublicInventory } from '@/lib/api-client';
+
+const mockedInventory = vi.mocked(getPublicInventory);
+
+function inventoryCard(userCardId: string, title: string, tags: string[] = []) {
+  return {
+    userCardId,
+    side: 'SENDER' as const,
+    acquiredAt: new Date().toISOString(),
+    tags,
+    card: {
+      id: `card-${userCardId}`,
+      wikiTitle: title,
+      displayTitle: title,
+      snippet: `${title} summary`,
+      imageUrl: null,
+      rarity: 'COMMON',
+      rarityLabel: 'Common',
+      raritySlug: 'common',
+      atk: 10,
+      def: 10,
+      power: 25,
+      pageviews: 100,
+      isSensitive: false,
+    },
+  };
+}
+
+const BOARD = {
+  user: { id: 'u-pal', username: 'Pal' },
+  userTags: [] as string[],
+  totalCount: 0,
+  returnedCount: 0,
+  note: '',
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('ProfileCollectionTab', () => {
+  it('grids cards with tag pills and the friend tag filter', async () => {
+    mockedInventory.mockResolvedValue({
+      ...BOARD,
+      cards: [inventoryCard('c-1', 'Ada Lovelace', ['fire'])],
+      totalCount: 1,
+      returnedCount: 1,
+      userTags: ['fire'],
+    });
+    render(<ProfileCollectionTab userId="u-pal" />);
+    expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
+    // The tag shows twice: once as a card pill, once as a filter option.
+    expect(screen.getAllByText('#fire')).toHaveLength(2);
+    expect(screen.getByRole('option', { name: '#fire' })).toBeTruthy();
+    expect(mockedInventory).toHaveBeenCalledWith(
+      'u-pal',
+      expect.objectContaining({ q: '', tag: null, limit: 60, offset: 0 }),
+    );
+  });
+
+  it('appends further pages while cards remain', async () => {
+    mockedInventory
+      .mockResolvedValueOnce({
+        ...BOARD,
+        cards: [inventoryCard('c-1', 'Ada Lovelace')],
+        totalCount: 2,
+        returnedCount: 1,
+      })
+      .mockResolvedValueOnce({
+        ...BOARD,
+        cards: [inventoryCard('c-2', 'Grace Hopper')],
+        totalCount: 2,
+        returnedCount: 1,
+      });
+    render(<ProfileCollectionTab userId="u-pal" />);
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(await screen.findByRole('button', { name: /show more \(1 remaining\)/i }));
+    expect(await screen.findByText('Grace Hopper')).toBeTruthy();
+    expect(screen.getByText('Ada Lovelace')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /show more/i })).toBeNull();
+  });
+});

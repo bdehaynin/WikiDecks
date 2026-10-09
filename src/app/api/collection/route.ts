@@ -160,6 +160,7 @@ export async function GET(request: Request) {
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
           categories: card.categories,
+          isSensitive: card.isSensitive,
           isFavorite: row.isFavorite,
           // Escrow lock: the sell modal hides copies already on the block.
           inAuction: row.inAuction,

@@ -141,13 +141,16 @@ export function WikiCard({
   // sheen across the frame; the two treatments compose freely.
   const fullArt = treatment.isFullArt;
   const shiny = treatment.isShiny;
-  // Moderation preference: blur every card photo until the player opts
+  // Moderation preference: blur flagged card photos until the player opts
   // out globally or peeks at this one ("Click to reveal" toggles per
-  // card). The peek is a real button, so the selectable card's click
+  // card). The switch alone never blurs: `isSensitive` must also hold, so
+  // ordinary artwork stays sharp when the toggle is on — and always when
+  // it is off. The peek is a real button, so the selectable card's click
   // guard (`closest('button')`) keeps it from opening details.
   const [blurArtwork] = useArtworkBlur();
   const [revealed, setRevealed] = useState(false);
-  const blurred = blurArtwork && !revealed;
+  const sensitive = card.isSensitive === true;
+  const blurred = blurArtwork && sensitive && !revealed;
 
   return (
     <article
@@ -232,7 +235,7 @@ export function WikiCard({
             className="card-holo-foil-overlay pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(255,255,255,0.35)_45%,rgba(190,160,255,0.45)_50%,rgba(255,255,255,0.35)_55%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
           />
         ) : null}
-        {blurArtwork && card.imageUrl ? (
+        {blurArtwork && sensitive && card.imageUrl ? (
           <button
             type="button"
             onClick={() => setRevealed((value) => !value)}
