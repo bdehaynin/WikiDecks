@@ -15,8 +15,9 @@ import {
   createRandom,
   drawRarity,
   ensureMinimumRarity,
-  FREE_BOOSTER_CARD_COUNT,
-  FREE_BOOSTER_GUARANTEED_MINIMUM,
+  STANDARD_BOOSTER_CARD_COUNT,
+  STANDARD_BOOSTER_DEFINITION,
+  STANDARD_BOOSTER_GUARANTEED_MINIMUM,
   getPack,
   hashSeed,
   highestRarity,
@@ -29,6 +30,7 @@ import {
   totalWeight,
   type PackDefinition,
 } from './index';
+import { RARITY_TIERS } from '../scoring';
 import type { RarityTier } from '../scoring';
 
 const STARTER = getPack('starter-folio');
@@ -69,6 +71,26 @@ describe('PACKS', () => {
     expect(tierProbability(vault, 'LEGENDARY')).toBeGreaterThan(
       tierProbability(starter, 'LEGENDARY'),
     );
+  });
+
+  it('publishes per-card columns summing strictly to 100%', () => {
+    for (const pack of PACKS) {
+      const total = RARITY_TIERS.reduce((sum, tier) => sum + tierProbability(pack, tier), 0);
+      expect(total).toBeCloseTo(100, 8);
+    }
+    const official = RARITY_TIERS.reduce(
+      (sum, tier) => sum + tierProbability(STANDARD_BOOSTER_DEFINITION, tier),
+      0,
+    );
+    expect(official).toBeCloseTo(100, 8);
+  });
+
+  it('progresses upper-tier odds logically up the ladder', () => {
+    const [starter, frontier, vault] = PACKS as [PackDefinition, PackDefinition, PackDefinition];
+    for (const tier of ['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] as const) {
+      expect(tierProbability(frontier, tier)).toBeGreaterThan(tierProbability(starter, tier));
+      expect(tierProbability(vault, tier)).toBeGreaterThan(tierProbability(frontier, tier));
+    }
   });
 });
 
@@ -347,8 +369,8 @@ describe('OFFICIAL_DROP_WEIGHTS', () => {
 
 describe('rollBoosterRarities and ensureMinimumRarity', () => {
   it('rolls five slots by default', () => {
-    expect(FREE_BOOSTER_CARD_COUNT).toBe(5);
-    expect(FREE_BOOSTER_GUARANTEED_MINIMUM).toBe('RARE');
+    expect(STANDARD_BOOSTER_CARD_COUNT).toBe(5);
+    expect(STANDARD_BOOSTER_GUARANTEED_MINIMUM).toBe('RARE');
     const rolled = rollBoosterRarities(5, createRandom(42));
     expect(rolled).toHaveLength(5);
   });

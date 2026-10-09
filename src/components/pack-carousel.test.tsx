@@ -61,4 +61,16 @@ describe('PackCarousel', () => {
     const { container } = render(<PackCarousel items={[]} index={0} onIndex={() => {}} />);
     expect(container.firstChild).toBeNull();
   });
+
+  it('shows all ten boosters at once with no truncation', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({
+      id: `pack-${i}`,
+      name: `Pack ${i + 1}`,
+      meta: '5 cards',
+    }));
+    render(<PackCarousel items={ten} index={0} onIndex={() => {}} />);
+    expect(screen.getAllByRole('radio')).toHaveLength(10);
+    expect(screen.getByRole('radio', { name: /pack 10/i })).toBeTruthy();
+    expect(screen.getByLabelText('Booster 1 of 10')).toBeTruthy();
+  });
 });

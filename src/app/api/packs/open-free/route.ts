@@ -1,10 +1,10 @@
 /**
  * app/api/packs/open-free/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/packs/open-free` — spend one stockpiled free booster.
+ * `POST /api/packs/open-free` — spend one stockpiled standard booster.
  *
  * Stockpile: 1 pack accrues per period up to a cap of 10 — every 10 minutes
- * for FREE players, every 3 minutes for PRO (`TIER_LIMITS`) — reconciled
+ * for standard players, every 3 minutes for PRO (`TIER_LIMITS`) — reconciled
  * from `lastPackRefillAt` on every call (see `lib/boosters.ts`) — no cron
  * needed. The spend runs as optimistic concurrency on the stored counter:
  * the update only lands when the counter still holds the value the
@@ -12,9 +12,12 @@
  * the loser recomputes once and otherwise hears 429.
  *
  * Body: `{ "turnstileToken": "…" }`. Missing token: 400, rejected: 403 —
- * free boosters are the most farmable surface in the game, so the bot check
+ * standard boosters are the most farmable surface in the game, so the bot check
  * runs before any minting. Each opening mints 5 cards on the official drop
  * rates with a guaranteed Rare-or-better floor.
+ *
+ * The path keeps its legacy name (`open-free`) for API stability; the
+ * display name is Standard Booster everywhere players read it.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -26,7 +29,7 @@ import { computeBoosters } from '@/lib/boosters';
 import { limitsForUser } from '@/lib/pro';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
-import { openFreeBooster } from '@/lib/server/pack-opener';
+import { openStandardBooster } from '@/lib/server/pack-opener';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,7 +41,7 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
-    return fail('You must be signed in to open a free booster.', 401);
+    return fail('You must be signed in to open a standard booster.', 401);
   }
 
   let body: { turnstileToken?: unknown };
@@ -65,7 +68,7 @@ export async function POST(request: Request) {
   const reconciled = computeBoosters(holder.freeBoosters, holder.lastPackRefillAt, now, refillMs);
   if (reconciled.available < 1) {
     const minutes = Math.round(refillMs / 60_000);
-    return fail(`No free boosters stockpiled. One accrues every ${minutes} minutes.`, 429, {
+    return fail(`No standard boosters stockpiled. One accrues every ${minutes} minutes.`, 429, {
       code: 'NO_BOOSTERS',
       boosters: 0,
       nextRefillAt: new Date(now + reconciled.nextRefillInMs).toISOString(),
@@ -74,7 +77,7 @@ export async function POST(request: Request) {
 
   const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
   if (!turnstileToken) {
-    return fail('Bot verification is required to open a free booster.', 400, {
+    return fail('Bot verification is required to open a standard booster.', 400, {
       code: 'TURNSTILE_REQUIRED',
     });
   }
@@ -89,7 +92,7 @@ export async function POST(request: Request) {
   }
 
   // Draw first (read-only), then spend + grant atomically.
-  const opening = await openFreeBooster(randomUUID());
+  const opening = await openStandardBooster(randomUUID());
   if (opening.source !== 'database' || opening.cards.length === 0) {
     return fail('The card catalogue is empty. Run `npm run db:seed` first.', 503);
   }

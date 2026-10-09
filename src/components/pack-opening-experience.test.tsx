@@ -57,7 +57,7 @@ function testOpening(): PackOpening {
   return {
     pack: {
       id: 'free-booster',
-      name: 'Free Booster',
+      name: 'Standard Booster',
       description: 'Test pack.',
       cardCount: 2,
       cost: 0,
@@ -98,7 +98,7 @@ afterEach(() => {
 describe('PackOpeningExperience', () => {
   it('starts sealed with an auto-cutting pack and mat pickers', () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
-    expect(screen.getByRole('img', { name: /opening free booster/i })).toBeDefined();
+    expect(screen.getByRole('img', { name: /opening standard booster/i })).toBeDefined();
     expect(screen.getByRole('group', { name: /play mat/i })).toBeDefined();
   });
 

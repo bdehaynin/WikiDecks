@@ -23,7 +23,7 @@ import type { ThemedPack } from '@/lib/packs/themed';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
-import { FreeBoostersPanel } from './free-boosters-panel';
+import { StandardBoostersPanel } from './standard-boosters-panel';
 import { PackPurchasePanel } from './pack-purchase-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
 
@@ -65,7 +65,7 @@ export function PackCarousel({
         <ChevronLeft className="h-5 w-5" aria-hidden />
       </button>
       <div
-        className="scrollbar-none flex min-w-0 flex-1 gap-2 overflow-x-auto"
+        className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-5"
         role="radiogroup"
         aria-label="Boosters"
       >
@@ -79,7 +79,7 @@ export function PackCarousel({
               aria-checked={active}
               onClick={() => onIndex(i)}
               className={cn(
-                'min-w-36 flex-1 rounded-xl border px-3 py-2 text-left transition-colors',
+                'min-w-0 rounded-xl border px-3 py-2 text-left transition-colors',
                 active
                   ? 'border-white/25 bg-white/10 ring-1 ring-white/20'
                   : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
@@ -140,7 +140,7 @@ export function PackShowcase({
   initialPackId: string | null;
 }) {
   const selections: StageSelection[] = [
-    { kind: 'free', id: 'free', name: 'Free Booster', meta: '5 cards · stockpiles to 10' },
+    { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards · stockpiles to 10' },
     ...packs.map((pack) => ({
       kind: 'paid' as const,
       id: `pack:${pack.id}`,
@@ -189,7 +189,7 @@ export function PackShowcase({
       <section aria-label={`${current.name} stage`} className="space-y-4">
         <PackStageArt title={current.name} subtitle={current.meta} />
         {current.kind === 'free' ? (
-          <FreeBoostersPanel key="free" />
+          <StandardBoostersPanel key="free" />
         ) : current.kind === 'paid' ? (
           <PackPurchasePanel key={current.id} pack={current.pack} />
         ) : current.kind === 'themed' ? (

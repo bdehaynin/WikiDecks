@@ -152,23 +152,26 @@ export const OFFICIAL_DROP_WEIGHTS: Record<RarityTier, number> = {
   LEGENDARY_PLUS: 0.02,
 };
 
-/** Cards minted per free booster opening. */
-export const FREE_BOOSTER_CARD_COUNT = 5;
+/** Cards minted per standard booster opening. */
+export const STANDARD_BOOSTER_CARD_COUNT = 5;
 
 /** Floor of the guarantee: every booster holds at least this tier or better. */
-export const FREE_BOOSTER_GUARANTEED_MINIMUM: RarityTier = 'RARE';
+export const STANDARD_BOOSTER_GUARANTEED_MINIMUM: RarityTier = 'RARE';
 
 /**
- * The free-booster definition. Deliberately *not* a member of `PACKS`: it
+ * The standard-booster definition. Deliberately *not* a member of `PACKS`: it
  * costs nothing and is never sold, so the store UI (which lists `PACKS`)
  * cannot offer it and the purchase route (which looks packs up in
  * `PACKS_BY_ID`) cannot charge for it.
+ *
+ * The persisted id stays `free-booster` (history rows reference it); only
+ * the display name moved to Standard Booster.
  */
-export const FREE_BOOSTER_DEFINITION: PackDefinition = {
+export const STANDARD_BOOSTER_DEFINITION: PackDefinition = {
   id: 'free-booster',
-  name: 'Free Booster',
+  name: 'Standard Booster',
   description: 'On the house: 5 cards on official drop rates, minimum one Rare or better.',
-  cardCount: FREE_BOOSTER_CARD_COUNT,
+  cardCount: STANDARD_BOOSTER_CARD_COUNT,
   cost: 0,
   weights: OFFICIAL_DROP_WEIGHTS,
   accent: 'from-emerald-500/20 to-emerald-800/5 border-emerald-500/40',

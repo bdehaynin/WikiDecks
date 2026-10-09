@@ -239,7 +239,7 @@ export interface ProDailyResult {
   nextClaimAt: string;
 }
 
-export interface FreeBoosterResult {
+export interface StandardBoosterResult {
   opening: PackOpening;
   granted: number;
   duplicates: number;
@@ -1425,7 +1425,7 @@ export function claimSetReward(category: string): Promise<{
 }
 
 // ---------------------------------------------------------------------------
-// Free boosters
+// Standard boosters
 // ---------------------------------------------------------------------------
 
 export interface BoosterState {
@@ -1442,8 +1442,10 @@ export function getBoosters(): Promise<BoosterState> {
 }
 
 /** Spend one stockpiled booster. Single-use Turnstile token required. */
-export function openFreeBooster(turnstileToken?: string | null): Promise<FreeBoosterResult> {
-  return request<FreeBoosterResult>('/api/packs/open-free', {
+export function openStandardBooster(
+  turnstileToken?: string | null,
+): Promise<StandardBoosterResult> {
+  return request<StandardBoosterResult>('/api/packs/open-free', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(turnstileToken ? { turnstileToken } : {}),

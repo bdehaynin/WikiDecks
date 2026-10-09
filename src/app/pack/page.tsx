@@ -1,9 +1,8 @@
 import {
-  FREE_BOOSTER_CARD_COUNT,
-  FREE_BOOSTER_DEFINITION,
+  STANDARD_BOOSTER_CARD_COUNT,
+  STANDARD_BOOSTER_DEFINITION,
   OFFICIAL_DROP_WEIGHTS,
   PACKS,
-  packOddsForTier,
   totalWeight,
 } from '@/lib/packs';
 import { CORE_THEMED_PACKS, featuredTheme } from '@/lib/packs/themed';
@@ -11,7 +10,6 @@ import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
 import { PackShowcase } from '@/components/pack-carousel';
 import { PackOddsModal, type OddsTable } from '@/components/pack-odds-modal';
-import { PerkClaims } from '@/components/perk-claims';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +24,6 @@ function oddsTable(
   name: string,
   cardCount: number,
   perCard: (tier: (typeof RARITY_TIERS)[number]) => number,
-  perPack: (tier: (typeof RARITY_TIERS)[number]) => number,
   note: string | null,
 ): OddsTable {
   return {
@@ -38,7 +35,6 @@ function oddsTable(
       tier,
       label: RARITY_LABELS[tier],
       perCard: perCard(tier),
-      perPack: perPack(tier),
     })),
   };
 }
@@ -64,18 +60,15 @@ export default async function PackPage({
         pack.cardCount,
         (tier) =>
           pack.weights[tier] <= 0 ? 0 : (pack.weights[tier] / totalWeight(pack.weights)) * 100,
-        (tier) => packOddsForTier(pack, tier),
         null,
       ),
     ),
     oddsTable(
-      FREE_BOOSTER_DEFINITION.id,
-      FREE_BOOSTER_DEFINITION.name,
-      FREE_BOOSTER_CARD_COUNT,
+      STANDARD_BOOSTER_DEFINITION.id,
+      STANDARD_BOOSTER_DEFINITION.name,
+      STANDARD_BOOSTER_CARD_COUNT,
       (tier) => (OFFICIAL_DROP_WEIGHTS[tier] / officialTotal) * 100,
-      (tier) =>
-        (1 - (1 - OFFICIAL_DROP_WEIGHTS[tier] / officialTotal) ** FREE_BOOSTER_CARD_COUNT) * 100,
-      'Every free booster holds at least one Rare or better.',
+      'Every standard booster holds at least one Rare or better.',
     ),
   ];
 
@@ -106,9 +99,6 @@ export default async function PackPage({
         featured={featuredTheme(Date.now())}
         initialPackId={initialPackId}
       />
-
-      {/* -------------------------------------------------- Free daily perks */}
-      <PerkClaims />
     </div>
   );
 }

@@ -32,9 +32,9 @@ import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import {
   createRandom,
   ensureMinimumRarity,
-  FREE_BOOSTER_CARD_COUNT,
-  FREE_BOOSTER_DEFINITION,
-  FREE_BOOSTER_GUARANTEED_MINIMUM,
+  STANDARD_BOOSTER_CARD_COUNT,
+  STANDARD_BOOSTER_DEFINITION,
+  STANDARD_BOOSTER_GUARANTEED_MINIMUM,
   getPack,
   hashSeed,
   rollBoosterRarities,
@@ -148,17 +148,17 @@ export async function openPack(packId: string, seed: string = newPackSeed()): Pr
 }
 
 /**
- * Open the free booster: official drop rates with the guaranteed minimum.
+ * Open the standard booster: official drop rates with the guaranteed minimum.
  *
- * The free booster is not a member of `PACKS` (it is never sold), so it
+ * The standard booster is not a member of `PACKS` (it is never sold), so it
  * opens through its own definition rather than `openPack`.
  */
-export async function openFreeBooster(seed: string = newPackSeed()): Promise<PackOpening> {
-  const catalogue = await getCatalogueCards(FREE_BOOSTER_CARD_COUNT * 2);
+export async function openStandardBooster(seed: string = newPackSeed()): Promise<PackOpening> {
+  const catalogue = await getCatalogueCards(STANDARD_BOOSTER_CARD_COUNT * 2);
 
   if (catalogue.cards.length === 0) {
     return {
-      pack: FREE_BOOSTER_DEFINITION,
+      pack: STANDARD_BOOSTER_DEFINITION,
       seed,
       cards: [],
       deliveredRarities: [],
@@ -172,15 +172,15 @@ export async function openFreeBooster(seed: string = newPackSeed()): Promise<Pac
     };
   }
 
-  const random = createRandom(hashSeed(`${FREE_BOOSTER_DEFINITION.id}:${seed}`));
+  const random = createRandom(hashSeed(`${STANDARD_BOOSTER_DEFINITION.id}:${seed}`));
   const requestedRarities = ensureMinimumRarity(
-    rollBoosterRarities(FREE_BOOSTER_CARD_COUNT, random),
-    FREE_BOOSTER_GUARANTEED_MINIMUM,
+    rollBoosterRarities(STANDARD_BOOSTER_CARD_COUNT, random),
+    STANDARD_BOOSTER_GUARANTEED_MINIMUM,
     random,
   );
 
   return dealWithTopUps(
-    FREE_BOOSTER_DEFINITION,
+    STANDARD_BOOSTER_DEFINITION,
     seed,
     requestedRarities,
     catalogue.cards,

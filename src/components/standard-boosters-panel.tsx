@@ -1,21 +1,31 @@
 'use client';
 
 /**
- * components/free-boosters-panel.tsx
+ * components/standard-boosters-panel.tsx
  * ---------------------------------------------------------------------------
- * The free-booster stockpile: live count, refill countdown, and opening.
+ * The standard-booster stockpile: live count, refill countdown, and opening.
  *
- * One booster accrues per period up to 10 (10 min FREE, 3 min PRO — see
+ * One booster accrues per period up to 10 (10 min standard, 3 min PRO — see
  * `lib/boosters.ts` and `TIER_LIMITS`); each
  * opening spends one and mints 5 cards on the official drop rates with a
  * guaranteed Rare-or-better floor. Openings carry a single-use Turnstile
- * token like paid purchases — free packs are the most farmable surface.
+ * token like paid purchases — standard packs are the most farmable surface.
+ *
+ * The countdown ticks every second from the server-provided refill stamp.
+ * When it crosses zero below the cap, the stockpile is re-read (the server
+ * is the authority on accrual — the client never increments the count
+ * itself), which resets the cooldown for the next pack.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Gift, Loader2, PackageOpen } from 'lucide-react';
 
-import { errorMessage, getBoosters, openFreeBooster, type BoosterState } from '@/lib/api-client';
+import {
+  errorMessage,
+  getBoosters,
+  openStandardBooster,
+  type BoosterState,
+} from '@/lib/api-client';
 import type { PackOpening } from '@/lib/packs';
 import { formatNumber } from '@/lib/format';
 
@@ -33,7 +43,7 @@ function countdown(ms: number): string {
   return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
 }
 
-export function FreeBoostersPanel() {
+export function StandardBoostersPanel() {
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
 
@@ -45,8 +55,10 @@ export function FreeBoostersPanel() {
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileSignal, setTurnstileSignal] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  const lastLoadRef = useRef(0);
 
   const load = useCallback(async () => {
+    lastLoadRef.current = Date.now();
     try {
       setStock(await getBoosters());
     } catch {
@@ -61,15 +73,22 @@ export function FreeBoostersPanel() {
     void load();
   }, [load]);
 
-  // Tick the refill countdown locally; re-read the stockpile every minute
-  // in case accrual crossed a boundary (or another tab spent a pack).
+  // Tick every second so the countdown visibly runs down in real time.
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(Date.now());
-      void load();
-    }, 30_000);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [load]);
+  }, []);
+
+  // Crossing a refill boundary re-reads the stockpile (throttled): the
+  // server accrues the pack and stamps the next refill, which resets this
+  // countdown for the following pack. At the cap there is no boundary to
+  // cross, so nothing polls.
+  useEffect(() => {
+    if (!stock || stock.boosters >= stock.cap) return;
+    if (new Date(stock.nextRefillAt).getTime() > now) return;
+    if (Date.now() - lastLoadRef.current < 3000) return;
+    void load();
+  }, [now, stock, load]);
 
   const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
   const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening && botCheckPassed;
@@ -79,7 +98,7 @@ export function FreeBoostersPanel() {
     setIsOpening(true);
     setError(null);
     try {
-      const result = await openFreeBooster(turnstileToken);
+      const result = await openStandardBooster(turnstileToken);
       setOpening(result.opening);
       setStock({
         boosters: result.boosters,
@@ -87,7 +106,7 @@ export function FreeBoostersPanel() {
         nextRefillAt: result.nextRefillAt,
       });
       await refreshPlayer();
-      notify(`Free booster opened: ${formatNumber(result.granted)} new cards.`, 'success');
+      notify(`Standard booster opened: ${formatNumber(result.granted)} new cards.`, 'success');
     } catch (cause) {
       const message = errorMessage(cause, 'Could not open the booster.');
       setError(message);
@@ -99,15 +118,15 @@ export function FreeBoostersPanel() {
   }
 
   return (
-    <section aria-labelledby="free-boosters" className="panel space-y-4 p-5">
+    <section aria-labelledby="standard-boosters" className="panel space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2
-            id="free-boosters"
+            id="standard-boosters"
             className="inline-flex items-center gap-2 text-sm font-semibold text-white"
           >
             <Gift className="h-4 w-4 text-emerald-400" aria-hidden />
-            Free boosters
+            Standard boosters
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             {isLoading || !stock ? (
@@ -136,7 +155,7 @@ export function FreeBoostersPanel() {
           ) : (
             <PackageOpen className="h-4 w-4" aria-hidden />
           )}
-          {isOpening ? 'Opening…' : 'Open free booster'}
+          {isOpening ? 'Opening…' : 'Open standard booster'}
         </button>
       </div>
 

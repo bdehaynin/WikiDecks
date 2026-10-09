@@ -3,12 +3,13 @@
 /**
  * components/pack-odds-modal.tsx
  * ---------------------------------------------------------------------------
- * Drop-odds overlay for the packs page: per-pack tables on demand instead of
+ * Drop-odds overlay for the packs page: per-card tables on demand instead of
  * a permanent wall of numbers in the middle of the screen.
  *
+ * Per-card probabilities only — every column sums to 100% by construction.
  * All probabilities are computed server-side and passed in as plain data —
  * this component only toggles visibility. Tables cover every paid pack plus
- * the free booster on its official rates.
+ * the standard booster on its official rates.
  */
 
 import { useState } from 'react';
@@ -18,7 +19,6 @@ export interface OddsRow {
   tier: string;
   label: string;
   perCard: number;
-  perPack: number;
 }
 
 export interface OddsTable {
@@ -74,8 +74,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
 
             <p className="text-xs leading-relaxed text-slate-400">
               Every pull is minted on the server from these per-card probabilities, so a result
-              cannot be re-rolled. “Per pack” is the chance of pulling at least one of the tier
-              across the whole pack.
+              cannot be re-rolled. Each column sums to 100%.
             </p>
 
             {tables.map((table) => (
@@ -91,11 +90,8 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                       <th scope="col" className="py-1.5 pr-4 font-medium">
                         Rarity
                       </th>
-                      <th scope="col" className="py-1.5 pr-4 text-right font-medium">
-                        Per card
-                      </th>
                       <th scope="col" className="py-1.5 text-right font-medium">
-                        Per pack
+                        Per card
                       </th>
                     </tr>
                   </thead>
@@ -111,11 +107,8 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                         >
                           {row.label}
                         </th>
-                        <td className="py-1.5 pr-4 text-right font-mono tabular-nums text-slate-400">
-                          {pct(row.perCard)}
-                        </td>
                         <td className="py-1.5 text-right font-mono tabular-nums text-white">
-                          {pct(row.perPack)}
+                          {pct(row.perCard)}
                         </td>
                       </tr>
                     ))}
