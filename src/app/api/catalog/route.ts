@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import { searchWikipediaTitles, type WikipediaSuggestion } from '@/lib/wikipedia';
 import {
   computePower,
   RARITY_LABELS,
@@ -69,6 +70,20 @@ export async function GET(request: Request) {
       prisma.card.groupBy({ by: ['rarity'], _count: { rarity: true } }),
     ]);
 
+    // Discovery: when the local catalogue runs thin on a real query,
+    // offer live Wikipedia titles the player can mint on demand. Never
+    // fails the catalogue — suggestions are a bonus, not the payload.
+    let suggestions: WikipediaSuggestion[] = [];
+    if (search.trim().length >= 2 && offset === 0 && rows.length < 5) {
+      try {
+        const known = new Set(rows.map((row) => row.wikiTitle.toLowerCase()));
+        const live = await searchWikipediaTitles(search, 5);
+        suggestions = live.filter((hit) => !known.has(hit.title.toLowerCase())).slice(0, 5);
+      } catch (error) {
+        console.warn('[catalog] live suggestions failed:', error);
+      }
+    }
+
     const countByRarity = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
       RarityTier,
       number
@@ -106,6 +121,7 @@ export async function GET(request: Request) {
       totalCount: total,
       returnedCount: rows.length,
       countByRarity,
+      suggestions,
     });
   } catch (error) {
     console.error('[catalog] failed:', error);

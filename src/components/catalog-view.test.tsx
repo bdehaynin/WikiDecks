@@ -23,6 +23,7 @@ vi.mock('@/lib/api-client', () => ({
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
   getCatalogue: vi.fn(),
+  discoverCard: vi.fn(),
   toDisplayCard: (card: Record<string, unknown>) => ({
     ...card,
     isFavorite: false,
@@ -31,9 +32,10 @@ vi.mock('@/lib/api-client', () => ({
   }),
 }));
 
-import { getCatalogue, type PurchasedCard } from '@/lib/api-client';
+import { discoverCard, getCatalogue, type PurchasedCard } from '@/lib/api-client';
 
 const mockedCatalogue = vi.mocked(getCatalogue);
+const mockedDiscover = vi.mocked(discoverCard);
 
 function catalogueCard(id: string, title: string): PurchasedCard {
   return {
@@ -54,7 +56,13 @@ function catalogueCard(id: string, title: string): PurchasedCard {
   };
 }
 
-const EMPTY_BOARD = { cards: [], totalCount: 0, returnedCount: 0, countByRarity: {} };
+const EMPTY_BOARD = {
+  cards: [],
+  totalCount: 0,
+  returnedCount: 0,
+  countByRarity: {},
+  suggestions: [],
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -107,5 +115,30 @@ describe('CatalogView paging', () => {
     render(<CatalogView />);
     await screen.findByText('Ada Lovelace');
     expect(screen.queryByRole('button', { name: /show more/i })).toBeNull();
+  });
+});
+
+describe('CatalogView discovery', () => {
+  it('badges live titles and mints the card into the details view', async () => {
+    mockedCatalogue.mockResolvedValue({
+      ...EMPTY_BOARD,
+      cards: [],
+      totalCount: 0,
+      returnedCount: 0,
+      suggestions: [{ title: 'Ada Lovelace', description: 'Mathematician', url: 'https://x' }],
+    });
+    mockedDiscover.mockResolvedValue({
+      card: catalogueCard('c-9', 'Ada Lovelace'),
+      created: true,
+    });
+    render(<CatalogView />);
+    expect(await screen.findByText('Beyond the catalogue')).toBeTruthy();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /découvrir cette carte wikipédia/i }),
+    );
+    expect(mockedDiscover).toHaveBeenCalledWith('Ada Lovelace');
+    // The minted card opens for inspection.
+    expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 });

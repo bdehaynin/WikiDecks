@@ -11,16 +11,15 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Loader2, Search } from 'lucide-react';
+import { BookOpen, Loader2, Search, Sparkles } from 'lucide-react';
 
 import {
   discoverCard,
   errorMessage,
   getCatalogue,
-  searchWikipedia,
   toDisplayCard,
   type PurchasedCard,
-  type WikiSuggestion,
+  type WikipediaSuggestionView,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -41,6 +40,8 @@ export function CatalogView() {
   const [cards, setCards] = useState<PurchasedCard[]>([]);
   const [countByRarity, setCountByRarity] = useState<Record<string, number>>({});
   const [totalCount, setTotalCount] = useState(0);
+  const [suggestions, setSuggestions] = useState<WikipediaSuggestionView[]>([]);
+  const [discovering, setDiscovering] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,6 +68,9 @@ export function CatalogView() {
         setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
         setCountByRarity(result.countByRarity);
         setTotalCount(result.totalCount);
+        // Live Wikipedia titles only ride the first page: deeper pages are
+        // catalogue territory, not discovery territory.
+        setSuggestions(append ? [] : (result.suggestions ?? []));
       } catch (cause) {
         setError(errorMessage(cause, 'Could not load the catalogue.'));
       } finally {
@@ -79,6 +83,24 @@ export function CatalogView() {
   useEffect(() => {
     void load(0, false);
   }, [load]);
+
+  /** Mint a live suggestion into a playable card and open it. */
+  async function discover(title: string) {
+    if (discovering) return;
+    setDiscovering(title);
+    setError(null);
+    try {
+      const result = await discoverCard(title);
+      setDetails(toDisplayCard(result.card));
+      // The minted card now lives in the database: refresh the grid so it
+      // sits among the catalogue instead of only in the modal.
+      await load(0, false);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not discover that card.'));
+    } finally {
+      setDiscovering(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -154,14 +176,6 @@ export function CatalogView() {
           <p className="text-center text-xs text-slate-500">
             Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} known cards.
           </p>
-          {debouncedSearch && !isLoading ? (
-            <DiscoverRow
-              query={debouncedSearch}
-              localCount={totalCount}
-              onMinted={(card) => setDetails(toDisplayCard(card))}
-              onError={setError}
-            />
-          ) : null}
           {cards.length < totalCount ? (
             <div className="text-center">
               <button
@@ -175,6 +189,26 @@ export function CatalogView() {
               </button>
             </div>
           ) : null}
+          <DiscoveryList
+            suggestions={suggestions}
+            discovering={discovering}
+            onDiscover={(title) => void discover(title)}
+          />
+        </>
+      ) : suggestions.length > 0 ? (
+        <>
+          <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
+            <BookOpen className="h-9 w-9 text-slate-600" aria-hidden />
+            <h2 className="text-lg font-semibold text-white">Nothing in the catalogue matches</h2>
+            <p className="max-w-md text-sm text-slate-400">
+              Try a different search term or widen the rarity filter — or mint it below.
+            </p>
+          </div>
+          <DiscoveryList
+            suggestions={suggestions}
+            discovering={discovering}
+            onDiscover={(title) => void discover(title)}
+          />
         </>
       ) : (
         <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
@@ -200,81 +234,37 @@ export function CatalogView() {
 }
 
 /**
- * Live Wikipedia fallback for thin catalogue results: when the local
- * search returns fewer than five cards, offer opensearch suggestions with
- * a "mint it" badge. Minting is explicit and rate-limited (sign-in
- * required) — packs and searches never auto-create.
+ * Live Wikipedia titles beyond the stored catalogue. Each row carries the
+ * discover badge: minting persists the card (upsert — repeats converge)
+ * and opens it, so an unseeded topic becomes playable in one click.
  */
-function DiscoverRow({
-  query,
-  localCount,
-  onMinted,
-  onError,
+function DiscoveryList({
+  suggestions,
+  discovering,
+  onDiscover,
 }: {
-  query: string;
-  localCount: number;
-  onMinted: (card: PurchasedCard) => void;
-  onError: (message: string | null) => void;
+  suggestions: WikipediaSuggestionView[];
+  discovering: string | null;
+  onDiscover: (title: string) => void;
 }) {
-  const [suggestions, setSuggestions] = useState<WikiSuggestion[]>([]);
-  const [minting, setMinting] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (localCount >= 5) {
-      setSuggestions([]);
-      return;
-    }
-    let cancelled = false;
-    void searchWikipedia(query)
-      .then((result) => {
-        if (!cancelled) setSuggestions(result.suggestions);
-      })
-      .catch(() => {
-        // Local results stand alone when upstream is unreachable.
-        if (!cancelled) setSuggestions([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [query, localCount]);
-
-  if (localCount >= 5 || suggestions.length === 0) return null;
-
-  async function mint(title: string) {
-    if (minting) return;
-    setMinting(title);
-    onError(null);
-    try {
-      const result = await discoverCard(title);
-      onMinted(result.card);
-    } catch (cause) {
-      onError(errorMessage(cause, 'Could not discover that card.'));
-    } finally {
-      setMinting(null);
-    }
-  }
-
+  if (suggestions.length === 0) return null;
   return (
-    <section className="panel space-y-2 p-4" aria-label="Discover on Wikipedia">
-      <p className="text-xs text-slate-500">
-        Only {localCount} local {localCount === 1 ? 'hit' : 'hits'} — mint one straight from
-        Wikipedia:
-      </p>
-      <ul className="space-y-1.5">
-        {suggestions.map((suggestion) => (
-          <li key={suggestion.title}>
-            <button
-              type="button"
-              onClick={() => void mint(suggestion.title)}
-              disabled={minting !== null}
-              className="flex w-full items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-left ring-1 ring-surface-border transition-colors hover:ring-slate-500 disabled:opacity-60"
+    <section className="panel space-y-2 p-4" aria-label="Wikipedia discoveries">
+      <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <Sparkles className="h-4 w-4 text-amber-400" aria-hidden />
+        Beyond the catalogue
+      </h3>
+      <ul className="space-y-2">
+        {suggestions.map((suggestion) => {
+          const busy = discovering === suggestion.title;
+          return (
+            <li
+              key={suggestion.title}
+              className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
             >
-              <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-inset ring-emerald-500/40">
-                Découvrir cette carte Wikipédia
-              </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-slate-100">
-                  {minting === suggestion.title ? 'Minting…' : suggestion.title}
+                  {suggestion.title}
                 </span>
                 {suggestion.description ? (
                   <span className="block truncate text-xs text-slate-500">
@@ -282,9 +272,22 @@ function DiscoverRow({
                   </span>
                 ) : null}
               </span>
-            </button>
-          </li>
-        ))}
+              <button
+                type="button"
+                onClick={() => onDiscover(suggestion.title)}
+                disabled={discovering !== null}
+                className="btn-ghost !px-3 !py-1.5 text-xs"
+              >
+                {busy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                )}
+                {busy ? 'Minting…' : 'Découvrir cette carte Wikipédia'}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

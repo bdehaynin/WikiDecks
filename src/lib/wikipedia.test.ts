@@ -11,7 +11,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getArticleSummary, getPageImageFallback } from './wikipedia';
+import { getArticleSummary, getPageImageFallback, searchWikipediaTitles } from './wikipedia';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -123,5 +123,56 @@ describe('getPageImageFallback', () => {
       }),
     );
     await expect(getPageImageFallback('Unreachable')).resolves.toBeNull();
+  });
+});
+
+describe('searchWikipediaTitles', () => {
+  function opensearchBody(
+    titles: string[],
+    descriptions: string[] = [],
+    urls: string[] = [],
+  ): unknown {
+    return [
+      'ada',
+      titles,
+      titles.map((_, i) => descriptions[i] ?? ''),
+      titles.map((_, i) => urls[i] ?? ''),
+    ];
+  }
+
+  it('maps titles, descriptions and urls', async () => {
+    const fetch = vi.fn(async (url: string | URL) => {
+      const target = String(url);
+      expect(target).toContain('action=opensearch');
+      expect(target).toContain('namespace=0');
+      return jsonResponse(opensearchBody(['Ada Lovelace'], ['Mathematician'], ['https://x/wiki']));
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(searchWikipediaTitles('ada')).resolves.toEqual([
+      { title: 'Ada Lovelace', description: 'Mathematician', url: 'https://x/wiki' },
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps the limit and never fetches empty queries', async () => {
+    const fetch = vi.fn(async (_url: string | URL) => jsonResponse(opensearchBody([])));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(searchWikipediaTitles('   ')).resolves.toEqual([]);
+    await searchWikipediaTitles('adax', 999);
+    const target = String(fetch.mock.calls[0]?.[0] ?? '');
+    expect(target).toContain('limit=10');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops blank titles', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(opensearchBody(['', 'Ada']))),
+    );
+    await expect(searchWikipediaTitles('adaq')).resolves.toEqual([
+      { title: 'Ada', description: '', url: '' },
+    ]);
   });
 });

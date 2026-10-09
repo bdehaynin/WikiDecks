@@ -1,33 +1,44 @@
 /**
  * lib/server/wiki-card-resolver.ts
  * ---------------------------------------------------------------------------
- * On-demand card minting: `getOrCreateWikiCard` turns any Wikipedia topic
- * into a stored, playable card.
+ * On-demand card minting: any Wikipedia article becomes a playable card.
  *
- * Read-through cache: a stored row with the normalized title wins without
- * touching Wikipedia; on a miss the live pipeline (`getCardProfile` —
- * summary, pageviews, stats) builds the card and it is upserted by its
- * canonical title, so a retry after a rename converges instead of
- * duplicating. The sensitivity flag is computed from live metadata like
- * the seed does. Quizzes need no caching step: battle QCMs generate from
- * the stored card at play time (`getCachedQuiz`).
+ * `getOrCreateWikiCard` is the cache-aside front door: a `Card` row keyed
+ * by canonical `wikiTitle` is returned immediately on a hit; on a miss the
+ * article is built with the same `getCardProfile` pipeline the seed uses
+ * (summary, metrics, stats, artwork precedence), persisted with `upsert`,
+ * and its battle quiz is warmed in the shared cache — so the minted card
+ * is instantly playable, tradable and quiz-ready like any seeded card.
  *
- * Minting is deliberately *explicit* (the `POST /api/cards/discover`
- * action), never implicit in packs or search: packs draw from the bounded
- * catalogue (rarity economy, completion %, duplicate math all assume it),
- * and silent auto-creation would let bots bloat the database with junk
- * articles. See the route for the per-user mint rate limit.
+ * Deliberately *not* marked `server-only`: like `server/crafting.ts`, this
+ * module is imported by unit tests with mocked Prisma/Wikipedia, which the
+ * marker would forbid. It still only ever runs server-side (routes import
+ * it; no client component may).
+ *
+ * Out of scope on purpose: pack opening draws from stored rows (minting
+ * mid-purchase would break rarity economy and auditability), and the
+ * collection/crafting pickers grid *owned* copies (an unowned discovery
+ * belongs in the catalogue, not the binder).
  */
 
-import 'server-only';
-
 import { resolveCardImage } from '@/lib/artwork-overrides';
-import { prisma } from '@/lib/prisma';
-import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
+import { primaryCategoryFor } from '@/lib/categories/popular';
+import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { isSensitiveArticle } from '@/lib/sensitivity';
-import { getCardProfile, type CardProfile } from '@/lib/wikipedia';
-import { resolveWikiCard, type WikiResolveOutcome } from '../wiki-resolve';
+import { prisma } from '@/lib/prisma';
+import {
+  getCardProfile,
+  IneligibleArticleError,
+  isPlausibleTitle,
+  normalizeTitle,
+  searchWikipediaTitles,
+  WikipediaNotFoundError,
+  type CardProfile,
+} from '@/lib/wikipedia';
+import { getCachedQuiz } from './battles';
+import { tacticalQuestionsForRarity } from '../battles';
 
+/** A minted (or found) card in the shape card grids render. */
 export interface ResolvedWikiCard {
   id: string;
   wikiTitle: string;
@@ -35,7 +46,7 @@ export interface ResolvedWikiCard {
   snippet: string;
   imageUrl: string | null;
   pageUrl: string;
-  rarity: string;
+  rarity: RarityTier;
   rarityLabel: string;
   raritySlug: string;
   atk: number;
@@ -46,23 +57,30 @@ export interface ResolvedWikiCard {
   isSensitive: boolean;
 }
 
-type StoredCardRow = {
+export type ResolveWikiCardResult =
+  | { kind: 'ok'; card: ResolvedWikiCard; created: boolean }
+  | { kind: 'bad_title' }
+  | { kind: 'not_found'; title: string }
+  | { kind: 'ineligible'; title: string; reason: string };
+
+/** Hard cap: MediaWiki titles max out at 256 bytes; 200 chars stops abuse early. */
+export const MAX_RESOLVE_TITLE_LENGTH = 200;
+
+function toResolvedCard(row: {
   id: string;
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
   imageUrl: string | null;
   customImageUrl: string | null;
-  rarity: Parameters<typeof computePower>[2];
+  pageUrl: string | null;
+  rarity: RarityTier;
   atk: number;
   def: number;
   pageviews: number;
   categories: string[];
-  pageUrl: string | null;
   isSensitive: boolean;
-};
-
-function toResolvedCard(row: StoredCardRow): ResolvedWikiCard {
+}): ResolvedWikiCard {
   const art = resolveCardImage({
     wikiTitle: row.wikiTitle,
     customImageUrl: row.customImageUrl,
@@ -87,29 +105,18 @@ function toResolvedCard(row: StoredCardRow): ResolvedWikiCard {
   };
 }
 
-const RESOLVER_CARD_SELECT = {
-  id: true,
-  wikiTitle: true,
-  displayTitle: true,
-  snippet: true,
-  imageUrl: true,
-  customImageUrl: true,
-  rarity: true,
-  atk: true,
-  def: true,
-  pageviews: true,
-  categories: true,
-  pageUrl: true,
-  isSensitive: true,
-} as const;
-
-async function persistProfile(profile: CardProfile): Promise<StoredCardRow> {
+/** Persist a fresh profile with the same shape (and guards) as the seed. */
+async function persistProfile(profile: CardProfile) {
   const isSensitive = isSensitiveArticle({
     wikiTitle: profile.wikiTitle,
     description: profile.description,
     categories: profile.categories,
   });
-  return (await prisma.card.upsert({
+  // No batch context for popularity ranking on demand: the alphabetically
+  // first non-maintenance category stands in until the next re-seed ranks
+  // the full catalogue properly.
+  const primaryCategory = primaryCategoryFor(profile.categories, new Map());
+  const created = await prisma.card.upsert({
     where: { wikiTitle: profile.wikiTitle },
     create: {
       wikiTitle: profile.wikiTitle,
@@ -124,6 +131,7 @@ async function persistProfile(profile: CardProfile): Promise<StoredCardRow> {
       def: profile.def,
       pageviews: profile.pageviews,
       categories: profile.categories,
+      primaryCategory,
       wikibaseItem: profile.wikibaseItem,
       pageUrl: profile.pageUrl,
       defAt: new Date(),
@@ -141,57 +149,83 @@ async function persistProfile(profile: CardProfile): Promise<StoredCardRow> {
       def: profile.def,
       pageviews: profile.pageviews,
       categories: profile.categories,
+      ...(primaryCategory ? { primaryCategory } : {}),
       wikibaseItem: profile.wikibaseItem,
       pageUrl: profile.pageUrl,
       defAt: new Date(),
     },
-    select: RESOLVER_CARD_SELECT,
-  })) as StoredCardRow;
+  });
+
+  // Warm the battle quiz so the minted card is immediately playable: the
+  // quiz derives from the stored article data every other card uses.
+  getCachedQuiz(
+    {
+      id: created.id,
+      displayTitle: created.displayTitle,
+      atk: created.atk,
+      def: created.def,
+      pageviews: created.pageviews,
+      snippet: created.snippet,
+      categories: created.categories,
+      rarity: created.rarity,
+    },
+    tacticalQuestionsForRarity(created.rarity),
+  );
+  return created;
 }
 
-export type ResolveWikiCardResult =
-  | { kind: 'cached'; card: ResolvedWikiCard }
-  | { kind: 'created'; card: ResolvedWikiCard }
-  | { kind: 'invalid_title' }
-  | { kind: 'not_found'; title: string }
-  | { kind: 'ineligible'; title: string; reason: string };
-
 /**
- * Resolve one Wikipedia topic to a stored, playable card — from the
- * database when present, minted from live Wikimedia APIs when absent.
+ * Return the card for any Wikipedia title or slug, minting it on a miss.
+ *
+ * Slugs work because normalization turns underscores into spaces. On a
+ * direct miss one live-search recovery is attempted (the top opensearch
+ * hit), so near-miss capitalisation still lands somewhere sensible rather
+ * than 404ing. Invalid titles, missing articles and ineligible pages
+ * (disambiguations, stubs) resolve to typed failures, never exceptions —
+ * except genuine upstream/network errors, which propagate to the route's
+ * 500 like every other server failure.
  */
 export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveWikiCardResult> {
-  const outcome: WikiResolveOutcome = await resolveWikiCard(
-    {
-      findExisting: async (normalizedTitle) =>
-        prisma.card.findUnique({
-          where: { wikiTitle: normalizedTitle },
-          select: { id: true, wikiTitle: true },
-        }),
-      fetchProfile: (normalizedTitle) => getCardProfile(normalizedTitle),
-      persist: persistProfile,
-    },
-    titleOrSlug,
-  );
-
-  switch (outcome.status) {
-    case 'cached':
-    case 'created': {
-      const row = await prisma.card.findUnique({
-        where: { id: outcome.card.id },
-        select: RESOLVER_CARD_SELECT,
-      });
-      // Deleted between lookup and read (nothing deletes `Card` rows at
-      // runtime, so this is unreachable in practice — kept as a 404).
-      if (!row) return { kind: 'not_found', title: outcome.card.wikiTitle };
-      const card = toResolvedCard(row as StoredCardRow);
-      return outcome.status === 'cached' ? { kind: 'cached', card } : { kind: 'created', card };
-    }
-    case 'invalid_title':
-      return { kind: 'invalid_title' };
-    case 'not_found':
-      return { kind: 'not_found', title: outcome.title };
-    case 'ineligible':
-      return { kind: 'ineligible', title: outcome.title, reason: outcome.reason };
+  const normalized = normalizeTitle(titleOrSlug);
+  if (
+    !normalized ||
+    normalized.length > MAX_RESOLVE_TITLE_LENGTH ||
+    !isPlausibleTitle(normalized)
+  ) {
+    return { kind: 'bad_title' };
   }
+
+  const existing = await prisma.card.findUnique({ where: { wikiTitle: normalized } });
+  if (existing) return { kind: 'ok', card: toResolvedCard(existing), created: false };
+
+  let profile: CardProfile | null = null;
+  try {
+    profile = await getCardProfile(normalized);
+  } catch (error) {
+    if (error instanceof IneligibleArticleError) {
+      return { kind: 'ineligible', title: normalized, reason: error.reason };
+    }
+    if (error instanceof WikipediaNotFoundError) {
+      // Recovery, not magic: resolve the top live-search hit instead.
+      const suggestions = await searchWikipediaTitles(normalized, 1).catch(() => []);
+      const top = suggestions[0];
+      if (!top) return { kind: 'not_found', title: normalized };
+      try {
+        profile = await getCardProfile(top.title);
+      } catch {
+        return { kind: 'not_found', title: normalized };
+      }
+    } else {
+      throw error;
+    }
+  }
+  if (!profile) return { kind: 'not_found', title: normalized };
+
+  // The canonical title may differ from the request (redirects): a second
+  // lookup keeps aliases from minting duplicates of stored cards.
+  const stored = await prisma.card.findUnique({ where: { wikiTitle: profile.wikiTitle } });
+  if (stored) return { kind: 'ok', card: toResolvedCard(stored), created: false };
+
+  const created = await persistProfile(profile);
+  return { kind: 'ok', card: toResolvedCard(created), created: true };
 }

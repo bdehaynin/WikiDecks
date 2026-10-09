@@ -1337,6 +1337,55 @@ export async function getCardProfiles(
   });
 }
 
+/** One live-search hit: title, short description and article URL. */
+export interface WikipediaSuggestion {
+  title: string;
+  description: string;
+  url: string;
+}
+
+/**
+ * Live title search (`action=opensearch`, main namespace only).
+ *
+ * Used for catalogue discovery: when the local database holds fewer than a
+ * handful of matches, these suggestions let the player mint the missing
+ * card on demand instead of hitting a dead end. Empty queries return no
+ * suggestions without touching the network; upstream failures propagate to
+ * the caller (routes degrade to "no suggestions", never to a 500).
+ */
+export async function searchWikipediaTitles(
+  query: string,
+  limit = 5,
+): Promise<WikipediaSuggestion[]> {
+  const q = query.trim().replace(/\s+/g, ' ');
+  if (!q) return [];
+  const capped = Math.min(Math.max(Math.floor(limit), 1), 10);
+  const params = new URLSearchParams({
+    action: 'opensearch',
+    search: q,
+    limit: String(capped),
+    namespace: '0',
+    format: 'json',
+  });
+  const schema = z.tuple([
+    z.string(),
+    z.array(z.string()),
+    z.array(z.string()),
+    z.array(z.string()),
+  ]);
+  const [, titles, descriptions, urls] = await fetchJson(
+    `${config.wikipediaOrigin}/w/api.php?${params.toString()}`,
+    schema,
+  );
+  return titles
+    .map((title, index) => ({
+      title,
+      description: descriptions[index] ?? '',
+      url: urls[index] ?? '',
+    }))
+    .filter((suggestion) => suggestion.title.length > 0);
+}
+
 /** Runtime configuration, exposed for diagnostics and the `/api/health` route. */
 export function getWikipediaConfig() {
   return {

@@ -1156,32 +1156,6 @@ export function getBattleQuestions(cardId: string): Promise<{
   return request(`/api/battles/questions?cardId=${encodeURIComponent(cardId)}`);
 }
 
-export interface WikiSuggestion {
-  title: string;
-  description: string;
-  url: string;
-}
-
-/** Live Wikipedia title suggestions (read-only, nothing minted). */
-export function searchWikipedia(query: string): Promise<{
-  query: string;
-  suggestions: WikiSuggestion[];
-}> {
-  return request(`/api/cards/discover?q=${encodeURIComponent(query)}`);
-}
-
-/** Mint one Wikipedia topic as a playable card (or fetch the stored row). */
-export function discoverCard(title: string): Promise<{
-  card: PurchasedCard;
-  fresh: boolean;
-}> {
-  return request('/api/cards/discover', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title }),
-  });
-}
-
 // ---------------------------------------------------------------------------
 // Guilds, chat, achievements, leaderboards
 // ---------------------------------------------------------------------------
@@ -1818,12 +1792,19 @@ export interface CatalogueQuery {
   offset?: number;
 }
 
+export interface WikipediaSuggestionView {
+  title: string;
+  description: string;
+  url: string;
+}
+
 /** Global encyclopedia of discoverable cards (public). */
 export function getCatalogue(query: CatalogueQuery = {}): Promise<{
   cards: PurchasedCard[];
   totalCount: number;
   returnedCount: number;
   countByRarity: Record<string, number>;
+  suggestions: WikipediaSuggestionView[];
 }> {
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set('q', query.q.trim());
@@ -1836,7 +1817,20 @@ export function getCatalogue(query: CatalogueQuery = {}): Promise<{
     totalCount: number;
     returnedCount: number;
     countByRarity: Record<string, number>;
+    suggestions: WikipediaSuggestionView[];
   }>(`/api/catalog${qs ? `?${qs}` : ''}`);
+}
+
+/** Mint any Wikipedia article as a playable card (signed in). */
+export function discoverCard(title: string): Promise<{
+  card: PurchasedCard;
+  created: boolean;
+}> {
+  return request<{ card: PurchasedCard; created: boolean }>('/api/cards/discover', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
 }
 
 // ---------------------------------------------------------------------------
