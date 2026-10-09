@@ -1,6 +1,8 @@
 import { Suspense } from 'react';
 
 import { DuelsView } from '@/components/duels-view';
+import { TacticalDuelsView } from '@/components/tactical-duels-view';
+import { BattleRoomsView } from '@/components/battle-rooms-view';
 
 export const metadata = {
   title: 'Duels',
@@ -28,6 +30,26 @@ export default function DuelsPage() {
       <Suspense>
         <DuelsView />
       </Suspense>
+
+      <section aria-label="Tactical duels" className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Tactical duels</h2>
+          <p className="mt-0.5 text-sm text-slate-400">
+            Challenge a player to 3v3: HP from summed DEF, alternating attacks, ATK per miss.
+          </p>
+        </div>
+        <TacticalDuelsView />
+      </section>
+
+      <section aria-label="Group battles" className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Group battles</h2>
+          <p className="mt-0.5 text-sm text-slate-400">
+            Up to 15 players, room codes, simultaneous quiz rounds, placement payouts.
+          </p>
+        </div>
+        <BattleRoomsView />
+      </section>
     </div>
   );
 }

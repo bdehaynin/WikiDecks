@@ -40,7 +40,9 @@ beforeEach(() => {
 
 describe('GET /api/users/search', () => {
   it('returns nothing for guests and short queries', async () => {
-    expect(await (await GET(new Request('http://localhost/api/users/search?q=ada'))).json()).toEqual({
+    expect(
+      await (await GET(new Request('http://localhost/api/users/search?q=ada'))).json(),
+    ).toEqual({
       players: [],
     });
 

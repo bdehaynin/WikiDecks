@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Bell, Gavel, Swords, UserPlus } from 'lucide-react';
+import { Bell, Gavel, Swords, UserPlus, Users, Zap } from 'lucide-react';
 
 import { countUnread, NOTIFICATION_SEEN_KEY, parseWatermark } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
@@ -28,6 +28,8 @@ const KIND_ICON = {
   outbid: Gavel,
   friend_request: UserPlus,
   trade_offer: Swords,
+  duel_challenge: Zap,
+  room_invite: Users,
 } as const;
 
 function readWatermark(): number {

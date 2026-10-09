@@ -123,6 +123,14 @@ model User {
   equippedRoomBgId String?
   duelsStarted    Duel[]         @relation("DuelChallenger")
   duelsWon        Duel[]         @relation("DuelWinner")
+  tacticalStarted TacticalDuel[] @relation("TacticalChallenger")
+  tacticalAgainst TacticalDuel[] @relation("TacticalOpponent")
+  tacticalWon     TacticalDuel[] @relation("TacticalWinner")
+  hostedRooms     BattleRoom[]   @relation("BattleHost")
+  roomMemberships RoomMember[]
+  roomInvitesSent RoomInvite[]   @relation("RoomInviter")
+  roomInvitesGot  RoomInvite[]   @relation("RoomInvitee")
+  battleAnswers   BattleAnswer[]
   friendshipsRequested Friendship[]    @relation("FriendRequester")
   friendshipsReceived  Friendship[]    @relation("FriendAddressee")
   messagesSent     DirectMessage[] @relation("MessageSender")
@@ -216,6 +224,7 @@ model UserCard {
   card     Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
   auctions Auction[]
   tradeCards TradeCard[]
+  roomSeats RoomMember[]
 
   /// Instance-based ownership: a player may hold any number of copies of
   /// one card — each row is a distinct instance with its own id, variant
@@ -658,6 +667,124 @@ model CategoryRewardClaim {
   @@unique([userId, category])
   @@index([userId])
   @@map("category_reward_claims")
+}
+
+/// A challenge-based 1v1 tactical duel: 3v3 decks, HP from summed DEF.
+///
+/// Decks pin exact `UserCard` ids (`challengerDeck` / `opponentDeck`, three
+/// each). HP ticks down as turns resolve; `usedCards` tracks spent copies,
+/// `turnUserId` whose move it is, and `currentQuiz` / `currentAttack` hold
+/// the open turn's keyed quiz plus the attacking copy — answers grade
+/// against the stored key, never client state.
+model TacticalDuel {
+  id              String   @id @default(cuid())
+  challengerId    String
+  opponentId      String
+  status          String   @default("CHALLENGED")
+  challengerDeck  String[] @default([])
+  opponentDeck    String[] @default([])
+  challengerHp    Int      @default(0)
+  opponentHp      Int      @default(0)
+  turnUserId      String?
+  usedCards       String[] @default([])
+  winnerId        String?
+  currentQuiz     Json?
+  currentAttack   Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  resolvedAt      DateTime?
+
+  challenger User  @relation("TacticalChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent   User  @relation("TacticalOpponent", fields: [opponentId], references: [id], onDelete: Cascade)
+  winner     User? @relation("TacticalWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+
+  @@index([challengerId, status])
+  @@index([opponentId, status])
+  @@map("tactical_duels")
+}
+
+/// A multiplayer group-battle lobby and its run.
+///
+/// `code` is the join key (`WK-XXXX`, unique). `cardOrder` sequences every
+/// member's card once launched; `roundIndex` points at the live card and
+/// `currentQuiz` holds its keyed quiz. Scores accumulate on `RoomMember`.
+model BattleRoom {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  hostId      String
+  status      String   @default("LOBBY")
+  cardOrder   String[] @default([])
+  roundIndex  Int      @default(0)
+  currentQuiz Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  host    User         @relation("BattleHost", fields: [hostId], references: [id], onDelete: Cascade)
+  members RoomMember[]
+  invites RoomInvite[]
+  answers BattleAnswer[]
+
+  @@index([status, createdAt])
+  @@map("battle_rooms")
+}
+
+/// One seat in a room: the member's fielded copy, readiness and score.
+///
+/// One seat per player (`@@unique([roomId, userId])`); the copy must belong
+/// to the member at join time and stay out of auction escrow.
+model RoomMember {
+  id         String   @id @default(cuid())
+  roomId     String
+  userId     String
+  userCardId String
+  ready      Boolean  @default(false)
+  score      Int      @default(0)
+  joinedAt   DateTime @default(now())
+
+  room     BattleRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userCard UserCard   @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@map("room_members")
+}
+
+/// A direct room invitation. Accepting seats the invitee (fielding a copy);
+/// declining or expiry closes it. History stays for audit.
+model RoomInvite {
+  id        String   @id @default(cuid())
+  roomId    String
+  inviterId String
+  inviteeId String
+  status    String   @default("PENDING")
+  createdAt DateTime @default(now())
+
+  room    BattleRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  inviter User       @relation("RoomInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  invitee User       @relation("RoomInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, inviteeId])
+  @@index([inviteeId, status])
+  @@map("room_invites")
+}
+
+/// One member's graded round: unique per room/round/member, so retries and
+/// double submits converge instead of double-scoring.
+model BattleAnswer {
+  id         String   @id @default(cuid())
+  roomId     String
+  roundIndex Int
+  userId     String
+  correct    Int
+  answeredAt DateTime @default(now())
+
+  room BattleRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, roundIndex, userId])
+  @@index([roomId, roundIndex])
+  @@map("battle_answers")
 }
 
 /// Record of a one-time booster recharge paid through Stripe.

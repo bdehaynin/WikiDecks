@@ -17,6 +17,8 @@ vi.mock('@/lib/prisma', () => ({
     bid: { findMany: vi.fn() },
     friendship: { findMany: vi.fn() },
     trade: { findMany: vi.fn() },
+    tacticalDuel: { findMany: vi.fn() },
+    roomInvite: { findMany: vi.fn() },
   },
 }));
 
@@ -24,6 +26,8 @@ const mockedUserId = vi.mocked(getCurrentUserId);
 const mockedBids = vi.mocked(prisma.bid.findMany);
 const mockedFriendships = vi.mocked(prisma.friendship.findMany);
 const mockedTrades = vi.mocked(prisma.trade.findMany);
+const mockedChallenges = vi.mocked(prisma.tacticalDuel.findMany);
+const mockedInvites = vi.mocked(prisma.roomInvite.findMany);
 
 function auctionBid(
   auctionId: string,
@@ -50,6 +54,8 @@ beforeEach(() => {
   mockedBids.mockResolvedValue([]);
   mockedFriendships.mockResolvedValue([]);
   mockedTrades.mockResolvedValue([]);
+  mockedChallenges.mockResolvedValue([]);
+  mockedInvites.mockResolvedValue([]);
 });
 
 describe('GET /api/notifications', () => {
@@ -77,16 +83,34 @@ describe('GET /api/notifications', () => {
         _count: { offeredCards: 2 },
       },
     ] as never);
+    mockedChallenges.mockResolvedValue([
+      {
+        id: 'd-1',
+        createdAt: new Date('2026-10-08T14:00:00Z'),
+        challenger: { username: 'Rival' },
+      },
+    ] as never);
+    mockedInvites.mockResolvedValue([
+      {
+        id: 'i-1',
+        createdAt: new Date('2026-10-08T10:00:00Z'),
+        inviter: { username: 'Host' },
+        room: { code: 'WK-89A2' },
+      },
+    ] as never);
 
     const res = await GET();
     const body = (await res.json()) as {
       notifications: Array<{ id: string; kind: string; href: string }>;
     };
     expect(body.notifications.map((item) => item.id)).toEqual([
+      'duel:d-1',
       'friend:f-1',
       'outbid:a-out',
       'trade:t-1',
+      'room:i-1',
     ]);
     expect(body.notifications.find((item) => item.id === 'outbid:a-out')?.href).toBe('/auctions');
+    expect(body.notifications.find((item) => item.id === 'duel:d-1')?.href).toBe('/duels');
   });
 });

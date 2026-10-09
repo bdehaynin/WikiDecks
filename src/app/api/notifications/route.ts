@@ -4,10 +4,10 @@
  * `GET /api/notifications` — the header bell feed.
  *
  * Aggregates actionable events from systems that already record them:
- * outbid auctions (my escrowed bid no longer holds), incoming friend
- * requests, and incoming pending trades. Guild invites and duel challenges
- * have no inbox in this engine (guilds join directly, duels match
- * instantly), so they are deliberately absent — not silently empty.
+ * outbid auctions, incoming friend requests, incoming pending trades,
+ * tactical duel challenges and group-battle room invites. Guild invites
+ * have no inbox in this engine (guilds join directly), so they are
+ * deliberately absent — not silently empty.
  *
  * Read state is device-local (`lib/notifications.ts` compares `createdAt`
  * against a stored watermark): no table, no migration, and guests simply
@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic';
 
 export interface NotificationItem {
   id: string;
-  kind: 'outbid' | 'friend_request' | 'trade_offer';
+  kind: 'outbid' | 'friend_request' | 'trade_offer' | 'duel_challenge' | 'room_invite';
   title: string;
   detail: string;
   href: string;
@@ -38,7 +38,7 @@ export async function GET() {
   }
 
   try {
-    const [myBids, friendRequests, tradeOffers] = await Promise.all([
+    const [myBids, friendRequests, tradeOffers, challenges, invites] = await Promise.all([
       prisma.bid.findMany({
         where: { bidderId: userId, auction: { status: 'ACTIVE' } },
         select: {
@@ -74,6 +74,27 @@ export async function GET() {
           createdAt: true,
           sender: { select: { username: true } },
           _count: { select: { offeredCards: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      prisma.tacticalDuel.findMany({
+        where: { opponentId: userId, status: 'CHALLENGED' },
+        select: {
+          id: true,
+          createdAt: true,
+          challenger: { select: { username: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      prisma.roomInvite.findMany({
+        where: { inviteeId: userId, status: 'PENDING' },
+        select: {
+          id: true,
+          createdAt: true,
+          inviter: { select: { username: true } },
+          room: { select: { code: true } },
         },
         orderBy: { createdAt: 'desc' },
         take: 20,
@@ -119,6 +140,28 @@ export async function GET() {
         detail: `${trade._count.offeredCards} card${trade._count.offeredCards === 1 ? '' : 's'} on the table.`,
         href: '/trades',
         createdAt: trade.createdAt.toISOString(),
+      });
+    }
+
+    for (const challenge of challenges) {
+      notifications.push({
+        id: `duel:${challenge.id}`,
+        kind: 'duel_challenge',
+        title: `Duel challenge from ${challenge.challenger.username}`,
+        detail: 'Field your 3-card deck to accept.',
+        href: '/duels',
+        createdAt: challenge.createdAt.toISOString(),
+      });
+    }
+
+    for (const invite of invites) {
+      notifications.push({
+        id: `room:${invite.id}`,
+        kind: 'room_invite',
+        title: `Battle room invite from ${invite.inviter.username}`,
+        detail: `Lobby ${invite.room.code} is waiting for a seat.`,
+        href: '/duels',
+        createdAt: invite.createdAt.toISOString(),
       });
     }
 
