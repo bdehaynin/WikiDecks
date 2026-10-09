@@ -54,20 +54,19 @@ export function useSoundEnabled(): [boolean, (next: boolean) => void] {
 }
 
 /** Blur card artwork (photosensitivity / moderation comfort). Off by default. */
-export function useArtworkBlur(): boolean {
-  const [blur, setBlur] = useState(false);
+export function useArtworkBlur(): [boolean, (next: boolean) => void] {
+  const [blur, setBlurState] = useState(false);
   useEffect(() => {
-    setBlur(parseArtworkBlur(readKey(ARTWORK_BLUR_KEY)));
+    setBlurState(parseArtworkBlur(readKey(ARTWORK_BLUR_KEY)));
     const onStorage = (event: StorageEvent) => {
-      if (event.key === ARTWORK_BLUR_KEY) setBlur(parseArtworkBlur(event.newValue));
+      if (event.key === ARTWORK_BLUR_KEY) setBlurState(parseArtworkBlur(event.newValue));
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
-  return blur;
-}
-
-/** Write the blur preference (used by Settings; WikiCard reads it live). */
-export function setArtworkBlurPreference(blur: boolean): void {
-  writeKey(ARTWORK_BLUR_KEY, blur ? 'on' : 'off');
+  const setBlur = useCallback((next: boolean) => {
+    setBlurState(next);
+    writeKey(ARTWORK_BLUR_KEY, next ? 'on' : 'off');
+  }, []);
+  return [blur, setBlur];
 }

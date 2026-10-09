@@ -266,12 +266,28 @@ export const authOptions: NextAuthOptions = {
      * Run on sign-in and on every session read. Keeps the session payload
      * minimal and guarantees `session.user.id` is always present — the
      * purchase route depends on it.
+     *
+     * `trigger === 'update'` fires after `useSession().update()` (used by
+     * the settings username editor): the row is re-read so the token
+     * carries the stored name — a client can never crown itself with
+     * someone else's username, because the database is the authority.
      */
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
       if (user) {
         token.id = user.id;
         token.username = user.username ?? user.name ?? '';
         token.avatar = user.avatar ?? null;
+        return token;
+      }
+      if (trigger === 'update' && typeof token.id === 'string') {
+        const row = await prisma.user.findUnique({
+          where: { id: token.id },
+          select: { username: true, avatar: true },
+        });
+        if (row) {
+          token.username = row.username;
+          token.avatar = row.avatar;
+        }
       }
       return token;
     },

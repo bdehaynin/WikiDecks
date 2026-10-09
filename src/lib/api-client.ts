@@ -1751,6 +1751,35 @@ export function removeUserAvatar(): Promise<{ avatar: null }> {
   });
 }
 
+export interface UserSettings {
+  blurArtwork: boolean;
+}
+
+/** Account-backed preferences (blur switch follows the login). */
+export function getUserSettings(): Promise<{ settings: UserSettings }> {
+  return request<{ settings: UserSettings }>('/api/user/settings');
+}
+
+/** Persist the blur switch to the account (device mirror stays as fallback). */
+export function setUserSettings(input: { blurArtwork: boolean }): Promise<{
+  settings: UserSettings;
+}> {
+  return request<{ settings: UserSettings }>('/api/user/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Rename the caller's account (OAuth and credentials users alike). */
+export function updateUsername(username: string): Promise<{ username: string }> {
+  return request<{ username: string }>('/api/user/profile/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username }),
+  });
+}
+
 export interface CatalogueQuery {
   q?: string;
   rarity?: RarityTier | null;

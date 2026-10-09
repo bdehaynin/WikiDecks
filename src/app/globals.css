@@ -70,6 +70,124 @@
 }
 
 /*
+ * Light chrome (`html` without the `dark` class): brighten the app shell
+ * while collectibles keep their dark physical styling (cards, rarity
+ * pills, badges and overlays paint their own backgrounds and keep their
+ * authored text). Surfaces first, then the text scale for copy that sits
+ * directly on those surfaces — elements carrying their own colourful
+ * background are excluded so white-on-colour pairings survive.
+ *
+ * Lives in the `utilities` layer (not `base`): these selectors must beat
+ * Tailwind's own utilities, and layers outrank specificity.
+ */
+@layer utilities {
+  html:not(.dark) {
+    color-scheme: light;
+  }
+
+  html:not(.dark) body {
+    @apply bg-slate-100 text-slate-800;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(59, 130, 246, 0.1), transparent),
+      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(168, 85, 247, 0.07), transparent);
+  }
+
+  html:not(.dark) :focus-visible {
+    @apply ring-offset-slate-100;
+  }
+
+  html:not(.dark) ::selection {
+    @apply bg-blue-500/25 text-slate-900;
+  }
+
+  html:not(.dark) .panel {
+    @apply border-slate-200 bg-white/90 text-slate-800 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.25)];
+  }
+
+  html:not(.dark) .btn-ghost {
+    @apply border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-900;
+  }
+
+  html:not(.dark) .bg-surface {
+    background-color: #f1f5f9;
+  }
+
+  html:not(.dark) .bg-surface-raised {
+    background-color: #ffffff;
+  }
+
+  html:not(.dark) .bg-surface-sunken {
+    background-color: #e8edf3;
+  }
+
+  html:not(.dark) .bg-zinc-950 {
+    background-color: #ffffff;
+  }
+
+  html:not(.dark) .border-surface-border,
+  html:not(.dark) .divide-surface-border > * + *,
+  html:not(.dark) .ring-surface-border {
+    border-color: #d7dee8;
+  }
+
+  html:not(.dark) .ring-surface-sunken {
+    --tw-ring-color: #e8edf3;
+  }
+
+  /* Active/selected states that were tuned for dark wells: keep them
+     readable with their authored light text. */
+  html:not(.dark) .bg-white\/10 {
+    background-color: rgb(15 23 42 / 0.16);
+  }
+
+  html:not(.dark) .bg-blue-500\/10 {
+    background-color: rgb(59 130 246 / 0.16);
+  }
+
+  /* Selected tabs and raised selections: the surface turns light, so the
+     selection text must turn dark with it. */
+  html:not(.dark) .bg-surface-raised.text-white,
+  html:not(.dark) .bg-surface-sunken.text-white,
+  html:not(.dark) .bg-surface.text-white,
+  html:not(.dark) .bg-zinc-950.text-white {
+    color: #0f172a;
+  }
+
+  /* Hairline rings tuned for dark chrome. */
+  html:not(.dark) .ring-white\/10 {
+    --tw-ring-color: rgb(15 23 42 / 0.14);
+  }
+
+  html:not(.dark) .ring-white\/20,
+  html:not(.dark) .ring-white\/30 {
+    --tw-ring-color: rgb(15 23 42 / 0.22);
+  }
+
+  /*
+   * Text sitting on inherited (now light) surfaces. Elements painting
+   * their own background (`bg-*`, gradients, overlays) keep their
+   * authored light text — white-on-colour pairings (buttons, pills,
+   * badges, scrims) survive untouched. Variant-only prefixes
+   * (`hover:bg-*`) never match: the `bg-` must start the attribute or
+   * follow a space.
+   */
+  html:not(.dark) .text-white:not([class^='bg-']):not([class*=' bg-']),
+  html:not(.dark) .text-slate-100:not([class^='bg-']):not([class*=' bg-']),
+  html:not(.dark) .text-slate-200:not([class^='bg-']):not([class*=' bg-']) {
+    color: #0f172a;
+  }
+
+  html:not(.dark) .text-slate-300:not([class^='bg-']):not([class*=' bg-']) {
+    color: #334155;
+  }
+
+  html:not(.dark) .text-slate-400:not([class^='bg-']):not([class*=' bg-']),
+  html:not(.dark) .text-slate-500:not([class^='bg-']):not([class*=' bg-']) {
+    color: #5b6b80;
+  }
+}
+
+/*
  * Respect the OS "reduce motion" setting: reveals become instant rather than
  * animating, which is also what a screenshot tool will capture.
  */

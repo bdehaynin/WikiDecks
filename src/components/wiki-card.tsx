@@ -1,7 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import Image from 'next/image';
-import { Puzzle, Shield, Star, Swords } from 'lucide-react';
+import { Eye, EyeOff, Puzzle, Shield, Star, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
@@ -140,8 +141,13 @@ export function WikiCard({
   // sheen across the frame; the two treatments compose freely.
   const fullArt = treatment.isFullArt;
   const shiny = treatment.isShiny;
-  // Moderation preference (device-local): blur every card photo.
-  const blurArtwork = useArtworkBlur();
+  // Moderation preference: blur every card photo until the player opts
+  // out globally or peeks at this one ("Click to reveal" toggles per
+  // card). The peek is a real button, so the selectable card's click
+  // guard (`closest('button')`) keeps it from opening details.
+  const [blurArtwork] = useArtworkBlur();
+  const [revealed, setRevealed] = useState(false);
+  const blurred = blurArtwork && !revealed;
 
   return (
     <article
@@ -204,7 +210,7 @@ export function WikiCard({
             className={cn(
               'object-cover transition-transform duration-300 group-hover:scale-105',
               shiny && '[filter:invert(1)_hue-rotate(180deg)]',
-              blurArtwork && 'scale-110 blur-md',
+              blurred && 'scale-110 blur-md',
             )}
           />
         ) : (
@@ -225,6 +231,22 @@ export function WikiCard({
             data-testid="shiny-foil"
             className="card-holo-foil-overlay pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(255,255,255,0.35)_45%,rgba(190,160,255,0.45)_50%,rgba(255,255,255,0.35)_55%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
           />
+        ) : null}
+        {blurArtwork && card.imageUrl ? (
+          <button
+            type="button"
+            onClick={() => setRevealed((value) => !value)}
+            aria-pressed={revealed}
+            title={revealed ? 'Blur this artwork again' : 'Reveal this artwork'}
+            className="absolute bottom-2 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white ring-1 ring-white/30 transition-colors hover:bg-black/85"
+          >
+            {revealed ? (
+              <EyeOff className="h-3 w-3" aria-hidden />
+            ) : (
+              <Eye className="h-3 w-3" aria-hidden />
+            )}
+            {revealed ? 'Blur' : 'Click to reveal'}
+          </button>
         ) : null}
 
         <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">

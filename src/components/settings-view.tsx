@@ -25,8 +25,6 @@ import {
   LogIn,
   LogOut,
   MessagesSquare,
-  Monitor,
-  Moon,
   Palette,
   ShieldAlert,
   Sparkles,
@@ -42,17 +40,21 @@ import {
   deleteAccount,
   errorMessage,
   getAccount,
+  getUserSettings,
+  setUserSettings,
   startCheckout,
+  updateUsername,
   type AccountInfo,
 } from '@/lib/api-client';
-import { setArtworkBlurPreference, useArtworkBlur, useSoundEnabled } from '@/lib/settings';
+import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, parseUsername } from '@/lib/username';
+import { useArtworkBlur, useSoundEnabled } from '@/lib/settings';
 import { PLAY_MATS, ROOM_BACKGROUNDS, useStageCosmetics } from '@/lib/cosmetics';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
-import { useTheme, type ThemePreference } from './theme-provider';
+import { ThemeSelector } from './theme-provider';
 
 /** Community invite, configured per deployment. Hidden when unset. */
 const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
@@ -60,9 +62,8 @@ const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
 const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
 
 export function SettingsView() {
-  const { data: session, status } = useSession();
+  const { data: session, status, update } = useSession();
   const { coins, tier, isPro } = usePlayer();
-  const { preference, setPreference } = useTheme();
   const { notify } = useToast();
   const [soundOn, setSoundOn] = useSoundEnabled();
 
@@ -179,6 +180,7 @@ export function SettingsView() {
         <p className="text-xs text-slate-500">
           Tier: {isPro ? 'PRO' : tier}. Manage billing below or on the PRO page.
         </p>
+        <UsernameEditor current={session.user.username} onRenamed={() => void update()} />
       </section>
 
       {/* ------------------------------------------------------------ PRO hub */}
@@ -273,7 +275,8 @@ export function SettingsView() {
           <span className="text-sm text-slate-200">
             Blur sensitive card artwork
             <span className="block text-xs text-slate-500">
-              Applies a blur over every card photo until toggled off.
+              Applies a blur over every card photo. Saved to your account and this device — click a
+              blurred photo to peek at it.
             </span>
           </span>
           <ArtworkBlurSwitch />
@@ -286,27 +289,9 @@ export function SettingsView() {
           <Palette className="h-4 w-4 text-violet-400" aria-hidden />
           Appearance
         </h2>
-        <div className="flex gap-2" role="radiogroup" aria-label="Theme">
-          <ThemeOption
-            value="dark"
-            current={preference}
-            onPick={setPreference}
-            icon={<Moon className="h-4 w-4" aria-hidden />}
-            label="Dark"
-            hint="The WikiDecks look"
-          />
-          <ThemeOption
-            value="system"
-            current={preference}
-            onPick={setPreference}
-            icon={<Monitor className="h-4 w-4" aria-hidden />}
-            label="System"
-            hint="Follows the OS when a light theme ships"
-          />
-        </div>
+        <ThemeSelector />
         <p className="text-xs text-slate-500">
-          Saved on this device. WikiDecks is dark-first today; your choice is remembered for when
-          more themes arrive.
+          Saved on this device. Light brightens the app chrome; card artwork never changes.
         </p>
       </section>
 
@@ -325,6 +310,87 @@ export function SettingsView() {
 
       <DangerZone username={session.user.username} />
     </div>
+  );
+}
+
+/**
+ * Rename the account (OAuth and credentials users alike). The session
+ * refreshes through `update()` so the navbar shows the new name without a
+ * sign-out; the `jwt` callback re-reads the row, so the database — not the
+ * client — is the authority on what the name became.
+ */
+function UsernameEditor({ current, onRenamed }: { current: string; onRenamed: () => void }) {
+  const { notify } = useToast();
+  const [draft, setDraft] = useState(current);
+  const [isSaving, setIsSaving] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // The tile above updates after a rename (session refresh): follow it so
+  // the editor never shows a stale name.
+  useEffect(() => {
+    setDraft(current);
+  }, [current]);
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    const parsed = parseUsername(draft);
+    if (!parsed.ok) {
+      setFeedback(
+        parsed.reason === 'BAD_LENGTH'
+          ? `Usernames must be ${USERNAME_MIN_LENGTH}–${USERNAME_MAX_LENGTH} characters.`
+          : parsed.reason === 'BAD_CHARS'
+            ? 'Usernames may only use letters, digits, _ and -.'
+            : 'Type a new username first.',
+      );
+      return;
+    }
+    if (parsed.username === current) {
+      setFeedback('That is already your username.');
+      return;
+    }
+    setIsSaving(true);
+    setFeedback(null);
+    try {
+      const result = await updateUsername(parsed.username);
+      notify(`You are now ${result.username}.`, 'success');
+      onRenamed();
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not save your username.');
+      setFeedback(message);
+      notify(message);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void save(event)} className="space-y-2">
+      <label
+        htmlFor="account-username"
+        className="block text-[11px] font-medium uppercase tracking-wider text-slate-500"
+      >
+        Display name ({USERNAME_MIN_LENGTH}–{USERNAME_MAX_LENGTH} chars, a–z 0–9 _ -)
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <input
+          id="account-username"
+          type="text"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          maxLength={USERNAME_MAX_LENGTH + 4}
+          autoComplete="username"
+          className="min-w-[12rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        />
+        <button type="submit" disabled={isSaving} className="btn-primary">
+          {isSaving ? 'Saving…' : 'Save name'}
+        </button>
+      </div>
+      {feedback ? (
+        <p role="alert" className="text-xs text-red-300">
+          {feedback}
+        </p>
+      ) : null}
+    </form>
   );
 }
 
@@ -368,14 +434,50 @@ function NotificationToggle() {
 }
 
 function ArtworkBlurSwitch() {
-  const blur = useArtworkBlur();
+  const [blur, setBlur] = useArtworkBlur();
+  const { notify } = useToast();
+  const [isSaving, setIsSaving] = useState(false);
+
+  // The account value wins whenever it loads (cross-device truth); the
+  // device mirror already painted the first frame from localStorage.
+  useEffect(() => {
+    let cancelled = false;
+    void getUserSettings()
+      .then((result) => {
+        if (!cancelled) setBlur(result.settings.blurArtwork);
+      })
+      .catch(() => {
+        // Offline or signed out: the device mirror stands alone.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [setBlur]);
+
+  async function toggle(next: boolean) {
+    const previous = blur;
+    setBlur(next);
+    setIsSaving(true);
+    try {
+      await setUserSettings({ blurArtwork: next });
+    } catch (cause) {
+      // Server write failed: roll the switch back so it never lies about
+      // what is stored, and say so.
+      setBlur(previous);
+      notify(errorMessage(cause, 'Could not save the blur setting.'));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   return (
     <input
       type="checkbox"
       role="switch"
       aria-label="Blur sensitive card artwork"
       checked={blur}
-      onChange={(event) => setArtworkBlurPreference(event.target.checked)}
+      disabled={isSaving}
+      onChange={(event) => void toggle(event.target.checked)}
       className="h-5 w-5 accent-blue-500"
     />
   );
@@ -549,43 +651,5 @@ function ProfileTile({
         <span className="truncate">{value}</span>
       </dd>
     </div>
-  );
-}
-
-function ThemeOption({
-  value,
-  current,
-  onPick,
-  icon,
-  label,
-  hint,
-}: {
-  value: ThemePreference;
-  current: ThemePreference;
-  onPick: (value: ThemePreference) => void;
-  icon: React.ReactNode;
-  label: string;
-  hint: string;
-}) {
-  const active = current === value;
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={active}
-      onClick={() => onPick(value)}
-      className={cn(
-        'flex flex-1 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
-        active
-          ? 'border-blue-400 bg-blue-500/10'
-          : 'border-surface-border bg-surface-sunken hover:border-slate-500',
-      )}
-    >
-      <span className={cn(active ? 'text-blue-300' : 'text-slate-500')}>{icon}</span>
-      <span>
-        <span className="block text-sm font-medium text-white">{label}</span>
-        <span className="block text-[11px] text-slate-500">{hint}</span>
-      </span>
-    </button>
   );
 }

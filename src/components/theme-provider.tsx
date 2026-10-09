@@ -5,11 +5,11 @@
  * ---------------------------------------------------------------------------
  * Class-based theme state, persisted in `localStorage`.
  *
- * WikiDecks ships a single dark-first theme: every surface token in
- * `tailwind.config.ts` is dark, and no `dark:` variants exist anywhere, so
- * the resolved theme is always dark. This provider still owns the toggle
- * plumbing (preference state, `dark` class on `<html>`, `color-scheme`)
- * so a future light theme only needs tokens — no component changes.
+ * Two explicit choices — Light first, Dark second — and no System option:
+ * an explicit toggle beats a brightness guess. The `dark` class on `<html>`
+ * drives the dark look; without it the light chrome layer in `globals.css`
+ * (`html:not(.dark)` overrides) takes over. Card artwork is untouched in
+ * both modes.
  */
 
 import {
@@ -21,24 +21,36 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Moon, Sun } from 'lucide-react';
 
-export type ThemePreference = 'dark' | 'system';
+import { cn } from '@/lib/cn';
+
+export type ThemePreference = 'light' | 'dark';
 
 const STORAGE_KEY = 'wikidex-theme';
 
 interface ThemeContextValue {
   preference: ThemePreference;
   setPreference: (preference: ThemePreference) => void;
-  /** Always 'dark' today; derived so callers never branch on tokens. */
-  resolved: 'dark';
+  /** The applied theme (== preference; no OS guessing). */
+  resolved: ThemePreference;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+/**
+ * Parse a stored preference. Anything outside Light/Dark — including the
+ * retired `system` value — falls back to Dark, so legacy devices keep the
+ * look they always had.
+ */
+export function parseThemePreference(raw: string | null | undefined): ThemePreference {
+  if (raw === 'light' || raw === 'dark') return raw;
+  return 'dark';
+}
+
 function readStored(): ThemePreference {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored === 'system' ? 'system' : 'dark';
+    return parseThemePreference(window.localStorage.getItem(STORAGE_KEY));
   } catch {
     return 'dark';
   }
@@ -54,11 +66,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // Single dark theme: the class is always present. When a light theme
-    // ships, this effect becomes the `preference === 'dark' || system-is-dark`
-    // branch and nothing else changes.
-    document.documentElement.classList.add('dark');
-    document.documentElement.style.colorScheme = 'dark';
+    // The single class switch the whole theme hangs on: present for Dark,
+    // absent for Light (whose chrome lives in `globals.css`).
+    document.documentElement.classList.toggle('dark', preference === 'dark');
+    document.documentElement.style.colorScheme = preference;
   }, [preference]);
 
   const setPreference = useCallback((next: ThemePreference) => {
@@ -71,7 +82,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ preference, setPreference, resolved: 'dark' }),
+    () => ({ preference, setPreference, resolved: preference }),
     [preference, setPreference],
   );
 
@@ -82,4 +93,70 @@ export function useTheme(): ThemeContextValue {
   const context = useContext(ThemeContext);
   if (context) return context;
   return { preference: 'dark', setPreference: () => undefined, resolved: 'dark' };
+}
+
+/**
+ * Light-first theme radio group for `/settings`. Order is the contract:
+ * Light, then Dark — no System option.
+ */
+export function ThemeSelector() {
+  const { preference, setPreference } = useTheme();
+  return (
+    <div className="flex gap-2" role="radiogroup" aria-label="Theme">
+      <ThemeOption
+        value="light"
+        current={preference}
+        onPick={setPreference}
+        icon={<Sun className="h-4 w-4" aria-hidden />}
+        label="Light"
+        hint="Bright chrome, same cards"
+      />
+      <ThemeOption
+        value="dark"
+        current={preference}
+        onPick={setPreference}
+        icon={<Moon className="h-4 w-4" aria-hidden />}
+        label="Dark"
+        hint="The WikiDecks look"
+      />
+    </div>
+  );
+}
+
+function ThemeOption({
+  value,
+  current,
+  onPick,
+  icon,
+  label,
+  hint,
+}: {
+  value: ThemePreference;
+  current: ThemePreference;
+  onPick: (value: ThemePreference) => void;
+  icon: React.ReactNode;
+  label: string;
+  hint: string;
+}) {
+  const active = current === value;
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      onClick={() => onPick(value)}
+      className={cn(
+        'flex flex-1 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
+        active
+          ? 'border-blue-400 bg-blue-500/10'
+          : 'border-surface-border bg-surface-sunken hover:border-slate-500',
+      )}
+    >
+      <span className={cn(active ? 'text-blue-300' : 'text-slate-500')}>{icon}</span>
+      <span>
+        <span className="block text-sm font-medium text-white">{label}</span>
+        <span className="block text-[11px] text-slate-500">{hint}</span>
+      </span>
+    </button>
+  );
 }

@@ -79,6 +79,9 @@ model User {
   showcaseCards  String[] @default([])
   showcaseTheme  String   @default("default_slate")
   showcaseThemes String[] @default(["default_slate"])
+  /// Moderation: blur every card photo until toggled off (device-local
+  /// `localStorage` mirrors this so signed-out browsing still respects it).
+  blurArtwork Boolean @default(false)
   bio    String?
   /// Free-booster stockpile (see `lib/boosters.ts`). `freeBoosters` is the
   /// last reconciled count; `lastPackRefillAt` anchors the accrual clock
