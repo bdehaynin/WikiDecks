@@ -492,7 +492,13 @@ export function MarketplaceView() {
       {details ? (
         <CardDetailsModal
           card={toDisplayCard(details)}
-          owner={details.isSeller ? { userCardId: details.userCardId, inAuction: true } : null}
+          // Listings predate the favorite lock and never carry the star:
+          // escrow (`inAuction`) already gates these rows.
+          owner={
+            details.isSeller
+              ? { userCardId: details.userCardId, inAuction: true, isFavorite: false }
+              : null
+          }
           isPro={isPro}
           notify={notify}
           onClose={() => setDetails(null)}

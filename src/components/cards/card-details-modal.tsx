@@ -41,6 +41,7 @@ import {
   Gauge,
   Heart,
   Loader2,
+  Lock,
   Recycle,
   Shield,
   Swords,
@@ -54,6 +55,7 @@ import {
   getMarketHistory,
   type PriceHistory,
 } from '@/lib/api-client';
+import { FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
 import {
   attributionText,
   dustValue,
@@ -79,6 +81,9 @@ export interface CardDetailsOwner {
   userCardId: string;
   /** True while the copy backs an ACTIVE auction (escrow lock). */
   inAuction: boolean;
+  /** True while the copy is starred: favorited copies are locked out of
+      every outbound move (sell, trade, gift, recycle). */
+  isFavorite: boolean;
 }
 
 export function CardDetailsModal({
@@ -165,6 +170,9 @@ export function CardDetailsModal({
 
   const wished = isWishlisted(wishlist, card.id);
   const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
+  // Favorite lock: the star (owner flag or card flag — same copy either
+  // way) disables every outbound move and pins the banner below.
+  const favorited = owner !== null && (owner.isFavorite || card.isFavorite);
 
   async function dust() {
     if (!owner || isDusting) return;
@@ -179,9 +187,11 @@ export function CardDetailsModal({
       onClose();
     } catch (cause) {
       const message =
-        cause instanceof ApiError && cause.status === 409
-          ? 'That copy is locked (auction or trade) and cannot be recycled.'
-          : errorMessage(cause, 'Could not recycle the card.');
+        cause instanceof ApiError && cause.status === 400
+          ? FAVORITE_LOCK_MESSAGE
+          : cause instanceof ApiError && cause.status === 409
+            ? 'That copy is locked (auction or trade) and cannot be recycled.'
+            : errorMessage(cause, 'Could not recycle the card.');
       tell(message, 'error');
     } finally {
       setIsDusting(false);
@@ -343,6 +353,27 @@ export function CardDetailsModal({
                     <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500">
                       Listed on the Auction House — cancel the listing to recycle it.
                     </p>
+                  ) : favorited ? (
+                    <>
+                      <span className="flex-1" title="Retirez-la des favoris d'abord">
+                        <span
+                          aria-disabled="true"
+                          className="btn-primary flex w-full cursor-not-allowed items-center justify-center opacity-50"
+                        >
+                          <Gavel className="h-4 w-4" aria-hidden />
+                          Sell on Auction House
+                        </span>
+                      </span>
+                      <span className="flex-1" title="Retirez-la des favoris d'abord">
+                        <span
+                          aria-disabled="true"
+                          className="btn-ghost flex w-full cursor-not-allowed items-center justify-center opacity-50"
+                        >
+                          <Recycle className="h-4 w-4" aria-hidden />
+                          Recycle (+{dustValue()})
+                        </span>
+                      </span>
+                    </>
                   ) : (
                     <>
                       <Link href="/auctions" className="btn-primary flex-1 text-center">
@@ -391,6 +422,18 @@ export function CardDetailsModal({
           {feedback ? (
             <p role="status" className="text-xs text-slate-400">
               {feedback}
+            </p>
+          ) : null}
+
+          {/* Favorite lock banner, pinned at the foot of the modal. */}
+          {favorited ? (
+            <p
+              role="status"
+              className="flex items-center gap-2 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2.5 text-xs text-yellow-200"
+            >
+              <Lock className="h-4 w-4 shrink-0" aria-hidden />
+              Carte en favori : verrouillée. Retirez-la des favoris pour la vendre, la défausser ou
+              l&apos;échanger.
             </p>
           ) : null}
         </div>

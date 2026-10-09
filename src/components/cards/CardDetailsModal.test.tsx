@@ -88,7 +88,7 @@ function testCard(overrides: Partial<DisplayCard> = {}): DisplayCard {
   };
 }
 
-const OWNER = { userCardId: 'copy-1', inAuction: false };
+const OWNER = { userCardId: 'copy-1', inAuction: false, isFavorite: false };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -310,7 +310,7 @@ describe('CardDetailsModal owner actions', () => {
     render(
       <CardDetailsModal
         card={testCard()}
-        owner={{ userCardId: 'copy-1', inAuction: true }}
+        owner={{ userCardId: 'copy-1', inAuction: true, isFavorite: false }}
         isPro={false}
         onClose={() => {}}
         onChanged={() => {}}
@@ -318,6 +318,22 @@ describe('CardDetailsModal owner actions', () => {
     );
     expect(screen.queryByRole('button', { name: /recycle/i })).toBeNull();
     expect(screen.getByText(/cancel the listing to recycle/i)).toBeDefined();
+    expect(mockedDust).not.toHaveBeenCalled();
+  });
+
+  it('pins the favorite banner and disables sell/recycle while starred', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={{ userCardId: 'copy-1', inAuction: false, isFavorite: true }}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByText(/carte en favori : verrouillée/i)).toBeDefined();
+    expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /recycle/i })).toBeNull();
     expect(mockedDust).not.toHaveBeenCalled();
   });
 

@@ -14,6 +14,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { FAVORITE_LOCK_CODE, FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
 import { giftWishlistCard } from '@/lib/server/guilds';
 
 export const runtime = 'nodejs';
@@ -57,6 +58,11 @@ export async function POST(request: Request) {
       case 'locked':
         return fail('That copy is tied up (auction or pending trade).', 409, {
           code: 'COPY_LOCKED',
+        });
+      case 'favorited':
+        return fail(FAVORITE_LOCK_MESSAGE, 400, {
+          code: FAVORITE_LOCK_CODE,
+          userCardId,
         });
       case 'no_wishlist':
         return fail('That wishlist want is gone.', 404);

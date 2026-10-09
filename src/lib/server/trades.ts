@@ -36,6 +36,7 @@ export type CreateTradeResult =
   | { kind: 'receiver_not_found' }
   | { kind: 'self_trade' }
   | { kind: 'not_owned'; userCardId: string; side: TradeSide }
+  | { kind: 'favorited'; userCardId: string }
   | { kind: 'locked'; userCardId: string };
 
 export async function createTrade(
@@ -53,7 +54,7 @@ export async function createTrade(
 
     const copies = await tx.userCard.findMany({
       where: { id: { in: [...input.senderCardIds, ...input.receiverCardIds] } },
-      select: { id: true, userId: true, cardId: true, inAuction: true },
+      select: { id: true, userId: true, cardId: true, inAuction: true, isFavorite: true },
     });
     const byId = new Map(copies.map((copy) => [copy.id, copy]));
 
@@ -72,6 +73,13 @@ export async function createTrade(
 
     // Copies change owners by rewriting `UserCard.userId` per instance, so
     // receiving a card already in the collection simply adds another copy.
+
+    // Favorited copies are locked out of every outbound move: starring is
+    // an explicit protection against accidental loss.
+    const starred = [...byId.values()].find((copy) => copy.isFavorite);
+    if (starred) {
+      return { kind: 'favorited', userCardId: starred.id } as const;
+    }
 
     // Copies on the auction block cannot be offered — checked two ways:
     // the ACTIVE-auction query below, plus the explicit escrow flag (which
@@ -266,6 +274,7 @@ export type RespondResult =
   | { kind: 'not_pending' }
   | { kind: 'forbidden'; detail: string }
   | { kind: 'stale'; userCardId: string }
+  | { kind: 'favorited'; userCardId: string }
   | { kind: 'locked'; userCardId: string };
 
 export async function respondTrade(
@@ -278,7 +287,9 @@ export async function respondTrade(
       where: { id: tradeId },
       include: {
         offeredCards: {
-          include: { userCard: { select: { id: true, userId: true, cardId: true } } },
+          include: {
+            userCard: { select: { id: true, userId: true, cardId: true, isFavorite: true } },
+          },
         },
       },
     });
@@ -322,7 +333,14 @@ export async function respondTrade(
     }
 
     // ACCEPT — the atomic swap. Re-verify everything inside this
-    // transaction: holdings may have moved since the proposal.
+    // transaction: holdings may have moved since the proposal. A star added
+    // after proposing locks the swap: favoriting protects the copy even
+    // against proposals the owner already made.
+    const starred = trade.offeredCards.find((slot) => slot.userCard.isFavorite);
+    if (starred) {
+      return { kind: 'favorited', userCardId: starred.userCardId } as const;
+    }
+
     const slots = trade.offeredCards.map((slot) => ({
       userCardId: slot.userCardId,
       side: (slot.side === 'RECEIVER' ? 'RECEIVER' : 'SENDER') as TradeSide,

@@ -531,6 +531,7 @@ export type GiftResult =
   | { kind: 'not_member' }
   | { kind: 'not_owned' }
   | { kind: 'not_duplicate' }
+  | { kind: 'favorited' }
   | { kind: 'locked' }
   | { kind: 'no_wishlist' }
   | { kind: 'not_wanted' }
@@ -563,10 +564,12 @@ export async function giftWishlistCard(
         id: true,
         userId: true,
         inAuction: true,
+        isFavorite: true,
         card: { select: { id: true, displayTitle: true, rarity: true } },
       },
     });
     if (!copy || copy.userId !== giverId) return { kind: 'not_owned' } as const;
+    if (copy.isFavorite) return { kind: 'favorited' } as const;
     if (copy.inAuction) return { kind: 'locked' } as const;
     const live = await tx.auction.findFirst({
       where: { userCardId, status: 'ACTIVE' },

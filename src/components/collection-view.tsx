@@ -483,7 +483,11 @@ export function CollectionView() {
       {details ? (
         <CardDetailsModal
           card={details}
-          owner={{ userCardId: details.userCardId, inAuction: details.inAuction }}
+          owner={{
+            userCardId: details.userCardId,
+            inAuction: details.inAuction,
+            isFavorite: details.isFavorite,
+          }}
           isPro={data?.isPro ?? false}
           notify={notify}
           onClose={() => setDetails(null)}

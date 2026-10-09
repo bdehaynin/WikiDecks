@@ -6,6 +6,10 @@
  *
  *   npm run db:seed
  *
+ * Set `SEED_CARDS_ONLY=1` to refresh just the catalogue (plus the
+ * achievement definitions) without touching the demo account — the safe
+ * mode for a database that already holds real players.
+ *
  * ## Why cards are generated offline
  *
  * Each card costs two Wikimedia API requests. Doing that during a request
@@ -329,8 +333,12 @@ function printSummary(profiles: readonly CardProfile[]): void {
 }
 
 async function main(): Promise<void> {
+  // Cards-only mode (`SEED_CARDS_ONLY=1`) skips the demo account entirely:
+  // card upserts are purely additive, so a live database with real players
+  // can take the expanded catalogue without resetting anyone's balance.
   // Checked before any write so a refusal leaves the database untouched.
-  await assertSafeToSeedDemo();
+  const cardsOnly = process.env.SEED_CARDS_ONLY === '1';
+  if (!cardsOnly) await assertSafeToSeedDemo();
 
   const profiles = await generateCatalogue();
 
@@ -344,6 +352,12 @@ async function main(): Promise<void> {
   printSummary(profiles);
 
   await seedAchievements();
+
+  if (cardsOnly) {
+    process.stdout.write('\nCards-only seed: demo account untouched.\n');
+    process.stdout.write('Done.\n');
+    return;
+  }
 
   const userId = await createDemoUser();
   await createDemoGuild(userId);

@@ -27,6 +27,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { FAVORITE_LOCK_CODE, FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS } from '@/lib/scoring';
@@ -213,6 +214,11 @@ export async function POST(request: Request) {
         // Same shape as not_found would be ideal for privacy, but the caller
         // just named a copy id they presumably saw — 403 is clearer UX here.
         return fail('You can only auction cards you own.', 403);
+      case 'favorited':
+        return fail(FAVORITE_LOCK_MESSAGE, 400, {
+          code: FAVORITE_LOCK_CODE,
+          userCardId: parsed.input.userCardId,
+        });
       case 'already_listed':
         return fail('That copy is already listed.', 409);
       case 'capped':

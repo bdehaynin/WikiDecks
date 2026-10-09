@@ -11,6 +11,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { FAVORITE_LOCK_CODE, FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
 import { createAuction } from '@/lib/auctions/engine';
 import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
@@ -72,6 +73,11 @@ export async function POST(request: Request) {
         return fail('Card copy not found.', 404);
       case 'not_owned':
         return fail('You can only auction cards you own.', 403);
+      case 'favorited':
+        return fail(FAVORITE_LOCK_MESSAGE, 400, {
+          code: FAVORITE_LOCK_CODE,
+          userCardId: parsed.input.userCardId,
+        });
       case 'already_listed':
         return fail('That copy is already listed.', 409);
       case 'capped':

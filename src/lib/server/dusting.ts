@@ -12,8 +12,10 @@
  *
  * Copies backing an ACTIVE auction (explicit `inAuction` flag or a live row
  * as a safety net) and copies pinned in a PENDING trade are refused with
- * `locked`. Deleting either would strand someone else's escrow or break a
- * proposal the receiver is about to accept.
+ * `locked`. Favorited copies are refused with `favorited`: the star is a
+ * lock against accidental loss. Deleting any of them would strand someone
+ * else's escrow, break a proposal the receiver is about to accept, or
+ * destroy a card the player explicitly protected.
  */
 
 import { prisma } from '@/lib/prisma';
@@ -23,16 +25,18 @@ import { TRADE_PENDING } from '../trades';
 export type DustResult =
   | { kind: 'ok'; userCardId: string; coinsCredited: number; coins: number }
   | { kind: 'not_found' }
+  | { kind: 'favorited' }
   | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' };
 
 export async function dustUserCard(userId: string, userCardId: string): Promise<DustResult> {
   return prisma.$transaction(async (tx) => {
     const copy = await tx.userCard.findUnique({
       where: { id: userCardId },
-      select: { id: true, userId: true, inAuction: true },
+      select: { id: true, userId: true, inAuction: true, isFavorite: true },
     });
     if (!copy || copy.userId !== userId) return { kind: 'not_found' } as const;
 
+    if (copy.isFavorite) return { kind: 'favorited' } as const;
     if (copy.inAuction) return { kind: 'locked', reason: 'IN_AUCTION' } as const;
     const liveAuction = await tx.auction.findFirst({
       where: { userCardId, status: 'ACTIVE' },

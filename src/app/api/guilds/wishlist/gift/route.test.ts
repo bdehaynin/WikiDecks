@@ -79,4 +79,17 @@ describe('POST /api/guilds/wishlist/gift', () => {
     mockedGift.mockResolvedValue({ kind: 'self_gift' });
     expect((await POST(post({ userCardId: 'c-9' }))).status).toBe(400);
   });
+
+  it('refuses favorited copies at 400 with the lock message', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedGift.mockResolvedValue({ kind: 'favorited' });
+    const res = await POST(post({ userCardId: 'c-1' }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual(
+      expect.objectContaining({
+        code: 'FAVORITE_LOCKED',
+        error: 'Favorited cards are locked and cannot be traded, sold, or discarded.',
+      }),
+    );
+  });
 });
