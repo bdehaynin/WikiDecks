@@ -1156,6 +1156,32 @@ export function getBattleQuestions(cardId: string): Promise<{
   return request(`/api/battles/questions?cardId=${encodeURIComponent(cardId)}`);
 }
 
+export interface WikiSuggestion {
+  title: string;
+  description: string;
+  url: string;
+}
+
+/** Live Wikipedia title suggestions (read-only, nothing minted). */
+export function searchWikipedia(query: string): Promise<{
+  query: string;
+  suggestions: WikiSuggestion[];
+}> {
+  return request(`/api/cards/discover?q=${encodeURIComponent(query)}`);
+}
+
+/** Mint one Wikipedia topic as a playable card (or fetch the stored row). */
+export function discoverCard(title: string): Promise<{
+  card: PurchasedCard;
+  fresh: boolean;
+}> {
+  return request('/api/cards/discover', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Guilds, chat, achievements, leaderboards
 // ---------------------------------------------------------------------------

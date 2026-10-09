@@ -13,7 +13,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Loader2, Search } from 'lucide-react';
 
-import { errorMessage, getCatalogue, toDisplayCard, type PurchasedCard } from '@/lib/api-client';
+import {
+  discoverCard,
+  errorMessage,
+  getCatalogue,
+  searchWikipedia,
+  toDisplayCard,
+  type PurchasedCard,
+  type WikiSuggestion,
+} from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
@@ -146,6 +154,14 @@ export function CatalogView() {
           <p className="text-center text-xs text-slate-500">
             Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} known cards.
           </p>
+          {debouncedSearch && !isLoading ? (
+            <DiscoverRow
+              query={debouncedSearch}
+              localCount={totalCount}
+              onMinted={(card) => setDetails(toDisplayCard(card))}
+              onError={setError}
+            />
+          ) : null}
           {cards.length < totalCount ? (
             <div className="text-center">
               <button
@@ -180,5 +196,96 @@ export function CatalogView() {
         />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Live Wikipedia fallback for thin catalogue results: when the local
+ * search returns fewer than five cards, offer opensearch suggestions with
+ * a "mint it" badge. Minting is explicit and rate-limited (sign-in
+ * required) — packs and searches never auto-create.
+ */
+function DiscoverRow({
+  query,
+  localCount,
+  onMinted,
+  onError,
+}: {
+  query: string;
+  localCount: number;
+  onMinted: (card: PurchasedCard) => void;
+  onError: (message: string | null) => void;
+}) {
+  const [suggestions, setSuggestions] = useState<WikiSuggestion[]>([]);
+  const [minting, setMinting] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (localCount >= 5) {
+      setSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    void searchWikipedia(query)
+      .then((result) => {
+        if (!cancelled) setSuggestions(result.suggestions);
+      })
+      .catch(() => {
+        // Local results stand alone when upstream is unreachable.
+        if (!cancelled) setSuggestions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [query, localCount]);
+
+  if (localCount >= 5 || suggestions.length === 0) return null;
+
+  async function mint(title: string) {
+    if (minting) return;
+    setMinting(title);
+    onError(null);
+    try {
+      const result = await discoverCard(title);
+      onMinted(result.card);
+    } catch (cause) {
+      onError(errorMessage(cause, 'Could not discover that card.'));
+    } finally {
+      setMinting(null);
+    }
+  }
+
+  return (
+    <section className="panel space-y-2 p-4" aria-label="Discover on Wikipedia">
+      <p className="text-xs text-slate-500">
+        Only {localCount} local {localCount === 1 ? 'hit' : 'hits'} — mint one straight from
+        Wikipedia:
+      </p>
+      <ul className="space-y-1.5">
+        {suggestions.map((suggestion) => (
+          <li key={suggestion.title}>
+            <button
+              type="button"
+              onClick={() => void mint(suggestion.title)}
+              disabled={minting !== null}
+              className="flex w-full items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-left ring-1 ring-surface-border transition-colors hover:ring-slate-500 disabled:opacity-60"
+            >
+              <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-inset ring-emerald-500/40">
+                Découvrir cette carte Wikipédia
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-slate-100">
+                  {minting === suggestion.title ? 'Minting…' : suggestion.title}
+                </span>
+                {suggestion.description ? (
+                  <span className="block truncate text-xs text-slate-500">
+                    {suggestion.description}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

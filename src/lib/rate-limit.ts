@@ -55,6 +55,12 @@ export class SlidingWindowLimiter {
 /** Registration abuse guard: 10 accounts per 10 minutes per IP. */
 export const registerLimiter = new SlidingWindowLimiter(10, 10 * 60 * 1000);
 
+/** Live Wikipedia suggestions: 30 lookups per minute per IP (upstream proxy). */
+export const discoverSuggestLimiter = new SlidingWindowLimiter(30, 60 * 1000);
+
+/** On-demand card mints: 10 per hour per account (database writes). */
+export const discoverMintLimiter = new SlidingWindowLimiter(10, 60 * 60 * 1000);
+
 /** Best-effort client identity for limiting: first forwarded address. */
 export function clientIpFromHeaders(headers: Headers): string {
   const forwarded = headers.get('x-forwarded-for');
