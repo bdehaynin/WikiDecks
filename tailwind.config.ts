@@ -115,6 +115,11 @@ const config: Config = {
           '0%': { transform: 'translateY(70%)', opacity: '0' },
           '100%': { transform: 'translateY(0)', opacity: '1' },
         },
+        // Golden anticipation particles for SR+ pulls: twinkling motes.
+        'sparkle-twinkle': {
+          '0%, 100%': { transform: 'scale(0.4)', opacity: '0.25' },
+          '50%': { transform: 'scale(1.15)', opacity: '1' },
+        },
       },
       animation: {
         'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
@@ -122,6 +127,7 @@ const config: Config = {
         foil: 'foil 3.5s linear infinite',
         'cut-laser': 'cut-laser 0.75s ease-in-out both',
         'peek-up': 'peek-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'sparkle-twinkle': 'sparkle-twinkle 1.8s ease-in-out infinite',
       },
     },
   },

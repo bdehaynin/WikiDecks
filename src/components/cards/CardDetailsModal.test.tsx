@@ -383,6 +383,16 @@ describe('card variants', () => {
     expect(screen.getByTestId('variant-shiny')).toBeDefined();
   });
 
+  it('exposes the holo layer hook for upcoming shimmer assets', () => {
+    const { container } = render(
+      <WikiCard card={{ ...testCard(), variant: { isFullArt: false, isShiny: true } }} />,
+    );
+    expect(screen.getByTestId('shiny-foil').classList.contains('card-holo-foil-overlay')).toBe(
+      true,
+    );
+    expect(container.querySelector('.card-holo-foil-overlay')).not.toBeNull();
+  });
+
   it('dresses Legendary+ in anthracite, gold topo lines and a gold badge', () => {
     const { container } = render(
       <WikiCard

@@ -1,0 +1,68 @@
+/**
+ * app/api/collection/route.test.ts
+ * ---------------------------------------------------------------------------
+ * Route tests for the inclusive-OR rarity filter: single, multi and legacy
+ * params all land in the Prisma `in` clause, and unknown tiers are ignored
+ * rather than filtering everything out.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import { GET } from './route';
+
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    user: { findUnique: vi.fn() },
+    userCard: { findMany: vi.fn() },
+  },
+}));
+
+const mockedUserId = vi.mocked(getCurrentUserId);
+const mockedUser = vi.mocked(prisma.user.findUnique);
+const mockedCards = vi.mocked(prisma.userCard.findMany);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedUserId.mockResolvedValue('u-1');
+  mockedUser.mockResolvedValue({
+    coins: 0,
+    username: 'tester',
+    subscriptionTier: 'FREE',
+    subscriptionExpiresAt: null,
+    _count: { collection: 0 },
+    // The route only reads the whitelisted selection above.
+  } as never);
+  mockedCards.mockResolvedValue([]);
+});
+
+describe('GET /api/collection rarity filter', () => {
+  it('requires sign-in', async () => {
+    mockedUserId.mockResolvedValue(null);
+    expect((await GET(new Request('http://localhost/api/collection'))).status).toBe(401);
+  });
+
+  it('passes multiple rarities as an inclusive OR', async () => {
+    await GET(new Request('http://localhost/api/collection?rarities=RARE,SUPER_RARE'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as {
+      card?: { rarity?: { in?: string[] } };
+    };
+    expect(where.card?.rarity).toEqual({ in: ['RARE', 'SUPER_RARE'] });
+  });
+
+  it('merges the legacy single rarity param', async () => {
+    await GET(new Request('http://localhost/api/collection?rarity=COMMON&rarities=PC,COMMON'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as {
+      card?: { rarity?: { in?: string[] } };
+    };
+    expect(where.card?.rarity).toEqual({ in: ['PC', 'COMMON'] });
+  });
+
+  it('ignores unknown tiers instead of emptying the collection', async () => {
+    await GET(new Request('http://localhost/api/collection?rarities=BOGUS'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as Record<string, unknown>;
+    expect(where).not.toHaveProperty('card');
+  });
+});

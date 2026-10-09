@@ -49,6 +49,7 @@ import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
+import { NotificationBell } from './notification-bell';
 
 const NAV_ITEMS = [
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
@@ -87,7 +88,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Menu className="h-5 w-5" aria-hidden />
         </button>
         <Logo />
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-1">
+          <NotificationBell />
           <TopCoins />
         </div>
       </div>
@@ -126,6 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="lg:pl-60">
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="hidden items-center justify-end gap-2 pt-5 lg:flex">
+            <NotificationBell />
             <TopCoins />
           </div>
 

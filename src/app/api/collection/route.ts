@@ -50,11 +50,16 @@ export async function GET(request: Request) {
   const search = searchParams.get('q')?.trim() ?? '';
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
   const tag = searchParams.get('tag')?.trim() ?? '';
-  const rarityParam = searchParams.get('rarity');
 
-  const rarity: RarityTier | null = (RARITY_TIERS as readonly string[]).includes(rarityParam ?? '')
-    ? (rarityParam as RarityTier)
-    : null;
+  // Inclusive-OR rarity filter: `rarities=RARE,SUPER_RARE` matches either.
+  // The legacy single `rarity=` param still works and merges in.
+  const rarityParams = [
+    ...(searchParams.get('rarities')?.split(',') ?? []),
+    searchParams.get('rarity') ?? '',
+  ]
+    .map((entry) => entry.trim())
+    .filter((entry): entry is RarityTier => (RARITY_TIERS as readonly string[]).includes(entry));
+  const rarities = [...new Set(rarityParams)];
 
   const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
   const limit = Math.min(
@@ -66,7 +71,7 @@ export async function GET(request: Request) {
     userId,
     ...(favoritesOnly ? { isFavorite: true } : {}),
     ...(tag ? { tags: { has: tag } } : {}),
-    ...(rarity ? { card: { rarity } } : {}),
+    ...(rarities.length > 0 ? { card: { rarity: { in: rarities } } } : {}),
     ...(search
       ? {
           OR: [

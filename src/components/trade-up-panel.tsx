@@ -12,7 +12,7 @@
  * so a forged client claim steers nothing.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowUpCircle, FlaskConical, Loader2 } from 'lucide-react';
 
 import { sharedCollectionTag } from '@/lib/cards/variants';
@@ -20,8 +20,10 @@ import {
   ApiError,
   errorMessage,
   getCollection,
+  tradeUpBulkCraft,
   tradeUpCraft,
   type CollectionCard,
+  type TradeUpBulkResult,
   type TradeUpResult,
 } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -53,22 +55,29 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
   const [tier, setTier] = useState<RarityTier>('COMMON');
   const [result, setResult] = useState<TradeUpResult | null>(null);
+  const [bulkResult, setBulkResult] = useState<TradeUpBulkResult | null>(null);
   const [isCrafting, setIsCrafting] = useState(false);
+  const [isBulking, setIsBulking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const loadPanel = useCallback(async () => {
+    try {
+      const payload = await getCollection({ limit: 200 });
+      setCards(payload.cards);
+    } catch {
+      setCards([]);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    void getCollection({ limit: 200 })
-      .then((payload) => {
-        if (!cancelled) setCards(payload.cards);
-      })
-      .catch(() => {
-        if (!cancelled) setCards([]);
-      });
+    void loadPanel().finally(() => {
+      if (cancelled) return;
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadPanel]);
 
   const groups = useMemo(() => {
     const map = new Map<RarityTier, CollectionCard[]>();
@@ -81,17 +90,63 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
     return map;
   }, [cards]);
 
-  const eligible = groups.get(tier) ?? [];
+  const eligible = useMemo(() => groups.get(tier) ?? [], [groups, tier]);
   const inputs = eligible.slice(0, CRAFT_COUNT);
   const canCraft = inputs.length === CRAFT_COUNT;
   const successor = SUCCESSORS[tier] ?? null;
   const inherited = canCraft ? sharedCollectionTag(inputs.map((card) => card.categories)) : null;
+
+  // Bulk selection: duplicate extras keep one copy per card on the shelf;
+  // non-favorites sweep everything unlocked (leftovers stay).
+  function floored(ids: string[]): string[] {
+    return ids.slice(0, Math.floor(ids.length / CRAFT_COUNT) * CRAFT_COUNT);
+  }
+
+  const duplicateExtras = useMemo(() => {
+    const seen = new Set<string>();
+    const extras: string[] = [];
+    for (const card of eligible) {
+      if (seen.has(card.id)) extras.push(card.userCardId);
+      else seen.add(card.id);
+    }
+    return floored(extras);
+  }, [eligible]);
+
+  const nonFavorites = useMemo(
+    () => floored(eligible.filter((card) => !card.isFavorite).map((card) => card.userCardId)),
+    [eligible],
+  );
+
+  async function bulkCraft(ids: string[], label: string) {
+    if (ids.length === 0 || isBulking || isCrafting) return;
+    setIsBulking(true);
+    setError(null);
+    setResult(null);
+    setBulkResult(null);
+    try {
+      const outcome = await tradeUpBulkCraft(ids);
+      setBulkResult(outcome);
+      notify(
+        `${label}: ${outcome.craftCount} craft${outcome.craftCount === 1 ? '' : 's'}, ${outcome.consumedCount} copies consumed.`,
+        'success',
+      );
+      await loadPanel();
+      onCrafted();
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not complete the bulk trade-up.');
+      setError(message);
+      notify(message);
+    } finally {
+      setIsBulking(false);
+    }
+  }
 
   async function craft() {
     if (!canCraft || isCrafting) return;
     setIsCrafting(true);
     setError(null);
     setResult(null);
+    setBulkResult(null);
     try {
       const outcome = await tradeUpCraft(inputs.map((card) => card.userCardId));
       setResult(outcome);
@@ -191,6 +246,45 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
         </button>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => void bulkCraft(duplicateExtras, 'Duplicates traded up')}
+          disabled={duplicateExtras.length === 0 || isBulking || isCrafting}
+          className="btn-ghost"
+          title={
+            duplicateExtras.length === 0
+              ? 'No tradable duplicate sets at this tier'
+              : `Trade up ${duplicateExtras.length} duplicate copies`
+          }
+        >
+          {isBulking ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : (
+            <ArrowUpCircle className="h-4 w-4" aria-hidden />
+          )}
+          Trade up all duplicates ({duplicateExtras.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => void bulkCraft(nonFavorites, 'Non-favorites recycled')}
+          disabled={nonFavorites.length === 0 || isBulking || isCrafting}
+          className="btn-ghost"
+          title={
+            nonFavorites.length === 0
+              ? 'No tradable non-favorites at this tier'
+              : `Trade up ${nonFavorites.length} non-favorited copies`
+          }
+        >
+          {isBulking ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : (
+            <ArrowUpCircle className="h-4 w-4" aria-hidden />
+          )}
+          Recycle non-favorites ({nonFavorites.length})
+        </button>
+      </div>
+
       {error ? (
         <p
           role="alert"
@@ -198,6 +292,29 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
         >
           {error}
         </p>
+      ) : null}
+
+      {bulkResult ? (
+        <div className="space-y-2">
+          <p role="status" className="text-center text-sm text-slate-300">
+            {bulkResult.craftCount} new card{bulkResult.craftCount === 1 ? '' : 's'} from{' '}
+            {bulkResult.consumedCount} copies
+          </p>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {bulkResult.crafts.map((craft, index) => (
+              <li key={`${craft.reward.id}-${index}`}>
+                <WikiCard
+                  card={{
+                    ...craft.reward,
+                    isFavorite: false,
+                    acquiredAt: null,
+                    degraded: [],
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       {result ? (

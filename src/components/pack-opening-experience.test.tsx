@@ -126,4 +126,17 @@ describe('PackOpeningExperience', () => {
     fireEvent.click(screen.getByRole('button', { name: /neon cyberpunk/i }));
     expect(window.localStorage.getItem('wikidecks:mat')).toBe('neon-cyberpunk');
   });
+
+  it('bursts golden sparkles for SR+ pulls and stays quiet otherwise', async () => {
+    const rare = {
+      ...testOpening(),
+      deliveredRarities: ['COMMON', 'SUPER_RARE'] as Array<'COMMON' | 'SUPER_RARE'>,
+    };
+    const { unmount } = render(<PackOpeningExperience opening={rare} onComplete={() => {}} />);
+    expect(await screen.findByTestId('rare-sparkles', {}, { timeout: 5000 })).toBeDefined();
+    unmount();
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await screen.findByRole('button', { name: /face-down card/i }, { timeout: 5000 });
+    expect(screen.queryByTestId('rare-sparkles')).toBeNull();
+  });
 });

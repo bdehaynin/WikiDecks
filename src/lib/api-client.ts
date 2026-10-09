@@ -82,7 +82,10 @@ export interface CollectionCard extends DisplayCard {
 
 export interface CollectionQuery {
   q?: string;
+  /** Single-tier filter (legacy); merged with `rarities` server-side. */
   rarity?: RarityTier | null;
+  /** Inclusive-OR tier filter. */
+  rarities?: RarityTier[];
   favoritesOnly?: boolean;
   tag?: string | null;
   limit?: number;
@@ -167,6 +170,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
 
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.rarity) params.set('rarity', query.rarity);
+  if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','));
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
@@ -324,24 +328,26 @@ export function startCheckout(
   });
 }
 
+export interface TradeUpReward {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  imageUrl: string | null;
+  pageUrl: string;
+  rarity: RarityTier;
+  rarityLabel: string;
+  raritySlug: string;
+  atk: number;
+  def: number;
+  power: number;
+  pageviews: number;
+  categories: string[];
+  variant: CardVariant;
+}
+
 export interface TradeUpResult {
-  reward: {
-    id: string;
-    wikiTitle: string;
-    displayTitle: string;
-    snippet: string;
-    imageUrl: string | null;
-    pageUrl: string;
-    rarity: RarityTier;
-    rarityLabel: string;
-    raritySlug: string;
-    atk: number;
-    def: number;
-    power: number;
-    pageviews: number;
-    categories: string[];
-    variant: CardVariant;
-  };
+  reward: TradeUpReward;
   consumedCount: number;
   inheritedTag: string | null;
 }
@@ -352,6 +358,25 @@ export interface TradeUpResult {
  */
 export function tradeUpCraft(userCardIds: string[]): Promise<TradeUpResult> {
   return request<TradeUpResult>('/api/crafting/trade-up', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardIds }),
+  });
+}
+
+export interface TradeUpBulkResult {
+  crafts: Array<{ reward: TradeUpReward; inheritedTag: string | null }>;
+  craftCount: number;
+  consumedCount: number;
+}
+
+/**
+ * Fuse several groups of five in one batch transaction. Every group must
+ * be tier-uniform; a mixed group fails the whole batch with nothing
+ * consumed.
+ */
+export function tradeUpBulkCraft(userCardIds: string[]): Promise<TradeUpBulkResult> {
+  return request<TradeUpBulkResult>('/api/crafting/trade-up-bulk', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ userCardIds }),
@@ -790,6 +815,20 @@ export function getDuelHistory(limit = 20): Promise<{ duels: DuelHistoryEntry[] 
   return request<{ duels: DuelHistoryEntry[] }>(`/api/duels/history?limit=${limit}`);
 }
 
+/** Player directory match with the caller's relationship to each row. */
+export function searchPlayers(q: string): Promise<{ players: PlayerSearchMatch[] }> {
+  return request<{ players: PlayerSearchMatch[] }>(`/api/users/search?q=${encodeURIComponent(q)}`);
+}
+
+export interface PlayerSearchMatch {
+  id: string;
+  username: string;
+  avatar: string | null;
+  level: number;
+  cards: number;
+  relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
+}
+
 /** Resolve a username to a player id for PvP challenges. */
 export function lookupPlayer(
   username: string,
@@ -1061,6 +1100,24 @@ export function equipCosmetic(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ slot, cosmeticId }),
   });
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+export interface FeedNotification {
+  id: string;
+  kind: 'outbid' | 'friend_request' | 'trade_offer';
+  title: string;
+  detail: string;
+  href: string;
+  createdAt: string;
+}
+
+/** Header bell feed: outbids, friend requests, incoming trades. */
+export function getNotifications(): Promise<{ notifications: FeedNotification[] }> {
+  return request<{ notifications: FeedNotification[] }>('/api/notifications');
 }
 
 // ---------------------------------------------------------------------------

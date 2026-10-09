@@ -1,0 +1,171 @@
+'use client';
+
+/**
+ * components/notification-bell.tsx
+ * ---------------------------------------------------------------------------
+ * Header notification bell with an unread badge and a sliding dropdown.
+ *
+ * The feed is server-aggregated (`GET /api/notifications`, polled); read
+ * state is a device-local watermark (`lib/notifications.ts`), so opening
+ * the panel marks everything seen without a write. Each row deep-links to
+ * its view. Guests render nothing — there is nobody to notify.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import { Bell, Gavel, Swords, UserPlus } from 'lucide-react';
+
+import { countUnread, NOTIFICATION_SEEN_KEY, parseWatermark } from '@/lib/notifications';
+import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
+import { cn } from '@/lib/cn';
+
+import { useToast } from './toast-provider';
+
+const POLL_MS = 45_000;
+
+const KIND_ICON = {
+  outbid: Gavel,
+  friend_request: UserPlus,
+  trade_offer: Swords,
+} as const;
+
+function readWatermark(): number {
+  try {
+    return parseWatermark(window.localStorage.getItem(NOTIFICATION_SEEN_KEY));
+  } catch {
+    return 0;
+  }
+}
+
+function writeWatermarkNow(): number {
+  const now = Date.now();
+  try {
+    window.localStorage.setItem(NOTIFICATION_SEEN_KEY, new Date(now).toISOString());
+  } catch {
+    // Private mode: the badge simply recomputes next mount.
+  }
+  return now;
+}
+
+export function NotificationBell() {
+  const { data: session, status } = useSession();
+  const { notify } = useToast();
+  const [items, setItems] = useState<FeedNotification[]>([]);
+  const [seen, setSeen] = useState(0);
+  const [open, setOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const result = await getNotifications();
+      setItems(result.notifications);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load notifications.'));
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    setSeen(readWatermark());
+    void load();
+    const timer = setInterval(() => void load(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [status, load]);
+
+  if (status !== 'authenticated' || !session?.user) return null;
+
+  const unread = countUnread(items, seen);
+
+  function toggle() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    setSeen(writeWatermarkNow());
+    void load();
+  }
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-expanded={open}
+        className="relative rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+      >
+        <Bell className="h-5 w-5" aria-hidden />
+        {unread > 0 ? (
+          <span
+            aria-hidden
+            className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold tabular-nums text-white"
+          >
+            {unread > 9 ? '9+' : unread}
+          </span>
+        ) : null}
+      </button>
+
+      {open ? (
+        <>
+          <div className="fixed inset-0 z-40" aria-hidden onClick={() => setOpen(false)} />
+          <div
+            role="dialog"
+            aria-label="Notifications"
+            className="absolute right-0 z-50 mt-2 max-h-96 w-80 overflow-y-auto rounded-xl border border-surface-border bg-zinc-950 p-2 shadow-card"
+          >
+            {items.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-slate-500">
+                All caught up — bids, requests and offers land here.
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {items.map((item) => {
+                  const Icon = KIND_ICON[item.kind] ?? Bell;
+                  const fresh = seen === 0 || Date.parse(item.createdAt) > seen;
+                  return (
+                    <li key={item.id}>
+                      <Link
+                        href={item.href}
+                        onClick={() => setOpen(false)}
+                        className={cn(
+                          'flex items-start gap-2.5 rounded-lg px-3 py-2.5 transition-colors hover:bg-white/5',
+                          fresh && 'bg-white/[0.03]',
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'mt-0.5 rounded-lg p-1.5',
+                            fresh
+                              ? 'bg-blue-500/15 text-blue-300'
+                              : 'bg-surface-sunken text-slate-500',
+                          )}
+                        >
+                          <Icon className="h-3.5 w-3.5" aria-hidden />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-slate-100">
+                            {item.title}
+                          </span>
+                          <span className="block truncate text-xs text-slate-500">
+                            {item.detail}
+                          </span>
+                        </span>
+                        {fresh ? (
+                          <span
+                            aria-hidden
+                            className="ml-auto mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-400"
+                          />
+                        ) : null}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}

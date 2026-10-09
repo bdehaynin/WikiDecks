@@ -15,6 +15,7 @@ import {
   nextCraftTier,
   TRADE_UP_INPUT_COUNT,
   TRADE_UP_SUCCESSORS,
+  validateBulkTradeUpInput,
   validateTradeUpInput,
 } from './crafting';
 import { TRADE_UP_PANEL } from '@/components/trade-up-panel';
@@ -29,6 +30,38 @@ describe('TRADE_UP_INPUT_COUNT', () => {
     expect(TRADE_UP_PANEL.successors).toEqual(
       Object.fromEntries(Object.entries(TRADE_UP_SUCCESSORS).filter(([, next]) => next !== null)),
     );
+  });
+});
+
+describe('validateBulkTradeUpInput', () => {
+  const ten = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+
+  it('accepts multiples of five distinct ids', () => {
+    expect(validateBulkTradeUpInput(['a', 'b', 'c', 'd', 'e'])).toEqual({
+      ok: true,
+      ids: ['a', 'b', 'c', 'd', 'e'],
+    });
+    expect(validateBulkTradeUpInput(ten)).toEqual({ ok: true, ids: ten });
+  });
+
+  it('rejects missing, empty and non-multiple recipes', () => {
+    expect(validateBulkTradeUpInput(undefined)).toEqual({ ok: false, reason: 'IDS_REQUIRED' });
+    expect(validateBulkTradeUpInput([])).toEqual({ ok: false, reason: 'IDS_REQUIRED' });
+    expect(validateBulkTradeUpInput(['a', 'b', 'c'])).toEqual({
+      ok: false,
+      reason: 'NOT_MULTIPLE',
+    });
+    expect(validateBulkTradeUpInput(['a', 'b', 'c', 'd', 'e', 'f'])).toEqual({
+      ok: false,
+      reason: 'NOT_MULTIPLE',
+    });
+  });
+
+  it('rejects reused copies', () => {
+    expect(validateBulkTradeUpInput(['a', 'b', 'c', 'd', 'a'])).toEqual({
+      ok: false,
+      reason: 'DUPLICATE_IDS',
+    });
   });
 });
 

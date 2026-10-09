@@ -26,7 +26,7 @@
  * whatever comes next (usually the collected grid).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, Wand2 } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
@@ -103,6 +103,10 @@ export function PackOpeningExperience({
 
   const remaining = opening.cards.map((_, index) => index).filter((index) => !tray.includes(index));
   const top = remaining[0];
+  // Golden anticipation for SR-or-better pulls, from peeking onward.
+  const rarePull = opening.deliveredRarities.some(
+    (rarity) => rarityRank(rarity) >= rarityRank('SUPER_RARE'),
+  );
 
   // Every card trayed: hand off once.
   useEffect(() => {
@@ -182,7 +186,8 @@ export function PackOpeningExperience({
       ) : null}
 
       {phase === 'peeking' ? (
-        <div className="flex flex-col items-center gap-4 px-4 py-8" aria-live="polite">
+        <div className="relative flex flex-col items-center gap-4 px-4 py-8" aria-live="polite">
+          {rarePull ? <SparkleBurst seed={opening.seed} /> : null}
           <div className="relative flex h-44 items-end justify-center" aria-hidden>
             <div className="absolute bottom-0 h-28 w-64 rounded-t-2xl bg-gradient-to-b from-slate-300/40 to-slate-500/20 ring-1 ring-white/20" />
             {opening.cards.slice(0, 5).map((card, index) => (
@@ -208,7 +213,14 @@ export function PackOpeningExperience({
 
       {phase === 'stack' ? (
         <div className="space-y-4 px-4 py-6">
-          <div className={cn('mx-auto max-w-xl rounded-2xl border p-6', mat.surface, mat.rail)}>
+          <div
+            className={cn(
+              'relative mx-auto max-w-xl rounded-2xl border p-6',
+              mat.surface,
+              mat.rail,
+            )}
+          >
+            {rarePull ? <SparkleBurst seed={`${opening.seed}-stack`} /> : null}
             {top !== undefined ? (
               <div className="flex justify-center">
                 <DraggableFlipCard
@@ -276,6 +288,61 @@ export function PackOpeningExperience({
   );
 }
 
+/**
+ * Golden sparkle burst for rare pulls: probabilistic anticipation candy.
+ *
+ * Shown while an opening containing SR-or-better is on stage. Particle
+ * positions derive deterministically from the opening seed (mulberry-style
+ * hash, no `Math.random`), so screenshots and tests reproduce exactly.
+ * `prefers-reduced-motion` players get a static shimmer instead.
+ */
+function SparkleBurst({ seed, count = 26 }: { seed: string; count?: number }) {
+  const particles = useMemo(() => {
+    let state = 0x811c9dc5;
+    for (let i = 0; i < seed.length; i += 1) {
+      state ^= seed.charCodeAt(i);
+      state = Math.imul(state, 0x01000193);
+    }
+    const next = () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return Array.from({ length: count }, (_, i) => ({
+      key: i,
+      left: next() * 100,
+      top: next() * 100,
+      size: 3 + next() * 5,
+      delay: next() * 1.2,
+      duration: 1.4 + next() * 1.2,
+    }));
+  }, [seed, count]);
+
+  return (
+    <div
+      aria-hidden
+      data-testid="rare-sparkles"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      {particles.map((particle) => (
+        <span
+          key={particle.key}
+          className="absolute animate-sparkle-twinkle rounded-full bg-amber-200 shadow-[0_0_8px_2px_rgba(251,191,36,0.8)] motion-reduce:animate-none"
+          style={{
+            left: `${particle.left}%`,
+            top: `${particle.top}%`,
+            width: particle.size,
+            height: particle.size,
+            animationDelay: `${particle.delay}s`,
+            animationDuration: `${particle.duration}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 function bestPullLabel(opening: PackOpening): string {
   let best: RarityTier | null = null;
   for (const rarity of opening.deliveredRarities) {

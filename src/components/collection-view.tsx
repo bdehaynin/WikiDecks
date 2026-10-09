@@ -72,7 +72,8 @@ export function CollectionView() {
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [rarity, setRarity] = useState<RarityTier | null>(null);
+  // Inclusive-OR tier filter: an empty set means "all rarities".
+  const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [tagEditor, setTagEditor] = useState<CollectionCard | null>(null);
@@ -107,7 +108,7 @@ export function CollectionView() {
     try {
       const payload = await getCollection({
         q: debouncedSearch,
-        rarity,
+        rarities: [...rarities],
         favoritesOnly,
         tag,
         limit: PAGE_LIMIT,
@@ -129,7 +130,7 @@ export function CollectionView() {
     } finally {
       if (id === requestId.current) setIsLoading(false);
     }
-  }, [debouncedSearch, favoritesOnly, isSignedIn, rarity, setCoins, tag]);
+  }, [debouncedSearch, favoritesOnly, isSignedIn, rarities, setCoins, tag]);
 
   useEffect(() => {
     void load();
@@ -143,13 +144,22 @@ export function CollectionView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userTags]);
 
-  const hasFilters = Boolean(search || rarity || favoritesOnly || tag);
+  const hasFilters = Boolean(search || rarities.size > 0 || favoritesOnly || tag);
 
   const clearFilters = useCallback(() => {
     setSearch('');
-    setRarity(null);
+    setRarities(new Set());
     setFavoritesOnly(false);
     setTag(null);
+  }, []);
+
+  const toggleRarity = useCallback((tier: RarityTier) => {
+    setRarities((current) => {
+      const next = new Set(current);
+      if (next.has(tier)) next.delete(tier);
+      else next.add(tier);
+      return next;
+    });
   }, []);
 
   async function toggleFavorite(card: CollectionCard) {
@@ -276,31 +286,6 @@ export function CollectionView() {
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="collection-rarity"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
-            >
-              Rarity
-            </label>
-            <select
-              id="collection-rarity"
-              value={rarity ?? ''}
-              onChange={(event) => {
-                const next = event.target.value;
-                setRarity(next ? (next as RarityTier) : null);
-              }}
-              className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="">All rarities</option>
-              {RARITY_TIERS.map((tier) => (
-                <option key={tier} value={tier}>
-                  {RARITY_LABELS[tier]}
-                </option>
-              ))}
-            </select>
-          </div>
-
           <label className="flex items-center gap-2 pb-2 text-sm text-slate-300">
             <input
               type="checkbox"
@@ -344,17 +329,17 @@ export function CollectionView() {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Rarity filter">
           <FilterChip
-            onClick={() => setRarity(null)}
-            active={!rarity && !favoritesOnly}
+            onClick={() => setRarities(new Set())}
+            active={rarities.size === 0}
             label="All"
           />
           {RARITY_TIERS.map((tier) => (
             <FilterChip
               key={tier}
-              onClick={() => setRarity(tier)}
-              active={rarity === tier}
+              onClick={() => toggleRarity(tier)}
+              active={rarities.has(tier)}
               label={RARITY_LABELS[tier]}
               tier={tier}
             />

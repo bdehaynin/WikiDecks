@@ -1,0 +1,132 @@
+/**
+ * app/api/notifications/route.ts
+ * ---------------------------------------------------------------------------
+ * `GET /api/notifications` — the header bell feed.
+ *
+ * Aggregates actionable events from systems that already record them:
+ * outbid auctions (my escrowed bid no longer holds), incoming friend
+ * requests, and incoming pending trades. Guild invites and duel challenges
+ * have no inbox in this engine (guilds join directly, duels match
+ * instantly), so they are deliberately absent — not silently empty.
+ *
+ * Read state is device-local (`lib/notifications.ts` compares `createdAt`
+ * against a stored watermark): no table, no migration, and guests simply
+ * get an empty feed.
+ */
+
+import { NextResponse } from 'next/server';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export interface NotificationItem {
+  id: string;
+  kind: 'outbid' | 'friend_request' | 'trade_offer';
+  title: string;
+  detail: string;
+  href: string;
+  createdAt: string;
+}
+
+export async function GET() {
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    return NextResponse.json({ notifications: [] });
+  }
+
+  try {
+    const [myBids, friendRequests, tradeOffers] = await Promise.all([
+      prisma.bid.findMany({
+        where: { bidderId: userId, auction: { status: 'ACTIVE' } },
+        select: {
+          amount: true,
+          createdAt: true,
+          auction: {
+            select: {
+              id: true,
+              currentBid: true,
+              highestBidderId: true,
+              expiresAt: true,
+              userCard: { select: { card: { select: { displayTitle: true } } } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      prisma.friendship.findMany({
+        where: { addresseeId: userId, status: 'PENDING' },
+        select: {
+          id: true,
+          createdAt: true,
+          requester: { select: { username: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      prisma.trade.findMany({
+        where: { receiverId: userId, status: 'PENDING' },
+        select: {
+          id: true,
+          createdAt: true,
+          sender: { select: { username: true } },
+          _count: { select: { offeredCards: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+    ]);
+
+    // Latest bid per auction wins; only auctions I no longer lead qualify.
+    const latestByAuction = new Map<string, (typeof myBids)[number]>();
+    for (const bid of myBids) {
+      if (!latestByAuction.has(bid.auction.id)) latestByAuction.set(bid.auction.id, bid);
+    }
+
+    const notifications: NotificationItem[] = [];
+
+    for (const bid of latestByAuction.values()) {
+      if (bid.auction.highestBidderId === userId) continue;
+      notifications.push({
+        id: `outbid:${bid.auction.id}`,
+        kind: 'outbid',
+        title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
+        detail: `Standing bid ${bid.auction.currentBid} — yours was ${bid.amount}.`,
+        href: '/auctions',
+        createdAt: bid.createdAt.toISOString(),
+      });
+    }
+
+    for (const request of friendRequests) {
+      notifications.push({
+        id: `friend:${request.id}`,
+        kind: 'friend_request',
+        title: `Friend request from ${request.requester.username}`,
+        detail: 'Accept or decline it on the Friends page.',
+        href: '/friends',
+        createdAt: request.createdAt.toISOString(),
+      });
+    }
+
+    for (const trade of tradeOffers) {
+      notifications.push({
+        id: `trade:${trade.id}`,
+        kind: 'trade_offer',
+        title: `Trade offer from ${trade.sender.username}`,
+        detail: `${trade._count.offeredCards} card${trade._count.offeredCards === 1 ? '' : 's'} on the table.`,
+        href: '/trades',
+        createdAt: trade.createdAt.toISOString(),
+      });
+    }
+
+    notifications.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+
+    return NextResponse.json({ notifications: notifications.slice(0, 30) });
+  } catch (error) {
+    console.error('[notifications] failed:', error);
+    return NextResponse.json({ error: 'Could not load notifications.' }, { status: 500 });
+  }
+}

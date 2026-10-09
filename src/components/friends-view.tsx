@@ -19,12 +19,13 @@ import { Check, Loader2, LogIn, Search, Swords, UserPlus, UserRound, Users, X } 
 import {
   errorMessage,
   listFriends,
-  lookupPlayer,
   removeFriend,
   respondFriendRequest,
+  searchPlayers,
   sendFriendRequest,
   type FriendRequestView,
   type FriendView,
+  type PlayerSearchMatch,
 } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 
@@ -38,7 +39,9 @@ export function FriendsView() {
   const [incoming, setIncoming] = useState<FriendRequestView[]>([]);
   const [outgoing, setOutgoing] = useState<FriendRequestView[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [username, setUsername] = useState('');
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<PlayerSearchMatch[] | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -58,25 +61,34 @@ export function FriendsView() {
     if (status === 'authenticated') void refresh();
   }, [status, refresh]);
 
-  async function add() {
-    const name = username.trim();
-    if (!name || isWorking) return;
+  async function search(event?: React.FormEvent) {
+    event?.preventDefault();
+    const q = query.trim();
+    if (q.length < 2 || isSearching) return;
+    setIsSearching(true);
+    try {
+      const found = await searchPlayers(q);
+      setResults(found.players);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not search players.'));
+    } finally {
+      setIsSearching(false);
+    }
+  }
+
+  async function add(playerId: string, username: string) {
+    if (isWorking) return;
     setIsWorking(true);
     try {
-      const player = await lookupPlayer(name);
-      if (player.isSelf) {
-        notify('You cannot befriend yourself.');
-        return;
-      }
-      const result = await sendFriendRequest(player.id);
+      const result = await sendFriendRequest(playerId);
       notify(
         result.status === 'ACCEPTED'
-          ? `You and ${player.username} are now friends.`
-          : `Friend request sent to ${player.username}.`,
+          ? `You and ${username} are now friends.`
+          : `Friend request sent to ${username}.`,
         'success',
       );
-      setUsername('');
-      await refresh();
+      // Refresh both the roster and the result rows (relationship flips).
+      await Promise.all([refresh(), search()]);
     } catch (cause) {
       notify(errorMessage(cause, 'Could not send the request.'));
     } finally {
@@ -133,36 +145,80 @@ export function FriendsView() {
 
   return (
     <div className="space-y-6">
-      {/* ---------------------------------------------------------- Add */}
+      {/* -------------------------------------------------------- Search */}
       <form
-        className="panel flex gap-2 p-4"
+        className="panel space-y-3 p-4"
         onSubmit={(event) => {
-          event.preventDefault();
-          void add();
+          void search(event);
         }}
       >
-        <div className="relative min-w-0 flex-1">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-            aria-hidden
-          />
-          <input
-            type="text"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            placeholder="Username…"
-            aria-label="Username"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+              aria-hidden
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search players…"
+              aria-label="Search players"
+              minLength={2}
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={isSearching || query.trim().length < 2}
+            className="btn-primary"
+          >
+            {isSearching ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <Search className="h-4 w-4" aria-hidden />
+            )}
+            Search
+          </button>
         </div>
-        <button type="submit" disabled={isWorking || !username.trim()} className="btn-primary">
-          {isWorking ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+
+        {results !== null ? (
+          results.length > 0 ? (
+            <ul className="space-y-2">
+              {results.map((player) => (
+                <li
+                  key={player.id}
+                  className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
+                >
+                  <Avatar username={player.username} src={player.avatar} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-slate-100">
+                      {player.username}
+                    </span>
+                    <span className="block text-xs tabular-nums text-slate-500">
+                      Lv {player.level} · {player.cards} card{player.cards === 1 ? '' : 's'}
+                    </span>
+                  </span>
+                  <Link
+                    href={`/profile?userId=${player.id}`}
+                    className="btn-ghost !px-3 !py-1.5 text-xs"
+                  >
+                    View Profile
+                  </Link>
+                  <RelationshipAction
+                    player={player}
+                    disabled={isWorking}
+                    onAdd={() => void add(player.id, player.username)}
+                  />
+                </li>
+              ))}
+            </ul>
           ) : (
-            <UserPlus className="h-4 w-4" aria-hidden />
-          )}
-          Add friend
-        </button>
+            <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-slate-500 ring-1 ring-surface-border">
+              No players match that search.
+            </p>
+          )
+        ) : null}
       </form>
 
       {isLoading ? (
@@ -298,6 +354,44 @@ export function FriendsView() {
       )}
     </div>
   );
+}
+
+function RelationshipAction({
+  player,
+  disabled,
+  onAdd,
+}: {
+  player: PlayerSearchMatch;
+  disabled: boolean;
+  onAdd: () => void;
+}) {
+  switch (player.relationship) {
+    case 'self':
+      return <span className="text-xs text-slate-500">That&apos;s you</span>;
+    case 'friends':
+      return <span className="text-xs font-medium text-emerald-300">Friends</span>;
+    case 'pending_out':
+      return <span className="text-xs text-slate-500">Request sent</span>;
+    case 'pending_in':
+      return (
+        <Link href="/friends" className="text-xs font-medium text-blue-400 hover:text-blue-300">
+          Answer below
+        </Link>
+      );
+    case 'none':
+    default:
+      return (
+        <button
+          type="button"
+          onClick={onAdd}
+          disabled={disabled}
+          className="btn-primary !px-3 !py-1.5 text-xs"
+        >
+          <UserPlus className="h-3.5 w-3.5" aria-hidden />
+          Add Friend
+        </button>
+      );
+  }
 }
 
 function Avatar({ username, src }: { username: string; src: string | null }) {
