@@ -33,6 +33,7 @@
 import 'dotenv/config';
 
 import { CARD_POOL } from '../src/lib/card-pool';
+import { SEED_TITLES } from '../src/lib/seed-titles';
 import { prisma } from '../src/lib/prisma';
 import { getCardProfiles, type CardProfile } from '../src/lib/wikipedia';
 import { rarityRank } from '../src/lib/scoring';
@@ -42,42 +43,17 @@ import { ACHIEVEMENTS } from '../src/lib/achievements';
 import { hashPassword } from '../src/lib/auth/password';
 
 /**
- * The 25 articles seeded into the catalogue.
+ * The 200+ articles seeded into the catalogue (see `src/lib/seed-titles.ts`
+ * for the list, curated per domain).
  *
- * Chosen to span every rarity tier rather than to be the 25 most-read pages:
+ * Chosen to span every rarity tier rather than to be the most-read pages:
  * a starter catalogue where everything is Legendary makes the rarity ladder
- * meaningless and hides balance problems until production.
+ * meaningless and hides balance problems until production. Mega-traffic
+ * articles become Legendary/Ultra Rare through the readership formula,
+ * mid-traffic staples land Rare/Super Rare, and niche-but-evergreen topics
+ * anchor Common/PC. QCMs need no seeding: battle quizzes are generated from
+ * each card's stored article data at play time and cached per process.
  */
-const SEED_TITLES: readonly string[] = [
-  // Low traffic -> Common / PC
-  'Antikythera mechanism',
-  'Enigma machine',
-  'Ruby (programming language)',
-  'Hedy Lamarr',
-  'Sagrada Família',
-  'Voyager 1',
-  // Mid -> Rare / Super Rare
-  'Ada Lovelace',
-  'Grace Hopper',
-  'Alan Turing',
-  'Albert Einstein',
-  'Marie Curie',
-  'Dune (novel)',
-  'Jurassic Park (film)',
-  'Casablanca (film)',
-  'The Lord of the Rings',
-  'The Beatles',
-  'Jazz',
-  // High -> Super Rare / Ultra Rare / Legendary
-  'Pokémon',
-  'Taylor Swift',
-  'World War II',
-  'Barack Obama',
-  'Donald Trump',
-  'ChatGPT',
-  'COVID-19 pandemic',
-  'United States',
-];
 
 const DEMO_USER = {
   username: 'demo_wiki_master',

@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+/**
+ * components/catalog-view.test.tsx
+ * ---------------------------------------------------------------------------
+ * Component tests for catalogue paging: the first page renders with a
+ * "Show more" action while cards remain, and paging appends (never
+ * replaces) the grid.
+ */
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CatalogView } from './catalog-view';
+
+vi.mock('next/image', () => ({
+  default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} {...rest} />
+  ),
+}));
+
+vi.mock('@/lib/api-client', () => ({
+  errorMessage: (cause: unknown, fallback: string) =>
+    cause instanceof Error ? cause.message : fallback,
+  getCatalogue: vi.fn(),
+  toDisplayCard: (card: Record<string, unknown>) => ({
+    ...card,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+  }),
+}));
+
+import { getCatalogue, type PurchasedCard } from '@/lib/api-client';
+
+const mockedCatalogue = vi.mocked(getCatalogue);
+
+function catalogueCard(id: string, title: string): PurchasedCard {
+  return {
+    id,
+    wikiTitle: title,
+    displayTitle: title,
+    snippet: `${title} summary`,
+    imageUrl: null,
+    pageUrl: `https://en.wikipedia.org/wiki/${title}`,
+    rarity: 'COMMON',
+    rarityLabel: 'Common',
+    raritySlug: 'common',
+    atk: 10,
+    def: 10,
+    power: 25,
+    pageviews: 100,
+    categories: [],
+  };
+}
+
+const EMPTY_BOARD = { cards: [], totalCount: 0, returnedCount: 0, countByRarity: {} };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('CatalogView paging', () => {
+  it('offers more while cards remain and appends the next page', async () => {
+    mockedCatalogue
+      .mockResolvedValueOnce({
+        ...EMPTY_BOARD,
+        cards: [catalogueCard('c-1', 'Ada Lovelace')],
+        totalCount: 2,
+        returnedCount: 1,
+      })
+      .mockResolvedValueOnce({
+        ...EMPTY_BOARD,
+        cards: [catalogueCard('c-2', 'Grace Hopper')],
+        totalCount: 2,
+        returnedCount: 1,
+      });
+
+    render(<CatalogView />);
+    expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
+
+    const more = await screen.findByRole('button', { name: /show more \(1 remaining\)/i });
+    fireEvent.click(more);
+
+    expect(await screen.findByText('Grace Hopper')).toBeTruthy();
+    // First page survives: paging appends, never replaces.
+    expect(screen.getByText('Ada Lovelace')).toBeTruthy();
+    expect(mockedCatalogue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ offset: 1, limit: 60 }),
+    );
+    // No more to fetch: the action stands down.
+    expect(screen.queryByRole('button', { name: /show more/i })).toBeNull();
+  });
+
+  it('stands down when the first page covers the catalogue', async () => {
+    mockedCatalogue.mockResolvedValue({
+      ...EMPTY_BOARD,
+      cards: [catalogueCard('c-1', 'Ada Lovelace')],
+      totalCount: 1,
+      returnedCount: 1,
+    });
+    render(<CatalogView />);
+    await screen.findByText('Ada Lovelace');
+    expect(screen.queryByRole('button', { name: /show more/i })).toBeNull();
+  });
+});

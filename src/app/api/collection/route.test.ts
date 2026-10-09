@@ -65,4 +65,22 @@ describe('GET /api/collection rarity filter', () => {
     const where = mockedCards.mock.calls[0]?.[0]?.where as Record<string, unknown>;
     expect(where).not.toHaveProperty('card');
   });
+
+  it('pages with skip/take, defaulting the offset to zero', async () => {
+    await GET(new Request('http://localhost/api/collection?limit=60&offset=60'));
+    const first = mockedCards.mock.calls[0]?.[0] as { skip?: number; take?: number };
+    expect(first.skip).toBe(60);
+    expect(first.take).toBe(60);
+
+    // Each request issues two copy queries (page rows, then tag facets).
+    await GET(new Request('http://localhost/api/collection'));
+    const second = mockedCards.mock.calls[2]?.[0] as { skip?: number; take?: number };
+    expect(second.skip).toBe(0);
+  });
+
+  it('clamps hostile offsets to zero', async () => {
+    await GET(new Request('http://localhost/api/collection?offset=-40'));
+    const args = mockedCards.mock.calls[0]?.[0] as { skip?: number };
+    expect(args.skip).toBe(0);
+  });
 });

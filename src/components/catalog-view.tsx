@@ -45,27 +45,31 @@ export function CatalogView() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const result = await getCatalogue({
-        q: debouncedSearch,
-        rarity,
-        limit: PAGE_LIMIT,
-      });
-      setCards(result.cards);
-      setCountByRarity(result.countByRarity);
-      setTotalCount(result.totalCount);
-    } catch (cause) {
-      setError(errorMessage(cause, 'Could not load the catalogue.'));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [debouncedSearch, rarity]);
+  const load = useCallback(
+    async (nextOffset: number, append: boolean) => {
+      setError(null);
+      setIsLoading(true);
+      try {
+        const result = await getCatalogue({
+          q: debouncedSearch,
+          rarity,
+          limit: PAGE_LIMIT,
+          offset: nextOffset,
+        });
+        setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
+        setCountByRarity(result.countByRarity);
+        setTotalCount(result.totalCount);
+      } catch (cause) {
+        setError(errorMessage(cause, 'Could not load the catalogue.'));
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [debouncedSearch, rarity],
+  );
 
   useEffect(() => {
-    setIsLoading(true);
-    void load();
+    void load(0, false);
   }, [load]);
 
   return (
@@ -142,6 +146,19 @@ export function CatalogView() {
           <p className="text-center text-xs text-slate-500">
             Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} known cards.
           </p>
+          {cards.length < totalCount ? (
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => void load(cards.length, true)}
+                disabled={isLoading}
+                className="btn-ghost"
+              >
+                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                Show more ({formatNumber(totalCount - cards.length)} remaining)
+              </button>
+            </div>
+          ) : null}
         </>
       ) : (
         <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">

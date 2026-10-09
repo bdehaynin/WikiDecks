@@ -106,12 +106,12 @@ export function ProfileView({ userId }: { userId: string | null }) {
     void load();
   }, [status, session?.user, userId, load]);
 
-  /** Open the picker and grid every unique owned article. */
+  /** Open the picker and grid every unique owned article (up to 500). */
   async function openPhotoPicker() {
     setPhotoView('picker');
     setPickerLoading(true);
     try {
-      const collection = await getCollection({ limit: 200 });
+      const collection = await getCollection({ limit: 500 });
       const seen = new Map<string, AvatarPickerCard>();
       for (const card of collection.cards) {
         if (seen.has(card.id)) continue;

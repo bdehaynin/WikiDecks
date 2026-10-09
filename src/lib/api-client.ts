@@ -90,6 +90,8 @@ export interface CollectionQuery {
   favoritesOnly?: boolean;
   tag?: string | null;
   limit?: number;
+  /** Paging cursor: skip the first N matches (reset when filters change). */
+  offset?: number;
 }
 
 export interface ApiErrorBody {
@@ -175,6 +177,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset !== undefined) params.set('offset', String(query.offset));
 
   const qs = params.toString();
   return request<CollectionResponse>(`/api/collection${qs ? `?${qs}` : ''}`);
@@ -1784,6 +1787,8 @@ export interface CatalogueQuery {
   q?: string;
   rarity?: RarityTier | null;
   limit?: number;
+  /** Paging cursor: skip the first N matches (reset when filters change). */
+  offset?: number;
 }
 
 /** Global encyclopedia of discoverable cards (public). */
@@ -1797,6 +1802,7 @@ export function getCatalogue(query: CatalogueQuery = {}): Promise<{
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset !== undefined) params.set('offset', String(query.offset));
   const qs = params.toString();
   return request<{
     cards: PurchasedCard[];

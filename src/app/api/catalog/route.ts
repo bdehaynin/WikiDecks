@@ -39,6 +39,10 @@ export async function GET(request: Request) {
     Math.max(Number.isFinite(limitParam) ? limitParam : DEFAULT_LIMIT, 1),
     MAX_LIMIT,
   );
+  // Paging cursor for 200+ catalogues: `offset` skips the first N matches
+  // of the *same* filter (callers reset it whenever `q`/`rarity` change).
+  const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
+  const offset = Number.isFinite(offsetParam) ? Math.max(offsetParam, 0) : 0;
 
   try {
     const where = {
@@ -58,6 +62,7 @@ export async function GET(request: Request) {
       prisma.card.findMany({
         where,
         orderBy: [{ rarity: 'desc' }, { pageviews: 'desc' }],
+        skip: offset,
         take: limit,
       }),
       prisma.card.count({ where }),

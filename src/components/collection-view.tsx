@@ -95,42 +95,50 @@ export function CollectionView() {
   // Guards against a slow earlier response overwriting a newer one.
   const requestId = useRef(0);
 
-  const load = useCallback(async () => {
-    if (!isSignedIn) {
-      setData(null);
-      return;
-    }
-
-    const id = ++requestId.current;
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const payload = await getCollection({
-        q: debouncedSearch,
-        rarities: [...rarities],
-        favoritesOnly,
-        tag,
-        limit: PAGE_LIMIT,
-      });
-
-      if (id !== requestId.current) return; // a newer request won
-
-      setData(payload);
-      // Keep the navbar balance in step with what the server just reported.
-      setCoins(payload.coins);
-    } catch (cause) {
-      if (id !== requestId.current) return;
-      // A lapsed session is a normal state, not an error banner.
-      if (cause instanceof ApiError && cause.status === 401) {
+  const load = useCallback(
+    async (nextOffset = 0, append = false) => {
+      if (!isSignedIn) {
         setData(null);
         return;
       }
-      setError(errorMessage(cause, 'Could not load your collection.'));
-    } finally {
-      if (id === requestId.current) setIsLoading(false);
-    }
-  }, [debouncedSearch, favoritesOnly, isSignedIn, rarities, setCoins, tag]);
+
+      const id = ++requestId.current;
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const payload = await getCollection({
+          q: debouncedSearch,
+          rarities: [...rarities],
+          favoritesOnly,
+          tag,
+          limit: PAGE_LIMIT,
+          offset: nextOffset,
+        });
+
+        if (id !== requestId.current) return; // a newer request won
+
+        // Appended pages merge into the loaded copies (stacks regroup below);
+        // balance and tag facets ride the latest response either way.
+        setData((current) =>
+          append && current ? { ...payload, cards: [...current.cards, ...payload.cards] } : payload,
+        );
+        // Keep the navbar balance in step with what the server just reported.
+        setCoins(payload.coins);
+      } catch (cause) {
+        if (id !== requestId.current) return;
+        // A lapsed session is a normal state, not an error banner.
+        if (cause instanceof ApiError && cause.status === 401) {
+          setData(null);
+          return;
+        }
+        setError(errorMessage(cause, 'Could not load your collection.'));
+      } finally {
+        if (id === requestId.current) setIsLoading(false);
+      }
+    },
+    [debouncedSearch, favoritesOnly, isSignedIn, rarities, setCoins, tag],
+  );
 
   useEffect(() => {
     void load();
@@ -188,8 +196,8 @@ export function CollectionView() {
   const cards = data?.cards ?? [];
   const ownedCount = data?.totalCount ?? 0;
   // Duplicate copies stack per card + treatment; variants stay separate.
-  // Computed inline (≤200 rows): `cards` is a fresh array per render, so
-  // memoising on it would never hit.
+  // Computed inline over the loaded page(s): `cards` is a fresh array per
+  // render, so memoising on it would never hit.
   const stacks = groupCopies(cards, {
     cardId: (card) => card.id,
     variant: (card) => card.variant,
@@ -439,9 +447,21 @@ export function CollectionView() {
           <p className="text-center text-xs text-slate-500">
             Showing {formatNumber(stacks.length)} stack{stacks.length === 1 ? '' : 's'} (
             {formatNumber(stackCopies)} {stackCopies === 1 ? 'copy' : 'copies'}) of{' '}
-            {formatNumber(ownedCount)} collected
-            {ownedCount > PAGE_LIMIT ? ` (limited to ${PAGE_LIMIT} per page)` : ''}.
+            {formatNumber(ownedCount)} collected.
           </p>
+          {cards.length < ownedCount ? (
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => void load(cards.length, true)}
+                disabled={isLoading}
+                className="btn-ghost"
+              >
+                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                Show more ({formatNumber(ownedCount - cards.length)} remaining)
+              </button>
+            </div>
+          ) : null}
         </>
       ) : (
         <EmptyState hasFilters={hasFilters} onClear={clearFilters} ownedCount={ownedCount} />

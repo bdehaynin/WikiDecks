@@ -16,7 +16,8 @@
  *   tag=<text>           exact player-tag match (case-sensitive; the UI
  *                        sends values verbatim from the `userTags` list)
  *   q=<text>             matches display title, wiki title or snippet
- *   limit=<n>            capped at 200
+ *   limit=<n>            capped at 500
+ *   offset=<n>           skip the first N matches of the same filter (paging)
  */
 
 import { NextResponse } from 'next/server';
@@ -37,7 +38,7 @@ export const runtime = 'nodejs';
 /** The result depends on who is signed in, so it must not be cached. */
 export const dynamic = 'force-dynamic';
 
-const MAX_LIMIT = 200;
+const MAX_LIMIT = 500;
 const DEFAULT_LIMIT = 60;
 
 export async function GET(request: Request) {
@@ -66,6 +67,10 @@ export async function GET(request: Request) {
     Math.max(Number.isFinite(limitParam) ? limitParam : DEFAULT_LIMIT, 1),
     MAX_LIMIT,
   );
+  // Paging cursor for deep binders: `offset` skips the first N copies of
+  // the *same* filter (callers reset it whenever filters change).
+  const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
+  const offset = Number.isFinite(offsetParam) ? Math.max(offsetParam, 0) : 0;
 
   const where = {
     userId,
@@ -113,6 +118,7 @@ export async function GET(request: Request) {
       where,
       include: { card: true },
       orderBy: { acquiredAt: 'desc' },
+      skip: offset,
       take: limit,
     });
 

@@ -207,7 +207,7 @@ export function ProfileShowcaseEditModal({
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
-    void getCollection({ limit: 200 })
+    void getCollection({ limit: 500 })
       .then((collection) => {
         if (!cancelled) setCopies(collection.cards);
       })
