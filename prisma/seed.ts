@@ -90,6 +90,7 @@ const DEFAULT_DEMO_PASSWORD = 'wikidecks-demo';
 
 const DEMO_GUILD = {
   name: 'The Footnotes',
+  tag: 'FOOT',
   description: 'We cite our sources. Every DEF stat in this guild is above 150.',
 } as const;
 

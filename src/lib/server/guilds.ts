@@ -15,14 +15,27 @@
 import 'server-only';
 
 import { ACHIEVEMENTS } from '@/lib/achievements';
+import { resolveCardImage } from '@/lib/artwork-overrides';
 import {
+  BATTLE_PARTICIPATION_POINTS,
+  BATTLE_VICTORY_POINTS,
+  GIFT_DAILY_CAP,
+  giftDayKey,
+  giftPointsForRarity,
+  GUILD_CREATE_COST,
+  GUILD_MAX_MEMBERS,
   guildScore,
+  monthlyPayouts,
   nextLeaderAfterLeave,
   playerScore,
+  previousSeasonKey,
   rankGuilds,
   rankPlayers,
+  type GuildInput,
 } from '@/lib/guilds';
+import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { RARITY_LABELS } from '@/lib/scoring';
 
 // ---------------------------------------------------------------------------
 // Achievements
@@ -85,14 +98,13 @@ export async function getAchievementsFor(userId: string | null) {
 // ---------------------------------------------------------------------------
 
 export type CreateGuildResult =
-  | { kind: 'ok'; guild: { id: string; name: string } }
+  | { kind: 'ok'; guild: { id: string; name: string; tag: string } }
   | { kind: 'already_in_guild' }
-  | { kind: 'name_taken' };
+  | { kind: 'name_taken' }
+  | { kind: 'tag_taken' }
+  | { kind: 'insufficient'; required: number };
 
-export async function createGuild(
-  userId: string,
-  input: { name: string; description: string | null; iconUrl: string | null },
-): Promise<CreateGuildResult> {
+export async function createGuild(userId: string, input: GuildInput): Promise<CreateGuildResult> {
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.guildMember.findUnique({
       where: { userId },
@@ -106,15 +118,36 @@ export async function createGuild(
     });
     if (taken) return { kind: 'name_taken' } as const;
 
+    const tagTaken = await tx.guild.findUnique({
+      where: { tag: input.tag },
+      select: { id: true },
+    });
+    if (tagTaken) return { kind: 'tag_taken' } as const;
+
+    // Founding fee, atomic with creation: the guard and the debit are one
+    // statement, so concurrent foundings cannot both spend the same coins.
+    const debited = await tx.user.updateMany({
+      where: { id: userId, coins: { gte: GUILD_CREATE_COST } },
+      data: { coins: { decrement: GUILD_CREATE_COST } },
+    });
+    if (debited.count === 0) {
+      return { kind: 'insufficient', required: GUILD_CREATE_COST } as const;
+    }
+
     const guild = await tx.guild.create({
       data: {
         name: input.name,
+        tag: input.tag,
         description: input.description,
         iconUrl: input.iconUrl,
+        emblemConfig: (input.emblemConfig ?? undefined) as unknown as
+          Prisma.InputJsonValue | undefined,
+        accessType: input.accessType,
+        maxMembers: GUILD_MAX_MEMBERS,
         leaderId: userId,
         members: { create: { userId, role: 'LEADER' } },
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, tag: true },
     });
     return { kind: 'ok', guild } as const;
   });
@@ -128,7 +161,9 @@ export async function createGuild(
 export type JoinGuildResult =
   | { kind: 'ok'; guild: { id: string; name: string }; memberCount: number }
   | { kind: 'already_in_guild' }
-  | { kind: 'not_found' };
+  | { kind: 'not_found' }
+  | { kind: 'full'; maxMembers: number }
+  | { kind: 'not_open' };
 
 export async function joinGuild(userId: string, guildId: string): Promise<JoinGuildResult> {
   const result = await prisma.$transaction(async (tx) => {
@@ -140,15 +175,19 @@ export async function joinGuild(userId: string, guildId: string): Promise<JoinGu
 
     const guild = await tx.guild.findUnique({
       where: { id: guildId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, accessType: true, maxMembers: true },
     });
     if (!guild) return { kind: 'not_found' } as const;
+    if (guild.accessType !== 'OPEN') return { kind: 'not_open' } as const;
+
+    const memberCount = await tx.guildMember.count({ where: { guildId } });
+    if (memberCount >= guild.maxMembers)
+      return { kind: 'full', maxMembers: guild.maxMembers } as const;
 
     await tx.guildMember.create({
       data: { guildId, userId, role: 'MEMBER' },
     });
-    const memberCount = await tx.guildMember.count({ where: { guildId } });
-    return { kind: 'ok', guild, memberCount } as const;
+    return { kind: 'ok', guild, memberCount: memberCount + 1 } as const;
   });
 
   if (result.kind === 'ok') {
@@ -304,8 +343,11 @@ export async function listGuilds(search: string): Promise<{ guilds: GuildListEnt
       return {
         id: entry.guildId,
         name: entry.name,
+        tag: row?.tag ?? '',
         description: row?.description ?? null,
         iconUrl: row?.iconUrl ?? null,
+        monthlyPoints: row?.monthlyPoints ?? 0,
+        coinsVault: row?.coinsVault ?? 0,
         leader: row?.leader.username ?? '?',
         memberCount: entry.memberCount,
         cardCount: entry.cardCount,
@@ -394,6 +436,415 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
       roster,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Vault, wishlist, gifting, monthly board
+// ---------------------------------------------------------------------------
+
+export type DonateResult =
+  | { kind: 'ok'; guildId: string; donated: number; coins: number; vault: number }
+  | { kind: 'not_found' }
+  | { kind: 'not_member' }
+  | { kind: 'bad_amount' }
+  | { kind: 'insufficient' };
+
+/**
+ * Deposit coins into the common vault. Atomic deduct + credit with the
+ * same `coins >= amount` guard as pack purchases, so concurrent donations
+ * cannot both spend the same coins.
+ */
+export async function donateToVault(userId: string, amount: number): Promise<DonateResult> {
+  if (!Number.isInteger(amount) || amount < 1) return { kind: 'bad_amount' } as const;
+  return prisma.$transaction(async (tx) => {
+    const membership = await tx.guildMember.findUnique({
+      where: { userId },
+      select: { guildId: true },
+    });
+    if (!membership) return { kind: 'not_member' } as const;
+
+    const debited = await tx.user.updateMany({
+      where: { id: userId, coins: { gte: amount } },
+      data: { coins: { decrement: amount } },
+    });
+    if (debited.count === 0) return { kind: 'insufficient' } as const;
+
+    const guild = await tx.guild.update({
+      where: { id: membership.guildId },
+      data: { coinsVault: { increment: amount } },
+      select: { id: true, coinsVault: true },
+    });
+    const after = await tx.user.findUnique({ where: { id: userId }, select: { coins: true } });
+    return {
+      kind: 'ok',
+      guildId: guild.id,
+      donated: amount,
+      coins: after?.coins ?? 0,
+      vault: guild.coinsVault,
+    } as const;
+  });
+}
+
+export type WishlistResult =
+  | { kind: 'ok'; cardId: string; displayTitle: string }
+  | { kind: 'not_member' }
+  | { kind: 'unknown_card' };
+
+/**
+ * Showcase one hunted card: upserts the member's single wishlist row, so
+ * setting a new target replaces the old one rather than stacking.
+ */
+export async function setWishlist(userId: string, cardId: string): Promise<WishlistResult> {
+  return prisma.$transaction(async (tx) => {
+    const membership = await tx.guildMember.findUnique({
+      where: { userId },
+      select: { guildId: true },
+    });
+    if (!membership) return { kind: 'not_member' } as const;
+
+    const card = await tx.card.findUnique({
+      where: { id: cardId },
+      select: { id: true, displayTitle: true },
+    });
+    if (!card) return { kind: 'unknown_card' } as const;
+
+    await tx.guildWishlist.upsert({
+      where: { guildId_userId: { guildId: membership.guildId, userId } },
+      create: { guildId: membership.guildId, userId, cardId },
+      update: { cardId },
+    });
+    return { kind: 'ok', cardId: card.id, displayTitle: card.displayTitle } as const;
+  });
+}
+
+export type GiftResult =
+  | {
+      kind: 'ok';
+      userCardId: string;
+      cardId: string;
+      displayTitle: string;
+      points: number;
+      receiverId: string;
+    }
+  | { kind: 'not_member' }
+  | { kind: 'not_owned' }
+  | { kind: 'not_duplicate' }
+  | { kind: 'locked' }
+  | { kind: 'no_wishlist' }
+  | { kind: 'not_wanted' }
+  | { kind: 'self_gift' }
+  | { kind: 'capped' };
+
+/**
+ * Gift an owned, unlocked duplicate to a guildmate's wishlist want.
+ *
+ * One transaction: ownership + lock checks, the daily-cap roll (stale
+ * `lastGiftDay` reads as zero — no cron), the copy transfer, and rarity
+ * points to both the guild and the giver. The receiver keeps no choice in
+ * the matter — a gift is a gift — but only one copy lands per day.
+ */
+export async function giftWishlistCard(
+  giverId: string,
+  userCardId: string,
+  now: number = Date.now(),
+): Promise<GiftResult> {
+  return prisma.$transaction(async (tx) => {
+    const giverMembership = await tx.guildMember.findUnique({
+      where: { userId: giverId },
+      select: { guildId: true },
+    });
+    if (!giverMembership) return { kind: 'not_member' } as const;
+
+    const copy = await tx.userCard.findUnique({
+      where: { id: userCardId },
+      select: {
+        id: true,
+        userId: true,
+        inAuction: true,
+        card: { select: { id: true, displayTitle: true, rarity: true } },
+      },
+    });
+    if (!copy || copy.userId !== giverId) return { kind: 'not_owned' } as const;
+    if (copy.inAuction) return { kind: 'locked' } as const;
+    const live = await tx.auction.findFirst({
+      where: { userCardId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (live) return { kind: 'locked' } as const;
+    const pendingTrade = await tx.tradeCard.findFirst({
+      where: { userCardId, trade: { status: 'PENDING' } },
+      select: { id: true },
+    });
+    if (pendingTrade) return { kind: 'locked' } as const;
+
+    // A gift is a spare, never the binder's last copy of the article.
+    const spareCount = await tx.userCard.count({
+      where: { userId: giverId, cardId: copy.card.id },
+    });
+    if (spareCount < 2) return { kind: 'not_duplicate' } as const;
+
+    // Somebody in this guild must want exactly this article.
+    const want = await tx.guildWishlist.findFirst({
+      where: { guildId: giverMembership.guildId, cardId: copy.card.id },
+      select: { userId: true },
+    });
+    if (!want) return { kind: 'not_wanted' } as const;
+    if (want.userId === giverId) return { kind: 'self_gift' } as const;
+
+    const receiver = await tx.guildMember.findUnique({
+      where: { userId: want.userId },
+      select: { guildId: true, cardsReceivedToday: true, lastGiftDay: true },
+    });
+    if (!receiver || receiver.guildId !== giverMembership.guildId) {
+      return { kind: 'no_wishlist' } as const;
+    }
+
+    const today = giftDayKey(now);
+    const received = receiver.lastGiftDay === today ? receiver.cardsReceivedToday : 0;
+    if (received >= GIFT_DAILY_CAP) return { kind: 'capped' } as const;
+
+    const points = giftPointsForRarity(copy.card.rarity);
+
+    await tx.userCard.update({ where: { id: userCardId }, data: { userId: want.userId } });
+    await tx.guildMember.update({
+      where: { userId: want.userId },
+      data: {
+        cardsReceivedToday: received + 1,
+        lastGiftDay: today,
+      },
+    });
+    await tx.guildMember.update({
+      where: { userId: giverId },
+      data: { monthlyPointsContributed: { increment: points } },
+    });
+    await tx.guild.update({
+      where: { id: giverMembership.guildId },
+      data: { monthlyPoints: { increment: points } },
+    });
+
+    return {
+      kind: 'ok',
+      userCardId,
+      cardId: copy.card.id,
+      displayTitle: copy.card.displayTitle,
+      points,
+      receiverId: want.userId,
+    } as const;
+  });
+}
+
+/**
+ * Credit monthly points for battle participation. Called from battle
+ * resolution (never the hot path's critical section): winners take the
+ * victory purse, everyone else the participation purse. Guildless players
+ * are a silent no-op — battles are not guild-gated.
+ */
+export async function awardBattlePoints(
+  userId: string,
+  won: boolean,
+): Promise<{ guildId: string | null; points: number }> {
+  const points = won ? BATTLE_VICTORY_POINTS : BATTLE_PARTICIPATION_POINTS;
+  const membership = await prisma.guildMember.findUnique({
+    where: { userId },
+    select: { guildId: true },
+  });
+  if (!membership) return { guildId: null, points: 0 };
+  await prisma.$transaction([
+    prisma.guildMember.update({
+      where: { userId },
+      data: { monthlyPointsContributed: { increment: points } },
+    }),
+    prisma.guild.update({
+      where: { id: membership.guildId },
+      data: { monthlyPoints: { increment: points } },
+    }),
+  ]);
+  return { guildId: membership.guildId, points };
+}
+
+export interface GuildDetailView {
+  id: string;
+  name: string;
+  tag: string;
+  description: string | null;
+  iconUrl: string | null;
+  emblemConfig: Record<string, unknown> | null;
+  accessType: string;
+  maxMembers: number;
+  memberCount: number;
+  monthlyPoints: number;
+  coinsVault: number;
+  leaderId: string;
+  myRole: string | null;
+  roster: Array<{
+    userId: string;
+    username: string;
+    role: string;
+    monthlyPointsContributed: number;
+  }>;
+  wishlist: Array<{
+    userId: string;
+    username: string;
+    cardId: string;
+    displayTitle: string;
+    rarity: string;
+    rarityLabel: string;
+    imageUrl: string | null;
+    updatedAt: string;
+  }>;
+}
+
+/** Full hub view: roster, vault, points and every showcased want. */
+export async function getGuildDetail(
+  guildId: string,
+  viewerId: string | null,
+): Promise<{ guild: GuildDetailView } | { error: 'not_found' }> {
+  const guild = await prisma.guild.findUnique({
+    where: { id: guildId },
+    select: {
+      id: true,
+      name: true,
+      tag: true,
+      description: true,
+      iconUrl: true,
+      emblemConfig: true,
+      accessType: true,
+      maxMembers: true,
+      monthlyPoints: true,
+      coinsVault: true,
+      leaderId: true,
+      members: {
+        select: {
+          userId: true,
+          role: true,
+          monthlyPointsContributed: true,
+          user: { select: { username: true } },
+        },
+        orderBy: { joinedAt: 'asc' },
+      },
+      wishlist: {
+        select: {
+          userId: true,
+          updatedAt: true,
+          user: { select: { username: true } },
+          card: {
+            select: {
+              id: true,
+              displayTitle: true,
+              rarity: true,
+              imageUrl: true,
+              customImageUrl: true,
+              wikiTitle: true,
+            },
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+      },
+    },
+  });
+  if (!guild) return { error: 'not_found' };
+
+  return {
+    guild: {
+      id: guild.id,
+      name: guild.name,
+      tag: guild.tag,
+      description: guild.description,
+      iconUrl: guild.iconUrl,
+      emblemConfig: (guild.emblemConfig as Record<string, unknown> | null) ?? null,
+      accessType: guild.accessType,
+      maxMembers: guild.maxMembers,
+      memberCount: guild.members.length,
+      monthlyPoints: guild.monthlyPoints,
+      coinsVault: guild.coinsVault,
+      leaderId: guild.leaderId,
+      myRole: viewerId
+        ? (guild.members.find((entry) => entry.userId === viewerId)?.role ?? null)
+        : null,
+      roster: guild.members.map((entry) => ({
+        userId: entry.userId,
+        username: entry.user.username,
+        role: entry.role,
+        monthlyPointsContributed: entry.monthlyPointsContributed,
+      })),
+      wishlist: guild.wishlist.map((entry) => ({
+        userId: entry.userId,
+        username: entry.user.username,
+        cardId: entry.card.id,
+        displayTitle: entry.card.displayTitle,
+        rarity: entry.card.rarity,
+        rarityLabel: RARITY_LABELS[entry.card.rarity],
+        imageUrl: resolveCardImage({
+          wikiTitle: entry.card.wikiTitle,
+          customImageUrl: entry.card.customImageUrl,
+          imageUrl: entry.card.imageUrl,
+        }).url,
+        updatedAt: entry.updatedAt.toISOString(),
+      })),
+    },
+  };
+}
+
+export interface MonthlyResetResult {
+  month: string;
+  payouts: Array<{ guildId: string; name: string; place: number; coins: number }>;
+  guildsZeroed: number;
+}
+
+/**
+ * Settle one month: pay the top guilds' vaults from the payout schedule,
+ * zero every board, and record the season. Idempotent per month — a retried
+ * cron finds its season row and reports it instead of paying twice. Only
+ * months fully in the past settle (`month` defaults to last month); the live
+ * month never zeroes early.
+ */
+export async function runMonthlyReset(
+  now: number = Date.now(),
+): Promise<MonthlyResetResult & { alreadySettled: boolean }> {
+  const month = previousSeasonKey(now);
+
+  const existing = await prisma.guildSeason.findUnique({
+    where: { month },
+    select: { id: true, payouts: true },
+  });
+  if (existing) {
+    return {
+      month,
+      payouts: (existing.payouts as MonthlyResetResult['payouts']) ?? [],
+      guildsZeroed: 0,
+      alreadySettled: true,
+    };
+  }
+
+  const board = await prisma.guild.findMany({
+    select: { id: true, name: true, monthlyPoints: true },
+  });
+  const payouts = monthlyPayouts(
+    board.map((row) => ({ guildId: row.id, monthlyPoints: row.monthlyPoints })),
+  ).map((entry) => ({
+    ...entry,
+    name: board.find((row) => row.id === entry.guildId)?.name ?? '?',
+  }));
+
+  await prisma.$transaction(async (tx) => {
+    for (const payout of payouts) {
+      await tx.guild.update({
+        where: { id: payout.guildId },
+        data: { coinsVault: { increment: payout.coins } },
+      });
+    }
+    await tx.guild.updateMany({ data: { monthlyPoints: 0 } });
+    await tx.guildMember.updateMany({ data: { monthlyPointsContributed: 0 } });
+    await tx.guildSeason.create({
+      data: {
+        month,
+        payouts: JSON.parse(JSON.stringify(payouts)) as unknown as object,
+      },
+    });
+  });
+
+  const total = await prisma.guild.count();
+  return { month, payouts, guildsZeroed: total, alreadySettled: false };
 }
 
 // ---------------------------------------------------------------------------

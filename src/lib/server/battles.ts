@@ -22,6 +22,7 @@ import 'server-only';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '../pro';
+import { BATTLE_PARTICIPATION_POINTS, BATTLE_VICTORY_POINTS } from '../guilds';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import {
@@ -44,6 +45,7 @@ import {
 } from '../battles';
 import { validateDeck } from '../duels';
 import { consumeDuelAllowance } from './duels';
+import { awardBattlePoints } from './guilds';
 
 // ---------------------------------------------------------------------------
 // Shared quiz cache (per-process, TTL)
@@ -518,7 +520,7 @@ export async function answerTurn(
 ): Promise<AnswerTurnResult> {
   if (!Array.isArray(answers)) return { kind: 'bad_answers' } as const;
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const duel = await tx.tacticalDuel.findUnique({
       where: { id: duelId },
       select: {
@@ -655,8 +657,35 @@ export async function answerTurn(
         challengerCoins,
         opponentCoins,
       },
+      guildlets:
+        end.over && end.winner
+          ? {
+              winnerId,
+              loserId: winnerId === duel.challengerId ? duel.opponentId : duel.challengerId,
+              challengerId: duel.challengerId,
+              opponentId: duel.opponentId,
+            }
+          : null,
     } as const;
   });
+
+  // Monthly guild points ride outside the money transaction: winners take
+  // the victory purse, everyone else the participation purse. Guildless
+  // duelists are a silent no-op.
+  if (result.kind === 'ok' && result.turn.over && result.guildlets) {
+    const { winnerId: settledWinner, loserId, challengerId, opponentId } = result.guildlets;
+    if (settledWinner) {
+      await awardBattlePoints(settledWinner, true);
+      await awardBattlePoints(loserId, false);
+    } else {
+      await awardBattlePoints(challengerId, false);
+      await awardBattlePoints(opponentId, false);
+    }
+  }
+
+  const { guildlets: _dropped, ...rest } = result;
+  void _dropped;
+  return rest;
 }
 
 export interface TacticalDuelView {
@@ -1333,7 +1362,7 @@ export async function answerRound(
 
 /** Placement purses at completion: leaderboard order, ties share placement. */
 async function payoutRoom(
-  tx: Pick<typeof prisma, 'roomMember' | 'user'>,
+  tx: Pick<typeof prisma, 'roomMember' | 'user' | 'guildMember' | 'guild'>,
   roomId: string,
 ): Promise<void> {
   const members = await tx.roomMember.findMany({
@@ -1355,6 +1384,24 @@ async function payoutRoom(
       where: { id: member.userId },
       data: { coins: { increment: purse } },
     });
+    // Monthly guild points ride with the coins: the table-topper takes the
+    // victory purse, the room takes participation. Guildless members are a
+    // silent no-op (no seat, no points).
+    const points = place === 1 ? BATTLE_VICTORY_POINTS : BATTLE_PARTICIPATION_POINTS;
+    const seat = await tx.guildMember.findFirst({
+      where: { userId: member.userId },
+      select: { guildId: true },
+    });
+    if (seat) {
+      await tx.guildMember.updateMany({
+        where: { userId: member.userId },
+        data: { monthlyPointsContributed: { increment: points } },
+      });
+      await tx.guild.update({
+        where: { id: seat.guildId },
+        data: { monthlyPoints: { increment: points } },
+      });
+    }
   }
 }
 

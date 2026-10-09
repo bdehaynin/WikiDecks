@@ -1157,8 +1157,11 @@ export function getBattleQuestions(cardId: string): Promise<{
 export interface GuildListEntry {
   id: string;
   name: string;
+  tag?: string;
   description: string | null;
   iconUrl: string | null;
+  monthlyPoints?: number;
+  coinsVault?: number;
   leader: string;
   memberCount: number;
   cardCount: number;
@@ -1220,13 +1223,16 @@ export function listGuilds(q = ''): Promise<{ guilds: GuildListEntry[] }> {
   return request<{ guilds: GuildListEntry[] }>(`/api/guilds${qs}`);
 }
 
-/** Found a guild; the caller becomes LEADER. */
+/** Found a guild; the caller becomes LEADER (costs 2,500 coins). */
 export function createGuild(input: {
   name: string;
+  tag: string;
   description?: string;
   iconUrl?: string;
-}): Promise<{ guild: { id: string; name: string } }> {
-  return request<{ guild: { id: string; name: string } }>('/api/guilds/create', {
+  emblemConfig?: Record<string, unknown>;
+  accessType?: 'OPEN' | 'APPLY' | 'PRIVATE';
+}): Promise<{ guild: { id: string; name: string; tag: string } }> {
+  return request<{ guild: { id: string; name: string; tag: string } }>('/api/guilds/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -1252,6 +1258,86 @@ export function leaveGuild(): Promise<{ guildDeleted: boolean; newLeaderId: stri
 /** The caller's guild with its scored roster, or `{ guild: null }`. */
 export function getMyGuild(): Promise<{ guild: MyGuild | null }> {
   return request<{ guild: MyGuild | null }>('/api/guilds/mine');
+}
+
+/** One guild's hub: roster, vault, monthly points and active wishlist wants. */
+export interface GuildWishlistEntry {
+  userId: string;
+  username: string;
+  cardId: string;
+  displayTitle: string;
+  rarity: string;
+  rarityLabel: string;
+  imageUrl: string | null;
+  updatedAt: string;
+}
+
+export interface GuildDetail {
+  id: string;
+  name: string;
+  tag: string;
+  description: string | null;
+  iconUrl: string | null;
+  emblemConfig: Record<string, unknown> | null;
+  accessType: string;
+  maxMembers: number;
+  memberCount: number;
+  monthlyPoints: number;
+  coinsVault: number;
+  leaderId: string;
+  myRole: string | null;
+  roster: Array<{
+    userId: string;
+    username: string;
+    role: string;
+    monthlyPointsContributed: number;
+  }>;
+  wishlist: GuildWishlistEntry[];
+}
+
+/** Inspect one guild by id (public; `myRole` resolves for members). */
+export function getGuild(guildId: string): Promise<{ guild: GuildDetail }> {
+  return request<{ guild: GuildDetail }>(`/api/guilds/${encodeURIComponent(guildId)}`);
+}
+
+/** Showcase the one card you are hunting (replaces the previous want). */
+export function setGuildWishlist(
+  cardId: string,
+): Promise<{ cardId: string; displayTitle: string }> {
+  return request<{ cardId: string; displayTitle: string }>('/api/guilds/wishlist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId }),
+  });
+}
+
+/** Gift a spare copy to a guildmate hunting that article. */
+export function giftWishlistCard(userCardId: string): Promise<{
+  userCardId: string;
+  cardId: string;
+  displayTitle: string;
+  points: number;
+  receiverId: string;
+}> {
+  return request('/api/guilds/wishlist/gift', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardId }),
+  });
+}
+
+/** Deposit coins into your guild's common vault. */
+export function donateToVault(amount: number): Promise<{
+  guildId: string;
+  donated: number;
+  coins: number;
+  vault: number;
+}> {
+  return request('/api/guilds/vault/donate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount }),
+  });
 }
 
 /** Latest guild chat messages (members only). */

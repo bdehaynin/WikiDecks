@@ -13,15 +13,26 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BATTLE_PARTICIPATION_POINTS,
+  BATTLE_VICTORY_POINTS,
+  canReceiveGift,
   collectionValue,
   DUEL_WIN_SCORE_POINTS,
+  GIFT_DAILY_CAP,
+  giftDayKey,
+  giftPointsForRarity,
+  giftsReceivedToday,
   guildScore,
+  MONTHLY_PAYOUTS,
+  monthlyPayouts,
   nextLeaderAfterLeave,
   parseGuildInput,
   parseMessageInput,
   playerScore,
+  previousSeasonKey,
   rankGuilds,
   rankPlayers,
+  seasonKey,
 } from './guilds';
 
 // ---------------------------------------------------------------------------
@@ -29,10 +40,17 @@ import {
 // ---------------------------------------------------------------------------
 
 describe('parseGuildInput', () => {
-  it('accepts a bare name and nulls the optionals', () => {
-    expect(parseGuildInput({ name: '  Lore Keepers ' })).toEqual({
+  it('accepts a name plus tag and nulls the optionals', () => {
+    expect(parseGuildInput({ name: '  Lore Keepers ', tag: 'lore' })).toEqual({
       ok: true,
-      input: { name: 'Lore Keepers', description: null, iconUrl: null },
+      input: {
+        name: 'Lore Keepers',
+        description: null,
+        iconUrl: null,
+        tag: 'LORE',
+        emblemConfig: null,
+        accessType: 'OPEN',
+      },
     });
   });
 
@@ -40,15 +58,21 @@ describe('parseGuildInput', () => {
     expect(
       parseGuildInput({
         name: 'Lore Keepers',
+        tag: 'LORE',
         description: 'We read so you bleed.',
         iconUrl: 'https://example.com/badge.png',
+        emblemConfig: { sigil: 'quill' },
+        accessType: 'private',
       }),
     ).toEqual({
       ok: true,
       input: {
         name: 'Lore Keepers',
+        tag: 'LORE',
         description: 'We read so you bleed.',
         iconUrl: 'https://example.com/badge.png',
+        emblemConfig: { sigil: 'quill' },
+        accessType: 'PRIVATE',
       },
     });
   });
@@ -75,13 +99,36 @@ describe('parseGuildInput', () => {
   });
 
   it('only allows remote http(s) badge URLs', () => {
-    expect(parseGuildInput({ name: 'ABC', iconUrl: 'javascript:alert(1)' })).toEqual({
+    expect(parseGuildInput({ name: 'ABC', tag: 'ABC', iconUrl: 'javascript:alert(1)' })).toEqual({
       ok: false,
       reason: 'BAD_ICON_URL',
     });
-    expect(parseGuildInput({ name: 'ABC', iconUrl: '/relative.png' })).toEqual({
+    expect(parseGuildInput({ name: 'ABC', tag: 'ABC', iconUrl: '/relative.png' })).toEqual({
       ok: false,
       reason: 'BAD_ICON_URL',
+    });
+  });
+
+  it('requires a 3–4 char alphanumeric tag', () => {
+    expect(parseGuildInput({ name: 'Lore Keepers' })).toEqual({ ok: false, reason: 'BAD_TAG' });
+    expect(parseGuildInput({ name: 'Lore Keepers', tag: 'AB' })).toEqual({
+      ok: false,
+      reason: 'BAD_TAG',
+    });
+    expect(parseGuildInput({ name: 'Lore Keepers', tag: 'ABCDE' })).toEqual({
+      ok: false,
+      reason: 'BAD_TAG',
+    });
+  });
+
+  it('rejects unknown access modes and oversized emblems', () => {
+    expect(parseGuildInput({ name: 'ABC', tag: 'ABC', accessType: 'SECRET' })).toEqual({
+      ok: false,
+      reason: 'BAD_ACCESS',
+    });
+    expect(parseGuildInput({ name: 'ABC', tag: 'ABC', emblemConfig: [1, 2] })).toEqual({
+      ok: false,
+      reason: 'BAD_EMBLEM',
     });
   });
 });
@@ -234,5 +281,115 @@ describe('nextLeaderAfterLeave', () => {
 
   it('accepts ISO strings as well as Dates', () => {
     expect(nextLeaderAfterLeave([{ userId: 'solo', joinedAt: day(1).toISOString() }])).toBe('solo');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Monthly board: gift points, daily caps, battle points, payouts, seasons
+// ---------------------------------------------------------------------------
+
+describe('giftPointsForRarity', () => {
+  it('scales generosity with sacrifice up the rarity ladder', () => {
+    const ladder = [
+      giftPointsForRarity('COMMON'),
+      giftPointsForRarity('PC'),
+      giftPointsForRarity('RARE'),
+      giftPointsForRarity('SUPER_RARE'),
+      giftPointsForRarity('ULTRA_RARE'),
+      giftPointsForRarity('LEGENDARY'),
+      giftPointsForRarity('LEGENDARY_PLUS'),
+    ] as const;
+    expect(ladder).toEqual([5, 8, 12, 20, 35, 60, 100]);
+    for (let i = 1; i < ladder.length; i += 1) {
+      expect(ladder[i]).toBeGreaterThan(ladder[i - 1] as number);
+    }
+  });
+});
+
+describe('daily gift cap', () => {
+  // 2026-10-09 12:00 UTC: a fixed "today" for cap rollover tests.
+  const noon = Date.UTC(2026, 9, 9, 12, 0, 0);
+  const todayKey = giftDayKey(noon);
+
+  it('caps each member at one received card per day', () => {
+    expect(GIFT_DAILY_CAP).toBe(1);
+    expect(giftsReceivedToday(0, todayKey, noon)).toBe(0);
+    expect(canReceiveGift(0, todayKey, noon)).toBe(true);
+    expect(giftsReceivedToday(1, todayKey, noon)).toBe(1);
+    expect(canReceiveGift(1, todayKey, noon)).toBe(false);
+    expect(canReceiveGift(7, todayKey, noon)).toBe(false);
+  });
+
+  it('rolls the cap without a cron job: stale stamps read as empty', () => {
+    expect(giftsReceivedToday(1, '2026-10-08', noon)).toBe(0);
+    expect(canReceiveGift(1, '2026-10-08', noon)).toBe(true);
+    expect(giftsReceivedToday(1, null, noon)).toBe(0);
+    expect(canReceiveGift(9, null, noon)).toBe(true);
+  });
+
+  it('keys days in UTC (YYYY-MM-DD)', () => {
+    expect(todayKey).toBe('2026-10-09');
+    expect(giftDayKey(Date.UTC(2026, 0, 1, 0, 30, 0))).toBe('2026-01-01');
+  });
+});
+
+describe('battle guild points', () => {
+  it('pays victory above participation', () => {
+    expect(BATTLE_PARTICIPATION_POINTS).toBe(5);
+    expect(BATTLE_VICTORY_POINTS).toBe(15);
+    expect(BATTLE_VICTORY_POINTS).toBeGreaterThan(BATTLE_PARTICIPATION_POINTS);
+  });
+});
+
+describe('monthlyPayouts', () => {
+  it('pays the top three guilds 5000/3000/1000', () => {
+    expect(MONTHLY_PAYOUTS).toEqual([5000, 3000, 1000]);
+    const payouts = monthlyPayouts([
+      { guildId: 'c', monthlyPoints: 10 },
+      { guildId: 'a', monthlyPoints: 90 },
+      { guildId: 'b', monthlyPoints: 40 },
+      { guildId: 'd', monthlyPoints: 5 },
+    ]);
+    expect(payouts).toEqual([
+      { guildId: 'a', place: 1, coins: 5000 },
+      { guildId: 'b', place: 2, coins: 3000 },
+      { guildId: 'c', place: 3, coins: 1000 },
+    ]);
+  });
+
+  it('shares placement on ties (both leaders take first)', () => {
+    expect(
+      monthlyPayouts([
+        { guildId: 'b', monthlyPoints: 100 },
+        { guildId: 'a', monthlyPoints: 100 },
+        { guildId: 'c', monthlyPoints: 50 },
+      ]),
+    ).toEqual([
+      { guildId: 'a', place: 1, coins: 5000 },
+      { guildId: 'b', place: 1, coins: 5000 },
+      { guildId: 'c', place: 3, coins: 1000 },
+    ]);
+  });
+
+  it('skips scoreless guilds and stops after third place', () => {
+    expect(monthlyPayouts([])).toEqual([]);
+    expect(monthlyPayouts([{ guildId: 'a', monthlyPoints: 0 }])).toEqual([]);
+    const payouts = monthlyPayouts([
+      { guildId: 'a', monthlyPoints: 50 },
+      { guildId: 'b', monthlyPoints: 40 },
+      { guildId: 'c', monthlyPoints: 30 },
+      { guildId: 'd', monthlyPoints: 20 },
+      { guildId: 'e', monthlyPoints: 0 },
+    ]);
+    expect(payouts).toHaveLength(3);
+    expect(payouts.every((entry) => entry.guildId !== 'd' && entry.guildId !== 'e')).toBe(true);
+  });
+});
+
+describe('season keys', () => {
+  it('formats UTC months and steps back across year boundaries', () => {
+    expect(seasonKey(Date.UTC(2026, 0, 15))).toBe('2026-01');
+    expect(previousSeasonKey(Date.UTC(2026, 1, 10))).toBe('2026-01');
+    expect(previousSeasonKey(Date.UTC(2026, 0, 1))).toBe('2025-12');
   });
 });

@@ -360,6 +360,7 @@ function GuildBadge({ name, iconUrl }: { name: string; iconUrl: string | null })
 
 function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [name, setName] = useState('');
+  const [tag, setTag] = useState('');
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -372,6 +373,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
     try {
       await createGuild({
         name: name.trim(),
+        tag: tag.trim(),
         ...(description.trim() ? { description: description.trim() } : {}),
       });
       notify('Guild founded. You are its leader.', 'success');
@@ -425,6 +427,23 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               maxLength={30}
               placeholder="Lore Keepers"
               className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="guild-tag"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+            >
+              Guild tag (3–4 letters or digits)
+            </label>
+            <input
+              id="guild-tag"
+              type="text"
+              value={tag}
+              onChange={(event) => setTag(event.target.value.toUpperCase())}
+              maxLength={4}
+              placeholder="LORE"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm uppercase text-slate-100 placeholder:normal-case placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>

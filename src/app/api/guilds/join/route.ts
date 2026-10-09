@@ -45,6 +45,12 @@ export async function POST(request: Request) {
         });
       case 'not_found':
         return fail('Guild not found.', 404);
+      case 'full':
+        return fail(`That guild is full (${result.maxMembers} members).`, 409, {
+          code: 'GUILD_FULL',
+        });
+      case 'not_open':
+        return fail('That guild is not open to direct joins.', 403, { code: 'NOT_OPEN' });
       case 'ok':
         return NextResponse.json(
           { guild: result.guild, memberCount: result.memberCount },

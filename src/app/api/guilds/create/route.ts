@@ -3,9 +3,10 @@
  * ---------------------------------------------------------------------------
  * `POST /api/guilds/create` — found a guild and become its LEADER.
  *
- * Body: `{ "name": "...", "description": "…"?, "iconUrl": "…" ? }`.
+ * Body: `{ "name": "...", "tag": "ABC", "description": "…"?, "iconUrl": "…"?, "emblemConfig"?, "accessType"? }`.
  *
- * One guild per user: callers already in a guild get 409. Names are globally
+ * Founding costs 2,500 coins, debited atomically with creation. One guild
+ * per user: callers already in a guild get 409. Names and tags are globally
  * unique (409 when taken). The founder earns GUILD_FOUNDER + GUILD_MEMBER.
  */
 
@@ -48,6 +49,12 @@ export async function POST(request: Request) {
         return fail('Descriptions must be 280 characters or fewer.', 400);
       case 'BAD_ICON_URL':
         return fail('iconUrl must be an http(s) URL.', 400);
+      case 'BAD_TAG':
+        return fail('Tag must be 3–4 uppercase letters or digits.', 400);
+      case 'BAD_ACCESS':
+        return fail('accessType must be OPEN, APPLY or PRIVATE.', 400);
+      case 'BAD_EMBLEM':
+        return fail('emblemConfig must be a small JSON object.', 400);
     }
   }
 
@@ -60,6 +67,13 @@ export async function POST(request: Request) {
         });
       case 'name_taken':
         return fail('That guild name is taken.', 409, { code: 'NAME_TAKEN' });
+      case 'tag_taken':
+        return fail('That tag is taken.', 409, { code: 'TAG_TAKEN' });
+      case 'insufficient':
+        return fail(`Founding a guild costs ${result.required} coins.`, 402, {
+          code: 'INSUFFICIENT_FUNDS',
+          required: result.required,
+        });
       case 'ok':
         return NextResponse.json({ guild: result.guild }, { status: 201 });
     }

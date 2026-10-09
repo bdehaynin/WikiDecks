@@ -110,6 +110,7 @@ model User {
   tradesReceived  Trade[]        @relation("TradeReceiver")
   guildsLed       Guild[]        @relation("GuildLeader")
   guildMembership GuildMember[]
+  guildWishes     GuildWishlist[]
   guildMessages   GuildMessage[] @relation("GuildMessageAuthor")
   achievements    UserAchievement[]
   categoryRewardClaims CategoryRewardClaim[]
@@ -186,6 +187,7 @@ model Card {
   updatedAt DateTime @updatedAt
 
   owners   UserCard[]
+  wantedBy GuildWishlist[]
   purchases PackPurchaseCard[]
   sales    MarketSale[]
 
@@ -516,9 +518,22 @@ model TradeCard {
 model Guild {
   id          String  @id @default(cuid())
   name        String  @unique
+  /// Short uppercase badge (3–4 chars, unique): shown next to member names.
+  tag         String  @unique
   description String?
   /// Optional badge image (remote URL, like avatars). Null = initial letter.
   iconUrl     String?
+  /// Free-form emblem theming (colours, sigil) chosen at creation.
+  emblemConfig Json?
+  /// Points earned this month: duels, battles and gifted cards.
+  monthlyPoints Int     @default(0)
+  /// Common coin pot. Donations in; seasonal payouts out.
+  coinsVault    Int     @default(0)
+  /// "OPEN", "APPLY" or "PRIVATE". Plain string so future modes need no
+  /// migration. Only OPEN currently joins without friction.
+  accessType String @default("OPEN")
+  /// Roster ceiling. Fixed at 20 by the join guard, not the database.
+  maxMembers Int     @default(20)
   leaderId    String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -526,6 +541,7 @@ model Guild {
   leader   User           @relation("GuildLeader", fields: [leaderId], references: [id], onDelete: Cascade)
   members  GuildMember[]
   messages GuildMessage[]
+  wishlist GuildWishlist[]
 
   @@map("guilds")
 }
@@ -540,6 +556,13 @@ model GuildMember {
   userId   String
   role     String   @default("MEMBER")
   joinedAt DateTime @default(now())
+  /// Cards received via wishlist gifts today (UTC). Rolls with
+  /// `lastGiftDay`: the daily cap needs no cron job.
+  cardsReceivedToday Int    @default(0)
+  /// UTC day (`YYYY-MM-DD`) of the last counted receipt.
+  lastGiftDay String?
+  /// Points contributed to the monthly board this season.
+  monthlyPointsContributed Int @default(0)
 
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -567,6 +590,41 @@ model GuildMessage {
 
   @@index([guildId, createdAt])
   @@map("guild_messages")
+}
+
+/// One member's showcased want: the single card they are hunting.
+///
+/// One row per member per guild (`@@unique([guildId, userId])`) — setting a
+/// new target replaces the old one. Points at `Card` (the article), not a
+/// copy: any duplicate copy of it can be gifted.
+model GuildWishlist {
+  id         String   @id @default(cuid())
+  guildId    String
+  userId     String
+  cardId     String
+  updatedAt  DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, userId])
+  @@index([guildId])
+  @@map("guild_wishlist")
+}
+
+/// Monthly season ledger: one row per settled month (`YYYY-MM`).
+///
+/// The reset cron writes this row *after* paying out, so a retried or
+/// double-fired tick settles each month at most once — same idempotency
+/// shape as auction settlement.
+model GuildSeason {
+  id        String   @id @default(cuid())
+  month     String   @unique
+  paidAt    DateTime @default(now())
+  payouts   Json?
+
+  @@map("guild_seasons")
 }
 
 /// A named achievement players unlock through play.
