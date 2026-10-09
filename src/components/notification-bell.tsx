@@ -50,7 +50,7 @@ function writeWatermarkNow(): number {
   return now;
 }
 
-export function NotificationBell() {
+export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' }) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
   const [items, setItems] = useState<FeedNotification[]>([]);
@@ -90,23 +90,44 @@ export function NotificationBell() {
 
   return (
     <div className="relative">
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-        aria-expanded={open}
-        className="relative rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-      >
-        <Bell className="h-5 w-5" aria-hidden />
-        {unread > 0 ? (
-          <span
-            aria-hidden
-            className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold tabular-nums text-white"
-          >
-            {unread > 9 ? '9+' : unread}
-          </span>
-        ) : null}
-      </button>
+      {layout === 'nav' ? (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+          aria-expanded={open}
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition-colors hover:bg-white/5 hover:text-slate-100"
+        >
+          <Bell className="h-[18px] w-[18px] shrink-0" aria-hidden />
+          Notifications
+          {unread > 0 ? (
+            <span
+              aria-hidden
+              className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 font-mono text-[11px] font-bold tabular-nums text-white"
+            >
+              {unread > 9 ? '9+' : unread}
+            </span>
+          ) : null}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+          aria-expanded={open}
+          className="relative rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+        >
+          <Bell className="h-5 w-5" aria-hidden />
+          {unread > 0 ? (
+            <span
+              aria-hidden
+              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold tabular-nums text-white"
+            >
+              {unread > 9 ? '9+' : unread}
+            </span>
+          ) : null}
+        </button>
+      )}
 
       {open ? (
         <>
@@ -114,7 +135,10 @@ export function NotificationBell() {
           <div
             role="dialog"
             aria-label="Notifications"
-            className="absolute right-0 z-50 mt-2 max-h-96 w-80 overflow-y-auto rounded-xl border border-surface-border bg-zinc-950 p-2 shadow-card"
+            className={cn(
+              'z-50 max-h-96 overflow-y-auto rounded-xl border border-surface-border bg-zinc-950 p-2 shadow-card',
+              layout === 'nav' ? 'absolute inset-x-0 top-full mt-2' : 'absolute right-0 mt-2 w-80',
+            )}
           >
             {items.length === 0 ? (
               <p className="px-3 py-6 text-center text-xs text-slate-500">

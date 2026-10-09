@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+/**
+ * components/friends-view.test.tsx
+ * ---------------------------------------------------------------------------
+ * Component tests for friend → profile navigation.
+ *
+ * Network boundaries are mocked (session, toasts, api-client, next/link);
+ * what this pins is the list contract — roster avatars and usernames link
+ * to `/profile?userId=…`, card photos render with their saved focal frame,
+ * and the online dot survives the link wrapping.
+ */
+
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { FriendsView } from './friends-view';
+
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: { user: { id: 'u-me', username: 'Me' } }, status: 'authenticated' }),
+}));
+
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock('@/lib/api-client', () => ({
+  errorMessage: (cause: unknown, fallback: string) =>
+    cause instanceof Error ? cause.message : fallback,
+  listFriends: vi.fn(),
+  removeFriend: vi.fn(),
+  respondFriendRequest: vi.fn(),
+  searchPlayers: vi.fn(),
+  sendFriendRequest: vi.fn(),
+}));
+
+import { listFriends } from '@/lib/api-client';
+
+const mockedList = vi.mocked(listFriends);
+
+const PAL = {
+  friendshipId: 'f-1',
+  userId: 'u-pal',
+  username: 'Pal',
+  avatar: null,
+  avatarCard: {
+    cardId: 'card-1',
+    displayTitle: 'Ada Lovelace',
+    imageUrl: 'https://example.com/ada.jpg',
+    focalX: 32,
+    focalY: 50,
+  },
+  lastSeenAt: new Date().toISOString(),
+  online: true,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+  mockedList.mockResolvedValue({ friends: [PAL], incoming: [], outgoing: [] } as never);
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('FriendsView profile links', () => {
+  it('links roster avatars and usernames to the public profile', async () => {
+    render(<FriendsView />);
+    const link = await screen.findByTitle("View Pal's profile");
+    expect(link.getAttribute('href')).toBe('/profile?userId=u-pal');
+    expect(link.textContent).toContain('Pal');
+  });
+
+  it('renders the card photo with its saved focal frame plus the online dot', async () => {
+    render(<FriendsView />);
+    const link = await screen.findByTitle("View Pal's profile");
+    const photo = link.querySelector('img');
+    expect(photo?.getAttribute('src')).toBe('https://example.com/ada.jpg');
+    expect(photo?.style.objectPosition).toBe('32% 50%');
+    expect(screen.getByLabelText('Online')).toBeTruthy();
+  });
+
+  it('links incoming and outgoing requests too', async () => {
+    mockedList.mockResolvedValue({
+      friends: [],
+      incoming: [{ ...PAL, friendshipId: 'f-in', online: false }],
+      outgoing: [{ ...PAL, friendshipId: 'f-out', userId: 'u-away', username: 'Away' }],
+    } as never);
+    render(<FriendsView />);
+    expect((await screen.findByTitle("View Pal's profile")).getAttribute('href')).toBe(
+      '/profile?userId=u-pal',
+    );
+    expect((await screen.findByTitle("View Away's profile")).getAttribute('href')).toBe(
+      '/profile?userId=u-away',
+    );
+  });
+});

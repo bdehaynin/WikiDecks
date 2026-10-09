@@ -191,11 +191,17 @@ export function FriendsView() {
                   key={player.id}
                   className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
                 >
-                  <UserAvatar
-                    username={player.username}
-                    src={player.avatar}
-                    avatarCard={player.avatarCard}
-                  />
+                  <Link
+                    href={`/profile?userId=${player.id}`}
+                    title={`View ${player.username}'s profile`}
+                    className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <UserAvatar
+                      username={player.username}
+                      src={player.avatar}
+                      avatarCard={player.avatarCard}
+                    />
+                  </Link>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-slate-100">
                       {player.username}
@@ -245,14 +251,20 @@ export function FriendsView() {
                     key={request.friendshipId}
                     className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
                   >
-                    <UserAvatar
-                      username={request.username}
-                      src={request.avatar}
-                      avatarCard={request.avatarCard}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
-                      {request.username}
-                    </span>
+                    <Link
+                      href={`/profile?userId=${request.userId}`}
+                      title={`View ${request.username}'s profile`}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    >
+                      <UserAvatar
+                        username={request.username}
+                        src={request.avatar}
+                        avatarCard={request.avatarCard}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-200 hover:text-white">
+                        {request.username}
+                      </span>
+                    </Link>
                     <button
                       type="button"
                       onClick={() => void answer(request.friendshipId, 'ACCEPT')}
@@ -285,24 +297,30 @@ export function FriendsView() {
                     key={friend.friendshipId}
                     className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
                   >
-                    <span className="relative shrink-0">
-                      <UserAvatar
-                        username={friend.username}
-                        src={friend.avatar}
-                        avatarCard={friend.avatarCard}
-                      />
-                      <span
-                        aria-label={friend.online ? 'Online' : 'Offline'}
-                        title={friend.online ? 'Online' : 'Offline'}
-                        className={cn(
-                          'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface-sunken',
-                          friend.online ? 'bg-emerald-400' : 'bg-slate-600',
-                        )}
-                      />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
-                      {friend.username}
-                    </span>
+                    <Link
+                      href={`/profile?userId=${friend.userId}`}
+                      title={`View ${friend.username}'s profile`}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    >
+                      <span className="relative shrink-0">
+                        <UserAvatar
+                          username={friend.username}
+                          src={friend.avatar}
+                          avatarCard={friend.avatarCard}
+                        />
+                        <span
+                          aria-label={friend.online ? 'Online' : 'Offline'}
+                          title={friend.online ? 'Online' : 'Offline'}
+                          className={cn(
+                            'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface-sunken',
+                            friend.online ? 'bg-emerald-400' : 'bg-slate-600',
+                          )}
+                        />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-200 hover:text-white">
+                        {friend.username}
+                      </span>
+                    </Link>
                     <Link
                       href={`/duels?rival=${encodeURIComponent(friend.username)}`}
                       className="btn-ghost !px-3 !py-1.5 text-xs"
@@ -349,12 +367,20 @@ export function FriendsView() {
                     key={request.friendshipId}
                     className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-slate-400 ring-1 ring-surface-border"
                   >
-                    <UserAvatar
-                      username={request.username}
-                      src={request.avatar}
-                      avatarCard={request.avatarCard}
-                    />
-                    <span className="min-w-0 flex-1 truncate">{request.username}</span>
+                    <Link
+                      href={`/profile?userId=${request.userId}`}
+                      title={`View ${request.username}'s profile`}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    >
+                      <UserAvatar
+                        username={request.username}
+                        src={request.avatar}
+                        avatarCard={request.avatarCard}
+                      />
+                      <span className="min-w-0 flex-1 truncate hover:text-slate-200">
+                        {request.username}
+                      </span>
+                    </Link>
                     <button
                       type="button"
                       onClick={() => void unfriend(request.friendshipId, request.username)}

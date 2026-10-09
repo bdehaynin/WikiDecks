@@ -235,6 +235,12 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
         })}
       </nav>
 
+      {/* Persistent sidebar entry: bell, label and live unread badge. The
+          top bars keep their own icon bells (the sidebar hides on mobile). */}
+      <div className="px-3 pb-1">
+        <NotificationBell layout="nav" />
+      </div>
+
       <div className="space-y-2 border-t border-white/10 p-3">
         {status === 'loading' ? (
           <div className="h-10 animate-pulse rounded-xl bg-white/5" aria-hidden />
