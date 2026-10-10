@@ -1,7 +1,7 @@
 /**
  * app/api/collections/sets/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/collections/sets` — every category set with the caller's
+ * `GET /api/collections/sets` - every category set with the caller's
  * progress, coin reward and claim state. Claimable sets sort first.
  */
 

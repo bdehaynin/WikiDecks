@@ -85,8 +85,9 @@ model User {
   bio    String?
   /// Free-booster stockpile (see `lib/boosters.ts`). `freeBoosters` is the
   /// last reconciled count; `lastPackRefillAt` anchors the accrual clock
-  /// (null until the first reconciliation).
-  freeBoosters       Int       @default(0)
+  /// (null until the first reconciliation). New accounts start fully
+  /// stocked at the cap (`BOOSTER_CAP`), so day one opens packs now.
+  freeBoosters       Int       @default(10)
   lastPackRefillAt DateTime?
   /// Last activity heartbeat (see `POST /api/presence/heartbeat`). Friends
   /// lists read this as "online" within a 10-minute window.

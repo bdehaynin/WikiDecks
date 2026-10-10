@@ -1,7 +1,7 @@
 /**
  * app/api/battles/room/[id]/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/battles/room/[id]` — lobby or live battle state: seats,
+ * `GET /api/battles/room/[id]` - lobby or live battle state: seats,
  * readiness, scores, the open round's public quiz for members, and the
  * leaderboard (with payouts once completed).
  */

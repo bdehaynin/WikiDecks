@@ -2,7 +2,7 @@
  * app/api/guilds/[id]/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for guild inspection: public hub view and 404 mapping. The
- * engine is mocked — roster/vault/wishlist assembly lives in
+ * engine is mocked - roster/vault/wishlist assembly lives in
  * `lib/server/guilds.ts`.
  */
 

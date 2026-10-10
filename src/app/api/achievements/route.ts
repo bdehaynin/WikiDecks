@@ -1,7 +1,7 @@
 /**
  * app/api/achievements/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/achievements` — the catalogue with live progress for the caller.
+ * `GET /api/achievements` - the catalogue with live progress for the caller.
  *
  * Progress is evaluated on demand (thresholds, bars, claimable state), so
  * the page and the claim route below read the same truth. Signed-out

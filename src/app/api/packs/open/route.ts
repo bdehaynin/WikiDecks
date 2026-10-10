@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
  *
  * The optional `seed` makes an opening reproducible. It is safe to expose
  * because the seed determines the result *deterministically* rather than
- * being a guess — the purchase path, when it exists, must ignore client
+ * being a guess - the purchase path, when it exists, must ignore client
  * seeds and re-derive from a server-minted one.
  */
 export async function GET(request: Request) {

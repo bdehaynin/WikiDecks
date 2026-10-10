@@ -1,12 +1,12 @@
 /**
  * app/api/battles/duel/create/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/duel/create` — challenge another player to a 3v3
+ * `POST /api/battles/duel/create` - challenge another player to a 3v3
  * tactical duel.
  *
  * Body: `{ "opponentId": "…", "deckIds": ["…", "…", "…"] }`. Three owned,
  * unlocked copies; the challenger's daily battle allowance is consumed.
- * The opponent accepts with their own deck — acceptance strikes first.
+ * The opponent accepts with their own deck - acceptance strikes first.
  */
 
 import { NextResponse } from 'next/server';

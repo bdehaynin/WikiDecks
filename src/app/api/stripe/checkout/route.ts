@@ -1,7 +1,7 @@
 /**
  * app/api/stripe/checkout/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/stripe/checkout` — start a Stripe Checkout Session.
+ * `POST /api/stripe/checkout` - start a Stripe Checkout Session.
  *
  * Body:
  *   { "kind": "coins", "bundleId": "coins-5500" }   one-time coin purchase
@@ -13,7 +13,7 @@
  *
  * ## Trust boundaries
  *
- * Prices come from `products.ts`, never from the request — a client that
+ * Prices come from `products.ts`, never from the request - a client that
  * could name its own price would pay $0.01 for a vault. The `userId` in
  * metadata comes from the session, not the body, so a purchase cannot be
  * redirected to another account.
@@ -131,7 +131,7 @@ export async function POST(request: Request) {
             price_data: {
               currency: STRIPE_CURRENCY,
               unit_amount: bundle.priceCents,
-              product_data: { name: `WikiDecks — ${bundle.label} (${bundle.coins} coins)` },
+              product_data: { name: `WikiDecks - ${bundle.label} (${bundle.coins} coins)` },
             },
             quantity: 1,
           },
@@ -160,7 +160,7 @@ export async function POST(request: Request) {
               currency: STRIPE_CURRENCY,
               unit_amount: PACK_RECHARGE_PRICE_CENTS,
               product_data: {
-                name: `WikiDecks — ${PACK_RECHARGE_LABEL} (${PACK_RECHARGE_PACKS} boosters)`,
+                name: `WikiDecks - ${PACK_RECHARGE_LABEL} (${PACK_RECHARGE_PACKS} boosters)`,
               },
             },
             quantity: 1,

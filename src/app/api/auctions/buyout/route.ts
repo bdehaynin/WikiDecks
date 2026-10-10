@@ -1,7 +1,7 @@
 /**
  * app/api/auctions/buyout/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auctions/buyout` — instantly buy a listing at its buyout price.
+ * `POST /api/auctions/buyout` - instantly buy a listing at its buyout price.
  *
  * Body: `{ "auctionId": "..." }`. One transaction: the buyer pays the full
  * price (atomic balance guard), the previous highest bidder's escrow is

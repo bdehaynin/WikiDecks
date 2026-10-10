@@ -4,14 +4,14 @@
  * Customizable profile card showcase: pure catalogue and validation.
  *
  * Slots are display positions (5 base, up to 10 via 1,000-coin unlocks).
- * Featured entries are `UserCard` ids — copies, not articles, so shiny and
+ * Featured entries are `UserCard` ids - copies, not articles, so shiny and
  * full-art treatments show in the frame; a traded or dusted copy simply
  * drops out on read (ownership is re-validated, never trusted from
  * storage). Themes are static keys (`default_slate` and friends) prepared
  * for custom PNG/WebP assets: `assetUrl` wins over the gradient classes
  * when set, so art can land without a code change.
  *
- * No I/O, no database — everything here is unit-testable in isolation.
+ * No I/O, no database - everything here is unit-testable in isolation.
  */
 
 /** Base display slots every profile starts with. */
@@ -33,7 +33,7 @@ export interface ShowcaseTheme {
   frameClass: string;
   /** Swatch preview for the theme picker. */
   swatchClass: string;
-  /** Optional custom PNG/WebP asset — takes precedence over `frameClass`. */
+  /** Optional custom PNG/WebP asset - takes precedence over `frameClass`. */
   assetUrl: string | null;
 }
 
@@ -130,7 +130,7 @@ export interface ShowcaseUpdateInput {
  *
  * Both keys are optional (omitted = keep the stored value); an explicit
  * empty `cardIds` clears the picks. Length is capped at the hard ceiling
- * here — the route re-checks against the caller's *unlocked* slots, which
+ * here - the route re-checks against the caller's *unlocked* slots, which
  * this file cannot know. Unknown theme keys are rejected, never defaulted,
  * so a typo cannot silently re-skin a profile.
  */
@@ -174,7 +174,7 @@ export interface ShowcaseDisplay {
 
 /**
  * Which copies to frame: the stored picks (deduped, capped at the unlocked
- * slots) or — when nothing was ever picked — the strongest-first fallback
+ * slots) or - when nothing was ever picked - the strongest-first fallback
  * ids the caller passes in. Ownership filtering happens server-side at
  * render; this only decides *intent*.
  */

@@ -2,7 +2,7 @@
  * app/api/guilds/list/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for guild discovery: the ranked directory and its search
- * passthrough. The engine is mocked — ranking lives in `lib/guilds.test.ts`.
+ * passthrough. The engine is mocked - ranking lives in `lib/guilds.test.ts`.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

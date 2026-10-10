@@ -1,13 +1,13 @@
 /**
  * app/api/user/showcase/update/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/user/showcase/update` — curate the profile frame.
+ * `POST /api/user/showcase/update` - curate the profile frame.
  *
  * Body: `{ cardIds?: [...], themeId?: "…" }` (both optional; omitted keys
  * keep their stored values, an explicit empty `cardIds` clears the picks).
  * Picks must all be copies the caller holds, at most their unlocked slots
  * (400/403 otherwise). Selecting a locked theme buys it first out of the
- * same wallet when affordable (402 otherwise) — one route, one wallet, so
+ * same wallet when affordable (402 otherwise) - one route, one wallet, so
  * the frame and the coins can never disagree.
  */
 

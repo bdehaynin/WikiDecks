@@ -7,7 +7,7 @@
  * targeted pulls.
  *
  * Each theme deals 5 cards that all carry its Wikipedia category, ascending
- * by rarity with variants rolled per pull — the same reveal the random
+ * by rarity with variants rolled per pull - the same reveal the random
  * boosters use. Pricing, pool membership and the deal itself are server
  * decisions (`POST /api/packs/open-themed`); this panel only picks the theme
  * and animates what comes back.
@@ -81,11 +81,11 @@ export function ThemedPacksPanel({
             ? `${formatNumber(result.refundedCoins)} coins refunded for duplicates you already owned.`
             : null,
       });
-      notify(`${theme.name} opened — every card belongs to the collection.`, 'success');
+      notify(`${theme.name} opened - every card belongs to the collection.`, 'success');
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? `Not enough coins — a ${theme.name} pack costs ${formatNumber(theme.cost)}.`
+          ? `Not enough coins - a ${theme.name} pack costs ${formatNumber(theme.cost)}.`
           : cause instanceof ApiError && cause.status === 409
             ? errorMessage(cause, 'That collection is too small to pack yet.')
             : errorMessage(cause, 'Could not open the themed pack.');
@@ -150,7 +150,7 @@ export function ThemedPacksPanel({
       <div className="panel flex flex-wrap items-center gap-3 p-4">
         <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
           Every card is guaranteed to belong to <span className="text-slate-300">{theme.name}</span>
-          . Targeting costs extra — random boosters give more rarity per coin.
+          . Targeting costs extra - random boosters give more rarity per coin.
         </p>
         {isTurnstileConfigured ? (
           <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />

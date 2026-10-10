@@ -7,7 +7,7 @@
  *
  * ## Data flow
  *
- * Everything is read fresh from the API on mount and after every mutation —
+ * Everything is read fresh from the API on mount and after every mutation -
  * bids move coins, so a cached board could show a price that no longer wins.
  * Expired auctions are settled opportunistically on page load (`POST
  * /api/auctions/settle` with no id): settlement is permissionless and
@@ -17,7 +17,7 @@
  *
  * The summary strip is public. Anything derived from realised sales
  * (per-rarity averages, recent sales, per-card price history) renders only
- * for PRO members; FREE players see a teaser with an upgrade CTA — the same
+ * for PRO members; FREE players see a teaser with an upgrade CTA - the same
  * pattern as the `/pro` page.
  */
 
@@ -106,8 +106,8 @@ function toDisplayCard(listing: AuctionListing): DisplayCard {
  *
  * Only the modal consumes this: it reads the id, prices, bids and display
  * title, and re-fetches the board after bidding. The catalogue placeholders
- * below (wiki title, snippet, slug) never render — the modal shows no card
- * artwork — so they are filled from the display title rather than fetched.
+ * below (wiki title, snippet, slug) never render - the modal shows no card
+ * artwork - so they are filled from the display title rather than fetched.
  */
 function myBidToListing(bid: MyBid): AuctionListing {
   return {
@@ -177,7 +177,7 @@ export function MarketplaceView() {
       try {
         await settleAuctions();
       } catch {
-        /* offline or anonymous — the board below matters more */
+        /* offline or anonymous - the board below matters more */
       }
       const [board, market] = await Promise.all([
         listAuctions({ rarity, sort, q: debouncedSearch, limit: 60 }),
@@ -249,7 +249,7 @@ export function MarketplaceView() {
       const expired = result.settled.length - sold;
       const note =
         result.settled.length === 0
-          ? 'Nothing to claim — no auctions have finished yet.'
+          ? 'Nothing to claim - no auctions have finished yet.'
           : `Settled ${result.settled.length}: ${sold} sold, ${expired} returned to seller.`;
       setClaimNote(note);
       notify(note, 'success');
@@ -422,7 +422,7 @@ export function MarketplaceView() {
               <Gavel className="h-9 w-9 text-slate-600" aria-hidden />
               <h2 className="text-lg font-semibold text-white">No auctions right now</h2>
               <p className="max-w-md text-sm text-slate-400">
-                Be the first to list a card — every auction starts below.
+                Be the first to list a card - every auction starts below.
               </p>
               <button
                 type="button"
@@ -652,7 +652,7 @@ function AuctionMeta({
             </button>
           ) : (
             <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500">
-              Your listing — settles when the clock runs out
+              Your listing - settles when the clock runs out
             </p>
           )
         ) : (
@@ -774,7 +774,7 @@ function MyBidsPanel({
         <div className="min-w-[12rem] flex-1">
           <h2 className="text-sm font-semibold text-white">Your bids</h2>
           <p className="text-xs text-slate-500">
-            Live escrow first, then everything you have touched — outbid attempts stay visible after
+            Live escrow first, then everything you have touched - outbid attempts stay visible after
             the refund.
           </p>
         </div>
@@ -844,7 +844,7 @@ function MyBidsPanel({
               </ul>
             ) : (
               <p className="panel px-4 py-6 text-center text-sm text-slate-500">
-                No live bids — find a listing on the Market tab to enter escrow.
+                No live bids - find a listing on the Market tab to enter escrow.
               </p>
             )}
           </section>
@@ -896,12 +896,12 @@ function MarketSummary({ stats }: { stats: MarketStats | null }) {
       <SummaryTile label="Ending within 24h" value={formatNumber(stats.summary.endingSoon)} />
       <SummaryTile
         label="Rarest floor"
-        value={rarestFloor(stats) ?? '—'}
+        value={rarestFloor(stats) ?? '-'}
         hint={rarestFloorHint(stats)}
       />
       <SummaryTile
         label="Cheapest floor"
-        value={cheapestFloor(stats) ?? '—'}
+        value={cheapestFloor(stats) ?? '-'}
         hint={cheapestFloorHint(stats)}
       />
     </dl>
@@ -977,11 +977,11 @@ function MarketAnalytics({ stats, isPro }: { stats: MarketStats | null; isPro: b
                 >
                   <p className="text-[11px] font-medium text-slate-300">{RARITY_LABELS[tier]}</p>
                   <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-white">
-                    {bucket && bucket.count > 0 ? `${formatNumber(bucket.avgSold)} avg` : '—'}
+                    {bucket && bucket.count > 0 ? `${formatNumber(bucket.avgSold)} avg` : '-'}
                   </p>
                   <p className="text-[11px] tabular-nums text-slate-500">
                     {bucket && bucket.count > 0
-                      ? `${bucket.count} sold · ${formatNumber(bucket.minSold)}–${formatNumber(bucket.maxSold)}`
+                      ? `${bucket.count} sold · ${formatNumber(bucket.minSold)}-${formatNumber(bucket.maxSold)}`
                       : 'no sales in 30d'}
                   </p>
                 </li>
@@ -1011,7 +1011,7 @@ function MarketAnalytics({ stats, isPro }: { stats: MarketStats | null; isPro: b
             </div>
           ) : (
             <p className="text-sm text-slate-500">
-              No completed sales in the last {stats.detail.windowDays} days yet — be the first to
+              No completed sales in the last {stats.detail.windowDays} days yet - be the first to
               close an auction.
             </p>
           )}
@@ -1036,7 +1036,7 @@ function MarketAnalytics({ stats, isPro }: { stats: MarketStats | null; isPro: b
               30-day price history, per-rarity averages and recent sales
             </p>
             <p className="max-w-md text-xs text-slate-400">
-              Detailed market history is a WikiDecks PRO perk — upgrade to see what cards actually
+              Detailed market history is a WikiDecks PRO perk - upgrade to see what cards actually
               sell for before you bid.
             </p>
             <Link href="/pro" className="btn-primary mt-1">
@@ -1124,7 +1124,7 @@ function BidModal({
       onBid(next);
       setFeedback({
         kind: 'success',
-        text: `Bought for ${formatNumber(result.price)} coins — the card is yours. The seller received ${formatNumber(result.sellerReceives)} after the 5% market fee.`,
+        text: `Bought for ${formatNumber(result.price)} coins - the card is yours. The seller received ${formatNumber(result.sellerReceives)} after the 5% market fee.`,
       });
       notify(
         `Bought ${auction.card.displayTitle} for ${formatNumber(result.price)} coins.`,
@@ -1170,7 +1170,7 @@ function BidModal({
       onBid(next);
       setFeedback({
         kind: 'success',
-        text: `Bid of ${formatNumber(result.amount)} coins placed — you are the highest bidder. Coins are held in escrow until someone outbids you.`,
+        text: `Bid of ${formatNumber(result.amount)} coins placed - you are the highest bidder. Coins are held in escrow until someone outbids you.`,
       });
       notify(`Bid of ${formatNumber(result.amount)} coins placed.`, 'success');
     } catch (cause) {
@@ -1217,7 +1217,7 @@ function BidModal({
             className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Balance: {balance === null ? '—' : `${formatNumber(balance)} coins`} · bids are held in
+            Balance: {balance === null ? '-' : `${formatNumber(balance)} coins`} · bids are held in
             escrow and refunded automatically when you are outbid.
           </p>
         </div>
@@ -1268,7 +1268,7 @@ function BidModal({
             {isBuyingOut ? 'Buying…' : `Buy now for ${formatNumber(auction.buyoutPrice)}`}
           </button>
           <p className="text-center text-[11px] text-slate-500">
-            Instant transfer — no waiting for the clock, no fee for you.
+            Instant transfer - no waiting for the clock, no fee for you.
           </p>
         </div>
       ) : null}
@@ -1299,7 +1299,7 @@ function PriceHistoryBlock({ history }: { history: PriceHistory | null }) {
   if (history.points.length === 0) {
     return (
       <p className="text-center text-xs text-slate-500">
-        No recorded sales for this card yet — your bid would set the market.
+        No recorded sales for this card yet - your bid would set the market.
       </p>
     );
   }
@@ -1437,7 +1437,7 @@ function CreateListingModal({
         <div className="space-y-3 py-4 text-center">
           <p className="text-sm text-slate-300">Nothing available to list.</p>
           <p className="text-xs text-slate-500">
-            Every card you own is already on the block — or your collection is empty.{' '}
+            Every card you own is already on the block - or your collection is empty.{' '}
             <Link href="/pack" className="text-blue-400 hover:text-blue-300">
               Open a pack
             </Link>{' '}
@@ -1531,12 +1531,12 @@ function CreateListingModal({
               min={1}
               step={1}
               value={buyout}
-              placeholder="No buyout — auction only"
+              placeholder="No buyout - auction only"
               onChange={(event) => setBuyout(event.target.value)}
               className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 placeholder:font-sans placeholder:text-xs placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
             <p className="mt-1 text-xs text-slate-500">
-              Lets a buyer end the auction instantly. You receive 95% — 5% is burned as a market
+              Lets a buyer end the auction instantly. You receive 95% - 5% is burned as a market
               fee.
             </p>
           </div>

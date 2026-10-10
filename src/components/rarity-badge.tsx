@@ -20,7 +20,7 @@ export function RarityBadge({ rarity, className, explain = false }: RarityBadgeP
 
   return (
     <span
-      title={explain && flavor ? `${label} — ${flavor}` : undefined}
+      title={explain && flavor ? `${label} - ${flavor}` : undefined}
       className={cn(
         'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider',
         RARITY_CHIP[rarity],

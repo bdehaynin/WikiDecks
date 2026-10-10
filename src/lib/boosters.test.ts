@@ -52,6 +52,14 @@ describe('computeBoosters', () => {
     expect(state.nextRefillInMs).toBe(BOOSTER_REFILL_MS);
   });
 
+  it('reconciles a fully stocked signup at the cap', () => {
+    // New accounts are created with `freeBoosters: BOOSTER_CAP`: day one
+    // shows 10/10 with the clock parked until the first spend.
+    const state = computeBoosters(BOOSTER_CAP, null, T0);
+    expect(state.available).toBe(BOOSTER_CAP);
+    expect(state.nextRefillInMs).toBe(BOOSTER_REFILL_MS);
+  });
+
   it('accepts ISO strings as anchors', () => {
     const state = computeBoosters(0, new Date(T0).toISOString(), T0 + 10 * MIN);
     expect(state.available).toBe(1);

@@ -1,7 +1,7 @@
 /**
  * app/api/duels/history/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/duels/history` — the signed-in player's recent duels.
+ * `GET /api/duels/history` - the signed-in player's recent duels.
  *
  * Query params: `limit` (default 20, capped at 50).
  *

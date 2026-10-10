@@ -1,17 +1,17 @@
 /**
  * app/api/packs/open-free/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/packs/open-free` — spend one stockpiled standard booster.
+ * `POST /api/packs/open-free` - spend one stockpiled standard booster.
  *
- * Stockpile: 1 pack accrues per period up to a cap of 10 — every 10 minutes
- * for standard players, every 3 minutes for PRO (`TIER_LIMITS`) — reconciled
- * from `lastPackRefillAt` on every call (see `lib/boosters.ts`) — no cron
+ * Stockpile: 1 pack accrues per period up to a cap of 10 - every 10 minutes
+ * for standard players, every 3 minutes for PRO (`TIER_LIMITS`) - reconciled
+ * from `lastPackRefillAt` on every call (see `lib/boosters.ts`) - no cron
  * needed. The spend runs as optimistic concurrency on the stored counter:
  * the update only lands when the counter still holds the value the
  * reconciliation read, so two concurrent opens cannot spend the same pack;
  * the loser recomputes once and otherwise hears 429.
  *
- * Body: `{ "turnstileToken": "…" }`. Missing token: 400, rejected: 403 —
+ * Body: `{ "turnstileToken": "…" }`. Missing token: 400, rejected: 403 -
  * standard boosters are the most farmable surface in the game, so the bot check
  * runs before any minting. Each opening mints 5 cards on the official drop
  * rates with a guaranteed Rare-or-better floor.

@@ -6,7 +6,7 @@
  * A friend's binder on their public profile: paginated card grid with
  * text search and a tag filter drawn from the target player's own tags.
  *
- * Reads the public inventory (`GET /api/users/inventory`, card data only —
+ * Reads the public inventory (`GET /api/users/inventory`, card data only -
  * never coins or email). Cards open read-only in the details modal
  * (`owner={null}`): looking, not touching.
  */

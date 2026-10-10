@@ -11,9 +11,9 @@
  *
  * ## Precedence (see `resolveCardImage`)
  *
- *   1. `Card.customImageUrl` — a human-curated DB value. Always wins.
- *   2. This map — keyed by canonical article title.
- *   3. The Wikipedia thumbnail — the default for everything else.
+ *   1. `Card.customImageUrl` - a human-curated DB value. Always wins.
+ *   2. This map - keyed by canonical article title.
+ *   3. The Wikipedia thumbnail - the default for everything else.
  *
  * ## Adding an entry
  *
@@ -87,7 +87,7 @@ export const OVERRIDE_COUNT = Object.keys(ARTWORK_OVERRIDES).length;
 
 /**
  * Look up the override for a canonical article title.
- * Returns `null` when there is none — callers fall through to Wikipedia art.
+ * Returns `null` when there is none - callers fall through to Wikipedia art.
  */
 export function getArtworkOverride(wikiTitle: string): ArtworkOverride | null {
   return ARTWORK_OVERRIDES[wikiTitle] ?? null;

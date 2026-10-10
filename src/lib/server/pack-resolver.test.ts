@@ -5,7 +5,7 @@
  * minting accepts only natural tier hits (never forced), and exhaustion
  * returns nothing so the walk-down draw runs unchanged.
  *
- * Wikipedia and the minter are mocked — tier matching and boundedness are
+ * Wikipedia and the minter are mocked - tier matching and boundedness are
  * what this pins, not the network.
  */
 

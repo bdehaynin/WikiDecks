@@ -8,7 +8,7 @@
  *
  * The parent owns the token lifecycle: `onVerify` receives the issued token
  * (or null when it expires / errors), and bumping `resetSignal` resets the
- * widget for a fresh token after every attempt — tokens are single-use, so
+ * widget for a fresh token after every attempt - tokens are single-use, so
  * reusing one across attempts always fails server-side.
  *
  * When no site key is configured (local development), nothing renders and

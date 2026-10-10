@@ -2,7 +2,7 @@
  * app/api/users/search/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for player search: auth gating, query validation and the
- * relationship mapping. Prisma is mocked — matching and level math live in
+ * relationship mapping. Prisma is mocked - matching and level math live in
  * the libraries they already cover.
  */
 

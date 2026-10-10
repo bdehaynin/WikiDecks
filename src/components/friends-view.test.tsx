@@ -5,7 +5,7 @@
  * Component tests for friend → profile navigation.
  *
  * Network boundaries are mocked (session, toasts, api-client, next/link);
- * what this pins is the list contract — roster avatars and usernames link
+ * what this pins is the list contract - roster avatars and usernames link
  * to `/profile?userId=…`, card photos render with their saved focal frame,
  * and the online dot survives the link wrapping.
  */

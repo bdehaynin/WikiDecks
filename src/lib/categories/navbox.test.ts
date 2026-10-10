@@ -5,7 +5,7 @@
  *
  * Discovery rules, metatemplate detection, set-name normalisation and
  * candidate ranking are pinned here. Live MediaWiki calls (seed-time only)
- * go through the shared cached fetcher and are reviewed, not unit-tested —
+ * go through the shared cached fetcher and are reviewed, not unit-tested -
  * same policy as `wikipedia.ts` itself.
  */
 

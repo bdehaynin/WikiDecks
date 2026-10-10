@@ -2,7 +2,7 @@
  * app/api/battles/duel/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for tactical duels: auth, validation and engine outcome
- * mapping across create/accept/turn/answer. The engine is mocked —
+ * mapping across create/accept/turn/answer. The engine is mocked -
  * HP math, grading and win conditions live in `lib/battles.test.ts`.
  */
 

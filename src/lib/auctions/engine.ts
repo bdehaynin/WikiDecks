@@ -24,7 +24,7 @@
  * `lib/server/auctions.ts`). The balance check and the coin movement are the
  * *same* statement wherever coins move (`UPDATE ... WHERE coins >= amount`),
  * so concurrent bidders cannot both spend the same coins, and settlement is
- * idempotent — a retry or a double cron tick settles each auction at most
+ * idempotent - a retry or a double cron tick settles each auction at most
  * once.
  *
  * ## Escrow model
@@ -33,7 +33,7 @@
  * full amount immediately; outbidding someone refunds their escrow in the same
  * transaction. Settlement therefore only credits the seller. Buyouts charge
  * the full price, refund the standing bidder, credit the seller minus the 5%
- * burned fee, and move the copy — atomically.
+ * burned fee, and move the copy - atomically.
  */
 
 import {
@@ -82,7 +82,7 @@ export type CreateAuctionInvalid =
  * - `buyoutPrice` present and not an integer strictly above the reserve →
  *   `BAD_BUYOUT` (a buyout at/below the opening bid would end the auction
  *   for nothing extra).
- * - `durationHours` present and outside 1–168 → `BAD_DURATION`.
+ * - `durationHours` present and outside 1-168 → `BAD_DURATION`.
  */
 export function validateCreateAuctionInput(
   input: CreateAuctionInput,
@@ -193,7 +193,7 @@ export type PlaceBidEngineResult =
 /**
  * Escrow a bid atomically: deduct the bidder (full amount, or the raise
  * difference when raising their own standing bid), refund the previous holder,
- * append the `Bid` audit row, and update the standing bid — all in one
+ * append the `Bid` audit row, and update the standing bid - all in one
  * transaction.
  */
 export async function placeBid(input: PlaceBidInput): Promise<PlaceBidEngineResult> {
@@ -345,7 +345,7 @@ export type CancelAuctionResult =
 /**
  * Withdraw an unbid ACTIVE listing, releasing the copy from escrow
  * (`UserCard.inAuction = false`). Listings holding a bid cannot be
- * cancelled — the bidder's escrow is committed, and the seller's way out is
+ * cancelled - the bidder's escrow is committed, and the seller's way out is
  * to let the clock run and collect the sale.
  */
 export async function cancelAuction(input: CancelAuctionInput): Promise<CancelAuctionResult> {

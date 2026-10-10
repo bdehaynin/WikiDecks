@@ -6,7 +6,7 @@
  * Each theme targets one Wikipedia category (`category`): every card a
  * themed pack deals carries that category in its metadata, so collectors
  * chase sets instead of the global pool. Themes cost more than a random
- * booster of the same size — targeting is the premium.
+ * booster of the same size - targeting is the premium.
  *
  * Matching is exact on the trimmed category name (case-insensitive).
  * Substring matching would leak near-miss categories into the pool
@@ -23,7 +23,7 @@ export interface ThemedPack {
   blurb: string;
   /**
    * Wikipedia categories that qualify a card, any-of. Lists stay short and
-   * use well-established category names — every dealt card must carry at
+   * use well-established category names - every dealt card must carry at
    * least one, so near-miss substrings never leak into the pool (matching is
    * exact per entry, case-insensitive).
    */
@@ -98,7 +98,7 @@ export const CORE_THEMED_PACKS: readonly ThemedPack[] = [
   ),
 ];
 
-/** Rotating spotlight pool — one featured per week (see `featuredTheme`). */
+/** Rotating spotlight pool - one featured per week (see `featuredTheme`). */
 export const FEATURED_THEMED_PACKS: readonly ThemedPack[] = [
   theme(
     'ancient-greece',
@@ -111,7 +111,7 @@ export const FEATURED_THEMED_PACKS: readonly ThemedPack[] = [
     'cheeses-of-the-world',
     'Cheeses of the World',
     ['Cheeses'],
-    'Aged, blue, stretched and stinking — the dairy aisle as a set.',
+    'Aged, blue, stretched and stinking - the dairy aisle as a set.',
     'featured',
   ),
   theme(
@@ -166,7 +166,7 @@ export function filterThemePool<T extends { categories: readonly string[] }>(
 export const FEATURED_ROTATION_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * This week's featured theme. Pure function of the clock — no cron, no
+ * This week's featured theme. Pure function of the clock - no cron, no
  * stored state: every server and the shop UI agree on the spotlight for any
  * date, and rotation boundaries fall on Thursday 00:00 UTC (epoch weeks).
  */
@@ -178,7 +178,7 @@ export function featuredTheme(now: number = Date.now()): ThemedPack {
 /**
  * Deal `count` distinct pool cards in ascending rarity order.
  *
- * Uniform within the theme (no rarity weights — the theme *is* the loot
+ * Uniform within the theme (no rarity weights - the theme *is* the loot
  * table), drawn without replacement while the pool lasts, then recycling
  * rather than failing: small collections still open full packs. Returns
  * card indexes into the pool, so callers keep their own card type.

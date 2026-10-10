@@ -3,10 +3,10 @@
  * ---------------------------------------------------------------------------
  * Friends-only whispers, both directions members-gated like guild chat.
  *
- * `GET /api/messages?with=<userId>[&before=ISO]` — the thread, oldest-first
+ * `GET /api/messages?with=<userId>[&before=ISO]` - the thread, oldest-first
  * (latest 50; `before` pages backwards). Reading marks the other side's
- * messages as read. `POST /api/messages` — `{ "receiverId", "content" }`
- * (1–1000 chars). Both require an ACCEPTED friendship either way: 403
+ * messages as read. `POST /api/messages` - `{ "receiverId", "content" }`
+ * (1-1000 chars). Both require an ACCEPTED friendship either way: 403
  * otherwise, 404 for unknown players.
  */
 

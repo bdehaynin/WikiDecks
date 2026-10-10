@@ -1,7 +1,7 @@
 /**
  * app/api/user/showcase/unlock-slot/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/user/showcase/unlock-slot` — widen the profile frame.
+ * `POST /api/user/showcase/unlock-slot` - widen the profile frame.
  *
  * One extra display slot for a flat 1,000 coins, up to 10. The coin spend
  * is guarded (`updateMany` on `coins >= cost`), so a double-click debits

@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Route tests for the star toggle: auth, validation and persistence in
  * both directions. Starring is what arms the favorite lock, so the write
- * must actually land — these tests pin the round-trip.
+ * must actually land - these tests pin the round-trip.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

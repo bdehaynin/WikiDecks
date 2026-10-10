@@ -1,7 +1,7 @@
 /**
  * app/api/battles/duel/turn/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/duel/turn` — field an unused deck card on your turn.
+ * `POST /api/battles/duel/turn` - field an unused deck card on your turn.
  *
  * Body: `{ "duelId": "…", "userCardId": "…" }`. Issues that card's quiz
  * (question count by rarity) for the defender to answer. One open turn at

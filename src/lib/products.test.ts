@@ -4,7 +4,7 @@
  * Unit tests for the product catalogue.
  *
  * Prices shown on /pro and charged by the checkout route must come from the
- * same table — these tests pin that table's shape so a malformed bundle
+ * same table - these tests pin that table's shape so a malformed bundle
  * (zero coins, zero price, duplicate id) fails loudly instead of reaching
  * Stripe.
  */
@@ -31,7 +31,7 @@ describe('COIN_BUNDLES', () => {
 
   it('prices larger bundles below the pouch rate, vault best', () => {
     // The $8.99 Hoard narrowly beats the legacy $9.99 Chest per coin, so
-    // strict monotonicity is not asserted — only that bulk beats the pouch
+    // strict monotonicity is not asserted - only that bulk beats the pouch
     // and the vault beats everything.
     const rates = COIN_BUNDLES.map((bundle) => bundle.priceCents / bundle.coins);
     expect(rates.length).toBe(5);

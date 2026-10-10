@@ -1,9 +1,9 @@
 /**
  * app/api/auctions/[id]/cancel/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auctions/[id]/cancel` — withdraw an unbid ACTIVE listing.
+ * `POST /api/auctions/[id]/cancel` - withdraw an unbid ACTIVE listing.
  *
- * Seller-only. Listings that already hold a bid cannot be cancelled — the
+ * Seller-only. Listings that already hold a bid cannot be cancelled - the
  * bidder's escrow is committed, and the seller's way out is to let the clock
  * run and collect the sale. Thin wrapper over `lib/auctions/engine.ts`; the
  * legacy flat route (`/api/auctions/cancel`) shares the same engine.

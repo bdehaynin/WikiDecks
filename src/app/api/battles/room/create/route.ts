@@ -1,7 +1,7 @@
 /**
  * app/api/battles/room/create/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/room/create` — open a group-battle lobby.
+ * `POST /api/battles/room/create` - open a group-battle lobby.
  *
  * Body: `{ "userCardId": "…" }`. The host fields one copy up front and
  * takes the first seat; the response code (`WK-XXXX`) is the join key.
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       case 'not_owned':
         return fail('You can only field cards you own.', 403);
       case 'locked':
-        return fail('That copy is unavailable (or the lobby gods collided — retry).', 409, {
+        return fail('That copy is unavailable (or the lobby gods collided - retry).', 409, {
           code: 'COPY_LOCKED',
         });
       case 'allowance_exhausted':

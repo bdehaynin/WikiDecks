@@ -5,7 +5,7 @@
  *
  * Pure apart from the clock (injectable via `nowMs` for tests): each key
  * gets at most `limit` attempts per `windowMs`, and a rejected caller learns
- * how many seconds to wait. The store is a module-level `Map` deliberately —
+ * how many seconds to wait. The store is a module-level `Map` deliberately -
  * this is per-process state, so a multi-instance deployment needs Redis (see
  * README > Known gaps). For a single Node process it is exact.
  */

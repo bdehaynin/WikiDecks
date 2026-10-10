@@ -1,7 +1,7 @@
 /**
  * app/api/cosmetics/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/cosmetics` — catalogue with the caller's ownership and equipped
+ * `GET /api/cosmetics` - catalogue with the caller's ownership and equipped
  * slots. Signed-out callers get the catalogue with free defaults owned:
  * cosmetics double as a storefront preview for visitors.
  */

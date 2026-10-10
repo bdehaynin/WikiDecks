@@ -5,7 +5,7 @@ import { AchievementsView } from '@/components/achievements-view';
 export const metadata: Metadata = {
   title: 'Achievements',
   description:
-    'Earn WikiBidous across collecting, trading, battles, auctions and wealth — 51 achievements with progress bars and one-tap claims.',
+    'Earn WikiBidous across collecting, trading, battles, auctions and wealth - 51 achievements with progress bars and one-tap claims.',
 };
 
 /**

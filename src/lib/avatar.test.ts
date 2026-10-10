@@ -20,7 +20,7 @@ import {
 } from './avatar';
 
 describe('clampAvatarFocal', () => {
-  it('keeps integers inside 0–100', () => {
+  it('keeps integers inside 0-100', () => {
     expect(clampAvatarFocal(0)).toBe(0);
     expect(clampAvatarFocal(32)).toBe(32);
     expect(clampAvatarFocal(100)).toBe(100);
@@ -40,7 +40,7 @@ describe('clampAvatarFocal', () => {
 });
 
 describe('isAvatarFocal', () => {
-  it('accepts integers 0–100 only', () => {
+  it('accepts integers 0-100 only', () => {
     expect(isAvatarFocal(0)).toBe(true);
     expect(isAvatarFocal(50)).toBe(true);
     expect(isAvatarFocal(100)).toBe(true);

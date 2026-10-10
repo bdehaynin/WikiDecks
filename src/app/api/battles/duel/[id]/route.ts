@@ -1,7 +1,7 @@
 /**
  * app/api/battles/duel/[id]/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/battles/duel/[id]` — one duel for a participant: HP, decks,
+ * `GET /api/battles/duel/[id]` - one duel for a participant: HP, decks,
  * spent cards, turn, winner, and the open turn's public quiz for its
  * defender only.
  */

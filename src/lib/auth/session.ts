@@ -16,7 +16,7 @@ import { authOptions, type SessionUser } from '@/lib/auth';
  * The signed-in user, or `null`.
  *
  * Note this reads the JWT, which does **not** contain the coin balance. Any
- * code that spends coins must re-read the user row inside a transaction — see
+ * code that spends coins must re-read the user row inside a transaction - see
  * `src/app/api/packs/purchase/route.ts`.
  */
 export async function getCurrentUser(): Promise<SessionUser | null> {

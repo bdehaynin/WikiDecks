@@ -1,7 +1,7 @@
 /**
  * app/api/collection/favorite/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/collection/favorite` — star or unstar an owned copy.
+ * `POST /api/collection/favorite` - star or unstar an owned copy.
  *
  * Body: `{ "userCardId": "…", "isFavorite": true }`. The copy must belong
  * to the caller; anything else is 404 (indistinguishable from missing, so

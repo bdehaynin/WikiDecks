@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Pure booster-pack definitions and weighted randomness.
  *
- * No I/O here — see `lib/server/pool.ts` for the network side and
+ * No I/O here - see `lib/server/pool.ts` for the network side and
  * `lib/card-pool.ts` for the article pool.
  *
  * ## Why packs are generated from a seed
@@ -57,7 +57,7 @@ export interface PackDefinition {
   cost: number;
   /**
    * Per-card odds. Values are relative weights and are normalised at draw
-   * time, so they do not have to sum to a round number — just edit the ratios
+   * time, so they do not have to sum to a round number - just edit the ratios
    * and go.
    */
   weights: Record<RarityTier, number>;
@@ -232,7 +232,7 @@ export function hashSeed(input: string): number {
 }
 
 /**
- * mulberry32 — a compact, well-distributed 32-bit PRNG.
+ * mulberry32 - a compact, well-distributed 32-bit PRNG.
  *
  * Returns a function producing floats in [0, 1). Sufficient for pack odds and
  * deliberately *not* suitable for anything security-sensitive.

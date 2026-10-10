@@ -1,7 +1,7 @@
 /**
  * app/api/packs/boosters/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/packs/boosters` — read-only view of the free-booster stockpile.
+ * `GET /api/packs/boosters` - read-only view of the free-booster stockpile.
  *
  * Reconciles purely in memory (no write): spending is the only operation
  * that persists, inside `POST /api/packs/open-free`.

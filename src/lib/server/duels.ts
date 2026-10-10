@@ -9,7 +9,7 @@
  * `consumeDuelAllowance` is a single `UPDATE ... RETURNING` statement with a
  * `CASE` that resets the counter when `lastDuelDate` predates today (UTC).
  * The read, the reset-or-increment and the limit check are the *same*
- * statement — the same reason the coin deduction in the purchase route is one
+ * statement - the same reason the coin deduction in the purchase route is one
  * statement. Two concurrent match requests cannot both slip under the cap.
  */
 
@@ -38,7 +38,7 @@ interface AllowanceRow {
  *
  * Returns the post-consumption state. When `allowed` is false nothing was
  * written. `limit` comes from `TIER_LIMITS.dailyDuels` (3 FREE / 20 PRO) and
- * is read by the caller from the user's tier — a stale tier here can at worst
+ * is read by the caller from the user's tier - a stale tier here can at worst
  * grant one duel at the old tier's limit.
  */
 export async function consumeDuelAllowance(userId: string, limit: number): Promise<DuelAllowance> {
@@ -64,7 +64,7 @@ export async function consumeDuelAllowance(userId: string, limit: number): Promi
   const used = rows[0]?.dailyDuelsCount ?? 0;
   if (rows.length === 0) {
     // Guard rejected the write: fetch the effective count for the message.
-    // A separate read is fine here — nothing was consumed.
+    // A separate read is fine here - nothing was consumed.
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: { dailyDuelsCount: true, lastDuelDate: true },
@@ -112,7 +112,7 @@ export interface BotCard {
 
 /**
  * Draft a bot card: uniform random draw from the catalogue, excluding the
- * challenger's own card (a mirror match would make the quiz unanswerable —
+ * challenger's own card (a mirror match would make the quiz unanswerable -
  * every comparison would be "tied" by construction, which is incoherent
  * rather than interesting).
  *
@@ -170,7 +170,7 @@ export interface ChampionCard extends BotCard {
  * leading.
  *
  * Auto-fielded and fully disclosed on the VS screen. The opponent spends
- * nothing and risks nothing — rewards are minted — so no accept step or
+ * nothing and risks nothing - rewards are minted - so no accept step or
  * consent is needed. Returns fewer than `size` when the binder is thin; the
  * match route requires a full team of three.
  */
@@ -211,7 +211,7 @@ export async function draftChampionDeck(
 }
 
 /**
- * Parse the stored quiz key. Returns null when the row is corrupt — the
+ * Parse the stored quiz key. Returns null when the row is corrupt - the
  * submit route treats that as a 500 (never guess, never default to all-wrong,
  * which would silently rob a player who answered correctly).
  */
@@ -286,7 +286,7 @@ function parseStoredRound(value: unknown): StoredRound | null {
 
 /**
  * Parse the versioned match envelope. Returns null for legacy single-round
- * rows (a bare question array) and for corrupt payloads — the submit route
+ * rows (a bare question array) and for corrupt payloads - the submit route
  * falls back to the legacy path for the former and 500s on the latter.
  */
 export function parseStoredMatch(value: unknown): StoredMatch | null {

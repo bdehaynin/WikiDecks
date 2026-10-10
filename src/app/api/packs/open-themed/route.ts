@@ -1,18 +1,18 @@
 /**
  * app/api/packs/open-themed/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/packs/open-themed` — open a collection-themed booster.
+ * `POST /api/packs/open-themed` - open a collection-themed booster.
  *
  * Body: `{ "theme": "quantum-physics", "turnstileToken": "…" }`. The theme
  * must come from the `THEMED_PACKS` catalogue; every dealt card carries the
- * theme's Wikipedia category (`matchesTheme`), so the pool — not the odds —
+ * theme's Wikipedia category (`matchesTheme`), so the pool - not the odds -
  * is the loot table. Uniform within the theme, 5 cards ascending, variants
  * rolled per pull like every other pack.
  *
  * Pricing is the themed premium (`THEMED_PACK_COST`, above the random
  * 5-card Frontier) in coins, deducted atomically with the same
  * `coins >= cost` guard as the purchase route. Duplicates refund per slot
- * like a normal purchase. Pool too small for a full distinct pack: 409 —
+ * like a normal purchase. Pool too small for a full distinct pack: 409 -
  * recycling near-duplicates would break the "every card belongs" promise
  * less than an empty slot would, but silently shrinking the pack breaks it
  * more, so the route refuses instead.
@@ -101,13 +101,13 @@ export async function POST(request: Request) {
     const pool = filterThemePool(catalogue, theme);
     if (pool.length < theme.cardCount) {
       return fail(
-        `The ${theme.name} collection only holds ${pool.length} cards — come back after the catalogue grows.`,
+        `The ${theme.name} collection only holds ${pool.length} cards - come back after the catalogue grows.`,
         409,
         { code: 'THEME_POOL_TOO_SMALL', theme: theme.slug, poolSize: pool.length },
       );
     }
 
-    // Uniform seeded draw, ascending reveal, variants pre-sort — the same
+    // Uniform seeded draw, ascending reveal, variants pre-sort - the same
     // finalizer every other pack uses.
     const random = createRandom(hashSeed(`themed:${theme.slug}:${seed}`));
     const indexes = dealThemeIndexes(
@@ -127,7 +127,7 @@ export async function POST(request: Request) {
       });
       if (debited.count === 0) return { kind: 'insufficient' as const };
 
-      // Grant every drawn card as its own instance — duplicates are real
+      // Grant every drawn card as its own instance - duplicates are real
       // copies, one row each with its rolled treatment. No refunds: the
       // player paid for `cardCount` cards and receives `cardCount` rows.
       const variantById = new Map(

@@ -9,7 +9,7 @@
  *   progress entry per catalogue code out. Every threshold lives here, so
  *   the full 51-achievement contract is unit-tested without a database.
  * - `collectSnapshot` / `claimAchievement` own the I/O. Progress is
- *   evaluated on demand (claim time and page load), not event-sourced — no
+ *   evaluated on demand (claim time and page load), not event-sourced - no
  *   hook can miss an unlock by firing out of order, and backfilled history
  *   counts the same as fresh play.
  *
@@ -107,7 +107,7 @@ function entry(
 }
 
 /**
- * Check every catalogue code against a snapshot. Pure — the unit tests pin
+ * Check every catalogue code against a snapshot. Pure - the unit tests pin
  * all 51 thresholds here, and the claim route trusts the same function the
  * page renders, so the two cannot disagree about what "earned" means.
  */

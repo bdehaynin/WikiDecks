@@ -1,7 +1,7 @@
 /**
  * app/api/duels/allowance/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/duels/allowance` — read-only view of today's duel allowance.
+ * `GET /api/duels/allowance` - read-only view of today's duel allowance.
  *
  * No write: viewing the allowance must never consume it. The match route is
  * the only writer (`consumeDuelAllowance`).

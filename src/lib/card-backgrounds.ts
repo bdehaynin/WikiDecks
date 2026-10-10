@@ -6,7 +6,7 @@
  * The seven validated PNGs live in `public/card-backgrounds/` (moved from
  * the root `card_backgrounds/` drop folder so Next serves them at stable
  * `/card-backgrounds/*.png` URLs). `WikiCard` paints the text-and-stats
- * section over the tier's asset — never the artwork zone — with a
+ * section over the tier's asset - never the artwork zone - with a
  * translucent dark overlay plus text shadows, so white glyphs hold WCAG AA
  * contrast on every background.
  *

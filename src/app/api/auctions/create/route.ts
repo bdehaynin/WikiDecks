@@ -1,7 +1,7 @@
 /**
  * app/api/auctions/create/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auctions/create` — alias for `POST /api/auctions`.
+ * `POST /api/auctions/create` - alias for `POST /api/auctions`.
  *
  * Same listing flow (tier-capped, one live listing per copy); the canonical
  * implementation lives in `lib/auctions/engine.ts` so the two paths cannot

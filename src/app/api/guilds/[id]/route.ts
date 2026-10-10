@@ -1,10 +1,10 @@
 /**
  * app/api/guilds/[id]/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/guilds/[id]` — inspect one guild: roster, vault balance,
+ * `GET /api/guilds/[id]` - inspect one guild: roster, vault balance,
  * monthly points and every active wishlist want.
  *
- * Public — the hub preview must render for visitors — but `myRole` resolves
+ * Public - the hub preview must render for visitors - but `myRole` resolves
  * only for signed-in members, so guests never learn anything membership
  * alone would reveal.
  */

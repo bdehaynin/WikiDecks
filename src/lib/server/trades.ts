@@ -81,7 +81,7 @@ export async function createTrade(
       return { kind: 'favorited', userCardId: starred.id } as const;
     }
 
-    // Copies on the auction block cannot be offered — checked two ways:
+    // Copies on the auction block cannot be offered - checked two ways:
     // the ACTIVE-auction query below, plus the explicit escrow flag (which
     // also covers inconsistent states where the flag outlives its auction).
     const flagged = [...byId.values()].find((copy) => copy.inAuction);
@@ -335,7 +335,7 @@ export async function respondTrade(
       } as const;
     }
 
-    // ACCEPT — the atomic swap. Re-verify everything inside this
+    // ACCEPT - the atomic swap. Re-verify everything inside this
     // transaction: holdings may have moved since the proposal. A star added
     // after proposing locks the swap: favoriting protects the copy even
     // against proposals the owner already made.
@@ -413,7 +413,7 @@ export async function respondTrade(
       invalidatedTrades = cancelled.count;
     }
 
-    // Cancel live auctions on the swapped copies — a copy that just changed
+    // Cancel live auctions on the swapped copies - a copy that just changed
     // hands cannot stay on the block under the old owner.
     const auctions = await tx.auction.updateMany({
       where: { userCardId: { in: movedIds }, status: 'ACTIVE' },

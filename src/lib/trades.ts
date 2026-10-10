@@ -4,7 +4,7 @@
  * Direct-trade rules: proposal parsing, acceptance validation and swap
  * planning.
  *
- * Pure module — no I/O, no database — so the safety invariants of the atomic
+ * Pure module - no I/O, no database - so the safety invariants of the atomic
  * swap are unit-testable. The routes in `src/app/api/trades/*` enforce these
  * rules inside a single Prisma transaction; this file only computes answers
  * from stored state.
@@ -20,7 +20,7 @@
  * ## Terminal-state discipline
  *
  * Only `PENDING` trades move. Accepting also cancels every *other* pending
- * trade and every active auction touching the swapped copies — a copy can
+ * trade and every active auction touching the swapped copies - a copy can
  * only change hands once, so losers must die rather than dangle.
  */
 
@@ -59,7 +59,7 @@ export type TradeProposalError =
 /**
  * Parse and normalise a trade-proposal body.
  *
- * Both sides must offer at least one copy (gift trades are out of scope —
+ * Both sides must offer at least one copy (gift trades are out of scope -
  * they need a different audit story), at most six each, with no copy on
  * both sides. Ids are de-duplicated silently within a side is *not* done:
  * repeats are rejected so a double-clicked picker cannot smuggle a copy in
@@ -136,7 +136,7 @@ export type AcceptBlock =
  * `slots` carries each pinned copy with its *current* owner (read inside the
  * acceptance transaction). `lockedCopyIds` holds copies under an ACTIVE
  * auction. Every slot must still be owned by the side that offered it, and
- * none may be on the auction block — otherwise the swap would steal a copy
+ * none may be on the auction block - otherwise the swap would steal a copy
  * out from under a live auction.
  */
 export function validateAccept(input: {
@@ -194,8 +194,8 @@ export function planSwapMoves(input: {
  * Collect every other proposal that dies with this acceptance: pending
  * trades (not this one) pinning any of the swapped copies.
  *
- * Auction invalidation is handled separately — auctions cancel by copy id,
- * not by trade — so this covers trade-vs-trade conflicts only.
+ * Auction invalidation is handled separately - auctions cancel by copy id,
+ * not by trade - so this covers trade-vs-trade conflicts only.
  */
 export function conflictingTradeIds(
   swaps: readonly { userCardId: string }[],

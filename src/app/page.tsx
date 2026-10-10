@@ -40,7 +40,7 @@ export default async function HomePage() {
           </h1>
           <p className="mt-3 text-base leading-relaxed text-slate-400">
             Every card is a real Wikipedia article, and its stats are measured from that
-            article&rsquo;s live data — not invented by a designer. Rarity comes from how many
+            article&rsquo;s live data - not invented by a designer. Rarity comes from how many
             people read the page in the last 30 days. ATK comes from how long it is. DEF comes from
             how well it is sourced.
           </p>

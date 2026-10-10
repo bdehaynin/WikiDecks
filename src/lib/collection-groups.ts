@@ -6,7 +6,7 @@
  * Copies sharing a card *and* a treatment stack into one grid cell with a
  * quantity badge; distinct treatments (standard / full-art / shiny) stay
  * separate cells so variants remain visible at a glance. Favourites, tags
- * and escrow stay per-copy — the representative (first unlocked copy, else
+ * and escrow stay per-copy - the representative (first unlocked copy, else
  * the first copy) is what grid actions and the details modal operate on.
  */
 
@@ -46,7 +46,7 @@ export function groupCopies<T>(copies: readonly T[], keys: CopyKeys<T>): CopySta
  * Disambiguating `#n` tags for pickers, keyed by copy id.
  *
  * Cards held once get no tag; the 2nd, 3rd, … copies of a card get `#2`,
- * `#3`, … in list order — regardless of treatment, so a standard copy and
+ * `#3`, … in list order - regardless of treatment, so a standard copy and
  * its shiny twin read `#1` / `#2`, never two `#1`s. Returns an empty map
  * for an empty list.
  */

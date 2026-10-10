@@ -1,7 +1,7 @@
 /**
  * app/api/presence/heartbeat/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/presence/heartbeat` — stamp the caller's `lastSeenAt`.
+ * `POST /api/presence/heartbeat` - stamp the caller's `lastSeenAt`.
  *
  * The friends list reads this as "online" within a 10-minute window. A tiny
  * client beacon fires it on mount and every few minutes; a single indexed

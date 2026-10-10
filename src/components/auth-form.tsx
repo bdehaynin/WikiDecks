@@ -43,7 +43,7 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileSignal, setTurnstileSignal] = useState(0);
   // OAuth providers are read from NextAuth itself, so the Google button
-  // appears exactly when the server configured the provider — no public
+  // appears exactly when the server configured the provider - no public
   // env var to keep in sync across deployments.
   const [googleOffered, setGoogleOffered] = useState(false);
   const [googlePending, setGooglePending] = useState(false);
@@ -70,7 +70,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     setGooglePending(true);
     try {
       // Full redirect: Google's consent screen lives off-site, so there is
-      // no `redirect: false` variant — NextAuth lands back on callbackUrl.
+      // no `redirect: false` variant - NextAuth lands back on callbackUrl.
       await signIn('google', { callbackUrl });
     } catch {
       setError('Something went wrong. Please try again.');
@@ -136,7 +136,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       </h1>
       <p className="mt-1 text-sm text-slate-400">
         {isRegister
-          ? 'New accounts start with 1,000 coins — enough for a Frontier Pack.'
+          ? 'New accounts start with 1,000 coins and 10 booster packs.'
           : 'Collect cards generated from English Wikipedia.'}
       </p>
 

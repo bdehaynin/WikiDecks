@@ -1,7 +1,7 @@
 /**
  * lib/username.test.ts
  * ---------------------------------------------------------------------------
- * Unit tests for display-name validation: trimming, the 3–20 window and
+ * Unit tests for display-name validation: trimming, the 3-20 window and
  * the alphanumeric-plus-`_-` alphabet.
  */
 
@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { parseUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from './username';
 
 describe('parseUsername', () => {
-  it('accepts trimmed names in the 3–20 window', () => {
+  it('accepts trimmed names in the 3-20 window', () => {
     expect(parseUsername('  Ada_Love-9 ')).toEqual({ ok: true, username: 'Ada_Love-9' });
     expect(parseUsername('abc')).toEqual({ ok: true, username: 'abc' });
     expect(parseUsername('x'.repeat(USERNAME_MAX_LENGTH))).toEqual({

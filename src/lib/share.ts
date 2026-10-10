@@ -4,13 +4,13 @@
  * Profile sharing: URL construction plus clipboard copying with a legacy
  * fallback.
  *
- * Profiles are addressed by user id (`/profile?userId=…` — there is no
+ * Profiles are addressed by user id (`/profile?userId=…` - there is no
  * username route, so the builder takes the id, never the name). Copying
  * prefers the async Clipboard API and falls back to the `execCommand`
  * textarea trick for older browsers; both can fail (permissions, insecure
  * context), so callers branch on the boolean and toast accordingly.
  *
- * No I/O beyond the clipboard — the builder is pure and unit-testable.
+ * No I/O beyond the clipboard - the builder is pure and unit-testable.
  */
 
 /** Direct link to a public profile, or null when inputs are unusable. */

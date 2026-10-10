@@ -1,13 +1,13 @@
 /**
  * app/api/account/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/account` — the caller's settings profile (identity, tenure,
- * tier). `DELETE /api/account` — erase the account and everything it owns.
+ * `GET /api/account` - the caller's settings profile (identity, tenure,
+ * tier). `DELETE /api/account` - erase the account and everything it owns.
  *
  * Deletion is a single `User` row delete: every relation (collection,
  * auctions, bids, trades, friendships, messages, purchases, achievements,
  * guild memberships) cascades at the database level, and guilds the caller
- * leads dissolve with them. Stripe objects are left alone — an active PRO
+ * leads dissolve with them. Stripe objects are left alone - an active PRO
  * subscription keeps billing until cancelled in the portal, which the
  * settings danger zone links before confirming.
  *
@@ -87,7 +87,7 @@ export async function DELETE(request: Request) {
 
     if (isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
       return fail(
-        'Cancel your PRO subscription in the billing portal first — deletion does not stop Stripe billing.',
+        'Cancel your PRO subscription in the billing portal first - deletion does not stop Stripe billing.',
         409,
         { code: 'ACTIVE_SUBSCRIPTION' },
       );

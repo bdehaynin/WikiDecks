@@ -1,15 +1,15 @@
 /**
  * app/api/duels/submit/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/duels/submit` — answer the quizzes, resolve the 3v3 match, mint
+ * `POST /api/duels/submit` - answer the quizzes, resolve the 3v3 match, mint
  * rewards.
  *
- * Body: `{ "duelId": "...", "answers": [[0, 2], [1], [2, 0, 1, 0]] }` — one
+ * Body: `{ "duelId": "...", "answers": [[0, 2], [1], [2, 0, 1, 0]] }` - one
  * answer array per round, each matching its round's issued question count.
  *
  * Only the challenger may submit: PvP opponents are auto-fielded decks, not
  * participants, so there is no second submitter and no accept step. Only
- * PENDING duels resolve — replaying a submission against a COMPLETED duel
+ * PENDING duels resolve - replaying a submission against a COMPLETED duel
  * returns the stored outcome instead of minting rewards twice.
  *
  * Rewards move in the same transaction as the COMPLETED stamp: a crash
@@ -355,7 +355,7 @@ async function mintMatchRewards(
 ): Promise<{ challengerCoins: number; opponentCoins: number }> {
   // Coins follow the winner label, not the submitter: on a challenger win
   // they take winnerCoins, on a loss loserCoins, on a draw each side
-  // takes the draw purse (minted — the opponent loses nothing).
+  // takes the draw purse (minted - the opponent loses nothing).
   const challengerCoins =
     winner === 'challenger' || winner === 'draw' ? rewards.winnerCoins : rewards.loserCoins;
   await tx.user.update({

@@ -6,7 +6,7 @@
  * fallback, stack draw, keyboard flip and reveal-all handoff.
  *
  * Pointer-drag geometry needs layout and is covered by `cutProgress` unit
- * tests in `lib/cosmetics.test.ts`; what this pins is the stage machine —
+ * tests in `lib/cosmetics.test.ts`; what this pins is the stage machine -
  * every phase reachable by buttons alone, so touch/mouse/keyboard players
  * all share one path to the tray.
  */

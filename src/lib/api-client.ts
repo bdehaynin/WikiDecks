@@ -68,7 +68,7 @@ export interface CollectionResponse {
 /**
  * An inventory entry: the catalogue card plus the owned-copy id.
  *
- * `userCardId` is the `UserCard` row — the handle auction listings take.
+ * `userCardId` is the `UserCard` row - the handle auction listings take.
  * Structural (not extending `DisplayCard`) so existing `WikiCard` consumers
  * keep accepting these rows unchanged.
  */
@@ -477,7 +477,7 @@ export interface DustResult {
 
 /**
  * Recycle an owned copy for 1 coin. Locked copies (auction escrow, pending
- * trades) are refused with 409 — the modal surfaces that before calling,
+ * trades) are refused with 409 - the modal surfaces that before calling,
  * this is the enforcement.
  */
 export function dustCard(userCardId: string): Promise<DustResult> {
@@ -809,7 +809,7 @@ export interface DuelHistoryEntry {
 }
 
 /**
- * Open a 3v3 duel. Send three ids — UserCard copy ids, or catalogue Card ids
+ * Open a 3v3 duel. Send three ids - UserCard copy ids, or catalogue Card ids
  * resolved through the owned copies (unique per player), so ownership is
  * still proven server-side.
  */
@@ -1754,7 +1754,7 @@ export function getUserAvatar(): Promise<{ avatar: AvatarCardView | null }> {
   return request<{ avatar: AvatarCardView | null }>('/api/user/avatar');
 }
 
-/** Feature an owned article as the profile photo (focal frame 0–100). */
+/** Feature an owned article as the profile photo (focal frame 0-100). */
 export function setUserAvatar(
   cardId: string,
   focalX: number,

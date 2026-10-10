@@ -243,7 +243,7 @@ export async function getCatalogueCards(limit: number): Promise<CardCollection> 
       source: 'catalogue',
       totalCount: cards.length,
       notice:
-        'No database connected — showing a live sample fetched from Wikipedia. Run `npm run db:seed` to build the full catalogue.',
+        'No database connected - showing a live sample fetched from Wikipedia. Run `npm run db:seed` to build the full catalogue.',
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -351,7 +351,7 @@ function applyFilters(
  * Create or refresh the `Card` row for a freshly generated profile.
  *
  * `wikiTitle` is unique, so a re-run of the seed updates stats in place
- * instead of creating duplicates — Wikipedia metrics change constantly and
+ * instead of creating duplicates - Wikipedia metrics change constantly and
  * players' collections must survive a refresh.
  */
 export async function upsertCardFromProfile(profile: CardProfile) {

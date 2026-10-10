@@ -7,7 +7,7 @@
  * by canonical `wikiTitle` is returned immediately on a hit; on a miss the
  * article is built with the same `getCardProfile` pipeline the seed uses
  * (summary, metrics, stats, artwork precedence), persisted with `upsert`,
- * and its battle quiz is warmed in the shared cache — so the minted card
+ * and its battle quiz is warmed in the shared cache - so the minted card
  * is instantly playable, tradable and quiz-ready like any seeded card.
  *
  * Deliberately *not* marked `server-only`: like `server/crafting.ts`, this
@@ -158,7 +158,7 @@ async function persistProfile(profile: CardProfile) {
   // quiz derives from the stored article data every other card uses.
   // Lazy import: `./battles` carries the `server-only` marker, which must
   // not enter the static import graph (unit tests and non-RSC routes import
-  // this module with mocked dependencies — vitest still intercepts dynamic
+  // this module with mocked dependencies - vitest still intercepts dynamic
   // imports, so the mock in `wiki-card-resolver.test.ts` keeps working).
   const [{ getCachedQuiz }, { tacticalQuestionsForRarity }] = await Promise.all([
     import('./battles'),
@@ -187,7 +187,7 @@ async function persistProfile(profile: CardProfile) {
  * direct miss one live-search recovery is attempted (the top opensearch
  * hit), so near-miss capitalisation still lands somewhere sensible rather
  * than 404ing. Invalid titles, missing articles and ineligible pages
- * (disambiguations, stubs) resolve to typed failures, never exceptions —
+ * (disambiguations, stubs) resolve to typed failures, never exceptions -
  * except genuine upstream/network errors, which propagate to the route's
  * 500 like every other server failure.
  */

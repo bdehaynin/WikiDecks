@@ -1,7 +1,7 @@
 /**
  * app/api/auth/register/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auth/register` — account creation.
+ * `POST /api/auth/register` - account creation.
  *
  * Exists as a route handler rather than a Server Action because sign-up is a
  * mutation that benefits from being callable from anywhere (the login page,
@@ -15,13 +15,13 @@
  *   because this is a first-party form where the user typed the value; it is
  *   not an enumeration oracle for arbitrary queries.
  * - Registration is rate-limited per IP (10 attempts / 10 min, `429` with a
- *   `Retry-After` hint). The bucket lives in process memory — see
- *   `lib/rate-limit.ts` — so a multi-instance deployment needs a shared
+ *   `Retry-After` hint). The bucket lives in process memory - see
+ *   `lib/rate-limit.ts` - so a multi-instance deployment needs a shared
  *   store before this faces real abuse.
  * - A Cloudflare Turnstile token is required (missing: 400, rejected: 403),
  *   verified before validation so scripts cannot probe the endpoint cheaply.
  *   Local development bypasses verification only when no secret is
- *   configured — see `lib/turnstile.ts`.
+ *   configured - see `lib/turnstile.ts`.
  * - Every failure path returns the same shape so clients never have to parse
  *   prose.
  */
@@ -29,6 +29,7 @@
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
+import { BOOSTER_CAP } from '@/lib/boosters';
 import { clientIpFromHeaders, registerLimiter } from '@/lib/rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
@@ -148,6 +149,9 @@ export async function POST(request: Request) {
         // Starting balance. Enough for one Frontier Pack, so a new account can
         // experience the core loop immediately.
         coins: 1000,
+        // Fully stocked: day one opens packs now instead of waiting out the
+        // first refill period (mirrors the `freeBoosters` column default).
+        freeBoosters: BOOSTER_CAP,
       },
       select: { id: true, username: true, email: true, coins: true },
     });

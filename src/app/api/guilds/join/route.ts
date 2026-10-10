@@ -1,7 +1,7 @@
 /**
  * app/api/guilds/join/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/guilds/join` — join a guild as MEMBER.
+ * `POST /api/guilds/join` - join a guild as MEMBER.
  *
  * Body: `{ "guildId": "…" }`. One guild per user (409 when already in one).
  * Joining earns GUILD_MEMBER; pushing the roster to five or more earns the

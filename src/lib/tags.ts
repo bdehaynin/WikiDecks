@@ -3,16 +3,16 @@
  * ---------------------------------------------------------------------------
  * Player-defined card tags: validation and normalisation.
  *
- * Pure module — no I/O. Tags live on `UserCard.tags` (a Postgres scalar
+ * Pure module - no I/O. Tags live on `UserCard.tags` (a Postgres scalar
  * list) and are replaced whole by `POST /api/collection/tags`, so parsing
  * here is the single contract both client previews and the route enforce.
  *
  * ## Rules
  *
- * Trimmed, leading `#` characters stripped (tags are stored bare — the UI
+ * Trimmed, leading `#` characters stripped (tags are stored bare - the UI
  * renders the `#` prefix), inner whitespace collapsed, at most 24 chars
  * each and 10 per card, de-duplicated case-insensitively (first casing
- * wins). Blank and non-string entries are dropped silently — a picker that
+ * wins). Blank and non-string entries are dropped silently - a picker that
  * sends `["", null]` means "no tags", not "bad request". Only genuinely
  * over-long text and oversized sets are rejected.
  */

@@ -6,7 +6,7 @@
  * The trade hub: incoming requests, sent offers and settled history, plus a
  * "new trade" flow (username lookup → proposal modal).
  *
- * Every trade card shows both sides — "You give" vs "You receive" — with
+ * Every trade card shows both sides - "You give" vs "You receive" - with
  * power totals so fairness is readable at a glance. Mutations re-fetch the
  * buckets: a trade answered elsewhere must never linger as answerable.
  */
@@ -209,7 +209,7 @@ export function TradesView() {
           onClose={() => setProposeTarget(null)}
           onCreated={() => {
             setProposeTarget(null);
-            notify('Trade proposed — it is waiting on their board.', 'success');
+            notify('Trade proposed - it is waiting on their board.', 'success');
             setTab('outgoing');
             setIsLoading(true);
             void refresh();

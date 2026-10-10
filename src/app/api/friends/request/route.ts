@@ -1,7 +1,7 @@
 /**
  * app/api/friends/request/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/friends/request` — ask another player to be friends.
+ * `POST /api/friends/request` - ask another player to be friends.
  *
  * Body: `{ "userId": "…" }`. One friendship per pair: an
  * existing ACCEPTED row conflicts, an outgoing PENDING conflicts, a reverse
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
 
     // A rejected request can be sent again: revive the settled row instead
     // of colliding with the ordered-pair unique constraint. Works either
-    // way round — reviving my row re-asks them, reviving their row
+    // way round - reviving my row re-asks them, reviving their row
     // re-opens it for my answer.
     if (relationship.kind === 'rejected') {
       const revived = await prisma.friendship.updateMany({

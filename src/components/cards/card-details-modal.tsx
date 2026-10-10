@@ -11,13 +11,13 @@
  * Left panel renders the physical card face unchanged. Right panel holds the
  * header (title, snippet, rarity pill), a Details/Market segmented control,
  * a stat grid (ATK, DEF, Q-Score, 30-day pageviews), wishlist + attribution,
- * and — for owned copies — Sell and Dust actions.
+ * and - for owned copies - Sell and Dust actions.
  *
  * ## Labels
  *
  * WikiMasters ships in French (`Vues (30j)`, `Ajouter à la liste de
  * souhaits`); WikiDecks is English-first, so the same slots render in
- * English. No separate i18n layer exists yet — when one lands, these strings
+ * English. No separate i18n layer exists yet - when one lands, these strings
  * move there together.
  *
  * ## Data
@@ -177,7 +177,7 @@ export function CardDetailsModal({
 
   const wished = isWishlisted(wishlist, card.id);
   const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
-  // Favorite lock: the star (owner flag or card flag — same copy either
+  // Favorite lock: the star (owner flag or card flag - same copy either
   // way) disables every outbound move and pins the banner below.
   const favorited = owner !== null && (owner.isFavorite || card.isFavorite);
 
@@ -358,7 +358,7 @@ export function CardDetailsModal({
                 <div className="flex flex-wrap gap-2 border-t border-surface-border pt-3">
                   {owner.inAuction ? (
                     <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500">
-                      Listed on the Auction House — cancel the listing to recycle it.
+                      Listed on the Auction House - cancel the listing to recycle it.
                     </p>
                   ) : favorited ? (
                     <>
@@ -491,7 +491,7 @@ function AuctionBidHistory({ auctionId }: { auctionId: string }) {
           Loading bids…
         </p>
       ) : bids.length === 0 ? (
-        <p className="mt-2 text-xs text-slate-500">No bids yet — open the bidding.</p>
+        <p className="mt-2 text-xs text-slate-500">No bids yet - open the bidding.</p>
       ) : (
         <ul className="mt-2 space-y-1.5">
           {bids.map((bid) => (
@@ -604,7 +604,7 @@ function MarketPanel({
   if (history.points.length === 0) {
     return (
       <p className="rounded-xl bg-surface-sunken px-4 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-        No recorded sales for {displayTitle} yet — a listing here would set the market.
+        No recorded sales for {displayTitle} yet - a listing here would set the market.
       </p>
     );
   }

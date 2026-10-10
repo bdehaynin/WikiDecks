@@ -4,7 +4,7 @@
  * ---------------------------------------------------------------------------
  * Component tests for the sidebar bell entry.
  *
- * The feed is mocked; what this pins is the sidebar contract — the nav row
+ * The feed is mocked; what this pins is the sidebar contract - the nav row
  * renders the label with a live unread badge, and opening it lists duel
  * challenges, friend requests and room invites.
  */

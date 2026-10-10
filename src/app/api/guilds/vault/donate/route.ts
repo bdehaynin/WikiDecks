@@ -1,7 +1,7 @@
 /**
  * app/api/guilds/vault/donate/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/guilds/vault/donate` — deposit coins into the common vault.
+ * `POST /api/guilds/vault/donate` - deposit coins into the common vault.
  *
  * Body: `{ "amount": 100 }`. Members only; the debit and the vault credit
  * are one atomic transaction guarded by `coins >= amount`, so concurrent

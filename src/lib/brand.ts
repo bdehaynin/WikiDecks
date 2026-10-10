@@ -7,7 +7,7 @@
  * metadata, header, PRO surfaces, API error hints), so a future rename is a
  * one-file change and tests can assert the brand instead of grepping the
  * UI. Code identifiers (routes, env vars, CSS tokens, DB values) are
- * deliberately *not* branded — renaming those would break clients,
+ * deliberately *not* branded - renaming those would break clients,
  * deployments and saved data for zero user benefit.
  */
 

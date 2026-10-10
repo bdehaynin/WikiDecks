@@ -1,8 +1,8 @@
 /**
  * app/api/auctions/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/auctions` — list ACTIVE auctions with card previews.
- * `POST /api/auctions` — list an owned card copy for sale.
+ * `GET /api/auctions` - list ACTIVE auctions with card previews.
+ * `POST /api/auctions` - list an owned card copy for sale.
  *
  * Body: `{ "userCardId": "...", "startingBid": 100, "durationHours": 72 }`
  * (`minBid` is accepted as an alias for `startingBid`, as is the spec name
@@ -13,13 +13,13 @@
  * FREE players may hold 5 ACTIVE listings at once, PRO players 10
  * (`TIER_LIMITS`). The count and the insert run in one transaction so a burst
  * of concurrent requests cannot overshoot the cap by more than the race
- * window — and the window is closed further by the per-copy check below.
+ * window - and the window is closed further by the per-copy check below.
  *
  * ## One live listing per copy
  *
  * The same `UserCard` cannot back two ACTIVE auctions: the copy check runs
  * inside the same transaction as the insert. (A stricter DB-level guarantee
- * would need a partial unique index, which Prisma cannot express — the
+ * would need a partial unique index, which Prisma cannot express - the
  * application check plus disabled buttons client-side is the pragmatic
  * substitute.)
  */
@@ -103,7 +103,7 @@ export async function GET(request: Request) {
       // Fetch wide, then filter + sort in JS: both the effective-price range
       // and ordering have no Prisma equivalent (standing bid with reserve
       // fallback). See lib/market. Boards past the fetch window sort
-      // approximately — fine at game scale.
+      // approximately - fine at game scale.
       take: BOARD_FETCH_LIMIT,
     });
 
@@ -212,7 +212,7 @@ export async function POST(request: Request) {
         return fail('Card copy not found.', 404);
       case 'not_owned':
         // Same shape as not_found would be ideal for privacy, but the caller
-        // just named a copy id they presumably saw — 403 is clearer UX here.
+        // just named a copy id they presumably saw - 403 is clearer UX here.
         return fail('You can only auction cards you own.', 403);
       case 'favorited':
         return fail(FAVORITE_LOCK_MESSAGE, 400, {

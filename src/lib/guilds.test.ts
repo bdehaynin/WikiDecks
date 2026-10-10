@@ -109,7 +109,7 @@ describe('parseGuildInput', () => {
     });
   });
 
-  it('requires a 3–4 char alphanumeric tag', () => {
+  it('requires a 3-4 char alphanumeric tag', () => {
     expect(parseGuildInput({ name: 'Lore Keepers' })).toEqual({ ok: false, reason: 'BAD_TAG' });
     expect(parseGuildInput({ name: 'Lore Keepers', tag: 'AB' })).toEqual({
       ok: false,

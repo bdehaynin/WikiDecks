@@ -5,7 +5,7 @@
  * escrow balance math, settlement outcomes and listing input parsing.
  *
  * Everything here is pure: no database, no network. The property under test
- * is that coins are conserved — the bidder ends down by exactly their new
+ * is that coins are conserved - the bidder ends down by exactly their new
  * escrow, the outbid player ends whole, and settlement never moves coins for
  * an auction that is not due.
  */

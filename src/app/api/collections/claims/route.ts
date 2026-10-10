@@ -1,13 +1,13 @@
 /**
  * app/api/collections/claims/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/collections/claims` — collect a completed set's coin reward.
+ * `POST /api/collections/claims` - collect a completed set's coin reward.
  *
  * Body: `{ "category": "…" }`. The set must be 100% complete at claim time
  * (re-verified inside the transaction, so trading a card away un-completes
  * it) and unclaimed: the unique `(userId, category)` pair turns a double
  * submit into a 409 instead of a double payout, and the coins land in the
- * same transaction — immediately spendable in the Auction House.
+ * same transaction - immediately spendable in the Auction House.
  */
 
 import { NextResponse } from 'next/server';
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     // P2002: a concurrent claim won the race and hit the unique pair. The
-    // coins were paid exactly once — report the collision, not a 500.
+    // coins were paid exactly once - report the collision, not a 500.
     if (error instanceof Error && error.message.includes('Unique constraint')) {
       return fail('That reward was already claimed.', 409, { code: 'ALREADY_CLAIMED' });
     }

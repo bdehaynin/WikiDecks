@@ -7,7 +7,7 @@
  * Membership changes are the critical sections: join/leave run the check and
  * the write in one transaction, so the one-guild-per-user rule (`GuildMember`
  * is unique on `userId`) holds even under double-clicks. Achievement awards
- * run in a *separate*, idempotent transaction afterwards — an award is
+ * run in a *separate*, idempotent transaction afterwards - an award is
  * `upsert` + `createMany(skipDuplicates)`, so a retry can never double-grant,
  * and a failed award never rolls back the membership change that earned it.
  */
@@ -229,7 +229,7 @@ export async function leaveGuild(userId: string): Promise<LeaveGuildResult> {
     });
     if (!guild) {
       // Guild row vanished but the membership survived it (should be
-      // impossible with the cascade) — clean up and move on.
+      // impossible with the cascade) - clean up and move on.
       await tx.guildMember.delete({ where: { userId } });
       return { kind: 'ok', guildDeleted: true, newLeaderId: null } as const;
     }
@@ -295,7 +295,7 @@ export interface GuildListEntry {
  * All guilds, ranked by total member score.
  *
  * Scores are computed in JS from fetched collections (card power has no SQL
- * equivalent), so the browse window is capped at 100 guilds — documented,
+ * equivalent), so the browse window is capped at 100 guilds - documented,
  * and plenty until the game needs real pagination.
  */
 export async function listGuilds(search: string): Promise<{ guilds: GuildListEntry[] }> {
@@ -542,9 +542,9 @@ export type GiftResult =
  * Gift an owned, unlocked duplicate to a guildmate's wishlist want.
  *
  * One transaction: ownership + lock checks, the daily-cap roll (stale
- * `lastGiftDay` reads as zero — no cron), the copy transfer, and rarity
+ * `lastGiftDay` reads as zero - no cron), the copy transfer, and rarity
  * points to both the guild and the giver. The receiver keeps no choice in
- * the matter — a gift is a gift — but only one copy lands per day.
+ * the matter - a gift is a gift - but only one copy lands per day.
  */
 export async function giftWishlistCard(
   giverId: string,
@@ -642,7 +642,7 @@ export async function giftWishlistCard(
  * Credit monthly points for battle participation. Called from battle
  * resolution (never the hot path's critical section): winners take the
  * victory purse, everyone else the participation purse. Guildless players
- * are a silent no-op — battles are not guild-gated.
+ * are a silent no-op - battles are not guild-gated.
  */
 export async function awardBattlePoints(
   userId: string,
@@ -798,7 +798,7 @@ export interface MonthlyResetResult {
 
 /**
  * Settle one month: pay the top guilds' vaults from the payout schedule,
- * zero every board, and record the season. Idempotent per month — a retried
+ * zero every board, and record the season. Idempotent per month - a retried
  * cron finds its season row and reports it instead of paying twice. Only
  * months fully in the past settle (`month` defaults to last month); the live
  * month never zeroes early.
@@ -876,7 +876,7 @@ async function isMember(userId: string, guildId: string): Promise<boolean> {
 /**
  * Latest messages, oldest-first for direct rendering. `before` pages
  * backwards: messages strictly older than the cursor. Non-members get null
- * (the route maps that to 403) — guild chat is never public.
+ * (the route maps that to 403) - guild chat is never public.
  */
 export async function getGuildMessages(
   userId: string,
@@ -934,7 +934,7 @@ const LEADERBOARD_SIZE = 20;
  * Candidate bound per dimension: the top 200 collectors plus the top 200
  * duelists are merged, scored and sliced to 20. A player outside both
  * top-200s cannot mathematically crack the top 20 unless 200+ players share
- * the exact same card count *and* duel total — at which point the board is a
+ * the exact same card count *and* duel total - at which point the board is a
  * tie flatland anyway.
  */
 const LEADERBOARD_CANDIDATES = 200;

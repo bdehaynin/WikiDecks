@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Free-booster stockpile math: 1 pack per period, capped at 10.
  *
- * Pure module — no I/O. The database stores the last reconciled count plus
+ * Pure module - no I/O. The database stores the last reconciled count plus
  * an anchor timestamp; this file derives the live count from elapsed time,
  * so no cron job is needed: every read reconciles. The open-free route
  * persists the reconciled state inside the same transaction that spends a
@@ -12,8 +12,8 @@
  * ## Tier-aware periods
  *
  * FREE players accrue 1 pack per 10 minutes, PRO players 1 per 3 minutes
- * (see `TIER_LIMITS.freePackCooldownMs`). The period is a parameter —
- * `BOOSTER_REFILL_MS` is just the FREE default — so routes pass the caller's
+ * (see `TIER_LIMITS.freePackCooldownMs`). The period is a parameter -
+ * `BOOSTER_REFILL_MS` is just the FREE default - so routes pass the caller's
  * tier period and tests can use short clocks.
  */
 
@@ -38,12 +38,12 @@ export interface BoosterState {
  * Full periods since the anchor convert to packs (capped); the leftover
  * fraction carries forward by advancing the anchor, so time is never lost
  * or double-counted. A null anchor (never reconciled) starts the clock now
- * with whatever is stored — new accounts begin empty and earn their first
- * pack after one period.
+ * with whatever is stored - new accounts begin fully stocked at the cap
+ * and earn nothing further until they spend below it.
  *
  * `refillMs` is the caller's tier period (`TIER_LIMITS.freePackCooldownMs`:
  * 10 minutes FREE, 3 minutes PRO). A tier change mid-clock simply re-measures
- * the same anchor on the new period — no stored migration needed.
+ * the same anchor on the new period - no stored migration needed.
  */
 export function computeBoosters(
   stored: number,

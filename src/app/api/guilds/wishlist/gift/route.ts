@@ -1,7 +1,7 @@
 /**
  * app/api/guilds/wishlist/gift/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/guilds/wishlist/gift` — give a spare copy to a guildmate who
+ * `POST /api/guilds/wishlist/gift` - give a spare copy to a guildmate who
  * wants it.
  *
  * Body: `{ "userCardId": "…" }`. The copy must be yours, off the auction
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
         return fail('You can only gift copies you own.', 403);
       case 'not_duplicate':
         return fail(
-          'You need a spare copy — gifting your last one would empty that binder slot.',
+          'You need a spare copy - gifting your last one would empty that binder slot.',
           400,
           {
             code: 'NOT_DUPLICATE',

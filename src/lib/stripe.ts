@@ -7,7 +7,7 @@
  *
  * The client is built on first use, not at import: routes that only need the
  * bundle table (or the webhook's signature check, which needs the secret but
- * not the network) should not pay for — or fail without — unrelated config.
+ * not the network) should not pay for - or fail without - unrelated config.
  * Missing keys throw an actionable error at the point of use.
  *
  * ## Money is defined here, once
@@ -35,7 +35,7 @@ import {
 export const STRIPE_CURRENCY = 'usd' as const;
 
 // Re-exported so server code can import everything Stripe-related from one
-// place. Client components must import from `./products` instead — importing
+// place. Client components must import from `./products` instead - importing
 // this module would bundle the Stripe server SDK into browser JavaScript.
 export type { CoinBundle };
 export {

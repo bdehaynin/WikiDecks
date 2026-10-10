@@ -1,10 +1,10 @@
 /**
  * app/api/auctions/cancel/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auctions/cancel` — withdraw an unbid ACTIVE listing.
+ * `POST /api/auctions/cancel` - withdraw an unbid ACTIVE listing.
  *
  * Body: `{ "auctionId": "..." }`. Seller-only. Listings that already hold a
- * bid cannot be cancelled — the bidder's escrow is committed, and the
+ * bid cannot be cancelled - the bidder's escrow is committed, and the
  * seller's way out is to let the clock run and collect the sale.
  */
 

@@ -5,7 +5,7 @@
  * ---------------------------------------------------------------------------
  * Class-based theme state, persisted in `localStorage`.
  *
- * Two explicit choices — Light first, Dark second — and no System option:
+ * Two explicit choices - Light first, Dark second - and no System option:
  * an explicit toggle beats a brightness guess. The `dark` class on `<html>`
  * drives the dark look; without it the light chrome layer in `globals.css`
  * (`html:not(.dark)` overrides) takes over. Card artwork is untouched in
@@ -39,8 +39,8 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 /**
- * Parse a stored preference. Anything outside Light/Dark — including the
- * retired `system` value — falls back to Dark, so legacy devices keep the
+ * Parse a stored preference. Anything outside Light/Dark - including the
+ * retired `system` value - falls back to Dark, so legacy devices keep the
  * look they always had.
  */
 export function parseThemePreference(raw: string | null | undefined): ThemePreference {
@@ -97,7 +97,7 @@ export function useTheme(): ThemeContextValue {
 
 /**
  * Light-first theme radio group for `/settings`. Order is the contract:
- * Light, then Dark — no System option.
+ * Light, then Dark - no System option.
  */
 export function ThemeSelector() {
   const { preference, setPreference } = useTheme();

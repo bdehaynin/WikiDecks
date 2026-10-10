@@ -1,7 +1,7 @@
 /**
  * app/api/friends/remove/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/friends/remove` — end a friendship (or withdraw a request).
+ * `POST /api/friends/remove` - end a friendship (or withdraw a request).
  *
  * Body: `{ "friendshipId": "…" }`. Either side may remove: the row is
  * deleted outright, so a future request starts clean.

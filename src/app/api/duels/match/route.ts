@@ -1,7 +1,7 @@
 /**
  * app/api/duels/match/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/duels/match` — open a 3v3 duel: draw the opponent's deck, issue
+ * `POST /api/duels/match` - open a 3v3 duel: draw the opponent's deck, issue
  * per-round rarity-scaled quizzes, create the PENDING ledger row.
  *
  * Body:
@@ -197,7 +197,7 @@ export async function POST(request: Request) {
     const pro = isProTier(user.subscriptionTier, user.subscriptionExpiresAt);
     const limit = pro ? TIER_LIMITS.PRO.dailyDuels : TIER_LIMITS.FREE.dailyDuels;
 
-    // 3. Atomic allowance consumption — the gate nothing can bypass.
+    // 3. Atomic allowance consumption - the gate nothing can bypass.
     const allowance = await consumeDuelAllowance(userId, limit);
     if (!allowance.allowed) {
       return fail(

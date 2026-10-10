@@ -1,7 +1,7 @@
 /**
  * app/api/battles/rooms/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/battles/rooms` — the caller's seats plus pending room invites.
+ * `GET /api/battles/rooms` - the caller's seats plus pending room invites.
  */
 
 import { NextResponse } from 'next/server';

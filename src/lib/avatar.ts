@@ -5,11 +5,11 @@
  *
  * A photo is an *article* (`Card.id`), never a single copy: the setter must
  * prove the caller owns at least one `UserCard` of that article (checked
- * server-side in `lib/server/avatar.ts` — this file only validates shapes
+ * server-side in `lib/server/avatar.ts` - this file only validates shapes
  * and ranges). The focal point is a percentage pair rendered as CSS
  * `object-position: X% Y%` inside the circular viewport.
  *
- * No I/O, no database — everything here is unit-testable in isolation.
+ * No I/O, no database - everything here is unit-testable in isolation.
  */
 
 import { resolveCardImage } from './artwork-overrides';
@@ -24,7 +24,7 @@ export const AVATAR_FOCAL_DEFAULT = 50;
  * Clamp any value into the focal range as an integer.
  *
  * Non-finite input (NaN, undefined, strings) falls back to the centred
- * default rather than throwing — the route rejects malformed bodies first,
+ * default rather than throwing - the route rejects malformed bodies first,
  * so anything reaching here is a slider rounding artefact, not an attack.
  */
 export function clampAvatarFocal(value: unknown): number {
@@ -57,7 +57,7 @@ export type AvatarInputError = 'BAD_CARD_ID' | 'BAD_FOCAL_X' | 'BAD_FOCAL_Y' | '
  * Parse a `POST /api/user/avatar` body.
  *
  * `{ removeAvatar: true }` clears the photo (focal fields ignored).
- * Otherwise `{ cardId, focalX?, focalY? }` sets it — focal axes default to
+ * Otherwise `{ cardId, focalX?, focalY? }` sets it - focal axes default to
  * centred when omitted, but out-of-range values are rejected (not clamped)
  * so a broken slider cannot silently store a frame the user never chose.
  */
@@ -86,7 +86,7 @@ export function parseAvatarInput(
 /**
  * The card photo as the UI renders it: resolved artwork plus frame.
  *
- * `null` when the player has no card photo — callers fall back to the
+ * `null` when the player has no card photo - callers fall back to the
  * legacy `avatar` URL, then to the username initial.
  */
 export interface AvatarCardView {

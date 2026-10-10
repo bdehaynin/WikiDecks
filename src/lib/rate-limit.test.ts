@@ -4,7 +4,7 @@
  * Unit tests for the sliding-window limiter.
  *
  * The clock is injected, so windows, expiries and retry hints are pinned
- * exactly — no timers, no flakes.
+ * exactly - no timers, no flakes.
  */
 
 import { describe, expect, it } from 'vitest';

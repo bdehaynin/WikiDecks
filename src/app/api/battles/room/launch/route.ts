@@ -1,7 +1,7 @@
 /**
  * app/api/battles/room/launch/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/room/launch` — the host starts the battle.
+ * `POST /api/battles/room/launch` - the host starts the battle.
  *
  * Body: `{ "roomId": "…" }`. Needs 2+ seats, all ready. Cards sequence in
  * random order and the first round's quiz issues immediately.

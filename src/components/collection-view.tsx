@@ -257,7 +257,7 @@ export function CollectionView() {
           <span className="flex items-center gap-1.5 text-slate-400">
             <Coins className="h-4 w-4 text-amber-400" aria-hidden />
             <span className="font-mono tabular-nums text-white">
-              {coins === null ? '—' : formatNumber(coins)}
+              {coins === null ? '-' : formatNumber(coins)}
             </span>
             <span className="text-xs text-slate-500">coins</span>
           </span>
@@ -414,7 +414,7 @@ export function CollectionView() {
                   {stack.copies.length > 1 ? (
                     <span
                       aria-label={`${stack.copies.length} copies`}
-                      title={`${stack.copies.length} copies — variants stack separately`}
+                      title={`${stack.copies.length} copies - variants stack separately`}
                       className="absolute bottom-14 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
                     >
                       ×{stack.copies.length}

@@ -6,7 +6,7 @@
  * Invisible heartbeat: stamps `lastSeenAt` on mount and every few minutes so
  * friends lists can show online status.
  *
- * Failures are swallowed — presence must never break the page or spam
+ * Failures are swallowed - presence must never break the page or spam
  * toasts. Signed-out visitors send nothing.
  */
 

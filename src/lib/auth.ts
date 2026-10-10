@@ -15,12 +15,12 @@
  *
  * The trade-off is that a JWT cannot be revoked server-side without a denylist.
  * That is acceptable for a game session and would not be acceptable for
- * anything security-sensitive — see the upgrade note in the README.
+ * anything security-sensitive - see the upgrade note in the README.
  *
  * ## What is and is not in the token
  *
  * Only `id`, `username` and `email` are embedded. `passwordHash` is never
- * selected into the payload — a JWT is signed, not encrypted, so anything put
+ * selected into the payload - a JWT is signed, not encrypted, so anything put
  * in it is readable by the client.
  *
  * The coin balance is deliberately **not** in the token either: it changes
@@ -34,6 +34,7 @@ import CredentialsProvider from 'next-auth/providers/credentials';
 import GoogleProvider from 'next-auth/providers/google';
 
 import { prisma } from '@/lib/prisma';
+import { BOOSTER_CAP } from '@/lib/boosters';
 import { verifyPassword } from '@/lib/auth/password';
 
 /** Google OAuth is offered only when both server credentials are set. */
@@ -64,7 +65,7 @@ export function sanitizeOAuthUsername(name: string | null | undefined, email: st
 /**
  * Find-or-create for OAuth sign-ins, keyed by verified email.
  *
- * An existing row (credentials or prior OAuth) is linked by returning it —
+ * An existing row (credentials or prior OAuth) is linked by returning it -
  * duplicate emails never throw, they just sign into the same account.
  * Fresh accounts get a unique username (`base`, `base-2`, …), the Google
  * avatar when present, no local password, and the standard 1,000-coin
@@ -93,6 +94,8 @@ export async function ensureOAuthUser(input: {
           passwordHash: null,
           avatar: input.avatar ?? null,
           coins: 1000,
+          // Fully stocked like credentials signups (mirrors the column default).
+          freeBoosters: BOOSTER_CAP,
         },
         select: { id: true, username: true, email: true, avatar: true },
       });
@@ -151,7 +154,7 @@ export const authOptions: NextAuthOptions = {
   // NextAuth v4 derives the expected origin from this. It is required (not
   // optional) for the Credentials flow, because `signIn()` from the browser
   // posts to `/api/auth/callback` and NextAuth rejects a request whose Origin
-  // does not match — that origin check is a CSRF defence, so it should not be
+  // does not match - that origin check is a CSRF defence, so it should not be
   // worked around.
   //
   // (In Auth.js v5 this is replaced by `trustHost: true`; v4 has no such
@@ -233,7 +236,7 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     /**
      * Link OAuth accounts to rows: a verified Google email either finds its
-     * user (credentials or prior OAuth — same account, no duplicates) or
+     * user (credentials or prior OAuth - same account, no duplicates) or
      * provisions one. Returning `true` continues the sign-in; `false` would
      * bounce to the error page, so failures here deny access safely.
      */
@@ -264,12 +267,12 @@ export const authOptions: NextAuthOptions = {
 
     /**
      * Run on sign-in and on every session read. Keeps the session payload
-     * minimal and guarantees `session.user.id` is always present — the
+     * minimal and guarantees `session.user.id` is always present - the
      * purchase route depends on it.
      *
      * `trigger === 'update'` fires after `useSession().update()` (used by
      * the settings username editor): the row is re-read so the token
-     * carries the stored name — a client can never crown itself with
+     * carries the stored name - a client can never crown itself with
      * someone else's username, because the database is the authority.
      */
     async jwt({ token, user, trigger }) {

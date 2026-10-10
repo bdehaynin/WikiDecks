@@ -28,7 +28,7 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat('en-US').format(value);
 }
 
-/** `1.5 MB`, `812 KB`, `430 B` — used for article-size readouts. */
+/** `1.5 MB`, `812 KB`, `430 B` - used for article-size readouts. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB'];
@@ -40,7 +40,7 @@ export function formatBytes(bytes: number): string {
 /** `2026-03-14` -> `14 Mar 2026`. */
 export function formatDate(value: string | Date): string {
   const date = typeof value === 'string' ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'short',
@@ -73,7 +73,7 @@ const FR_MONTHS = [
  */
 export function formatBidTime(value: string | Date): string {
   const date = typeof value === 'string' ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   const day = String(date.getUTCDate()).padStart(2, '0');
   const month = FR_MONTHS[date.getUTCMonth()] ?? '';
   const hours = String(date.getUTCHours()).padStart(2, '0');

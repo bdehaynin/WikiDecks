@@ -1,7 +1,7 @@
 /**
  * app/api/friends/respond/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/friends/respond` — answer a pending request.
+ * `POST /api/friends/respond` - answer a pending request.
  *
  * Body: `{ "friendshipId": "…", "action": "ACCEPT" | "REJECT" }`. Addressee
  * only: the requester cannot accept their own request, and strangers cannot

@@ -12,7 +12,7 @@
  *
  * DEF is linear in editorial quality by construction
  * (`def = DEF_MIN + (DEF_MAX - DEF_MIN) * quality` in `lib/scoring.ts`), so
- * the quality percentage is recovered exactly by inverting it — not
+ * the quality percentage is recovered exactly by inverting it - not
  * estimated. Clamped to [0, 100] for display.
  */
 
@@ -31,7 +31,7 @@ export interface WishlistEntry {
 }
 
 /**
- * Editorial-quality score (0–100) recovered from a card's DEF.
+ * Editorial-quality score (0-100) recovered from a card's DEF.
  *
  * Exact inverse of the DEF formula, so a max-DEF card scores 100 and a
  * min-DEF card scores 0. Non-finite input degrades to 0, never NaN on a card.
@@ -55,12 +55,12 @@ export function wikipediaArticleUrl(wikiTitle: string): string {
 
 /** CC BY-SA 4.0 attribution line shown under every card's article text. */
 export function attributionText(): string {
-  return 'Article text: CC BY-SA 4.0 — credits on Wikipedia page.';
+  return 'Article text: CC BY-SA 4.0 - credits on Wikipedia page.';
 }
 
 /**
  * Parse a stored wishlist, tolerating everything: missing storage, corrupt
- * JSON and malformed entries all degrade to an empty list, never a throw —
+ * JSON and malformed entries all degrade to an empty list, never a throw -
  * a broken wishlist must not break the modal.
  */
 export function parseWishlist(raw: string | null | undefined): WishlistEntry[] {

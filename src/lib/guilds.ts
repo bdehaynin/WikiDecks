@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Guild rules and leaderboard scoring.
  *
- * Pure module — no I/O, no database — so membership math and the ranking
+ * Pure module - no I/O, no database - so membership math and the ranking
  * formula are unit-testable. The routes in `src/app/api/guilds/*` enforce
  * these rules inside Prisma transactions; this file only computes answers
  * from stored state.
@@ -14,7 +14,7 @@
  * `computePower` the card face shows) plus a bounty per duel won, so both
  * collecting and fighting climb the board. A guild's score is the sum of its
  * members' scores. Leaderboards sort by score descending, breaking ties on
- * card count, then username — every board is total, never partial-page
+ * card count, then username - every board is total, never partial-page
  * dependent beyond the documented candidate bound in the server helper.
  */
 
@@ -31,7 +31,7 @@ export const GUILD_MEMBER_ROLE: GuildRole = 'MEMBER';
 export const GUILD_NAME_MIN_LENGTH = 3;
 export const GUILD_NAME_MAX_LENGTH = 30;
 
-/** Guild tag: 3–4 uppercase alphanumerics (`ABC`, `WK12`). */
+/** Guild tag: 3-4 uppercase alphanumerics (`ABC`, `WK12`). */
 export const GUILD_TAG_PATTERN = /^[A-Z0-9]{3,4}$/;
 
 /** Coins charged to found a guild (atomic with creation). */
@@ -53,7 +53,7 @@ export const WISHLIST_PER_MEMBER = 1;
 
 /**
  * Leaderboard points per gifted card, by rarity. Rarer gifts move the
- * monthly board more — generosity scales with sacrifice.
+ * monthly board more - generosity scales with sacrifice.
  */
 export const GIFT_POINTS_BY_RARITY: Record<RarityTier, number> = {
   COMMON: 5,
@@ -107,10 +107,10 @@ export type GuildInputError =
 /**
  * Parse and normalise a create-guild body.
  *
- * Names are trimmed and must be 3–30 chars; descriptions are optional
+ * Names are trimmed and must be 3-30 chars; descriptions are optional
  * taglines capped at 280 chars; icon URLs must be http(s) so a
  * `javascript:` avatar can never be stored. Tags normalise to uppercase
- * and must be 3–4 alphanumerics; access defaults to OPEN; emblems must be
+ * and must be 3-4 alphanumerics; access defaults to OPEN; emblems must be
  * plain JSON objects when present.
  */
 export function parseGuildInput(body: {
@@ -182,7 +182,7 @@ export function parseGuildInput(body: {
 export type MessageInputError =
   { ok: false; reason: 'CONTENT_REQUIRED' } | { ok: false; reason: 'CONTENT_TOO_LONG' };
 
-/** Parse and normalise a chat message: trimmed, 1–500 chars. */
+/** Parse and normalise a chat message: trimmed, 1-500 chars. */
 export function parseMessageInput(body: {
   content?: unknown;
 }): { ok: true; content: string } | MessageInputError {
@@ -201,7 +201,7 @@ export interface ScoreCard {
   rarity: RarityTier;
 }
 
-/** Total power of a set of cards — the collection half of a player score. */
+/** Total power of a set of cards - the collection half of a player score. */
 export function collectionValue(cards: readonly ScoreCard[]): number {
   return cards.reduce((sum, card) => sum + computePower(card.atk, card.def, card.rarity), 0);
 }
@@ -261,7 +261,7 @@ export function rankGuilds(guilds: readonly RankedGuild[]): RankedGuild[] {
  *
  * The longest-standing remaining member (earliest `joinedAt`, ties broken by
  * user id) inherits command, so a guild never ends up leaderless while it
- * has members. Returns null when nobody remains — the caller then deletes
+ * has members. Returns null when nobody remains - the caller then deletes
  * the empty guild instead.
  */
 export function nextLeaderAfterLeave(
@@ -306,7 +306,7 @@ export function giftDayKey(now: number = Date.now()): string {
 
 /**
  * Effective gifts received today: the stored count when stamped today,
- * zero otherwise. Rolls without a cron job — stale stamps read as empty.
+ * zero otherwise. Rolls without a cron job - stale stamps read as empty.
  */
 export function giftsReceivedToday(
   count: number,

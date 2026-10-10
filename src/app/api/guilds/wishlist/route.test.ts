@@ -2,7 +2,7 @@
  * app/api/guilds/wishlist/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for the wishlist showcase: auth, validation and engine
- * outcome mapping. The engine is mocked — the one-want-per-member upsert
+ * outcome mapping. The engine is mocked - the one-want-per-member upsert
  * lives in `lib/server/guilds.ts`.
  */
 

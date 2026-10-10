@@ -1,7 +1,7 @@
 /**
  * app/api/battles/duels/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/battles/duels` — the caller's tactical inbox: incoming
+ * `GET /api/battles/duels` - the caller's tactical inbox: incoming
  * challenges, outgoing challenges and live duels with turn flags.
  */
 

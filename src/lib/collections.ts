@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Category-set completion and reward math.
  *
- * Pure module — no I/O. A set is complete when the player owns every card
+ * Pure module - no I/O. A set is complete when the player owns every card
  * whose `primaryCategory` matches; the coin reward scales with set size and
  * peaks with the set's rarest tier, so finishing a Legendary shelf pays
  * like one. The claim route enforces all of this transactionally; this file

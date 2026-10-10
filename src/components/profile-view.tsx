@@ -7,7 +7,7 @@
  * and catalogue completion.
  *
  * Self view by default; `?userId=` opens another player's public showcase
- * (same shape — the builder never selects coins or email, so nothing private
+ * (same shape - the builder never selects coins or email, so nothing private
  * can leak through the shared payload).
  */
 
@@ -188,7 +188,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
       setCoins(result.coins);
       notify(
         result.purchasedTheme
-          ? `Showcase saved — “${result.purchasedTheme}” unlocked.`
+          ? `Showcase saved - “${result.purchasedTheme}” unlocked.`
           : 'Showcase saved.',
         'success',
       );

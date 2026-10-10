@@ -7,7 +7,7 @@
  * the other player's public inventory, compare totals, and send the proposal.
  *
  * Used by the trades hub (after a username lookup) and by the guild roster.
- * The receiver is fixed by props — looking them up is the caller's job.
+ * The receiver is fixed by props - looking them up is the caller's job.
  */
 
 import { useEffect, useState } from 'react';
@@ -141,7 +141,7 @@ export function TradeProposalModal({
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 409
-          ? `${cause.message} Their inventory may have changed — re-pick and retry.`
+          ? `${cause.message} Their inventory may have changed - re-pick and retry.`
           : errorMessage(cause, 'Could not propose the trade.');
       setFeedback(message);
       notify(message);
@@ -193,7 +193,7 @@ export function TradeProposalModal({
                 cards={mine ?? []}
                 selected={selectedMine}
                 onToggle={(id) => toggle(selectedMine, id, setSelectedMine)}
-                emptyHint="Your collection is empty — open a pack first."
+                emptyHint="Your collection is empty - open a pack first."
               />
               <PickerColumn
                 title={`${receiverUsername} gives`}

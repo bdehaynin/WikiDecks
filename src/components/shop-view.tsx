@@ -130,7 +130,7 @@ export function ShopView() {
         <div className="panel flex flex-col items-center gap-3 px-6 py-8 text-center">
           <Store className="h-8 w-8 text-slate-600" aria-hidden />
           <p className="max-w-md text-sm text-slate-400">
-            Browsing as a guest — sign in to buy and equip cosmetics.
+            Browsing as a guest - sign in to buy and equip cosmetics.
           </p>
           <Link href="/login?callbackUrl=/shop" className="btn-primary">
             <LogIn className="h-4 w-4" aria-hidden />

@@ -4,7 +4,7 @@
  * ---------------------------------------------------------------------------
  * Component tests for the Light-first theme selector.
  *
- * Order is the contract (Light, then Dark — no System), and the choice
+ * Order is the contract (Light, then Dark - no System), and the choice
  * persists to `localStorage` for the next visit. Legacy `system` values
  * degrade to Dark, the look those devices always had.
  */

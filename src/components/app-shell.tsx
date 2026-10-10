@@ -14,7 +14,7 @@
  *   (menu button, logo, coins). The drawer closes on navigation.
  *
  * Session and balance state come from the existing providers, so this file
- * owns no data fetching — it only arranges what `useSession` and
+ * owns no data fetching - it only arranges what `useSession` and
  * `usePlayer` already provide.
  */
 
@@ -183,7 +183,7 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
   const [avatarCard, setAvatarCard] = useState<AvatarCardView | null>(null);
 
   // Card photo for the navbar: the session JWT predates it (signed at
-  // login), so the live frame is read from the database instead — at
+  // login), so the live frame is read from the database instead - at
   // sign-in and whenever the profile picker saves or clears a photo.
   useEffect(() => {
     if (status !== 'authenticated') {
@@ -259,7 +259,7 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
                   ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
                   : 'text-amber-300/80 ring-1 ring-inset ring-amber-400/30 hover:text-amber-200 hover:ring-amber-400/60',
               )}
-              title={isPro ? 'WikiDecks PRO — manage subscription' : 'Get WikiDecks PRO'}
+              title={isPro ? 'WikiDecks PRO - manage subscription' : 'Get WikiDecks PRO'}
             >
               <Crown className="h-3.5 w-3.5" aria-hidden />
               {isPro ? 'Pro' : 'Go Pro'}
@@ -324,7 +324,7 @@ function TopCoins() {
         <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden />
       ) : (
         <span className="font-mono tabular-nums text-white">
-          {coins === null ? '—' : formatNumber(coins)}
+          {coins === null ? '-' : formatNumber(coins)}
         </span>
       )}
       <span className="sr-only">coins</span>

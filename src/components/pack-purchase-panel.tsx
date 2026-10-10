@@ -12,7 +12,7 @@
  *
  * The server is authoritative: `coinsRemaining` from the purchase response is
  * written straight into `PlayerProvider`, so the navbar updates without a
- * second round-trip. The client never computes a balance itself — a locally
+ * second round-trip. The client never computes a balance itself - a locally
  * decremented figure would drift from the database and could tell a player they
  * can afford something they cannot.
  *
@@ -123,7 +123,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to open packs</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
-            Packs cost coins, and coins live on your account. New accounts start with 1,000 — enough
+            Packs cost coins, and coins live on your account. New accounts start with 1,000 - enough
             for a {getPack('frontier-pack').name}.
           </p>
         </div>
@@ -199,7 +199,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
           <p className="text-[11px] uppercase tracking-wider text-slate-500">Your balance</p>
           <p className="flex items-center justify-end gap-1 font-mono text-xl tabular-nums text-white">
             <Coins className="h-4 w-4 text-amber-400" aria-hidden />
-            {coins === null ? '—' : formatNumber(coins)}
+            {coins === null ? '-' : formatNumber(coins)}
           </p>
         </div>
       </div>
@@ -270,7 +270,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
  * Reshape a purchase response into the `PackOpening` the reveal component
  * already understands.
  *
- * Only granted slots become cards — a duplicate slot has no new card to show.
+ * Only granted slots become cards - a duplicate slot has no new card to show.
  * The rolled rarities are filtered to match so `best pull` stays accurate.
  */
 function toOpening(pack: PackDefinition, result: PurchaseResult): PackOpening {

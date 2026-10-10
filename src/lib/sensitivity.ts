@@ -10,11 +10,11 @@
  * cards ever blur under the blur switch.
  *
  * Conservative by design: matching is substring-based over a tight signal
- * list (explicit adult/graphic terms, not merely clinical ones — `Heart`
+ * list (explicit adult/graphic terms, not merely clinical ones - `Heart`
  * and `Brain` stay unflagged), so mainstream catalogue articles never
  * blur. Recomputed on every re-seed from live metadata.
  *
- * No I/O, no database — everything here is unit-testable in isolation.
+ * No I/O, no database - everything here is unit-testable in isolation.
  */
 
 /** Adult-content signals (explicit sexual content, never clinical anatomy). */
@@ -63,7 +63,7 @@ export interface SensitivityInput {
 /**
  * True when the article's own metadata carries an adult or graphic signal.
  * Case-insensitive substring matching over title, description and category
- * names — the same fields the seed already persists per card.
+ * names - the same fields the seed already persists per card.
  */
 export function isSensitiveArticle(input: SensitivityInput): boolean {
   const haystacks = [input.wikiTitle, input.description ?? '', ...(input.categories ?? [])].map(

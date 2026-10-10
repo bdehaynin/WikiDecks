@@ -16,7 +16,7 @@ import type { DisplayCard } from '@/lib/card-types';
  * Saturated pastel skins per tier: the frame carries a strong saturated
  * border and the code pill a deep tone of the same hue. The body tint shows
  * only while the tier's PNG background (see `lib/card-backgrounds.ts`)
- * loads — text always renders white-on-scrim. Common runs cool mint; heat
+ * loads - text always renders white-on-scrim. Common runs cool mint; heat
  * climbs the ladder to the Legendary gold edge. Legendary+ breaks the scale:
  * an anthracite face with gold topographic lines and a gold badge.
  */
@@ -102,12 +102,12 @@ interface WikiCardProps {
   /**
    * Open the card details modal. When present the whole card becomes a
    * keyboard-operable button (Enter/Space) with a pointer cursor; when
-   * absent the card stays a static article — server-render friendly.
+   * absent the card stays a static article - server-render friendly.
    */
   onSelect?: (card: DisplayCard) => void;
   /**
    * Pull treatment. Defaults to the variant carried by the card itself
-   * (fresh openings and owned copies) — standard printing otherwise.
+   * (fresh openings and owned copies) - standard printing otherwise.
    */
   variant?: CardVariant;
 }
@@ -149,7 +149,7 @@ export function WikiCard({
   // Moderation preference: blur flagged card photos until the player opts
   // out globally or peeks at this one ("Click to reveal" toggles per
   // card). The switch alone never blurs: `isSensitive` must also hold, so
-  // ordinary artwork stays sharp when the toggle is on — and always when
+  // ordinary artwork stays sharp when the toggle is on - and always when
   // it is off. The peek is a real button, so the selectable card's click
   // guard (`closest('button')`) keeps it from opening details.
   const [blurArtwork] = useArtworkBlur();
@@ -211,7 +211,7 @@ export function WikiCard({
           className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-[linear-gradient(115deg,transparent_30%,var(--rarity-glow)_50%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
         />
       ) : null}
-      {/* Artwork viewport: 38% of the face (inside the 35–40% spec band),
+      {/* Artwork viewport: 38% of the face (inside the 35-40% spec band),
           the full-bleed background for full-art printings. */}
       <div
         className={cn(
@@ -376,7 +376,7 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
 /**
  * Gold topographic contour overlay for Legendary+ printings.
  *
- * Anthracite face, gold topo lines, gold L+ badge — the spec look. Drawn as
+ * Anthracite face, gold topo lines, gold L+ badge - the spec look. Drawn as
  * an inline SVG (concentric wobbled contours, not a real elevation map)
  * tiled across the artwork zone at low opacity: decorative, so screen
  * readers skip it and contrast math never depends on it.

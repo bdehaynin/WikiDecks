@@ -7,7 +7,7 @@
  * bar, card previews and the coin reward claim.
  *
  * Owned cards render in full colour; unowned ones render as dark
- * silhouettes (identity hidden behind a "?" — the checklist stays
+ * silhouettes (identity hidden behind a "?" - the checklist stays
  * spoiler-free). The claim button enables only at 100% unclaimed, and the
  * player's balance refreshes from the server's figure on success.
  */

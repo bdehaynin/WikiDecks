@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Named variant pipelines: `FullArtCard` and `ShinyCard`.
  *
- * Both are thin presets over `WikiCard` — the treatment rendering lives in
+ * Both are thin presets over `WikiCard` - the treatment rendering lives in
  * exactly one place (`wiki-card.tsx`), so the face cannot drift between the
  * grid, the reveal and the details modal. Each wrapper forces its flag on
  * while preserving the other (a pull can be both full-art *and* shiny).

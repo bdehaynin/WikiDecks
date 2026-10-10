@@ -4,7 +4,7 @@
  * ---------------------------------------------------------------------------
  * Component tests for the sensitive-artwork blur gate: `filter: blur()`
  * applies if and only if the blur switch is on AND the card is flagged
- * sensitive — never from either condition alone. The reveal peek toggles
+ * sensitive - never from either condition alone. The reveal peek toggles
  * per card without touching anything else.
  */
 

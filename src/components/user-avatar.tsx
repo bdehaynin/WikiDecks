@@ -11,7 +11,7 @@
  * `object-position: X% Y%` so the circular crop frames the subject the way
  * the Framing Adjustment modal previewed it. Plain `<img>` (not
  * `next/image`) because artwork hosts are user-supplied remote URLs outside
- * the image allow-list — same rationale as the avatars this replaces.
+ * the image allow-list - same rationale as the avatars this replaces.
  */
 
 import { UserRound } from 'lucide-react';

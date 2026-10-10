@@ -1,7 +1,7 @@
 /**
  * app/api/collection/tags/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/collection/tags` — replace the tag set on an owned copy.
+ * `POST /api/collection/tags` - replace the tag set on an owned copy.
  *
  * Body: `{ "userCardId": "…", "tags": ["trade-bait"] }`. Whole-set
  * replacement keeps the operation idempotent: retries converge rather than

@@ -6,15 +6,15 @@
  * One Prisma transaction: validate the inputs (owned, uniform tier, unlocked,
  * tier has a successor), pick the result, delete the inputs, grant the
  * result with freshly rolled variants. Deleting first and granting inside
- * the same transaction keeps the collection consistent — a crash mid-craft
+ * the same transaction keeps the collection consistent - a crash mid-craft
  * never eats cards without paying out.
  *
  * ## Collection inheritance
  *
  * When every input shares a category tag (`sharedCollectionTag`), the result
  * is drawn from target-tier cards carrying that tag; otherwise from the
- * global target-tier pool. Owned cards stay eligible — the craft mints
- * another instance — so only a truly empty pool reports `exhausted`. A
+ * global target-tier pool. Owned cards stay eligible - the craft mints
+ * another instance - so only a truly empty pool reports `exhausted`. A
  * shared tag whose pool is empty falls back to the global pool rather than
  * failing: the player still earned a card.
  */
@@ -285,7 +285,7 @@ export async function tradeUp(userId: string, userCardIds: string[]): Promise<Tr
  * Bulk trade-up: every full group of five crafts in a single transaction.
  *
  * Groups are chunked in input order and each must be tier-uniform (a mixed
- * group fails the whole batch — nothing is consumed). All inputs are
+ * group fails the whole batch - nothing is consumed). All inputs are
  * guarded up front, then deleted together before any reward mints, so a
  * mid-batch pool exhaustion cannot eat cards without paying out.
  */

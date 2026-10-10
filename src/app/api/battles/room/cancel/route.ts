@@ -1,7 +1,7 @@
 /**
  * app/api/battles/room/cancel/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/room/cancel` — the host dissolves a lobby.
+ * `POST /api/battles/room/cancel` - the host dissolves a lobby.
  * Body: `{ "roomId": "…" }`.
  */
 

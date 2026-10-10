@@ -1,11 +1,11 @@
 /**
  * app/api/battles/room/answer/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/room/answer` — answer the live round.
+ * `POST /api/battles/room/answer` - answer the live round.
  *
  * Body: `{ "roomId": "…", "answers": [1, 0, 3] }`. One graded row per
  * member per round (retries converge); when every seat has answered, the
- * room advances — or completes with placement purses on the final round.
+ * room advances - or completes with placement purses on the final round.
  */
 
 import { NextResponse } from 'next/server';

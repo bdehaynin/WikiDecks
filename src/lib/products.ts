@@ -69,7 +69,7 @@ export function getCoinBundle(bundleId: string): CoinBundle | null {
  * Instant booster recharge: 10 stockpiled packs for $1.99 USD.
  *
  * Unlike coin bundles this credits `User.freeBoosters` (capped at
- * `BOOSTER_CAP` — overflow is discarded, same as accrual), not coins. Sold
+ * `BOOSTER_CAP` - overflow is discarded, same as accrual), not coins. Sold
  * through Stripe `price_data` like the bundles, so no dashboard price id is
  * needed; the webhook credits from this table, never the request.
  */
@@ -81,7 +81,7 @@ export const PACK_RECHARGE_PRICE_CENTS = 199;
 export const PACK_RECHARGE_LABEL = 'Booster Recharge';
 
 export const PACK_RECHARGE_BLURB =
-  'Ten standard boosters stockpiled instantly. Overflow past the 10-pack cap is lost — spend down first.';
+  'Ten standard boosters stockpiled instantly. Overflow past the 10-pack cap is lost - spend down first.';
 
 /** Human price in USD, e.g. 999 -> "$9.99". */
 export function formatCents(cents: number): string {

@@ -32,6 +32,6 @@ describe('formatBidTime', () => {
   });
 
   it('degrades garbage to an em dash', () => {
-    expect(formatBidTime('not-a-date')).toBe('—');
+    expect(formatBidTime('not-a-date')).toBe('-');
   });
 });

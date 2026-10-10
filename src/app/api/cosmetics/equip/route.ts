@@ -1,11 +1,11 @@
 /**
  * app/api/cosmetics/equip/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/cosmetics/equip` — equip an owned mat or room background.
+ * `POST /api/cosmetics/equip` - equip an owned mat or room background.
  *
  * Body: `{ "slot": "mat" | "room", "cosmeticId": "…" }`. Free defaults need
  * no ownership row; PRO exclusives need a live subscription. Guests cannot
- * equip server-side — their reveal falls back to device-local picks.
+ * equip server-side - their reveal falls back to device-local picks.
  */
 
 import { NextResponse } from 'next/server';

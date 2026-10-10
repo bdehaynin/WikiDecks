@@ -1,11 +1,11 @@
 /**
  * app/api/catalog/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/catalog` — the global encyclopedia: every discoverable card.
+ * `GET /api/catalog` - the global encyclopedia: every discoverable card.
  *
  * Public (no session): the catalogue is the game's shop window. Filters
- * mirror the collection semantics — rarity exact-match, `q` across title,
- * wiki title and snippet — with per-rarity counts so the UI can render the
+ * mirror the collection semantics - rarity exact-match, `q` across title,
+ * wiki title and snippet - with per-rarity counts so the UI can render the
  * ladder at a glance.
  */
 
@@ -72,7 +72,7 @@ export async function GET(request: Request) {
 
     // Discovery: when the local catalogue runs thin on a real query,
     // offer live Wikipedia titles the player can mint on demand. Never
-    // fails the catalogue — suggestions are a bonus, not the payload.
+    // fails the catalogue - suggestions are a bonus, not the payload.
     let suggestions: WikipediaSuggestion[] = [];
     if (search.trim().length >= 2 && offset === 0 && rows.length < 5) {
       try {

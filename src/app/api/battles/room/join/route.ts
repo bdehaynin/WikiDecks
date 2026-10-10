@@ -1,11 +1,11 @@
 /**
  * app/api/battles/room/join/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/room/join` — take a lobby seat with one fielded copy.
+ * `POST /api/battles/room/join` - take a lobby seat with one fielded copy.
  *
  * Body: `{ "code": "WK-XXXX", "userCardId": "…" }`. Codes normalise
  * (`wk 89a2` works); lobbies cap at 15. Joining consumes the daily battle
- * allowance — a seat is a commitment, not a preview.
+ * allowance - a seat is a commitment, not a preview.
  */
 
 import { NextResponse } from 'next/server';

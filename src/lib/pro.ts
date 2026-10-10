@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * WikiDecks PRO: tiers, limits and entitlement checks.
  *
- * Pure module — no I/O, no Stripe calls — so every rule here is unit-testable.
+ * Pure module - no I/O, no Stripe calls - so every rule here is unit-testable.
  * It answers exactly one question: "what may this player do?" All enforcement
  * lives in the routes; this file only computes the answer from stored state.
  *
@@ -18,7 +18,7 @@
  * ## Duels
  *
  * `dailyDuels` is enforced by `consumeDuelAllowance` (3 FREE / 20 PRO per
- * UTC day) at match time — see `app/api/duels/match`.
+ * UTC day) at match time - see `app/api/duels/match`.
  */
 
 export const SUBSCRIPTION_TIERS = ['FREE', 'PRO'] as const;
@@ -36,7 +36,7 @@ export interface TierLimits {
   freePackCooldownMs: number;
   /** Cards granted by each daily PRO pack claim. */
   proDailyPackSize: number;
-  /** Duel attempts allowed per day. No engine yet — see above. */
+  /** Duel attempts allowed per day. No engine yet - see above. */
   dailyDuels: number;
   /** Maximum ACTIVE auction listings at once. */
   maxActiveAuctions: number;

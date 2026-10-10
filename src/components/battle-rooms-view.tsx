@@ -176,7 +176,7 @@ function CreateRoomCard({ onCreated }: { onCreated: (roomId: string) => void }) 
     setIsWorking(true);
     try {
       const result = await createBattleRoom(copyId);
-      notify(`Lobby ${result.code} open — share the code.`, 'success');
+      notify(`Lobby ${result.code} open - share the code.`, 'success');
       setCopyId('');
       onCreated(result.roomId);
     } catch (cause) {
@@ -222,7 +222,7 @@ function JoinRoomCard({ onJoined }: { onJoined: (roomId: string) => void }) {
     setIsWorking(true);
     try {
       const result = await joinBattleRoom(code, copyId);
-      notify('Seat taken — toggle ready in the lobby.', 'success');
+      notify('Seat taken - toggle ready in the lobby.', 'success');
       setCode('');
       setCopyId('');
       onJoined(result.roomId);
@@ -397,7 +397,7 @@ function RoomBoard({
       const result = await answerBattleRound(roomId, picked as number[]);
       notify(
         result.completed
-          ? `Battle complete — +${result.points} this round, score ${result.score}.`
+          ? `Battle complete - +${result.points} this round, score ${result.score}.`
           : `+${result.points} points (score ${result.score}).`,
         'success',
       );
@@ -542,7 +542,7 @@ function RoomBoard({
           </h3>
           {round.answered ? (
             <p className="text-center text-xs text-slate-400" aria-live="polite">
-              Locked in — waiting for the rest of the room…
+              Locked in - waiting for the rest of the room…
             </p>
           ) : (
             <>

@@ -3,10 +3,10 @@
  * ---------------------------------------------------------------------------
  * Marketplace pricing and sorting.
  *
- * Pure module — no I/O. The board route fetches active listings and sorts
+ * Pure module - no I/O. The board route fetches active listings and sorts
  * them here, so the ordering rules are unit-testable and the client preview
  * can sort identically. The "price" of a listing is its standing bid, or
- * the seller's reserve while nobody has bid — sorting on `currentBid` alone
+ * the seller's reserve while nobody has bid - sorting on `currentBid` alone
  * would rank every unbid listing as free.
  */
 
@@ -88,7 +88,7 @@ export interface PriceRange {
 /**
  * Parse `minPrice` / `maxPrice` query parameters into an effective-price
  * range. Non-numeric or negative values are ignored (open-ended) rather
- * than rejected — a malformed filter should widen the board, never 400 a
+ * than rejected - a malformed filter should widen the board, never 400 a
  * browse. An inverted range (min > max) matches nothing.
  */
 export function parsePriceRange(query: { minPrice?: unknown; maxPrice?: unknown }): PriceRange {

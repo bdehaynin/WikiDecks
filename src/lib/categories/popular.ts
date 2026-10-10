@@ -2,14 +2,14 @@
  * lib/categories/popular.ts
  * ---------------------------------------------------------------------------
  * Single-category assignment: each card belongs to exactly one collection
- * set — its most popular non-maintenance Wikipedia category.
+ * set - its most popular non-maintenance Wikipedia category.
  *
  * Popularity is measured in pageviews aggregated across the category's
  * member articles *within our catalogue* (see `categoryPopularity`). That
  * keeps assignment offline and deterministic: no per-category API fan-out
  * at seed time, and re-seeds recompute identically from the same batch.
  *
- * Pure module — no I/O. The seed (`prisma/seed.ts`) and the sets builder
+ * Pure module - no I/O. The seed (`prisma/seed.ts`) and the sets builder
  * (`lib/server/collections.ts`) share these rules so stored
  * `Card.primaryCategory` values and live computation can never disagree.
  */

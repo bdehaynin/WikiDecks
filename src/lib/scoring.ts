@@ -75,7 +75,7 @@ export const RARITY_TIER_LABEL = RARITY_LABELS;
  * Flavour text for tiers whose code needs expanding in the UI.
  */
 export const RARITY_FLAVOR: Partial<Record<RarityTier, string>> = {
-  LEGENDARY_PLUS: 'Beyond Legendary — nothing observed has ever qualified',
+  LEGENDARY_PLUS: 'Beyond Legendary - nothing observed has ever qualified',
 };
 
 /** Kebab-case slug per tier, matching the Tailwind `rarity-*` colour tokens. */
@@ -100,7 +100,7 @@ export function isRarityAtLeast(rarity: RarityTier, minimum: RarityTier): boolea
 }
 
 // ---------------------------------------------------------------------------
-// ATK — derived from article length
+// ATK - derived from article length
 // ---------------------------------------------------------------------------
 
 /** Hard bounds for a printed card stat. */
@@ -126,7 +126,7 @@ export const ATK_PER_DECADE = 60;
 export const ATK_LOG_FLOOR = 3;
 
 // ---------------------------------------------------------------------------
-// DEF — derived from editorial quality
+// DEF - derived from editorial quality
 // ---------------------------------------------------------------------------
 
 export const DEF_MIN = 5;
@@ -187,7 +187,7 @@ export const DEF_WEIGHTS = {
 } as const;
 
 // ---------------------------------------------------------------------------
-// Rarity — derived from 30-day pageviews
+// Rarity - derived from 30-day pageviews
 // ---------------------------------------------------------------------------
 
 /**
@@ -208,7 +208,7 @@ export const RARITY_PAGEVIEW_THRESHOLDS: ReadonlyArray<{
 
 /**
  * Flat bonus folded into the power rating so that a low-stat legendary is
- * still desirable — which mirrors how real TCG grading works. This is the
+ * still desirable - which mirrors how real TCG grading works. This is the
  * amplified stat weighting for the top tiers: L/L+ lift power far beyond
  * what ATK+DEF alone grant.
  */
@@ -285,8 +285,8 @@ function sanitiseCount(value: number | undefined | null, fallback = 0): number {
  * Linearly map a raw count onto `[0, 1]` using an anchored realistic range.
  *
  * Straight interpolation (rather than a log curve) is deliberate: it makes the
- * DEF formula trivially explainable on a card — "your references are 30% of the
- * way from an unreferenced stub to a 500-reference feature article" — and,
+ * DEF formula trivially explainable on a card - "your references are 30% of the
+ * way from an unreferenced stub to a 500-reference feature article" - and,
  * critically, it actually spans the range that real articles occupy. See
  * `DEF_RANGES` for why the previous saturating logarithm was abandoned.
  */

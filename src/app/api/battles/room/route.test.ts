@@ -2,7 +2,7 @@
  * app/api/battles/room/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for group battles: auth, code validation and engine outcome
- * mapping across create/join/launch/answer. The engine is mocked — room
+ * mapping across create/join/launch/answer. The engine is mocked - room
  * codes, scoring and payouts live in `lib/battles.test.ts`.
  */
 

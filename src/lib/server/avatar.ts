@@ -4,7 +4,7 @@
  * Card-photo persistence: ownership-gated reads and writes.
  *
  * A photo is an *article* (`Card.id`); setting it requires owning at least
- * one `UserCard` copy of that article — checked here, inside the write, so
+ * one `UserCard` copy of that article - checked here, inside the write, so
  * no route can skip it. Reads resolve the artwork through the standard
  * `resolveCardImage` precedence (DB custom → curated override → thumbnail),
  * so the photo can never disagree with the card grid about which image a
@@ -43,7 +43,7 @@ export type SetAvatarResult =
 /**
  * Set the caller's photo to an owned article with a saved frame.
  *
- * Ownership is proven by counting `UserCard` copies of the article — at
+ * Ownership is proven by counting `UserCard` copies of the article - at
  * least one must exist. The write and the check run sequentially (not in a
  * transaction): copies are never consumed by photos, so a concurrent trade
  * can only strand a photo whose article just left the binder, which reads

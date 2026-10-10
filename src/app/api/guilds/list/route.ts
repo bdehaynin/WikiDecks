@@ -1,10 +1,10 @@
 /**
  * app/api/guilds/list/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/guilds/list?q=…` — search the public guild directory.
+ * `GET /api/guilds/list?q=…` - search the public guild directory.
  *
  * Alias of `GET /api/guilds` (same ranked payload): the spec'd discovery
- * endpoint for the Guild Hub. Public — guilds are social proof for
+ * endpoint for the Guild Hub. Public - guilds are social proof for
  * signed-out visitors too.
  */
 

@@ -17,7 +17,7 @@
  *
  * ## Rarity relaxation
  *
- * A pool can be empty at the top tiers — nothing in a 90-card pool may
+ * A pool can be empty at the top tiers - nothing in a 90-card pool may
  * currently be Legendary. Before dealing, stockless rolled tiers are
  * topped up from Wikipedia (`ensurePackStock`: bounded, natural-rarity
  * matches only, persisted as ordinary rows). Whatever stays empty walks
@@ -69,7 +69,7 @@ function randomItem<T>(items: readonly T[], random: () => number): T {
  * Pick one unused card at or below `desired`.
  *
  * Falls back to any unused card when the ladder is exhausted, and finally to
- * recycling a card already pulled — real packs do contain duplicates, and
+ * recycling a card already pulled - real packs do contain duplicates, and
  * showing one beats rendering an empty slot.
  */
 function drawCard(

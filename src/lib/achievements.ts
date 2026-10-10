@@ -4,14 +4,14 @@
  * The achievement catalogue: stable codes plus display metadata, categories,
  * WikiBidous rewards and progress targets.
  *
- * Pure module — no I/O. The codes are the contract: `Achievement.code` is
+ * Pure module - no I/O. The codes are the contract: `Achievement.code` is
  * unique in the database and the award helper upserts catalogue rows by code,
  * so renaming a code would orphan existing unlocks. Add codes freely; never
  * repurpose one.
  *
  * ## WikiBidous (WB)
  *
- * Rewards pay in coins — WikiBidous *is* the coin balance's display name, so
+ * Rewards pay in coins - WikiBidous *is* the coin balance's display name, so
  * `rewardWB` credits straight onto `User.coins` at claim time. Guild codes
  * predate rewards (`rewardWB: 0`) and are awarded by events, never claimed.
  *

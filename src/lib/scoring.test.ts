@@ -6,7 +6,7 @@
  * These pin the tuning, not just the code. Every threshold, constant and
  * worked example asserted here was calibrated against live Wikipedia data
  * (see `npm run cards:preview`); if a test fails after a retune, that is the
- * suite doing its job — update the test *and* the README tables together.
+ * suite doing its job - update the test *and* the README tables together.
  *
  * No I/O, no database, no network: `vitest run` works on a fresh clone.
  */
@@ -99,7 +99,7 @@ describe('normalizeRange', () => {
 
 describe('computeAtk', () => {
   it.each([
-    // [bytes, expected] — the worked examples from the module docs.
+    // [bytes, expected] - the worked examples from the module docs.
     [2_000, 38], // ~2 KB stub
     [10_000, 80], // ~10 KB solid article
     [100_000, 140], // ~100 KB detailed article
@@ -219,7 +219,7 @@ describe('computeDef', () => {
 
 describe('computeRarity', () => {
   it.each([
-    // [pageviews, expected tier] — every boundary, both sides (spec ladder).
+    // [pageviews, expected tier] - every boundary, both sides (spec ladder).
     [0, 'COMMON'],
     [49, 'COMMON'],
     [50, 'PC'],
@@ -236,7 +236,7 @@ describe('computeRarity', () => {
     expect(computeRarity(views).rarity).toBe(expected);
   });
 
-  it('caps the ladder at LEGENDARY — never the reserved LEGENDARY_PLUS', () => {
+  it('caps the ladder at LEGENDARY - never the reserved LEGENDARY_PLUS', () => {
     expect(computeRarity(50_000_000).rarity).toBe('LEGENDARY');
   });
 

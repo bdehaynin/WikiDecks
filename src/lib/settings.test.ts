@@ -2,7 +2,7 @@
  * lib/settings.test.ts
  * ---------------------------------------------------------------------------
  * Unit tests for settings preference parsing. Storage I/O lives behind the
- * hooks (jsdom-dependent); the parse rules — defaults and degradation —
+ * hooks (jsdom-dependent); the parse rules - defaults and degradation -
  * are pure and pinned here.
  */
 

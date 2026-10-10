@@ -7,7 +7,7 @@
  * Everything here is pure: no database, no network. The properties under
  * test are that a swap moves each pinned copy to exactly the right new
  * owner, that stale or auction-locked copies block acceptance, and that
- * conflicting proposals are identified by copy — never by catalogue card.
+ * conflicting proposals are identified by copy - never by catalogue card.
  */
 
 import { describe, expect, it } from 'vitest';

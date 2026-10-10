@@ -1,7 +1,7 @@
 /**
  * app/api/packs/free/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/packs/free` — claim a free Starter Folio on a cooldown.
+ * `POST /api/packs/free` - claim a free Starter Folio on a cooldown.
  *
  * FREE players wait 10 minutes between claims, PRO players 3 (see
  * `TIER_LIMITS`). The cooldown is enforced with the same atomic-guard pattern
@@ -9,7 +9,7 @@
  * update are one statement, so two concurrent claims cannot both succeed.
  *
  * The draw reuses `openPack` (the same tested rarity logic as the paid path)
- * with a server-minted seed. Duplicates are skipped without refunds — there
+ * with a server-minted seed. Duplicates are skipped without refunds - there
  * was no payment, so there is nothing to refund.
  */
 

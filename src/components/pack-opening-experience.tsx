@@ -9,7 +9,7 @@
  * ## Flow
  *
  * `sealed`: the foil pack with a dotted seal line. Dragging the scissors
- * (Pointer Events — one code path for mouse and touch) across the line tears
+ * (Pointer Events - one code path for mouse and touch) across the line tears
  * it; a Cut button and keyboard control do the same without dragging.
  * `tearing`: the top foil slice slides away while card tops peek out.
  * `stack`: face-down cards on the equipped mat. Clicking the top card flips
@@ -143,7 +143,7 @@ export function PackOpeningExperience({
               type="button"
               onClick={() => selectMat(option.id)}
               aria-pressed={mat.id === option.id}
-              title={`${option.name} — ${option.blurb}`}
+              title={`${option.name} - ${option.blurb}`}
               className={cn(
                 'h-6 w-6 rounded-full ring-2 ring-offset-2 ring-offset-transparent transition-transform hover:scale-110',
                 mat.id === option.id ? 'ring-white' : 'ring-transparent',
@@ -348,7 +348,7 @@ function bestPullLabel(opening: PackOpening): string {
   for (const rarity of opening.deliveredRarities) {
     if (!best || rarityRank(rarity) > rarityRank(best)) best = rarity;
   }
-  return best ? RARITY_LABELS[best] : '—';
+  return best ? RARITY_LABELS[best] : '-';
 }
 
 /** Card back: WikiDecks monogram on a foil gradient. */

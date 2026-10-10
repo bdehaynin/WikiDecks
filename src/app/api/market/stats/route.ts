@@ -1,7 +1,7 @@
 /**
  * app/api/market/stats/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/market/stats` — auction-house overview.
+ * `GET /api/market/stats` - auction-house overview.
  *
  * Two tiers of visibility, split by the `detail` flag:
  *
@@ -14,7 +14,7 @@
  *
  * "Sold" means `status` in `('SOLD', 'COMPLETED')` with `currentBid > 0` as
  * the realised price. `SOLD` is the legacy settled state, `COMPLETED` what
- * `POST /api/auctions/settle` writes now — both count. Young markets have
+ * `POST /api/auctions/settle` writes now - both count. Young markets have
  * few sales; empty buckets return zeros rather than errors, so the charts
  * render an honest flat line instead of breaking.
  */

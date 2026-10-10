@@ -96,7 +96,7 @@ describe('finalizePackLineup', () => {
     expect(final.cards.slice(0, 2)).toEqual(['b', 'e']);
   });
 
-  it('reproduces the same lineup — variants included — from one stream', () => {
+  it('reproduces the same lineup - variants included - from one stream', () => {
     const tiers: RarityTier[] = ['RARE', 'COMMON', 'LEGENDARY', 'PC', 'SUPER_RARE'];
     const run = () => finalizePackLineup([0, 1, 2, 3, 4], tiers, createRandom(hashSeed('same')));
     expect(run()).toEqual(run());

@@ -4,7 +4,7 @@
  * Pack-opening cosmetics: play mats and room backgrounds.
  *
  * Two layers: the static style catalogues below (pure CSS class sets keyed
- * by local id — Tailwind cannot generate classes that only exist as
+ * by local id - Tailwind cannot generate classes that only exist as
  * database strings, so new `CosmeticItem` rows need a matching entry here
  * to render) and the server catalogue/ownership in `lib/server/cosmetics.ts`.
  * Server ids carry a `mat-` / `room-` prefix; the helpers translate both
@@ -234,8 +234,8 @@ export function useStageCosmetics(): {
       if (!(settled && signedIn)) return;
       const serverId = serverMatId(localId);
       // Optimistic: the rail reflects the pick immediately. A rejection
-      // (unowned, PRO-gated) keeps the local preview — the server truth
-      // returns on next mount — so a failed equip never blanks the stage.
+      // (unowned, PRO-gated) keeps the local preview - the server truth
+      // returns on next mount - so a failed equip never blanks the stage.
       setServer((current) => ({ matId: serverId, roomBgId: current?.roomBgId ?? null }));
       void equipCosmetic('mat', serverId).catch(() => setServer(null));
     },

@@ -1,8 +1,8 @@
 /**
  * app/api/user/settings/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/user/settings` — the caller's account-backed preferences.
- * `POST /api/user/settings` — store them (`{ blurArtwork?: boolean }`).
+ * `GET /api/user/settings` - the caller's account-backed preferences.
+ * `POST /api/user/settings` - store them (`{ blurArtwork?: boolean }`).
  *
  * Only the blur switch lives here today: it follows the account across
  * devices, while the device-local `localStorage` mirror stays as the

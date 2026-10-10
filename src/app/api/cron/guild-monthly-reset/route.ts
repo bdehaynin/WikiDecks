@@ -1,7 +1,7 @@
 /**
  * app/api/cron/guild-monthly-reset/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/cron/guild-monthly-reset` — settle last month's guild board.
+ * `GET /api/cron/guild-monthly-reset` - settle last month's guild board.
  *
  * Pays the top guilds' vaults from the seasonal schedule, zeroes every
  * board, and records the season. Idempotent per month: a retried tick finds
@@ -9,7 +9,7 @@
  *
  * Auth: when `CRON_SECRET` is set (Vercel cron sends it as
  * `Authorization: Bearer <secret>`), the tick must bear it. Unset means a
- * dev machine — the tick runs bare, like every other local route.
+ * dev machine - the tick runs bare, like every other local route.
  */
 
 import { NextResponse } from 'next/server';

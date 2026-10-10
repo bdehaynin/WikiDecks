@@ -1,7 +1,7 @@
 /**
  * app/api/guilds/leave/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/guilds/leave` — leave the caller's guild.
+ * `POST /api/guilds/leave` - leave the caller's guild.
  *
  * No body: the one-guild-per-user rule means the caller has at most one
  * guild to leave. A departing leader hands command to the longest-standing

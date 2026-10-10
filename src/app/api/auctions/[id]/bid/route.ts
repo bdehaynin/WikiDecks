@@ -1,13 +1,13 @@
 /**
  * app/api/auctions/[id]/bid/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auctions/[id]/bid` — bid on a listing, or buy it out.
+ * `POST /api/auctions/[id]/bid` - bid on a listing, or buy it out.
  *
  * Body: `{ "amount": 150 }` to place an escrowed bid, or `{ "buyout": true }`
  * to pay the seller's instant-buy price. The auction id comes from the path;
  * a body `auctionId`, if present, must match it.
  *
- * Both branches are thin wrappers over `lib/auctions/engine.ts` — one atomic
+ * Both branches are thin wrappers over `lib/auctions/engine.ts` - one atomic
  * transaction each (see the engine docs for the escrow model). The legacy
  * flat routes (`/api/auctions/bid`, `/api/auctions/buyout`) share the same
  * engine, so the two URL shapes cannot drift apart.

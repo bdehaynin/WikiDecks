@@ -169,11 +169,11 @@ export function SettingsView() {
           <ProfileTile label="Email" value={session.user.email} />
           <ProfileTile
             label="Member since"
-            value={account ? new Date(account.memberSince).toLocaleDateString() : '—'}
+            value={account ? new Date(account.memberSince).toLocaleDateString() : '-'}
           />
           <ProfileTile
             label="Coins"
-            value={coins === null ? '—' : formatNumber(coins)}
+            value={coins === null ? '-' : formatNumber(coins)}
             icon={<Coins className="h-3.5 w-3.5 text-amber-400" aria-hidden />}
           />
         </dl>
@@ -198,7 +198,7 @@ export function SettingsView() {
         </ul>
         <Link href="/pro" className="btn-ghost w-full sm:w-auto">
           <Crown className="h-4 w-4" aria-hidden />
-          {isPro ? 'Manage PRO ($9.99 USD/mo)' : 'Get PRO — $9.99 USD/month'}
+          {isPro ? 'Manage PRO ($9.99 USD/mo)' : 'Get PRO - $9.99 USD/month'}
         </Link>
       </section>
 
@@ -209,7 +209,7 @@ export function SettingsView() {
           WikiBidous store
         </h2>
         <p className="text-xs text-slate-500">
-          Instant WikiBidous top-ups, charged once through Stripe. WikiBidous are the coin balance —
+          Instant WikiBidous top-ups, charged once through Stripe. WikiBidous are the coin balance -
           achievements, trades and auctions all settle in them.
         </p>
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -275,7 +275,7 @@ export function SettingsView() {
           <span className="text-sm text-slate-200">
             Blur sensitive card artwork
             <span className="block text-xs text-slate-500">
-              Only artwork flagged as sensitive ever blurs. Saved to your account and this device —
+              Only artwork flagged as sensitive ever blurs. Saved to your account and this device -
               click a blurred photo to peek at it.
             </span>
           </span>
@@ -316,8 +316,8 @@ export function SettingsView() {
 /**
  * Rename the account (OAuth and credentials users alike). The session
  * refreshes through `update()` so the navbar shows the new name without a
- * sign-out; the `jwt` callback re-reads the row, so the database — not the
- * client — is the authority on what the name became.
+ * sign-out; the `jwt` callback re-reads the row, so the database - not the
+ * client - is the authority on what the name became.
  */
 function UsernameEditor({ current, onRenamed }: { current: string; onRenamed: () => void }) {
   const { notify } = useToast();
@@ -337,7 +337,7 @@ function UsernameEditor({ current, onRenamed }: { current: string; onRenamed: ()
     if (!parsed.ok) {
       setFeedback(
         parsed.reason === 'BAD_LENGTH'
-          ? `Usernames must be ${USERNAME_MIN_LENGTH}–${USERNAME_MAX_LENGTH} characters.`
+          ? `Usernames must be ${USERNAME_MIN_LENGTH}-${USERNAME_MAX_LENGTH} characters.`
           : parsed.reason === 'BAD_CHARS'
             ? 'Usernames may only use letters, digits, _ and -.'
             : 'Type a new username first.',
@@ -369,7 +369,7 @@ function UsernameEditor({ current, onRenamed }: { current: string; onRenamed: ()
         htmlFor="account-username"
         className="block text-[11px] font-medium uppercase tracking-wider text-slate-500"
       >
-        Display name ({USERNAME_MIN_LENGTH}–{USERNAME_MAX_LENGTH} chars, a–z 0–9 _ -)
+        Display name ({USERNAME_MIN_LENGTH}-{USERNAME_MAX_LENGTH} chars, a-z 0-9 _ -)
       </label>
       <div className="flex flex-wrap gap-2">
         <input
@@ -592,7 +592,7 @@ function DangerZone({ username }: { username: string }) {
         <div className="space-y-2">
           <p className="text-xs text-slate-400">
             This erases your collection, auctions, trades and history. Active PRO subscriptions keep
-            billing — cancel in the portal first. Type your exact username (
+            billing - cancel in the portal first. Type your exact username (
             <span className="font-mono text-slate-200">{username}</span>) to confirm.
           </p>
           <div className="flex flex-wrap gap-2">

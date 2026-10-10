@@ -7,7 +7,7 @@
  *
  * `ProfileShowcaseComponent` renders the frame (active theme background,
  * picked cards or the strongest fallback, locked slots with the unlock
- * action) on self and public profiles alike — only the owner sees the edit
+ * action) on self and public profiles alike - only the owner sees the edit
  * and unlock buttons. `ProfileShowcaseEditModal` collects the curation: a
  * slot picker over the player's copies plus the theme picker (locked
  * affordable themes are bought on save). Coins and persistence stay with
@@ -97,7 +97,7 @@ export function ProfileShowcaseComponent({
 
         {filled.length === 0 && !isSelf ? (
           <p className="py-6 text-center text-sm text-slate-400">
-            No cards featured yet — the frame fills as the binder grows.
+            No cards featured yet - the frame fills as the binder grows.
           </p>
         ) : (
           <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -146,7 +146,7 @@ export function ProfileShowcaseComponent({
               >
                 <Plus className="h-4 w-4 text-slate-500" aria-hidden />
                 <span className="text-xs text-slate-500">
-                  {isSelf ? 'Empty slot — Edit to feature a card' : 'Empty slot'}
+                  {isSelf ? 'Empty slot - Edit to feature a card' : 'Empty slot'}
                 </span>
               </li>
             ))}
@@ -281,7 +281,7 @@ export function ProfileShowcaseEditModal({
             </p>
             {picks.length === 0 ? (
               <p className="rounded-lg bg-surface-sunken px-3 py-3 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-                No picks yet — tap a card below to frame it. Empty frames show your strongest.
+                No picks yet - tap a card below to frame it. Empty frames show your strongest.
               </p>
             ) : (
               <ul className="flex flex-wrap gap-2">
@@ -385,7 +385,7 @@ export function ProfileShowcaseEditModal({
               </div>
             ) : filtered.length === 0 ? (
               <p className="rounded-lg bg-surface-sunken px-3 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-                No cards match — open a pack to grow the binder.
+                No cards match - open a pack to grow the binder.
               </p>
             ) : (
               <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">

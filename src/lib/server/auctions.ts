@@ -149,8 +149,8 @@ export async function placeBid(
 
     /*
      * Duplicate copies are first-class rows, so winning a card already in
-     * the collection simply adds another instance — no collision possible.
-     * A bidder raising their own standing bid only owes the difference — the
+     * the collection simply adds another instance - no collision possible.
+     * A bidder raising their own standing bid only owes the difference - the
      * rest is already escrowed. Everyone else pays the full amount up front,
      * and the previous holder is refunded in this same transaction.
      */
@@ -280,7 +280,7 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
 
     // Ownership moves to the winner; the winner's escrow already left their
     // balance when they bid, so only the seller is credited here. The copy
-    // leaves escrow under its new owner — duplicates are plain rows, so no
+    // leaves escrow under its new owner - duplicates are plain rows, so no
     // collision check is needed even when the winner owns the card already.
     await tx.userCard.update({
       where: { id: auction.userCardId },
@@ -396,7 +396,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
     });
     if (debited.count === 0) return { kind: 'insufficient' } as const;
 
-    // Refund whoever held escrow — the buyout jumps the queue ahead of them.
+    // Refund whoever held escrow - the buyout jumps the queue ahead of them.
     if (auction.highestBidderId !== null && auction.currentBid > 0) {
       await tx.user.update({
         where: { id: auction.highestBidderId },
@@ -424,7 +424,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
     });
 
     // Rival pending trades pinning the copy can never complete now that it
-    // moved — cancel them eagerly rather than letting them dangle.
+    // moved - cancel them eagerly rather than letting them dangle.
     const invalidated = await tx.trade.updateMany({
       where: {
         status: TRADE_PENDING,
@@ -542,7 +542,7 @@ function toMyBidView(
  * The bidder's dashboard: live auctions I'm involved in (my latest bid on
  * each, whether I'm winning) plus settled ones I touched.
  *
- * "Involved" means I placed at least one bid — escrowed or refunded. Rows
+ * "Involved" means I placed at least one bid - escrowed or refunded. Rows
  * come from my `Bid` history rather than the auction table so refunded,
  * outbid attempts still show in history.
  */

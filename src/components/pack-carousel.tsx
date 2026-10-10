@@ -7,7 +7,7 @@
  * illustration, cycled with left/right arrows.
  *
  * `PackCarousel` is the pure selection strip (order, wrap-around,
- * `aria-current`) — the contract the tests pin. `PackShowcase` composes it
+ * `aria-current`) - the contract the tests pin. `PackShowcase` composes it
  * with the central artwork and the existing open panels (free, paid,
  * themed, PRO), so all purchase/reveal logic stays where it was: only the
  * selection chrome is new. Panels key by item id so switching boosters
@@ -211,7 +211,7 @@ export function PackShowcase({
             </ul>
             <Link href="/pro" className="btn-primary mt-4 inline-flex">
               <Crown className="h-4 w-4" aria-hidden />
-              Get PRO — $9.99 USD/month
+              Get PRO - $9.99 USD/month
             </Link>
           </section>
         )}

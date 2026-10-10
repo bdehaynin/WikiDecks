@@ -1,10 +1,10 @@
 /**
  * app/api/guilds/mine/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/guilds/mine` — the caller's guild with its scored roster.
+ * `GET /api/guilds/mine` - the caller's guild with its scored roster.
  *
  * Powers the guild dashboard: roster, per-member scores, totals. `200` with
- * `{ guild: null }` when guildless — a normal state, not an error.
+ * `{ guild: null }` when guildless - a normal state, not an error.
  */
 
 import { NextResponse } from 'next/server';

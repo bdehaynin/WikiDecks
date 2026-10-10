@@ -6,7 +6,7 @@
  * Stricter than account creation on purpose: creation derives names from
  * emails and allows 24 chars, while a *chosen* name is capped at 20 so
  * profile tiles, duel banners and mentions never overflow. Uniqueness is
- * checked against the database in the route — this file only validates
+ * checked against the database in the route - this file only validates
  * shape, so it stays pure and unit-testable.
  */
 
@@ -19,7 +19,7 @@ export const USERNAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
 export type UsernameError = 'EMPTY' | 'BAD_LENGTH' | 'BAD_CHARS';
 
 /**
- * Clean a candidate display name: trimmed, 3–20 chars, alphanumeric plus
+ * Clean a candidate display name: trimmed, 3-20 chars, alphanumeric plus
  * `_`/`-`. Returns the stored form on success.
  */
 export function parseUsername(

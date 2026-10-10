@@ -1,7 +1,7 @@
 /**
  * app/api/auctions/bid/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auctions/bid` — place an escrowed bid on an ACTIVE auction.
+ * `POST /api/auctions/bid` - place an escrowed bid on an ACTIVE auction.
  *
  * Body: `{ "auctionId": "...", "amount": 150 }`.
  *

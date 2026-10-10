@@ -1,7 +1,7 @@
 /**
  * app/api/collection/dust/route.test.ts
  * ---------------------------------------------------------------------------
- * Route tests for recycling: auth, validation and the lock mapping —
+ * Route tests for recycling: auth, validation and the lock mapping -
  * escrow locks stay 409, the favorite lock is a 400 with the shared
  * message (the star is an explicit protection, not a counterparty claim).
  */

@@ -11,9 +11,9 @@
  *   2. enforce the guaranteed minimum (upgrade-only, never downgrade),
  *   3. stable-sort the line-up ascending by tier.
  *
- * Steps 1–2 live in `lib/packs/index.ts` (shared with the odds UI); this
+ * Steps 1-2 live in `lib/packs/index.ts` (shared with the odds UI); this
  * module owns step 3 and the composition. Regeneration timing (1 pack per 10
- * minutes, cap 10) lives in `lib/boosters.ts` — the stockpile clock — not
+ * minutes, cap 10) lives in `lib/boosters.ts` - the stockpile clock - not
  * here: generation answers "what is in this pack", boosters answers "when
  * may I open one".
  */
@@ -36,7 +36,7 @@ export const PACK_CARD_COUNT = 5;
  * order and rarity order stay aligned.
  *
  * Stability matters: equal-tier cards keep their rolled order, so the sort
- * is a pure function of the roll — same seed, same reveal, on every machine.
+ * is a pure function of the roll - same seed, same reveal, on every machine.
  * Returns fresh arrays; inputs are never mutated.
  */
 export function sortPackContents<T>(
@@ -73,7 +73,7 @@ export interface FinalizedLineup<T> {
  * Roll variants and sort the reveal ascending.
  *
  * Variants roll in delivery order *before* the sort, straight off the same
- * seeded stream as the rarity draws — so the whole opening (tiers plus
+ * seeded stream as the rarity draws - so the whole opening (tiers plus
  * treatments) reproduces exactly from the seed. The ascending sort then
  * permutes cards, tiers and variants together; all three arrays stay
  * index-aligned for the caller to persist.
@@ -123,7 +123,7 @@ export interface GeneratedPack {
  *
  * Pure and deterministic: the same seed always yields the same reveal. The
  * `requested` record preserves draw order for audit while `rarities` is
- * what the player sees — floor applied, ascending.
+ * what the player sees - floor applied, ascending.
  */
 export function generatePackRarities(input: GeneratePackInput = {}): GeneratedPack {
   const count = input.count ?? PACK_CARD_COUNT;

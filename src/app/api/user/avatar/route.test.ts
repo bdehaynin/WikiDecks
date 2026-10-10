@@ -4,7 +4,7 @@
  * Route tests for card profile pictures: auth, focal range limits and the
  * ownership-gate mapping (unknown article → 404, unowned article → 403).
  *
- * The persistence layer (`lib/server/avatar`) is mocked — the gate decision
+ * The persistence layer (`lib/server/avatar`) is mocked - the gate decision
  * itself is a pure helper covered in `lib/avatar.test.ts`.
  */
 

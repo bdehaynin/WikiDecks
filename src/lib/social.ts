@@ -4,7 +4,7 @@
  * Friendship and direct-message rules: validation, thread grouping and
  * unread accounting.
  *
- * Pure module — no I/O. The routes enforce these rules against the database;
+ * Pure module - no I/O. The routes enforce these rules against the database;
  * this file computes answers from stored state so the tricky bits (who may
  * message whom, which thread is whose, what counts as unread) are
  * unit-testable.
@@ -76,7 +76,7 @@ export type FriendRequestError =
  * Decide a new friend request against the current relationship.
  *
  * Reverse-pending is handled by the route (auto-accept), so reaching here
- * with one means accepting — this function only guards the invalid cases.
+ * with one means accepting - this function only guards the invalid cases.
  */
 export function validateFriendRequest(
   selfId: string,
@@ -137,7 +137,7 @@ export function groupConversations(
 export type DmValidationError =
   { ok: false; reason: 'CONTENT_REQUIRED' } | { ok: false; reason: 'CONTENT_TOO_LONG' };
 
-/** Parse message content: trimmed, 1–1000 chars. */
+/** Parse message content: trimmed, 1-1000 chars. */
 export function parseDmContent(body: {
   content?: unknown;
 }): { ok: true; content: string } | DmValidationError {

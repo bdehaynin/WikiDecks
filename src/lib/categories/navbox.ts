@@ -18,7 +18,7 @@
  *
  * Three batched round-trips per article worst case (templates, wikitext
  * content in 50-title batches, first page of `embeddedin` members), all
- * through the shared cached/throttled fetcher — and template checks plus
+ * through the shared cached/throttled fetcher - and template checks plus
  * member lists are memoised in-process, since navboxes are heavily shared
  * across a seed batch. This runs at seed time only; gameplay reads the
  * stored `Card.primaryCategory` value, which keeps holding "the card's
@@ -29,7 +29,7 @@
  * Candidates rank by the pageviews of their members *within the current
  * batch* (the same popularity philosophy as `popular.ts`), ties breaking
  * alphabetically. Member counts from `embeddedin` are a first-page proxy
- * (up to 500, redirects excluded) — enough to order candidates, never used
+ * (up to 500, redirects excluded) - enough to order candidates, never used
  * as set totals: totals always come from catalogue assignment.
  */
 
@@ -63,7 +63,7 @@ export function isStructuralTemplate(title: string): boolean {
 }
 
 /**
- * True when template wikitext invokes the Navbox metatemplate — either
+ * True when template wikitext invokes the Navbox metatemplate - either
  * directly (`{{Navbox …`) or through its Lua module (`{{#invoke:navbox …`,
  * which backs most modern navboxes). Sidebars, infoboxes and banners use
  * their own metatemplates, so this is what separates real navboxes from
@@ -71,7 +71,7 @@ export function isStructuralTemplate(title: string): boolean {
  *
  * Known limitation: wrapper templates (e.g. `Template:1903 Nobel Prize
  * winners`, which only forwards parameters to a shared navbox template)
- * match neither form and are skipped — the category fallback covers those
+ * match neither form and are skipped - the category fallback covers those
  * articles instead.
  */
 export function usesNavboxMetatemplate(wikitext: string): boolean {
@@ -115,7 +115,7 @@ export interface NavboxCandidate {
 }
 
 /**
- * Rank candidates by batch pageviews of their members — the same popularity
+ * Rank candidates by batch pageviews of their members - the same popularity
  * philosophy as category assignment, restricted to articles in the batch so
  * no per-member pageview calls are needed. Alphabetical tiebreak keeps
  * assignment deterministic.
@@ -229,7 +229,7 @@ async function navboxMembers(template: string): Promise<string[]> {
       eititle: template,
       einamespace: '0',
       eilimit: '500',
-      // NOTE: `nonredirects`, not `!redirects` — the latter is rejected
+      // NOTE: `nonredirects`, not `!redirects` - the latter is rejected
       // and the whole response loses its `query` member (verified live).
       eifilterredir: 'nonredirects',
     },

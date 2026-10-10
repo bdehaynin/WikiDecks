@@ -1,7 +1,7 @@
 /**
  * app/api/guilds/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/guilds` — browse public guilds, ranked by total member score.
+ * `GET /api/guilds` - browse public guilds, ranked by total member score.
  *
  * Public: guilds are social proof for signed-out visitors too. The `q`
  * parameter filters by name; ranking (score, roster, name) is computed

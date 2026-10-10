@@ -1,7 +1,7 @@
 /**
  * app/api/battles/duel/answer/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/duel/answer` — answer the open turn as the defender.
+ * `POST /api/battles/duel/answer` - answer the open turn as the defender.
  *
  * Body: `{ "duelId": "…", "answers": [0, 2, 1] }`. Each miss deals the
  * attacker's ATK to your HP; a knockout or a spent board ends the duel and

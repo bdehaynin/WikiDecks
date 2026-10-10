@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Card-duel combat math and quiz generation.
  *
- * Pure module — no I/O, no database — so the entire combat model is
+ * Pure module - no I/O, no database - so the entire combat model is
  * unit-testable. It answers two questions:
  *
  *   1. Given two cards and a seeded RNG, what 3 quiz questions get asked?
@@ -115,7 +115,7 @@ export interface ResolveDuelInput {
  *
  * Each side's score is damage dealt (boosted attack minus enemy defence,
  * floored at zero) plus direct quiz points. Ties break on card power, then
- * stand as a draw — a draw must be representable because identical cards
+ * stand as a draw - a draw must be representable because identical cards
  * can legitimately meet.
  */
 export function resolveDuel(input: ResolveDuelInput): DuelResolution {
@@ -149,7 +149,7 @@ export interface DuelRewards {
 /**
  * Coin rewards for a finished duel.
  *
- * Beating a Legendary pays more than beating a Common — the bounty scales
+ * Beating a Legendary pays more than beating a Common - the bounty scales
  * with the *loser's* card rank, so hunting strong opponents is profitable.
  * On a draw both sides get the draw purse. Rewards are minted, never
  * transferred: PvP costs the opponent nothing.
@@ -180,7 +180,7 @@ interface QuestionSpec {
 
 /**
  * The three question templates. All compare the two fielded cards, so every
- * question is answerable from public card data and verifiable server-side —
+ * question is answerable from public card data and verifiable server-side -
  * no LLM, no stored trivia bank, nothing to poison.
  */
 const QUESTION_SPECS: readonly QuestionSpec[] = [
@@ -233,7 +233,7 @@ export function generateQuiz(
       { label: TIE_LABEL, correct: challengerValue === opponentValue },
     ];
 
-    // Fisher–Yates with the injected RNG.
+    // Fisher-Yates with the injected RNG.
     for (let i = candidates.length - 1; i > 0; i -= 1) {
       const j = Math.floor(random() * (i + 1));
       const left = candidates[i];
@@ -300,7 +300,7 @@ export type DeckValidation =
   | { ok: false; reason: 'DECK_SIZE' | 'DECK_DUPLICATES' };
 
 /**
- * Validate a deck reference list (copy ids or catalogue ids — the route
+ * Validate a deck reference list (copy ids or catalogue ids - the route
  * resolves them to owned copies afterwards).
  *
  * Exactly three non-empty, pairwise-distinct references. Shape only: whether
@@ -428,7 +428,7 @@ const STOPWORDS = new Set([
 /**
  * Distinctive words of a text: alphabetic runs of at least `minLength`,
  * de-duplicated case-insensitively, stopwords dropped, original casing kept.
- * Deterministic — no RNG — so the answer key never depends on draw order.
+ * Deterministic - no RNG - so the answer key never depends on draw order.
  */
 export function significantWords(text: string, minLength: number): string[] {
   const seen = new Set<string>();
@@ -504,8 +504,8 @@ function shuffleOptions(
 /**
  * A 3-option comparison question (challenger value vs opponent value).
  *
- * Same candidate order and Fisher–Yates walk as `generateQuiz`, so the
- * legacy layouts it produces are identical — only factored out for reuse.
+ * Same candidate order and Fisher-Yates walk as `generateQuiz`, so the
+ * legacy layouts it produces are identical - only factored out for reuse.
  */
 function comparisonQuestion(
   id: string,
@@ -561,8 +561,8 @@ function pickDistractors(
  * Build one round's quiz: `questionsForRarity(challenger.rarity)` questions
  * drawn from the two cards' article data.
  *
- * The candidate pool is fixed-order — title word, ATK, snippet word, DEF,
- * readers, category, power — and unavailable specs (empty snippet, no
+ * The candidate pool is fixed-order - title word, ATK, snippet word, DEF,
+ * readers, category, power - and unavailable specs (empty snippet, no
  * categories) are skipped rather than faked. Title plus the four stat
  * comparisons are always generatable, so every rarity count (max 5) is
  * always satisfiable.
@@ -591,7 +591,7 @@ export function generateRoundQuiz(
   );
 
   const specs: Array<() => QuizQuestion | null> = [
-    // 1. Title word — always available (falls back to the raw title).
+    // 1. Title word - always available (falls back to the raw title).
     () => {
       const answer = titleAnswer ?? challenger.displayTitle.trim() ?? 'Untitled';
       const pool = significantWords(opponent.displayTitle, 3);
@@ -618,7 +618,7 @@ export function generateRoundQuiz(
         opponentLabel,
         random,
       ),
-    // 3. Snippet word — skipped when the summary yields nothing quotable.
+    // 3. Snippet word - skipped when the summary yields nothing quotable.
     () => {
       const answer = snippetWords[0];
       if (!answer) return null;
@@ -657,7 +657,7 @@ export function generateRoundQuiz(
         opponentLabel,
         random,
       ),
-    // 6. Category — skipped without categories on the challenger's side.
+    // 6. Category - skipped without categories on the challenger's side.
     () => {
       const answer = challengerCategories[0]?.trim();
       if (!answer) return null;
@@ -734,7 +734,7 @@ export function resolveMatch(rounds: readonly ResolveDuelInput[]): MatchResoluti
   };
 }
 
-/** Rarest of a set (COMMON when empty) — the bounty scales with the victim. */
+/** Rarest of a set (COMMON when empty) - the bounty scales with the victim. */
 export function maxRarity(rarities: readonly RarityTier[]): RarityTier {
   let best: RarityTier = 'COMMON';
   for (const rarity of rarities) {

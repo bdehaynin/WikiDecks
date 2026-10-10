@@ -1,7 +1,7 @@
 /**
  * app/api/users/search/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/users/search?q=…` — player directory for friend search.
+ * `GET /api/users/search?q=…` - player directory for friend search.
  *
  * Returns up to 10 username matches with avatar, level and collection size
  * plus the caller's relationship to each (`none` | `pending_out` |

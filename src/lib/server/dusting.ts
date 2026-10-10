@@ -5,7 +5,7 @@
  *
  * One Prisma transaction: ownership and lock checks, copy deletion, and the
  * coin credit. The credit is a flat `DUST_COINS` per copy (see
- * `lib/card-details.ts`) — dusting is a junk valve for duplicates, not an
+ * `lib/card-details.ts`) - dusting is a junk valve for duplicates, not an
  * economy lever, so rarity never enters the payout.
  *
  * ## Locked copies cannot be dusted

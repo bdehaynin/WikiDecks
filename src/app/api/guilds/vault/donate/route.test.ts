@@ -2,7 +2,7 @@
  * app/api/guilds/vault/donate/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for vault donations: auth, amount validation and engine
- * outcome mapping. The engine is mocked — atomic debit/credit math lives in
+ * outcome mapping. The engine is mocked - atomic debit/credit math lives in
  * `lib/server/guilds.ts`.
  */
 

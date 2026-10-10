@@ -1,7 +1,7 @@
 /**
  * app/api/packs/pro-daily/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/packs/pro-daily` — the daily PRO pack: 15 high-rarity cards,
+ * `POST /api/packs/pro-daily` - the daily PRO pack: 15 high-rarity cards,
  * claimable once every 24 hours by players with a live PRO subscription.
  *
  * ## Gating
@@ -9,7 +9,7 @@
  * Lapsed subscriptions do not pass: `isProTier` requires a live period, so a
  * player whose PRO expired yesterday gets a 403 with an upgrade hint, not
  * cards. The 24-hour window is enforced with the same atomic-guard pattern as
- * the free-pack cooldown — check and timestamp update in one statement.
+ * the free-pack cooldown - check and timestamp update in one statement.
  *
  * ## The draw
  *
@@ -95,7 +95,7 @@ export async function POST() {
       );
     }
 
-    // Flatten the three openings, keeping first-seen order, capped at 15 —
+    // Flatten the three openings, keeping first-seen order, capped at 15 -
     // then reveal ascending, like every other pack. Variants ride along
     // from their source openings (rolled at open time), not re-rolled.
     const seen = new Set<string>();

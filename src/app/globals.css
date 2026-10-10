@@ -25,7 +25,7 @@
     background-attachment: fixed;
   }
 
-  /* Keyboard focus must always be visible — this is a keyboard-navigable game. */
+  /* Keyboard focus must always be visible - this is a keyboard-navigable game. */
   :focus-visible {
     @apply outline-none ring-2 ring-blue-400 ring-offset-2 ring-offset-surface;
   }
@@ -74,7 +74,7 @@
  * while collectibles keep their dark physical styling (cards, rarity
  * pills, badges and overlays paint their own backgrounds and keep their
  * authored text). Surfaces first, then the text scale for copy that sits
- * directly on those surfaces — elements carrying their own colourful
+ * directly on those surfaces - elements carrying their own colourful
  * background are excluded so white-on-colour pairings survive.
  *
  * Lives in the `utilities` layer (not `base`): these selectors must beat
@@ -166,7 +166,7 @@
   /*
    * Text sitting on inherited (now light) surfaces. Elements painting
    * their own background (`bg-*`, gradients, overlays) keep their
-   * authored light text — white-on-colour pairings (buttons, pills,
+   * authored light text - white-on-colour pairings (buttons, pills,
    * badges, scrims) survive untouched. Variant-only prefixes
    * (`hover:bg-*`) never match: the `bg-` must start the attribute or
    * follow a space.

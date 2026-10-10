@@ -1,7 +1,7 @@
 /**
  * app/api/guilds/create/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/guilds/create` — found a guild and become its LEADER.
+ * `POST /api/guilds/create` - found a guild and become its LEADER.
  *
  * Body: `{ "name": "...", "tag": "ABC", "description": "…"?, "iconUrl": "…"?, "emblemConfig"?, "accessType"? }`.
  *
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
       case 'BAD_ICON_URL':
         return fail('iconUrl must be an http(s) URL.', 400);
       case 'BAD_TAG':
-        return fail('Tag must be 3–4 uppercase letters or digits.', 400);
+        return fail('Tag must be 3-4 uppercase letters or digits.', 400);
       case 'BAD_ACCESS':
         return fail('accessType must be OPEN, APPLY or PRIVATE.', 400);
       case 'BAD_EMBLEM':

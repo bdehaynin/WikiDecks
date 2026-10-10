@@ -8,7 +8,7 @@
  *
  * - Local stock always wins: minting only covers tiers with *zero* unused
  *   local cards, and a minted card whose natural rarity misses the target
- *   is discarded (never force-assigned — rarity stays readership-derived,
+ *   is discarded (never force-assigned - rarity stays readership-derived,
  *   so outcomes can never be forced all-Legendary).
  * - Bounded: at most `MAX_MINTS_PER_OPENING` slots mint per opening, each
  *   from at most `MAX_MINT_CANDIDATES` random titles. Exhaustion falls
@@ -16,7 +16,7 @@
  * - Outside money transactions: routes top up *before* opening the coin
  *   transaction (network I/O must never hold one open). Minted cards persist
  *   as ordinary upserted `Card` rows, and the purchase record keeps naming
- *   every granted card — the audit trail is unchanged, only longer.
+ *   every granted card - the audit trail is unchanged, only longer.
  * - One row per title ever: repeats converge on the stored card through
  *   `getOrCreateWikiCard`, and duplicates inside one opening are skipped.
  *
@@ -37,7 +37,7 @@ export const MAX_MINTS_PER_OPENING = 3;
 
 /**
  * Which requested tiers need minting: distinct tiers, ladder order, with
- * zero local stock. Tiers with stock — even a single card — draw locally.
+ * zero local stock. Tiers with stock - even a single card - draw locally.
  */
 export function planPackTopUps(
   requested: readonly RarityTier[],

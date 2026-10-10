@@ -1,7 +1,7 @@
 /**
  * app/api/battles/room/invite/answer/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/room/invite/answer` — answer a room invite.
+ * `POST /api/battles/room/invite/answer` - answer a room invite.
  *
  * Body: `{ "inviteId": "…", "accept": true, "userCardId"?: "…" }`. Accepting
  * seats the invitee with the fielded copy (and consumes their daily battle

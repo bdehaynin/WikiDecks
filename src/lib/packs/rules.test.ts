@@ -6,7 +6,7 @@
  * The property under test is determinism: the same seed must always produce
  * the same opening, because that is what stops a reveal endpoint being
  * re-rolled by refreshing the page. Distribution tests use fixed seeds, so
- * they are stable — no flaky randomness here.
+ * they are stable - no flaky randomness here.
  */
 
 import { describe, expect, it } from 'vitest';

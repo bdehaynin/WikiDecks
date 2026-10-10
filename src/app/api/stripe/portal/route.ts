@@ -1,7 +1,7 @@
 /**
  * app/api/stripe/portal/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/stripe/portal` — Customer Portal link for managing PRO.
+ * `GET /api/stripe/portal` - Customer Portal link for managing PRO.
  *
  * Returns `{ url }` for the Stripe Customer Portal, where the player can
  * update payment details or cancel. Cancellation itself is processed by the
@@ -10,7 +10,7 @@
  *
  * 409 when the account has never checked out: without a Stripe customer
  * there is nothing to manage, and sending them to a generic Stripe page
- * would be a dead end — the client routes those users to /pro instead.
+ * would be a dead end - the client routes those users to /pro instead.
  */
 
 import { NextResponse } from 'next/server';

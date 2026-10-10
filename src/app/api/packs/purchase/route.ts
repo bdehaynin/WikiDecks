@@ -1,7 +1,7 @@
 /**
  * app/api/packs/purchase/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/packs/purchase` — buy a booster pack with coins.
+ * `POST /api/packs/purchase` - buy a booster pack with coins.
  *
  * This is the one route where money and rewards move, so it is the one route
  * that has to assume the caller is hostile. The defences, in order:
@@ -31,7 +31,7 @@
  * ## Deliberately not done here
  *
  * There is no client-supplied idempotency key. It is tempting to accept one and
- * replay the previous result on retry, but that only moves the trust problem —
+ * replay the previous result on retry, but that only moves the trust problem -
  * the server would have to trust a key it did not mint. A UUID v4 minted
  * server-side, stored on a unique column, gives the same practical replay
  * protection without trusting the client for anything.
@@ -236,7 +236,7 @@ export async function POST(request: Request) {
         return { kind: 'empty' as const };
       }
 
-      // 7. Grant every drawn card as its own instance — duplicates are
+      // 7. Grant every drawn card as its own instance - duplicates are
       //    real copies now, one row each with its rolled treatment.
       //    Variants persist per copy, index-aligned with `drawn`.
       const variantById = new Map(drawn.map((card, index) => [card.id, variants[index]]));
@@ -345,7 +345,7 @@ export async function POST(request: Request) {
  * Roll a pack from a server-minted seed.
  *
  * Uses the same primitives as the preview endpoint (`lib/packs.ts`), so a
- * purchase is reproducible from its stored seed — which is what makes it
+ * purchase is reproducible from its stored seed - which is what makes it
  * auditable when a player disputes a result.
  */
 function drawPack(
@@ -403,7 +403,7 @@ function drawPack(
   // Ascending reveal order (C → L) with variants rolled pre-sort:
   // `finalizePackLineup` permutes cards, tiers and variants together so
   // slot i, its rarity and its treatment stay aligned. Slots are stored in
-  // reveal order — still reproducible from the seed, since rolls and sort
+  // reveal order - still reproducible from the seed, since rolls and sort
   // are deterministic.
   const variantRandom = createRandom(hashSeed(`${pack.id}:${seed}:variants`));
   const ordered = finalizePackLineup(cards, deliveredRarities, variantRandom);

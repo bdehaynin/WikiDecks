@@ -5,7 +5,7 @@
  * visibility rules.
  *
  * The `beforeinstallprompt` event itself is deliberately *not* wrapped
- * here — it is a one-shot browser event the component owns. Everything in
+ * here - it is a one-shot browser event the component owns. Everything in
  * this file is pure (or window-guarded) and unit-testable.
  */
 

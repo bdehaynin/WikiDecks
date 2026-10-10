@@ -1,7 +1,7 @@
 /**
  * app/api/battles/duel/accept/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/duel/accept` — accept a challenge with your own 3-card
+ * `POST /api/battles/duel/accept` - accept a challenge with your own 3-card
  * deck. HP is summed DEF on both sides; the accepter strikes first.
  */
 

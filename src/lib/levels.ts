@@ -3,10 +3,10 @@
  * ---------------------------------------------------------------------------
  * Dex levels: one number summarising a player's journey.
  *
- * Pure module — no I/O. Experience equals the leaderboard score (collection
+ * Pure module - no I/O. Experience equals the leaderboard score (collection
  * power plus the duel-win bounty), so collecting and fighting both level
- * the player. Levels follow a quadratic curve — each level costs more than
- * the last — with `levelForXp` inverting it exactly.
+ * the player. Levels follow a quadratic curve - each level costs more than
+ * the last - with `levelForXp` inverting it exactly.
  */
 
 import { DUEL_WIN_SCORE_POINTS } from './guilds';

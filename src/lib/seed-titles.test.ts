@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SEED_TITLES, seedTitleCount } from './seed-titles';
 
-/** Marquee topics, one per domain — the catalogue's recognisability floor. */
+/** Marquee topics, one per domain - the catalogue's recognisability floor. */
 const MARQUEE_TITLES = [
   'Marie Curie',
   'Napoleon',

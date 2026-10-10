@@ -1,7 +1,7 @@
 /**
  * app/api/leaderboard/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/leaderboard` — top players and top guilds by score.
+ * `GET /api/leaderboard` - top players and top guilds by score.
  *
  * Public: rankings are the game's shop window. Score = collection power +
  * duel-win bounty per player, summed per guild. See `lib/guilds.ts` for the

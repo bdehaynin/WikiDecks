@@ -9,7 +9,7 @@
  *
  * Inline `role="alert"` banners explain *what* went wrong next to the form;
  * toasts announce *that* something happened when the user's attention is
- * elsewhere — a bid rejected while the modal already closed, a chat message
+ * elsewhere - a bid rejected while the modal already closed, a chat message
  * that failed while scrolling, a purchase that failed after navigation.
  * Components keep their inline errors; they *add* a toast so the failure is
  * unmissable.
@@ -40,7 +40,7 @@ interface ToastItem {
 }
 
 interface ToastContextValue {
-  /** Show a toast. Errors default — call sites pass 'success' explicitly. */
+  /** Show a toast. Errors default - call sites pass 'success' explicitly. */
   notify: (message: string, kind?: ToastKind) => void;
   dismiss: (id: number) => void;
 }

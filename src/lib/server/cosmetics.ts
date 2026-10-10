@@ -6,7 +6,7 @@
  * Split for testability: `resolveEquip` and `validateEquipInput` are pure
  * (ownership + slot + PRO rules with no I/O), while `getCosmeticsFor`,
  * `buyCosmetic` and `equipCosmetic` own the transactions. Free defaults
- * (price 0/0) are implicitly owned — no rows needed — so unequipped callers
+ * (price 0/0) are implicitly owned - no rows needed - so unequipped callers
  * always have something to render.
  *
  * Coin purchases are atomic (`UPDATE ... WHERE coins >= price` + grant in
@@ -208,7 +208,7 @@ export async function buyCosmetic(
   });
   if (owned) return { kind: 'already_owned' } as const;
 
-  // Coin path (free items deduct 0 — the guard still holds).
+  // Coin path (free items deduct 0 - the guard still holds).
   if (item.priceCoins !== null && item.priceCoins !== undefined) {
     const price = Math.max(0, Math.floor(item.priceCoins));
     const coinsRemaining = await prisma.$transaction(async (tx) => {

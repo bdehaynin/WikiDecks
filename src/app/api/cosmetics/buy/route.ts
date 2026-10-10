@@ -1,7 +1,7 @@
 /**
  * app/api/cosmetics/buy/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/cosmetics/buy` — buy a mat or room background.
+ * `POST /api/cosmetics/buy` - buy a mat or room background.
  *
  * Body: `{ "cosmeticId": "mat-neon-cyberpunk" }`. Coin items deduct and
  * grant atomically; real-money items return a Stripe Checkout URL and grant
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
             price_data: {
               currency: STRIPE_CURRENCY,
               unit_amount: item.priceCents,
-              product_data: { name: `WikiDecks — ${item.name} (cosmetic)` },
+              product_data: { name: `WikiDecks - ${item.name} (cosmetic)` },
             },
             quantity: 1,
           },

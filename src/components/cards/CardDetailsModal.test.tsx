@@ -8,7 +8,7 @@
  * storage boundaries are mocked: the market and dust routes via the
  * api-client mock, `next/image` and `next/link` via lightweight stand-ins
  * (the real ones need the app router). What this pins is the modal contract
- * — layout slots, tab gating, wishlist persistence, attribution compliance
+ * - layout slots, tab gating, wishlist persistence, attribution compliance
  * and the owner-action guards.
  */
 

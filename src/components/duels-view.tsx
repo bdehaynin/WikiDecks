@@ -6,7 +6,7 @@
  * The 3v3 arena: pick a 3-card deck, face the rival deck, answer each round's
  * rarity-scaled quiz, see the match result.
  *
- * Five stages, one direction — setup → versus → quiz → result — with no way
+ * Five stages, one direction - setup → versus → quiz → result - with no way
  * to reach the quiz without a server-issued duel id. Answers are indices
  * only; the key never leaves the server, so inspecting network traffic or
  * component state cannot reveal correct answers.
@@ -135,7 +135,7 @@ export function DuelsView() {
       try {
         const found = await lookupPlayer(name);
         if (found.isSelf) {
-          setError('That is you — challenge someone else.');
+          setError('That is you - challenge someone else.');
           return;
         }
         setRival(found);
@@ -520,7 +520,7 @@ function SetupStage(props: {
               </div>
               {rival ? (
                 <p className="text-xs text-green-300">
-                  Found <span className="font-semibold">{rival.username}</span> — they will field
+                  Found <span className="font-semibold">{rival.username}</span> - they will field
                   their 3 strongest cards.
                 </p>
               ) : (
@@ -643,8 +643,8 @@ function VersusStage({
 
       <p className="text-center text-xs text-slate-500">
         {match.isBot
-          ? 'House deck — each round’s quiz boosts that card’s attack by 20% per correct answer.'
-          : 'Rival deck — each round’s quiz boosts that card’s attack by 20% per correct answer.'}
+          ? 'House deck - each round’s quiz boosts that card’s attack by 20% per correct answer.'
+          : 'Rival deck - each round’s quiz boosts that card’s attack by 20% per correct answer.'}
       </p>
 
       <div className="flex flex-wrap justify-center gap-2">
@@ -797,7 +797,7 @@ function QuizStage({
 
       <p className="text-center text-sm text-slate-400">
         Each correct answer boosts this card’s attack by 20% and adds 10 score points. Choose
-        carefully — one shot each.
+        carefully - one shot each.
       </p>
 
       {round.quiz.map((question, index) => (
@@ -911,7 +911,7 @@ function ResultStage({
         </h2>
         {result.replayed ? (
           <p className="text-xs text-slate-500">
-            This duel was already resolved — showing the stored outcome.
+            This duel was already resolved - showing the stored outcome.
           </p>
         ) : null}
 
@@ -920,7 +920,7 @@ function ResultStage({
           aria-label={`Final score ${result.challengerScore} to ${result.opponentScore}`}
         >
           {result.challengerScore}
-          <span className="mx-2 text-slate-600">–</span>
+          <span className="mx-2 text-slate-600">-</span>
           {result.opponentScore}
         </p>
 
@@ -950,7 +950,7 @@ function ResultStage({
                   {round.opponent.displayTitle}
                 </span>
                 <span className="shrink-0 font-mono text-xs tabular-nums text-slate-400">
-                  {scored ? `${scored.challengerScore}–${scored.opponentScore}` : '—'}
+                  {scored ? `${scored.challengerScore}-${scored.opponentScore}` : '-'}
                   {scored?.challengerCorrect !== null && scored?.challengerCorrect !== undefined
                     ? ` · ${scored.challengerCorrect}/${round.quiz.length} quiz`
                     : null}
@@ -1000,7 +1000,7 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
               </span>
               {entry.status === 'COMPLETED' ? (
                 <span className="font-mono tabular-nums text-slate-400">
-                  {entry.challengerScore}–{entry.opponentScore}
+                  {entry.challengerScore}-{entry.opponentScore}
                 </span>
               ) : (
                 <span className="text-xs text-amber-300">Pending</span>
@@ -1009,7 +1009,7 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
             {entry.rounds && entry.rounds.length > 0 ? (
               <p className="font-mono text-[11px] tabular-nums text-slate-500">
                 {entry.rounds
-                  .map((round) => `${round.challengerScore}–${round.opponentScore}`)
+                  .map((round) => `${round.challengerScore}-${round.opponentScore}`)
                   .join(' · ')}
               </p>
             ) : null}

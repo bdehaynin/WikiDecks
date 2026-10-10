@@ -5,7 +5,7 @@
  *
  * Sets derive from `Card.primaryCategory` (one set per distinct value).
  * Completion compares catalogue size against the caller's owned copies, so
- * trading a set card away un-completes the set — progress is always live,
+ * trading a set card away un-completes the set - progress is always live,
  * never cached.
  */
 
@@ -77,7 +77,7 @@ function toSetCard(
  * Every set with the caller's progress, reward and claim state.
  *
  * Ordering: claimable (complete + unclaimed) first, then by completion
- * percent descending, then name — the next payout is always on top.
+ * percent descending, then name - the next payout is always on top.
  */
 export async function getCollectionSets(userId: string): Promise<{ sets: CollectionSetView[] }> {
   const [cards, ownedIds, claims] = await Promise.all([

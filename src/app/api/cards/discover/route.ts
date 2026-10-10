@@ -1,9 +1,9 @@
 /**
  * app/api/cards/discover/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/cards/discover` — mint any Wikipedia article as a playable card.
+ * `POST /api/cards/discover` - mint any Wikipedia article as a playable card.
  *
- * Body: `{ "title": "…" }` (slugs welcome — underscores normalize to
+ * Body: `{ "title": "…" }` (slugs welcome - underscores normalize to
  * spaces). Stored cards return immediately (`created: false`); misses run
  * the seed's own card pipeline (summary, metrics, stats, artwork
  * precedence, sensitivity flag), persist with `upsert` and warm the battle

@@ -1,12 +1,12 @@
 /**
  * app/api/trades/respond/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/trades/respond` — answer a trade proposal.
+ * `POST /api/trades/respond` - answer a trade proposal.
  *
  * Body: `{ "tradeId": "…", "action": "ACCEPT" | "REJECT" | "CANCEL" }`.
  * The receiver accepts or rejects; the sender cancels. ACCEPT runs the
  * atomic swap (ownership rewrites, ACCEPTED stamp, rival-trade and auction
- * invalidation) in one transaction — see `lib/server/trades.ts`.
+ * invalidation) in one transaction - see `lib/server/trades.ts`.
  */
 
 import { NextResponse } from 'next/server';

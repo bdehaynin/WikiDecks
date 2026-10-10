@@ -7,7 +7,7 @@
  * portal management.
  *
  * All money decisions happen server-side. This component only starts a
- * Checkout Session and redirects the browser to Stripe — card data never
+ * Checkout Session and redirects the browser to Stripe - card data never
  * touches our servers. Prices displayed come from the same `COIN_BUNDLES`
  * table the checkout route charges from, so the UI cannot advertise a price
  * the server will not honour.
@@ -156,7 +156,7 @@ export function ProCheckout() {
           Buy coins
         </h2>{' '}
         <p className="mb-4 text-sm text-slate-400">
-          One-time purchases. Coins land when Stripe confirms payment — usually within seconds of
+          One-time purchases. Coins land when Stripe confirms payment - usually within seconds of
           checkout completing.
         </p>
         <ul className="grid gap-4 md:grid-cols-3">

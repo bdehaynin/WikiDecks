@@ -3,8 +3,8 @@
  * ---------------------------------------------------------------------------
  * Unit tests for Turnstile token verification.
  *
- * Secret and fetch are injected, so every path — verified, rejected,
- * missing, transport failure, malformed payload, dev bypass — is pinned
+ * Secret and fetch are injected, so every path - verified, rejected,
+ * missing, transport failure, malformed payload, dev bypass - is pinned
  * without network or env access.
  */
 

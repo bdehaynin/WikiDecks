@@ -1,16 +1,16 @@
 /**
  * app/api/users/inventory/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/users/inventory?userId=…` — another player's public card
+ * `GET /api/users/inventory?userId=…` - another player's public card
  * inventory for the trade picker and the profile collection tab.
  *
  * Public (like the guild directory and leaderboard): proposing a fair swap
- * requires seeing what the other side holds. Only card data is exposed —
+ * requires seeing what the other side holds. Only card data is exposed -
  * never coins, email or subscription state. Returns the owned-copy ids
  * (`userCardId`) because trade proposals pin exact copies.
  *
  * Query parameters: `q` (title/wiki/snippet search), `tag` (exact player
- * tag), `limit` (page size, default 200), `offset` (paging cursor — reset
+ * tag), `limit` (page size, default 200), `offset` (paging cursor - reset
  * it whenever the filters change).
  */
 

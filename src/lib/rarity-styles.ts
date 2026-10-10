@@ -73,7 +73,7 @@ export function rarityStyle(rarity: RarityTier): Record<string, string> {
  * (see `lib/cards/variants.ts`) holds. Literal strings so the Tailwind
  * scanner generates them; the animated shimmer sweep itself lives on the
  * `holo-border` overlay in `wiki-card.tsx`. Lower tiers map to empty (the
- * gate never applies them — the map stays total over the enum).
+ * gate never applies them - the map stays total over the enum).
  */
 export const HOLO_BORDER: Record<RarityTier, string> = {
   COMMON: '',

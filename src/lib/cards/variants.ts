@@ -5,7 +5,7 @@
  * spec.
  *
  * Variants are aesthetic modifiers rolled per pull, stored per copy
- * (`UserCard.isFullArt` / `isShiny`) — never on the shared `Card` row, so
+ * (`UserCard.isFullArt` / `isShiny`) - never on the shared `Card` row, so
  * two players opening the same article roll independently.
  *
  * ## Full art (SR and higher)
@@ -13,13 +13,13 @@
  * Eligibility: the *delivered* tier is SUPER_RARE, ULTRA_RARE or LEGENDARY.
  * (LEGENDARY_PLUS would qualify by rank but generation never delivers it.)
  * Chance: `FULL_ART_CHANCE` (5%) per eligible card, rolled after the tier
- * resolves — a downgraded pull qualifies on what it actually delivered.
+ * resolves - a downgraded pull qualifies on what it actually delivered.
  *
  * ## Shiny (any tier)
  *
  * Independent 1-in-3,000 roll per card (`SHINY_ODDS_ONE_IN`): a Legendary
  * that is already rare still has exactly a 1/3000 chance of also being
- * shiny. The two rolls are independent — a card can be both full-art
+ * shiny. The two rolls are independent - a card can be both full-art
  * and shiny.
  *
  * ## `collectionTags`
@@ -103,8 +103,8 @@ export function hasVariant(variant: CardVariant): boolean {
  * Shared category tag across every input list, or null.
  *
  * Normalises (trim + lowercase) before intersecting, but returns the
- * display form from the first list that carries it. Empty intersections —
- * including any empty input — yield null, which sends the crafter to the
+ * display form from the first list that carries it. Empty intersections -
+ * including any empty input - yield null, which sends the crafter to the
  * global pool.
  */
 export function sharedCollectionTag(categories: ReadonlyArray<readonly string[]>): string | null {

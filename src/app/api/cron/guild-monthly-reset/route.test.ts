@@ -2,7 +2,7 @@
  * app/api/cron/guild-monthly-reset/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for the seasonal settlement tick: idempotent payloads and the
- * `CRON_SECRET` bearer guard. The engine is mocked — payout math and the
+ * `CRON_SECRET` bearer guard. The engine is mocked - payout math and the
  * once-per-month ledger live in `lib/server/guilds.ts`.
  */
 

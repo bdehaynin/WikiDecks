@@ -15,7 +15,7 @@
  * The secret and the fetch implementation are injectable, so unit tests pin
  * success / failure / missing / network-error behaviour without touching the
  * network or env. This module never reads `process.env` except as a default
- * inside the function, and no client component imports it — the secret
+ * inside the function, and no client component imports it - the secret
  * travels to Cloudflare, never to the browser.
  */
 
@@ -42,7 +42,7 @@ export interface VerifyTurnstileOptions {
  *
  * When no secret is configured (local development), verification is skipped
  * with a loud warning and the token is accepted. Production must always set
- * `CLOUDFLARE_TURNSTILE_SECRET_KEY` — without it the economy has no bot
+ * `CLOUDFLARE_TURNSTILE_SECRET_KEY` - without it the economy has no bot
  * protection at all.
  */
 export async function verifyTurnstileToken(
@@ -54,7 +54,7 @@ export async function verifyTurnstileToken(
 
   if (!secret) {
     console.warn(
-      '[turnstile] CLOUDFLARE_TURNSTILE_SECRET_KEY is not set — bot verification BYPASSED. ' +
+      '[turnstile] CLOUDFLARE_TURNSTILE_SECRET_KEY is not set - bot verification BYPASSED. ' +
         'Never deploy like this: set the secret key in production.',
     );
     return { ok: true };

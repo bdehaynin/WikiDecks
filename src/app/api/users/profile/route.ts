@@ -1,11 +1,11 @@
 /**
  * app/api/users/profile/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/users/profile?userId=…` — another player's public showcase.
+ * `GET /api/users/profile?userId=…` - another player's public showcase.
  *
  * Same shape as `/api/profile` (one implementation, no drift) but safe to
  * link from leaderboards and guild rosters: coins and email never leave the
- * server regardless — the builder simply never selects them.
+ * server regardless - the builder simply never selects them.
  */
 
 import { NextResponse } from 'next/server';

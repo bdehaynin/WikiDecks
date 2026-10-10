@@ -64,7 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
           Wrapping only the sidebar would leave `{children}` outside the
           `SessionProvider`, so `useSession()` returned `undefined` in
-          `CollectionView` and `PackPurchasePanel` — a runtime crash, caught
+          `CollectionView` and `PackPurchasePanel` - a runtime crash, caught
           here by prerendering `/collection`.
         */}
         <AuthProvider>

@@ -21,7 +21,7 @@ function first(value: string | string[] | undefined): string {
  *
  * Server-rendered perks table (static content, same for everyone) with the
  * interactive checkout island mounted below. `session_id` in the URL means
- * Stripe redirected back after payment — coins and PRO arrive via the webhook,
+ * Stripe redirected back after payment - coins and PRO arrive via the webhook,
  * usually within seconds, so the banner says "processing" rather than
  * claiming the grant happened.
  */
@@ -76,7 +76,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           <span className="font-mono tabular-nums text-white">
             {formatCents(Math.round(PRO_PRICE_USD_MONTHLY * 100))} USD/month
           </span>{' '}
-          and unlock every perk below. Payments are processed by Stripe — card details never touch
+          and unlock every perk below. Payments are processed by Stripe - card details never touch
           our servers.
         </p>
       </header>
@@ -86,7 +86,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           role="status"
           className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-xs text-green-200"
         >
-          Payment received and processing. Coins or PRO status land as soon as Stripe confirms —
+          Payment received and processing. Coins or PRO status land as soon as Stripe confirms -
           usually within seconds. Your balance updates automatically.
         </p>
       ) : null}
@@ -158,7 +158,7 @@ function SignedInGate() {
   return (
     <p className="flex items-center justify-center gap-2 text-center text-xs text-slate-500">
       <LogIn className="h-3.5 w-3.5" aria-hidden />
-      You will be asked to sign in before checkout — purchases attach to your account.
+      You will be asked to sign in before checkout - purchases attach to your account.
     </p>
   );
 }

@@ -17,7 +17,7 @@
  * `createPrismaClient()` throws when `DATABASE_URL` is missing, and that used
  * to happen at *import* time. `lib/server/cards.ts` imports this module
  * unconditionally so it can fall back to live Wikipedia when there is no
- * database — so an eager throw turned "no database configured" into a
+ * database - so an eager throw turned "no database configured" into a
  * module-load crash that surfaced as a confusing 500 on whichever route
  * happened to import first, rather than as an error at the point of use.
  *
@@ -92,7 +92,7 @@ function resolveClient(): PrismaClient {
  * Lazily-initialised Prisma client.
  *
  * Only the `get` trap is defined, deliberately. A `getPrototypeOf` trap would
- * force construction whenever anything merely *inspects* the object — and
+ * force construction whenever anything merely *inspects* the object - and
  * Node's `util.inspect` calls it, so a harmless `console.log(prisma)` would
  * throw on a database-less setup. The cost is that `prisma instanceof
  * PrismaClient` is false; nothing in this codebase needs that.

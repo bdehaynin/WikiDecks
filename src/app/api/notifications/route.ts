@@ -1,13 +1,13 @@
 /**
  * app/api/notifications/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/notifications` — the header bell feed.
+ * `GET /api/notifications` - the header bell feed.
  *
  * Aggregates actionable events from systems that already record them:
  * outbid auctions, incoming friend requests, incoming pending trades,
  * tactical duel challenges and group-battle room invites. Guild invites
  * have no inbox in this engine (guilds join directly), so they are
- * deliberately absent — not silently empty.
+ * deliberately absent - not silently empty.
  *
  * Read state is device-local (`lib/notifications.ts` compares `createdAt`
  * against a stored watermark): no table, no migration, and guests simply
@@ -115,7 +115,7 @@ export async function GET() {
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
         title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
-        detail: `Standing bid ${bid.auction.currentBid} — yours was ${bid.amount}.`,
+        detail: `Standing bid ${bid.auction.currentBid} - yours was ${bid.amount}.`,
         href: '/auctions',
         createdAt: bid.createdAt.toISOString(),
       });

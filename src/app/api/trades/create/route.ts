@@ -1,10 +1,10 @@
 /**
  * app/api/trades/create/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/trades/create` — propose a card swap to another player.
+ * `POST /api/trades/create` - propose a card swap to another player.
  *
  * Body: `{ "receiverId", "senderCardIds": […], "receiverCardIds": […],
- * "senderNote"? }`. Both sides pin exact owned copies (1–6 each, no
+ * "senderNote"? }`. Both sides pin exact owned copies (1-6 each, no
  * overlap); ownership on both sides and auction locks are verified before
  * the proposal is stored.
  */

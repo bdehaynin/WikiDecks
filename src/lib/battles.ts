@@ -13,7 +13,7 @@
  *   scale with the card's rarity weight; placement scales the payout.
  *
  * Quizzes are 4-option MCQs generated from the *attacked* card's own
- * article data (title, stats, snippet, categories) — never an LLM, nothing
+ * article data (title, stats, snippet, categories) - never an LLM, nothing
  * to poison, and gradable server-side from the stored key.
  */
 
@@ -27,8 +27,8 @@ import type { RarityTier } from './scoring';
 /**
  * Questions per turn, scaled by the attacking card's rarity (spec ladder).
  *
- * Distinct from the bot-duel table in `lib/duels.ts` — tactical play uses
- * the full 1–5 spread (Rare asks 3, Super Rare 4, Ultra/Legendary 5).
+ * Distinct from the bot-duel table in `lib/duels.ts` - tactical play uses
+ * the full 1-5 spread (Rare asks 3, Super Rare 4, Ultra/Legendary 5).
  */
 export const TACTICAL_QUESTIONS_PER_RARITY: Record<RarityTier, number> = {
   COMMON: 1,
@@ -74,7 +74,7 @@ export function publicBattleQuiz(questions: readonly BattleQuizQuestion[]): Publ
 
 /**
  * Grade submitted answers against the stored key. Out-of-range answers
- * score as wrong rather than throwing — the route rejects malformed bodies
+ * score as wrong rather than throwing - the route rejects malformed bodies
  * first, so anything reaching here is a wrong guess, not a protocol error.
  */
 export function gradeBattleQuiz(
@@ -124,7 +124,7 @@ export interface TacticalEnd {
 /**
  * Decide whether a tactical duel has ended.
  *
- * Instant victory at zero HP (a double knockout compares the negatives —
+ * Instant victory at zero HP (a double knockout compares the negatives -
  * equal means draw, otherwise the higher, i.e. less-negative, side wins...
  * in practice HP floors at zero, so simultaneous zeros are a draw). With
  * all six cards spent, the higher remaining HP wins, ties draw. Anything

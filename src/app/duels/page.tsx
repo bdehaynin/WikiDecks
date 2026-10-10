@@ -12,7 +12,7 @@ export const metadata = {
 
 /**
  * The arena is fully client-driven (session-gated fetches, staged flow), so
- * this page holds no data-fetching logic of its own — same split as
+ * this page holds no data-fetching logic of its own - same split as
  * `/collection`. Static shell, dynamic island. `useSearchParams` in the view
  * (for `?rival=` duel invites) needs the Suspense boundary below.
  */

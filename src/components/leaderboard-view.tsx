@@ -5,7 +5,7 @@
  * ---------------------------------------------------------------------------
  * Public rankings: top players and top guilds by score.
  *
- * No session gate — rankings are readable signed out. When signed in, the
+ * No session gate - rankings are readable signed out. When signed in, the
  * caller's own row is highlighted so they can find themselves on the board.
  */
 
@@ -149,7 +149,7 @@ export function LeaderboardView() {
             })}
           </ol>
         ) : (
-          <EmptyBoard label="No players ranked yet — open a pack to join the board." />
+          <EmptyBoard label="No players ranked yet - open a pack to join the board." />
         )}
       </section>
 
@@ -191,7 +191,7 @@ export function LeaderboardView() {
           </ol>
         ) : (
           <div className="space-y-2">
-            <EmptyBoard label="No guilds yet — found the first one." />
+            <EmptyBoard label="No guilds yet - found the first one." />
             <Link href="/guilds" className="btn-primary w-full">
               <Users className="h-4 w-4" aria-hidden />
               Browse guilds

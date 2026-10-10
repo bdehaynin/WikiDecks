@@ -1,7 +1,7 @@
 /**
  * app/api/battles/duel/cancel/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/duel/cancel` — the challenger withdraws an open
+ * `POST /api/battles/duel/cancel` - the challenger withdraws an open
  * challenge. Body: `{ "duelId": "…" }`.
  */
 

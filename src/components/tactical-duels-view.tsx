@@ -219,13 +219,13 @@ function DuelInbox({
 
   async function accept(duelId: string) {
     if (deck.length !== 3 || acceptingId) {
-      notify('Pick 3 cards below first — you strike first as the accepter.');
+      notify('Pick 3 cards below first - you strike first as the accepter.');
       return;
     }
     setAcceptingId(duelId);
     try {
       await acceptTacticalDuel(duelId, deck);
-      notify('Duel accepted — your move first.', 'success');
+      notify('Duel accepted - your move first.', 'success');
       setDeck([]);
       onChanged();
       onOpen(duelId);
@@ -297,7 +297,7 @@ function DuelInbox({
           </ul>
         )}
         <p className="text-[11px] text-slate-600">
-          Pick 3 unlocked cards above, then accept — the accepter strikes first.
+          Pick 3 unlocked cards above, then accept - the accepter strikes first.
         </p>
         <DeckPicker
           cards={cards}
@@ -491,11 +491,11 @@ function DuelBoard({
       notify(
         result.turn.over
           ? result.turn.winnerId === userId
-            ? `Duel over — victory! +${formatNumber(myCoins)} coins minted.`
+            ? `Duel over - victory! +${formatNumber(myCoins)} coins minted.`
             : result.turn.winnerId === null
-              ? `Duel over — draw. +${formatNumber(myCoins)} coins each.`
-              : 'Duel over — defeat.'
-          : `${result.turn.correct}/${openTurn.questionCount} right — ${result.turn.damage} damage dealt.`,
+              ? `Duel over - draw. +${formatNumber(myCoins)} coins each.`
+              : 'Duel over - defeat.'
+          : `${result.turn.correct}/${openTurn.questionCount} right - ${result.turn.damage} damage dealt.`,
         result.turn.over ? 'info' : 'success',
       );
       setAnswers({});
@@ -531,7 +531,7 @@ function DuelBoard({
         >
           <Trophy className="mr-1.5 inline h-4 w-4" aria-hidden />
           {view.winnerId === null
-            ? 'Draw — both sides take the draw purse.'
+            ? 'Draw - both sides take the draw purse.'
             : view.winnerId === userId
               ? 'Victory! Coins minted.'
               : 'Defeat. The winner takes the purse.'}
@@ -541,7 +541,7 @@ function DuelBoard({
       {view.status === 'ACTIVE' && !openTurn && !iAttacked ? (
         <div>
           <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
-            {myTurn ? 'Your attack — pick an unused card' : 'Waiting for their attack…'}
+            {myTurn ? 'Your attack - pick an unused card' : 'Waiting for their attack…'}
           </h3>
           <ul className="grid gap-2 sm:grid-cols-3">
             {myDeck.map((card) => {
@@ -580,7 +580,7 @@ function DuelBoard({
           className="rounded-xl bg-surface-sunken px-4 py-3 text-center text-xs text-slate-400 ring-1 ring-surface-border"
           aria-live="polite"
         >
-          Attack issued — waiting for the defender&apos;s answers…
+          Attack issued - waiting for the defender&apos;s answers…
         </p>
       ) : null}
 

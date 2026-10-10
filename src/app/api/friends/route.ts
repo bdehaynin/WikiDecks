@@ -1,7 +1,7 @@
 /**
  * app/api/friends/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/friends` — the caller's social graph in three buckets.
+ * `GET /api/friends` - the caller's social graph in three buckets.
  *
  * `friends` (mutual, with online status), `incoming` (awaiting their
  * answer), `outgoing` (awaiting the other side). Usernames resolve inline;

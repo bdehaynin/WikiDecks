@@ -8,7 +8,7 @@
  *
  * ## Data flow
  *
- * Fresh reads on mount and after every mutation — membership is the
+ * Fresh reads on mount and after every mutation - membership is the
  * authorisation for chat, so a cached "member" view after leaving would show
  * a room the player can no longer post in. Chat polls every few seconds;
  * there is no websocket, which is plenty for a low-traffic guild room.
@@ -322,7 +322,7 @@ function GuildBrowser({
           </h2>
           <p className="max-w-md text-sm text-slate-400">
             {search
-              ? 'Try a different name — or found the guild yourself.'
+              ? 'Try a different name - or found the guild yourself.'
               : 'Found the first guild and plant your flag at the top of the board.'}
           </p>
           <button type="button" onClick={onCreate} className="btn-primary mt-1">
@@ -417,7 +417,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               htmlFor="guild-name"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
             >
-              Guild name (3–30 characters)
+              Guild name (3-30 characters)
             </label>
             <input
               id="guild-name"
@@ -434,7 +434,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               htmlFor="guild-tag"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
             >
-              Guild tag (3–4 letters or digits)
+              Guild tag (3-4 letters or digits)
             </label>
             <input
               id="guild-tag"
@@ -570,7 +570,7 @@ function GuildDashboard({
               {guild.role === 'LEADER' && guild.memberCount > 1
                 ? 'Command passes to the longest-standing member. Leave anyway?'
                 : guild.memberCount === 1
-                  ? 'You are the last member — leaving disbands the guild. Leave anyway?'
+                  ? 'You are the last member - leaving disbands the guild. Leave anyway?'
                   : 'Leave the guild?'}
             </p>
             <button
@@ -796,7 +796,7 @@ function GuildChat({ guildId }: { guildId: string }) {
           ))
         ) : (
           <p className="py-6 text-center text-xs text-slate-500">
-            No messages yet — say hello to your guild.
+            No messages yet - say hello to your guild.
           </p>
         )}
         <div ref={bottomRef} />

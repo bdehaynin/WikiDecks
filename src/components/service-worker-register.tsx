@@ -7,7 +7,7 @@
  *
  * Renders nothing. Registration is guarded (unsupported browsers,
  * non-secure contexts and failures all no-op) and runs a single time per
- * page load — the worker itself caches nothing, so re-registration is
+ * page load - the worker itself caches nothing, so re-registration is
  * always safe.
  */
 

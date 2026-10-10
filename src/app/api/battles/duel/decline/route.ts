@@ -1,7 +1,7 @@
 /**
  * app/api/battles/duel/decline/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/duel/decline` — the challenged player passes.
+ * `POST /api/battles/duel/decline` - the challenged player passes.
  * Body: `{ "duelId": "…" }`.
  */
 

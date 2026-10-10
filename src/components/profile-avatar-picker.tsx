@@ -8,7 +8,7 @@
  * Two views, one overlay shell: the picker grids every *unique* article the
  * player owns (deduplicated copies, live search) and the crop view frames
  * the chosen artwork inside the same circular viewport the rest of the app
- * renders — two sliders drive CSS `object-position: X% Y%` in real time.
+ * renders - two sliders drive CSS `object-position: X% Y%` in real time.
  * Data fetching and saving stay with the caller (`ProfileView`); these
  * modals only collect the choice.
  */
@@ -138,7 +138,7 @@ export function ProfileAvatarPickerModal({
         ) : filtered.length === 0 ? (
           <p className="px-2 py-10 text-center text-sm text-slate-500">
             {cards.length === 0
-              ? 'Aucune carte pour le moment — ouvrez un booster pour choisir une photo.'
+              ? 'Aucune carte pour le moment - ouvrez un booster pour choisir une photo.'
               : 'Aucune carte ne correspond à cette recherche.'}
           </p>
         ) : (
@@ -258,7 +258,7 @@ export function ProfileAvatarCropModal({
   onClose,
 }: {
   card: AvatarPickerCard;
-  /** The saved photo, if any — used only to label a re-frame (never rendered). */
+  /** The saved photo, if any - used only to label a re-frame (never rendered). */
   current: AvatarCardView | null;
   focalX: number;
   focalY: number;

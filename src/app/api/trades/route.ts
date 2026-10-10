@@ -1,7 +1,7 @@
 /**
  * app/api/trades/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/trades` — the caller's trades in three buckets: `incoming`
+ * `GET /api/trades` - the caller's trades in three buckets: `incoming`
  * (awaiting their decision), `outgoing` (awaiting the other side) and
  * `history` (settled, newest first).
  */

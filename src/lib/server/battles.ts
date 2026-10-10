@@ -5,7 +5,7 @@
  *
  * Every function owns exactly one Prisma transaction. Quiz keys live on the
  * row (`currentQuiz`) so answers grade against stored state, never client
- * claims — the same trust model as the bot-duel engine. Coin rewards are
+ * claims - the same trust model as the bot-duel engine. Coin rewards are
  * minted at resolution, never transferred, so losers lose nothing but the
  * match.
  *
@@ -13,8 +13,8 @@
  *
  * Battle caps (3 FREE / 20 PRO daily) run through `consumeDuelAllowance`
  * like bot duels: the challenger/host pays on create, the opponent/joiner
- * on accept/join. The `limit` arrives as a parameter so routes — which own
- * tier resolution — stay the authority on entitlements.
+ * on accept/join. The `limit` arrives as a parameter so routes - which own
+ * tier resolution - stay the authority on entitlements.
  */
 
 import 'server-only';
@@ -62,7 +62,7 @@ const quizCache = new Map<string, CachedQuiz>();
 
 /**
  * Keyed quiz for a card, shared by the questions endpoint and both engines
- * so one article yields one QCM everywhere. TTL-bound and per-process —
+ * so one article yields one QCM everywhere. TTL-bound and per-process -
  * worst case a restart re-rolls a round, never a wrong grade.
  */
 export function getCachedQuiz(
@@ -1214,7 +1214,7 @@ export async function launchRoom(
     if (room.members.length < 2) return { kind: 'too_few' } as const;
     if (room.members.some((member) => !member.ready)) return { kind: 'not_ready' } as const;
 
-    // Sequence every fielded card in random order (Fisher–Yates).
+    // Sequence every fielded card in random order (Fisher-Yates).
     const order = room.members.map((member) => member.userCardId);
     for (let i = order.length - 1; i > 0; i -= 1) {
       const j = Math.floor(random() * (i + 1));

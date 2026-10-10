@@ -354,7 +354,7 @@ export function FriendsView() {
               </ul>
             ) : (
               <p className="py-4 text-center text-sm text-slate-500">
-                No friends yet — look one up above. A reverse request accepts instantly.
+                No friends yet - look one up above. A reverse request accepts instantly.
               </p>
             )}
           </section>
@@ -424,7 +424,7 @@ function ShareProfileButton({ userId }: { userId: string }) {
       notify(
         copied
           ? 'Lien copié dans le presse-papier !'
-          : 'Copy failed — long-press the link instead.',
+          : 'Copy failed - long-press the link instead.',
         copied ? 'success' : undefined,
       );
     } finally {

@@ -8,7 +8,7 @@
  * The feed is server-aggregated (`GET /api/notifications`, polled); read
  * state is a device-local watermark (`lib/notifications.ts`), so opening
  * the panel marks everything seen without a write. Each row deep-links to
- * its view. Guests render nothing — there is nobody to notify.
+ * its view. Guests render nothing - there is nobody to notify.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -142,7 +142,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
           >
             {items.length === 0 ? (
               <p className="px-3 py-6 text-center text-xs text-slate-500">
-                All caught up — bids, requests and offers land here.
+                All caught up - bids, requests and offers land here.
               </p>
             ) : (
               <ul className="space-y-1">

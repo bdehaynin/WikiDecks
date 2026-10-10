@@ -4,7 +4,7 @@
  * Route-level tests for the Phase-2 auction endpoints.
  *
  * No database, no network: the session, the engine and Prisma are all mocked.
- * What this pins down is the HTTP contract — auth gating, body validation
+ * What this pins down is the HTTP contract - auth gating, body validation
  * (including the `startingPrice` alias and the `{ amount }` / `{ buyout }`
  * branches), engine-result → status-code mapping, and the GET filter/sort
  * plumbing (rarity, search, price range, expiration ordering, pagination).

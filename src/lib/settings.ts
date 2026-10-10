@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Device-local player preferences: pack sounds and artwork blur.
  *
- * `localStorage`-backed like the theme preference — these never leave the
+ * `localStorage`-backed like the theme preference - these never leave the
  * device and need no account, so no route or migration backs them. The parse
  * helpers degrade unknown values to defaults (never throw), and the hooks
  * read after mount so server prerenders never mismatch hydration.

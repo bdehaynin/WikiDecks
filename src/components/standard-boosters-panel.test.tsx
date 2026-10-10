@@ -4,7 +4,7 @@
  * ---------------------------------------------------------------------------
  * Component tests for the stockpile countdown: it ticks every second from
  * the server stamp, and crossing a refill boundary re-reads the stockpile
- * (the server accrues and resets — the client never invents packs).
+ * (the server accrues and resets - the client never invents packs).
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -112,11 +112,12 @@ describe('StandardBoostersPanel exhausted state', () => {
     mockedCheckout.mockResolvedValue({ sessionId: 's-1', url: null });
     render(<StandardBoostersPanel />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: /rechargez 10 paquets/i }));
+    const cta = screen.getByRole('button', { name: /rechargez 10 paquets/i });
+    // House style: no em/en dashes anywhere in player-facing copy.
+    expect(cta.textContent).not.toMatch(/[—–]/);
+    expect(cta.textContent).toContain('$1.99');
+    fireEvent.click(cta);
     await act(async () => {});
     expect(mockedCheckout).toHaveBeenCalledWith('packs');
-    expect(screen.getByRole('button', { name: /rechargez 10 paquets/i }).textContent).toContain(
-      '$1.99',
-    );
   });
 });

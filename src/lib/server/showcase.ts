@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Customizable profile showcase: resolution plus the two coin writes.
  *
- * Reads frame whatever the stored `showcaseCards` name — each id must still
+ * Reads frame whatever the stored `showcaseCards` name - each id must still
  * resolve to a copy the profile owner holds, so a traded or dusted copy
  * drops out instead of rendering a stranger's card. An empty pick list is
  * not an empty frame: the strongest-first fallback fills it (flagged
@@ -11,7 +11,7 @@
  *
  * Writes own their transactions. Slot unlocks and theme purchases spend
  * coins with the guarded `updateMany({ coins: { gte } })` pattern, so a
- * double-click can never overdraw — the second write sees the smaller
+ * double-click can never overdraw - the second write sees the smaller
  * balance and fails closed.
  */
 
@@ -134,7 +134,7 @@ export type UpdateShowcaseResult =
  * Store featured copies and/or the active theme.
  *
  * Picks must all be copies the caller holds, at most their unlocked slots.
- * Selecting a locked theme buys it first (guarded coin spend) — one route,
+ * Selecting a locked theme buys it first (guarded coin spend) - one route,
  * one transaction chain, so the frame and the wallet can never disagree.
  */
 export async function updateShowcase(

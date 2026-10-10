@@ -1,7 +1,7 @@
 /**
  * app/api/auctions/[id]/bids/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/auctions/[id]/bids` — every escrowed bid on a listing,
+ * `GET /api/auctions/[id]/bids` - every escrowed bid on a listing,
  * newest first.
  *
  * Signed in only (bidder names are player data, not public catalogue).

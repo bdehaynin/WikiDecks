@@ -6,8 +6,8 @@
  * Drop-odds overlay for the packs page: per-card tables on demand instead of
  * a permanent wall of numbers in the middle of the screen.
  *
- * Per-card probabilities only — every column sums to 100% by construction.
- * All probabilities are computed server-side and passed in as plain data —
+ * Per-card probabilities only - every column sums to 100% by construction.
+ * All probabilities are computed server-side and passed in as plain data -
  * this component only toggles visibility. Tables cover every paid pack plus
  * the standard booster on its official rates.
  */

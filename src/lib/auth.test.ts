@@ -6,9 +6,19 @@
  * is missing or unusable.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { sanitizeOAuthUsername } from './auth';
+import { BOOSTER_CAP } from './boosters';
+import { ensureOAuthUser, sanitizeOAuthUsername } from './auth';
+
+vi.mock('@/lib/prisma', () => ({
+  prisma: { user: { findUnique: vi.fn(), create: vi.fn() } },
+}));
+
+import { prisma } from '@/lib/prisma';
+
+const mockedFind = vi.mocked(prisma.user.findUnique);
+const mockedCreate = vi.mocked(prisma.user.create);
 
 describe('sanitizeOAuthUsername', () => {
   it('keeps clean names, trimming spaces', () => {
@@ -30,5 +40,24 @@ describe('sanitizeOAuthUsername', () => {
     expect(
       sanitizeOAuthUsername('averylongdisplaynamethatkeepsgoing', 'x@example.com').length,
     ).toBeLessThanOrEqual(24);
+  });
+});
+
+describe('ensureOAuthUser signup grant', () => {
+  it('stocks fresh OAuth accounts with a full 10-pack pile', async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({
+      id: 'u-1',
+      username: 'Ada',
+      email: 'a@x',
+      avatar: null,
+    } as never);
+    await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ coins: 1000, freeBoosters: BOOSTER_CAP }),
+      }),
+    );
+    expect(BOOSTER_CAP).toBe(10);
   });
 });

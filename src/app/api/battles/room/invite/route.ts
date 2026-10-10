@@ -1,7 +1,7 @@
 /**
  * app/api/battles/room/invite/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/room/invite` — invite a player to a lobby.
+ * `POST /api/battles/room/invite` - invite a player to a lobby.
  *
  * Body: `{ "roomId": "…", "inviteeId": "…" }`. Any seated member may
  * invite; re-invites after a decline reopen as PENDING. The invitee is

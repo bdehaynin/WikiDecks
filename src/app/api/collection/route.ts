@@ -1,7 +1,7 @@
 /**
  * app/api/collection/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/collection` — the signed-in player's inventory.
+ * `GET /api/collection` - the signed-in player's inventory.
  *
  * ## Why a route and not just the page
  *

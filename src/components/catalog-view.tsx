@@ -4,7 +4,7 @@
  * components/catalog-view.tsx
  * ---------------------------------------------------------------------------
  * The global encyclopedia: every discoverable card, filterable by rarity
- * and permissive text search. Public — no session needed.
+ * and permissive text search. Public - no session needed.
  *
  * Cards here are catalogue entries, not owned copies: no favourites, no
  * actions, just the dex.
@@ -201,7 +201,7 @@ export function CatalogView() {
             <BookOpen className="h-9 w-9 text-slate-600" aria-hidden />
             <h2 className="text-lg font-semibold text-white">Nothing in the catalogue matches</h2>
             <p className="max-w-md text-sm text-slate-400">
-              Try a different search term or widen the rarity filter — or mint it below.
+              Try a different search term or widen the rarity filter - or mint it below.
             </p>
           </div>
           <DiscoveryList
@@ -235,7 +235,7 @@ export function CatalogView() {
 
 /**
  * Live Wikipedia titles beyond the stored catalogue. Each row carries the
- * discover badge: minting persists the card (upsert — repeats converge)
+ * discover badge: minting persists the card (upsert - repeats converge)
  * and opens it, so an unseeded topic becomes playable in one click.
  */
 function DiscoveryList({

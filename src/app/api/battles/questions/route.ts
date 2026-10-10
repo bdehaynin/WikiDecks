@@ -1,7 +1,7 @@
 /**
  * app/api/battles/questions/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/battles/questions?cardId=…` — the QCM set for one card.
+ * `GET /api/battles/questions?cardId=…` - the QCM set for one card.
  *
  * Generated from the card's own article data (title, stats, snippet,
  * categories) and cached per card, so the preview, the tactical table and

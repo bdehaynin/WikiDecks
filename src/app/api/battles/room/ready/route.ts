@@ -1,7 +1,7 @@
 /**
  * app/api/battles/room/ready/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/battles/room/ready` — toggle readiness, optionally swapping
+ * `POST /api/battles/room/ready` - toggle readiness, optionally swapping
  * the fielded copy. Body: `{ "roomId": "…", "ready": true, "userCardId"? }`.
  * The host launches once every seat is ready.
  */

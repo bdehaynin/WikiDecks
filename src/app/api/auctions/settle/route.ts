@@ -1,13 +1,13 @@
 /**
  * app/api/auctions/settle/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auctions/settle` — close expired ACTIVE auctions.
+ * `POST /api/auctions/settle` - close expired ACTIVE auctions.
  *
  * Body (optional): `{ "auctionId": "..." }` to settle one listing, otherwise
  * every due listing (capped per call). Permissionless apart from requiring a
  * signed-in caller: settlement only moves escrowed coins to the seller and
  * transfers the copy to the highest bidder, so there is nothing for a caller
- * to steal — and letting the marketplace page trigger it keeps the board
+ * to steal - and letting the marketplace page trigger it keeps the board
  * fresh without a cron job.
  */
 

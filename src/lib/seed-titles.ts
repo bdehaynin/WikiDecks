@@ -6,13 +6,13 @@
  *
  * Extracted from `prisma/seed.ts` so the list is importable without running
  * the seed (notably for the count/uniqueness contract in
- * `seed-titles.test.ts` — `seed.ts` executes on import).
+ * `seed-titles.test.ts` - `seed.ts` executes on import).
  *
  * Chosen to span every rarity tier rather than to be the most-read pages:
  * mega-traffic articles (nations, pop phenomena) become Legendary/Ultra
  * Rare through the readership formula, mid-traffic staples land Rare/Super
  * Rare, and niche-but-evergreen topics (mechanisms, languages, remote
- * islands) anchor Common/PC — a starter catalogue of only Legends would
+ * islands) anchor Common/PC - a starter catalogue of only Legends would
  * make the rarity ladder meaningless. Titles should be canonical English
  * Wikipedia titles; a renamed article does not fail the seed (it is logged
  * as unavailable and skipped), but canonical titles keep the catalogue

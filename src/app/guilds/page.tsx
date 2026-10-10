@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 /**
  * Membership, chat and scores are session-dependent and refresh after every
- * action, so — like the collection screen — this page renders a client
+ * action, so - like the collection screen - this page renders a client
  * component inside a static shell rather than fetching on the server.
  */
 export default function GuildsPage() {

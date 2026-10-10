@@ -87,7 +87,7 @@ describe('rollCardVariant', () => {
     expect(result).toEqual({ isFullArt: true, isShiny: false });
   });
 
-  it('gives every card — even a Legendary — exactly the global shiny gate', () => {
+  it('gives every card - even a Legendary - exactly the global shiny gate', () => {
     // First draw (full-art gate) misses, second (shiny) hits 1/3000 exactly.
     const result = rollCardVariant(
       'LEGENDARY',
@@ -136,7 +136,7 @@ describe('variant drop rates', () => {
     for (let i = 0; i < trials; i += 1) {
       if (rollCardVariant('COMMON', random).isShiny) shiny += 1;
     }
-    // Expect ~20; accept wide bounds — the pin is the mechanism, not luck.
+    // Expect ~20; accept wide bounds - the pin is the mechanism, not luck.
     expect(shiny).toBeGreaterThan(5);
     expect(shiny).toBeLessThan(40);
   });

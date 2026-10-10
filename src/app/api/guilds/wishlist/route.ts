@@ -1,10 +1,10 @@
 /**
  * app/api/guilds/wishlist/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/guilds/wishlist` — showcase the one card you are hunting.
+ * `POST /api/guilds/wishlist` - showcase the one card you are hunting.
  *
  * Body: `{ "cardId": "…" }`. One want per member: setting a new target
- * replaces the old one, so the hub always shows the current hunt — never a
+ * replaces the old one, so the hub always shows the current hunt - never a
  * stale stack of wishes.
  */
 

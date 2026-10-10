@@ -43,7 +43,7 @@ export interface DisplayCard {
   degraded: string[];
   /**
    * Moderation flag: the article's topic/imagery is sensitive. The blur
-   * switch only blurs flagged cards — `undefined` (older payloads) reads
+   * switch only blurs flagged cards - `undefined` (older payloads) reads
    * as unflagged, so nothing ever blurs by accident.
    */
   isSensitive?: boolean;

@@ -1,13 +1,13 @@
 /**
  * app/api/achievements/claim/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/achievements/claim` — grant an achievement's WikiBidous.
+ * `POST /api/achievements/claim` - grant an achievement's WikiBidous.
  *
  * Body: `{ "code": "WINS_10" }`. The threshold is re-evaluated server-side
  * (never trusted from the client); the catalogue upsert, unlock row and coin
  * credit land in one transaction, and the unique unlock pair turns a double
  * claim into a 409 instead of a double payout. Event-awarded guild codes
- * are not claimable — they land on their own.
+ * are not claimable - they land on their own.
  */
 
 import { NextResponse } from 'next/server';
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
       case 'not_found':
         return fail('Account no longer exists.', 401);
       case 'not_earned':
-        return fail('Threshold not met yet — keep playing.', 409, { code: 'NOT_EARNED' });
+        return fail('Threshold not met yet - keep playing.', 409, { code: 'NOT_EARNED' });
       case 'already_claimed':
         return fail('Already claimed.', 409, { code: 'ALREADY_CLAIMED' });
       case 'ok':

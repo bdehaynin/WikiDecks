@@ -280,7 +280,7 @@ function Conversation({
             </div>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-slate-500">No messages yet — say hello.</p>
+          <p className="py-6 text-center text-xs text-slate-500">No messages yet - say hello.</p>
         )}
         <div ref={bottomRef} />
       </div>

@@ -2,7 +2,7 @@
  * app/api/guilds/wishlist/gift/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for wishlist gifting: auth, validation and engine outcome
- * mapping — including the daily-cap 429 and the spare-copy guard. The engine
+ * mapping - including the daily-cap 429 and the spare-copy guard. The engine
  * is mocked: cap rolls and ownership checks live in `lib/server/guilds.ts`,
  * the 1/day rule in `lib/guilds.test.ts`.
  */

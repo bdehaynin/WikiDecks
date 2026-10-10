@@ -1,7 +1,7 @@
 /**
  * app/api/market/history/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/market/history` — realised price history (PRO only).
+ * `GET /api/market/history` - realised price history (PRO only).
  *
  * Query parameters:
  *   cardId=<id>   per-card history; omit for the global recent-sales feed

@@ -7,7 +7,7 @@
  * carry a verifiable HTTPS URL, a source page and a license, because an
  * override without attribution is barely better than the fair-use image it
  * replaces. URL liveness itself is verified by hand before an entry lands
- * here (see the module docs) — HTTP checks in unit tests would be slow and
+ * here (see the module docs) - HTTP checks in unit tests would be slow and
  * flaky.
  */
 

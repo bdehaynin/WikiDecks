@@ -1,7 +1,7 @@
 /**
  * app/api/crafting/trade-up-bulk/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/crafting/trade-up-bulk` — fuse several groups of five in one
+ * `POST /api/crafting/trade-up-bulk` - fuse several groups of five in one
  * batch transaction.
  *
  * Body: `{ "userCardIds": ["…", ×5, ×10, …] }`. Ids chunk in order; every

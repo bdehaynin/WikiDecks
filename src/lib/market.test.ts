@@ -4,7 +4,7 @@
  * Unit tests for marketplace pricing and sorting.
  *
  * The board route sorts with these functions, so the ordering players see
- * is pinned here — especially the effective-price rule that keeps unbid
+ * is pinned here - especially the effective-price rule that keeps unbid
  * listings out of the bargain basement.
  */
 

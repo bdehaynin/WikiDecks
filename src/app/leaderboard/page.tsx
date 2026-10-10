@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * Rankings are public — the shop window for signed-out visitors — so this
+ * Rankings are public - the shop window for signed-out visitors - so this
  * page fetches the board in the browser without requiring a session.
  */
 export default function LeaderboardPage() {

@@ -9,7 +9,7 @@
  * Progress is evaluated server-side on every load (thresholds live in
  * `lib/server/achievements.ts`), so the bars and the claim payouts read the
  * same truth. Claiming writes the server balance into `PlayerProvider`, the
- * same pattern as pack purchases — the client never computes coins itself.
+ * same pattern as pack purchases - the client never computes coins itself.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -120,7 +120,7 @@ export function AchievementsView() {
         <div>
           <h2 className="text-lg font-semibold text-white">Earn WikiBidous for playing</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            51 achievements across collecting, trading, battles, auctions and wealth — each pays
+            51 achievements across collecting, trading, battles, auctions and wealth - each pays
             WikiBidous when claimed.
           </p>
         </div>

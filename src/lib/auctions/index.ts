@@ -4,7 +4,7 @@
  * Auction-house rules: minimum bids, bid validation, escrow balance math and
  * settlement outcomes.
  *
- * Pure module — no I/O, no database — so the money-movement rules are
+ * Pure module - no I/O, no database - so the money-movement rules are
  * unit-testable without a database. The routes in `src/app/api/auctions/*`
  * enforce these rules inside Prisma transactions; this file only computes the
  * answers from stored state.
@@ -14,7 +14,7 @@
  * A bid *moves* coins, it does not promise them. Placing a bid deducts the
  * full bid amount from the bidder immediately; outbidding someone refunds
  * their escrowed amount in the same transaction. Settlement therefore only
- * credits the seller — the winner's coins left their balance when they bid,
+ * credits the seller - the winner's coins left their balance when they bid,
  * and every loser has already been refunded.
  */
 
@@ -30,8 +30,8 @@ export const AUCTION_MIN_BID = 1;
 export const AUCTION_MIN_RAISE_BPS = 500;
 
 /**
- * Marketplace fee on instant buyouts, in basis points (500 = 5%). Burned —
- * credited to nobody — as a coin sink against economy inflation. Auctions
+ * Marketplace fee on instant buyouts, in basis points (500 = 5%). Burned -
+ * credited to nobody - as a coin sink against economy inflation. Auctions
  * won by bidding pay no fee.
  */
 export const MARKETPLACE_FEE_BPS = 500;
@@ -86,7 +86,7 @@ export type BidValidation =
  * Decide whether a bid may be placed, before any coins move.
  *
  * Order matters: lifecycle checks first (so an ended auction reports
- * `ENDED` rather than `TOO_LOW`), then ownership, then price, then funds —
+ * `ENDED` rather than `TOO_LOW`), then ownership, then price, then funds -
  * each mapping to a distinct HTTP status in the route.
  */
 export function validateBid(input: {
@@ -131,7 +131,7 @@ export interface EscrowMovement {
 /**
  * Compute the coin movements for a bid that passed `validateBid`.
  *
- * A bidder raising their *own* standing bid only pays the difference — they
+ * A bidder raising their *own* standing bid only pays the difference - they
  * already escrowed `auction.currentBid`, so charging the full amount again
  * would double-charge them. A new highest bidder pays in full and the
  * previous holder is refunded their entire escrow.
@@ -156,8 +156,8 @@ export function escrowMovement(input: {
 /**
  * Apply an `EscrowMovement` to in-memory balances.
  *
- * Exists so the refund invariant — the outbid player ends whole, the bidder
- * ends down by exactly their new escrow — is pinned by unit tests rather
+ * Exists so the refund invariant - the outbid player ends whole, the bidder
+ * ends down by exactly their new escrow - is pinned by unit tests rather
  * than trusted to the route's update statements.
  */
 export function applyEscrowBalances(input: {
@@ -187,7 +187,7 @@ export type SettleOutcome =
  *
  * `highestBid` is the standing bid (`null` while nobody bid). Anything that
  * is not ACTIVE is already settled; anything whose clock has not run out is
- * left alone — settlement is idempotent, so a retry or a double cron tick
+ * left alone - settlement is idempotent, so a retry or a double cron tick
  * settles each auction at most once.
  */
 export function settleOutcome(input: {
@@ -223,7 +223,7 @@ export type ListingInputError =
  *
  * Accepts the legacy `minBid` field as an alias for `startingBid` so older
  * clients keep working after the column rename. A buyout price, when given,
- * must be a positive integer strictly above the reserve — a buyout at or
+ * must be a positive integer strictly above the reserve - a buyout at or
  * below the opening bid would let the first bidder end the auction for
  * nothing extra.
  */
@@ -297,7 +297,7 @@ export type BuyoutValidation = { ok: true; price: number } | { ok: false; reason
  *
  * Same check order as `validateBid` (lifecycle, ownership, offer, funds)
  * so both entry points report the same way. Unlike bidding there is no
- * minimum to compute — the price is the seller's fixed offer.
+ * minimum to compute - the price is the seller's fixed offer.
  */
 export function validateBuyout(input: {
   auction: AuctionLike & { buyoutPrice: number | null };

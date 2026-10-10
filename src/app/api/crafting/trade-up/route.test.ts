@@ -2,7 +2,7 @@
  * app/api/crafting/trade-up/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for trade-up crafting: auth, input validation and every
- * engine outcome. The engine is mocked — instance consumption truth lives
+ * engine outcome. The engine is mocked - instance consumption truth lives
  * in the transactional service, validation truth in
  * `lib/server/crafting.test.ts`.
  */

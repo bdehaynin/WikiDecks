@@ -46,7 +46,7 @@ interface PlayerContextValue {
   refresh: () => Promise<void>;
   /** Subscription tier string ("FREE" / "PRO"). Display only. */
   tier: string;
-  /** Whether PRO is currently live. Display only — routes re-check. */
+  /** Whether PRO is currently live. Display only - routes re-check. */
   isPro: boolean;
 }
 

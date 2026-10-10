@@ -5,7 +5,7 @@
  * misses build/persist/warm, and bad titles, missing articles,
  * ineligible pages and imageless articles resolve to typed outcomes.
  *
- * Prisma, Wikipedia and the quiz cache are mocked — the pipeline shape
+ * Prisma, Wikipedia and the quiz cache are mocked - the pipeline shape
  * (lookup → profile → upsert → warm) is what this pins. Like
  * `server/crafting.ts`, this module skips the `server-only` marker so
  * tests can import it.

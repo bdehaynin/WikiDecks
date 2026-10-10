@@ -1,13 +1,13 @@
 /**
  * app/api/user/avatar/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/user/avatar` — the caller's card photo with its saved frame.
- * `POST /api/user/avatar` — set it (`{ cardId, focalX?, focalY? }`) or clear
+ * `GET /api/user/avatar` - the caller's card photo with its saved frame.
+ * `POST /api/user/avatar` - set it (`{ cardId, focalX?, focalY? }`) or clear
  * it (`{ removeAvatar: true }`).
  *
  * Setting proves ownership: the caller must hold at least one `UserCard`
- * copy of the article (403 otherwise). Focal axes are integers 0–100
- * (400 otherwise — never clamped, so a broken slider cannot silently store
+ * copy of the article (403 otherwise). Focal axes are integers 0-100
+ * (400 otherwise - never clamped, so a broken slider cannot silently store
  * a frame the player never chose). The photo is an article, not a copy, so
  * trading the copy away never orphans it; the UI falls back until re-picked.
  */

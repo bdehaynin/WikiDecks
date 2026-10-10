@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Permissive card search: one query checks the title AND the article text.
  *
- * Pure module — no I/O. `cardMatchesQuery` is the contract the database
+ * Pure module - no I/O. `cardMatchesQuery` is the contract the database
  * queries mirror (`contains` on title OR snippet, case-insensitive), so the
  * in-memory fallback path and the Postgres path agree by construction. Unit
  * tests pin this file; the routes are thin translations of it.
@@ -21,7 +21,7 @@ export function normalizeQuery(query: string): string {
  *
  * An empty query matches everything (it means "no filter", not "match
  * nothing"). Otherwise the normalised query must appear in the title, the
- * snippet, or across their boundary — so "bishop" finds both "Bishop" cards
+ * snippet, or across their boundary - so "bishop" finds both "Bishop" cards
  * and cards whose summary mentions one.
  */
 export function cardMatchesQuery(

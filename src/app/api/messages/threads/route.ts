@@ -1,7 +1,7 @@
 /**
  * app/api/messages/threads/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/messages/threads` — one entry per conversation partner: the
+ * `GET /api/messages/threads` - one entry per conversation partner: the
  * latest message preview, unread count, and who it is with.
  *
  * Grouped in JS from the caller's recent messages (see `groupConversations`

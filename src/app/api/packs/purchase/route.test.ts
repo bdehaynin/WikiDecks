@@ -6,8 +6,8 @@
  *
  * No database, no network: the session, Turnstile and Prisma are mocked.
  * The draw itself runs for real (seeded by the server at runtime), so the
- * assertions pin structural properties — slot count, ascending reveal,
- * per-slot variants — rather than exact cards. Atomicity and race safety
+ * assertions pin structural properties - slot count, ascending reveal,
+ * per-slot variants - rather than exact cards. Atomicity and race safety
  * live in the `UPDATE ... WHERE coins >= cost` pattern, which the
  * insufficient-funds case exercises from the route's side.
  */

@@ -8,7 +8,7 @@
  *
  *   1. Three different hosts and URL shapes (en.wikipedia.org, wikimedia.org,
  *      and the /w/api.php action endpoint).
- *   2. A mandatory, policy-compliant `User-Agent` — requests without one are
+ *   2. A mandatory, policy-compliant `User-Agent` - requests without one are
  *      answered with HTTP 429.
  *   3. Non-normalised inputs (spaces vs underscores, redirect targets,
  *      lowercased titles) that silently produce zero pageviews if ignored.
@@ -350,7 +350,7 @@ async function requestJson(url: string, attempt: number): Promise<unknown> {
 /**
  * Rate-limited, cached, retrying JSON GET with schema validation.
  *
- * A schema mismatch is *not* retried — if the upstream shape changed,
+ * A schema mismatch is *not* retried - if the upstream shape changed,
  * retrying three times just wastes the caller's latency. It fails fast with
  * a message that names the offending endpoint.
  */
@@ -390,7 +390,7 @@ function prettifyIssues(error: z.ZodError): string {
  * and User-Agent handling.
  *
  * Prefer the purpose-built fetchers (`getCardProfile`, …) for article data.
- * This exists for one-off endpoints those don't cover — currently navbox
+ * This exists for one-off endpoints those don't cover - currently navbox
  * discovery (`lib/categories/navbox.ts`). `format`/`formatversion` are set
  * automatically; callers pass only their endpoint's parameters.
  */
@@ -533,7 +533,7 @@ function encodeTitlePath(title: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Page Summary API — description + artwork
+// 1. Page Summary API - description + artwork
 // ---------------------------------------------------------------------------
 
 export interface ArticleSummary {
@@ -561,7 +561,7 @@ export interface ArticleSummary {
  *
  * When the summary carries no lead image (abstract topics like "Jazz" often
  * have none), the MediaWiki Action API (`prop=pageimages`) is queried for
- * the first body image instead of leaving the card artless — see
+ * the first body image instead of leaving the card artless - see
  * `getPageImageFallback`. A failed fallback degrades to `null`, never to an
  * exception: missing art must not fail card generation.
  */
@@ -599,7 +599,7 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
  * First body image for a title via the Action API (`prop=pageimages`).
  *
  * Returns the 1000px thumbnail URL, or `null` when the article has no
- * suitable image — or when the lookup itself fails. Callers treat `null`
+ * suitable image - or when the lookup itself fails. Callers treat `null`
  * as "render the artless fallback", so this function never throws.
  */
 export async function getPageImageFallback(title: string): Promise<string | null> {
@@ -626,7 +626,7 @@ export async function getPageImageFallback(title: string): Promise<string | null
  *
  * ## Order matters
  *
- * `displaytitle` is *HTML*, not text — the API returns things like
+ * `displaytitle` is *HTML*, not text - the API returns things like
  *
  *   <span lang="en" dir="ltr"><span class="mw-page-title-main">Ada Lovelace</span></span>
  *   <i>Dune</i> (novel)
@@ -662,7 +662,7 @@ function decodeHtmlEntities(value: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Pageviews API — rarity
+// 2. Pageviews API - rarity
 // ---------------------------------------------------------------------------
 
 export interface PageviewSummary {
@@ -747,7 +747,7 @@ export async function getPageviewSummary(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Action API — size, references, categories, links
+// 3. Action API - size, references, categories, links
 // ---------------------------------------------------------------------------
 
 export interface ArticleMetrics {
@@ -1089,7 +1089,7 @@ export interface CardProfile {
   /**
    * Legal artwork override for this title, from `ARTWORK_OVERRIDES`.
    * Takes precedence over `imageUrl`/`thumbnailUrl` wherever the card is
-   * rendered (see `resolveCardImage`). Null for titles without an override —
+   * rendered (see `resolveCardImage`). Null for titles without an override -
    * those keep their Wikipedia thumbnail.
    */
   customImageUrl: string | null;
@@ -1143,7 +1143,7 @@ export interface CardProfileOptions {
  * Build a complete, playable card from an article title.
  *
  * Resolution order is deliberate:
- *   1. Action API first — it is the only endpoint that tells us the canonical
+ *   1. Action API first - it is the only endpoint that tells us the canonical
  *      title after redirects. Pageviews are recorded against the *target*, so
  *      asking before we know the target can silently return zero.
  *   2. Summary + pageviews then run concurrently against the resolved title.
@@ -1184,7 +1184,7 @@ export async function getCardProfile(
  * Kept as a named helper (rather than inline) so the precedence rule has one
  * home even inside this file: the override map wins over scraped thumbnails,
  * and a title with no entry keeps Wikipedia art. A DB-level `customImageUrl`
- * set later still outranks this — see `resolveCardImage`.
+ * set later still outranks this - see `resolveCardImage`.
  */
 function legalArtwork(canonical: string): {
   customImageUrl: string | null;
@@ -1202,8 +1202,8 @@ function legalArtwork(canonical: string): {
  *
  * Split out from `getCardProfile` so `getCardProfiles` can reuse the metrics
  * it already retrieved in one batched action-API call. Before this split every
- * article's structural metrics were fetched twice — once in the batch and once
- * more per title — which doubled action-API traffic and made transient 429s
+ * article's structural metrics were fetched twice - once in the batch and once
+ * more per title - which doubled action-API traffic and made transient 429s
  * considerably more likely.
  */
 async function composeCardProfile(
@@ -1303,7 +1303,7 @@ async function composeCardProfile(
  *
  * Structural metrics are fetched in one batched action-API call (including
  * continuation pages, so DEF is scored on complete data), then summary and
- * pageview lookups run with bounded concurrency against those metrics — no
+ * pageview lookups run with bounded concurrency against those metrics - no
  * second metrics fetch per title. Per-article failures resolve to `null`
  * instead of rejecting, so one bad title cannot blank out a whole booster pack.
  */
@@ -1326,7 +1326,7 @@ export async function getCardProfiles(
     } catch (error) {
       // A transient upstream failure drops a single card. That is the right
       // behaviour (one bad title must not blank a whole booster pack), but it
-      // must not be silent in development — otherwise "why is this card
+      // must not be silent in development - otherwise "why is this card
       // missing?" is unanswerable.
       if (process.env.NODE_ENV !== 'production') {
         const reason = error instanceof Error ? error.message : String(error);
@@ -1391,7 +1391,7 @@ export async function searchWikipediaTitles(
  *
  * Candidate feed for pack top-ups: when a rarity bucket is empty locally,
  * random articles are resolved through the card pipeline until one lands
- * naturally in the missing tier. Capped — this is a bounded lottery, not
+ * naturally in the missing tier. Capped - this is a bounded lottery, not
  * a trawl.
  */
 export async function fetchRandomTitles(count = 5): Promise<string[]> {

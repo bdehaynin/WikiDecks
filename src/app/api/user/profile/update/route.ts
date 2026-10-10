@@ -1,11 +1,11 @@
 /**
  * app/api/user/profile/update/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/user/profile/update` — rename the caller's account.
+ * `POST /api/user/profile/update` - rename the caller's account.
  *
- * Body: `{ "username": "…" }`. Trimmed, 3–20 chars, `[a-zA-Z0-9_-]`
+ * Body: `{ "username": "…" }`. Trimmed, 3-20 chars, `[a-zA-Z0-9_-]`
  * (shape checked in `lib/username.ts`); the name must be unused
- * case-insensitively by anyone else (409 otherwise — usernames identify
+ * case-insensitively by anyone else (409 otherwise - usernames identify
  * duel rivals and mention targets, so near-collisions are refused too).
  * OAuth users rename exactly like credentials users: creation method is
  * not identity. The session JWT refreshes through `update()` (see the
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
         return fail('A new username is required.', 400);
       case 'BAD_LENGTH':
         return fail(
-          `Usernames must be ${USERNAME_MIN_LENGTH}–${USERNAME_MAX_LENGTH} characters.`,
+          `Usernames must be ${USERNAME_MIN_LENGTH}-${USERNAME_MAX_LENGTH} characters.`,
           400,
         );
       case 'BAD_CHARS':

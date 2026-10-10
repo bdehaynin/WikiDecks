@@ -5,15 +5,15 @@
  * ---------------------------------------------------------------------------
  * The standard-booster stockpile: live count, refill countdown, and opening.
  *
- * One booster accrues per period up to 10 (10 min standard, 3 min PRO — see
+ * One booster accrues per period up to 10 (10 min standard, 3 min PRO - see
  * `lib/boosters.ts` and `TIER_LIMITS`); each
  * opening spends one and mints 5 cards on the official drop rates with a
  * guaranteed Rare-or-better floor. Openings carry a single-use Turnstile
- * token like paid purchases — standard packs are the most farmable surface.
+ * token like paid purchases - standard packs are the most farmable surface.
  *
  * The countdown ticks every second from the server-provided refill stamp.
  * When it crosses zero below the cap, the stockpile is re-read (the server
- * is the authority on accrual — the client never increments the count
+ * is the authority on accrual - the client never increments the count
  * itself), which resets the cooldown for the next pack.
  */
 
@@ -213,7 +213,7 @@ export function StandardBoostersPanel() {
 /**
  * The 0-pack state: status badge with the live refill countdown, a vibrant
  * instant-recharge CTA (Stripe, 10 packs), and a subdued PRO card. The open
- * action is replaced — not merely dimmed — because there is nothing to
+ * action is replaced - not merely dimmed - because there is nothing to
  * open until the stockpile refills or recharges.
  */
 function ExhaustedStockpile({
@@ -251,7 +251,7 @@ function ExhaustedStockpile({
       >
         {isRecharging
           ? 'Redirection…'
-          : `Rechargez ${PACK_RECHARGE_PACKS} paquets — ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
+          : `Rechargez ${PACK_RECHARGE_PACKS} paquets - ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
       </button>
 
       <section
@@ -269,11 +269,11 @@ function ExhaustedStockpile({
         <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
           <li className="flex items-start gap-2">
             <Timer className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
-            Paquets plus vite — un nouveau paquet toutes les 3 minutes au lieu de 10.
+            Paquets plus vite - un nouveau paquet toutes les 3 minutes au lieu de 10.
           </li>
           <li className="flex items-start gap-2">
             <Gift className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
-            Pack PRO chaque jour — 15 cartes de rareté ++, gratuit une fois par jour.
+            Pack PRO chaque jour - 15 cartes de rareté ++, gratuit une fois par jour.
           </li>
         </ul>
       </section>

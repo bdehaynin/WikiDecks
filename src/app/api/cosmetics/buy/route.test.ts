@@ -2,7 +2,7 @@
  * app/api/cosmetics/buy/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for cosmetic purchases: auth, validation, coin deduction,
- * Stripe handoff and every engine outcome. The engine is mocked — threshold
+ * Stripe handoff and every engine outcome. The engine is mocked - threshold
  * truth (ownership, PRO gates) lives in `lib/server/cosmetics.test.ts`.
  */
 

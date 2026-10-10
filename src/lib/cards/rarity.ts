@@ -7,10 +7,10 @@
  * pageviews (the spec's "monthly pageviews"):
  *
  *   < 50          COMMON      (C)
- *   50 – 249      PC          (PC, displays as "Uncommon")
- *   250 – 999     RARE        (R)
- *   1,000 – 4,999 SUPER_RARE  (SR)
- *   5,000 – 19,999 ULTRA_RARE (UR)
+ *   50 - 249      PC          (PC, displays as "Uncommon")
+ *   250 - 999     RARE        (R)
+ *   1,000 - 4,999 SUPER_RARE  (SR)
+ *   5,000 - 19,999 ULTRA_RARE (UR)
  *   20,000+       LEGENDARY   (L)
  *
  * This module is the single source of truth for the ladder. `lib/scoring.ts`
@@ -21,7 +21,7 @@
  *
  * The Prisma enum carries a seventh tier (`LEGENDARY_PLUS`) that predates
  * this calibration and may exist on old rows. It is *not* part of the spec
- * ladder above and no pageview count maps to it — it is reserved, exactly as
+ * ladder above and no pageview count maps to it - it is reserved, exactly as
  * before, for something beyond Legendary. All tables that must name every
  * tier (power bonuses, pack weights, colour tokens) keep their entry; only
  * the pageview mapping stops at LEGENDARY.

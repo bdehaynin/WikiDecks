@@ -20,7 +20,7 @@ import {
 
 describe('rarityForPageviews', () => {
   it.each([
-    // [pageviews, expected tier] — every boundary, both sides.
+    // [pageviews, expected tier] - every boundary, both sides.
     [0, 'COMMON'],
     [49, 'COMMON'],
     [50, 'PC'],

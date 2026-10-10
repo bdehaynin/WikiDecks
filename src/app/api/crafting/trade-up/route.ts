@@ -1,7 +1,7 @@
 /**
  * app/api/crafting/trade-up/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/crafting/trade-up` — fuse 5 copies of one tier into 1 of the
+ * `POST /api/crafting/trade-up` - fuse 5 copies of one tier into 1 of the
  * next.
  *
  * Body: `{ "userCardIds": ["…", ×5] }`. Every input must be owned, share one

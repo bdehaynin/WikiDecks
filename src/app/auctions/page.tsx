@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 /**
  * The auction house is session-dependent (balances, PRO analytics) and
- * refreshes after every bid, so — like the collection screen — it renders a
+ * refreshes after every bid, so - like the collection screen - it renders a
  * client component inside a static shell rather than fetching on the server.
  */
 export default function AuctionsPage() {

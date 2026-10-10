@@ -1,7 +1,7 @@
 /**
  * app/api/stripe/webhook/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/stripe/webhook` — the only place money and PRO status are granted.
+ * `POST /api/stripe/webhook` - the only place money and PRO status are granted.
  *
  * ## Why the webhook, not the checkout return
  *
@@ -12,7 +12,7 @@
  *
  * ## Signature verification is the authentication
  *
- * This route has no session — Stripe calls it, not the player. `stripe-signature`
+ * This route has no session - Stripe calls it, not the player. `stripe-signature`
  * checked against `STRIPE_WEBHOOK_SECRET` is what stops anyone from POSTing
  * fake "payment succeeded" events. The raw body must reach the check
  * byte-identical, so this handler reads `req.text()` and never parses JSON
@@ -117,7 +117,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
   if (kind === 'packs') {
     // Instant booster recharge: credit PACK_RECHARGE_PACKS stockpiled packs,
     // capped at BOOSTER_CAP. The count comes from the server table, never
-    // from session metadata — a forged `packs` value buys nothing extra.
+    // from session metadata - a forged `packs` value buys nothing extra.
     try {
       await prisma.$transaction(async (tx) => {
         await tx.packRecharge.create({

@@ -1,12 +1,12 @@
 /**
  * app/api/collection/dust/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/collection/dust` — recycle an owned copy for 1 coin.
+ * `POST /api/collection/dust` - recycle an owned copy for 1 coin.
  *
  * Body: `{ "userCardId": "…" }`. One transaction: the copy is deleted and the
  * coin credited together, so a retry can never credit twice for one copy
  * (the second attempt finds nothing and hears 404). Copies locked in an
- * ACTIVE auction or a PENDING trade are refused with 409 — deleting them
+ * ACTIVE auction or a PENDING trade are refused with 409 - deleting them
  * would strand someone else's escrow. Favorited copies are refused with
  * 400: the star is an explicit lock against accidental loss.
  */

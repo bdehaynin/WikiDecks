@@ -4,7 +4,7 @@
  * Route tests for showcase curation: auth, pick/theme validation and the
  * server-gate mapping (too many → 400, unowned → 403, broke → 402).
  *
- * Persistence (`lib/server/showcase`) is mocked — slot math and the guarded
+ * Persistence (`lib/server/showcase`) is mocked - slot math and the guarded
  * coin spends live behind a database; parsing and status mapping are what
  * this pins.
  */

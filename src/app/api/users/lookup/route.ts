@@ -1,11 +1,11 @@
 /**
  * app/api/users/lookup/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/users/lookup?username=...` — resolve a player for PvP challenges.
+ * `GET /api/users/lookup?username=...` - resolve a player for PvP challenges.
  *
  * Returns `{ id, username }` or 404. Case-insensitive exact match: usernames
  * are unique, so there is at most one hit and nothing here enumerates the
- * user table. Requires a session — anonymous callers get no player directory.
+ * user table. Requires a session - anonymous callers get no player directory.
  */
 
 import { NextResponse } from 'next/server';

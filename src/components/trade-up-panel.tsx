@@ -6,7 +6,7 @@
  * Trade-up crafting: fuse 5 copies of one tier into 1 of the next.
  *
  * The panel groups the player's unlocked copies by tier (auction-escrowed
- * copies are excluded — crafting them would strand escrow) and auto-picks
+ * copies are excluded - crafting them would strand escrow) and auto-picks
  * the first five of the selected tier. When the five share a collection tag
  * the panel names the inheritance up front; the server re-derives it anyway,
  * so a forged client claim steers nothing.
@@ -35,7 +35,7 @@ import { WikiCard } from './wiki-card';
 
 // Successor map mirrors `TRADE_UP_SUCCESSORS` in `lib/server/crafting.ts`
 // (pinned by `crafting.test.ts`). Duplicated rather than imported because
-// the server module pulls in Prisma/pg, which cannot ship to the browser —
+// the server module pulls in Prisma/pg, which cannot ship to the browser -
 // and the route re-validates everything anyway, so drift fails closed.
 const CRAFT_COUNT = 5;
 
@@ -179,7 +179,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             Fuse 5 copies of one tier into 1 of the next. Five inputs sharing a collection tag
-            inherit it — mixed inputs draw from the global pool.
+            inherit it - mixed inputs draw from the global pool.
           </p>
         </div>
       </div>
