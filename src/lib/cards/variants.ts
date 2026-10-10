@@ -45,6 +45,17 @@ export const FULL_ART_ELIGIBLE: ReadonlyArray<RarityTier> = [
   'LEGENDARY_PLUS',
 ] as const;
 
+/**
+ * Tiers rendering the holographic border on rarity alone (no treatment
+ * needed). Same ladder as full-art eligibility: SR and above.
+ */
+export const HOLO_BORDER_TIERS: ReadonlyArray<RarityTier> = [
+  'SUPER_RARE',
+  'ULTRA_RARE',
+  'LEGENDARY',
+  'LEGENDARY_PLUS',
+] as const;
+
 export interface CardVariant {
   isFullArt: boolean;
   isShiny: boolean;
@@ -56,6 +67,18 @@ export const STANDARD_VARIANT: CardVariant = { isFullArt: false, isShiny: false 
 /** True when the delivered tier may roll full art. */
 export function isFullArtEligible(tier: RarityTier): boolean {
   return (FULL_ART_ELIGIBLE as readonly RarityTier[]).includes(tier);
+}
+
+/**
+ * Holographic border eligibility: full art, shiny, or base rarity SR+.
+ *
+ * Treatments trigger it at *any* tier (a shiny Common still holos);
+ * otherwise the ladder decides. Non-eligible cards (C/PC/R, standard
+ * printing) omit the wrapper entirely.
+ */
+export function hasHolographicBorder(rarity: RarityTier, variant: CardVariant): boolean {
+  if (variant.isFullArt || variant.isShiny) return true;
+  return (HOLO_BORDER_TIERS as readonly RarityTier[]).includes(rarity);
 }
 
 /**

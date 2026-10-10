@@ -6,8 +6,9 @@ import { Eye, EyeOff, Puzzle, Shield, Star, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
-import { STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
+import { hasHolographicBorder, STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
+import { HOLO_BORDER, rarityStyle } from '@/lib/rarity-styles';
 import { useArtworkBlur } from '@/lib/settings';
 import type { DisplayCard } from '@/lib/card-types';
 
@@ -141,6 +142,10 @@ export function WikiCard({
   // sheen across the frame; the two treatments compose freely.
   const fullArt = treatment.isFullArt;
   const shiny = treatment.isShiny;
+  // Holographic border: full art, shiny, or base rarity SR and above. The
+  // ring/shadow accent comes from the per-tier map; the shimmer sweep below
+  // reuses the foil keyframes with the tier's own glow colour.
+  const holo = hasHolographicBorder(card.rarity, treatment);
   // Moderation preference: blur flagged card photos until the player opts
   // out globally or peeks at this one ("Click to reveal" toggles per
   // card). The switch alone never blurs: `isSensitive` must also hold, so
@@ -187,6 +192,7 @@ export function WikiCard({
         skin.body,
         skin.frame,
         shiny && 'ring-2 ring-fuchsia-300/70',
+        holo && HOLO_BORDER[card.rarity],
         interactive && 'transition-transform hover:-translate-y-1',
         selectable &&
           'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
@@ -194,6 +200,17 @@ export function WikiCard({
         className,
       )}
     >
+      {/* Holographic shimmer sweep in the tier's glow colour (CSS var,
+          so one overlay serves every tier); the ring/shadow accent on the
+          frame comes from the per-tier map above. */}
+      {holo ? (
+        <div
+          aria-hidden
+          data-testid="holo-border"
+          style={rarityStyle(card.rarity)}
+          className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-[linear-gradient(115deg,transparent_30%,var(--rarity-glow)_50%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
+        />
+      ) : null}
       {/* Artwork viewport: 38% of the face (inside the 35–40% spec band),
           the full-bleed background for full-art printings. */}
       <div

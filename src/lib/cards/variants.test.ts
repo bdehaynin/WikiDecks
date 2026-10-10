@@ -12,6 +12,8 @@ import type { RarityTier } from '../scoring';
 import { RARITY_TIERS } from '../scoring';
 import {
   FULL_ART_CHANCE,
+  HOLO_BORDER_TIERS,
+  hasHolographicBorder,
   hasVariant,
   isFullArtEligible,
   rollCardVariant,
@@ -37,6 +39,29 @@ describe('isFullArtEligible', () => {
     ]);
     for (const tier of ['COMMON', 'PC', 'RARE'] as RarityTier[]) {
       expect(isFullArtEligible(tier)).toBe(false);
+    }
+  });
+});
+
+describe('hasHolographicBorder', () => {
+  it('holos SR and above on rarity alone', () => {
+    expect(HOLO_BORDER_TIERS).toEqual(['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY', 'LEGENDARY_PLUS']);
+    for (const tier of ['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY', 'LEGENDARY_PLUS'] as const) {
+      expect(hasHolographicBorder(tier, STANDARD_VARIANT)).toBe(true);
+    }
+  });
+
+  it('holos full-art and shiny cards at any tier', () => {
+    for (const tier of ['COMMON', 'PC', 'RARE'] as const) {
+      expect(hasHolographicBorder(tier, { isFullArt: true, isShiny: false })).toBe(true);
+      expect(hasHolographicBorder(tier, { isFullArt: false, isShiny: true })).toBe(true);
+      expect(hasHolographicBorder(tier, { isFullArt: true, isShiny: true })).toBe(true);
+    }
+  });
+
+  it('omits the wrapper for standard low-tier printings', () => {
+    for (const tier of ['COMMON', 'PC', 'RARE'] as const) {
+      expect(hasHolographicBorder(tier, STANDARD_VARIANT)).toBe(false);
     }
   });
 });

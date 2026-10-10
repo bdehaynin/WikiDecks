@@ -79,3 +79,36 @@ describe('WikiCard sensitive blur', () => {
     expect(await screen.findByTitle(/reveal this artwork/i)).toBeTruthy();
   });
 });
+
+describe('WikiCard holographic border', () => {
+  it('holos SR+ printings on rarity alone', () => {
+    render(<WikiCard card={testCard({ rarity: 'SUPER_RARE' })} />);
+    expect(screen.getByTestId('holo-border')).toBeTruthy();
+  });
+
+  it('holos full-art and shiny cards at any tier', () => {
+    render(
+      <WikiCard
+        card={testCard({ rarity: 'COMMON' })}
+        variant={{ isFullArt: true, isShiny: false }}
+      />,
+    );
+    expect(screen.getByTestId('holo-border')).toBeTruthy();
+    cleanup();
+    render(
+      <WikiCard
+        card={testCard({ rarity: 'RARE' })}
+        variant={{ isFullArt: false, isShiny: true }}
+      />,
+    );
+    expect(screen.getByTestId('holo-border')).toBeTruthy();
+  });
+
+  it('omits the wrapper for standard low-tier printings', () => {
+    render(<WikiCard card={testCard({ rarity: 'COMMON' })} />);
+    expect(screen.queryByTestId('holo-border')).toBeNull();
+    cleanup();
+    render(<WikiCard card={testCard({ rarity: 'RARE' })} />);
+    expect(screen.queryByTestId('holo-border')).toBeNull();
+  });
+});
