@@ -81,6 +81,12 @@ export function formatBidTime(value: string | Date): string {
   return `${day} ${month}, ${hours}:${minutes}`;
 }
 
+/** `90_000` -> `1:30` (compact badge form of the refill countdown). */
+export function formatCountdownShort(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
+}
+
 /** Drop a trailing `.0` so `25.0M` renders as `25M`. */
 function trimZero(value: string): string {
   return value.replace(/\.0$/, '');

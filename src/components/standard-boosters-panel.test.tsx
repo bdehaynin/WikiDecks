@@ -7,7 +7,7 @@
  * (the server accrues and resets — the client never invents packs).
  */
 
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { StandardBoostersPanel } from './standard-boosters-panel';
@@ -23,11 +23,13 @@ vi.mock('@/lib/api-client', () => ({
     cause instanceof Error ? cause.message : fallback,
   getBoosters: vi.fn(),
   openStandardBooster: vi.fn(),
+  startCheckout: vi.fn(),
 }));
 
-import { getBoosters } from '@/lib/api-client';
+import { getBoosters, startCheckout } from '@/lib/api-client';
 
 const mockedBoosters = vi.mocked(getBoosters);
+const mockedCheckout = vi.mocked(startCheckout);
 
 const T0 = new Date('2026-01-01T00:00:00.000Z').getTime();
 
@@ -88,5 +90,33 @@ describe('StandardBoostersPanel countdown', () => {
       vi.advanceTimersByTime(30_000);
     });
     expect(mockedBoosters).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('StandardBoostersPanel exhausted state', () => {
+  it('badges 0/10 with the refill countdown and replaces the open action', async () => {
+    mockedBoosters.mockResolvedValue(stock(0, 510_000));
+    render(<StandardBoostersPanel />);
+    await act(async () => {});
+    expect(screen.getByText(/paquets disponibles/i)).toBeTruthy();
+    expect(screen.getByText(/prochain dans/i)).toBeTruthy();
+    expect(screen.getByText('8:30')).toBeTruthy();
+    // The open action is replaced, not merely dimmed.
+    expect(screen.queryByRole('button', { name: /open standard booster/i })).toBeNull();
+    // Subdued PRO card at the foot.
+    expect(screen.getByText(/WikiDecks PRO/)).toBeTruthy();
+  });
+
+  it('starts a 10-pack Stripe recharge from the CTA', async () => {
+    mockedBoosters.mockResolvedValue(stock(0, 510_000));
+    mockedCheckout.mockResolvedValue({ sessionId: 's-1', url: null });
+    render(<StandardBoostersPanel />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /rechargez 10 paquets/i }));
+    await act(async () => {});
+    expect(mockedCheckout).toHaveBeenCalledWith('packs');
+    expect(screen.getByRole('button', { name: /rechargez 10 paquets/i }).textContent).toContain(
+      '$1.99',
+    );
   });
 });

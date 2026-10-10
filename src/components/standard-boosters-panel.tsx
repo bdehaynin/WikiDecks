@@ -18,16 +18,18 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gift, Loader2, PackageOpen } from 'lucide-react';
+import { Gift, Loader2, PackageOpen, Sparkles, Timer } from 'lucide-react';
 
 import {
   errorMessage,
   getBoosters,
   openStandardBooster,
+  startCheckout,
   type BoosterState,
 } from '@/lib/api-client';
 import type { PackOpening } from '@/lib/packs';
-import { formatNumber } from '@/lib/format';
+import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS, formatCents } from '@/lib/products';
+import { formatCountdownShort, formatNumber } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -54,6 +56,7 @@ export function StandardBoostersPanel() {
   const [error, setError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileSignal, setTurnstileSignal] = useState(0);
+  const [isRecharging, setIsRecharging] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const lastLoadRef = useRef(0);
 
@@ -92,6 +95,7 @@ export function StandardBoostersPanel() {
 
   const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
   const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening && botCheckPassed;
+  const exhausted = !isLoading && stock !== null && stock.boosters <= 0;
 
   async function open() {
     if (!canOpen) return;
@@ -114,6 +118,24 @@ export function StandardBoostersPanel() {
     } finally {
       setIsOpening(false);
       setTurnstileSignal((signal) => signal + 1);
+    }
+  }
+
+  /** Stripe recharge: 10 stockpiled packs now (see `lib/products.ts`). */
+  async function recharge() {
+    if (isRecharging) return;
+    setIsRecharging(true);
+    setError(null);
+    try {
+      const session = await startCheckout('packs');
+      if (!session.url) throw new Error('Checkout started but returned no URL.');
+      window.location.href = session.url;
+    } catch (cause) {
+      const message = errorMessage(cause, 'Checkout failed. Please try again.');
+      setError(message);
+      notify(message);
+    } finally {
+      setIsRecharging(false);
     }
   }
 
@@ -143,21 +165,32 @@ export function StandardBoostersPanel() {
             )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void open()}
-          disabled={!canOpen}
-          className="btn-primary"
-          title={!botCheckPassed ? 'Complete the challenge first' : undefined}
-        >
-          {isOpening ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          ) : (
-            <PackageOpen className="h-4 w-4" aria-hidden />
-          )}
-          {isOpening ? 'Opening…' : 'Open standard booster'}
-        </button>
+        {exhausted ? null : (
+          <button
+            type="button"
+            onClick={() => void open()}
+            disabled={!canOpen}
+            className="btn-primary"
+            title={!botCheckPassed ? 'Complete the challenge first' : undefined}
+          >
+            {isOpening ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <PackageOpen className="h-4 w-4" aria-hidden />
+            )}
+            {isOpening ? 'Opening…' : 'Open standard booster'}
+          </button>
+        )}
       </div>
+
+      {exhausted && stock ? (
+        <ExhaustedStockpile
+          cap={stock.cap}
+          nextRefillInMs={new Date(stock.nextRefillAt).getTime() - now}
+          isRecharging={isRecharging}
+          onRecharge={() => void recharge()}
+        />
+      ) : null}
 
       {isTurnstileConfigured ? (
         <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
@@ -174,5 +207,76 @@ export function StandardBoostersPanel() {
 
       {opening ? <BoosterReveal opening={opening} /> : null}
     </section>
+  );
+}
+
+/**
+ * The 0-pack state: status badge with the live refill countdown, a vibrant
+ * instant-recharge CTA (Stripe, 10 packs), and a subdued PRO card. The open
+ * action is replaced — not merely dimmed — because there is nothing to
+ * open until the stockpile refills or recharges.
+ */
+function ExhaustedStockpile({
+  cap,
+  nextRefillInMs,
+  isRecharging,
+  onRecharge,
+}: {
+  cap: number;
+  nextRefillInMs: number;
+  isRecharging: boolean;
+  onRecharge: () => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-col items-center gap-1 rounded-xl bg-surface-sunken px-4 py-4 text-center ring-1 ring-surface-border">
+        <p className="font-mono text-lg font-bold tabular-nums">
+          <span className="text-emerald-400">0</span>
+          <span className="text-slate-500"> / {cap}</span>
+        </p>
+        <p className="text-xs text-slate-500">paquets disponibles</p>
+        <p className="text-xs text-slate-400">
+          Prochain dans{' '}
+          <span className="font-mono tabular-nums text-emerald-300">
+            {formatCountdownShort(nextRefillInMs)}
+          </span>
+        </p>
+      </div>
+
+      <button
+        type="button"
+        onClick={onRecharge}
+        disabled={isRecharging}
+        className="w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-50"
+      >
+        {isRecharging
+          ? 'Redirection…'
+          : `Rechargez ${PACK_RECHARGE_PACKS} paquets — ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
+      </button>
+
+      <section
+        aria-label="WikiDecks PRO"
+        className="rounded-xl border border-violet-500/25 bg-violet-500/[0.06] p-4"
+      >
+        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+          <Sparkles className="h-4 w-4 text-violet-300" aria-hidden />
+          WikiDecks PRO
+        </h3>
+        <p className="mt-1 text-xs leading-relaxed text-slate-400">
+          Débloque paquets accélérés, pack premium quotidien, vue du marché, plus de défis et
+          d&apos;enchères actives.
+        </p>
+        <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
+          <li className="flex items-start gap-2">
+            <Timer className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
+            Paquets plus vite — un nouveau paquet toutes les 3 minutes au lieu de 10.
+          </li>
+          <li className="flex items-start gap-2">
+            <Gift className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
+            Pack PRO chaque jour — 15 cartes de rareté ++, gratuit une fois par jour.
+          </li>
+        </ul>
+      </section>
+    </div>
   );
 }

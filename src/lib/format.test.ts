@@ -8,11 +8,20 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { formatBidTime, formatNumber } from './format';
+import { formatBidTime, formatCountdownShort, formatNumber } from './format';
 
 describe('formatNumber', () => {
   it('groups thousands', () => {
     expect(formatNumber(1234567)).toBe('1,234,567');
+  });
+});
+
+describe('formatCountdownShort', () => {
+  it('renders compact M:SS badges', () => {
+    expect(formatCountdownShort(510_000)).toBe('8:30');
+    expect(formatCountdownShort(7_000)).toBe('0:07');
+    expect(formatCountdownShort(0)).toBe('0:00');
+    expect(formatCountdownShort(-5_000)).toBe('0:00');
   });
 });
 
