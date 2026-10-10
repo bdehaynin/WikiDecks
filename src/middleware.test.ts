@@ -1,0 +1,84 @@
+// @vitest-environment node
+/**
+ * middleware.test.ts
+ * ---------------------------------------------------------------------------
+ * Access-control contract: signed-out visitors only reach the landing and
+ * auth pages (everything else bounces to `/`); signed-in visitors never
+ * see the landing/auth pages (they go to `/pack`).
+ */
+
+import { getToken } from 'next-auth/jwt';
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { middleware } from './middleware';
+
+vi.mock('next-auth/jwt', () => ({ getToken: vi.fn() }));
+
+const mockedGetToken = vi.mocked(getToken);
+
+function request(path: string): NextRequest {
+  return new NextRequest(new URL(path, 'http://localhost'));
+}
+
+function locationOf(response: Response): string {
+  return response.headers.get('location') ?? '';
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('middleware, signed out', () => {
+  beforeEach(() => {
+    mockedGetToken.mockResolvedValue(null);
+  });
+
+  it.each([
+    '/collection',
+    '/marketplace',
+    '/duels',
+    '/auctions',
+    '/guilds',
+    '/pack',
+    '/settings',
+    '/trades',
+    '/messages',
+    '/friends',
+    '/profile',
+    '/catalog',
+    '/leaderboard',
+    '/achievements',
+    '/pro',
+    '/shop',
+  ])('redirects %s to the landing page', async (path) => {
+    const response = await middleware(request(path));
+    expect(response.status).toBe(307);
+    expect(locationOf(response)).toBe('http://localhost/');
+  });
+
+  it.each(['/', '/login', '/register'])('lets signed-out visitors open %s', async (path) => {
+    const response = await middleware(request(path));
+    expect(locationOf(response)).toBe('');
+  });
+});
+
+describe('middleware, signed in', () => {
+  beforeEach(() => {
+    mockedGetToken.mockResolvedValue({ id: 'user-1' } as never);
+  });
+
+  it.each(['/', '/login', '/register'])('sends %s to the pack stage', async (path) => {
+    const response = await middleware(request(path));
+    expect(response.status).toBe(307);
+    expect(locationOf(response)).toBe('http://localhost/pack');
+  });
+
+  it.each(['/collection', '/pack', '/duels', '/settings'])(
+    'lets signed-in players open %s',
+    async (path) => {
+      const response = await middleware(request(path));
+      expect(locationOf(response)).toBe('');
+    },
+  );
+});

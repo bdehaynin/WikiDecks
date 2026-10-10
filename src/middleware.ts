@@ -1,0 +1,53 @@
+/**
+ * src/middleware.ts
+ * ---------------------------------------------------------------------------
+ * Global access control: the marketing landing page (`/`) is the only page
+ * for signed-out visitors; every other page requires a session.
+ *
+ * - Signed out + public page (`/`, `/login`, `/register`) -> through.
+ * - Signed out + anything else -> redirect to `/` (the landing + signup).
+ * - Signed in + public page -> redirect to `/pack` (authenticated users
+ *   never see the marketing/auth pages).
+ * - Signed in + app page -> through.
+ *
+ * Session truth comes from `getToken` (the verified NextAuth JWT), not from
+ * cookie presence, so a forged or expired cookie cannot pass. `/api/*` is
+ * intentionally outside the matcher: API routes enforce auth themselves
+ * with `401` JSON (redirecting a `fetch` to an HTML page would break every
+ * client), while this middleware guards page navigation.
+ */
+
+import { getToken } from 'next-auth/jwt';
+import { NextResponse, type NextRequest } from 'next/server';
+
+/** Where signed-in visitors land instead of the marketing/auth pages. */
+export const SIGNED_IN_ENTRY = '/pack';
+
+/** Pages a signed-out visitor may open. Everything else needs a session. */
+export const PUBLIC_PAGES = new Set(['/', '/login', '/register']);
+
+function normalise(pathname: string): string {
+  if (pathname.length > 1 && pathname.endsWith('/')) return pathname.slice(0, -1);
+  return pathname;
+}
+
+export async function middleware(request: NextRequest) {
+  const pathname = normalise(request.nextUrl.pathname);
+  const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
+
+  if (token !== null) {
+    if (PUBLIC_PAGES.has(pathname)) {
+      return NextResponse.redirect(new URL(SIGNED_IN_ENTRY, request.url));
+    }
+    return NextResponse.next();
+  }
+
+  if (PUBLIC_PAGES.has(pathname)) return NextResponse.next();
+  return NextResponse.redirect(new URL('/', request.url));
+}
+
+export const config = {
+  // Everything except API routes (own 401s), Next internals and files
+  // carrying an extension (favicon, manifest, icons, card art, sw.js).
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)'],
+};

@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+/**
+ * components/landing-showcase.test.tsx
+ * ---------------------------------------------------------------------------
+ * Marketing content for the signed-out landing page: the rotating card
+ * carousel, the hero headline, and one row per game feature.
+ */
+
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { DisplayCard } from '@/lib/card-types';
+import { LandingFeatures, LandingHero, LandingHeroCarousel } from './landing-showcase';
+
+vi.mock('next/image', () => ({
+  default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} {...rest} />
+  ),
+}));
+
+function testCard(id: string, overrides: Partial<DisplayCard> = {}): DisplayCard {
+  return {
+    id,
+    wikiTitle: `Article ${id}`,
+    displayTitle: `Article ${id}`,
+    snippet: 'A real Wikipedia article.',
+    imageUrl: 'https://example.com/card.jpg',
+    rarity: 'RARE',
+    rarityLabel: 'Rare',
+    raritySlug: 'rare',
+    atk: 80,
+    def: 127,
+    power: 232,
+    pageviews: 12_400,
+    categories: ['Science'],
+    pageUrl: `https://en.wikipedia.org/wiki/Article_${id}`,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+    ...overrides,
+  };
+}
+
+const CARDS = Array.from({ length: 12 }, (_, index) => testCard(`card-${index + 1}`));
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('LandingHeroCarousel', () => {
+  it('rotates catalogue cards in an accessible showcase strip', () => {
+    render(<LandingHeroCarousel cards={CARDS} />);
+    const strip = screen.getByRole('img', { name: /rotating showcase/i });
+    expect(strip.textContent).toContain('Article card-1');
+    expect(strip.textContent).toContain('Article card-12');
+  });
+
+  it('renders nothing without cards', () => {
+    const { container } = render(<LandingHeroCarousel cards={[]} />);
+    expect(container.firstChild).toBeNull();
+  });
+});
+
+describe('LandingHero', () => {
+  it('leads with the encyclopedia headline', () => {
+    render(<LandingHero />);
+    expect(
+      screen.getByRole('heading', { name: /encyclopedia becomes your playground/i }),
+    ).toBeTruthy();
+    expect(screen.getByText(/every card comes from a real article/i)).toBeTruthy();
+  });
+});
+
+describe('LandingFeatures', () => {
+  it('covers every game feature in scroll order', () => {
+    render(<LandingFeatures cards={CARDS} />);
+    for (const title of [
+      'Open booster packs',
+      'Complete your album',
+      'Duel your friends in battle',
+      'Trade your duplicates',
+      'Sell at auction',
+      'Join a guild',
+      'Stay in touch',
+      'Climb the leaderboard',
+    ]) {
+      expect(screen.getByRole('region', { name: title })).toBeTruthy();
+    }
+  });
+
+  it('keeps marketing copy hyphen-only', () => {
+    const { container } = render(
+      <div>
+        <LandingHero />
+        <LandingFeatures cards={CARDS} />
+      </div>,
+    );
+    expect(container.textContent).not.toMatch(/[—–]/);
+  });
+});

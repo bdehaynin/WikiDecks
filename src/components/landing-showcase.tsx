@@ -1,0 +1,339 @@
+/**
+ * components/landing-showcase.tsx
+ * ---------------------------------------------------------------------------
+ * Signed-out marketing content for `/`: a rotating card carousel under the
+ * brand mark, the hero headline, and one row per game feature with a small
+ * card-based visual. Purely presentational and server-render friendly - the
+ * sticky signup form next to it owns the only client boundary (`AuthForm`).
+ *
+ * Copy stays hyphen-only (no em/en dashes) per house style.
+ */
+
+import {
+  ArrowLeftRight,
+  BookOpen,
+  Gavel,
+  MessageCircle,
+  PackageOpen,
+  Swords,
+  Trophy,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+
+import type { DisplayCard } from '@/lib/card-types';
+import { APP_NAME } from '@/lib/brand';
+import { cn } from '@/lib/cn';
+
+import { WikiCard } from './wiki-card';
+
+/** Rotating strip of catalogue cards across the top of the landing page. */
+export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }) {
+  if (cards.length === 0) return null;
+  const row = cards.slice(0, 12);
+
+  return (
+    <div
+      className="relative overflow-hidden"
+      role="img"
+      aria-label="A rotating showcase of collectible cards"
+    >
+      <div className="landing-marquee flex w-max gap-4 py-2">
+        {row.map((card) => (
+          <div key={card.id} className="w-40 shrink-0 sm:w-48">
+            <WikiCard card={card} interactive={false} />
+          </div>
+        ))}
+        {row.map((card) => (
+          <div key={`repeat-${card.id}`} className="w-40 shrink-0 sm:w-48" aria-hidden>
+            <WikiCard card={card} interactive={false} />
+          </div>
+        ))}
+      </div>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-surface to-transparent"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-surface to-transparent"
+      />
+    </div>
+  );
+}
+
+/** Brand mark, headline and supporting copy under the carousel. */
+export function LandingHero() {
+  return (
+    <div className="max-w-2xl">
+      <p className="flex items-center gap-2 text-sm font-semibold text-white">
+        <span
+          aria-hidden
+          className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 font-bold text-white shadow-card"
+        >
+          W
+        </span>
+        {APP_NAME}
+      </p>
+      <h1 className="mt-6 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+        The encyclopedia becomes your playground.
+      </h1>
+      <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-400">
+        Every card comes from a real article. Its readership sets its rarity, its length its attack,
+        its quality its defense.
+      </p>
+      <p className="mt-4 text-xs text-slate-600">
+        Free. Encyclopedia content from Wikipedia, under free license (CC BY-SA).
+      </p>
+    </div>
+  );
+}
+
+type FeatureKind =
+  'packs' | 'album' | 'duel' | 'trade' | 'auction' | 'guild' | 'chat' | 'leaderboard';
+
+interface Feature {
+  kind: FeatureKind;
+  icon: LucideIcon;
+  title: string;
+  description: string;
+}
+
+const FEATURES: readonly Feature[] = [
+  {
+    kind: 'packs',
+    icon: PackageOpen,
+    title: 'Open booster packs',
+    description: 'Random articles. The more an article is read, the rarer the card.',
+  },
+  {
+    kind: 'album',
+    icon: BookOpen,
+    title: 'Complete your album',
+    description:
+      'Sort your collection with tags, pin your favorites, and spot what you are missing.',
+  },
+  {
+    kind: 'duel',
+    icon: Swords,
+    title: 'Duel your friends in battle',
+    description: 'A quiz drawn from your own cards. Attack scores, defense absorbs.',
+  },
+  {
+    kind: 'trade',
+    icon: ArrowLeftRight,
+    title: 'Trade your duplicates',
+    description: 'Offer your duplicates for the cards you are missing, and negotiate live.',
+  },
+  {
+    kind: 'auction',
+    icon: Gavel,
+    title: 'Sell at auction',
+    description: 'List a card for auction, or snatch a bargain before the countdown ends.',
+  },
+  {
+    kind: 'guild',
+    icon: Users,
+    title: 'Join a guild',
+    description: 'Team up, chat, and climb the ranks together.',
+  },
+  {
+    kind: 'chat',
+    icon: MessageCircle,
+    title: 'Stay in touch',
+    description: 'Add friends, message them, and challenge them without leaving the conversation.',
+  },
+  {
+    kind: 'leaderboard',
+    icon: Trophy,
+    title: 'Climb the leaderboard',
+    description: 'Unlock achievements, a global ranking, and regular contests.',
+  },
+];
+
+/** One scroll row per game feature, each with a small card-based visual. */
+export function LandingFeatures({ cards }: { cards: readonly DisplayCard[] }) {
+  return (
+    <div className="divide-y divide-white/5">
+      {FEATURES.map((feature) => (
+        <section
+          key={feature.kind}
+          aria-label={feature.title}
+          className="grid gap-6 py-10 sm:py-12 lg:grid-cols-2 lg:items-center"
+        >
+          <div className="max-w-md">
+            <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-white">
+              <feature.icon className="h-5 w-5 text-emerald-300" aria-hidden />
+              {feature.title}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-400">{feature.description}</p>
+          </div>
+          <FeatureVisual kind={feature.kind} cards={cards} />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function at(cards: readonly DisplayCard[], index: number): DisplayCard | null {
+  return cards[index % Math.max(cards.length, 1)] ?? null;
+}
+
+function MiniCard({ card, className }: { card: DisplayCard | null; className?: string }) {
+  if (!card)
+    return (
+      <div
+        aria-hidden
+        className={cn('w-36 rounded-xl bg-white/5 ring-1 ring-white/10', className)}
+      />
+    );
+  return (
+    <div className={cn('w-36 sm:w-40', className)}>
+      <WikiCard card={card} interactive={false} />
+    </div>
+  );
+}
+
+function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly DisplayCard[] }) {
+  if (cards.length === 0) return <div aria-hidden className="hidden lg:block" />;
+
+  switch (kind) {
+    case 'packs':
+      return (
+        <div aria-hidden className="flex items-start justify-center">
+          <MiniCard card={at(cards, 0)} className="translate-x-8 -rotate-12" />
+          <MiniCard card={at(cards, 1)} className="z-10" />
+          <MiniCard card={at(cards, 2)} className="-translate-x-8 rotate-12" />
+        </div>
+      );
+    case 'album':
+      return (
+        <div aria-hidden className="flex flex-col items-center gap-3">
+          <div className="grid grid-cols-2 gap-3">
+            <MiniCard card={at(cards, 3)} />
+            <MiniCard card={at(cards, 4)} />
+            <MiniCard card={at(cards, 5)} />
+            <MiniCard card={at(cards, 6)} />
+          </div>
+          <div className="flex gap-2 text-[10px] font-medium">
+            <span className="rounded-full bg-blue-500/15 px-2.5 py-1 text-blue-300 ring-1 ring-inset ring-blue-500/30">
+              Science
+            </span>
+            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-amber-300 ring-1 ring-inset ring-amber-500/30">
+              History
+            </span>
+            <span className="rounded-full bg-pink-500/15 px-2.5 py-1 text-pink-300 ring-1 ring-inset ring-pink-500/30">
+              For trade
+            </span>
+          </div>
+        </div>
+      );
+    case 'duel':
+      return (
+        <div aria-hidden className="flex items-center justify-center gap-2">
+          <MiniCard card={at(cards, 7)} className="-rotate-6" />
+          <span className="z-10 rounded-full bg-pink-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-card">
+            VS
+          </span>
+          <MiniCard card={at(cards, 8)} className="rotate-6" />
+        </div>
+      );
+    case 'trade':
+      return (
+        <div aria-hidden className="flex items-center justify-center gap-2">
+          <MiniCard card={at(cards, 9)} className="-rotate-3" />
+          <span className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/20">
+            <ArrowLeftRight className="h-4 w-4" />
+          </span>
+          <MiniCard card={at(cards, 10)} className="rotate-3" />
+        </div>
+      );
+    case 'auction':
+      return (
+        <div aria-hidden className="flex items-start justify-center gap-3">
+          <MiniCard card={at(cards, 11)} className="-rotate-2" />
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
+              Live auction
+            </p>
+            <p className="mt-1 font-mono text-lg font-bold tabular-nums text-amber-300">1 240</p>
+            <p className="text-[11px] text-slate-500">7 bids</p>
+            <p className="mt-2 border-t border-white/10 pt-2 font-mono text-xs tabular-nums text-slate-300">
+              02:14:09
+            </p>
+          </div>
+        </div>
+      );
+    case 'guild':
+      return (
+        <div
+          aria-hidden
+          className="mx-auto w-64 rounded-xl border border-white/10 bg-white/[0.03] p-4"
+        >
+          <p className="text-sm font-semibold text-white">The Encyclopedists</p>
+          <p className="text-[11px] text-slate-500">12 members</p>
+          <ul className="mt-3 space-y-2 text-xs">
+            {[
+              ['E', 'Encyclo', '412', 'bg-violet-500/30 text-violet-200'],
+              ['M', 'MarieC', '388', 'bg-pink-500/30 text-pink-200'],
+              ['W', 'Wolfy', '301', 'bg-blue-500/30 text-blue-200'],
+            ].map(([initial, name, score, tint]) => (
+              <li key={name} className="flex items-center gap-2.5">
+                <span
+                  className={cn(
+                    'flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold',
+                    tint,
+                  )}
+                >
+                  {initial}
+                </span>
+                <span className="flex-1 text-slate-300">{name}</span>
+                <span className="font-mono tabular-nums text-slate-500">{score}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      );
+    case 'chat':
+      return (
+        <div aria-hidden className="mx-auto flex w-72 flex-col gap-2 text-xs">
+          <p className="max-w-[85%] rounded-xl rounded-bl-sm bg-white/10 px-3 py-2 text-slate-200">
+            Do you have Cleopatra VII as a duplicate?
+          </p>
+          <p className="max-w-[85%] self-end rounded-xl rounded-br-sm bg-emerald-600/80 px-3 py-2 text-white">
+            Yes! Against your Marie Curie?
+          </p>
+          <p className="max-w-[85%] rounded-xl rounded-bl-sm bg-white/10 px-3 py-2 text-slate-200">
+            Deal done.
+          </p>
+        </div>
+      );
+    case 'leaderboard':
+      return (
+        <div
+          aria-hidden
+          className="mx-auto w-72 overflow-hidden rounded-xl border border-white/10 text-sm"
+        >
+          {(
+            [
+              ['1', 'Encyclo', '18 940', true],
+              ['2', 'MarieC', '17 205', false],
+              ['3', 'Wolfy', '15 880', false],
+            ] as const
+          ).map(([rank, name, score, first]) => (
+            <p
+              key={name}
+              className={cn(
+                'flex items-center gap-3 px-4 py-2.5',
+                first === true ? 'bg-amber-400/10 font-semibold text-white' : 'text-slate-300',
+              )}
+            >
+              <span className="w-4 font-mono tabular-nums text-slate-500">{rank}</span>
+              <span className="flex-1">{name}</span>
+              <span className="font-mono tabular-nums">{score}</span>
+            </p>
+          ))}
+        </div>
+      );
+  }
+}

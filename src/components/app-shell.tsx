@@ -72,7 +72,17 @@ const NAV_ITEMS = [
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const { status } = useSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Signed-out marketing page: full-bleed landing with its own sticky
+  // signup panel, no sidebar or top bars. Signed-in visitors never land
+  // here (`/` redirects to `/pack`), so the chromeless frame only
+  // ever wraps signed-out content.
+  if (pathname === '/' && status !== 'authenticated') {
+    return <div className="min-h-screen">{children}</div>;
+  }
 
   return (
     <div className="min-h-screen">

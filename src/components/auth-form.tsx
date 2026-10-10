@@ -31,7 +31,7 @@ interface AuthFormProps {
 export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get('callbackUrl') ?? '/collection';
+  const callbackUrl = searchParams.get('callbackUrl') ?? '/pack';
 
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');

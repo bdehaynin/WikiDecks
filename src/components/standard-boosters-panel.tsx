@@ -18,7 +18,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gift, Loader2, PackageOpen, Sparkles, Timer } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 import {
   errorMessage,
@@ -35,15 +35,6 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
-
-function countdown(ms: number): string {
-  if (ms <= 0) return 'Full stockpile';
-  const totalSeconds = Math.ceil(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  if (minutes <= 0) return `${seconds}s`;
-  return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
-}
 
 export function StandardBoostersPanel() {
   const { refresh: refreshPlayer } = usePlayer();
@@ -140,61 +131,52 @@ export function StandardBoostersPanel() {
   }
 
   return (
-    <section aria-labelledby="standard-boosters" className="panel space-y-4 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2
-            id="standard-boosters"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-white"
+    <section
+      aria-label="Standard booster"
+      className="mx-auto flex w-full max-w-xs flex-col items-center gap-4"
+    >
+      {isLoading || !stock ? (
+        <p className="py-6 text-center text-sm text-slate-500" aria-busy="true">
+          Checking your stockpile…
+        </p>
+      ) : exhausted ? (
+        <>
+          <button
+            type="button"
+            onClick={() => void recharge()}
+            disabled={isRecharging}
+            className="w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-50"
           >
-            <Gift className="h-4 w-4 text-emerald-400" aria-hidden />
-            Standard boosters
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            {isLoading || !stock ? (
-              'Checking your stockpile…'
-            ) : (
-              <>
-                <span className="font-mono tabular-nums text-white">
-                  {stock.boosters}/{stock.cap}
-                </span>{' '}
-                stockpiled · one every {stock.refillMinutes ?? 10} min · next in{' '}
-                {countdown(new Date(stock.nextRefillAt).getTime() - now)} · 5 cards, Rare-or-better
-                guaranteed
-              </>
-            )}
-          </p>
-        </div>
-        {exhausted ? null : (
+            {isRecharging
+              ? 'Redirection…'
+              : `Rechargez ${PACK_RECHARGE_PACKS} paquets - ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
+          </button>
+          <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
+        </>
+      ) : (
+        <>
           <button
             type="button"
             onClick={() => void open()}
             disabled={!canOpen}
-            className="btn-primary"
             title={!botCheckPassed ? 'Complete the challenge first' : undefined}
+            className="min-h-[2.5rem] text-lg font-bold text-emerald-400 transition-colors hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isOpening ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              <span className="inline-flex items-center gap-2">
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+                Opening…
+              </span>
             ) : (
-              <PackageOpen className="h-4 w-4" aria-hidden />
+              'Ouvrir'
             )}
-            {isOpening ? 'Opening…' : 'Open standard booster'}
           </button>
-        )}
-      </div>
-
-      {exhausted && stock ? (
-        <ExhaustedStockpile
-          cap={stock.cap}
-          nextRefillInMs={new Date(stock.nextRefillAt).getTime() - now}
-          isRecharging={isRecharging}
-          onRecharge={() => void recharge()}
-        />
-      ) : null}
-
-      {isTurnstileConfigured ? (
-        <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
-      ) : null}
+          {isTurnstileConfigured ? (
+            <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
+          ) : null}
+          <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
+        </>
+      )}
 
       {error ? (
         <p
@@ -208,75 +190,46 @@ export function StandardBoostersPanel() {
       {opening ? <BoosterReveal opening={opening} /> : null}
     </section>
   );
+
+  function countdownMs(): number {
+    if (!stock) return 0;
+    return new Date(stock.nextRefillAt).getTime() - now;
+  }
 }
 
 /**
- * The 0-pack state: status badge with the live refill countdown, a vibrant
- * instant-recharge CTA (Stripe, 10 packs), and a subdued PRO card. The open
- * action is replaced - not merely dimmed - because there is nothing to
- * open until the stockpile refills or recharges.
+ * Compact stock badge: count, label and the live refill countdown (or the
+ * full-stock note at the cap). The only numbers on the stage.
  */
-function ExhaustedStockpile({
+function StockCounter({
+  boosters,
   cap,
   nextRefillInMs,
-  isRecharging,
-  onRecharge,
 }: {
+  boosters: number;
   cap: number;
   nextRefillInMs: number;
-  isRecharging: boolean;
-  onRecharge: () => void;
 }) {
+  const full = boosters >= cap;
   return (
-    <div className="space-y-3">
-      <div className="flex flex-col items-center gap-1 rounded-xl bg-surface-sunken px-4 py-4 text-center ring-1 ring-surface-border">
-        <p className="font-mono text-lg font-bold tabular-nums">
-          <span className="text-emerald-400">0</span>
-          <span className="text-slate-500"> / {cap}</span>
-        </p>
-        <p className="text-xs text-slate-500">paquets disponibles</p>
-        <p className="text-xs text-slate-400">
-          Prochain dans{' '}
-          <span className="font-mono tabular-nums text-emerald-300">
-            {formatCountdownShort(nextRefillInMs)}
-          </span>
-        </p>
-      </div>
-
-      <button
-        type="button"
-        onClick={onRecharge}
-        disabled={isRecharging}
-        className="w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-50"
-      >
-        {isRecharging
-          ? 'Redirection…'
-          : `Rechargez ${PACK_RECHARGE_PACKS} paquets - ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
-      </button>
-
-      <section
-        aria-label="WikiDecks PRO"
-        className="rounded-xl border border-violet-500/25 bg-violet-500/[0.06] p-4"
-      >
-        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-          <Sparkles className="h-4 w-4 text-violet-300" aria-hidden />
-          WikiDecks PRO
-        </h3>
-        <p className="mt-1 text-xs leading-relaxed text-slate-400">
-          Débloque paquets accélérés, pack premium quotidien, vue du marché, plus de défis et
-          d&apos;enchères actives.
-        </p>
-        <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
-          <li className="flex items-start gap-2">
-            <Timer className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
-            Paquets plus vite - un nouveau paquet toutes les 3 minutes au lieu de 10.
-          </li>
-          <li className="flex items-start gap-2">
-            <Gift className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
-            Pack PRO chaque jour - 15 cartes de rareté ++, gratuit une fois par jour.
-          </li>
-        </ul>
-      </section>
+    <div className="mx-auto flex w-fit min-w-[200px] flex-col items-center gap-0.5 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-3 text-center">
+      <p className="font-mono text-lg font-bold tabular-nums">
+        <span className="text-emerald-400">{boosters}</span>
+        <span className="text-slate-500"> / {cap}</span>
+      </p>
+      <p className="text-xs text-slate-500">paquets disponibles</p>
+      <p className="text-xs text-slate-400">
+        {full ? (
+          'Stock complet'
+        ) : (
+          <>
+            Prochain dans{' '}
+            <span className="font-mono tabular-nums text-emerald-300">
+              {formatCountdownShort(nextRefillInMs)}
+            </span>
+          </>
+        )}
+      </p>
     </div>
   );
 }

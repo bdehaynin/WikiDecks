@@ -187,7 +187,11 @@ export function PackShowcase({
 
       {/* ------------------------------------------------------ Central stage */}
       <section aria-label={`${current.name} stage`} className="space-y-4">
-        <PackStageArt title={current.name} subtitle={current.meta} />
+        {current.kind === 'free' ? (
+          <PackStageArt title={current.name} hideCaption />
+        ) : (
+          <PackStageArt title={current.name} subtitle={current.meta} />
+        )}
         {current.kind === 'free' ? (
           <StandardBoostersPanel key="free" />
         ) : current.kind === 'paid' ? (
@@ -223,8 +227,18 @@ export function PackShowcase({
 /**
  * Central pack illustration with the glow, pure CSS. The title/subtitle
  * slot swaps per carousel item so future pack art drops into one place.
+ * The standard booster hides its caption: the carousel chip already names
+ * it, so the stage stays a clean illustration, action, counter stack.
  */
-export function PackStageArt({ title, subtitle }: { title: string; subtitle: string }) {
+export function PackStageArt({
+  title,
+  subtitle,
+  hideCaption = false,
+}: {
+  title: string;
+  subtitle?: string | null;
+  hideCaption?: boolean;
+}) {
   return (
     <div className="flex flex-col items-center gap-3 text-center">
       <div className="w-44 shrink-0 -rotate-3" aria-hidden>
@@ -243,10 +257,14 @@ export function PackStageArt({ title, subtitle }: { title: string; subtitle: str
           <div className="h-3 bg-[repeating-linear-gradient(-45deg,#cbd5e1_0_6px,#94a3b8_6px_12px)]" />
         </div>
       </div>
-      <div>
-        <p className="text-lg font-bold text-white">{title}</p>
-        <p className="font-mono text-xs tabular-nums text-slate-400">{subtitle}</p>
-      </div>
+      {hideCaption ? null : (
+        <div>
+          <p className="text-lg font-bold text-white">{title}</p>
+          {subtitle ? (
+            <p className="font-mono text-xs tabular-nums text-slate-400">{subtitle}</p>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

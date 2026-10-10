@@ -67,6 +67,21 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+
+  /* Landing hero: the card strip loops forever (the row is rendered
+     twice, so -50% is one exact copy). */
+  .landing-marquee {
+    animation: landing-marquee 70s linear infinite;
+  }
+
+  @keyframes landing-marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
 }
 
 /*
