@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { AuthProvider } from '@/components/auth-provider';
 import { PlayerProvider } from '@/components/player-provider';
 import { PresenceBeacon } from '@/components/presence-beacon';
+import { ServiceWorkerRegister } from '@/components/service-worker-register';
 import { AppShell } from '@/components/app-shell';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ToastProvider } from '@/components/toast-provider';
@@ -20,6 +21,18 @@ export const metadata: Metadata = {
   },
   description: APP_TAGLINE,
   applicationName: DISPLAY_NAME,
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+  },
+  icons: {
+    icon: [
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/icons/icon-180.png', sizes: '180x180', type: 'image/png' }],
+  },
   openGraph: {
     title: DISPLAY_NAME,
     description: APP_SHORT_TAGLINE,
@@ -59,6 +72,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <ToastProvider>
               <ThemeProvider>
                 <PresenceBeacon />
+                <ServiceWorkerRegister />
                 <AppShell>{children}</AppShell>
               </ThemeProvider>
             </ToastProvider>

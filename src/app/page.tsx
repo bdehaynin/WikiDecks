@@ -8,6 +8,7 @@ import type { DisplayCard } from '@/lib/card-types';
 import { getFeaturedCards, getCatalogueCards } from '@/lib/server/cards';
 
 import { WikiCard } from '@/components/wiki-card';
+import { LandingInstallCta } from '@/components/mobile-install-banner';
 
 /**
  * Cards are generated from live Wikipedia metrics and read from the catalogue,
@@ -53,6 +54,7 @@ export default async function HomePage() {
               <BookMarked className="h-4 w-4" aria-hidden />
               Browse the collection
             </Link>
+            <LandingInstallCta />
           </div>
 
           {totals ? (

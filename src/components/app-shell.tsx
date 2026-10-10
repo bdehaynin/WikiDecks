@@ -53,6 +53,7 @@ import { getUserAvatar } from '@/lib/api-client';
 import { usePlayer } from './player-provider';
 import { NotificationBell } from './notification-bell';
 import { UserAvatar } from './user-avatar';
+import { MobileInstallBanner } from './mobile-install-banner';
 
 const NAV_ITEMS = [
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
@@ -154,6 +155,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </footer>
         </div>
       </div>
+
+      {/* Post-login mobile install sheet (self-gates on session + viewport). */}
+      <MobileInstallBanner />
     </div>
   );
 }
