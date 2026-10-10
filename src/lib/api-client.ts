@@ -320,6 +320,25 @@ export interface PriceHistory {
   }>;
 }
 
+/** One escrowed bid, newest first. */
+export interface AuctionBidView {
+  id: string;
+  amount: number;
+  bidder: string;
+  bidderId: string;
+  createdAt: string;
+}
+
+/** Bid history for one listing. */
+export function getAuctionBids(auctionId: string): Promise<{
+  auctionId: string;
+  bids: AuctionBidView[];
+}> {
+  return request<{ auctionId: string; bids: AuctionBidView[] }>(
+    `/api/auctions/${encodeURIComponent(auctionId)}/bids`,
+  );
+}
+
 /** Start a Stripe Checkout Session for coins, pack recharges or PRO. */
 export function startCheckout(
   kind: 'coins' | 'packs' | 'pro',

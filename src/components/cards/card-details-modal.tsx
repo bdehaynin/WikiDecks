@@ -34,6 +34,7 @@ import {
   Bell,
   BellOff,
   ChartColumn,
+  Coins,
   Crown,
   ExternalLink,
   Eye,
@@ -52,10 +53,13 @@ import {
   ApiError,
   dustCard,
   errorMessage,
+  getAuctionBids,
   getMarketHistory,
+  type AuctionBidView,
   type PriceHistory,
 } from '@/lib/api-client';
 import { FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
+import { formatBidTime } from '@/lib/format';
 import {
   attributionText,
   dustValue,
@@ -89,6 +93,7 @@ export interface CardDetailsOwner {
 export function CardDetailsModal({
   card,
   owner,
+  auctionId = null,
   isPro,
   onClose,
   onChanged,
@@ -97,6 +102,8 @@ export function CardDetailsModal({
   card: DisplayCard;
   /** Null when the viewer does not own this copy (catalogue, others' listings). */
   owner: CardDetailsOwner | null;
+  /** Listing id: shows the chronological bid history below the card. */
+  auctionId?: string | null;
   isPro: boolean;
   onClose: () => void;
   /** Refresh the parent after dusting (the copy is gone). */
@@ -436,9 +443,75 @@ export function CardDetailsModal({
               l&apos;échanger.
             </p>
           ) : null}
+
+          {auctionId ? <AuctionBidHistory auctionId={auctionId} /> : null}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Chronological bid history for one listing, newest first.
+ *
+ * Bid rows are the escrow audit trail, so the table reads them directly:
+ * username left, French timestamp middle, amount right.
+ */
+function AuctionBidHistory({ auctionId }: { auctionId: string }) {
+  const [bids, setBids] = useState<AuctionBidView[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setBids(null);
+    setFailed(false);
+    void getAuctionBids(auctionId).then(
+      (result) => {
+        if (!cancelled) setBids(result.bids);
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [auctionId]);
+
+  return (
+    <section aria-label="Bid history" className="border-t border-surface-border pt-3">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+        Historique des mises{bids === null ? '' : ` (${bids.length})`}
+      </h3>
+      {failed ? (
+        <p className="mt-2 text-xs text-slate-500">Could not load the bid history.</p>
+      ) : bids === null ? (
+        <p className="mt-2 flex items-center gap-2 text-xs text-slate-500" aria-busy="true">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+          Loading bids…
+        </p>
+      ) : bids.length === 0 ? (
+        <p className="mt-2 text-xs text-slate-500">No bids yet — open the bidding.</p>
+      ) : (
+        <ul className="mt-2 space-y-1.5">
+          {bids.map((bid) => (
+            <li
+              key={bid.id}
+              className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-1.5 ring-1 ring-surface-border"
+            >
+              <span className="min-w-0 flex-1 truncate text-sm text-slate-200">{bid.bidder}</span>
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500">
+                {formatBidTime(bid.createdAt)}
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-semibold tabular-nums text-amber-300">
+                <Coins className="h-3.5 w-3.5" aria-hidden />
+                {formatNumber(bid.amount)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

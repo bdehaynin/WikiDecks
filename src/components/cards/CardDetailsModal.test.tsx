@@ -12,7 +12,7 @@
  * and the owner-action guards.
  */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DisplayCard } from '@/lib/card-types';
@@ -31,6 +31,7 @@ vi.mock('@/lib/api-client', () => {
   return {
     ApiError,
     dustCard: vi.fn(),
+    getAuctionBids: vi.fn(),
     getMarketHistory: vi.fn(),
     errorMessage: (cause: unknown, fallback: string) =>
       cause instanceof Error ? cause.message : fallback,
@@ -60,7 +61,7 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-import { dustCard, getMarketHistory } from '@/lib/api-client';
+import { dustCard, getAuctionBids, getMarketHistory } from '@/lib/api-client';
 
 const mockedDust = vi.mocked(dustCard);
 const mockedHistory = vi.mocked(getMarketHistory);
@@ -349,6 +350,78 @@ describe('CardDetailsModal owner actions', () => {
     );
     expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /recycle/i })).toBeNull();
+  });
+});
+
+describe('CardDetailsModal bid history', () => {
+  const mockedBids = vi.mocked(getAuctionBids);
+
+  it('lists bids newest-first with bidder, French timestamp and amount', async () => {
+    mockedBids.mockResolvedValue({
+      auctionId: 'a-1',
+      bids: [
+        {
+          id: 'b-2',
+          amount: 150,
+          bidder: 'Rival',
+          bidderId: 'u-2',
+          createdAt: '2026-10-09T21:31:00.000Z',
+        },
+        {
+          id: 'b-1',
+          amount: 120,
+          bidder: 'Pal',
+          bidderId: 'u-3',
+          createdAt: '2026-10-09T20:02:00.000Z',
+        },
+      ],
+    });
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        auctionId="a-1"
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(await screen.findByText(/historique des mises \(2\)/i)).toBeDefined();
+    const rows = within(screen.getByRole('region', { name: /bid history/i })).getAllByRole(
+      'listitem',
+    );
+    expect(rows[0]?.textContent).toContain('Rival');
+    expect(rows[0]?.textContent).toContain('09 oct., 21:31');
+    expect(rows[0]?.textContent).toContain('150');
+    expect(rows[1]?.textContent).toContain('Pal');
+    expect(mockedBids).toHaveBeenCalledWith('a-1');
+  });
+
+  it('stays silent without a listing and explains empty books', async () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.queryByText(/historique des mises/i)).toBeNull();
+    expect(mockedBids).not.toHaveBeenCalled();
+
+    mockedBids.mockResolvedValue({ auctionId: 'a-9', bids: [] });
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        auctionId="a-9"
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(await screen.findByText(/no bids yet/i)).toBeDefined();
   });
 });
 

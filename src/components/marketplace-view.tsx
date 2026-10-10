@@ -153,7 +153,6 @@ export function MarketplaceView() {
 
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [sort, setSort] = useState<'ending' | 'recent' | 'lowest' | 'highest'>('ending');
-  const [mineOnly, setMineOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
@@ -181,7 +180,7 @@ export function MarketplaceView() {
         /* offline or anonymous — the board below matters more */
       }
       const [board, market] = await Promise.all([
-        listAuctions({ rarity, sort, mine: mineOnly, q: debouncedSearch, limit: 60 }),
+        listAuctions({ rarity, sort, q: debouncedSearch, limit: 60 }),
         getMarketStats(isPro).catch((cause: unknown) => {
           // FREE players get a 403 on `detail=1`; the summary alone renders.
           if (cause instanceof ApiError && cause.status === 403) return getMarketStats(false);
@@ -195,7 +194,7 @@ export function MarketplaceView() {
     } finally {
       setIsLoading(false);
     }
-  }, [rarity, sort, mineOnly, debouncedSearch, isPro]);
+  }, [rarity, sort, debouncedSearch, isPro]);
 
   useEffect(() => {
     setIsLoading(true);
@@ -369,15 +368,6 @@ export function MarketplaceView() {
             </div>
 
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-2 text-xs text-slate-400">
-                <input
-                  type="checkbox"
-                  checked={mineOnly}
-                  onChange={(event) => setMineOnly(event.target.checked)}
-                  className="h-4 w-4 rounded border-surface-border bg-surface-sunken text-blue-500"
-                />
-                My listings
-              </label>
               <select
                 value={sort}
                 onChange={(event) =>
@@ -432,9 +422,7 @@ export function MarketplaceView() {
               <Gavel className="h-9 w-9 text-slate-600" aria-hidden />
               <h2 className="text-lg font-semibold text-white">No auctions right now</h2>
               <p className="max-w-md text-sm text-slate-400">
-                {mineOnly
-                  ? 'You have no listings matching these filters. List a card to start your first auction.'
-                  : 'Be the first to list a card — every auction starts below.'}
+                Be the first to list a card — every auction starts below.
               </p>
               <button
                 type="button"
@@ -499,6 +487,7 @@ export function MarketplaceView() {
               ? { userCardId: details.userCardId, inAuction: true, isFavorite: false }
               : null
           }
+          auctionId={details.id}
           isPro={isPro}
           notify={notify}
           onClose={() => setDetails(null)}

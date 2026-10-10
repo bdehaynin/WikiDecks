@@ -49,6 +49,38 @@ export function formatDate(value: string | Date): string {
   }).format(date);
 }
 
+/** French short months for bid timestamps (`oct.` keeps its period). */
+const FR_MONTHS = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+] as const;
+
+/**
+ * Bid-history timestamp: `2026-10-09T21:31:00Z` -> `09 oct., 21:31` (UTC).
+ *
+ * Hand-rolled against a fixed month table rather than `Intl` so every
+ * environment renders the identical French string the spec pins.
+ */
+export function formatBidTime(value: string | Date): string {
+  const date = typeof value === 'string' ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return '—';
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  const month = FR_MONTHS[date.getUTCMonth()] ?? '';
+  const hours = String(date.getUTCHours()).padStart(2, '0');
+  const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+  return `${day} ${month}, ${hours}:${minutes}`;
+}
+
 /** Drop a trailing `.0` so `25.0M` renders as `25M`. */
 function trimZero(value: string): string {
   return value.replace(/\.0$/, '');

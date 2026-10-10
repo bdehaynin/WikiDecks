@@ -21,7 +21,6 @@ import {
   Loader2,
   LogIn,
   Plus,
-  Search,
   SendHorizontal,
   X,
 } from 'lucide-react';
@@ -29,7 +28,6 @@ import {
 import {
   errorMessage,
   listTrades,
-  lookupPlayer,
   respondTrade,
   type TradeBuckets,
   type TradeView,
@@ -39,6 +37,7 @@ import { cn } from '@/lib/cn';
 
 import { RarityBadge } from './rarity-badge';
 import { TradeProposalModal } from './trade-proposal-modal';
+import { PlayerPickerModal } from './player-picker-modal';
 import { useToast } from './toast-provider';
 import type { RarityTier } from '@/lib/scoring';
 
@@ -194,7 +193,7 @@ export function TradesView() {
       )}
 
       {showLookup ? (
-        <PlayerLookupModal
+        <PlayerPickerModal
           onClose={() => setShowLookup(false)}
           onPick={(player) => {
             setShowLookup(false);
@@ -406,100 +405,5 @@ function StatusPill({ status }: { status: string }) {
     >
       {status}
     </span>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Username lookup for new trades
-// ---------------------------------------------------------------------------
-
-function PlayerLookupModal({
-  onClose,
-  onPick,
-}: {
-  onClose: () => void;
-  onPick: (player: { id: string; username: string }) => void;
-}) {
-  const [username, setUsername] = useState('');
-  const [isSearching, setIsSearching] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!username.trim()) return;
-    setIsSearching(true);
-    setFeedback(null);
-    try {
-      const player = await lookupPlayer(username.trim());
-      if (player.isSelf) {
-        setFeedback('You cannot trade with yourself.');
-        return;
-      }
-      onPick(player);
-    } catch {
-      setFeedback('No player with that username.');
-    } finally {
-      setIsSearching(false);
-    }
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Find a player to trade with"
-        className="panel w-full max-w-md space-y-4 p-5"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-white">Who do you trade with?</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
-          >
-            <X className="h-4 w-4" aria-hidden />
-          </button>
-        </div>
-        <form onSubmit={submit} className="flex gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-              aria-hidden
-            />
-            <input
-              type="text"
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              placeholder="Username…"
-              aria-label="Username"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
-          <button type="submit" disabled={isSearching} className="btn-primary">
-            {isSearching ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <Search className="h-4 w-4" aria-hidden />
-            )}
-            Find
-          </button>
-        </form>
-        {feedback ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
-          >
-            {feedback}
-          </p>
-        ) : null}
-      </div>
-    </div>
   );
 }

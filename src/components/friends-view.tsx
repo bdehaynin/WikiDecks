@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Check, Loader2, LogIn, Search, Swords, UserPlus, Users, X } from 'lucide-react';
+import { Check, Loader2, LogIn, Search, Share2, Swords, UserPlus, Users, X } from 'lucide-react';
 
 import {
   errorMessage,
@@ -28,6 +28,7 @@ import {
   type PlayerSearchMatch,
 } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { buildProfileShareUrl, copyTextToClipboard } from '@/lib/share';
 
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
@@ -289,7 +290,10 @@ export function FriendsView() {
 
           {/* ------------------------------------------------------ Roster */}
           <section className="panel space-y-2 p-4" aria-label="Friends">
-            <h2 className="text-sm font-semibold text-white">Friends ({friends.length})</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-white">Friends ({friends.length})</h2>
+              {session?.user ? <ShareProfileButton userId={session.user.id} /> : null}
+            </div>
             {friends.length > 0 ? (
               <ul className="space-y-2">
                 {friends.map((friend) => (
@@ -396,6 +400,49 @@ export function FriendsView() {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Copy the caller's public profile link (`/profile?userId=…`) to the
+ * clipboard, toasting the outcome in French per the share spec.
+ */
+function ShareProfileButton({ userId }: { userId: string }) {
+  const { notify } = useToast();
+  const [isSharing, setIsSharing] = useState(false);
+
+  async function share() {
+    if (isSharing) return;
+    const url = buildProfileShareUrl(window.location.origin, userId);
+    if (!url) {
+      notify('Could not build your profile link.');
+      return;
+    }
+    setIsSharing(true);
+    try {
+      const copied = await copyTextToClipboard(url);
+      notify(
+        copied
+          ? 'Lien copié dans le presse-papier !'
+          : 'Copy failed — long-press the link instead.',
+        copied ? 'success' : undefined,
+      );
+    } finally {
+      setIsSharing(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void share()}
+      disabled={isSharing}
+      className="btn-ghost !px-3 !py-1.5 text-xs"
+      title="Copy your public profile link"
+    >
+      <Share2 className="h-3.5 w-3.5" aria-hidden />
+      Partager
+    </button>
   );
 }
 

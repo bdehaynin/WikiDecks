@@ -10,7 +10,7 @@
  * and the online dot survives the link wrapping.
  */
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FriendsView } from './friends-view';
@@ -19,7 +19,8 @@ vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'u-me', username: 'Me' } }, status: 'authenticated' }),
 }));
 
-vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+const mockedNotify = vi.fn();
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mockedNotify }) }));
 
 vi.mock('next/link', () => ({
   default: ({
@@ -107,5 +108,21 @@ describe('FriendsView profile links', () => {
     expect((await screen.findByTitle("View Away's profile")).getAttribute('href')).toBe(
       '/profile?userId=u-away',
     );
+  });
+});
+
+describe('FriendsView share button', () => {
+  it('copies the public profile link and toasts in French', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    render(<FriendsView />);
+    fireEvent.click(await screen.findByRole('button', { name: /partager/i }));
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('http://localhost:3000/profile?userId=u-me');
+    });
+    await vi.waitFor(() => {
+      expect(mockedNotify).toHaveBeenCalledWith('Lien copié dans le presse-papier !', 'success');
+    });
+    vi.unstubAllGlobals();
   });
 });
