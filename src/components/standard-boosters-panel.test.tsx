@@ -35,11 +35,11 @@ const mockedCheckout = vi.mocked(startCheckout);
 
 const T0 = new Date('2026-01-01T00:00:00.000Z').getTime();
 
-function stock(boosters: number, nextRefillInMs: number) {
+function stock(boosters: number, nextRefillInMs: number, refillMinutes = 10) {
   return {
     boosters,
     cap: 10,
-    refillMinutes: 10,
+    refillMinutes,
     nextRefillAt: new Date(T0 + nextRefillInMs).toISOString(),
   };
 }
@@ -143,8 +143,30 @@ describe('StandardBoostersPanel exhausted state', () => {
     // The open action is replaced, not merely dimmed.
     expect(screen.queryByRole('button', { name: /^open$/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /open standard booster/i })).toBeNull();
-    // Minimalist stage: no PRO upsell card polluting the empty state.
-    expect(screen.queryByText(/WikiDecks PRO/)).toBeNull();
+  });
+
+  it('shows a prominent PRO upgrade CTA at 0/10 for FREE players', async () => {
+    mockedBoosters.mockResolvedValue(stock(0, 510_000, 10));
+    render(<StandardBoostersPanel />);
+    await act(async () => {});
+    const cta = screen.getByRole('link', { name: /upgrade to pro/i });
+    expect(cta.getAttribute('href')).toBe('/pro');
+    expect(cta.textContent).toContain('$9.99/month');
+    expect(screen.getByText(/out of boosters/i)).toBeTruthy();
+    expect(screen.getByText(/every 3 minutes/i)).toBeTruthy();
+    // The one-time restock stays as the secondary action.
+    expect(screen.getByRole('button', { name: /restock 10 packs/i })).toBeTruthy();
+    // House style: no em/en dashes anywhere in player-facing copy.
+    expect(stageText()).not.toMatch(/[—–]/);
+  });
+
+  it('hides the PRO upsell for PRO members at 0/10', async () => {
+    mockedBoosters.mockResolvedValue(stock(0, 170_000, 3));
+    render(<StandardBoostersPanel />);
+    await act(async () => {});
+    expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
+    expect(screen.queryByText(/out of boosters/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /restock 10 packs/i })).toBeTruthy();
   });
 
   it('starts a 10-pack Stripe recharge from the CTA', async () => {

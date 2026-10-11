@@ -107,7 +107,7 @@ interface WikiCardProps {
 
 /**
  * A single playable card, styled like the physical collectible: full-bleed
- * artwork (~40% of the face) with the rarity code and star overlaid, then a
+ * artwork (~52% of the face) with the rarity code and star overlaid, then a
  * pastel content section with centered title, short extract, category pills,
  * a divider, and a compact red-ATK / blue-DEF footer.
  *
@@ -204,13 +204,14 @@ export function WikiCard({
           className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-[linear-gradient(115deg,transparent_30%,var(--rarity-glow)_50%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
         />
       ) : null}
-      {/* Artwork viewport: 40% of the face, the full-bleed background
-          for full-art printings. */}
+      {/* Artwork viewport: 52% of the face, the full-bleed background
+          for full-art printings. The illustration owns the majority of the
+          card so subjects stay legible at grid sizes. */}
       <div
         data-testid="card-artwork"
         className={cn(
           'relative w-full shrink-0 overflow-hidden',
-          fullArt ? 'absolute inset-0' : 'h-[40%]',
+          fullArt ? 'absolute inset-0' : 'h-[52%]',
           'bg-white/40',
         )}
       >
@@ -282,11 +283,12 @@ export function WikiCard({
         </div>
       </div>
 
-      {/* Text & stats section: the remaining ~60% of the face, painted
+      {/* Text & stats section: the remaining ~48% of the face, painted
           over the tier's PNG background (full art keeps its photo scrim
-          instead). A 55%-black overlay plus white shadowed glyphs holds
-          WCAG AA on every asset. */}
-      {fullArt ? <div aria-hidden className="h-[40%] w-full" /> : null}
+          instead). Slim by design - two-line extract, tight padding - so the
+          footer stats always fit under the 52% artwork. A 55%-black overlay
+          plus white shadowed glyphs holds WCAG AA on every asset. */}
+      {fullArt ? <div aria-hidden className="h-[52%] w-full" /> : null}
       <div
         data-testid="card-body"
         className={cn('relative flex flex-1 flex-col', fullArt && 'bg-transparent')}
@@ -303,12 +305,12 @@ export function WikiCard({
         {fullArt ? null : (
           <div aria-hidden data-testid="card-body-scrim" className="absolute inset-0 bg-black/55" />
         )}
-        <div className="relative flex flex-1 flex-col px-3 pb-3 pt-2">
+        <div className="relative flex flex-1 flex-col px-2.5 pb-2.5 pt-1.5">
           <h3 className="line-clamp-1 text-center text-sm font-bold leading-snug text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]">
             {card.displayTitle}
           </h3>
           {card.snippet ? (
-            <p className="mt-1 line-clamp-3 min-h-[3.75rem] px-0.5 text-center text-[11px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
+            <p className="mt-0.5 line-clamp-2 min-h-[2.5rem] px-0.5 text-center text-[11px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
               {card.snippet}
             </p>
           ) : null}

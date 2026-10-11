@@ -15,9 +15,14 @@
  * When it crosses zero below the cap, the stockpile is re-read (the server
  * is the authority on accrual - the client never increments the count
  * itself), which resets the cooldown for the next pack.
+ *
+ * At 0/10 the open action gives way to a prominent PRO upgrade card (FREE
+ * players only - PRO members already refill every 3 minutes) with the
+ * one-time Stripe restock as the secondary action.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 
 import {
@@ -28,6 +33,7 @@ import {
   type BoosterState,
 } from '@/lib/api-client';
 import type { PackOpening } from '@/lib/packs';
+import { PRO_PRICE_USD_MONTHLY, TIER_LIMITS } from '@/lib/pro';
 import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS, formatCents } from '@/lib/products';
 import { formatCountdownShort, formatNumber } from '@/lib/format';
 
@@ -87,6 +93,9 @@ export function StandardBoostersPanel() {
   const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
   const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening && botCheckPassed;
   const exhausted = !isLoading && stock !== null && stock.boosters <= 0;
+  // PRO members refill every 3 minutes, so the upgrade card is only for
+  // FREE players (unknown/absent tier reads as FREE, never hide the upsell).
+  const isPro = stock?.refillMinutes === TIER_LIMITS.PRO.freePackCooldownMs / 60_000;
 
   async function open() {
     if (!canOpen) return;
@@ -141,15 +150,36 @@ export function StandardBoostersPanel() {
         </p>
       ) : exhausted ? (
         <>
+          {isPro ? null : (
+            <div className="w-full rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-center">
+              <p className="text-sm font-bold text-amber-300">Out of boosters</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                Go PRO and refill a pack every 3 minutes, claim a daily 15 card PRO pack, and unlock
+                more duels and auctions.
+              </p>
+              <Link
+                href="/pro"
+                className="mt-3 inline-block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-amber-950 transition-transform hover:scale-[1.01]"
+              >
+                Upgrade to PRO (${PRO_PRICE_USD_MONTHLY.toFixed(2)}/month)
+              </Link>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => void recharge()}
             disabled={isRecharging}
-            className="w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-50"
+            className={
+              isPro
+                ? 'w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-50'
+                : 'w-full rounded-xl px-4 py-2 text-xs font-semibold text-slate-300 ring-1 ring-white/15 transition-colors hover:bg-white/5 disabled:opacity-50'
+            }
           >
             {isRecharging
               ? 'Redirecting…'
-              : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
+              : isPro
+                ? `Restock ${PACK_RECHARGE_PACKS} packs - ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`
+                : `Or restock ${PACK_RECHARGE_PACKS} packs now for ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
           </button>
           <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
         </>

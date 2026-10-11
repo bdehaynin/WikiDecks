@@ -87,9 +87,16 @@ describe('WikiCard sensitive blur', () => {
 });
 
 describe('WikiCard artwork viewport', () => {
-  it('renders the illustration at 40% of the face', () => {
+  it('renders the illustration at 52% of the face', () => {
     render(<WikiCard card={testCard()} />);
-    expect(screen.getByTestId('card-artwork').className).toMatch(/h-\[40%\]/);
+    expect(screen.getByTestId('card-artwork').className).toMatch(/h-\[52%\]/);
+  });
+
+  it('keeps the text section slim with a two-line extract', () => {
+    render(<WikiCard card={testCard()} />);
+    const extract = screen.getByText('Pioneer of computing.');
+    expect(extract.className).toMatch(/line-clamp-2/);
+    expect(extract.className).toMatch(/min-h-\[2\.5rem\]/);
   });
 
   it('keeps the grey placeholder for standard printings without artwork', () => {

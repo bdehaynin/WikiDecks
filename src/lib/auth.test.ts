@@ -6,7 +6,7 @@
  * is missing or unusable.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BOOSTER_CAP } from './boosters';
 import {
@@ -25,6 +25,10 @@ import { prisma } from '@/lib/prisma';
 
 const mockedFind = vi.mocked(prisma.user.findUnique);
 const mockedCreate = vi.mocked(prisma.user.create);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe('sanitizeOAuthUsername', () => {
   it('keeps clean names, trimming spaces', () => {
@@ -65,6 +69,21 @@ describe('ensureOAuthUser signup grant', () => {
       }),
     );
     expect(BOOSTER_CAP).toBe(10);
+  });
+
+  it('never touches the stockpile when an existing user signs in', async () => {
+    mockedFind.mockResolvedValue({
+      id: 'u-9',
+      username: 'Ada',
+      email: 'a@x',
+      avatar: null,
+    } as never);
+    const result = await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+    expect(result.id).toBe('u-9');
+    // No provision, no reset: the stored balance and refill clock survive login.
+    // (`prisma.user` here exposes no `update` at all, so any write attempt
+    // would throw - passing already proves the login path is read-only.)
+    expect(mockedCreate).not.toHaveBeenCalled();
   });
 });
 

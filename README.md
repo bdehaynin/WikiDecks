@@ -759,6 +759,11 @@ Opening spends one under optimistic concurrency, requires a Turnstile token
 (`400` missing / `403` rejected), and mints 5 cards on the official drop
 rates below with a guaranteed Rare-or-better floor. `429` when empty (with
 `nextRefillAt`); the read-only view reports `{ boosters, cap, nextRefillAt }`.
+At 0/10 the stage swaps the Open action for a prominent PRO upgrade card
+(FREE players; 3-minute refills, daily 15-card PRO pack, more duels and
+auctions) with the one-time Stripe restock as the secondary action. Balance
+and refill clock live in `users.freeBoosters` / `lastPackRefillAt`, written
+only by spends, recharges and signup (10/10) - no login path resets them.
 
 ### Official drop rates (free booster, per card)
 

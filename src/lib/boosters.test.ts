@@ -40,6 +40,13 @@ describe('computeBoosters', () => {
     expect(afterSpend.nextRefillInMs).toBe(BOOSTER_REFILL_MS);
   });
 
+  it('ticks below the cap and parks exactly at ten', () => {
+    // Empty with five hours elapsed: 30 periods accrue, capped at 10.
+    const state = computeBoosters(0, new Date(T0), T0 + 300 * MIN);
+    expect(state.available).toBe(BOOSTER_CAP);
+    expect(state.nextRefillInMs).toBe(0);
+  });
+
   it('clamps a corrupt stored count instead of exploding', () => {
     expect(computeBoosters(-5, new Date(T0), T0).available).toBe(0);
     expect(computeBoosters(99, new Date(T0), T0).available).toBe(BOOSTER_CAP);
