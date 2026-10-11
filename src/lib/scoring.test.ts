@@ -219,18 +219,18 @@ describe('computeDef', () => {
 
 describe('computeRarity', () => {
   it.each([
-    // [pageviews, expected tier] - every boundary, both sides (spec ladder).
+    // [pageviews, expected tier] - every boundary, both sides (calibrated ladder).
     [0, 'COMMON'],
-    [49, 'COMMON'],
-    [50, 'PC'],
-    [249, 'PC'],
-    [250, 'RARE'],
-    [999, 'RARE'],
-    [1_000, 'SUPER_RARE'],
-    [4_999, 'SUPER_RARE'],
-    [5_000, 'ULTRA_RARE'],
-    [19_999, 'ULTRA_RARE'],
-    [20_000, 'LEGENDARY'],
+    [999, 'COMMON'],
+    [1_000, 'PC'],
+    [9_999, 'PC'],
+    [10_000, 'RARE'],
+    [49_999, 'RARE'],
+    [50_000, 'SUPER_RARE'],
+    [149_999, 'SUPER_RARE'],
+    [150_000, 'ULTRA_RARE'],
+    [499_999, 'ULTRA_RARE'],
+    [500_000, 'LEGENDARY'],
     [50_000_000, 'LEGENDARY'],
   ])('maps %i pageviews to %s', (views, expected) => {
     expect(computeRarity(views).rarity).toBe(expected);
@@ -241,7 +241,7 @@ describe('computeRarity', () => {
   });
 
   it('reports the threshold that was actually crossed', () => {
-    expect(computeRarity(12_400)).toEqual({ rarity: 'ULTRA_RARE', threshold: 5_000 });
+    expect(computeRarity(95_000)).toEqual({ rarity: 'SUPER_RARE', threshold: 50_000 });
     expect(computeRarity(0)).toEqual({ rarity: 'COMMON', threshold: 0 });
   });
 
@@ -347,12 +347,12 @@ describe('computeCardStats', () => {
     expect(stats.power).toBe(computePower(stats.atk, stats.def, stats.rarity));
   });
 
-  it('scores the reference article as Legendary under the spec ladder', () => {
+  it('scores the reference article as Super Rare under the calibrated ladder', () => {
     const stats = computeCardStats(REALISTIC);
-    expect(stats.rarity).toBe('LEGENDARY');
+    expect(stats.rarity).toBe('SUPER_RARE');
     expect(stats.atk).toBe(152);
     expect(stats.def).toBe(164);
-    expect(stats.power).toBe(stats.atk + stats.def + RARITY_POWER_BONUS.LEGENDARY);
+    expect(stats.power).toBe(stats.atk + stats.def + RARITY_POWER_BONUS.SUPER_RARE);
   });
 
   it('exposes an auditable breakdown', () => {
@@ -371,7 +371,7 @@ describe('computeCardStats', () => {
     expect(stats.breakdown.def.quality).toBeLessThanOrEqual(1);
     expect(stats.breakdown.rarity).toEqual({
       pageviews30d: REALISTIC.pageviews30d,
-      threshold: 20_000,
+      threshold: 50_000,
     });
   });
 

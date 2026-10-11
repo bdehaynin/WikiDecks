@@ -276,25 +276,31 @@ way that keeps each tier meaningfully populated.
 Step function over the 30-day pageview total from
 `wikimedia.org/api/rest_v1/metrics/pageviews/per-article`.
 
-| Tier       | 30-day pageviews | Badge |
-| ---------- | ---------------- | ----- |
-| Common     | `< 50`           | `C`   |
-| Uncommon   | `50 – 249`       | `PC`  |
-| Rare       | `250 – 999`      | `R`   |
-| Super Rare | `1,000 – 4,999`  | `SR`  |
-| Ultra Rare | `5,000 – 19,999` | `UR`  |
-| Legendary  | `20,000+`        | `L`   |
+| Tier       | 30-day pageviews    | Badge |
+| ---------- | ------------------- | ----- |
+| Common     | `< 1,000`           | `C`   |
+| Uncommon   | `1,000 – 9,999`     | `PC`  |
+| Rare       | `10,000 – 49,999`   | `R`   |
+| Super Rare | `50,000 – 149,999`  | `SR`  |
+| Ultra Rare | `150,000 – 499,999` | `UR`  |
+| Legendary  | `500,000+`          | `L`   |
 
 Legendary is the ceiling. Power bonuses climb 0/10/25/50/90/150 down
 the ladder, so L lifts power far beyond raw ATK+DEF. Any card can still
 roll shiny via the global 1-in-3,000 draw regardless of base rarity.
 
-Observed reference points (Oct 2026): `Racket (programming language)` 3.3K,
-`Dune (novel)` 80K, `Taylor Swift` 574K, `ChatGPT` 1.8M.
+Observed reference points (11 Sep – 10 Oct 2026, en.wikipedia):
+`Bessie Coleman` 13K → Rare, `DNA` 49K → Rare, `Mona Lisa` 145K → Super
+Rare, `France` 271K → Ultra Rare, `Taylor Swift` 596K → Legendary,
+`United States` 1.5M → Legendary. Catalogue spread is roughly C 1% /
+PC 2% / R 22% / SR 49% / UR 22% / L 4%; on-demand mints of arbitrary
+articles (global median in the low hundreds) fill Common/PC.
 
-> These thresholds are calibrated against **current** traffic, which is far
-> lower than peak-era figures widely quoted online. Re-run
-> `npm run cards:preview` before re-tuning.
+> These thresholds are calibrated against **current English Wikipedia**
+> traffic, which runs an order of magnitude hotter than the French-scale
+> volumes the original spec ladder assumed (under it, 255 of 271 sampled
+> catalogue cards minted Legendary). Re-run `npm run cards:preview` before
+> re-tuning.
 
 ### ATK — article length
 
@@ -789,7 +795,14 @@ explicit adult/graphic terms (so `pornography` and `corpses` flag but
 `Heart` and `Brain` never do), whole-word matching for short signals that
 hide inside innocent words (`rape` flags assault coverage, not `rapeseed`),
 and per-field exemptions for known-benign technical phrases (`execution
-unit`, speculative/out-of-order execution). Rendering is double-gated: the
+unit`, speculative/out-of-order execution). The same matcher also judges
+the picture itself: [`getFilePageCategories`](src/lib/wikipedia.ts) reads
+`prop=categories` on the image's `File:` page (Commons-first, local wiki
+on a miss) from the `pageimage` filename, and either source flags the card
+(logical OR) — skipped when the card has no Wikipedia-sourced art or a
+legal artwork override. The lookup is seed/mint-time only (renderers read
+the stored flag) and degrades to the article-only verdict on failure, so a
+metadata outage never blocks minting. Rendering is double-gated: the
 account blur switch (on by default — uncheck in settings to show sensitive
 artwork) AND the flag must both hold, with a
 per-card "Click to reveal" peek that never opens the details modal.

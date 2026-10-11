@@ -204,12 +204,13 @@ export function WikiCard({
           className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-[linear-gradient(115deg,transparent_30%,var(--rarity-glow)_50%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
         />
       ) : null}
-      {/* Artwork viewport: 38% of the face (inside the 35-40% spec band),
-          the full-bleed background for full-art printings. */}
+      {/* Artwork viewport: 40% of the face, the full-bleed background
+          for full-art printings. */}
       <div
+        data-testid="card-artwork"
         className={cn(
           'relative w-full shrink-0 overflow-hidden',
-          fullArt ? 'absolute inset-0' : 'h-[38%]',
+          fullArt ? 'absolute inset-0' : 'h-[40%]',
           'bg-white/40',
         )}
       >
@@ -227,7 +228,10 @@ export function WikiCard({
             )}
           />
         ) : (
-          <ArtworkFallback label={card.displayTitle} />
+          // Full-art printings without a photo fall back to the tier's own
+          // background asset (not the grey placeholder), so the face keeps
+          // its rarity identity; the scrim below preserves readability.
+          <ArtworkFallback label={card.displayTitle} rarity={fullArt ? card.rarity : undefined} />
         )}
 
         {fullArt ? (
@@ -278,11 +282,11 @@ export function WikiCard({
         </div>
       </div>
 
-      {/* Text & stats section: the remaining ~62% of the face, painted
+      {/* Text & stats section: the remaining ~60% of the face, painted
           over the tier's PNG background (full art keeps its photo scrim
           instead). A 55%-black overlay plus white shadowed glyphs holds
           WCAG AA on every asset. */}
-      {fullArt ? <div aria-hidden className="h-[38%] w-full" /> : null}
+      {fullArt ? <div aria-hidden className="h-[40%] w-full" /> : null}
       <div
         data-testid="card-body"
         className={cn('relative flex flex-1 flex-col', fullArt && 'bg-transparent')}
@@ -367,9 +371,34 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
 
 /**
  * Neutral puzzle-piece fallback shared by both card faces when Wikipedia
- * has no artwork for the article.
+ * has no artwork for the article. Standard printings keep the grey
+ * placeholder; full-art printings pass their `rarity` so the face renders
+ * the tier's own background asset instead - the dark overlay (plus the
+ * full-art scrim above it) keeps the glyph and title readable.
  */
-export function ArtworkFallback({ label }: { label: string }) {
+export function ArtworkFallback({ label, rarity }: { label: string; rarity?: RarityTier }) {
+  if (rarity !== undefined) {
+    return (
+      <div
+        aria-label={`No artwork available for ${label}`}
+        role="img"
+        data-testid="artwork-fallback-rarity"
+        className="relative flex h-full items-center justify-center overflow-hidden"
+        style={{
+          backgroundImage: `url("${cardBackgroundUrl(rarity)}")`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+      >
+        <div aria-hidden className="absolute inset-0 bg-black/45" />
+        <Puzzle
+          className="relative h-14 w-14 text-white/85 [filter:drop-shadow(0_1px_6px_rgba(0,0,0,0.8))]"
+          strokeWidth={1.5}
+          aria-hidden
+        />
+      </div>
+    );
+  }
   return (
     <div
       aria-label={`No artwork available for ${label}`}

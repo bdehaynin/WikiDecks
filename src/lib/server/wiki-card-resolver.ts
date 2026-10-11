@@ -28,6 +28,7 @@ import { isSensitiveArticle } from '@/lib/sensitivity';
 import { prisma } from '@/lib/prisma';
 import {
   getCardProfile,
+  getImageFileCategories,
   IneligibleArticleError,
   isPlausibleTitle,
   normalizeTitle,
@@ -105,10 +106,15 @@ function toResolvedCard(row: {
 
 /** Persist a fresh profile with the same shape (and guards) as the seed. */
 async function persistProfile(profile: CardProfile) {
+  // Article metadata judges the topic, the image's file-page categories
+  // judge the picture actually shown: either source flags the card. The
+  // file lookup degrades to [] on failure and never blocks the mint.
+  const fileCategories = await getImageFileCategories(profile);
   const isSensitive = isSensitiveArticle({
     wikiTitle: profile.wikiTitle,
     description: profile.description,
     categories: profile.categories,
+    fileCategories,
   });
   // No batch context for popularity ranking on demand: the alphabetically
   // first non-maintenance category stands in until the next re-seed ranks

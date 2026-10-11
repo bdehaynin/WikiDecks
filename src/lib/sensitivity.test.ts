@@ -100,4 +100,31 @@ describe('isSensitiveArticle', () => {
     expect(isSensitiveArticle({ wikiTitle: 'Execution of Charles I' })).toBe(true);
     expect(isSensitiveArticle({ wikiTitle: 'Capital', categories: ['Executions'] })).toBe(true);
   });
+
+  it('flags sensitive image file categories even when the article is clean', () => {
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Bust of Cleopatra',
+        description: 'Marble bust in a Berlin museum.',
+        categories: ['Hellenistic sculpture'],
+        fileCategories: ['Nude art', 'Marble busts'],
+      }),
+    ).toBe(true);
+  });
+
+  it('leaves benign image file categories unflagged', () => {
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Bust of Cleopatra',
+        description: 'Marble bust in a Berlin museum.',
+        categories: ['Hellenistic sculpture'],
+        fileCategories: ['Busts in the Altes Museum Berlin', 'Self-published work'],
+      }),
+    ).toBe(false);
+  });
+
+  it('tolerates missing file categories (article-only verdict)', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'Mars', fileCategories: null })).toBe(false);
+    expect(isSensitiveArticle({ wikiTitle: 'Pornography', fileCategories: undefined })).toBe(true);
+  });
 });

@@ -86,6 +86,34 @@ describe('WikiCard sensitive blur', () => {
   });
 });
 
+describe('WikiCard artwork viewport', () => {
+  it('renders the illustration at 40% of the face', () => {
+    render(<WikiCard card={testCard()} />);
+    expect(screen.getByTestId('card-artwork').className).toMatch(/h-\[40%\]/);
+  });
+
+  it('keeps the grey placeholder for standard printings without artwork', () => {
+    render(<WikiCard card={testCard({ imageUrl: null })} />);
+    expect(screen.queryByTestId('artwork-fallback-rarity')).toBeNull();
+    expect(
+      screen.getByRole('img', { name: /no artwork available for ada lovelace/i }),
+    ).toBeTruthy();
+  });
+
+  it('paints the rarity background for full-art cards without artwork', () => {
+    render(
+      <WikiCard
+        card={testCard({ imageUrl: null, rarity: 'LEGENDARY' })}
+        variant={{ isFullArt: true, isShiny: false }}
+      />,
+    );
+    const fallback = screen.getByTestId('artwork-fallback-rarity');
+    expect(fallback.getAttribute('style')).toMatch(/legendary\.png/);
+    // Readability: the full-art scrim still overlays the face.
+    expect(screen.getByTestId('full-art-scrim')).toBeTruthy();
+  });
+});
+
 describe('WikiCard holographic border', () => {
   it('holos SR+ printings on rarity alone', () => {
     render(<WikiCard card={testCard({ rarity: 'SUPER_RARE' })} />);

@@ -185,11 +185,11 @@ export const DEF_WEIGHTS = {
 // ---------------------------------------------------------------------------
 
 /**
- * The spec ladder, rarest first, derived from `lib/cards/rarity.ts`.
+ * The calibrated ladder, rarest first, derived from `lib/cards/rarity.ts`.
  *
  * Kept as a named export (same shape as before) so rarity-adjacent code that
- * iterates "rarest first" keeps working; the values are the WikiMasters
- * pageview cutoffs, not the old traffic-tuned ones.
+ * iterates "rarest first" keeps working; the values are the
+ * English-traffic-calibrated cutoffs, not the original French-scale spec ones.
  */
 export const RARITY_PAGEVIEW_THRESHOLDS: ReadonlyArray<{
   rarity: RarityTier;
@@ -342,7 +342,7 @@ export function computeDef(
 }
 
 /**
- * Rarity = f(30-day pageviews), a step function over the WikiMasters spec
+ * Rarity = f(30-day pageviews), a step function over the calibrated
  * ladder (`lib/cards/rarity.ts`).
  *
  * Delegates so there is exactly one definition of the cutoffs. `LEGENDARY`

@@ -9,14 +9,14 @@
  * `seed-titles.test.ts` - `seed.ts` executes on import).
  *
  * Chosen to span every rarity tier rather than to be the most-read pages:
- * mega-traffic articles (nations, pop phenomena) become Legendary/Ultra
- * Rare through the readership formula, mid-traffic staples land Rare/Super
- * Rare, and niche-but-evergreen topics (mechanisms, languages, remote
- * islands) anchor Common/PC - a starter catalogue of only Legends would
- * make the rarity ladder meaningless. Titles should be canonical English
- * Wikipedia titles; a renamed article does not fail the seed (it is logged
- * as unavailable and skipped), but canonical titles keep the catalogue
- * full.
+ * mega-traffic articles (nations, pop phenomena) become Legendary through
+ * the readership formula, busy staples land Super/Ultra Rare, mid-traffic
+ * topics land Rare, and niche-but-evergreen topics (mechanisms, languages,
+ * remote islands) anchor PC - while the long tail of on-demand mints fills
+ * Common. A starter catalogue of only Legends would make the rarity ladder
+ * meaningless. Titles should be canonical English Wikipedia titles; a
+ * renamed article does not fail the seed (it is logged as unavailable and
+ * skipped), but canonical titles keep the catalogue full.
  */
 
 export const SEED_TITLES: readonly string[] = [

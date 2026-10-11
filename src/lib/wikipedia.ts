@@ -52,6 +52,12 @@ const config = {
   wikipediaOrigin: process.env.WIKIPEDIA_ORIGIN ?? DEFAULT_WIKIPEDIA_ORIGIN,
   wikimediaOrigin: process.env.WIKIMEDIA_ORIGIN ?? DEFAULT_WIKIMEDIA_ORIGIN,
   /**
+   * Article files live on Commons, not on en.wikipedia (local `File:` pages
+   * are usually redirect stubs): file-page metadata reads go here first,
+   * falling back to the local wiki only on a Commons miss.
+   */
+  commonsOrigin: process.env.WIKIMEDIA_COMMONS_ORIGIN ?? 'https://commons.wikimedia.org',
+  /**
    * Wikimedia's User-Agent policy requires a descriptive UA carrying a contact
    * URL or address. Generic agents get rate-limited (HTTP 429), which is the
    * single most common cause of "the Wikipedia API doesn't work".
@@ -622,6 +628,75 @@ export async function getPageImageFallback(title: string): Promise<string | null
 }
 
 /**
+ * Image file-page categories for the sensitivity check.
+ *
+ * `fileName` is the bare page image (`ArticleMetrics.pageImageFileName`,
+ * e.g. `Jazz.jpg`): the `File:` page carrying the uploader- and
+ * community-curated categories that describe the picture itself
+ * (`Nude photographs`, `Erotic art`, …) rather than the article topic.
+ *
+ * Commons-first: near-all article files live there, so a Commons hit
+ * answers in one call. A Commons miss falls through to the local wiki
+ * (fair-use uploads live there). Any failure degrades to `[]` - the caller
+ * falls back to the article-only heuristic, so a metadata outage can never
+ * block minting. Responses ride the module's URL cache, throttle and retry
+ * like every other fetch here.
+ *
+ * Seed/mint-time only: no render path may call this (renderers read the
+ * stored `Card.isSensitive` flag).
+ */
+export async function getFilePageCategories(fileName: string): Promise<string[]> {
+  const title = fileName.startsWith('File:') ? fileName : `File:${fileName}`;
+  const fromCommons = await fetchFileCategories(config.commonsOrigin, title);
+  if (fromCommons !== null) return fromCommons;
+  return (await fetchFileCategories(config.wikipediaOrigin, title)) ?? [];
+}
+
+/**
+ * Image file categories for a composed card profile, or `[]` when there is
+ * nothing Wikipedia-sourced to judge: no page-image filename, or a legal
+ * artwork override (the rendered art is the override, not the file, so the
+ * file's categories would judge a picture nobody sees).
+ */
+export async function getImageFileCategories(profile: {
+  pageImageFileName: string | null;
+  isCustomArtwork: boolean;
+}): Promise<string[]> {
+  if (profile.isCustomArtwork || !profile.pageImageFileName) return [];
+  return getFilePageCategories(profile.pageImageFileName);
+}
+
+/**
+ * Category names on one file page, `Category:` prefix stripped. `null`
+ * means "no such file page here" (try the next origin); `[]` means the
+ * page exists but carries no categories, or the lookup failed (degrade,
+ * never throw).
+ */
+async function fetchFileCategories(base: string, title: string): Promise<string[] | null> {
+  try {
+    const data = await fetchJson(
+      `${base}/w/api.php?${new URLSearchParams({
+        action: 'query',
+        format: 'json',
+        formatversion: '2',
+        prop: 'categories',
+        titles: title,
+        cllimit: 'max',
+      }).toString()}`,
+      actionQuerySchema,
+    );
+    const pages = data.query?.pages ?? [];
+    const page = pages.find((entry) => entry.missing === undefined) ?? pages[0];
+    if (!page || page.missing !== undefined) return null;
+    return (page.categories ?? [])
+      .map((category) => category.title.replace(/^Category:/i, '').trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Reduce a Wikipedia display string to plain text.
  *
  * ## Order matters
@@ -766,6 +841,13 @@ export interface ArticleMetrics {
   internalLinkCount: number;
   /** Category names without the `Category:` prefix. */
   categories: string[];
+  /**
+   * Bare page-image filename (`pageimage`, e.g. `Jazz.jpg`) when the article
+   * has one. Locates the `File:` page whose categories feed the sensitivity
+   * check - the summary thumbnail URL alone cannot, since thumb paths mangle
+   * the name. Null when the article has no page image.
+   */
+  pageImageFileName: string | null;
   /** Sample of outgoing internal links, for "related articles" UI. */
   internalLinks: string[];
   wikibaseItem: string | null;
@@ -838,8 +920,8 @@ async function requestActionApi(
 ): Promise<z.infer<typeof actionQuerySchema>> {
   const props =
     options.includeContent === false
-      ? 'info|categories|links|pageprops'
-      : 'info|categories|links|pageprops|revisions';
+      ? 'info|categories|links|pageprops|pageimages'
+      : 'info|categories|links|pageprops|pageimages|revisions';
 
   const params = new URLSearchParams({
     action: 'query',
@@ -851,6 +933,10 @@ async function requestActionApi(
     // Anonymous clients are capped at 500 per module; `max` asks for that cap.
     cllimit: 'max',
     pllimit: 'max',
+    // `name` returns just the bare page-image filename (no thumbnail bytes):
+    // the sensitivity check judges the file's categories, and the filename
+    // is all it needs to find the `File:` page.
+    piprop: 'name',
     // Namespace 0 only: these are the article-to-article wikilinks, which is
     // what the DEF stat means by "internal links". Excludes categories/files.
     plnamespace: '0',
@@ -951,6 +1037,7 @@ function toArticleMetrics(
     categoryCount: categories.length,
     internalLinkCount: links.length,
     categories,
+    pageImageFileName: page.pageimage ?? null,
     internalLinks: links.slice(0, MAX_RETAINED_LINKS),
     wikibaseItem,
     lastRevisionTimestamp: revision?.timestamp ?? null,
@@ -1109,6 +1196,12 @@ export interface CardProfile {
   pageviewWindow: { days: number; startDate: string; endDate: string };
 
   categories: string[];
+  /**
+   * Bare page-image filename from the metrics batch (`ArticleMetrics`).
+   * Lets seed/mint resolve the image's `File:`-page categories for the
+   * sensitivity check without a second article lookup.
+   */
+  pageImageFileName: string | null;
   metrics: {
     sizeBytes: number;
     referenceCount: number;
@@ -1283,6 +1376,7 @@ async function composeCardProfile(
     pageviewWindow,
 
     categories: metrics.categories.slice(0, MAX_PERSISTED_CATEGORIES),
+    pageImageFileName: metrics.pageImageFileName,
     metrics: {
       sizeBytes: metrics.sizeBytes,
       referenceCount: metrics.referenceCount,

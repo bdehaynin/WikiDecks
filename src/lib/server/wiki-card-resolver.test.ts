@@ -17,6 +17,7 @@ import { prisma } from '@/lib/prisma';
 import type * as wikipedia from '@/lib/wikipedia';
 import {
   getCardProfile,
+  getImageFileCategories,
   IneligibleArticleError,
   searchWikipediaTitles,
   WikipediaNotFoundError,
@@ -30,6 +31,7 @@ vi.mock('@/lib/prisma', () => ({
 vi.mock('@/lib/wikipedia', async (importOriginal) => ({
   ...((await importOriginal()) as typeof wikipedia),
   getCardProfile: vi.fn(),
+  getImageFileCategories: vi.fn(),
   searchWikipediaTitles: vi.fn(),
 }));
 vi.mock('./battles', () => ({ getCachedQuiz: vi.fn() }));
@@ -37,6 +39,7 @@ vi.mock('./battles', () => ({ getCachedQuiz: vi.fn() }));
 const mockedFind = vi.mocked(prisma.card.findUnique);
 const mockedUpsert = vi.mocked(prisma.card.upsert);
 const mockedProfile = vi.mocked(getCardProfile);
+const mockedImageCategories = vi.mocked(getImageFileCategories);
 const mockedSearch = vi.mocked(searchWikipediaTitles);
 const mockedWarm = vi.mocked(getCachedQuiz);
 
@@ -84,6 +87,7 @@ const PROFILE = {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedSearch.mockResolvedValue([]);
+  mockedImageCategories.mockResolvedValue([]);
 });
 
 describe('getOrCreateWikiCard', () => {
@@ -188,5 +192,43 @@ describe('getOrCreateWikiCard', () => {
     expect(result.kind).toBe('ok');
     if (result.kind !== 'ok') return;
     expect(result.card.imageUrl).toBeNull();
+  });
+
+  it('flags the mint when the image file categories are sensitive', async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedProfile.mockResolvedValue({
+      ...PROFILE,
+      pageImageFileName: 'Muse-statue.jpg',
+    } as never);
+    mockedImageCategories.mockResolvedValue(['Nude art', 'Marble sculptures']);
+    mockedUpsert.mockResolvedValue({ ...STORED_ROW, id: 'card-10' } as never);
+    const result = await getOrCreateWikiCard('Muse Statue');
+    expect(result.kind).toBe('ok');
+    expect(mockedImageCategories).toHaveBeenCalledWith(
+      expect.objectContaining({ pageImageFileName: 'Muse-statue.jpg' }),
+    );
+    expect(mockedUpsert).toHaveBeenCalledOnce();
+    const upsertArgs = mockedUpsert.mock.calls[0]?.[0] as unknown as {
+      create: { isSensitive: boolean };
+      update: { isSensitive: boolean };
+    };
+    expect(upsertArgs.create.isSensitive).toBe(true);
+    expect(upsertArgs.update.isSensitive).toBe(true);
+  });
+
+  it('mints clean when the image file categories are benign', async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedProfile.mockResolvedValue({
+      ...PROFILE,
+      pageImageFileName: 'Ada-bust.jpg',
+    } as never);
+    mockedImageCategories.mockResolvedValue(['Busts in Berlin', 'Self-published work']);
+    mockedUpsert.mockResolvedValue({ ...STORED_ROW, id: 'card-11' } as never);
+    const result = await getOrCreateWikiCard('Ada Bust');
+    expect(result.kind).toBe('ok');
+    const upsertArgs = mockedUpsert.mock.calls[0]?.[0] as unknown as {
+      create: { isSensitive: boolean };
+    };
+    expect(upsertArgs.create.isSensitive).toBe(false);
   });
 });

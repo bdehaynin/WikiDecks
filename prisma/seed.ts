@@ -12,7 +12,8 @@
  *
  * ## Why cards are generated offline
  *
- * Each card costs two Wikimedia API requests. Doing that during a request
+ * Each card costs two Wikimedia API requests (plus one cached file-category
+ * lookup when it shows Wikipedia-sourced art). Doing that during a request
  * would make pages slow and hammer the upstream APIs. Instead the catalogue is
  * built once, here, and every read path in the app hits the database.
  * Re-running the seed refreshes stats in place (the `wikiTitle` unique key makes
@@ -40,7 +41,7 @@ import { CARD_POOL } from '../src/lib/card-pool';
 import { SEED_TITLES } from '../src/lib/seed-titles';
 import { isSensitiveArticle } from '../src/lib/sensitivity';
 import { prisma } from '../src/lib/prisma';
-import { getCardProfiles, type CardProfile } from '../src/lib/wikipedia';
+import { getCardProfiles, getImageFileCategories, type CardProfile } from '../src/lib/wikipedia';
 import { rarityRank } from '../src/lib/scoring';
 import { categoryPopularity, primaryCategoryFor } from '../src/lib/categories/popular';
 import { resolvePrimarySet } from '../src/lib/categories/navbox';
@@ -139,12 +140,17 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
       popularity,
     );
     const primaryCategory = resolved.name ?? primaryCategoryFor(profile.categories, popularity);
-    // Moderation flag from live metadata (title, description, categories);
-    // recomputed on every re-seed so newly sensitive topics get flagged.
+    // Moderation flag from live metadata (title, description, categories)
+    // plus the image's file-page categories when the card shows
+    // Wikipedia-sourced art: either source flags the card (logical OR).
+    // Recomputed on every re-seed so newly sensitive topics get flagged.
+    // The file lookup degrades to [] on failure and never blocks the seed.
+    const fileCategories = await getImageFileCategories(profile);
     const isSensitive = isSensitiveArticle({
       wikiTitle: profile.wikiTitle,
       description: profile.description,
       categories: profile.categories,
+      fileCategories,
     });
     await prisma.card.upsert({
       where: { wikiTitle: profile.wikiTitle },

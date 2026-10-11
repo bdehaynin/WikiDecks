@@ -14,6 +14,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchRandomTitles,
   getArticleSummary,
+  getFilePageCategories,
+  getImageFileCategories,
   getPageImageFallback,
   searchWikipediaTitles,
 } from './wikipedia';
@@ -128,6 +130,109 @@ describe('getPageImageFallback', () => {
       }),
     );
     await expect(getPageImageFallback('Unreachable')).resolves.toBeNull();
+  });
+});
+
+describe('getFilePageCategories', () => {
+  function fileCategoriesBody(categories: string[]) {
+    return {
+      batchcomplete: true,
+      query: {
+        pages: [
+          {
+            pageid: 2597825,
+            ns: 6,
+            title: 'File:Some-image.jpg',
+            categories: categories.map((title) => ({ ns: 14, title: `Category:${title}` })),
+          },
+        ],
+      },
+    };
+  }
+
+  function missingFileBody() {
+    return {
+      batchcomplete: true,
+      query: { pages: [{ ns: 6, title: 'File:Some-image.jpg', missing: true }] },
+    };
+  }
+
+  it('reads Commons file-page categories with the prefix stripped', async () => {
+    const fetch = vi.fn(async (url: string | URL) => {
+      const target = String(url);
+      expect(target).toContain('commons.wikimedia.org');
+      expect(target).toContain('prop=categories');
+      expect(target).toContain('File%3ASome-image.jpg');
+      return jsonResponse(fileCategoriesBody(['Erotic art', 'Self-published work']));
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(getFilePageCategories('Some-image.jpg')).resolves.toEqual([
+      'Erotic art',
+      'Self-published work',
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the local wiki when Commons has no such file page', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const target = String(url);
+        calls.push(target);
+        if (target.includes('commons.wikimedia.org')) return jsonResponse(missingFileBody());
+        expect(target).toContain('en.wikipedia.org');
+        return jsonResponse(fileCategoriesBody(['Fair use images']));
+      }),
+    );
+
+    await expect(getFilePageCategories('Local-only.png')).resolves.toEqual(['Fair use images']);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('returns [] when the file page is missing everywhere', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(missingFileBody())),
+    );
+    await expect(getFilePageCategories('Ghost-image.png')).resolves.toEqual([]);
+  });
+
+  it('returns [] instead of throwing when the lookup fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('network down');
+      }),
+    );
+    await expect(getFilePageCategories('Unreachable.jpg')).resolves.toEqual([]);
+  });
+
+  it('serves repeat lookups from the cache', async () => {
+    const fetch = vi.fn(async () => jsonResponse(fileCategoriesBody(['Maps'])));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(getFilePageCategories('Cached-map.png')).resolves.toEqual(['Maps']);
+    await expect(getFilePageCategories('Cached-map.png')).resolves.toEqual(['Maps']);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('getImageFileCategories', () => {
+  it('skips the lookup without art or with an artwork override', async () => {
+    const fetch = vi.fn(async () => {
+      throw new Error('must not fetch');
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(
+      getImageFileCategories({ pageImageFileName: null, isCustomArtwork: false }),
+    ).resolves.toEqual([]);
+    await expect(
+      getImageFileCategories({ pageImageFileName: 'Jazz.jpg', isCustomArtwork: true }),
+    ).resolves.toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

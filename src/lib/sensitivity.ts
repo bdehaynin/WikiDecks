@@ -9,6 +9,12 @@
  * card `isSensitive`, and only flagged cards ever blur under the blur
  * switch.
  *
+ * A fourth source feeds the same matcher: the image file-page categories
+ * (`getFilePageCategories` in `lib/wikipedia.ts` reads `prop=categories`
+ * on the `File:` page, Commons-first). File categories judge the picture
+ * actually shown, article metadata judges the topic; a hit on any source
+ * flags the card (logical OR).
+ *
  * ## The deterministic standard
  *
  * Matching is case-insensitive with word-start anchoring (a leading `\b`),
@@ -87,6 +93,12 @@ export interface SensitivityInput {
   wikiTitle: string;
   description?: string | null;
   categories?: readonly string[] | null;
+  /**
+   * Image file-page categories (no `Category:` prefix), when the card has
+   * Wikipedia-sourced art. Judged with the same signals: a sensitive file
+   * category flags the card even when the article metadata is clean.
+   */
+  fileCategories?: readonly string[] | null;
 }
 
 /**
@@ -95,7 +107,12 @@ export interface SensitivityInput {
  * category names - the same fields the seed already persists per card.
  */
 export function isSensitiveArticle(input: SensitivityInput): boolean {
-  const haystacks = [input.wikiTitle, input.description ?? '', ...(input.categories ?? [])];
+  const haystacks = [
+    input.wikiTitle,
+    input.description ?? '',
+    ...(input.categories ?? []),
+    ...(input.fileCategories ?? []),
+  ];
   return haystacks.some((text) => {
     const lower = text.toLowerCase();
     if (BENIGN_PHRASES.some((phrase) => lower.includes(phrase))) return false;
