@@ -5,12 +5,12 @@ import { cn } from '@/lib/cn';
 interface RarityBadgeProps {
   rarity: RarityTier;
   className?: string;
-  /** Expand the code (e.g. "L+" -> flavor text) as a tooltip. */
+  /** Expand the code (e.g. "L" -> flavor text) as a tooltip. */
   explain?: boolean;
 }
 
 /**
- * The tier pill shown on every card and in the collection filter.
+ * The rarity pill shown on every card and in the collection filter.
  *
  * Explanations render as a native `title` rather than cluttering the pill.
  */
@@ -32,7 +32,7 @@ export function RarityBadge({ rarity, className, explain = false }: RarityBadgeP
   );
 }
 
-/** Bare tier name in the tier's own colour, for headings and lists. */
+/** Bare rarity name in the rarity's own colour, for headings and lists. */
 export function RarityLabel({ rarity, className }: { rarity: RarityTier; className?: string }) {
   return (
     <span className={cn('font-semibold', RARITY_TEXT[rarity], className)}>

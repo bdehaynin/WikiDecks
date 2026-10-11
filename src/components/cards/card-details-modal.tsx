@@ -15,10 +15,8 @@
  *
  * ## Labels
  *
- * WikiMasters ships in French (`Vues (30j)`, `Ajouter à la liste de
- * souhaits`); WikiDecks is English-first, so the same slots render in
- * English. No separate i18n layer exists yet - when one lands, these strings
- * move there together.
+ * All player-facing slots render in English. No separate i18n layer exists
+ * yet - when one lands, these strings move there together.
  *
  * ## Data
  *
@@ -30,11 +28,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSession } from 'next-auth/react';
 import {
   Bell,
   BellOff,
   ChartColumn,
-  Coins,
   Crown,
   ExternalLink,
   Eye,
@@ -55,11 +53,13 @@ import {
   errorMessage,
   getAuctionBids,
   getMarketHistory,
+  unwantWishlistCard,
+  wantWishlistCard,
   type AuctionBidView,
   type PriceHistory,
 } from '@/lib/api-client';
 import { FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
-import { formatBidTime } from '@/lib/format';
+import { formatBidTime, formatWikicoins } from '@/lib/format';
 import {
   attributionText,
   dustValue,
@@ -79,6 +79,7 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { WikiCard } from '../wiki-card';
+import { WikicoinIcon } from '../wikicoin-icon';
 
 export interface CardDetailsOwner {
   /** The owned-copy id dust/sell act on. */
@@ -111,6 +112,7 @@ export function CardDetailsModal({
   /** Optional toast sink; falls back to inline feedback only. */
   notify?: (message: string, kind?: 'success' | 'error' | 'info') => void;
 }) {
+  const { data: session } = useSession();
   const [tab, setTab] = useState<'details' | 'market'>('details');
   const [wishlist, setWishlist] = useState<WishlistEntry[]>(() =>
     typeof window === 'undefined'
@@ -175,6 +177,17 @@ export function CardDetailsModal({
     }
   }
 
+  // Heart toggle: the device cache always updates; signed-in players also
+  // mirror the want onto the public profile wishlist (best-effort - a
+  // failure there must never undo the local toggle).
+  function toggleWish() {
+    const next = toggleWishlist(wishlist, card.id);
+    persist(next);
+    if (!session?.user) return;
+    const wanting = isWishlisted(next, card.id);
+    void (wanting ? wantWishlistCard(card.id) : unwantWishlistCard(card.id)).catch(() => {});
+  }
+
   const wished = isWishlisted(wishlist, card.id);
   const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
   // Favorite lock: the star (owner flag or card flag - same copy either
@@ -187,7 +200,7 @@ export function CardDetailsModal({
     try {
       const result = await dustCard(owner.userCardId);
       tell(
-        `Recycled for ${formatNumber(result.coinsCredited)} coin. Balance now ${formatNumber(result.coins)}.`,
+        `Recycled for ${formatWikicoins(result.coinsCredited)}. Balance now ${formatWikicoins(result.coins)}.`,
         'success',
       );
       onChanged();
@@ -310,7 +323,7 @@ export function CardDetailsModal({
               <div className="space-y-2 rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
                 <button
                   type="button"
-                  onClick={() => persist(toggleWishlist(wishlist, card.id))}
+                  onClick={() => toggleWish()}
                   aria-pressed={wished}
                   className={cn('btn-ghost w-full', wished && 'text-rose-300')}
                 >
@@ -362,7 +375,7 @@ export function CardDetailsModal({
                     </p>
                   ) : favorited ? (
                     <>
-                      <span className="flex-1" title="Retirez-la des favoris d'abord">
+                      <span className="flex-1" title="Remove it from favorites first">
                         <span
                           aria-disabled="true"
                           className="btn-primary flex w-full cursor-not-allowed items-center justify-center opacity-50"
@@ -371,7 +384,7 @@ export function CardDetailsModal({
                           Sell on Auction House
                         </span>
                       </span>
-                      <span className="flex-1" title="Retirez-la des favoris d'abord">
+                      <span className="flex-1" title="Remove it from favorites first">
                         <span
                           aria-disabled="true"
                           className="btn-ghost flex w-full cursor-not-allowed items-center justify-center opacity-50"
@@ -399,14 +412,16 @@ export function CardDetailsModal({
                           ) : (
                             <Recycle className="h-4 w-4" aria-hidden />
                           )}
-                          {isDusting ? 'Recycling…' : `Confirm recycle for ${dustValue()} coin`}
+                          {isDusting
+                            ? 'Recycling…'
+                            : `Confirm recycle for ${formatWikicoins(dustValue())}`}
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setConfirmingDust(true)}
                           className="btn-ghost flex-1"
-                          title={`Recycle this copy for ${dustValue()} coin`}
+                          title={`Recycle this copy for ${formatWikicoins(dustValue())}`}
                         >
                           <Recycle className="h-4 w-4" aria-hidden />
                           Recycle (+{dustValue()})
@@ -439,8 +454,7 @@ export function CardDetailsModal({
               className="flex items-center gap-2 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2.5 text-xs text-yellow-200"
             >
               <Lock className="h-4 w-4 shrink-0" aria-hidden />
-              Carte en favori : verrouillée. Retirez-la des favoris pour la vendre, la défausser ou
-              l&apos;échanger.
+              Starred card: locked. Remove it from favorites to sell, dust or trade it.
             </p>
           ) : null}
 
@@ -455,7 +469,7 @@ export function CardDetailsModal({
  * Chronological bid history for one listing, newest first.
  *
  * Bid rows are the escrow audit trail, so the table reads them directly:
- * username left, French timestamp middle, amount right.
+ * username left, English timestamp middle, amount right.
  */
 function AuctionBidHistory({ auctionId }: { auctionId: string }) {
   const [bids, setBids] = useState<AuctionBidView[] | null>(null);
@@ -504,7 +518,7 @@ function AuctionBidHistory({ auctionId }: { auctionId: string }) {
                 {formatBidTime(bid.createdAt)}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-semibold tabular-nums text-amber-300">
-                <Coins className="h-3.5 w-3.5" aria-hidden />
+                <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                 {formatNumber(bid.amount)}
               </span>
             </li>

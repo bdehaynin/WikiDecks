@@ -2,17 +2,25 @@
  * lib/format.test.ts
  * ---------------------------------------------------------------------------
  * Unit tests for presentation helpers. The bid timestamp is hand-rolled
- * French (fixed month table) so every environment renders the identical
+ * English (fixed month table) so every environment renders the identical
  * string the history table pins.
  */
 
 import { describe, expect, it } from 'vitest';
 
-import { formatBidTime, formatCountdownShort, formatNumber } from './format';
+import { formatBidTime, formatCountdownShort, formatNumber, formatWikicoins } from './format';
 
 describe('formatNumber', () => {
   it('groups thousands', () => {
     expect(formatNumber(1234567)).toBe('1,234,567');
+  });
+});
+
+describe('formatWikicoins', () => {
+  it('uses the singular only for exactly one', () => {
+    expect(formatWikicoins(1)).toBe('1 wikicoin');
+    expect(formatWikicoins(0)).toBe('0 wikicoins');
+    expect(formatWikicoins(1234)).toBe('1,234 wikicoins');
   });
 });
 
@@ -26,9 +34,9 @@ describe('formatCountdownShort', () => {
 });
 
 describe('formatBidTime', () => {
-  it('renders UTC stamps as French short dates', () => {
-    expect(formatBidTime('2026-10-09T21:31:00.000Z')).toBe('09 oct., 21:31');
-    expect(formatBidTime(new Date('2026-01-02T03:04:00.000Z'))).toBe('02 janv., 03:04');
+  it('renders UTC stamps as English short dates', () => {
+    expect(formatBidTime('2026-10-09T21:31:00.000Z')).toBe('09 Oct, 21:31');
+    expect(formatBidTime(new Date('2026-01-02T03:04:00.000Z'))).toBe('02 Jan, 03:04');
   });
 
   it('degrades garbage to an em dash', () => {

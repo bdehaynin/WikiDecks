@@ -54,9 +54,15 @@ afterEach(() => {
 });
 
 describe('WikiCard sensitive blur', () => {
-  it('never blurs when the switch is off, even flagged cards', () => {
+  it('never blurs when the switch is explicitly off, even flagged cards', () => {
+    window.localStorage.setItem(ARTWORK_BLUR_KEY, 'off');
     render(<WikiCard card={testCard({ isSensitive: true })} />);
     expect(screen.queryByTitle(/reveal this artwork/i)).toBeNull();
+  });
+
+  it('blurs flagged cards by default, with a per-card reveal peek', async () => {
+    render(<WikiCard card={testCard({ isSensitive: true })} />);
+    expect(await screen.findByTitle(/reveal this artwork/i)).toBeTruthy();
   });
 
   it('never blurs unflagged cards, even with the switch on', () => {

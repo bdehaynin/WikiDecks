@@ -3,11 +3,11 @@
 /**
  * components/trade-up-panel.tsx
  * ---------------------------------------------------------------------------
- * Trade-up crafting: fuse 5 copies of one tier into 1 of the next.
+ * Trade-up crafting: fuse 5 copies of one rarity into 1 of the next.
  *
- * The panel groups the player's unlocked copies by tier (auction-escrowed
+ * The panel groups the player's unlocked copies by rarity (auction-escrowed
  * copies are excluded - crafting them would strand escrow) and auto-picks
- * the first five of the selected tier. When the five share a collection tag
+ * the first five of the selected rarity. When the five share a collection tag
  * the panel names the inheritance up front; the server re-derives it anyway,
  * so a forged client claim steers nothing.
  */
@@ -178,13 +178,13 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
             Trade-up crafting
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Fuse 5 copies of one tier into 1 of the next. Five inputs sharing a collection tag
-            inherit it - mixed inputs draw from the global pool.
+            Fuse 5 copies of one rarity into 1 of the next. Five inputs sharing a collection tag
+            inherit it, mixed inputs draw from the global pool.
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Input tier">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Input rarity">
         {RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).map((entry) => {
           const count = groups.get(entry)?.length ?? 0;
           const active = tier === entry;
@@ -206,6 +206,16 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
           );
         })}
       </div>
+
+      {groups.size > 0 &&
+      RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).every(
+        (entry) => (groups.get(entry)?.length ?? 0) === 0,
+      ) ? (
+        <p role="note" className="text-xs text-slate-500">
+          No craftable sets right now - Legendary cards are already the highest rarity and cannot be
+          fused further.
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
         <p className="min-w-[12rem] flex-1 text-xs text-slate-400">
@@ -254,7 +264,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
           className="btn-ghost"
           title={
             duplicateExtras.length === 0
-              ? 'No tradable duplicate sets at this tier'
+              ? 'No tradable duplicate sets at this rarity'
               : `Trade up ${duplicateExtras.length} duplicate copies`
           }
         >
@@ -272,7 +282,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
           className="btn-ghost"
           title={
             nonFavorites.length === 0
-              ? 'No tradable non-favorites at this tier'
+              ? 'No tradable non-favorites at this rarity'
               : `Trade up ${nonFavorites.length} non-favorited copies`
           }
         >

@@ -148,8 +148,8 @@ export function StandardBoostersPanel() {
             className="w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-50"
           >
             {isRecharging
-              ? 'Redirection…'
-              : `Rechargez ${PACK_RECHARGE_PACKS} paquets - ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
+              ? 'Redirecting…'
+              : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
           </button>
           <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
         </>
@@ -168,7 +168,7 @@ export function StandardBoostersPanel() {
                 Opening…
               </span>
             ) : (
-              'Ouvrir'
+              'Open'
             )}
           </button>
           {isTurnstileConfigured ? (
@@ -217,13 +217,13 @@ function StockCounter({
         <span className="text-emerald-400">{boosters}</span>
         <span className="text-slate-500"> / {cap}</span>
       </p>
-      <p className="text-xs text-slate-500">paquets disponibles</p>
+      <p className="text-xs text-slate-500">packs available</p>
       <p className="text-xs text-slate-400">
         {full ? (
-          'Stock complet'
+          'Full stock'
         ) : (
           <>
-            Prochain dans{' '}
+            Next in{' '}
             <span className="font-mono tabular-nums text-emerald-300">
               {formatCountdownShort(nextRefillInMs)}
             </span>

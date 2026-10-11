@@ -17,7 +17,6 @@ import { useSession } from 'next-auth/react';
 import {
   BookMarked,
   Camera,
-  Coins,
   Loader2,
   LogIn,
   Repeat,
@@ -43,7 +42,9 @@ import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
+import { WikicoinIcon } from './wikicoin-icon';
 import { ProfileCollectionTab } from './profile-collection-tab';
+import { ProfileWishlistTab } from './profile-wishlist-tab';
 import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import {
   ProfileAvatarCropModal,
@@ -84,7 +85,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const [isSavingShowcase, setIsSavingShowcase] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
   // Public profiles split into tabs; the self view keeps its single scroll.
-  const [profileTab, setProfileTab] = useState<'showcase' | 'collection'>('showcase');
+  const [profileTab, setProfileTab] = useState<'showcase' | 'collection' | 'wishlist'>('showcase');
   const { setCoins } = usePlayer();
 
   const isSelf = !userId;
@@ -201,7 +202,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
     }
   }
 
-  /** Widen the frame by one slot for 1,000 coins. */
+  /** Widen the frame by one slot for 1,000 wikicoins. */
   async function unlockSlot() {
     if (isUnlocking) return;
     setIsUnlocking(true);
@@ -329,6 +330,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
             [
               { id: 'showcase', label: 'Showcase' },
               { id: 'collection', label: 'Full Collection' },
+              { id: 'wishlist', label: 'Wishlist' },
             ] as const
           ).map((entry) => (
             <button
@@ -370,7 +372,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
               value={profile.stats.duelsWon}
             />
             <StatTile
-              icon={<Coins className="h-4 w-4 text-amber-400" aria-hidden />}
+              icon={<WikicoinIcon />}
               label="Auctions won"
               value={profile.stats.auctionsWon}
             />
@@ -413,6 +415,17 @@ export function ProfileView({ userId }: { userId: string | null }) {
 
       {!isSelf && userId && profileTab === 'collection' ? (
         <ProfileCollectionTab userId={userId} />
+      ) : null}
+
+      {!isSelf && userId && profileTab === 'wishlist' ? (
+        <ProfileWishlistTab userId={userId} isSelf={false} />
+      ) : null}
+
+      {isSelf && session?.user?.id ? (
+        <section aria-label="Wishlist" className="space-y-3">
+          <h3 className="text-sm font-semibold text-white">Wishlist</h3>
+          <ProfileWishlistTab userId={session.user.id} isSelf />
+        </section>
       ) : null}
 
       {/* ----------------------------------------------------- Photo modals */}

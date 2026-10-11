@@ -91,7 +91,7 @@ export async function POST(request: Request) {
           upgradeUrl: '/pro',
         });
       case 'insufficient':
-        return fail('Not enough coins for that cosmetic.', 402, { required: result.required });
+        return fail('Not enough wikicoins for that cosmetic.', 402, { required: result.required });
       case 'unpriced':
         return fail('That cosmetic is not for sale.', 400);
       case 'payments_unavailable':

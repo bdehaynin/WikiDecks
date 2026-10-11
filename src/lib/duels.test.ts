@@ -373,11 +373,9 @@ describe('questionsForRarity', () => {
       SUPER_RARE: 3,
       ULTRA_RARE: 4,
       LEGENDARY: 5,
-      LEGENDARY_PLUS: 5,
     });
     expect(questionsForRarity('COMMON')).toBe(1);
     expect(questionsForRarity('LEGENDARY')).toBe(5);
-    expect(questionsForRarity('LEGENDARY_PLUS')).toBe(5);
   });
 });
 

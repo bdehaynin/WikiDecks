@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Award, Check, Coins, Layers, Loader2, LogIn } from 'lucide-react';
+import { Award, Check, Layers, Loader2, LogIn } from 'lucide-react';
 
 import {
   claimSetReward,
@@ -23,12 +23,14 @@ import {
   listCollectionSets,
   type CollectionSetView,
 } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { RarityBadge } from './rarity-badge';
+import { WikicoinIcon } from './wikicoin-icon';
+import { EmptyState } from './empty-state';
 import type { RarityTier } from '@/lib/scoring';
 
 export function CollectionSetsView() {
@@ -59,7 +61,7 @@ export function CollectionSetsView() {
     try {
       const result = await claimSetReward(category);
       setCoins(result.coins);
-      notify(`Set complete: +${formatNumber(result.reward)} coins.`, 'success');
+      notify(`Set complete: +${formatWikicoins(result.reward)}.`, 'success');
       await refresh();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not claim the reward.'));
@@ -106,13 +108,11 @@ export function CollectionSetsView() {
 
   if (sets.length === 0) {
     return (
-      <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-        <Layers className="h-9 w-9 text-slate-600" aria-hidden />
-        <h2 className="text-lg font-semibold text-white">No sets yet</h2>
-        <p className="max-w-md text-sm text-slate-400">
-          Sets appear once cards carry a primary category. Re-run the seed to backfill.
-        </p>
-      </div>
+      <EmptyState
+        icon={<Layers className="h-9 w-9 text-slate-600" aria-hidden />}
+        title="No sets yet"
+        description="Sets appear once cards carry a primary category. Re-run the seed to backfill."
+      />
     );
   }
 
@@ -128,7 +128,7 @@ export function CollectionSetsView() {
               </p>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-300 ring-1 ring-inset ring-amber-400/30">
-              <Coins className="h-3.5 w-3.5" aria-hidden />
+              <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
               {formatNumber(set.reward)}
             </span>
             {set.claimed ? (
@@ -143,9 +143,7 @@ export function CollectionSetsView() {
                 disabled={!set.complete || claiming !== null}
                 className="btn-primary !px-4 !py-1.5 text-sm"
                 title={
-                  set.complete
-                    ? `Claim ${formatNumber(set.reward)} coins`
-                    : 'Complete the set first'
+                  set.complete ? `Claim ${formatWikicoins(set.reward)}` : 'Complete the set first'
                 }
               >
                 {claiming === set.category ? (

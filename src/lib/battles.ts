@@ -37,7 +37,6 @@ export const TACTICAL_QUESTIONS_PER_RARITY: Record<RarityTier, number> = {
   SUPER_RARE: 4,
   ULTRA_RARE: 5,
   LEGENDARY: 5,
-  LEGENDARY_PLUS: 5,
 };
 
 export function tacticalQuestionsForRarity(rarity: RarityTier): number {
@@ -473,7 +472,6 @@ export const BATTLE_RARITY_WEIGHT: Record<RarityTier, number> = {
   SUPER_RARE: 4,
   ULTRA_RARE: 5,
   LEGENDARY: 6,
-  LEGENDARY_PLUS: 7,
 };
 
 export function rarityWeight(rarity: RarityTier): number {

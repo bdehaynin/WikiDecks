@@ -34,6 +34,7 @@ import {
   Menu,
   MessageCircle,
   PackageOpen,
+  Search,
   Settings,
   Store,
   Swords,
@@ -41,7 +42,6 @@ import {
   UserPlus,
   UserRound,
   Users,
-  Wallet,
   X,
 } from 'lucide-react';
 
@@ -54,6 +54,8 @@ import { usePlayer } from './player-provider';
 import { NotificationBell } from './notification-bell';
 import { UserAvatar } from './user-avatar';
 import { MobileInstallBanner } from './mobile-install-banner';
+import { WikicoinIcon } from './wikicoin-icon';
+import { SearchPalette, openSearchPalette } from './search-palette';
 
 const NAV_ITEMS = [
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
@@ -103,6 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
         <Logo />
         <div className="ml-auto flex items-center gap-1">
+          <SearchButton />
           <NotificationBell />
           <TopCoins />
         </div>
@@ -142,6 +145,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="lg:pl-60">
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="hidden items-center justify-end gap-2 pt-5 lg:flex">
+            <SearchButton />
             <NotificationBell />
             <TopCoins />
           </div>
@@ -168,7 +172,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Post-login mobile install sheet (self-gates on session + viewport). */}
       <MobileInstallBanner />
+      {/* Global command-menu search (people, cards, collections). */}
+      <SearchPalette />
     </div>
+  );
+}
+
+/** Magnifier button opening the global search palette. */
+function SearchButton() {
+  return (
+    <button
+      type="button"
+      onClick={() => openSearchPalette()}
+      aria-label="Search people, cards and collections"
+      title="Search (/ or Ctrl+K)"
+      className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+    >
+      <Search className="h-5 w-5" aria-hidden />
+    </button>
   );
 }
 
@@ -312,7 +333,7 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
 }
 
 /**
- * Live coin balance, pinned top-right of the content area.
+ * Live wikicoin balance, pinned top-right of the content area.
  *
  * Renders an em dash rather than `0` while the value is unknown, so a player
  * is never briefly told they are broke during a page load. Balances come
@@ -327,9 +348,9 @@ function TopCoins() {
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-slate-300 ring-1 ring-surface-border"
-      title="Coin balance"
+      title="Wikicoin balance"
     >
-      <Wallet className="h-4 w-4 text-amber-400" aria-hidden />
+      <WikicoinIcon />
       {isLoading && coins === null ? (
         <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden />
       ) : (
@@ -337,7 +358,7 @@ function TopCoins() {
           {coins === null ? '-' : formatNumber(coins)}
         </span>
       )}
-      <span className="sr-only">coins</span>
+      <span className="sr-only">wikicoins</span>
     </span>
   );
 }

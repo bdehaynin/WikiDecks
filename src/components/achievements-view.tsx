@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Award, Coins, Loader2, Lock, LogIn, Trophy } from 'lucide-react';
+import { Award, Loader2, Lock, LogIn, Trophy } from 'lucide-react';
 
 import {
   ApiError,
@@ -25,11 +25,12 @@ import {
   type AchievementEntry,
 } from '@/lib/api-client';
 import { ACHIEVEMENT_CATEGORIES } from '@/lib/achievements';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
+import { WikicoinIcon } from './wikicoin-icon';
 
 export function AchievementsView() {
   const { data: session, status } = useSession();
@@ -92,7 +93,7 @@ export function AchievementsView() {
           current?.map((entry) => (entry.code === code ? { ...entry, claimed: true } : entry)) ??
           null,
       );
-      notify(`+${formatNumber(result.rewardWB)} WikiBidous claimed.`, 'success');
+      notify(`+${formatWikicoins(result.rewardWB)} claimed.`, 'success');
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 409
@@ -207,7 +208,7 @@ function AchievementCard({
         </div>
         {entry.rewardWB > 0 ? (
           <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
-            <Coins className="h-3.5 w-3.5" aria-hidden />+{formatNumber(entry.rewardWB)}
+            <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />+{formatNumber(entry.rewardWB)}
           </span>
         ) : (
           <span className="shrink-0 rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] text-slate-500 ring-1 ring-inset ring-surface-border">
@@ -243,12 +244,8 @@ function AchievementCard({
 
       {claimable ? (
         <button type="button" onClick={onClaim} disabled={claiming} className="btn-primary w-full">
-          {claiming ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          ) : (
-            <Coins className="h-4 w-4" aria-hidden />
-          )}
-          {claiming ? 'Claiming…' : `Claim +${formatNumber(entry.rewardWB)} WB`}
+          {claiming ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <WikicoinIcon />}
+          {claiming ? 'Claiming…' : `Claim +${formatWikicoins(entry.rewardWB)}`}
         </button>
       ) : entry.claimed ? (
         <p className="text-center text-xs font-medium text-emerald-300">Claimed</p>

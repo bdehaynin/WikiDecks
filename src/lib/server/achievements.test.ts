@@ -27,6 +27,7 @@ function snapshot(overrides: Partial<AchievementSnapshot> = {}): AchievementSnap
     hasDuplicate: false,
     tradesAccepted: 0,
     tradesRejected: 0,
+    countersSent: 0,
     duelWins: 0,
     recentDuels: [],
     auctionsSold: 0,
@@ -143,6 +144,11 @@ describe('trading, battles, auctions, wealth', () => {
     const codes = unlockedCodesFor(snapshot({ tradesAccepted: 10, tradesRejected: 75 }));
     expect(codes).toEqual(expect.arrayContaining(['TRADES_5', 'TRADES_10', 'WALK_AWAY_75']));
     expect(codes).not.toContain('TRADES_50');
+  });
+
+  it('unlocks the haggler line from sent counter-offers', () => {
+    expect(unlockedCodesFor(snapshot({ countersSent: 50 }))).toContain('HAGGLER_50');
+    expect(unlockedCodesFor(snapshot({ countersSent: 49 }))).not.toContain('HAGGLER_50');
   });
 
   it('unlocks wins and streaks', () => {

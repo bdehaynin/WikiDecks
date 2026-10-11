@@ -68,7 +68,7 @@ function post(body?: unknown): Request {
   });
 }
 
-const RANK = ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY', 'LEGENDARY_PLUS'];
+const RANK = ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'];
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -11,6 +11,29 @@
 
 export const NOTIFICATION_SEEN_KEY = 'wikidecks:notifications-seen';
 
+/** Standard bell cadence away from the trading floor. */
+export const NOTIFICATION_POLL_MS = 45_000;
+
+/**
+ * Accelerated cadence while watching live auctions: outbid and wishlist
+ * alerts must land inside the anti-sniping window, not after it.
+ */
+export const NOTIFICATION_POLL_FAST_MS = 5_000;
+
+/**
+ * True on routes where bids land live. Centralized so the bell and its
+ * tests agree on exactly which paths count as "watching auctions".
+ */
+export function isLiveAuctionRoute(pathname: string | null | undefined): boolean {
+  if (typeof pathname !== 'string' || pathname.length === 0) return false;
+  return (
+    pathname === '/auctions' ||
+    pathname.startsWith('/auctions/') ||
+    pathname === '/marketplace' ||
+    pathname.startsWith('/marketplace/')
+  );
+}
+
 export interface FeedNotification {
   id: string;
   kind: string;

@@ -422,9 +422,7 @@ function ShareProfileButton({ userId }: { userId: string }) {
     try {
       const copied = await copyTextToClipboard(url);
       notify(
-        copied
-          ? 'Lien copié dans le presse-papier !'
-          : 'Copy failed - long-press the link instead.',
+        copied ? 'Link copied to clipboard!' : 'Copy failed - long-press the link instead.',
         copied ? 'success' : undefined,
       );
     } finally {
@@ -441,7 +439,7 @@ function ShareProfileButton({ userId }: { userId: string }) {
       title="Copy your public profile link"
     >
       <Share2 className="h-3.5 w-3.5" aria-hidden />
-      Partager
+      Share
     </button>
   );
 }

@@ -14,60 +14,37 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookMarked, Loader2, Search } from 'lucide-react';
 
-import { errorMessage, getPublicInventory, type PublicInventoryCard } from '@/lib/api-client';
+import {
+  errorMessage,
+  getPublicInventory,
+  toDisplayCardFromInventory,
+  type PublicInventoryCard,
+} from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
-import type { RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { stripTagHashes } from '@/lib/tags';
 
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
+import { EmptyState } from './empty-state';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 const PAGE_LIMIT = 60;
-const SEARCH_DEBOUNCE_MS = 300;
-
-/** Inventory row → the shape `WikiCard` renders. */
-function toDisplayCard(row: PublicInventoryCard): DisplayCard {
-  const card = row.card;
-  return {
-    id: card.id,
-    wikiTitle: card.wikiTitle,
-    displayTitle: card.displayTitle,
-    snippet: card.snippet,
-    imageUrl: card.imageUrl,
-    rarity: card.rarity as RarityTier,
-    rarityLabel: card.rarityLabel,
-    raritySlug: card.raritySlug,
-    atk: card.atk,
-    def: card.def,
-    power: card.power,
-    pageviews: card.pageviews,
-    categories: [],
-    pageUrl: `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
-    isFavorite: false,
-    acquiredAt: row.acquiredAt,
-    degraded: [],
-    isSensitive: card.isSensitive,
-  };
-}
 
 export function ProfileCollectionTab({ userId }: { userId: string }) {
   const [cards, setCards] = useState<PublicInventoryCard[]>([]);
   const [userTags, setUserTags] = useState<string[]>([]);
+  const [userCollections, setUserCollections] = useState<string[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
   const [tag, setTag] = useState<string | null>(null);
+  const [collection, setCollection] = useState<string | null>(null);
   const [details, setDetails] = useState<DisplayCard | null>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [search]);
 
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
@@ -77,11 +54,13 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
         const result = await getPublicInventory(userId, {
           q: debouncedSearch,
           tag,
+          category: collection,
           limit: PAGE_LIMIT,
           offset: nextOffset,
         });
         setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
         setUserTags(result.userTags);
+        setUserCollections(result.userCollections ?? []);
         setTotalCount(result.totalCount);
       } catch (cause) {
         setError(errorMessage(cause, 'Could not load that collection.'));
@@ -89,7 +68,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
         setIsLoading(false);
       }
     },
-    [userId, debouncedSearch, tag],
+    [userId, debouncedSearch, tag, collection],
   );
 
   useEffect(() => {
@@ -128,6 +107,21 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             ))}
           </select>
         ) : null}
+        {userCollections.length > 0 ? (
+          <select
+            value={collection ?? ''}
+            onChange={(event) => setCollection(event.target.value || null)}
+            aria-label="Filter by collection"
+            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          >
+            <option value="">All collections</option>
+            {userCollections.map((entry) => (
+              <option key={entry} value={entry}>
+                {entry}
+              </option>
+            ))}
+          </select>
+        ) : null}
       </div>
 
       {error ? (
@@ -154,7 +148,10 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           >
             {cards.map((row) => (
               <li key={row.userCardId}>
-                <WikiCard card={toDisplayCard(row)} onSelect={(selected) => setDetails(selected)} />
+                <WikiCard
+                  card={toDisplayCardFromInventory(row)}
+                  onSelect={(selected) => setDetails(selected)}
+                />
                 {row.tags.length > 0 ? (
                   <div className="mt-1.5 flex flex-wrap gap-1.5 px-0.5">
                     {row.tags.map((entry) => (
@@ -188,15 +185,15 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           ) : null}
         </>
       ) : (
-        <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-          <BookMarked className="h-9 w-9 text-slate-600" aria-hidden />
-          <h2 className="text-lg font-semibold text-white">Nothing here yet</h2>
-          <p className="max-w-md text-sm text-slate-400">
-            {debouncedSearch || tag
+        <EmptyState
+          icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
+          title="Nothing here yet"
+          description={
+            debouncedSearch || tag || collection
               ? 'No cards match those filters.'
-              : 'This binder is still empty.'}
-          </p>
-        </div>
+              : 'This binder is still empty.'
+          }
+        />
       )}
 
       {details ? (

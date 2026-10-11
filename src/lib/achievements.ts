@@ -2,18 +2,19 @@
  * lib/achievements.ts
  * ---------------------------------------------------------------------------
  * The achievement catalogue: stable codes plus display metadata, categories,
- * WikiBidous rewards and progress targets.
+ * Wikicoin rewards and progress targets.
  *
  * Pure module - no I/O. The codes are the contract: `Achievement.code` is
  * unique in the database and the award helper upserts catalogue rows by code,
  * so renaming a code would orphan existing unlocks. Add codes freely; never
  * repurpose one.
  *
- * ## WikiBidous (WB)
+ * ## Wikicoins
  *
- * Rewards pay in coins - WikiBidous *is* the coin balance's display name, so
- * `rewardWB` credits straight onto `User.coins` at claim time. Guild codes
- * predate rewards (`rewardWB: 0`) and are awarded by events, never claimed.
+ * Rewards pay in wikicoins - wikicoins *are* the coin balance's display
+ * name, so `rewardWB` credits straight onto `User.coins` at claim time.
+ * Guild codes predate rewards (`rewardWB: 0`) and are awarded by events,
+ * never claimed.
  *
  * ## Spec adaptations
  *
@@ -25,8 +26,8 @@
  *   became owning every rung of the six-tier ladder.
  * - `GOD_ATK` / `GOD_DEF`: stats cap at ATK 999 / DEF 250, so the
  *   unattainable 15,000 lines became top-decile god rolls (900 / 225).
- * - `HAGGLER_50`: no counter-offer flow exists yet; the code ships with a
- *   target of 50 and zero progress until it lands.
+ * - `HAGGLER_50`: counts counter-offers via the counter note stamped on
+ *   the answered proposal (see `COUNTER_NOTE` in `lib/trades.ts`).
  */
 
 export type AchievementCategory =
@@ -49,7 +50,7 @@ export interface AchievementDefinition {
   name: string;
   description: string;
   category: AchievementCategory;
-  /** WikiBidous (coins) paid on claim. Zero means event-awarded, not claimed. */
+  /** Wikicoins paid on claim. Zero means event-awarded, not claimed. */
   rewardWB: number;
   /** Progress denominator. Null = boolean/event-driven, no bar. */
   target: number | null;
@@ -127,14 +128,7 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   def('TRADES_50', 'Broker', 'Conclude 50 trades.', 'trading', 100, 50),
   def('TRADES_100', 'Merchant', 'Conclude 100 trades.', 'trading', 150, 100),
   def('TRADES_300', 'Magnate', 'Conclude 300 trades.', 'trading', 500, 300),
-  def(
-    'HAGGLER_50',
-    'Haggler',
-    'Send 50 counter-offers. (Unlocks when counter-offers ship.)',
-    'trading',
-    100,
-    50,
-  ),
+  def('HAGGLER_50', 'Haggler', 'Send 50 counter-offers.', 'trading', 100, 50),
   def('WALK_AWAY_75', 'Walking Away', 'Be party to 75 refused trades.', 'trading', 100, 75),
   // --------------------------------------------------------------- Battles
   def('WINS_5', 'Duelist', 'Win 5 battles.', 'battles', 50, 5),
@@ -164,7 +158,7 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     1,
   ),
   // ----------------------------------------------------------------- Wealth
-  def('WEALTH_3000', 'Treasury', 'Hold 3,000 WikiBidous at once.', 'wealth', 150, 3000),
+  def('WEALTH_3000', 'Treasury', 'Hold 3,000 wikicoins at once.', 'wealth', 150, 3000),
   // ------------------------------------------------------------------ Guild
   def(
     'GUILD_FOUNDER',

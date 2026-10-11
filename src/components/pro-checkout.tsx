@@ -14,7 +14,7 @@
  */
 
 import { useState } from 'react';
-import { AlertCircle, Coins, Crown, Loader2, PackageOpen, Settings2 } from 'lucide-react';
+import { AlertCircle, Crown, Loader2, PackageOpen, Settings2 } from 'lucide-react';
 
 import {
   COIN_BUNDLES,
@@ -26,6 +26,7 @@ import {
 } from '@/lib/products';
 import { errorMessage, openBillingPortal, startCheckout } from '@/lib/api-client';
 import { usePlayer } from './player-provider';
+import { WikicoinIcon } from './wikicoin-icon';
 
 /**
  * Redirect to a Checkout Session.
@@ -150,14 +151,14 @@ export function ProCheckout() {
         </div>
       </section>
 
-      {/* ---------------------------------------------------- Coin bundles */}
+      {/* ---------------------------------------------------- Wikicoin bundles */}
       <section aria-labelledby="coin-bundles">
         <h2 id="coin-bundles" className="mb-3 text-lg font-semibold text-white">
-          Buy coins
+          Buy wikicoins
         </h2>{' '}
         <p className="mb-4 text-sm text-slate-400">
-          One-time purchases. Coins land when Stripe confirms payment - usually within seconds of
-          checkout completing.
+          One-time purchases. Wikicoins land when Stripe confirms payment - usually within seconds
+          of checkout completing.
         </p>
         <ul className="grid gap-4 md:grid-cols-3">
           {COIN_BUNDLES.map((bundle) => {
@@ -169,7 +170,7 @@ export function ProCheckout() {
                 <p className="mt-0.5 text-xs text-slate-500">{bundle.blurb}</p>
                 <p className="mt-3 flex items-baseline gap-2">
                   <span className="flex items-center gap-1 font-mono text-lg tabular-nums text-amber-300">
-                    <Coins className="h-4 w-4" aria-hidden />
+                    <WikicoinIcon />
                     {bundle.coins.toLocaleString('en-US')}
                   </span>
                   <span className="font-mono text-sm tabular-nums text-slate-400">

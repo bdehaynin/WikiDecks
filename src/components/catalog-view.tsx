@@ -30,8 +30,9 @@ import { cn } from '@/lib/cn';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
+import { EmptyState } from './empty-state';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 
-const SEARCH_DEBOUNCE_MS = 300;
 const PAGE_LIMIT = 60;
 
 export function CatalogView() {
@@ -46,13 +47,8 @@ export function CatalogView() {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
   const [rarity, setRarity] = useState<RarityTier | null>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [search]);
 
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
@@ -197,13 +193,11 @@ export function CatalogView() {
         </>
       ) : suggestions.length > 0 ? (
         <>
-          <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-            <BookOpen className="h-9 w-9 text-slate-600" aria-hidden />
-            <h2 className="text-lg font-semibold text-white">Nothing in the catalogue matches</h2>
-            <p className="max-w-md text-sm text-slate-400">
-              Try a different search term or widen the rarity filter - or mint it below.
-            </p>
-          </div>
+          <EmptyState
+            icon={<BookOpen className="h-9 w-9 text-slate-600" aria-hidden />}
+            title="Nothing in the catalogue matches"
+            description="Try a different search term or widen the rarity filter - or mint it below."
+          />
           <DiscoveryList
             suggestions={suggestions}
             discovering={discovering}
@@ -211,13 +205,11 @@ export function CatalogView() {
           />
         </>
       ) : (
-        <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-          <BookOpen className="h-9 w-9 text-slate-600" aria-hidden />
-          <h2 className="text-lg font-semibold text-white">Nothing in the catalogue matches</h2>
-          <p className="max-w-md text-sm text-slate-400">
-            Try a different search term or widen the rarity filter.
-          </p>
-        </div>
+        <EmptyState
+          icon={<BookOpen className="h-9 w-9 text-slate-600" aria-hidden />}
+          title="Nothing in the catalogue matches"
+          description="Try a different search term or widen the rarity filter."
+        />
       )}
 
       {details ? (
@@ -283,7 +275,7 @@ function DiscoveryList({
                 ) : (
                   <Sparkles className="h-3.5 w-3.5" aria-hidden />
                 )}
-                {busy ? 'Minting…' : 'Découvrir cette carte Wikipédia'}
+                {busy ? 'Minting…' : 'Discover this Wikipedia card'}
               </button>
             </li>
           );

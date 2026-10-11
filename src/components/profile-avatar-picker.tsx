@@ -14,7 +14,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Loader2, Search, X } from 'lucide-react';
+import { Loader2, Search } from 'lucide-react';
 
 import { avatarObjectPosition, type AvatarCardView } from '@/lib/avatar';
 import type { RarityTier } from '@/lib/scoring';
@@ -22,6 +22,7 @@ import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 
 import { RarityBadge } from './rarity-badge';
+import { ModalShell } from './modal-shell';
 
 /** One unique owned article, as the picker grids it. */
 export interface AvatarPickerCard {
@@ -32,44 +33,6 @@ export interface AvatarPickerCard {
   rarity: RarityTier;
   atk: number;
   def: number;
-}
-
-function ModalShell({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-zinc-950 ring-1 ring-white/10 sm:rounded-2xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-4 pb-1 pt-4">
-          <h2 className="text-base font-bold text-white">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <X className="h-5 w-5" aria-hidden />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -105,13 +68,11 @@ export function ProfileAvatarPickerModal({
   }, [cards, query]);
 
   return (
-    <ModalShell title="Photo de profil" onClose={onClose}>
-      <p className="px-4 text-sm font-medium text-emerald-400">
-        Modifier le cadrage de la photo actuelle
-      </p>
+    <ModalShell title="Profile photo" onClose={onClose} wide sheet>
+      <p className="px-4 text-sm font-medium text-emerald-400">Adjust the current photo framing</p>
       <div className="px-4 pt-3">
         <label htmlFor="avatar-card-search" className="sr-only">
-          Rechercher une carte
+          Search for a card
         </label>
         <div className="relative">
           <Search
@@ -123,7 +84,7 @@ export function ProfileAvatarPickerModal({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Rechercher une carte..."
+            placeholder="Search for a card..."
             className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
           />
         </div>
@@ -133,13 +94,13 @@ export function ProfileAvatarPickerModal({
         {isLoading ? (
           <div className="flex h-48 items-center justify-center" aria-busy="true">
             <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-            <span className="sr-only">Chargement de la collection</span>
+            <span className="sr-only">Loading collection</span>
           </div>
         ) : filtered.length === 0 ? (
           <p className="px-2 py-10 text-center text-sm text-slate-500">
             {cards.length === 0
-              ? 'Aucune carte pour le moment - ouvrez un booster pour choisir une photo.'
-              : 'Aucune carte ne correspond à cette recherche.'}
+              ? 'No cards yet - open a booster to pick a photo.'
+              : 'No cards match that search.'}
           </p>
         ) : (
           <ul className="grid grid-cols-2 gap-3">
@@ -198,7 +159,7 @@ export function ProfileAvatarPickerModal({
             disabled={isRemoving}
             className="text-sm font-medium text-red-400 transition-colors hover:text-red-300 disabled:opacity-50"
           >
-            {isRemoving ? 'Suppression...' : 'Supprimer la photo'}
+            {isRemoving ? 'Removing...' : 'Remove photo'}
           </button>
         </div>
       ) : null}
@@ -270,12 +231,12 @@ export function ProfileAvatarCropModal({
   onClose: () => void;
 }) {
   return (
-    <ModalShell title="Ajuster le cadrage" onClose={onClose}>
+    <ModalShell title="Adjust framing" onClose={onClose} wide sheet>
       <div className="space-y-5 overflow-y-auto px-4 py-3">
         <p className="text-sm text-slate-400">
           {current && current.cardId === card.cardId
-            ? `Recentrez « ${card.displayTitle} » dans le cercle.`
-            : `Déplacez le point focal pour centrer le sujet dans le cercle.`}
+            ? `Re-center "${card.displayTitle}" in the circle.`
+            : `Move the focal point to center the subject in the circle.`}
         </p>
 
         <div className="flex justify-center">
@@ -283,7 +244,7 @@ export function ProfileAvatarCropModal({
             // eslint-disable-next-line @next/next/no-img-element -- Wikipedia/Commons artwork URL
             <img
               src={card.imageUrl}
-              alt={`Cadrage de ${card.displayTitle}`}
+              alt={`Framing of ${card.displayTitle}`}
               width={192}
               height={192}
               style={{ objectPosition: avatarObjectPosition(focalX, focalY) }}
@@ -313,7 +274,7 @@ export function ProfileAvatarCropModal({
               'transition-colors hover:bg-white/5',
             )}
           >
-            ← Cartes
+            ← Cards
           </button>
           <button
             type="button"
@@ -321,7 +282,7 @@ export function ProfileAvatarCropModal({
             disabled={isSaving}
             className="rounded-xl bg-emerald-400 px-6 py-2.5 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.02] disabled:opacity-50"
           >
-            {isSaving ? 'Enregistrement...' : 'Enregistrer'}
+            {isSaving ? 'Saving...' : 'Save'}
           </button>
         </div>
       </div>

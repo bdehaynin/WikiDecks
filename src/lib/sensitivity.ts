@@ -5,30 +5,43 @@
  *
  * Wikipedia exposes no content-rating API, so the seed flags articles with
  * a conservative keyword heuristic over the article's own metadata: its
- * canonical title, short description and category names. A hit on any
- * adult or graphic signal marks the card `isSensitive`, and only flagged
- * cards ever blur under the blur switch.
+ * canonical title, short description and category names. A hit marks the
+ * card `isSensitive`, and only flagged cards ever blur under the blur
+ * switch.
  *
- * Conservative by design: matching is substring-based over a tight signal
- * list (explicit adult/graphic terms, not merely clinical ones - `Heart`
- * and `Brain` stay unflagged), so mainstream catalogue articles never
- * blur. Recomputed on every re-seed from live metadata.
+ * ## The deterministic standard
+ *
+ * Matching is case-insensitive with word-start anchoring (a leading `\b`),
+ * in two classes:
+ *
+ * - Prefix stems (`PREFIX_SIGNALS`): explicit adult/graphic stems such as
+ *   `pornograph` or `corpse`. These match word forms (`pornography`,
+ *   `corpses`) but never mid-word accidents.
+ * - Whole words (`WORD_SIGNALS`): short signals that also occur inside
+ *   innocent words (`rape` in `rapeseed`). These require both boundaries.
+ *
+ * A per-field exclusion list (`BENIGN_PHRASES`) carves out known-benign
+ * technical phrases (`execution unit`) before matching, so mainstream
+ * computing articles never blur. Exclusions apply per metadata field: a
+ * flagged category still counts even when the title is excluded.
+ *
+ * Conservative by design: clinical anatomy (`Heart`, `Brain`) carries no
+ * signal, so mainstream catalogue articles never blur. Recomputed on every
+ * re-seed and every on-demand mint from live metadata.
  *
  * No I/O, no database - everything here is unit-testable in isolation.
  */
 
-/** Adult-content signals (explicit sexual content, never clinical anatomy). */
-const ADULT_SIGNALS = [
+/** Explicit adult/graphic stems: match from a word start, any ending. */
+const PREFIX_SIGNALS = [
   'pornograph',
   'erotic',
   'nudity',
-  'nude ',
   'nude art',
   'sexual content',
   'sexual act',
   'sexual intercourse',
   'genital',
-  'rape',
   'incest',
   'pedophil',
   'bestiality',
@@ -36,10 +49,6 @@ const ADULT_SIGNALS = [
   'strip club',
   'playboy',
   'hentai',
-] as const;
-
-/** Graphic-content signals (gore, corpses, executions). */
-const GRAPHIC_SIGNALS = [
   'gore',
   'mutilat',
   'decapitat',
@@ -52,7 +61,27 @@ const GRAPHIC_SIGNALS = [
   'cannibal',
 ] as const;
 
-const SENSITIVE_SIGNALS: readonly string[] = [...ADULT_SIGNALS, ...GRAPHIC_SIGNALS];
+/** Short signals that also live inside innocent words: match whole only. */
+const WORD_SIGNALS = ['rape'] as const;
+
+/**
+ * Known-benign phrases that would otherwise trip a stem. Checked per
+ * metadata field before matching, so a flagged category on the same card
+ * still counts.
+ */
+const BENIGN_PHRASES = [
+  'execution unit',
+  'out-of-order execution',
+  'speculative execution',
+  'execution (computing)',
+] as const;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const PREFIX_PATTERN = new RegExp(`\\b(?:${PREFIX_SIGNALS.map(escapeRegExp).join('|')})`, 'i');
+const WORD_PATTERN = new RegExp(`\\b(?:${WORD_SIGNALS.map(escapeRegExp).join('|')})\\b`, 'i');
 
 export interface SensitivityInput {
   wikiTitle: string;
@@ -62,12 +91,14 @@ export interface SensitivityInput {
 
 /**
  * True when the article's own metadata carries an adult or graphic signal.
- * Case-insensitive substring matching over title, description and category
- * names - the same fields the seed already persists per card.
+ * Case-insensitive word-anchored matching over title, description and
+ * category names - the same fields the seed already persists per card.
  */
 export function isSensitiveArticle(input: SensitivityInput): boolean {
-  const haystacks = [input.wikiTitle, input.description ?? '', ...(input.categories ?? [])].map(
-    (entry) => entry.toLowerCase(),
-  );
-  return SENSITIVE_SIGNALS.some((signal) => haystacks.some((text) => text.includes(signal)));
+  const haystacks = [input.wikiTitle, input.description ?? '', ...(input.categories ?? [])];
+  return haystacks.some((text) => {
+    const lower = text.toLowerCase();
+    if (BENIGN_PHRASES.some((phrase) => lower.includes(phrase))) return false;
+    return PREFIX_PATTERN.test(text) || WORD_PATTERN.test(text);
+  });
 }

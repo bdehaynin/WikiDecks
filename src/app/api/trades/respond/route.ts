@@ -66,6 +66,10 @@ export async function POST(request: Request) {
           code: FAVORITE_LOCK_CODE,
           userCardId: result.userCardId,
         });
+      case 'insufficient_funds':
+        return fail('One side can no longer cover the wikicoin stake.', 409, {
+          code: 'INSUFFICIENT_FUNDS',
+        });
       case 'ok':
         return NextResponse.json({
           tradeId: result.tradeId,

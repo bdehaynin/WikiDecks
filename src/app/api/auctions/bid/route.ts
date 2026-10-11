@@ -29,26 +29,42 @@ export async function POST(request: Request) {
     return fail('You must be signed in to bid.', 401);
   }
 
-  let body: { auctionId?: unknown; amount?: unknown };
+  let body: { auctionId?: unknown; amount?: unknown; maxBid?: unknown };
   try {
-    body = (await request.json()) as { auctionId?: unknown; amount?: unknown };
+    body = (await request.json()) as { auctionId?: unknown; amount?: unknown; maxBid?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
 
   const auctionId = typeof body.auctionId === 'string' ? body.auctionId : '';
   const amount = typeof body.amount === 'number' ? Math.floor(body.amount) : NaN;
+  const maxBid =
+    body.maxBid === undefined || body.maxBid === null
+      ? undefined
+      : typeof body.maxBid === 'number'
+        ? Math.floor(body.maxBid)
+        : NaN;
   if (!auctionId) return fail('auctionId is required.', 400);
   if (!Number.isInteger(amount) || amount < 1) {
-    return fail('amount must be a positive integer coin value.', 400);
+    return fail('amount must be a positive integer wikicoin value.', 400);
+  }
+  if (maxBid !== undefined && (!Number.isInteger(maxBid) || maxBid < amount)) {
+    return fail('maxBid must be a whole number at or above your bid.', 400);
   }
 
   try {
-    const result = await placeBid({ auctionId, bidderId: userId, amount });
+    const result = await placeBid({ auctionId, bidderId: userId, amount, maxBid });
 
     switch (result.kind) {
       case 'invalid':
-        return fail('amount must be a positive integer coin value.', 400);
+        return fail(
+          result.reason === 'BAD_MAX_BID'
+            ? 'maxBid must be a whole number at or above your bid.'
+            : 'amount must be a positive integer wikicoin value.',
+          400,
+        );
+      case 'invalid':
+        return fail('amount must be a positive integer wikicoin value.', 400);
       case 'not_found':
         return fail('Auction not found.', 404);
       case 'not_active':
@@ -60,15 +76,23 @@ export async function POST(request: Request) {
       case 'own_auction':
         return fail('You cannot bid on your own listing.', 403);
       case 'too_low':
-        return fail(`That bid is too low. The minimum is ${result.minimum} coins.`, 409, {
+        return fail(`That bid is too low. The minimum is ${result.minimum} wikicoins.`, 409, {
           code: 'BID_TOO_LOW',
           minimum: result.minimum,
         });
       case 'insufficient':
-        return fail('You do not have enough coins for that bid.', 402, {
+        return fail('You do not have enough wikicoins for that bid.', 402, {
           code: 'INSUFFICIENT_FUNDS',
           minimum: result.minimum,
         });
+      case 'outpaced':
+        return fail(
+          'The board moved while you were bidding - review the current bid and try again.',
+          409,
+          {
+            code: 'OUTPACED',
+          },
+        );
       case 'ok':
         return NextResponse.json(
           {
@@ -76,6 +100,8 @@ export async function POST(request: Request) {
             amount: result.amount,
             coinsRemaining: result.coinsRemaining,
             outbidBidderId: result.outbidBidderId,
+            extended: result.extended,
+            proxyDefended: result.defended,
           },
           { status: 201 },
         );

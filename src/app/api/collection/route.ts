@@ -11,11 +11,15 @@
  * implementation means the page and the API cannot drift apart.
  *
  * Query parameters:
- *   rarity=RARE          exact tier match
+ *   rarity=RARE          exact rarity match
  *   favoritesOnly=1      favourites only
  *   tag=<text>           exact player-tag match (case-sensitive; the UI
  *                        sends values verbatim from the `userTags` list)
- *   q=<text>             matches display title, wiki title or snippet
+ *   category=<text>      exact collection match on the card's VTE set
+ *                        (`primaryCategory`; the UI sends values verbatim
+ *                        from the `userCollections` list)
+ *   q=<text>             matches display title, wiki title, snippet or the
+ *                        card's collection name
  *   limit=<n>            capped at 500
  *   offset=<n>           skip the first N matches of the same filter (paging)
  */
@@ -51,6 +55,7 @@ export async function GET(request: Request) {
   const search = searchParams.get('q')?.trim() ?? '';
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
   const tag = searchParams.get('tag')?.trim() ?? '';
+  const category = searchParams.get('category')?.trim() ?? '';
 
   // Inclusive-OR rarity filter: `rarities=RARE,SUPER_RARE` matches either.
   // The legacy single `rarity=` param still works and merges in.
@@ -72,17 +77,25 @@ export async function GET(request: Request) {
   const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
   const offset = Number.isFinite(offsetParam) ? Math.max(offsetParam, 0) : 0;
 
+  const cardFilter: {
+    rarity?: { in: RarityTier[] };
+    primaryCategory?: string;
+  } = {};
+  if (rarities.length > 0) cardFilter.rarity = { in: rarities };
+  if (category) cardFilter.primaryCategory = category;
+
   const where = {
     userId,
     ...(favoritesOnly ? { isFavorite: true } : {}),
     ...(tag ? { tags: { has: tag } } : {}),
-    ...(rarities.length > 0 ? { card: { rarity: { in: rarities } } } : {}),
+    ...(Object.keys(cardFilter).length > 0 ? { card: cardFilter } : {}),
     ...(search
       ? {
           OR: [
             { card: { displayTitle: { contains: search, mode: 'insensitive' as const } } },
             { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
             { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
+            { card: { primaryCategory: { contains: search, mode: 'insensitive' as const } } },
           ],
         }
       : {}),
@@ -122,15 +135,23 @@ export async function GET(request: Request) {
       take: limit,
     });
 
-    // Distinct player tags for the filter dropdown. Bounded: one narrow
-    // select over the user's copies, computed in JS.
+    // Distinct player tags and collection sets for the filter dropdowns.
+    // Bounded: one narrow select over the user's copies, computed in JS, so
+    // the dropdowns only ever list values the collection actually holds.
     const tagRows = await prisma.userCard.findMany({
       where: { userId },
-      select: { tags: true },
+      select: { tags: true, card: { select: { primaryCategory: true } } },
     });
     const userTags = [...new Set(tagRows.flatMap((row) => row.tags))].sort((a, b) =>
       a.localeCompare(b),
     );
+    const userCollections = [
+      ...new Set(
+        tagRows
+          .map((row) => row.card.primaryCategory)
+          .filter((entry): entry is string => entry !== null),
+      ),
+    ].sort((a, b) => a.localeCompare(b));
 
     return NextResponse.json({
       cards: rows.map((row) => {
@@ -173,6 +194,7 @@ export async function GET(request: Request) {
       totalCount: owner._count.collection,
       returnedCount: rows.length,
       userTags,
+      userCollections,
       coins: owner.coins,
       username: owner.username,
       // Subscription state rides along so the header can badge PRO members

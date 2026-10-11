@@ -39,7 +39,6 @@ function stock(partial: Partial<Record<RarityTier, number>> = {}): Record<Rarity
     SUPER_RARE: 0,
     ULTRA_RARE: 0,
     LEGENDARY: 0,
-    LEGENDARY_PLUS: 0,
     ...partial,
   };
 }
@@ -135,10 +134,7 @@ describe('ensurePackStock', () => {
       card: resolvedCard(String(title), rarityByTitle[String(title)] ?? 'COMMON'),
       created: true,
     }));
-    const { minted } = await ensurePackStock(
-      ['COMMON', 'RARE', 'LEGENDARY', 'LEGENDARY_PLUS'],
-      stock(),
-    );
+    const { minted } = await ensurePackStock(['COMMON', 'RARE', 'LEGENDARY'], stock());
     expect(minted.map((card) => card.rarity)).toEqual(['COMMON', 'RARE', 'LEGENDARY']);
     expect(mockedTitles).toHaveBeenCalledTimes(MAX_MINTS_PER_OPENING);
   });

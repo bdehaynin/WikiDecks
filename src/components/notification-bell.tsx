@@ -9,20 +9,31 @@
  * state is a device-local watermark (`lib/notifications.ts`), so opening
  * the panel marks everything seen without a write. Each row deep-links to
  * its view. Guests render nothing - there is nobody to notify.
+ *
+ * Polling is context-aware: the trading floor (`/auctions`, `/marketplace`)
+ * polls every 5s so outbid and wishlist alerts land inside the anti-sniping
+ * window, everywhere else every 45s. Hidden tabs skip ticks (the cadence
+ * resumes on return), and navigating away resets to the standard interval.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Bell, Gavel, Swords, UserPlus, Users, Zap } from 'lucide-react';
+import { Bell, Gavel, Heart, Swords, UserPlus, Users, Zap } from 'lucide-react';
 
-import { countUnread, NOTIFICATION_SEEN_KEY, parseWatermark } from '@/lib/notifications';
+import {
+  countUnread,
+  isLiveAuctionRoute,
+  NOTIFICATION_POLL_FAST_MS,
+  NOTIFICATION_POLL_MS,
+  NOTIFICATION_SEEN_KEY,
+  parseWatermark,
+} from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
-
-const POLL_MS = 45_000;
 
 const KIND_ICON = {
   outbid: Gavel,
@@ -30,6 +41,7 @@ const KIND_ICON = {
   trade_offer: Swords,
   duel_challenge: Zap,
   room_invite: Users,
+  wishlist: Heart,
 } as const;
 
 function readWatermark(): number {
@@ -52,27 +64,44 @@ function writeWatermarkNow(): number {
 
 export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' }) {
   const { data: session, status } = useSession();
+  const pathname = usePathname();
   const { notify } = useToast();
   const [items, setItems] = useState<FeedNotification[]>([]);
   const [seen, setSeen] = useState(0);
   const [open, setOpen] = useState(false);
+
+  const live = isLiveAuctionRoute(pathname);
+
+  // `notify` rides a ref so toast-context churn can never recreate the
+  // loader and restart the interval: one mount, one timer per cadence.
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
 
   const load = useCallback(async () => {
     try {
       const result = await getNotifications();
       setItems(result.notifications);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load notifications.'));
+      notifyRef.current(errorMessage(cause, 'Could not load notifications.'));
     }
-  }, [notify]);
+  }, []);
 
   useEffect(() => {
     if (status !== 'authenticated') return;
     setSeen(readWatermark());
     void load();
-    const timer = setInterval(() => void load(), POLL_MS);
+    // A background tab skips ticks (no wasted fetches); returning to it
+    // resumes on the same cadence. Route changes rebuild the timer, so
+    // leaving the floor restores the standard interval immediately.
+    const timer = setInterval(
+      () => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        void load();
+      },
+      live ? NOTIFICATION_POLL_FAST_MS : NOTIFICATION_POLL_MS,
+    );
     return () => clearInterval(timer);
-  }, [status, load]);
+  }, [status, load, live]);
 
   if (status !== 'authenticated' || !session?.user) return null;
 

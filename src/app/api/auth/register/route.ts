@@ -146,9 +146,8 @@ export async function POST(request: Request) {
         email,
         username,
         passwordHash,
-        // Starting balance. Enough for one Frontier Pack, so a new account can
-        // experience the core loop immediately.
-        coins: 1000,
+        // New players start broke: earn wikicoins through play, not signup.
+        coins: 0,
         // Fully stocked: day one opens packs now instead of waiting out the
         // first refill period (mirrors the `freeBoosters` column default).
         freeBoosters: BOOSTER_CAP,

@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic';
 
 export interface NotificationItem {
   id: string;
-  kind: 'outbid' | 'friend_request' | 'trade_offer' | 'duel_challenge' | 'room_invite';
+  kind: 'outbid' | 'friend_request' | 'trade_offer' | 'duel_challenge' | 'room_invite' | 'wishlist';
   title: string;
   detail: string;
   href: string;
@@ -38,68 +38,88 @@ export async function GET() {
   }
 
   try {
-    const [myBids, friendRequests, tradeOffers, challenges, invites] = await Promise.all([
-      prisma.bid.findMany({
-        where: { bidderId: userId, auction: { status: 'ACTIVE' } },
-        select: {
-          amount: true,
-          createdAt: true,
-          auction: {
-            select: {
-              id: true,
-              currentBid: true,
-              highestBidderId: true,
-              expiresAt: true,
-              userCard: { select: { card: { select: { displayTitle: true } } } },
+    const [myBids, friendRequests, tradeOffers, challenges, invites, wishlistLots] =
+      await Promise.all([
+        prisma.bid.findMany({
+          where: { bidderId: userId, auction: { status: 'ACTIVE' } },
+          select: {
+            amount: true,
+            createdAt: true,
+            auction: {
+              select: {
+                id: true,
+                currentBid: true,
+                highestBidderId: true,
+                expiresAt: true,
+                userCard: { select: { card: { select: { displayTitle: true } } } },
+              },
             },
           },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
-      prisma.friendship.findMany({
-        where: { addresseeId: userId, status: 'PENDING' },
-        select: {
-          id: true,
-          createdAt: true,
-          requester: { select: { username: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-      }),
-      prisma.trade.findMany({
-        where: { receiverId: userId, status: 'PENDING' },
-        select: {
-          id: true,
-          createdAt: true,
-          sender: { select: { username: true } },
-          _count: { select: { offeredCards: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-      }),
-      prisma.tacticalDuel.findMany({
-        where: { opponentId: userId, status: 'CHALLENGED' },
-        select: {
-          id: true,
-          createdAt: true,
-          challenger: { select: { username: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-      }),
-      prisma.roomInvite.findMany({
-        where: { inviteeId: userId, status: 'PENDING' },
-        select: {
-          id: true,
-          createdAt: true,
-          inviter: { select: { username: true } },
-          room: { select: { code: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-      }),
-    ]);
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        }),
+        prisma.friendship.findMany({
+          where: { addresseeId: userId, status: 'PENDING' },
+          select: {
+            id: true,
+            createdAt: true,
+            requester: { select: { username: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+        prisma.trade.findMany({
+          where: { receiverId: userId, status: 'PENDING' },
+          select: {
+            id: true,
+            createdAt: true,
+            sender: { select: { username: true } },
+            _count: { select: { offeredCards: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+        prisma.tacticalDuel.findMany({
+          where: { opponentId: userId, status: 'CHALLENGED' },
+          select: {
+            id: true,
+            createdAt: true,
+            challenger: { select: { username: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+        prisma.roomInvite.findMany({
+          where: { inviteeId: userId, status: 'PENDING' },
+          select: {
+            id: true,
+            createdAt: true,
+            inviter: { select: { username: true } },
+            room: { select: { code: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+        // Wanted articles currently on the block (not my own listings).
+        prisma.auction.findMany({
+          where: {
+            status: 'ACTIVE',
+            sellerId: { not: userId },
+            userCard: {
+              card: { profileWantedBy: { some: { userId } } },
+            },
+          },
+          select: {
+            id: true,
+            currentBid: true,
+            startingBid: true,
+            createdAt: true,
+            userCard: { select: { card: { select: { displayTitle: true } } } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        }),
+      ]);
 
     // Latest bid per auction wins; only auctions I no longer lead qualify.
     const latestByAuction = new Map<string, (typeof myBids)[number]>();
@@ -162,6 +182,18 @@ export async function GET() {
         detail: `Lobby ${invite.room.code} is waiting for a seat.`,
         href: '/duels',
         createdAt: invite.createdAt.toISOString(),
+      });
+    }
+
+    for (const lot of wishlistLots) {
+      const standing = lot.currentBid > 0 ? lot.currentBid : lot.startingBid;
+      notifications.push({
+        id: `wishlist:${lot.id}`,
+        kind: 'wishlist',
+        title: `Wanted card on auction: ${lot.userCard.card.displayTitle}`,
+        detail: `Standing bid ${standing} wikicoins - your wishlist wants it.`,
+        href: '/auctions',
+        createdAt: lot.createdAt.toISOString(),
       });
     }
 

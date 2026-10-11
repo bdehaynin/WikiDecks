@@ -16,20 +16,11 @@
  * This module is the single source of truth for the ladder. `lib/scoring.ts`
  * delegates its `computeRarity` here so card generation, the seed and the
  * preview script cannot disagree about what a view count means.
- *
- * ## LEGENDARY_PLUS
- *
- * The Prisma enum carries a seventh tier (`LEGENDARY_PLUS`) that predates
- * this calibration and may exist on old rows. It is *not* part of the spec
- * ladder above and no pageview count maps to it - it is reserved, exactly as
- * before, for something beyond Legendary. All tables that must name every
- * tier (power bonuses, pack weights, colour tokens) keep their entry; only
- * the pageview mapping stops at LEGENDARY.
  */
 
 import type { RarityTier } from '../scoring';
 
-/** Spec tiers in ascending order, excluding the reserved LEGENDARY_PLUS. */
+/** Spec tiers in ascending order. Legendary is the ceiling. */
 export const SPEC_RARITY_ORDER: ReadonlyArray<RarityTier> = [
   'COMMON',
   'PC',

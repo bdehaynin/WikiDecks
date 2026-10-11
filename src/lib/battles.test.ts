@@ -38,14 +38,13 @@ const CARD: BattleQuizCard = {
 };
 
 describe('tacticalQuestionsForRarity', () => {
-  it('follows the spec ladder C1/PC2/R3/SR4/UR,L,L+5', () => {
+  it('follows the spec ladder C1/PC2/R3/SR4/UR,L5', () => {
     expect(tacticalQuestionsForRarity('COMMON')).toBe(1);
     expect(tacticalQuestionsForRarity('PC')).toBe(2);
     expect(tacticalQuestionsForRarity('RARE')).toBe(3);
     expect(tacticalQuestionsForRarity('SUPER_RARE')).toBe(4);
     expect(tacticalQuestionsForRarity('ULTRA_RARE')).toBe(5);
     expect(tacticalQuestionsForRarity('LEGENDARY')).toBe(5);
-    expect(tacticalQuestionsForRarity('LEGENDARY_PLUS')).toBe(5);
   });
 });
 
@@ -172,7 +171,7 @@ describe('group scoring', () => {
     expect(battleRoundPoints(3, 'COMMON')).toBe(30);
     expect(battleRoundPoints(3, 'LEGENDARY')).toBe(180);
     expect(battleRoundPoints(0, 'LEGENDARY')).toBe(0);
-    expect(BATTLE_RARITY_WEIGHT.LEGENDARY_PLUS).toBe(7);
+    expect(BATTLE_RARITY_WEIGHT.LEGENDARY).toBe(6);
     expect(rarityWeight('PC')).toBe(2);
   });
 

@@ -174,7 +174,7 @@ export async function POST(request: Request) {
     });
 
     if (result.kind === 'insufficient') {
-      return fail('You do not have enough coins for that pack.', 402, { required: theme.cost });
+      return fail('You do not have enough wikicoins for that pack.', 402, { required: theme.cost });
     }
 
     const slots = ordered.cards.map((card, index) => {

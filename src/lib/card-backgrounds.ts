@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Rarity-mapped card background assets.
  *
- * The seven validated PNGs live in `public/card-backgrounds/` (moved from
+ * The six validated PNGs live in `public/card-backgrounds/` (moved from
  * the root `card_backgrounds/` drop folder so Next serves them at stable
  * `/card-backgrounds/*.png` URLs). `WikiCard` paints the text-and-stats
  * section over the tier's asset - never the artwork zone - with a
@@ -24,7 +24,6 @@ export const CARD_BACKGROUNDS: Record<RarityTier, string> = {
   SUPER_RARE: '/card-backgrounds/super_rare.png',
   ULTRA_RARE: '/card-backgrounds/ultra_rare.png',
   LEGENDARY: '/card-backgrounds/legendary.png',
-  LEGENDARY_PLUS: '/card-backgrounds/legendary_plus.png',
 } as const;
 
 /** Background URL for a tier (falls back to Common for unknown input). */

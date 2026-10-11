@@ -19,6 +19,7 @@ vi.mock('@/lib/prisma', () => ({
     trade: { findMany: vi.fn() },
     tacticalDuel: { findMany: vi.fn() },
     roomInvite: { findMany: vi.fn() },
+    auction: { findMany: vi.fn() },
   },
 }));
 
@@ -28,6 +29,7 @@ const mockedFriendships = vi.mocked(prisma.friendship.findMany);
 const mockedTrades = vi.mocked(prisma.trade.findMany);
 const mockedChallenges = vi.mocked(prisma.tacticalDuel.findMany);
 const mockedInvites = vi.mocked(prisma.roomInvite.findMany);
+const mockedWishlistLots = vi.mocked(prisma.auction.findMany);
 
 function auctionBid(
   auctionId: string,
@@ -56,6 +58,7 @@ beforeEach(() => {
   mockedTrades.mockResolvedValue([]);
   mockedChallenges.mockResolvedValue([]);
   mockedInvites.mockResolvedValue([]);
+  mockedWishlistLots.mockResolvedValue([]);
 });
 
 describe('GET /api/notifications', () => {
@@ -112,5 +115,26 @@ describe('GET /api/notifications', () => {
     ]);
     expect(body.notifications.find((item) => item.id === 'outbid:a-out')?.href).toBe('/auctions');
     expect(body.notifications.find((item) => item.id === 'duel:d-1')?.href).toBe('/duels');
+  });
+
+  it('flags wanted cards on the block, skipping my own listings', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    mockedWishlistLots.mockResolvedValue([
+      {
+        id: 'a-wish',
+        currentBid: 0,
+        startingBid: 120,
+        createdAt: new Date('2026-10-08T15:00:00Z'),
+        userCard: { card: { displayTitle: 'Grail Card' } },
+      },
+    ] as never);
+    const res = await GET();
+    const body = (await res.json()) as {
+      notifications: Array<{ id: string; kind: string; href: string; detail: string }>;
+    };
+    const item = body.notifications.find((entry) => entry.id === 'wishlist:a-wish');
+    expect(item?.kind).toBe('wishlist');
+    expect(item?.href).toBe('/auctions');
+    expect(item?.detail).toContain('120 wikicoins');
   });
 });

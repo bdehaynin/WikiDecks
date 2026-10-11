@@ -11,7 +11,6 @@
  * ## Full art (SR and higher)
  *
  * Eligibility: the *delivered* tier is SUPER_RARE, ULTRA_RARE or LEGENDARY.
- * (LEGENDARY_PLUS would qualify by rank but generation never delivers it.)
  * Chance: `FULL_ART_CHANCE` (5%) per eligible card, rolled after the tier
  * resolves - a downgraded pull qualifies on what it actually delivered.
  *
@@ -42,7 +41,6 @@ export const FULL_ART_ELIGIBLE: ReadonlyArray<RarityTier> = [
   'SUPER_RARE',
   'ULTRA_RARE',
   'LEGENDARY',
-  'LEGENDARY_PLUS',
 ] as const;
 
 /**
@@ -53,7 +51,6 @@ export const HOLO_BORDER_TIERS: ReadonlyArray<RarityTier> = [
   'SUPER_RARE',
   'ULTRA_RARE',
   'LEGENDARY',
-  'LEGENDARY_PLUS',
 ] as const;
 
 export interface CardVariant {

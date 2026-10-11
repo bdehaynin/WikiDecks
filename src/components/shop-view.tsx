@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Check, Coins, CreditCard, Crown, Loader2, LogIn, Store } from 'lucide-react';
+import { Check, CreditCard, Crown, Loader2, LogIn, Store } from 'lucide-react';
 
 import { backgroundById, matById } from '@/lib/cosmetics';
 import {
@@ -27,11 +27,12 @@ import {
   type CosmeticStoreItem,
 } from '@/lib/api-client';
 import { formatCents } from '@/lib/products';
-import { formatNumber } from '@/lib/format';
+import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
+import { WikicoinIcon } from './wikicoin-icon';
 
 /** Server style keys map onto the client-side class sets by suffix. */
 function previewClasses(item: CosmeticStoreItem): string {
@@ -40,7 +41,7 @@ function previewClasses(item: CosmeticStoreItem): string {
 }
 
 function priceLabel(item: CosmeticStoreItem): string {
-  if ((item.priceCoins ?? 0) > 0) return `${formatNumber(item.priceCoins ?? 0)} coins`;
+  if ((item.priceCoins ?? 0) > 0) return formatWikicoins(item.priceCoins ?? 0);
   if ((item.priceCents ?? 0) > 0) return formatCents(item.priceCents ?? 0);
   return 'Free';
 }
@@ -243,7 +244,7 @@ function ShopSection({
                           {(item.priceCents ?? 0) > 0 ? (
                             <CreditCard className="h-4 w-4" aria-hidden />
                           ) : (
-                            <Coins className="h-4 w-4" aria-hidden />
+                            <WikicoinIcon />
                           )}
                           {busyBuy ? 'Working…' : `Buy · ${priceLabel(item)}`}
                         </button>

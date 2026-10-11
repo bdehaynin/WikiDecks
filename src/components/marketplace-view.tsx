@@ -26,10 +26,8 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
   ChartColumn,
-  Coins,
   Crown,
   Gavel,
-  HandCoins,
   Loader2,
   LogIn,
   Plus,
@@ -53,6 +51,7 @@ import {
   listAuctions,
   placeAuctionBid,
   settleAuctions,
+  toDisplayCardFromAuctionCard,
   type AuctionListing,
   type CollectionCard,
   type MarketStats,
@@ -61,20 +60,21 @@ import {
 } from '@/lib/api-client';
 import { minNextBid } from '@/lib/auctions';
 import { copyTags } from '@/lib/collection-groups';
-import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_CODES, RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
+import { WikicoinIcon } from './wikicoin-icon';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { ModalShell } from './modal-shell';
+import { EmptyState } from './empty-state';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
 const COUNTDOWN_TICK_MS = 20_000;
-/** Milliseconds to wait after the last keystroke before querying. */
-const SEARCH_DEBOUNCE_MS = 300;
 const DURATION_OPTIONS = [24, 48, 72, 168] as const;
 
 function timeLeft(expiresAt: string, now: number): string {
@@ -88,17 +88,6 @@ function timeLeft(expiresAt: string, now: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours}h ${minutes % 60}m`;
   return `${Math.floor(hours / 24)}d ${hours % 24}h`;
-}
-
-function toDisplayCard(listing: AuctionListing): DisplayCard {
-  return {
-    ...listing.card,
-    categories: [],
-    pageUrl: `https://en.wikipedia.org/wiki/${listing.card.wikiTitle.replace(/ /g, '_')}`,
-    isFavorite: false,
-    acquiredAt: null,
-    degraded: [],
-  };
 }
 
 /**
@@ -154,7 +143,7 @@ export function MarketplaceView() {
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [sort, setSort] = useState<'ending' | 'recent' | 'lowest' | 'highest'>('ending');
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
 
   const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
   const [details, setDetails] = useState<AuctionListing | null>(null);
@@ -200,12 +189,6 @@ export function MarketplaceView() {
     setIsLoading(true);
     void refresh();
   }, [refresh]);
-
-  // Debounce the board search so typing does not fire a request per keystroke.
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [search]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), COUNTDOWN_TICK_MS);
@@ -407,7 +390,10 @@ export function MarketplaceView() {
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {auctions.map((auction) => (
                 <li key={auction.id} className="flex flex-col gap-2">
-                  <WikiCard card={toDisplayCard(auction)} onSelect={() => setDetails(auction)} />
+                  <WikiCard
+                    card={toDisplayCardFromAuctionCard(auction.card)}
+                    onSelect={() => setDetails(auction)}
+                  />
                   <AuctionMeta
                     auction={auction}
                     now={now}
@@ -418,21 +404,21 @@ export function MarketplaceView() {
               ))}
             </ul>
           ) : (
-            <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-              <Gavel className="h-9 w-9 text-slate-600" aria-hidden />
-              <h2 className="text-lg font-semibold text-white">No auctions right now</h2>
-              <p className="max-w-md text-sm text-slate-400">
-                Be the first to list a card - every auction starts below.
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowCreate(true)}
-                className="btn-primary mt-1"
-              >
-                <Plus className="h-4 w-4" aria-hidden />
-                Sell a card
-              </button>
-            </div>
+            <EmptyState
+              icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
+              title="No auctions right now"
+              description="Be the first to list a card - every auction starts below."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setShowCreate(true)}
+                  className="btn-primary mt-1"
+                >
+                  <Plus className="h-4 w-4" aria-hidden />
+                  Sell a card
+                </button>
+              }
+            />
           )}
         </>
       ) : null}
@@ -479,7 +465,7 @@ export function MarketplaceView() {
 
       {details ? (
         <CardDetailsModal
-          card={toDisplayCard(details)}
+          card={toDisplayCardFromAuctionCard(details.card)}
           // Listings predate the favorite lock and never carry the star:
           // escrow (`inAuction`) already gates these rows.
           owner={
@@ -568,7 +554,7 @@ function FilterChip({
   );
 }
 
-/** Compact rarity code chip (C, PC, R, SR, UR, L, L+) for auction rows. */
+/** Compact rarity code chip (C, PC, R, SR, UR, L) for auction rows. */
 function RarityCode({ code }: { code: string }) {
   return (
     <span
@@ -612,7 +598,7 @@ function AuctionMeta({
           <RarityCode code={RARITY_CODES[auction.card.rarity as RarityTier]} />
         </span>
         <span className="inline-flex items-center gap-1 font-mono text-lg font-semibold tabular-nums text-amber-300">
-          <Coins className="h-4 w-4" aria-hidden />
+          <WikicoinIcon />
           {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
         </span>
       </div>
@@ -637,7 +623,7 @@ function AuctionMeta({
         <p className="flex items-center justify-between rounded-lg bg-surface-sunken px-2 py-1 text-xs ring-1 ring-surface-border">
           <span className="uppercase tracking-wider text-slate-500">Buy now</span>
           <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-amber-300">
-            <Coins className="h-3.5 w-3.5" aria-hidden />
+            <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
             {formatNumber(auction.buyoutPrice)}
           </span>
         </p>
@@ -698,14 +684,14 @@ function MyListingsPanel({
           <h2 className="text-sm font-semibold text-white">Your listings</h2>
           <p className="text-xs text-slate-500">
             Finished auctions settle on their own, but claiming closes them right away: winners
-            receive the card and you receive the coins.
+            receive the card and you receive the wikicoins.
           </p>
         </div>
         <button type="button" onClick={onRefresh} className="btn-ghost">
           Refresh
         </button>
         <button type="button" onClick={onClaim} className="btn-primary">
-          <HandCoins className="h-4 w-4" aria-hidden />
+          <WikicoinIcon />
           Claim finished auctions
         </button>
       </div>
@@ -728,7 +714,10 @@ function MyListingsPanel({
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {listings.map((auction) => (
             <li key={auction.id} className="flex flex-col gap-2">
-              <WikiCard card={toDisplayCard(auction)} onSelect={() => onOpenDetails(auction)} />
+              <WikiCard
+                card={toDisplayCardFromAuctionCard(auction.card)}
+                onSelect={() => onOpenDetails(auction)}
+              />
               <AuctionMeta
                 auction={auction}
                 now={now}
@@ -739,17 +728,17 @@ function MyListingsPanel({
           ))}
         </ul>
       ) : (
-        <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-          <Store className="h-9 w-9 text-slate-600" aria-hidden />
-          <h2 className="text-lg font-semibold text-white">No active listings</h2>
-          <p className="max-w-md text-sm text-slate-400">
-            List a card and it will appear here until the clock runs out or you cancel it.
-          </p>
-          <button type="button" onClick={onOpenSell} className="btn-primary mt-1">
-            <Plus className="h-4 w-4" aria-hidden />
-            Sell a card
-          </button>
-        </div>
+        <EmptyState
+          icon={<Store className="h-9 w-9 text-slate-600" aria-hidden />}
+          title="No active listings"
+          description="List a card and it will appear here until the clock runs out or you cancel it."
+          action={
+            <button type="button" onClick={onOpenSell} className="btn-primary mt-1">
+              <Plus className="h-4 w-4" aria-hidden />
+              Sell a card
+            </button>
+          }
+        />
       )}
     </div>
   );
@@ -918,7 +907,7 @@ function rarestFloor(stats: MarketStats): string | null {
   const entries = floorEntries(stats);
   if (entries.length === 0) return null;
   const top = entries[entries.length - 1];
-  return top ? `${formatNumber(top.floor)} coins` : null;
+  return top ? formatWikicoins(top.floor) : null;
 }
 
 function rarestFloorHint(stats: MarketStats): string | undefined {
@@ -931,7 +920,7 @@ function cheapestFloor(stats: MarketStats): string | null {
   const entries = floorEntries(stats);
   if (entries.length === 0) return null;
   const min = Math.min(...entries.map((entry) => entry.floor));
-  return `${formatNumber(min)} coins`;
+  return formatWikicoins(min);
 }
 
 function cheapestFloorHint(stats: MarketStats): string | undefined {
@@ -1002,7 +991,7 @@ function MarketAnalytics({ stats, isPro }: { stats: MarketStats | null; isPro: b
                   >
                     <span className="truncate text-slate-200">{sale.title}</span>
                     <span className="inline-flex shrink-0 items-center gap-1 font-mono tabular-nums text-amber-300">
-                      <Coins className="h-3.5 w-3.5" aria-hidden />
+                      <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                       {formatNumber(sale.price)}
                     </span>
                   </li>
@@ -1073,6 +1062,7 @@ function BidModal({
   // penny auctions stay biddable) and +5% (so whales cannot snipe by a coin).
   const minimum = minNextBid({ startingBid: auction.startingBid, currentBid: auction.currentBid });
   const [amount, setAmount] = useState(String(minimum));
+  const [maxBid, setMaxBid] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBuyingOut, setIsBuyingOut] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
@@ -1124,18 +1114,18 @@ function BidModal({
       onBid(next);
       setFeedback({
         kind: 'success',
-        text: `Bought for ${formatNumber(result.price)} coins - the card is yours. The seller received ${formatNumber(result.sellerReceives)} after the 5% market fee.`,
+        text: `Bought for ${formatWikicoins(result.price)} - the card is yours. The seller received ${formatWikicoins(result.sellerReceives)} after the 5% market fee.`,
       });
       notify(
-        `Bought ${auction.card.displayTitle} for ${formatNumber(result.price)} coins.`,
+        `Bought ${auction.card.displayTitle} for ${formatWikicoins(result.price)}.`,
         'success',
       );
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? 'Not enough coins for the buyout price.'
+          ? 'Not enough wikicoins for the buyout price.'
           : cause instanceof ApiError && cause.status === 410
-            ? 'That auction just ended. Your coins were not moved.'
+            ? 'That auction just ended. Your wikicoins were not moved.'
             : errorMessage(cause, 'Could not complete the buyout.');
       setFeedback({ kind: 'error', text: message });
       notify(message);
@@ -1150,14 +1140,23 @@ function BidModal({
     if (!Number.isInteger(bid) || bid < minimum) {
       setFeedback({
         kind: 'error',
-        text: `Your bid must be at least ${formatNumber(minimum)} coins.`,
+        text: `Your bid must be at least ${formatWikicoins(minimum)}.`,
+      });
+      return;
+    }
+    const maxRaw = maxBid.trim();
+    const max = maxRaw === '' ? undefined : Number.parseInt(maxRaw, 10);
+    if (max !== undefined && (!Number.isInteger(max) || max < bid)) {
+      setFeedback({
+        kind: 'error',
+        text: 'Max bid must be a whole number at or above your bid.',
       });
       return;
     }
     setIsSubmitting(true);
     setFeedback(null);
     try {
-      const result = await placeAuctionBid(auction.id, bid);
+      const result = await placeAuctionBid(auction.id, bid, max);
       onBalance(result.coinsRemaining);
       const board = await listAuctions({ limit: 60 });
       const next = board.auctions.find((entry) => entry.id === auction.id) ?? {
@@ -1168,17 +1167,23 @@ function BidModal({
         isHighestBidder: true,
       };
       onBid(next);
-      setFeedback({
-        kind: 'success',
-        text: `Bid of ${formatNumber(result.amount)} coins placed - you are the highest bidder. Coins are held in escrow until someone outbids you.`,
-      });
-      notify(`Bid of ${formatNumber(result.amount)} coins placed.`, 'success');
+      if (result.proxyDefended) {
+        const text = `Outbid on arrival - a standing proxy holds the lead. Your ${formatWikicoins(bid)} was refunded.`;
+        setFeedback({ kind: 'error', text });
+        notify(text);
+      } else {
+        setFeedback({
+          kind: 'success',
+          text: `Bid of ${formatWikicoins(result.amount)} placed - you are the highest bidder. Wikicoins are held in escrow until someone outbids you.${result.extended ? ' Closing extended by a minute (anti-sniping).' : ''}`,
+        });
+        notify(`Bid of ${formatWikicoins(result.amount)} placed.`, 'success');
+      }
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? 'Not enough coins for that bid. Lower the amount or buy more coins.'
+          ? 'Not enough wikicoins for that bid. Lower the amount or buy more wikicoins.'
           : cause instanceof ApiError && cause.status === 410
-            ? 'That auction just ended. Your coins were not moved.'
+            ? 'That auction just ended. Your wikicoins were not moved.'
             : errorMessage(cause, 'Could not place the bid.');
       setFeedback({ kind: 'error', text: message });
       notify(message);
@@ -1194,7 +1199,7 @@ function BidModal({
           {auction.currentBid > 0 ? 'Current bid' : 'Starting bid'}
         </span>
         <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-amber-300">
-          <Coins className="h-4 w-4" aria-hidden />
+          <WikicoinIcon />
           {formatNumber(auction.currentBid > 0 ? auction.currentBid : auction.startingBid)}
         </span>
       </div>
@@ -1217,8 +1222,30 @@ function BidModal({
             className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Balance: {balance === null ? '-' : `${formatNumber(balance)} coins`} · bids are held in
-            escrow and refunded automatically when you are outbid.
+            Balance: {balance === null ? '-' : formatWikicoins(balance)} · bids are held in escrow
+            and refunded automatically when you are outbid.
+          </p>
+        </div>
+
+        <div>
+          <label
+            htmlFor="bid-max"
+            className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+          >
+            Max bid (optional proxy)
+          </label>
+          <input
+            id="bid-max"
+            type="number"
+            min={minimum}
+            step={1}
+            value={maxBid}
+            onChange={(event) => setMaxBid(event.target.value)}
+            placeholder={`At least ${formatNumber(minimum)}`}
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Auto-defends later bids up to this ceiling; you only ever pay the minimum to lead.
           </p>
         </div>
 
@@ -1239,9 +1266,9 @@ function BidModal({
           {isSubmitting ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           ) : (
-            <HandCoins className="h-4 w-4" aria-hidden />
+            <WikicoinIcon />
           )}
-          {isSubmitting ? 'Placing bid…' : `Bid ${amount || minimum} coins`}
+          {isSubmitting ? 'Placing bid…' : `Bid ${amount || minimum} wikicoins`}
         </button>
       </form>
 
@@ -1250,7 +1277,7 @@ function BidModal({
           <div className="flex items-center justify-between text-sm">
             <span className="text-slate-400">…or skip the bidding war</span>
             <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-amber-300">
-              <Coins className="h-4 w-4" aria-hidden />
+              <WikicoinIcon />
               {formatNumber(auction.buyoutPrice)}
             </span>
           </div>
@@ -1263,9 +1290,9 @@ function BidModal({
             {isBuyingOut ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             ) : (
-              <HandCoins className="h-4 w-4" aria-hidden />
+              <WikicoinIcon />
             )}
-            {isBuyingOut ? 'Buying…' : `Buy now for ${formatNumber(auction.buyoutPrice)}`}
+            {isBuyingOut ? 'Buying…' : `Buy now for ${formatWikicoins(auction.buyoutPrice)}`}
           </button>
           <p className="text-center text-[11px] text-slate-500">
             Instant transfer - no waiting for the clock, no fee for you.
@@ -1561,48 +1588,5 @@ function CreateListingModal({
         </form>
       )}
     </ModalShell>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Modal shell
-// ---------------------------------------------------------------------------
-
-function ModalShell({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="panel max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto p-5"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="truncate text-base font-semibold text-white">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
-          >
-            <X className="h-4 w-4" aria-hidden />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
   );
 }

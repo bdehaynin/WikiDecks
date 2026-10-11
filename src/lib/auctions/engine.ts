@@ -158,19 +158,26 @@ export interface PlaceBidInput {
   auctionId: string;
   bidderId: string;
   amount: number;
+  /**
+   * Optional proxy ceiling: the most the bidder will pay. Above the paid
+   * amount it auto-defends later bids; at/below it the bid stands alone.
+   */
+  maxBid?: number;
 }
 
 export type PlaceBidInvalid =
   | { ok: false; reason: 'AUCTION_ID_REQUIRED' }
   | { ok: false; reason: 'BIDDER_ID_REQUIRED' }
-  | { ok: false; reason: 'BAD_AMOUNT' };
+  | { ok: false; reason: 'BAD_AMOUNT' }
+  | { ok: false; reason: 'BAD_MAX_BID' };
 
 /**
  * Validate a `placeBid` call without touching the database.
  *
  * Invalid parameters: blank `auctionId` → `AUCTION_ID_REQUIRED`, blank
  * `bidderId` → `BIDDER_ID_REQUIRED`, `amount` not an integer ≥ 1 →
- * `BAD_AMOUNT`. Liveness, minimum-raise and balance checks need stored state,
+ * `BAD_AMOUNT`, `maxBid` present and not an integer at/above `amount` →
+ * `BAD_MAX_BID`. Liveness, minimum-raise and balance checks need stored state,
  * so they surface as transactional results (`not_active`, `too_low`,
  * `insufficient`, …) rather than here.
  */
@@ -184,6 +191,12 @@ export function validatePlaceBidInput(input: PlaceBidInput): { ok: true } | Plac
   if (!Number.isInteger(input.amount) || input.amount < AUCTION_MIN_BID) {
     return { ok: false, reason: 'BAD_AMOUNT' };
   }
+  if (
+    input.maxBid !== undefined &&
+    (!Number.isInteger(input.maxBid) || input.maxBid < input.amount)
+  ) {
+    return { ok: false, reason: 'BAD_MAX_BID' };
+  }
   return { ok: true };
 }
 
@@ -194,12 +207,14 @@ export type PlaceBidEngineResult =
  * Escrow a bid atomically: deduct the bidder (full amount, or the raise
  * difference when raising their own standing bid), refund the previous holder,
  * append the `Bid` audit row, and update the standing bid - all in one
- * transaction.
+ * transaction. A `maxBid` above the amount registers a proxy ceiling that
+ * auto-defends later bids; the result reports `defended` when a standing
+ * proxy instantly answers, and `extended` when the anti-sniping rule fires.
  */
 export async function placeBid(input: PlaceBidInput): Promise<PlaceBidEngineResult> {
   const valid = validatePlaceBidInput(input);
   if (!valid.ok) return { kind: 'invalid', reason: valid.reason };
-  return placeBidTx(input.auctionId, input.bidderId, input.amount);
+  return placeBidTx(input.auctionId, input.bidderId, input.amount, input.maxBid);
 }
 
 // ---------------------------------------------------------------------------

@@ -33,10 +33,16 @@ vi.mock('@/lib/api-client', () => {
     dustCard: vi.fn(),
     getAuctionBids: vi.fn(),
     getMarketHistory: vi.fn(),
+    wantWishlistCard: vi.fn(),
+    unwantWishlistCard: vi.fn(),
     errorMessage: (cause: unknown, fallback: string) =>
       cause instanceof Error ? cause.message : fallback,
   };
 });
+
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: null, status: 'unauthenticated' }),
+}));
 
 vi.mock('next/image', () => ({
   default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
@@ -332,7 +338,7 @@ describe('CardDetailsModal owner actions', () => {
         onChanged={() => {}}
       />,
     );
-    expect(screen.getByText(/carte en favori : verrouillée/i)).toBeDefined();
+    expect(screen.getByText(/starred card: locked/i)).toBeDefined();
     expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /recycle/i })).toBeNull();
     expect(mockedDust).not.toHaveBeenCalled();
@@ -391,7 +397,7 @@ describe('CardDetailsModal bid history', () => {
       'listitem',
     );
     expect(rows[0]?.textContent).toContain('Rival');
-    expect(rows[0]?.textContent).toContain('09 oct., 21:31');
+    expect(rows[0]?.textContent).toContain('09 Oct, 21:31');
     expect(rows[0]?.textContent).toContain('150');
     expect(rows[1]?.textContent).toContain('Pal');
     expect(mockedBids).toHaveBeenCalledWith('a-1');
@@ -482,21 +488,20 @@ describe('card variants', () => {
     expect(container.querySelector('.card-holo-foil-overlay')).not.toBeNull();
   });
 
-  it('dresses Legendary+ in anthracite, gold topo lines and a gold badge', () => {
+  it('renders the gold Legendary badge on the golden face', () => {
     const { container } = render(
       <WikiCard
         card={{
           ...testCard(),
-          rarity: 'LEGENDARY_PLUS',
-          rarityLabel: 'Legendary+',
+          rarity: 'LEGENDARY',
+          rarityLabel: 'Legendary',
         }}
       />,
     );
-    expect(screen.getByTestId('legendary-plus-topo')).toBeDefined();
-    // Gold L+ badge, anthracite face.
-    expect(screen.getByTitle('Legendary+').className).toContain('bg-[#d4af37]');
-    expect(container.querySelector('article')?.className).toContain('bg-[#16181d]');
-    // No variant badges leak onto a standard L+ printing.
+    // Gold badge, golden face.
+    expect(screen.getByTitle('Legendary').className).toContain('bg-[#7c5200]');
+    expect(container.querySelector('article')?.className).toContain('bg-[#ffdd94]');
+    // No variant badges leak onto a standard Legendary printing.
     expect(screen.queryByTestId('variant-full-art')).toBeNull();
     expect(screen.queryByTestId('variant-shiny')).toBeNull();
   });
@@ -510,7 +515,7 @@ describe('card backgrounds', () => {
     expect(screen.getByTestId('card-body-scrim')).toBeDefined();
   });
 
-  it('maps every tier to its own asset', () => {
+  it('maps every rarity to its own asset', () => {
     const tiers = [
       ['COMMON', 'common.png'],
       ['PC', 'uncommon.png'],
@@ -518,7 +523,6 @@ describe('card backgrounds', () => {
       ['SUPER_RARE', 'super_rare.png'],
       ['ULTRA_RARE', 'ultra_rare.png'],
       ['LEGENDARY', 'legendary.png'],
-      ['LEGENDARY_PLUS', 'legendary_plus.png'],
     ] as const;
     for (const [rarity, file] of tiers) {
       const { unmount } = render(

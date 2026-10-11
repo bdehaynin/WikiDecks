@@ -12,7 +12,7 @@ import { HOLO_BORDER } from './rarity-styles';
 
 describe('HOLO_BORDER', () => {
   it('accents every holo tier with ring and glow classes', () => {
-    for (const tier of ['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY', 'LEGENDARY_PLUS'] as const) {
+    for (const tier of ['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] as const) {
       expect(HOLO_BORDER[tier]).toContain('ring-2');
       expect(HOLO_BORDER[tier]).toContain('shadow-');
     }

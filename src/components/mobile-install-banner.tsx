@@ -75,16 +75,16 @@ export function InstallGuideModal({ isIos, onClose }: { isIos: boolean; onClose:
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Installer WikiDecks"
+        aria-label="Install WikiDecks"
         className="w-full max-w-md space-y-4 rounded-t-2xl bg-zinc-950 p-5 ring-1 ring-white/10 sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-white">Installer WikiDecks</h2>
+          <h2 className="text-base font-bold text-white">Install WikiDecks</h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer"
+            aria-label="Close"
             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" aria-hidden />
@@ -93,33 +93,32 @@ export function InstallGuideModal({ isIos, onClose }: { isIos: boolean; onClose:
         {isIos ? (
           <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
             <li>
-              Touchez l&apos;icône de partage <Share className="inline h-4 w-4" aria-hidden /> en
-              bas de Safari.
+              Tap the share icon <Share className="inline h-4 w-4" aria-hidden /> at the bottom of
+              Safari.
             </li>
             <li>
-              Faites défiler puis choisissez <strong>« Sur l&apos;écran d&apos;accueil »</strong>.
+              Scroll down and choose <strong>&ldquo;Add to Home Screen&rdquo;</strong>.
             </li>
-            <li>Confirmez avec « Ajouter » en haut à droite.</li>
+            <li>Confirm with &ldquo;Add&rdquo; at the top right.</li>
           </ol>
         ) : (
           <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
-            <li>Ouvrez le menu du navigateur (⋮ en haut à droite).</li>
+            <li>Open the browser menu (⋮ at the top right).</li>
             <li>
-              Choisissez <strong>« Ajouter à l&apos;écran d&apos;accueil »</strong> ou « Installer
-              l&apos;application ».
+              Choose <strong>&ldquo;Add to Home screen&rdquo;</strong> or &ldquo;Install app&rdquo;.
             </li>
-            <li>Confirmez pour épingler WikiDecks à votre écran d&apos;accueil.</li>
+            <li>Confirm to pin WikiDecks to your home screen.</li>
           </ol>
         )}
         <button type="button" onClick={onClose} className="btn-ghost w-full">
-          Compris
+          Got it
         </button>
       </div>
     </div>
   );
 }
 
-/** Post-login mobile bottom sheet (French copy per the install spec). */
+/** Post-login mobile bottom sheet (English copy per the install spec). */
 export function MobileInstallBanner() {
   const { status } = useSession();
   const { deferred, isIos } = useInstallPrompt();
@@ -166,7 +165,7 @@ export function MobileInstallBanner() {
       <div
         className="fixed inset-x-0 bottom-0 z-50 p-4 lg:hidden"
         role="dialog"
-        aria-label="Installer WikiDecks"
+        aria-label="Install WikiDecks"
       >
         <div className="rounded-2xl bg-zinc-950 p-4 shadow-card ring-1 ring-white/10">
           <div className="flex items-start gap-3">
@@ -178,22 +177,22 @@ export function MobileInstallBanner() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-                Application
+                App
               </span>
-              <span className="block text-base font-bold text-white">Installez WikiDecks</span>
+              <span className="block text-base font-bold text-white">Install WikiDecks</span>
             </span>
             <button
               type="button"
               onClick={dismiss}
-              aria-label="Fermer"
+              aria-label="Close"
               className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
             >
               <X className="h-5 w-5" aria-hidden />
             </button>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-slate-400">
-            Ajoutez WikiDecks à votre écran d&apos;accueil : ouverture en plein écran et
-            notifications pour vos échanges, enchères et combats.
+            Add WikiDecks to your home screen: full-screen play and notifications for your trades,
+            auctions and battles.
           </p>
           <button
             type="button"
@@ -204,14 +203,14 @@ export function MobileInstallBanner() {
             )}
           >
             <Download className="h-4 w-4" aria-hidden />
-            Installer
+            Install
           </button>
           <button
             type="button"
             onClick={dismiss}
             className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
           >
-            Plus tard
+            Later
           </button>
         </div>
       </div>
@@ -250,7 +249,7 @@ export function LandingInstallCta() {
         title="Add WikiDecks to your home screen"
       >
         <Download className="h-4 w-4" aria-hidden />
-        Installer l&apos;application
+        Install app
       </button>
       {guideOpen ? <InstallGuideModal isIos={isIos} onClose={() => setGuideOpen(false)} /> : null}
     </>

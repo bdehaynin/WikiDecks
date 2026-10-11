@@ -132,7 +132,8 @@ describe('GET /api/auctions', () => {
       userCard: { card: { rarity: string; OR: unknown[] } };
     };
     expect(where.userCard.card.rarity).toBe('RARE');
-    expect(where.userCard.card.OR).toHaveLength(3);
+    // Title, wiki title, snippet and collection name.
+    expect(where.userCard.card.OR).toHaveLength(4);
   });
 
   it('ignores an unknown rarity instead of filtering everything out', async () => {
@@ -284,6 +285,8 @@ describe('POST /api/auctions/[id]/bid', () => {
       amount: 105,
       coinsRemaining: 895,
       outbidBidderId: null,
+      extended: false,
+      defended: false,
     });
     const res = await postBid(
       postRequest('http://localhost/api/auctions/a-1/bid', { amount: 105 }),

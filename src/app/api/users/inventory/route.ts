@@ -9,8 +9,9 @@
  * never coins, email or subscription state. Returns the owned-copy ids
  * (`userCardId`) because trade proposals pin exact copies.
  *
- * Query parameters: `q` (title/wiki/snippet search), `tag` (exact player
- * tag), `limit` (page size, default 200), `offset` (paging cursor - reset
+ * Query parameters: `q` (title/wiki/snippet/collection search), `tag`
+ * (exact player tag), `category` (exact collection/VTE set),
+ * `limit` (page size, default 200), `offset` (paging cursor - reset
  * it whenever the filters change).
  */
 
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
 
   const q = searchParams.get('q')?.trim() ?? '';
   const tag = searchParams.get('tag')?.trim() ?? '';
+  const category = searchParams.get('category')?.trim() ?? '';
   const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
   const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
 
@@ -39,6 +41,7 @@ export async function GET(request: Request) {
     const result = await getPublicInventory(userId, {
       ...(q ? { q } : {}),
       ...(tag ? { tag } : {}),
+      ...(category ? { category } : {}),
       ...(Number.isFinite(limitParam) ? { limit: limitParam } : {}),
       ...(Number.isFinite(offsetParam) ? { offset: offsetParam } : {}),
     });

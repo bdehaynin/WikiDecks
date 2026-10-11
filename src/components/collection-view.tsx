@@ -27,17 +27,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import {
-  BookMarked,
-  Coins,
-  Loader2,
-  LogIn,
-  PackageOpen,
-  Pencil,
-  Search,
-  Star,
-  X,
-} from 'lucide-react';
+import { BookMarked, Loader2, LogIn, PackageOpen, Pencil, Search, Star, X } from 'lucide-react';
 
 import {
   getCollection,
@@ -59,10 +49,10 @@ import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { TradeUpPanel } from './trade-up-panel';
+import { WikicoinIcon } from './wikicoin-icon';
+import { EmptyState } from './empty-state';
 import { groupCopies } from '@/lib/collection-groups';
-
-/** Milliseconds to wait after the last keystroke before querying. */
-const SEARCH_DEBOUNCE_MS = 300;
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 const PAGE_LIMIT = 60;
 
@@ -71,11 +61,12 @@ export function CollectionView() {
   const { coins, setCoins } = usePlayer();
 
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
   // Inclusive-OR tier filter: an empty set means "all rarities".
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
+  const [collection, setCollection] = useState<string | null>(null);
   const [tagEditor, setTagEditor] = useState<CollectionCard | null>(null);
   const [details, setDetails] = useState<CollectionCard | null>(null);
 
@@ -85,12 +76,6 @@ export function CollectionView() {
   const { notify } = useToast();
 
   const isSignedIn = Boolean(session?.user);
-
-  // Debounce the search box so a request is not fired per keystroke.
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [search]);
 
   // Guards against a slow earlier response overwriting a newer one.
   const requestId = useRef(0);
@@ -112,6 +97,7 @@ export function CollectionView() {
           rarities: [...rarities],
           favoritesOnly,
           tag,
+          category: collection,
           limit: PAGE_LIMIT,
           offset: nextOffset,
         });
@@ -137,7 +123,7 @@ export function CollectionView() {
         if (id === requestId.current) setIsLoading(false);
       }
     },
-    [debouncedSearch, favoritesOnly, isSignedIn, rarities, setCoins, tag],
+    [debouncedSearch, favoritesOnly, isSignedIn, rarities, setCoins, tag, collection],
   );
 
   useEffect(() => {
@@ -152,13 +138,22 @@ export function CollectionView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userTags]);
 
-  const hasFilters = Boolean(search || rarities.size > 0 || favoritesOnly || tag);
+  // Same orphan guard for the collection filter.
+  const userCollections = data?.userCollections ?? [];
+  useEffect(() => {
+    if (collection !== null && !userCollections.includes(collection)) setCollection(null);
+    // Runs only when the collection list itself changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.userCollections]);
+
+  const hasFilters = Boolean(search || rarities.size > 0 || favoritesOnly || tag || collection);
 
   const clearFilters = useCallback(() => {
     setSearch('');
     setRarities(new Set());
     setFavoritesOnly(false);
     setTag(null);
+    setCollection(null);
   }, []);
 
   const toggleRarity = useCallback((tier: RarityTier) => {
@@ -222,7 +217,7 @@ export function CollectionView() {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to see your collection</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Your collection, coins and trading history live on your account.
+            Your collection, wikicoins and trading history live on your account.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -255,11 +250,11 @@ export function CollectionView() {
 
         <div className="flex items-center gap-3 text-sm">
           <span className="flex items-center gap-1.5 text-slate-400">
-            <Coins className="h-4 w-4 text-amber-400" aria-hidden />
+            <WikicoinIcon />
             <span className="font-mono tabular-nums text-white">
               {coins === null ? '-' : formatNumber(coins)}
             </span>
-            <span className="text-xs text-slate-500">coins</span>
+            <span className="text-xs text-slate-500">wikicoins</span>
           </span>
           <Link href="/pack" className="btn-ghost">
             <PackageOpen className="h-4 w-4" aria-hidden />
@@ -294,16 +289,21 @@ export function CollectionView() {
             </div>
           </div>
 
-          <label className="flex items-center gap-2 pb-2 text-sm text-slate-300">
-            <input
-              type="checkbox"
-              checked={favoritesOnly}
-              onChange={(event) => setFavoritesOnly(event.target.checked)}
-              className="h-4 w-4 rounded border-surface-border bg-surface-sunken text-blue-500"
-            />
-            <Star className="h-3.5 w-3.5 text-amber-400" aria-hidden />
-            Favourites only
-          </label>
+          <button
+            type="button"
+            onClick={() => setFavoritesOnly((value) => !value)}
+            aria-pressed={favoritesOnly}
+            aria-label="Show favorites only"
+            title={favoritesOnly ? 'Showing favorites only' : 'Show favorites only'}
+            className={cn(
+              'mb-0.5 rounded-lg border p-2 transition-colors',
+              favoritesOnly
+                ? 'border-amber-400/50 bg-amber-400/10 text-amber-300'
+                : 'border-surface-border bg-surface-sunken text-slate-500 hover:text-slate-300',
+            )}
+          >
+            <Star className="h-4 w-4" aria-hidden fill={favoritesOnly ? 'currentColor' : 'none'} />
+          </button>
 
           {userTags.length > 0 ? (
             <div>
@@ -323,6 +323,30 @@ export function CollectionView() {
                 {userTags.map((entry) => (
                   <option key={entry} value={entry}>
                     #{stripTagHashes(entry)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          {userCollections.length > 0 ? (
+            <div>
+              <label
+                htmlFor="collection-collection"
+                className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              >
+                Collection
+              </label>
+              <select
+                id="collection-collection"
+                value={collection ?? ''}
+                onChange={(event) => setCollection(event.target.value || null)}
+                className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                <option value="">All collections</option>
+                {userCollections.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {entry}
                   </option>
                 ))}
               </select>
@@ -394,10 +418,10 @@ export function CollectionView() {
                         aria-pressed={card.isFavorite}
                         aria-label={
                           card.isFavorite
-                            ? `Unfavourite ${card.displayTitle}`
-                            : `Favourite ${card.displayTitle}`
+                            ? `Unfavorite ${card.displayTitle}`
+                            : `Favorite ${card.displayTitle}`
                         }
-                        title={card.isFavorite ? 'Remove favourite' : 'Mark as favourite'}
+                        title={card.isFavorite ? 'Remove favorite' : 'Mark as favorite'}
                         className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm transition-colors hover:text-amber-500"
                       >
                         <Star
@@ -464,7 +488,11 @@ export function CollectionView() {
           ) : null}
         </>
       ) : (
-        <EmptyState hasFilters={hasFilters} onClear={clearFilters} ownedCount={ownedCount} />
+        <CollectionEmptyState
+          hasFilters={hasFilters}
+          onClear={clearFilters}
+          ownedCount={ownedCount}
+        />
       )}
 
       {tagEditor ? (
@@ -498,7 +526,7 @@ export function CollectionView() {
   );
 }
 
-function EmptyState({
+function CollectionEmptyState({
   hasFilters,
   onClear,
   ownedCount,
@@ -511,34 +539,35 @@ function EmptyState({
   // branch is only reachable when the filters exclude everything.
   if (hasFilters) {
     return (
-      <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-        <h2 className="text-lg font-semibold text-white">Nothing matches those filters</h2>
-        <p className="max-w-md text-sm text-slate-400">
-          {ownedCount > 0
+      <EmptyState
+        title="Nothing matches those filters"
+        description={
+          ownedCount > 0
             ? `You have ${formatNumber(ownedCount)} cards, but none match. Try a different search term or widen the rarity filter.`
-            : 'Try a different search term or widen the rarity filter.'}
-        </p>
-        <button type="button" onClick={onClear} className="btn-ghost mt-1">
-          <X className="h-4 w-4" aria-hidden />
-          Clear filters
-        </button>
-      </div>
+            : 'Try a different search term or widen the rarity filter.'
+        }
+        action={
+          <button type="button" onClick={onClear} className="btn-ghost mt-1">
+            <X className="h-4 w-4" aria-hidden />
+            Clear filters
+          </button>
+        }
+      />
     );
   }
 
   return (
-    <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-      <BookMarked className="h-9 w-9 text-slate-600" aria-hidden />
-      <h2 className="text-lg font-semibold text-white">Your collection is empty</h2>
-      <p className="max-w-md text-sm text-slate-400">
-        Open your first booster pack. Every card is a real English Wikipedia article, measured for
-        rarity, attack and defence.
-      </p>
-      <Link href="/pack" className="btn-primary mt-1">
-        <PackageOpen className="h-4 w-4" aria-hidden />
-        Open a pack
-      </Link>
-    </div>
+    <EmptyState
+      icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
+      title="Your collection is empty"
+      description="Open your first booster pack. Every card is a real English Wikipedia article, measured for rarity, attack and defense."
+      action={
+        <Link href="/pack" className="btn-primary mt-1">
+          <PackageOpen className="h-4 w-4" aria-hidden />
+          Open a pack
+        </Link>
+      }
+    />
   );
 }
 

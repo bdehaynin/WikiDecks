@@ -21,6 +21,7 @@
 
 import { prisma } from '@/lib/prisma';
 import { ACHIEVEMENTS, achievementByCode, type AchievementDefinition } from '../achievements';
+import { COUNTER_NOTE } from '../trades';
 
 /** Everything the threshold checks need, gathered in a few queries. */
 export interface AchievementSnapshot {
@@ -38,6 +39,8 @@ export interface AchievementSnapshot {
   hasDuplicate: boolean;
   tradesAccepted: number;
   tradesRejected: number;
+  /** Counter-offers sent (countered proposals answered with a new offer). */
+  countersSent: number;
   duelWins: number;
   /** Most-recent-first duel outcomes as challenger. */
   recentDuels: boolean[];
@@ -149,7 +152,7 @@ export function checkAchievements(snapshot: AchievementSnapshot): ProgressEntry[
     TRADES_50: snapshot.tradesAccepted,
     TRADES_100: snapshot.tradesAccepted,
     TRADES_300: snapshot.tradesAccepted,
-    HAGGLER_50: 0,
+    HAGGLER_50: snapshot.countersSent,
     WALK_AWAY_75: snapshot.tradesRejected,
     WINS_5: snapshot.duelWins,
     WINS_10: snapshot.duelWins,
@@ -189,6 +192,7 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     copies,
     tradesAccepted,
     tradesRejected,
+    countersSent,
     duelWins,
     recentDuels,
     auctionsSold,
@@ -211,6 +215,9 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     }),
     prisma.trade.count({
       where: { status: 'REJECTED', OR: [{ senderId: userId }, { receiverId: userId }] },
+    }),
+    prisma.trade.count({
+      where: { status: 'REJECTED', receiverId: userId, receiverNote: COUNTER_NOTE },
     }),
     prisma.duel.count({ where: { winnerId: userId } }),
     prisma.duel.findMany({
@@ -282,6 +289,7 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     hasDuplicate: [...cardCounts.values()].some((count) => count >= 2),
     tradesAccepted,
     tradesRejected,
+    countersSent,
     duelWins,
     recentDuels: recentDuels.map((duel) => duel.winnerId === userId),
     auctionsSold,

@@ -27,8 +27,7 @@ import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
-
-const SEARCH_DEBOUNCE_MS = 300;
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 export function PlayerPickerModal({
   onClose,
@@ -40,7 +39,7 @@ export function PlayerPickerModal({
   const { notify } = useToast();
   const [friends, setFriends] = useState<FriendView[]>([]);
   const [query, setQuery] = useState('');
-  const [debounced, setDebounced] = useState('');
+  const debounced = useDebouncedValue(query);
   const [results, setResults] = useState<PlayerSearchMatch[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
 
@@ -57,11 +56,6 @@ export function PlayerPickerModal({
       cancelled = true;
     };
   }, [notify]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query.trim()), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [query]);
 
   useEffect(() => {
     if (debounced.length < 2) {
@@ -175,6 +169,7 @@ export function PlayerPickerModal({
                           friend.online ? 'bg-emerald-400' : 'bg-slate-600',
                         )}
                       />
+                      <span className="shrink-0 text-xs font-medium text-emerald-300">Trade →</span>
                     </button>
                   </li>
                 ))}
@@ -228,6 +223,7 @@ function SearchResults({
                 Lv {player.level} · {player.cards} card{player.cards === 1 ? '' : 's'}
               </span>
             </span>
+            <span className="shrink-0 text-xs font-medium text-emerald-300">Trade →</span>
           </button>
         </li>
       ))}

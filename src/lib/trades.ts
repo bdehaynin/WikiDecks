@@ -37,6 +37,9 @@ export const TRADE_SIDES = ['SENDER', 'RECEIVER'] as const;
 
 export type TradeSide = (typeof TRADE_SIDES)[number];
 
+/** Receiver note stamped on the answered proposal when it is countered. */
+export const COUNTER_NOTE = 'Countered with a new offer.';
+
 /** Bounds keeping proposals readable: no dust, no moving vans. */
 export const TRADE_MIN_CARDS_PER_SIDE = 1;
 export const TRADE_MAX_CARDS_PER_SIDE = 6;
@@ -47,6 +50,10 @@ export interface TradeProposalInput {
   senderCardIds: string[];
   receiverCardIds: string[];
   senderNote: string | null;
+  /** Wikicoins the sender adds on top of their cards. */
+  senderCoins: number;
+  /** Wikicoins the receiver is asked to add on top of theirs. */
+  receiverCoins: number;
 }
 
 export type TradeProposalError =
@@ -54,7 +61,15 @@ export type TradeProposalError =
   | { ok: false; reason: 'EMPTY_SIDE'; side: TradeSide }
   | { ok: false; reason: 'TOO_MANY_CARDS'; side: TradeSide }
   | { ok: false; reason: 'DUPLICATE_CARD'; userCardId: string }
-  | { ok: false; reason: 'NOTE_TOO_LONG' };
+  | { ok: false; reason: 'NOTE_TOO_LONG' }
+  | { ok: false; reason: 'BAD_COINS'; side: TradeSide };
+
+/** Coin stakes must be whole non-negative numbers (default 0 = cards only). */
+export function parseTradeCoins(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return 0;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null;
+  return value;
+}
 
 /**
  * Parse and normalise a trade-proposal body.
@@ -63,13 +78,15 @@ export type TradeProposalError =
  * they need a different audit story), at most six each, with no copy on
  * both sides. Ids are de-duplicated silently within a side is *not* done:
  * repeats are rejected so a double-clicked picker cannot smuggle a copy in
- * twice.
+ * twice. Coin stakes ride alongside: whole wikicoins, zero by default.
  */
 export function parseTradeProposal(body: {
   receiverId?: unknown;
   senderCardIds?: unknown;
   receiverCardIds?: unknown;
   senderNote?: unknown;
+  senderCoins?: unknown;
+  receiverCoins?: unknown;
 }): { ok: true; input: TradeProposalInput } | TradeProposalError {
   const receiverId = typeof body.receiverId === 'string' ? body.receiverId.trim() : '';
   if (!receiverId) return { ok: false, reason: 'RECEIVER_REQUIRED' };
@@ -113,7 +130,15 @@ export function parseTradeProposal(body: {
     }
   }
 
-  return { ok: true, input: { receiverId, senderCardIds, receiverCardIds, senderNote } };
+  const senderCoins = parseTradeCoins(body.senderCoins);
+  if (senderCoins === null) return { ok: false, reason: 'BAD_COINS', side: 'SENDER' };
+  const receiverCoins = parseTradeCoins(body.receiverCoins);
+  if (receiverCoins === null) return { ok: false, reason: 'BAD_COINS', side: 'RECEIVER' };
+
+  return {
+    ok: true,
+    input: { receiverId, senderCardIds, receiverCardIds, senderNote, senderCoins, receiverCoins },
+  };
 }
 
 /** One pinned copy as the swap planner sees it. */

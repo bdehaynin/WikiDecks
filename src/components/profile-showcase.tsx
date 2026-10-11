@@ -30,7 +30,7 @@ import {
   showcaseThemeById,
   type ShowcaseTheme,
 } from '@/lib/showcase';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { RarityBadge } from './rarity-badge';
@@ -165,7 +165,7 @@ export function ProfileShowcaseComponent({
                   >
                     {isUnlocking
                       ? 'Unlocking…'
-                      : `+ Unlock Slot (${formatNumber(SHOWCASE_SLOT_COST)} Coins)`}
+                      : `+ Unlock Slot (${formatWikicoins(SHOWCASE_SLOT_COST)})`}
                   </button>
                 ) : (
                   <span className="text-xs text-slate-600">Locked slot</span>
@@ -349,7 +349,7 @@ export function ProfileShowcaseEditModal({
                           {entry.name}
                         </span>
                         <span className="block text-[11px] text-slate-500">
-                          {locked ? `${formatNumber(entry.priceCoins)} coins` : 'Unlocked'}
+                          {locked ? formatWikicoins(entry.priceCoins) : 'Unlocked'}
                         </span>
                       </span>
                     </button>
@@ -439,7 +439,7 @@ export function ProfileShowcaseEditModal({
         <div className="flex items-center justify-between gap-3 border-t border-white/10 p-3">
           <span className="text-xs text-slate-500">
             {themeCost > 0
-              ? `“${theme.name}” unlocks on save (${formatNumber(themeCost)} coins).`
+              ? `“${theme.name}” unlocks on save (${formatWikicoins(themeCost)}).`
               : ' '}
           </span>
           <span className="flex gap-2">

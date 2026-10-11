@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PackOpening } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
-import { PackOpeningExperience } from './pack-opening-experience';
+import { isLegendaryReveal, PackOpeningExperience } from './pack-opening-experience';
 
 vi.mock('next/image', () => ({
   default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
@@ -24,6 +24,28 @@ vi.mock('next/image', () => ({
     <img src={src} alt={alt} {...rest} />
   ),
 }));
+
+vi.mock('@/lib/audio', () => ({
+  playPackOpen: vi.fn().mockResolvedValue(true),
+  playCardFlip: vi.fn().mockResolvedValue(true),
+  playLegendaryReveal: vi.fn().mockResolvedValue(true),
+  startBackgroundMusic: vi.fn().mockReturnValue(true),
+  stopBackgroundMusic: vi.fn(),
+}));
+
+import {
+  playCardFlip,
+  playLegendaryReveal,
+  playPackOpen,
+  startBackgroundMusic,
+  stopBackgroundMusic,
+} from '@/lib/audio';
+
+const mockedPackOpen = vi.mocked(playPackOpen);
+const mockedFlip = vi.mocked(playCardFlip);
+const mockedSting = vi.mocked(playLegendaryReveal);
+const mockedBgmStart = vi.mocked(startBackgroundMusic);
+const mockedBgmStop = vi.mocked(stopBackgroundMusic);
 
 // Guest path: the stage falls back to device-local picks without a session.
 vi.mock('next-auth/react', () => ({
@@ -68,7 +90,6 @@ function testOpening(): PackOpening {
         SUPER_RARE: 0,
         ULTRA_RARE: 0,
         LEGENDARY: 0,
-        LEGENDARY_PLUS: 0,
       },
       accent: '',
     },
@@ -138,5 +159,69 @@ describe('PackOpeningExperience', () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     await screen.findByRole('button', { name: /face-down card/i }, { timeout: 5000 });
     expect(screen.queryByTestId('rare-sparkles')).toBeNull();
+  });
+
+  it('plays the tear SFX and runs ambient music for the sequence', async () => {
+    const { unmount } = render(
+      <PackOpeningExperience opening={testOpening()} onComplete={() => {}} />,
+    );
+    expect(mockedBgmStart).toHaveBeenCalled();
+    await screen.findByRole('button', { name: /face-down card/i }, { timeout: 5000 });
+    expect(mockedPackOpen).toHaveBeenCalled();
+    unmount();
+    expect(mockedBgmStop).toHaveBeenCalled();
+  });
+
+  it('flips common cards with the standard flip SFX', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    const top = await screen.findByRole('button', { name: /face-down card/i }, { timeout: 5000 });
+    fireEvent.keyDown(top, { key: 'Enter' });
+    expect(mockedFlip).toHaveBeenCalledTimes(1);
+    expect(mockedSting).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('legendary-aura')).toBeNull();
+  });
+});
+
+describe('isLegendaryReveal', () => {
+  it('flags only Legendary pulls for the dramatic treatment', () => {
+    expect(isLegendaryReveal('LEGENDARY')).toBe(true);
+    for (const rarity of ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE'] as const) {
+      expect(isLegendaryReveal(rarity)).toBe(false);
+    }
+    expect(isLegendaryReveal(undefined)).toBe(false);
+  });
+});
+
+describe('PackOpeningExperience legendary pull', () => {
+  function legendaryOpening(): PackOpening {
+    const base = testOpening();
+    const gold: DisplayCard = {
+      ...testCard('c-gold', 'Gold Legend'),
+      rarity: 'LEGENDARY',
+      rarityLabel: 'Legendary',
+      raritySlug: 'legendary',
+    };
+    return {
+      ...base,
+      seed: 'legendary-seed-1',
+      cards: [gold, testCard('c-2', 'Beta')],
+      deliveredRarities: ['LEGENDARY', 'COMMON'],
+      requestedRarities: ['LEGENDARY', 'COMMON'],
+    };
+  }
+
+  it('stages the golden aura and slow flip for a Legendary top card', async () => {
+    render(<PackOpeningExperience opening={legendaryOpening()} onComplete={() => {}} />);
+    await screen.findByRole('button', { name: /face-down card/i }, { timeout: 5000 });
+    expect(screen.getByTestId('legendary-aura')).toBeDefined();
+    expect(screen.getByTestId('legendary-flip')).toBeDefined();
+    expect(screen.getByRole('status', { name: /legendary pull/i })).toBeDefined();
+  });
+
+  it('stings (not flips) when the Legendary turns over', async () => {
+    render(<PackOpeningExperience opening={legendaryOpening()} onComplete={() => {}} />);
+    const top = await screen.findByRole('button', { name: /face-down card/i }, { timeout: 5000 });
+    fireEvent.keyDown(top, { key: 'Enter' });
+    expect(mockedSting).toHaveBeenCalledTimes(1);
   });
 });

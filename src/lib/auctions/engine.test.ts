@@ -197,12 +197,34 @@ describe('placeBid', () => {
       amount: 105,
       coinsRemaining: 895,
       outbidBidderId: null,
+      extended: false,
+      defended: false,
     });
     const result = await placeBid({ auctionId: 'a-1', bidderId: 'b-1', amount: 105 });
-    expect(mockedPlaceBid).toHaveBeenCalledWith('a-1', 'b-1', 105);
+    expect(mockedPlaceBid).toHaveBeenCalledWith('a-1', 'b-1', 105, undefined);
     expect(result).toEqual(
       expect.objectContaining({ kind: 'ok', amount: 105, coinsRemaining: 895 }),
     );
+  });
+
+  it('rejects a ceiling below the bid', async () => {
+    const result = await placeBid({ auctionId: 'a-1', bidderId: 'b-1', amount: 105, maxBid: 100 });
+    expect(result).toEqual({ kind: 'invalid', reason: 'BAD_MAX_BID' });
+    expect(mockedPlaceBid).not.toHaveBeenCalled();
+  });
+
+  it('forwards a proxy ceiling to the transaction', async () => {
+    mockedPlaceBid.mockResolvedValue({
+      kind: 'ok',
+      auctionId: 'a-1',
+      amount: 105,
+      coinsRemaining: 700,
+      outbidBidderId: null,
+      extended: false,
+      defended: false,
+    });
+    await placeBid({ auctionId: 'a-1', bidderId: 'b-1', amount: 105, maxBid: 200 });
+    expect(mockedPlaceBid).toHaveBeenCalledWith('a-1', 'b-1', 105, 200);
   });
 });
 

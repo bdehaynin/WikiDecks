@@ -18,7 +18,6 @@ import Link from 'next/link';
 import { signOut, useSession } from 'next-auth/react';
 import {
   Bell,
-  Coins,
   Crown,
   EyeOff,
   Loader2,
@@ -49,12 +48,13 @@ import {
 import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, parseUsername } from '@/lib/username';
 import { useArtworkBlur, useSoundEnabled } from '@/lib/settings';
 import { PLAY_MATS, ROOM_BACKGROUNDS, useStageCosmetics } from '@/lib/cosmetics';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { ThemeSelector } from './theme-provider';
+import { WikicoinIcon } from './wikicoin-icon';
 
 /** Community invite, configured per deployment. Hidden when unset. */
 const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
@@ -172,9 +172,9 @@ export function SettingsView() {
             value={account ? new Date(account.memberSince).toLocaleDateString() : '-'}
           />
           <ProfileTile
-            label="Coins"
+            label="Wikicoins"
             value={coins === null ? '-' : formatNumber(coins)}
-            icon={<Coins className="h-3.5 w-3.5 text-amber-400" aria-hidden />}
+            icon={<WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />}
           />
         </dl>
         <p className="text-xs text-slate-500">
@@ -202,14 +202,14 @@ export function SettingsView() {
         </Link>
       </section>
 
-      {/* --------------------------------------------------------- WB store */}
-      <section className="panel space-y-3 p-4" aria-label="WikiBidous store">
+      {/* --------------------------------------------------------- Wikicoin store */}
+      <section className="panel space-y-3 p-4" aria-label="Wikicoin store">
         <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-          <Coins className="h-4 w-4 text-amber-400" aria-hidden />
-          WikiBidous store
+          <WikicoinIcon />
+          Wikicoin store
         </h2>
         <p className="text-xs text-slate-500">
-          Instant WikiBidous top-ups, charged once through Stripe. WikiBidous are the coin balance -
+          Instant wikicoin top-ups, charged once through Stripe. Wikicoins are the coin balance -
           achievements, trades and auctions all settle in them.
         </p>
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -225,7 +225,7 @@ export function SettingsView() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white">{bundle.label}</p>
                   <p className="font-mono text-sm tabular-nums text-amber-300">
-                    {formatNumber(bundle.coins)} WB · {formatCents(bundle.priceCents)}
+                    {formatWikicoins(bundle.coins)} · {formatCents(bundle.priceCents)}
                   </p>
                 </div>
                 <button
@@ -275,8 +275,9 @@ export function SettingsView() {
           <span className="text-sm text-slate-200">
             Blur sensitive card artwork
             <span className="block text-xs text-slate-500">
-              Only artwork flagged as sensitive ever blurs. Saved to your account and this device -
-              click a blurred photo to peek at it.
+              On by default — only artwork flagged as sensitive ever blurs. Uncheck to show
+              sensitive artwork. Saved to your account and this device - click a blurred photo to
+              peek at it.
             </span>
           </span>
           <ArtworkBlurSwitch />

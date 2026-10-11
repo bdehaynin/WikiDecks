@@ -4,7 +4,8 @@
  * components/trades-view.tsx
  * ---------------------------------------------------------------------------
  * The trade hub: incoming requests, sent offers and settled history, plus a
- * "new trade" flow (username lookup → proposal modal).
+ * "new trade" flow (player picker → two-tab offer editor, pre-filled when
+ * countering).
  *
  * Every trade card shows both sides - "You give" vs "You receive" - with
  * power totals so fairness is readable at a glance. Mutations re-fetch the
@@ -20,6 +21,7 @@ import {
   Inbox,
   Loader2,
   LogIn,
+  MessageCircle,
   Plus,
   SendHorizontal,
   X,
@@ -32,13 +34,15 @@ import {
   type TradeBuckets,
   type TradeView,
 } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { RarityBadge } from './rarity-badge';
-import { TradeProposalModal } from './trade-proposal-modal';
+import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
 import { useToast } from './toast-provider';
+import { WikicoinIcon } from './wikicoin-icon';
+import { EmptyState } from './empty-state';
 import type { RarityTier } from '@/lib/scoring';
 
 type Tab = 'incoming' | 'outgoing' | 'history';
@@ -57,6 +61,7 @@ export function TradesView() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('incoming');
   const [proposeTarget, setProposeTarget] = useState<{ id: string; username: string } | null>(null);
+  const [counterTarget, setCounterTarget] = useState<TradeView | null>(null);
   const [showLookup, setShowLookup] = useState(false);
   const { notify } = useToast();
 
@@ -164,32 +169,43 @@ export function TradesView() {
         <ul className="space-y-4">
           {visible.map((trade) => (
             <li key={trade.id}>
-              <TradeCard trade={trade} selfId={session.user.id} onChanged={refresh} />
+              <TradeCard
+                trade={trade}
+                selfId={session.user.id}
+                onChanged={refresh}
+                onCounter={setCounterTarget}
+              />
             </li>
           ))}
         </ul>
       ) : (
-        <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-          <ArrowLeftRight className="h-9 w-9 text-slate-600" aria-hidden />
-          <h2 className="text-lg font-semibold text-white">
-            {tab === 'incoming'
+        <EmptyState
+          icon={<ArrowLeftRight className="h-9 w-9 text-slate-600" aria-hidden />}
+          title={
+            tab === 'incoming'
               ? 'No incoming requests'
               : tab === 'outgoing'
                 ? 'No sent offers'
-                : 'No settled trades yet'}
-          </h2>
-          <p className="max-w-md text-sm text-slate-400">
-            {tab === 'history'
+                : 'No settled trades yet'
+          }
+          description={
+            tab === 'history'
               ? 'Accepted, rejected and cancelled trades land here.'
-              : 'Propose a swap from a username, or from a guildmate on the roster.'}
-          </p>
-          {tab !== 'history' ? (
-            <button type="button" onClick={() => setShowLookup(true)} className="btn-primary mt-1">
-              <Plus className="h-4 w-4" aria-hidden />
-              New trade
-            </button>
-          ) : null}
-        </div>
+              : 'Propose a swap from a username, or from a guildmate on the roster.'
+          }
+          action={
+            tab !== 'history' ? (
+              <button
+                type="button"
+                onClick={() => setShowLookup(true)}
+                className="btn-primary mt-1"
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                New trade
+              </button>
+            ) : undefined
+          }
+        />
       )}
 
       {showLookup ? (
@@ -216,8 +232,44 @@ export function TradesView() {
           }}
         />
       ) : null}
+
+      {counterTarget ? (
+        <TradeProposalModal
+          receiverId={counterTarget.sender.id}
+          receiverUsername={counterTarget.sender.username}
+          onClose={() => setCounterTarget(null)}
+          onCreated={() => {
+            setCounterTarget(null);
+            notify('Counter-offer sent - it is waiting on their board.', 'success');
+            setTab('outgoing');
+            setIsLoading(true);
+            void refresh();
+          }}
+          counter={counterPrefill(counterTarget)}
+        />
+      ) : null}
     </div>
   );
+}
+
+/**
+ * Pre-fill the editor with swapped roles: what I was asked to give becomes
+ * my offer, what they offered becomes my request - coins included.
+ */
+function counterPrefill(trade: TradeView): CounterPrefill {
+  const myCardIds = trade.offeredCards
+    .filter((slot) => slot.side === 'RECEIVER')
+    .map((slot) => slot.userCardId);
+  const theirCardIds = trade.offeredCards
+    .filter((slot) => slot.side === 'SENDER')
+    .map((slot) => slot.userCardId);
+  return {
+    tradeId: trade.id,
+    myCardIds,
+    theirCardIds,
+    myCoins: trade.receiverCoins,
+    theirCoins: trade.senderCoins,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -228,10 +280,12 @@ function TradeCard({
   trade,
   selfId,
   onChanged,
+  onCounter,
 }: {
   trade: TradeView;
   selfId: string;
   onChanged: () => void;
+  onCounter: (trade: TradeView) => void;
 }) {
   const [isWorking, setIsWorking] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -246,9 +300,13 @@ function TradeCard({
   );
   const givePower = give.reduce((sum, slot) => sum + slot.card.power, 0);
   const receivePower = receive.reduce((sum, slot) => sum + slot.card.power, 0);
+  // Coin stakes from my side's perspective.
+  const giveCoins = isSender ? trade.senderCoins : trade.receiverCoins;
+  const receiveCoins = isSender ? trade.receiverCoins : trade.senderCoins;
 
   const pending = trade.status === 'PENDING';
   const other = isSender ? trade.receiver.username : trade.sender.username;
+  const otherId = isSender ? trade.receiver.id : trade.sender.id;
 
   async function act(action: 'ACCEPT' | 'REJECT' | 'CANCEL') {
     setIsWorking(true);
@@ -300,8 +358,8 @@ function TradeCard({
       ) : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <SideColumn title="You give" power={givePower} slots={give} />
-        <SideColumn title="You receive" power={receivePower} slots={receive} />
+        <SideColumn title="You give" power={givePower} slots={give} coins={giveCoins} />
+        <SideColumn title="You receive" power={receivePower} slots={receive} coins={receiveCoins} />
       </div>
 
       {feedback ? (
@@ -321,24 +379,40 @@ function TradeCard({
                 type="button"
                 onClick={() => void act('ACCEPT')}
                 disabled={isWorking}
-                className="btn-primary flex-1"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isWorking ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                 ) : (
                   <Check className="h-4 w-4" aria-hidden />
                 )}
-                Accept swap
+                Accept
+              </button>
+              <button
+                type="button"
+                onClick={() => onCounter(trade)}
+                disabled={isWorking}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-amber-400/15 px-4 py-2 text-sm font-semibold text-amber-300 ring-1 ring-inset ring-amber-400/40 transition-colors hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ArrowLeftRight className="h-4 w-4" aria-hidden />
+                Counter-offer
               </button>
               <button
                 type="button"
                 onClick={() => void act('REJECT')}
                 disabled={isWorking}
-                className="btn-ghost flex-1"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-300 ring-1 ring-inset ring-red-500/40 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <X className="h-4 w-4" aria-hidden />
                 Reject
               </button>
+              <Link
+                href={`/messages?with=${otherId}`}
+                className="btn-ghost inline-flex flex-1 items-center justify-center"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden />
+                Message
+              </Link>
             </>
           ) : (
             <button
@@ -361,10 +435,12 @@ function SideColumn({
   title,
   power,
   slots,
+  coins,
 }: {
   title: string;
   power: number;
   slots: TradeView['offeredCards'];
+  coins: number;
 }) {
   return (
     <div>
@@ -387,6 +463,12 @@ function SideColumn({
             </span>
           </li>
         ))}
+        {coins > 0 ? (
+          <li className="flex items-center gap-1.5 rounded-lg bg-surface-sunken px-2.5 py-1.5 text-sm ring-1 ring-surface-border">
+            <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
+            <span className="font-mono tabular-nums text-amber-300">+{formatWikicoins(coins)}</span>
+          </li>
+        ) : null}
       </ul>
     </div>
   );

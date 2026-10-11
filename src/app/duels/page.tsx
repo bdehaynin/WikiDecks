@@ -7,7 +7,7 @@ import { BattleRoomsView } from '@/components/battle-rooms-view';
 export const metadata = {
   title: 'Duels',
   description:
-    'Field a card, answer quiz questions from real article stats, and mint coins for the win.',
+    'Field a card, answer quiz questions from real article stats, and mint wikicoins for the win.',
 };
 
 /**
@@ -23,7 +23,7 @@ export default function DuelsPage() {
         <h1 className="text-2xl font-bold tracking-tight text-white">Duels</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-400">
           Field a card against the house deck or a rival&apos;s champion, prove your knowledge in
-          the quiz round, and mint coins for the win.
+          the quiz round, and mint wikicoins for the win.
         </p>
       </header>
 

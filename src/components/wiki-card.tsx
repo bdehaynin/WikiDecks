@@ -17,8 +17,7 @@ import type { DisplayCard } from '@/lib/card-types';
  * border and the code pill a deep tone of the same hue. The body tint shows
  * only while the tier's PNG background (see `lib/card-backgrounds.ts`)
  * loads - text always renders white-on-scrim. Common runs cool mint; heat
- * climbs the ladder to the Legendary gold edge. Legendary+ breaks the scale:
- * an anthracite face with gold topographic lines and a gold badge.
+ * climbs the ladder to the Legendary gold edge.
  */
 const CARD_SKIN: Record<RarityTier, CardSkin> = {
   COMMON: {
@@ -56,12 +55,6 @@ const CARD_SKIN: Record<RarityTier, CardSkin> = {
     frame: 'border-[#e29a12]',
     pill: 'bg-[#7c5200] text-white',
     ink: 'text-slate-900',
-  },
-  LEGENDARY_PLUS: {
-    body: 'bg-[#16181d]',
-    frame: 'border-[#d4af37]',
-    pill: 'bg-[#d4af37] text-black',
-    ink: 'text-slate-100',
   },
 };
 
@@ -217,7 +210,7 @@ export function WikiCard({
         className={cn(
           'relative w-full shrink-0 overflow-hidden',
           fullArt ? 'absolute inset-0' : 'h-[38%]',
-          card.rarity === 'LEGENDARY_PLUS' ? 'bg-black/60' : 'bg-white/40',
+          'bg-white/40',
         )}
       >
         {card.imageUrl ? (
@@ -244,7 +237,6 @@ export function WikiCard({
             className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/25"
           />
         ) : null}
-        {card.rarity === 'LEGENDARY_PLUS' ? <LegendaryPlusTopo /> : null}
         {shiny ? (
           <div
             aria-hidden
@@ -374,28 +366,6 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
 }
 
 /**
- * Gold topographic contour overlay for Legendary+ printings.
- *
- * Anthracite face, gold topo lines, gold L+ badge - the spec look. Drawn as
- * an inline SVG (concentric wobbled contours, not a real elevation map)
- * tiled across the artwork zone at low opacity: decorative, so screen
- * readers skip it and contrast math never depends on it.
- */
-const TOPO_PATTERN =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23d4af37' stroke-width='1' opacity='0.55'%3E%3Cpath d='M-10,30 C20,10 50,50 90,25 C110,15 125,25 135,20'/%3E%3Cpath d='M-10,45 C25,25 55,65 95,40 C115,30 125,40 135,35'/%3E%3Cpath d='M-10,60 C30,40 60,80 100,55 C120,45 125,55 135,50'/%3E%3Cpath d='M-10,75 C35,55 65,95 105,70 C125,60 125,70 135,65'/%3E%3Cpath d='M-10,90 C40,70 70,110 110,85 C130,75 125,85 135,80'/%3E%3Cpath d='M-10,105 C45,85 75,125 115,100 C135,90 125,100 135,95'/%3E%3C/g%3E%3C/svg%3E\")";
-
-function LegendaryPlusTopo() {
-  return (
-    <div
-      aria-hidden
-      data-testid="legendary-plus-topo"
-      className="pointer-events-none absolute inset-0 opacity-20"
-      style={{ backgroundImage: TOPO_PATTERN }}
-    />
-  );
-}
-
-/**
  * Neutral puzzle-piece fallback shared by both card faces when Wikipedia
  * has no artwork for the article.
  */
@@ -416,8 +386,8 @@ function CornerStar({ active, label }: { active: boolean; label: string }) {
   return (
     <span
       role="img"
-      aria-label={active ? `Favourited: ${label}` : `Not favourited: ${label}`}
-      title={active ? 'Favourited' : 'Not favourited'}
+      aria-label={active ? `Favorited: ${label}` : `Not favorited: ${label}`}
+      title={active ? 'Favorited' : 'Not favorited'}
       className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm"
     >
       <Star

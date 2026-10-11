@@ -37,37 +37,37 @@ function signIn() {
 }
 
 describe('MobileInstallBanner', () => {
-  it('renders the French sheet for signed-in players', () => {
+  it('renders the English sheet for signed-in players', () => {
     signIn();
     render(<MobileInstallBanner />);
-    expect(screen.getByText('Installez WikiDecks')).toBeTruthy();
-    expect(screen.getByText(/écran d'accueil/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^installer$/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /plus tard/i })).toBeTruthy();
+    expect(screen.getByText('Install WikiDecks')).toBeTruthy();
+    expect(screen.getByText(/home screen/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^install$/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /later/i })).toBeTruthy();
   });
 
   it('stays hidden for guests', () => {
     render(<MobileInstallBanner />);
-    expect(screen.queryByText('Installez WikiDecks')).toBeNull();
+    expect(screen.queryByText('Install WikiDecks')).toBeNull();
   });
 
   it('stays hidden once dismissed', () => {
     signIn();
     window.localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
     render(<MobileInstallBanner />);
-    expect(screen.queryByText('Installez WikiDecks')).toBeNull();
+    expect(screen.queryByText('Install WikiDecks')).toBeNull();
   });
 
-  it('persists dismissal through Plus tard and the X', () => {
+  it('persists dismissal through Later and the X', () => {
     signIn();
     render(<MobileInstallBanner />);
-    fireEvent.click(screen.getByRole('button', { name: /plus tard/i }));
+    fireEvent.click(screen.getByRole('button', { name: /later/i }));
     expect(window.localStorage.getItem(INSTALL_DISMISSED_KEY)).toBe('1');
-    expect(screen.queryByText('Installez WikiDecks')).toBeNull();
+    expect(screen.queryByText('Install WikiDecks')).toBeNull();
     cleanup();
 
     render(<MobileInstallBanner />);
-    expect(screen.queryByText('Installez WikiDecks')).toBeNull();
+    expect(screen.queryByText('Install WikiDecks')).toBeNull();
   });
 
   it('uses the native prompt on Android and dismisses on accept', async () => {
@@ -81,7 +81,7 @@ describe('MobileInstallBanner', () => {
     });
     window.dispatchEvent(event);
 
-    fireEvent.click(await screen.findByRole('button', { name: /^installer$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^install$/i }));
     await vi.waitFor(() => {
       expect(prompt).toHaveBeenCalledTimes(1);
     });
@@ -94,15 +94,15 @@ describe('MobileInstallBanner', () => {
     signIn();
     vi.stubGlobal('navigator', { userAgent: IPHONE_UA });
     render(<MobileInstallBanner />);
-    fireEvent.click(await screen.findByRole('button', { name: /^installer$/i }));
-    expect(await screen.findByText(/sur l'écran d'accueil/i)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /^install$/i }));
+    expect(await screen.findByText(/add to home screen/i)).toBeTruthy();
   });
 });
 
 describe('LandingInstallCta', () => {
   it('opens the install guide for visitors', async () => {
     render(<LandingInstallCta />);
-    fireEvent.click(screen.getByRole('button', { name: /installer l'application/i }));
-    expect(await screen.findByRole('dialog', { name: /installer wikidecks/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /install app/i }));
+    expect(await screen.findByRole('dialog', { name: /install wikidecks/i })).toBeTruthy();
   });
 });

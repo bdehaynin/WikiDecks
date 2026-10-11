@@ -1,0 +1,127 @@
+/**
+ * lib/audio.ts
+ * ---------------------------------------------------------------------------
+ * Pack-opening sound effects and ambient music.
+ *
+ * Thin wrapper over HTML5 `Audio`: one-shots for the pack tear, card flips
+ * and the legendary sting, plus a looping ambient track for the opening
+ * sequence. Everything degrades silently - missing files, blocked autoplay
+ * and server prerenders resolve `false` instead of throwing, so audio can
+ * never break an opening.
+ *
+ * Mute state is the settings toggle (`wikidecks:sound`, on by default):
+ * this module reads it fresh on every trigger, so flipping the switch in
+ * settings (or another tab) takes effect immediately with no subscription.
+ * BGM additionally stops the moment a trigger observes the muted state.
+ *
+ * Drop-in assets (MP3) expected under `public/audio/`:
+ *   bgm-ambient.mp3, pack-open.mp3, card-flip.mp3, legendary-reveal.mp3
+ */
+
+import { parseSoundPreference, SOUND_KEY } from './settings';
+
+/** Placeholder paths served from `public/audio/`. */
+export const AUDIO_PATHS = {
+  /** Ambient loop behind the opening sequence. */
+  bgm: '/audio/bgm-ambient.mp3',
+  /** Foil tear when the booster opens. */
+  packOpen: '/audio/pack-open.mp3',
+  /** Standard card flip. */
+  cardFlip: '/audio/card-flip.mp3',
+  /** Dramatic sting for Legendary reveals. */
+  legendaryReveal: '/audio/legendary-reveal.mp3',
+} as const;
+
+export type SoundName = keyof typeof AUDIO_PATHS;
+
+/** True unless the player muted sounds in settings. SSR-safe. */
+export function isSoundEnabled(): boolean {
+  try {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return true;
+    return parseSoundPreference(window.localStorage.getItem(SOUND_KEY));
+  } catch {
+    return true;
+  }
+}
+
+function audioElement(src: string, options?: { loop?: boolean; volume?: number }) {
+  try {
+    if (typeof window === 'undefined' || typeof window.Audio === 'undefined') return null;
+    const element = new window.Audio(src);
+    if (options?.loop) element.loop = true;
+    if (options?.volume !== undefined) {
+      element.volume = Math.min(1, Math.max(0, options.volume));
+    }
+    return element;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Play one named sound. Resolves `false` when muted, unavailable or
+ * blocked - never throws, so callers need no guards.
+ */
+export async function playSound(name: SoundName, volume = 1): Promise<boolean> {
+  if (!isSoundEnabled()) return false;
+  const element = audioElement(AUDIO_PATHS[name], { volume });
+  if (!element) return false;
+  try {
+    await element.play();
+    return true;
+  } catch {
+    // Missing file or blocked autoplay: stay silent, keep the opening going.
+    return false;
+  }
+}
+
+/** Foil tear when the booster opens. */
+export function playPackOpen(): Promise<boolean> {
+  return playSound('packOpen');
+}
+
+/** Standard card flip. */
+export function playCardFlip(): Promise<boolean> {
+  return playSound('cardFlip', 0.8);
+}
+
+/** Dramatic sting for Legendary reveals. */
+export function playLegendaryReveal(): Promise<boolean> {
+  return playSound('legendaryReveal');
+}
+
+let bgm: HTMLAudioElement | null = null;
+
+/**
+ * Start the ambient loop (idempotent while playing). Returns `false` when
+ * muted or unavailable. Mount the call after a user gesture - browsers
+ * block autoplay otherwise, which degrades to `false` here.
+ */
+export function startBackgroundMusic(volume = 0.35): boolean {
+  if (!isSoundEnabled()) return false;
+  try {
+    if (bgm) {
+      if (bgm.paused) void bgm.play().catch(() => {});
+      return true;
+    }
+    const element = audioElement(AUDIO_PATHS.bgm, { loop: true, volume });
+    if (!element) return false;
+    bgm = element;
+    void element.play().catch(() => {
+      bgm = null;
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Stop the ambient loop, if any. */
+export function stopBackgroundMusic(): void {
+  try {
+    bgm?.pause();
+  } catch {
+    // Already gone - nothing to stop.
+  }
+  bgm = null;
+}

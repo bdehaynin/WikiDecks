@@ -36,6 +36,56 @@ import GoogleProvider from 'next-auth/providers/google';
 import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { verifyPassword } from '@/lib/auth/password';
+import { clientIpFromHeaders, loginEmailLimiter, loginIpLimiter } from '@/lib/rate-limit';
+
+/**
+ * Best-effort client identity for the sign-in throttle. NextAuth v4 hands
+ * `authorize` a Node-style request (plain header object); a `Headers`
+ * instance is honoured too. Anything unparseable becomes `'unknown'` -
+ * still a usable bucket, just a shared one.
+ */
+export function ipFromSignInRequest(req: unknown): string {
+  try {
+    const headers = (req as { headers?: unknown } | null | undefined)?.headers;
+    if (!headers) return 'unknown';
+    if (typeof (headers as Headers).get === 'function') {
+      return clientIpFromHeaders(headers as Headers);
+    }
+    if (typeof headers === 'object') {
+      const record = headers as Record<string, unknown>;
+      const forwarded = record['x-forwarded-for'];
+      const first = Array.isArray(forwarded)
+        ? String(forwarded[0] ?? '').trim()
+        : typeof forwarded === 'string'
+          ? (forwarded.split(',')[0]?.trim() ?? '')
+          : '';
+      if (first) return first;
+      const real = record['x-real-ip'];
+      if (typeof real === 'string' && real.trim()) return real.trim();
+    }
+  } catch {
+    // Unparseable request shape - fall through to the shared bucket.
+  }
+  return 'unknown';
+}
+
+/**
+ * Credential-stuffing gate: consumes one attempt from the IP bucket and one
+ * from the email bucket, denying when either ceiling is hit. Exported for
+ * tests; the sign-in flow calls it before any database work.
+ */
+export function loginAttemptAllowed(ip: string, email: string): boolean {
+  const byIp = loginIpLimiter.attempt(`ip:${ip}`);
+  const byEmail = loginEmailLimiter.attempt(`email:${email}`);
+  return byIp.allowed && byEmail.allowed;
+}
+
+/**
+ * Well-formed but wrong-password-equivalent hash: unknown accounts (and
+ * OAuth-only rows) burn the same ~100ms of scrypt as a real check, so the
+ * response timing cannot distinguish them. Never matches anything.
+ */
+const DUMMY_HASH = `scrypt$32768$8$1$${Buffer.alloc(16).toString('base64')}$${Buffer.alloc(64).toString('base64')}`;
 
 /** Google OAuth is offered only when both server credentials are set. */
 export const isGoogleAuthConfigured =
@@ -68,8 +118,8 @@ export function sanitizeOAuthUsername(name: string | null | undefined, email: st
  * An existing row (credentials or prior OAuth) is linked by returning it -
  * duplicate emails never throw, they just sign into the same account.
  * Fresh accounts get a unique username (`base`, `base-2`, …), the Google
- * avatar when present, no local password, and the standard 1,000-coin
- * starting balance. A lost uniqueness race re-reads instead of failing.
+ * avatar when present, no local password, and a zero coin starting
+ * balance. A lost uniqueness race re-reads instead of failing.
  */
 export async function ensureOAuthUser(input: {
   email: string;
@@ -93,7 +143,8 @@ export async function ensureOAuthUser(input: {
           username,
           passwordHash: null,
           avatar: input.avatar ?? null,
-          coins: 1000,
+          // New players start broke: earn wikicoins through play, not signup.
+          coins: 0,
           // Fully stocked like credentials signups (mirrors the column default).
           freeBoosters: BOOSTER_CAP,
         },
@@ -190,11 +241,19 @@ export const authOptions: NextAuthOptions = {
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         const email = credentials?.email?.trim().toLowerCase();
         const password = credentials?.password;
 
         if (!email || !password) return null;
+
+        // Throttle before any database work: a denied attempt learns
+        // nothing and costs the attacker a bucket slot, not us a query.
+        // The response stays identical to a bad password either way.
+        if (!loginAttemptAllowed(ipFromSignInRequest(req), email)) {
+          console.warn('[auth] throttled sign-in attempt');
+          return null;
+        }
 
         // `passwordHash` is selected explicitly so no other column can leak
         // into the session by accident later.
@@ -203,22 +262,25 @@ export const authOptions: NextAuthOptions = {
           select: { id: true, username: true, email: true, avatar: true, passwordHash: true },
         });
 
-        // Distinguish "no such user" from "wrong password" in the *logs* only.
-        // The HTTP response is identical for both so the endpoint cannot be used
-        // to enumerate registered email addresses.
+        // Distinguish "no such user" from "wrong password" in timing but
+        // not in response: unknown accounts burn a dummy scrypt first, so
+        // both paths cost ~100ms and return the identical null. Emails stay
+        // out of the logs - they are PII, not diagnostics.
         if (!user) {
-          console.warn(`[auth] sign-in attempt for unknown account: ${email}`);
+          await verifyPassword(password, DUMMY_HASH);
+          console.warn('[auth] sign-in attempt for unknown account');
           return null;
         }
 
         if (!user.passwordHash) {
-          console.warn(`[auth] account ${email} has no local password (OAuth-only?)`);
+          await verifyPassword(password, DUMMY_HASH);
+          console.warn('[auth] sign-in attempt for passwordless account');
           return null;
         }
 
         const valid = await verifyPassword(password, user.passwordHash);
         if (!valid) {
-          console.warn(`[auth] failed sign-in for ${email}`);
+          console.warn('[auth] failed sign-in attempt');
           return null;
         }
 

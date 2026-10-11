@@ -1,13 +1,13 @@
 /**
  * app/api/crafting/trade-up/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/crafting/trade-up` - fuse 5 copies of one tier into 1 of the
+ * `POST /api/crafting/trade-up` - fuse 5 copies of one rarity into 1 of the
  * next.
  *
  * Body: `{ "userCardIds": ["…", ×5] }`. Every input must be owned, share one
  * rarity below Legendary, and sit outside auction escrow and pending trades.
  * When all five share a category tag the result is drawn from that tag's
- * target-tier pool (`inheritedTag` names it); otherwise from the global
+ * target-rarity pool (`inheritedTag` names it); otherwise from the global
  * pool. The crafted copy rolls variants like any other pull.
  */
 
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
       case 'not_owned':
         return fail('You can only craft copies you own.', 403);
       case 'mixed_rarity':
-        return fail('All five inputs must share one rarity tier.', 409, {
+        return fail('All five inputs must share one rarity.', 409, {
           code: 'MIXED_RARITY',
         });
       case 'no_higher_tier':
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
           { code: 'COPY_LOCKED' },
         );
       case 'exhausted':
-        return fail('No new cards remain at the next tier. Open more packs first.', 409, {
+        return fail('No new cards remain at the next rarity. Open more packs first.', 409, {
           code: 'POOL_EXHAUSTED',
         });
       case 'ok':

@@ -9,16 +9,22 @@
  * challenges, friend requests and room invites.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationBell } from './notification-bell';
+
+let currentPath: string | null = '/collection';
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'u-me', username: 'Me' } }, status: 'authenticated' }),
 }));
 
-vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => currentPath,
+}));
+
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: () => {} }) }));
 
 vi.mock('next/link', () => ({
   default: ({
@@ -51,6 +57,7 @@ const now = new Date().toISOString();
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
+  currentPath = '/collection';
   mockedFeed.mockResolvedValue({
     notifications: [
       {
@@ -75,6 +82,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 describe('NotificationBell sidebar entry', () => {
@@ -100,5 +108,91 @@ describe('NotificationBell sidebar entry', () => {
     render(<NotificationBell layout="nav" />);
     const trigger = await screen.findByRole('button', { name: 'Notifications' });
     expect(trigger.textContent).not.toMatch(/[0-9]/);
+  });
+});
+
+describe('NotificationBell polling cadence', () => {
+  it('polls every 5s on the trading floor', async () => {
+    vi.useFakeTimers();
+    currentPath = '/auctions';
+    render(<NotificationBell layout="nav" />);
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: /notifications/i })).toBeTruthy();
+    expect(mockedFeed).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(4);
+  });
+
+  it('polls every 45s away from auctions', async () => {
+    vi.useFakeTimers();
+    currentPath = '/collection';
+    render(<NotificationBell layout="nav" />);
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: /notifications/i })).toBeTruthy();
+    expect(mockedFeed).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(44_000);
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(2);
+  });
+
+  it('restores the standard interval when navigating away', async () => {
+    vi.useFakeTimers();
+    currentPath = '/auctions';
+    const { rerender } = render(<NotificationBell layout="nav" />);
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: /notifications/i })).toBeTruthy();
+    expect(mockedFeed).toHaveBeenCalledTimes(1);
+    currentPath = '/collection';
+    rerender(<NotificationBell layout="nav" />);
+    await act(async () => {});
+    // Arrival refetches once, then the 45s cadence owns it.
+    expect(mockedFeed).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips ticks while the tab is hidden', async () => {
+    vi.useFakeTimers();
+    currentPath = '/auctions';
+    render(<NotificationBell layout="nav" />);
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: /notifications/i })).toBeTruthy();
+    expect(mockedFeed).toHaveBeenCalledTimes(1);
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    try {
+      await act(async () => {
+        vi.advanceTimersByTime(15_000);
+      });
+      expect(mockedFeed).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    }
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('isLiveAuctionRoute', () => {
+  it('matches the trading floor and nothing else', async () => {
+    const { isLiveAuctionRoute } = await import('@/lib/notifications');
+    expect(isLiveAuctionRoute('/auctions')).toBe(true);
+    expect(isLiveAuctionRoute('/auctions/a-1')).toBe(true);
+    expect(isLiveAuctionRoute('/marketplace')).toBe(true);
+    expect(isLiveAuctionRoute('/marketplace/x')).toBe(true);
+    expect(isLiveAuctionRoute('/collection')).toBe(false);
+    expect(isLiveAuctionRoute('/')).toBe(false);
+    expect(isLiveAuctionRoute(null)).toBe(false);
+    expect(isLiveAuctionRoute(undefined)).toBe(false);
   });
 });

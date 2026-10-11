@@ -33,10 +33,6 @@ const rarityPalette = {
     base: '#f59e0b', // amber-500
     glow: 'rgba(245, 158, 11, 0.55)',
   },
-  'legendary-plus': {
-    base: '#ff2d55', // white-hot rose, past amber
-    glow: 'rgba(255, 45, 85, 0.6)',
-  },
 } as const;
 
 const config: Config = {
@@ -120,6 +116,20 @@ const config: Config = {
           '0%, 100%': { transform: 'scale(0.4)', opacity: '0.25' },
           '50%': { transform: 'scale(1.15)', opacity: '1' },
         },
+        // Legendary reveal drama: a barely-there stage shiver while the
+        // golden card waits face-down, and a slow breathing pulse for the
+        // aura ring. Both run behind `motion-safe` at the call site, so
+        // reduced-motion players get the static golden stage instead.
+        'legendary-shake': {
+          '0%, 100%': { transform: 'translate(0, 0)' },
+          '25%': { transform: 'translate(1.5px, -1.5px)' },
+          '50%': { transform: 'translate(-1.5px, 1px)' },
+          '75%': { transform: 'translate(1px, 1.5px)' },
+        },
+        'legendary-pulse': {
+          '0%, 100%': { transform: 'translateX(-50%) scale(1)', opacity: '0.7' },
+          '50%': { transform: 'translateX(-50%) scale(1.12)', opacity: '1' },
+        },
       },
       animation: {
         'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
@@ -128,6 +138,8 @@ const config: Config = {
         'cut-laser': 'cut-laser 0.75s ease-in-out both',
         'peek-up': 'peek-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) both',
         'sparkle-twinkle': 'sparkle-twinkle 1.8s ease-in-out infinite',
+        'legendary-shake': 'legendary-shake 0.6s ease-in-out infinite',
+        'legendary-pulse': 'legendary-pulse 2.2s ease-in-out infinite',
       },
     },
   },

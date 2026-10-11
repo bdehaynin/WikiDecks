@@ -3,7 +3,7 @@
 /**
  * components/player-provider.tsx
  * ---------------------------------------------------------------------------
- * Holds the signed-in player's live coin balance.
+ * Holds the signed-in player's live wikicoin balance.
  *
  * ## Why the balance needs its own context
  *
@@ -19,7 +19,7 @@
  * whichever component performed the purchase.
  *
  * `coins` is `null` while unknown, which is distinct from `0`. Rendering "0
- * coins" during the initial fetch would flash a lie at a player who has plenty.
+ * wikicoins" during the initial fetch would flash a lie at a player who has plenty.
  */
 
 import {

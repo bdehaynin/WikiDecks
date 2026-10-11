@@ -62,7 +62,6 @@ export const GIFT_POINTS_BY_RARITY: Record<RarityTier, number> = {
   SUPER_RARE: 20,
   ULTRA_RARE: 35,
   LEGENDARY: 60,
-  LEGENDARY_PLUS: 100,
 };
 
 export function giftPointsForRarity(rarity: RarityTier): number {

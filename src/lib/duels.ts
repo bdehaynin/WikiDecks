@@ -333,7 +333,6 @@ export const QUESTIONS_PER_RARITY: Record<RarityTier, number> = {
   SUPER_RARE: 3,
   ULTRA_RARE: 4,
   LEGENDARY: 5,
-  LEGENDARY_PLUS: 5,
 };
 
 export function questionsForRarity(rarity: RarityTier): number {

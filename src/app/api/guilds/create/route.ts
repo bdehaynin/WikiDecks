@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       case 'tag_taken':
         return fail('That tag is taken.', 409, { code: 'TAG_TAKEN' });
       case 'insufficient':
-        return fail(`Founding a guild costs ${result.required} coins.`, 402, {
+        return fail(`Founding a guild costs ${result.required} wikicoins.`, 402, {
           code: 'INSUFFICIENT_FUNDS',
           required: result.required,
         });

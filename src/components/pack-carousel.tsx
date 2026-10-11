@@ -20,7 +20,7 @@ import { ChevronLeft, ChevronRight, Crown } from 'lucide-react';
 
 import type { PackDefinition } from '@/lib/packs';
 import type { ThemedPack } from '@/lib/packs/themed';
-import { formatNumber } from '@/lib/format';
+import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { StandardBoostersPanel } from './standard-boosters-panel';
@@ -145,14 +145,14 @@ export function PackShowcase({
       kind: 'paid' as const,
       id: `pack:${pack.id}`,
       name: pack.name,
-      meta: `${pack.cardCount} cards · ${formatNumber(pack.cost)} coins`,
+      meta: `${pack.cardCount} cards · ${formatWikicoins(pack.cost)}`,
       pack,
     })),
     ...themes.map((theme) => ({
       kind: 'themed' as const,
       id: `theme:${theme.slug}`,
       name: theme.name,
-      meta: `${theme.cardCount} cards · ${formatNumber(theme.cost)} coins`,
+      meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
       theme,
     })),
     ...(themes.some((theme) => theme.slug === featured.slug)
@@ -162,7 +162,7 @@ export function PackShowcase({
             kind: 'themed' as const,
             id: `theme:${featured.slug}`,
             name: `${featured.name} (Spotlight)`,
-            meta: `${featured.cardCount} cards · ${formatNumber(featured.cost)} coins`,
+            meta: `${featured.cardCount} cards · ${formatWikicoins(featured.cost)}`,
             theme: featured,
           },
         ]),

@@ -5,7 +5,7 @@
  * batch transaction.
  *
  * Body: `{ "userCardIds": ["…", ×5, ×10, …] }`. Ids chunk in order; every
- * group must be tier-uniform and below the ceiling, or the whole batch
+ * group must be rarity-uniform and below the ceiling, or the whole batch
  * fails with nothing consumed. Rewards mint per group with the same
  * inheritance rules as the single trade-up.
  */
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
       case 'not_owned':
         return fail('You can only craft copies you own.', 403);
       case 'mixed_rarity':
-        return fail('Every group of five must share one rarity tier.', 409, {
+        return fail('Every group of five must share one rarity.', 409, {
           code: 'MIXED_RARITY',
         });
       case 'no_higher_tier':
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
           { code: 'COPY_LOCKED' },
         );
       case 'exhausted':
-        return fail('No new cards remain at a target tier. Open more packs first.', 409, {
+        return fail('No new cards remain at a target rarity. Open more packs first.', 409, {
           code: 'POOL_EXHAUSTED',
         });
       case 'ok':

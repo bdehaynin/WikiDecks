@@ -40,10 +40,10 @@ export interface VerifyTurnstileOptions {
  *
  * ## Development bypass
  *
- * When no secret is configured (local development), verification is skipped
- * with a loud warning and the token is accepted. Production must always set
- * `CLOUDFLARE_TURNSTILE_SECRET_KEY` - without it the economy has no bot
- * protection at all.
+ * When no secret is configured outside production (local development,
+ * tests), verification is skipped with a loud warning and the token is
+ * accepted. In production a missing secret fails closed: bot checks must
+ * never silently pass in a real deployment.
  */
 export async function verifyTurnstileToken(
   token: string | null | undefined,
@@ -53,6 +53,13 @@ export async function verifyTurnstileToken(
   const secret = options.secret ?? process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
 
   if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      console.error(
+        '[turnstile] CLOUDFLARE_TURNSTILE_SECRET_KEY is not set - bot verification REFUSED. ' +
+          'Set the secret key; nothing verifies until then.',
+      );
+      return { ok: false, reason: 'error' };
+    }
     console.warn(
       '[turnstile] CLOUDFLARE_TURNSTILE_SECRET_KEY is not set - bot verification BYPASSED. ' +
         'Never deploy like this: set the secret key in production.',

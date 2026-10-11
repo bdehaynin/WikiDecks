@@ -21,26 +21,26 @@ afterEach(() => {
 });
 
 describe('useArtworkBlur', () => {
-  it('defaults to off and persists toggles to the device mirror', () => {
+  it('defaults to on and persists toggles to the device mirror', () => {
     const { result } = renderHook(() => useArtworkBlur());
-    expect(result.current[0]).toBe(false);
-
-    act(() => {
-      result.current[1](true);
-    });
     expect(result.current[0]).toBe(true);
-    expect(window.localStorage.getItem(ARTWORK_BLUR_KEY)).toBe('on');
 
     act(() => {
       result.current[1](false);
     });
     expect(result.current[0]).toBe(false);
     expect(window.localStorage.getItem(ARTWORK_BLUR_KEY)).toBe('off');
+
+    act(() => {
+      result.current[1](true);
+    });
+    expect(result.current[0]).toBe(true);
+    expect(window.localStorage.getItem(ARTWORK_BLUR_KEY)).toBe('on');
   });
 
   it('adopts the stored mirror on mount', () => {
-    window.localStorage.setItem(ARTWORK_BLUR_KEY, 'on');
+    window.localStorage.setItem(ARTWORK_BLUR_KEY, 'off');
     const { result } = renderHook(() => useArtworkBlur());
-    expect(result.current[0]).toBe(true);
+    expect(result.current[0]).toBe(false);
   });
 });

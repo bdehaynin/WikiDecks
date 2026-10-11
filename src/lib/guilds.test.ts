@@ -297,9 +297,8 @@ describe('giftPointsForRarity', () => {
       giftPointsForRarity('SUPER_RARE'),
       giftPointsForRarity('ULTRA_RARE'),
       giftPointsForRarity('LEGENDARY'),
-      giftPointsForRarity('LEGENDARY_PLUS'),
     ] as const;
-    expect(ladder).toEqual([5, 8, 12, 20, 35, 60, 100]);
+    expect(ladder).toEqual([5, 8, 12, 20, 35, 60]);
     for (let i = 1; i < ladder.length; i += 1) {
       expect(ladder[i]).toBeGreaterThan(ladder[i - 1] as number);
     }

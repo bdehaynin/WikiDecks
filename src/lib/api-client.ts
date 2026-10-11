@@ -57,6 +57,8 @@ export interface CollectionResponse {
   returnedCount: number;
   /** Distinct player tags across the whole collection, for the filter. */
   userTags: string[];
+  /** Distinct collection sets the collection actually holds, for the filter. */
+  userCollections: string[];
   coins: number;
   username: string | null;
   /** Subscription tier string ("FREE" / "PRO"). Display only, not authority. */
@@ -89,6 +91,8 @@ export interface CollectionQuery {
   rarities?: RarityTier[];
   favoritesOnly?: boolean;
   tag?: string | null;
+  /** Exact collection (VTE set) match on the card's `primaryCategory`. */
+  category?: string | null;
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -176,6 +180,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','));
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
+  if (query.category?.trim()) params.set('category', query.category.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
 
@@ -207,6 +212,71 @@ export function toDisplayCard(card: PurchasedCard): DisplayCard {
     ...card,
     // A freshly minted card is neither a favourite nor from the catalogue
     // fallback, so these three are known constants rather than guesses.
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+  };
+}
+
+function wikiPageUrl(wikiTitle: string): string {
+  return `https://en.wikipedia.org/wiki/${wikiTitle.replace(/ /g, '_')}`;
+}
+
+/** Adapt a public-inventory row to the shape `WikiCard` renders. */
+export function toDisplayCardFromInventory(row: PublicInventoryCard): DisplayCard {
+  const card = row.card;
+  return {
+    id: card.id,
+    wikiTitle: card.wikiTitle,
+    displayTitle: card.displayTitle,
+    snippet: card.snippet,
+    imageUrl: card.imageUrl,
+    rarity: card.rarity as RarityTier,
+    rarityLabel: card.rarityLabel,
+    raritySlug: card.raritySlug,
+    atk: card.atk,
+    def: card.def,
+    power: card.power,
+    pageviews: card.pageviews,
+    categories: [],
+    pageUrl: wikiPageUrl(card.wikiTitle),
+    isFavorite: false,
+    acquiredAt: row.acquiredAt,
+    degraded: [],
+    isSensitive: card.isSensitive,
+  };
+}
+
+/** Adapt a wishlist row to the shape `WikiCard` renders. */
+export function toDisplayCardFromWishlist(row: WishlistCardView): DisplayCard {
+  return {
+    id: row.cardId,
+    wikiTitle: row.wikiTitle,
+    displayTitle: row.displayTitle,
+    snippet: row.snippet,
+    imageUrl: row.imageUrl,
+    rarity: row.rarity as RarityTier,
+    rarityLabel: row.rarityLabel,
+    raritySlug: row.raritySlug,
+    atk: row.atk,
+    def: row.def,
+    power: row.power,
+    pageviews: row.pageviews,
+    categories: [],
+    pageUrl: row.pageUrl,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+    isSensitive: row.isSensitive,
+  };
+}
+
+/** Adapt an auction listing's card to the shape `WikiCard` renders. */
+export function toDisplayCardFromAuctionCard(card: AuctionListingCard): DisplayCard {
+  return {
+    ...card,
+    categories: [],
+    pageUrl: wikiPageUrl(card.wikiTitle),
     isFavorite: false,
     acquiredAt: null,
     degraded: [],
@@ -296,6 +366,10 @@ export interface BidResult {
   amount: number;
   coinsRemaining: number;
   outbidBidderId: string | null;
+  /** True when the bid extended the clock via the anti-sniping rule. */
+  extended: boolean;
+  /** True when a standing proxy instantly answered this bid. */
+  proxyDefended: boolean;
 }
 
 export interface SettleResult {
@@ -376,7 +450,7 @@ export interface TradeUpResult {
 }
 
 /**
- * Fuse 5 copies of one tier into 1 of the next. Shared-tag inputs inherit
+ * Fuse 5 copies of one rarity into 1 of the next. Shared-tag inputs inherit
  * their collection; mixed inputs draw from the global pool.
  */
 export function tradeUpCraft(userCardIds: string[]): Promise<TradeUpResult> {
@@ -395,7 +469,7 @@ export interface TradeUpBulkResult {
 
 /**
  * Fuse several groups of five in one batch transaction. Every group must
- * be tier-uniform; a mixed group fails the whole batch with nothing
+ * be rarity-uniform; a mixed group fails the whole batch with nothing
  * consumed.
  */
 export function tradeUpBulkCraft(userCardIds: string[]): Promise<TradeUpBulkResult> {
@@ -539,13 +613,20 @@ export function listAuctions(
 
 /**
  * Place an escrowed bid. Coins leave the balance immediately; the previous
- * highest bidder is refunded in the same transaction.
+ * highest bidder is refunded in the same transaction. An optional `maxBid`
+ * registers a proxy ceiling that auto-defends later bids up to that amount.
  */
-export function placeAuctionBid(auctionId: string, amount: number): Promise<BidResult> {
+export function placeAuctionBid(
+  auctionId: string,
+  amount: number,
+  maxBid?: number,
+): Promise<BidResult> {
   return request<BidResult>('/api/auctions/bid', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ auctionId, amount }),
+    body: JSON.stringify(
+      maxBid === undefined ? { auctionId, amount } : { auctionId, amount, maxBid },
+    ),
   });
 }
 
@@ -1530,7 +1611,7 @@ export function equipCosmetic(
 
 export interface FeedNotification {
   id: string;
-  kind: 'outbid' | 'friend_request' | 'trade_offer' | 'duel_challenge' | 'room_invite';
+  kind: 'outbid' | 'friend_request' | 'trade_offer' | 'duel_challenge' | 'room_invite' | 'wishlist';
   title: string;
   detail: string;
   href: string;
@@ -1727,6 +1808,54 @@ export function getPublicProfile(userId: string): Promise<{ profile: PlayerProfi
   );
 }
 
+export interface WishlistCardView {
+  cardId: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  imageUrl: string | null;
+  pageUrl: string;
+  rarity: RarityTier;
+  rarityLabel: string;
+  raritySlug: string;
+  atk: number;
+  def: number;
+  power: number;
+  pageviews: number;
+  isSensitive: boolean;
+  wantedAt: string;
+}
+
+/** Wanted articles for a profile's public Wishlist tab. */
+export function listWishlist(userId: string): Promise<{
+  user: { id: string; username: string };
+  cards: WishlistCardView[];
+}> {
+  return request<{ user: { id: string; username: string }; cards: WishlistCardView[] }>(
+    `/api/wishlist?userId=${encodeURIComponent(userId)}`,
+  );
+}
+
+/** Want an article on your public wishlist (idempotent). */
+export function wantWishlistCard(
+  cardId: string,
+): Promise<{ cardId: string; displayTitle: string }> {
+  return request<{ cardId: string; displayTitle: string }>('/api/wishlist/want', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId }),
+  });
+}
+
+/** Stop wanting an article. */
+export function unwantWishlistCard(cardId: string): Promise<{ cardId: string; removed: boolean }> {
+  return request<{ cardId: string; removed: boolean }>('/api/wishlist/unwant', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId }),
+  });
+}
+
 /** Store featured copies and/or the active theme (locked themes auto-buy when affordable). */
 export function updateShowcase(input: { cardIds?: string[]; themeId?: string }): Promise<{
   showcase: ProfileShowcaseView;
@@ -1885,6 +2014,10 @@ export interface TradeView {
   receiver: { id: string; username: string };
   senderNote: string | null;
   receiverNote: string | null;
+  /** Wikicoins the sender adds on top of their cards. */
+  senderCoins: number;
+  /** Wikicoins the receiver adds on top of their cards. */
+  receiverCoins: number;
   createdAt: string;
   resolvedAt: string | null;
   offeredCards: TradeCardView[];
@@ -1905,6 +2038,8 @@ export interface PublicInventoryCard extends TradeCardView {
 export interface PublicInventoryQuery {
   q?: string;
   tag?: string | null;
+  /** Exact collection (VTE set) match on the card's `primaryCategory`. */
+  category?: string | null;
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -1915,14 +2050,33 @@ export function listTrades(): Promise<TradeBuckets> {
   return request<TradeBuckets>('/api/trades');
 }
 
-/** Propose a swap: your copies for specific copies of theirs. */
+/** Propose a swap: your copies for specific copies of theirs, plus coin stakes. */
 export function createTrade(input: {
   receiverId: string;
   senderCardIds: string[];
   receiverCardIds: string[];
   senderNote?: string;
+  senderCoins?: number;
+  receiverCoins?: number;
 }): Promise<{ trade: { id: string } }> {
   return request<{ trade: { id: string } }>('/api/trades/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Counter a pending proposal with swapped roles. Creates the new trade. */
+export function counterTrade(input: {
+  tradeId: string;
+  receiverId: string;
+  senderCardIds: string[];
+  receiverCardIds: string[];
+  senderNote?: string;
+  senderCoins?: number;
+  receiverCoins?: number;
+}): Promise<{ trade: { id: string } }> {
+  return request<{ trade: { id: string } }>('/api/trades/counter', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -1963,11 +2117,13 @@ export function getPublicInventory(
   totalCount: number;
   returnedCount: number;
   userTags: string[];
+  userCollections: string[];
   note: string;
 }> {
   const params = new URLSearchParams({ userId });
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
+  if (query.category?.trim()) params.set('category', query.category.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
   return request<{
@@ -1976,6 +2132,7 @@ export function getPublicInventory(
     totalCount: number;
     returnedCount: number;
     userTags: string[];
+    userCollections: string[];
     note: string;
   }>(`/api/users/inventory?${params.toString()}`);
 }

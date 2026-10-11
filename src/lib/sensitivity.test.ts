@@ -64,4 +64,40 @@ describe('isSensitiveArticle', () => {
       false,
     );
   });
+
+  it('does not flag innocent words containing a signal', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'Rapeseed' })).toBe(false);
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Rapeseed oil',
+        description: 'Vegetable oil pressed from rapeseed.',
+        categories: ['Crops'],
+      }),
+    ).toBe(false);
+  });
+
+  it('exempts benign technical phrases without blinding the other fields', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'Execution unit' })).toBe(false);
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Out-of-order execution',
+        categories: ['Microprocessors'],
+      }),
+    ).toBe(false);
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Speculative execution',
+        description: 'An optimization technique.',
+      }),
+    ).toBe(false);
+    // An excluded title does not excuse a flagged category on the same card.
+    expect(
+      isSensitiveArticle({ wikiTitle: 'Execution unit', categories: ['Torture devices'] }),
+    ).toBe(true);
+  });
+
+  it('still flags genuine execution content', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'Execution of Charles I' })).toBe(true);
+    expect(isSensitiveArticle({ wikiTitle: 'Capital', categories: ['Executions'] })).toBe(true);
+  });
 });

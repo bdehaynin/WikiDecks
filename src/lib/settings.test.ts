@@ -24,13 +24,15 @@ describe('parseSoundPreference', () => {
 });
 
 describe('parseArtworkBlur', () => {
-  it('defaults to off', () => {
-    expect(parseArtworkBlur(null)).toBe(false);
-    expect(parseArtworkBlur(undefined)).toBe(false);
-    expect(parseArtworkBlur('')).toBe(false);
+  it('defaults to on', () => {
+    expect(parseArtworkBlur(null)).toBe(true);
+    expect(parseArtworkBlur(undefined)).toBe(true);
+    expect(parseArtworkBlur('')).toBe(true);
+    expect(parseArtworkBlur('on')).toBe(true);
+    expect(parseArtworkBlur('yes')).toBe(true);
   });
 
-  it('honours an explicit on', () => {
-    expect(parseArtworkBlur('on')).toBe(true);
+  it('honours an explicit off', () => {
+    expect(parseArtworkBlur('off')).toBe(false);
   });
 });

@@ -9,7 +9,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { BOOSTER_CAP } from './boosters';
-import { ensureOAuthUser, sanitizeOAuthUsername } from './auth';
+import {
+  authOptions,
+  ensureOAuthUser,
+  ipFromSignInRequest,
+  loginAttemptAllowed,
+  sanitizeOAuthUsername,
+} from './auth';
 
 vi.mock('@/lib/prisma', () => ({
   prisma: { user: { findUnique: vi.fn(), create: vi.fn() } },
@@ -44,7 +50,7 @@ describe('sanitizeOAuthUsername', () => {
 });
 
 describe('ensureOAuthUser signup grant', () => {
-  it('stocks fresh OAuth accounts with a full 10-pack pile', async () => {
+  it('starts fresh OAuth accounts at zero wikicoins with a full 10-pack pile', async () => {
     mockedFind.mockResolvedValue(null);
     mockedCreate.mockResolvedValue({
       id: 'u-1',
@@ -55,9 +61,64 @@ describe('ensureOAuthUser signup grant', () => {
     await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
     expect(mockedCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ coins: 1000, freeBoosters: BOOSTER_CAP }),
+        data: expect.objectContaining({ coins: 0, freeBoosters: BOOSTER_CAP }),
       }),
     );
     expect(BOOSTER_CAP).toBe(10);
+  });
+});
+
+describe('ipFromSignInRequest', () => {
+  it('reads forwarded chains, real-ip fallbacks and unknowns', () => {
+    expect(ipFromSignInRequest({ headers: { 'x-forwarded-for': '9.9.9.9, 1.1.1.1' } })).toBe(
+      '9.9.9.9',
+    );
+    expect(ipFromSignInRequest({ headers: { 'x-real-ip': '8.8.8.8' } })).toBe('8.8.8.8');
+    expect(ipFromSignInRequest({ headers: {} })).toBe('unknown');
+    expect(ipFromSignInRequest(undefined)).toBe('unknown');
+    expect(ipFromSignInRequest(null)).toBe('unknown');
+    expect(ipFromSignInRequest({ headers: new Headers({ 'x-forwarded-for': '7.7.7.7' }) })).toBe(
+      '7.7.7.7',
+    );
+  });
+});
+
+describe('loginAttemptAllowed', () => {
+  it('caps one email after ten attempts', () => {
+    const email = `throttle-target-${Date.now()}@example.com`;
+    for (let i = 0; i < 10; i += 1) {
+      expect(loginAttemptAllowed(`10.0.0.${i}`, email)).toBe(true);
+    }
+    expect(loginAttemptAllowed('10.9.9.9', email)).toBe(false);
+  });
+
+  it('caps one IP after twenty attempts across emails', () => {
+    const ip = `192.0.2.${(Number(Date.now() % 200) + 1).toString()}`;
+    for (let i = 0; i < 20; i += 1) {
+      expect(loginAttemptAllowed(ip, `spray-${Date.now()}-${i}@example.com`)).toBe(true);
+    }
+    expect(loginAttemptAllowed(ip, `spray-${Date.now()}-last@example.com`)).toBe(false);
+  });
+});
+
+describe('credentials authorize', () => {
+  it('denies unknown accounts through the throttle without leaking them', async () => {
+    mockedFind.mockResolvedValue(null);
+    // NextAuth v4 stashes the config (including `authorize`) under
+    // `provider.options`; the top-level `authorize` is a null stub.
+    const provider = authOptions.providers.find(
+      (entry) => entry.id === 'credentials',
+    ) as unknown as {
+      options: {
+        authorize: (credentials: Record<string, string>, req: unknown) => Promise<unknown>;
+      };
+    };
+    await expect(
+      provider.options.authorize(
+        { email: 'ghost@example.com', password: 'long-enough-password' },
+        undefined,
+      ),
+    ).resolves.toBeNull();
+    expect(mockedFind).toHaveBeenCalled();
   });
 });

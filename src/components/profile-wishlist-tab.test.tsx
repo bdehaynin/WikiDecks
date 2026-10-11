@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+/**
+ * components/profile-wishlist-tab.test.tsx
+ * ---------------------------------------------------------------------------
+ * Profile wishlist tab: visitors see the wanted articles, the owner can
+ * remove entries in place, and the empty state speaks to each audience.
+ */
+
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { ProfileWishlistTab } from './profile-wishlist-tab';
+
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+
+vi.mock('next/image', () => ({
+  default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} {...rest} />
+  ),
+}));
+
+vi.mock('@/lib/api-client', () => ({
+  listWishlist: vi.fn(),
+  unwantWishlistCard: vi.fn(),
+  toDisplayCardFromWishlist: (row: Record<string, unknown>) => ({
+    ...row,
+    id: row.cardId,
+    categories: [],
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+  }),
+}));
+
+import { listWishlist, unwantWishlistCard } from '@/lib/api-client';
+import type { WishlistCardView } from '@/lib/api-client';
+
+const mockedList = vi.mocked(listWishlist);
+const mockedUnwant = vi.mocked(unwantWishlistCard);
+
+function wantedCard(cardId: string, displayTitle: string): WishlistCardView {
+  return {
+    cardId,
+    wikiTitle: displayTitle,
+    displayTitle,
+    snippet: 'A real Wikipedia article.',
+    imageUrl: null,
+    pageUrl: `https://en.wikipedia.org/wiki/${displayTitle.replace(/ /g, '_')}`,
+    rarity: 'RARE' as const,
+    rarityLabel: 'Rare',
+    raritySlug: 'rare',
+    atk: 80,
+    def: 127,
+    power: 232,
+    pageviews: 900,
+    isSensitive: false,
+    wantedAt: new Date().toISOString(),
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('ProfileWishlistTab', () => {
+  it('shows visitors the wanted articles without remove actions', async () => {
+    mockedList.mockResolvedValue({
+      user: { id: 'u-pal', username: 'Pal' },
+      cards: [wantedCard('c-1', 'Ada Lovelace')],
+    });
+    render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
+    await act(async () => {});
+    expect(screen.getByText('Ada Lovelace')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /remove .* from your wishlist/i })).toBeNull();
+  });
+
+  it('lets the owner remove entries in place', async () => {
+    mockedList.mockResolvedValue({
+      user: { id: 'u-me', username: 'Me' },
+      cards: [wantedCard('c-1', 'Ada Lovelace')],
+    });
+    mockedUnwant.mockResolvedValue({ cardId: 'c-1', removed: true });
+    render(<ProfileWishlistTab userId="u-me" isSelf />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /remove ada lovelace/i }));
+    await act(async () => {});
+    expect(mockedUnwant).toHaveBeenCalledWith('c-1');
+    expect(screen.queryByText('Ada Lovelace')).toBeNull();
+  });
+
+  it('explains the empty shelf to each audience', async () => {
+    mockedList.mockResolvedValue({ user: { id: 'u-me', username: 'Me' }, cards: [] });
+    render(<ProfileWishlistTab userId="u-me" isSelf />);
+    await act(async () => {});
+    expect(screen.getByText(/heart any card/i)).toBeTruthy();
+    cleanup();
+    mockedList.mockResolvedValue({ user: { id: 'u-pal', username: 'Pal' }, cards: [] });
+    render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
+    await act(async () => {});
+    expect(screen.getByText(/has not wished for any cards yet/i)).toBeTruthy();
+  });
+});

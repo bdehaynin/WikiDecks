@@ -59,8 +59,12 @@ export async function POST(request: Request) {
           code: 'NO_BUYOUT',
         });
       case 'insufficient':
-        return fail('You do not have enough coins for the buyout price.', 402, {
+        return fail('You do not have enough wikicoins for the buyout price.', 402, {
           code: 'INSUFFICIENT_FUNDS',
+        });
+      case 'contested':
+        return fail('Someone just beat you to it - review the board and try again.', 409, {
+          code: 'CONTESTED',
         });
       case 'ok':
         return NextResponse.json(

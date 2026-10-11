@@ -35,7 +35,6 @@ describe('isFullArtEligible', () => {
       'SUPER_RARE',
       'ULTRA_RARE',
       'LEGENDARY',
-      'LEGENDARY_PLUS',
     ]);
     for (const tier of ['COMMON', 'PC', 'RARE'] as RarityTier[]) {
       expect(isFullArtEligible(tier)).toBe(false);
@@ -45,8 +44,8 @@ describe('isFullArtEligible', () => {
 
 describe('hasHolographicBorder', () => {
   it('holos SR and above on rarity alone', () => {
-    expect(HOLO_BORDER_TIERS).toEqual(['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY', 'LEGENDARY_PLUS']);
-    for (const tier of ['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY', 'LEGENDARY_PLUS'] as const) {
+    expect(HOLO_BORDER_TIERS).toEqual(['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY']);
+    for (const tier of ['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] as const) {
       expect(hasHolographicBorder(tier, STANDARD_VARIANT)).toBe(true);
     }
   });

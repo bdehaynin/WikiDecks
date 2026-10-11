@@ -83,4 +83,22 @@ describe('GET /api/collection rarity filter', () => {
     const args = mockedCards.mock.calls[0]?.[0] as { skip?: number };
     expect(args.skip).toBe(0);
   });
+
+  it('filters by collection set and reports the held sets', async () => {
+    const res = await GET(new Request('http://localhost/api/collection?category=Physics'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as {
+      card?: { primaryCategory?: string };
+    };
+    expect(where.card?.primaryCategory).toBe('Physics');
+    const body = (await res.json()) as { userCollections: string[] };
+    expect(body.userCollections).toEqual([]);
+  });
+
+  it('matches collection names through the text search', async () => {
+    await GET(new Request('http://localhost/api/collection?q=Physics'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as {
+      OR?: Array<{ card?: Record<string, unknown> }>;
+    };
+    expect(where.OR?.some((clause) => clause.card && 'primaryCategory' in clause.card)).toBe(true);
+  });
 });

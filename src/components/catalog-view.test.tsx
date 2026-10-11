@@ -19,6 +19,10 @@ vi.mock('next/image', () => ({
   ),
 }));
 
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: null, status: 'unauthenticated' }),
+}));
+
 vi.mock('@/lib/api-client', () => ({
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
@@ -134,9 +138,7 @@ describe('CatalogView discovery', () => {
     render(<CatalogView />);
     expect(await screen.findByText('Beyond the catalogue')).toBeTruthy();
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: /découvrir cette carte wikipédia/i }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: /discover this wikipedia card/i }));
     expect(mockedDiscover).toHaveBeenCalledWith('Ada Lovelace');
     // The minted card opens for inspection.
     expect(await screen.findByRole('dialog')).toBeTruthy();

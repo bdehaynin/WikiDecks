@@ -32,7 +32,7 @@ import {
   type TacticalDuelView,
   type TacticalTurn,
 } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
@@ -491,9 +491,9 @@ function DuelBoard({
       notify(
         result.turn.over
           ? result.turn.winnerId === userId
-            ? `Duel over - victory! +${formatNumber(myCoins)} coins minted.`
+            ? `Duel over - victory! +${formatWikicoins(myCoins)} minted.`
             : result.turn.winnerId === null
-              ? `Duel over - draw. +${formatNumber(myCoins)} coins each.`
+              ? `Duel over - draw. +${formatWikicoins(myCoins)} each.`
               : 'Duel over - defeat.'
           : `${result.turn.correct}/${openTurn.questionCount} right - ${result.turn.damage} damage dealt.`,
         result.turn.over ? 'info' : 'success',
@@ -533,7 +533,7 @@ function DuelBoard({
           {view.winnerId === null
             ? 'Draw - both sides take the draw purse.'
             : view.winnerId === userId
-              ? 'Victory! Coins minted.'
+              ? 'Victory! Wikicoins minted.'
               : 'Defeat. The winner takes the purse.'}
         </p>
       ) : null}

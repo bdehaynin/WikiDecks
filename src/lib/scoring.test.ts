@@ -236,7 +236,7 @@ describe('computeRarity', () => {
     expect(computeRarity(views).rarity).toBe(expected);
   });
 
-  it('caps the ladder at LEGENDARY - never the reserved LEGENDARY_PLUS', () => {
+  it('caps the ladder at LEGENDARY', () => {
     expect(computeRarity(50_000_000).rarity).toBe('LEGENDARY');
   });
 
@@ -271,14 +271,14 @@ describe('computePower', () => {
     );
   });
 
-  it('amplifies Legendary+ beyond Legendary', () => {
-    expect(computePower(100, 80, 'LEGENDARY_PLUS')).toBe(100 + 80 + 220);
-    expect(RARITY_POWER_BONUS.LEGENDARY_PLUS).toBeGreaterThan(RARITY_POWER_BONUS.LEGENDARY);
+  it('caps power at the Legendary bonus', () => {
+    expect(computePower(100, 80, 'LEGENDARY')).toBe(100 + 80 + 150);
+    expect(RARITY_POWER_BONUS.LEGENDARY).toBeGreaterThan(RARITY_POWER_BONUS.ULTRA_RARE);
   });
 
-  it('labels PC as Uncommon and codes every tier', () => {
+  it('labels PC as Uncommon and codes every rarity', () => {
     expect(RARITY_LABELS.PC).toBe('Uncommon');
-    expect(RARITY_LABELS.LEGENDARY_PLUS).toBe('Legendary+');
+    expect(RARITY_LABELS.LEGENDARY).toBe('Legendary');
     expect(RARITY_CODES).toEqual({
       COMMON: 'C',
       PC: 'PC',
@@ -286,13 +286,12 @@ describe('computePower', () => {
       SUPER_RARE: 'SR',
       ULTRA_RARE: 'UR',
       LEGENDARY: 'L',
-      LEGENDARY_PLUS: 'L+',
     });
   });
 });
 
 describe('rarity ordering', () => {
-  it('lists all seven tiers from most to least common', () => {
+  it('lists all six rarities from most to least common', () => {
     expect([...RARITY_TIERS]).toEqual([
       'COMMON',
       'PC',
@@ -300,13 +299,12 @@ describe('rarity ordering', () => {
       'SUPER_RARE',
       'ULTRA_RARE',
       'LEGENDARY',
-      'LEGENDARY_PLUS',
     ]);
   });
 
   it('ranks strictly increasing with rarity', () => {
     const ranks = RARITY_TIERS.map(rarityRank);
-    expect(ranks).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(ranks).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   it('compares tiers inclusively', () => {

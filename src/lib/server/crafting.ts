@@ -1,10 +1,10 @@
 /**
  * lib/server/crafting.ts
  * ---------------------------------------------------------------------------
- * Trade-up crafting: 5 copies of one tier become 1 copy of the next.
+ * Trade-up crafting: 5 copies of one rarity become 1 copy of the next.
  *
- * One Prisma transaction: validate the inputs (owned, uniform tier, unlocked,
- * tier has a successor), pick the result, delete the inputs, grant the
+ * One Prisma transaction: validate the inputs (owned, uniform rarity, unlocked,
+ * rarity has a successor), pick the result, delete the inputs, grant the
  * result with freshly rolled variants. Deleting first and granting inside
  * the same transaction keeps the collection consistent - a crash mid-craft
  * never eats cards without paying out.
@@ -12,8 +12,8 @@
  * ## Collection inheritance
  *
  * When every input shares a category tag (`sharedCollectionTag`), the result
- * is drawn from target-tier cards carrying that tag; otherwise from the
- * global target-tier pool. Owned cards stay eligible - the craft mints
+ * is drawn from target-rarity cards carrying that tag; otherwise from the
+ * global target-rarity pool. Owned cards stay eligible - the craft mints
  * another instance - so only a truly empty pool reports `exhausted`. A
  * shared tag whose pool is empty falls back to the global pool rather than
  * failing: the player still earned a card.
@@ -28,7 +28,7 @@ import { TRADE_PENDING } from '../trades';
 /** Copies consumed per craft. */
 export const TRADE_UP_INPUT_COUNT = 5;
 
-/** Successor tier per input tier; LEGENDARY+ has no successor. */
+/** Successor tier per input tier; LEGENDARY has no successor. */
 export const TRADE_UP_SUCCESSORS: Readonly<Record<RarityTier, RarityTier | null>> = {
   COMMON: 'PC',
   PC: 'RARE',
@@ -36,7 +36,6 @@ export const TRADE_UP_SUCCESSORS: Readonly<Record<RarityTier, RarityTier | null>
   SUPER_RARE: 'ULTRA_RARE',
   ULTRA_RARE: 'LEGENDARY',
   LEGENDARY: null,
-  LEGENDARY_PLUS: null,
 } as const;
 
 /** Next tier up, or null when the tier is the ceiling. */
@@ -261,14 +260,18 @@ export async function tradeUp(userId: string, userCardIds: string[]): Promise<Tr
 
     const tiers = new Set(guard.copies.map((copy) => copy.card.rarity));
     if (tiers.size !== 1) return { kind: 'mixed_rarity' } as const;
+    // Ceiling check before anything is deleted: Legendary inputs have no
+    // successor, and the delete below cannot be undone on this path.
+    if (!nextCraftTier(guard.copies[0]?.card.rarity as RarityTier)) {
+      return { kind: 'no_higher_tier' } as const;
+    }
 
     await tx.userCard.deleteMany({ where: { id: { in: userCardIds } } });
 
     const crafted = await craftGroupReward(tx, guard.copies);
     if (!crafted.ok) {
-      // Unreachable in practice (the delete above already ran): surface the
-      // reason so the route reports honestly instead of crashing.
-      if (crafted.reason === 'no_higher_tier') return { kind: 'no_higher_tier' } as const;
+      // Only pool exhaustion can still land here (the ceiling and the
+      // uniform-tier checks ran before the delete above).
       return { kind: 'exhausted' } as const;
     }
 

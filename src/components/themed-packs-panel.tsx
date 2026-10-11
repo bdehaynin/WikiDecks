@@ -15,18 +15,19 @@
 
 import { useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Coins, Loader2, LogIn, PackageOpen } from 'lucide-react';
+import { Loader2, LogIn, PackageOpen } from 'lucide-react';
 
 import { type ThemedPack } from '@/lib/packs/themed';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
 import { ApiError, errorMessage, openThemedPack, toDisplayCard } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
+import { WikicoinIcon } from './wikicoin-icon';
 
 export function ThemedPacksPanel({
   themes,
@@ -78,14 +79,14 @@ export function ThemedPacksPanel({
         source: 'database',
         notice:
           result.refundedCoins > 0
-            ? `${formatNumber(result.refundedCoins)} coins refunded for duplicates you already owned.`
+            ? `${formatWikicoins(result.refundedCoins)} refunded for duplicates you already owned.`
             : null,
       });
       notify(`${theme.name} opened - every card belongs to the collection.`, 'success');
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? `Not enough coins - a ${theme.name} pack costs ${formatNumber(theme.cost)}.`
+          ? `Not enough wikicoins - a ${theme.name} pack costs ${formatWikicoins(theme.cost)}.`
           : cause instanceof ApiError && cause.status === 409
             ? errorMessage(cause, 'That collection is too small to pack yet.')
             : errorMessage(cause, 'Could not open the themed pack.');
@@ -139,8 +140,8 @@ export function ThemedPacksPanel({
               ) : null}
               <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
               <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
-                <Coins className="h-3.5 w-3.5" aria-hidden />
-                {formatNumber(pack.cost)} · {pack.cardCount} cards
+                <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
+                {formatWikicoins(pack.cost)} · {pack.cardCount} cards
               </span>
             </button>
           );
@@ -150,7 +151,7 @@ export function ThemedPacksPanel({
       <div className="panel flex flex-wrap items-center gap-3 p-4">
         <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
           Every card is guaranteed to belong to <span className="text-slate-300">{theme.name}</span>
-          . Targeting costs extra - random boosters give more rarity per coin.
+          . Targeting costs extra - random boosters give more rarity per wikicoin.
         </p>
         {isTurnstileConfigured ? (
           <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
@@ -165,7 +166,7 @@ export function ThemedPacksPanel({
             type="button"
             onClick={() => void buy()}
             disabled={isBuying || !canAfford || !botCheckPassed}
-            title={!canAfford ? 'Not enough coins' : undefined}
+            title={!canAfford ? 'Not enough wikicoins' : undefined}
             className="btn-primary"
           >
             {isBuying ? (

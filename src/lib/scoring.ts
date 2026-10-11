@@ -24,7 +24,7 @@
 
 import { rarityForPageviews, SPEC_RARITY_THRESHOLDS } from './cards/rarity';
 
-/** Rarity tiers, ordered from most to least common. */
+/** Rarity tiers, ordered from most to least common. Legendary is the ceiling. */
 export const RARITY_TIERS = [
   'COMMON',
   'PC',
@@ -32,14 +32,13 @@ export const RARITY_TIERS = [
   'SUPER_RARE',
   'ULTRA_RARE',
   'LEGENDARY',
-  'LEGENDARY_PLUS',
 ] as const;
 
 export type RarityTier = (typeof RARITY_TIERS)[number];
 
 /**
- * Human-facing labels. The keys `PC` and `LEGENDARY_PLUS` are the canonical
- * tier names in the DB; `PC` displays as "Uncommon".
+ * Human-facing labels. The key `PC` is the canonical
+ * tier name in the DB; `PC` displays as "Uncommon".
  */
 export const RARITY_LABELS: Record<RarityTier, string> = {
   COMMON: 'Common',
@@ -48,7 +47,6 @@ export const RARITY_LABELS: Record<RarityTier, string> = {
   SUPER_RARE: 'Super Rare',
   ULTRA_RARE: 'Ultra Rare',
   LEGENDARY: 'Legendary',
-  LEGENDARY_PLUS: 'Legendary+',
 };
 
 /**
@@ -62,7 +60,6 @@ export const RARITY_CODES: Record<RarityTier, string> = {
   SUPER_RARE: 'SR',
   ULTRA_RARE: 'UR',
   LEGENDARY: 'L',
-  LEGENDARY_PLUS: 'L+',
 };
 
 /**
@@ -74,9 +71,7 @@ export const RARITY_TIER_LABEL = RARITY_LABELS;
 /**
  * Flavour text for tiers whose code needs expanding in the UI.
  */
-export const RARITY_FLAVOR: Partial<Record<RarityTier, string>> = {
-  LEGENDARY_PLUS: 'Beyond Legendary - nothing observed has ever qualified',
-};
+export const RARITY_FLAVOR: Partial<Record<RarityTier, string>> = {};
 
 /** Kebab-case slug per tier, matching the Tailwind `rarity-*` colour tokens. */
 export const RARITY_SLUGS: Record<RarityTier, string> = {
@@ -86,7 +81,6 @@ export const RARITY_SLUGS: Record<RarityTier, string> = {
   SUPER_RARE: 'super-rare',
   ULTRA_RARE: 'ultra-rare',
   LEGENDARY: 'legendary',
-  LEGENDARY_PLUS: 'legendary-plus',
 };
 
 /** Position of a tier in `RARITY_TIERS`. Higher means rarer. */
@@ -209,8 +203,8 @@ export const RARITY_PAGEVIEW_THRESHOLDS: ReadonlyArray<{
 /**
  * Flat bonus folded into the power rating so that a low-stat legendary is
  * still desirable - which mirrors how real TCG grading works. This is the
- * amplified stat weighting for the top tiers: L/L+ lift power far beyond
- * what ATK+DEF alone grant.
+ * amplified stat weighting for the top tier: Legendary lifts power far
+ * beyond what ATK+DEF alone grant.
  */
 export const RARITY_POWER_BONUS: Record<RarityTier, number> = {
   COMMON: 0,
@@ -219,7 +213,6 @@ export const RARITY_POWER_BONUS: Record<RarityTier, number> = {
   SUPER_RARE: 50,
   ULTRA_RARE: 90,
   LEGENDARY: 150,
-  LEGENDARY_PLUS: 220,
 };
 
 // ---------------------------------------------------------------------------
@@ -353,7 +346,7 @@ export function computeDef(
  * ladder (`lib/cards/rarity.ts`).
  *
  * Delegates so there is exactly one definition of the cutoffs. `LEGENDARY`
- * is the ceiling: no view count mints the reserved `LEGENDARY_PLUS`.
+ * is the ceiling: no view count mints anything rarer.
  */
 export function computeRarity(pageviews30d: number): {
   rarity: RarityTier;

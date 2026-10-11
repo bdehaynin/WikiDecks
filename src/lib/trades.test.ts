@@ -44,6 +44,8 @@ describe('parseTradeProposal', () => {
         senderCardIds: ['copy-a'],
         receiverCardIds: ['copy-b'],
         senderNote: 'Thoughts?',
+        senderCoins: 0,
+        receiverCoins: 0,
       },
     });
   });
@@ -100,6 +102,33 @@ describe('parseTradeProposal', () => {
         senderNote: 'x'.repeat(281),
       }),
     ).toEqual({ ok: false, reason: 'NOTE_TOO_LONG' });
+  });
+
+  it('defaults coin stakes to zero and parses whole wikicoins', () => {
+    const base = { receiverId: RECEIVER, senderCardIds: ['a'], receiverCardIds: ['b'] };
+    expect(parseTradeProposal(base)).toEqual({
+      ok: true,
+      input: expect.objectContaining({ senderCoins: 0, receiverCoins: 0 }),
+    });
+    expect(parseTradeProposal({ ...base, senderCoins: 120, receiverCoins: 0 })).toEqual({
+      ok: true,
+      input: expect.objectContaining({ senderCoins: 120, receiverCoins: 0 }),
+    });
+    expect(parseTradeProposal({ ...base, senderCoins: -5 })).toEqual({
+      ok: false,
+      reason: 'BAD_COINS',
+      side: 'SENDER',
+    });
+    expect(parseTradeProposal({ ...base, receiverCoins: 1.5 })).toEqual({
+      ok: false,
+      reason: 'BAD_COINS',
+      side: 'RECEIVER',
+    });
+    expect(parseTradeProposal({ ...base, senderCoins: 'many' })).toEqual({
+      ok: false,
+      reason: 'BAD_COINS',
+      side: 'SENDER',
+    });
   });
 });
 

@@ -97,4 +97,23 @@ describe('verifyTurnstileToken', () => {
       warn.mockRestore();
     }
   });
+
+  it('fails closed without a secret in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fetchImpl = stubFetch({ success: true });
+    try {
+      await expect(
+        verifyTurnstileToken('anything', undefined, {
+          secret: undefined,
+          fetchImpl: asFetch(fetchImpl),
+        }),
+      ).resolves.toEqual({ ok: false, reason: 'error' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledOnce();
+    } finally {
+      error.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
 });

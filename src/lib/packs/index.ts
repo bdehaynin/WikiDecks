@@ -79,7 +79,6 @@ export const PACKS: readonly PackDefinition[] = [
       SUPER_RARE: 180,
       ULTRA_RARE: 18,
       LEGENDARY: 2,
-      LEGENDARY_PLUS: 0,
     },
     accent: 'from-slate-500/20 to-slate-800/5 border-slate-500/40',
   },
@@ -95,8 +94,7 @@ export const PACKS: readonly PackDefinition[] = [
       RARE: 2000,
       SUPER_RARE: 800,
       ULTRA_RARE: 190,
-      LEGENDARY: 10,
-      LEGENDARY_PLUS: 1,
+      LEGENDARY: 11,
     },
     accent: 'from-blue-500/20 to-blue-800/5 border-blue-500/40',
   },
@@ -112,8 +110,7 @@ export const PACKS: readonly PackDefinition[] = [
       RARE: 3000,
       SUPER_RARE: 2000,
       ULTRA_RARE: 450,
-      LEGENDARY: 50,
-      LEGENDARY_PLUS: 5,
+      LEGENDARY: 55,
     },
     accent: 'from-amber-500/20 to-amber-800/5 border-amber-500/40',
   },
@@ -140,7 +137,7 @@ export function getPack(packId: string): PackDefinition {
  * differentiated tables (that is the monetisation ladder); the free booster
  * rolls on this table so its odds are exactly the published ones.
  *
- *   C 60 / PC 22 / R 11 / SR 5 / UR 1.6 / L 0.38 / L+ 0.02  (= 100)
+ *   C 60 / PC 22 / R 11 / SR 5 / UR 1.6 / L 0.40  (= 100)
  */
 export const OFFICIAL_DROP_WEIGHTS: Record<RarityTier, number> = {
   COMMON: 60,
@@ -148,8 +145,7 @@ export const OFFICIAL_DROP_WEIGHTS: Record<RarityTier, number> = {
   RARE: 11,
   SUPER_RARE: 5,
   ULTRA_RARE: 1.6,
-  LEGENDARY: 0.38,
-  LEGENDARY_PLUS: 0.02,
+  LEGENDARY: 0.4,
 };
 
 /** Cards minted per standard booster opening. */

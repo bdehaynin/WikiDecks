@@ -23,6 +23,17 @@ vi.mock('@/lib/api-client', () => ({
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
   getPublicInventory: vi.fn(),
+  toDisplayCardFromInventory: (row: {
+    card: Record<string, unknown>;
+    acquiredAt: string | null;
+  }) => ({
+    ...row.card,
+    categories: [],
+    pageUrl: 'https://example.com/card',
+    isFavorite: false,
+    acquiredAt: row.acquiredAt,
+    degraded: [],
+  }),
 }));
 
 import { getPublicInventory } from '@/lib/api-client';
@@ -56,6 +67,7 @@ function inventoryCard(userCardId: string, title: string, tags: string[] = []) {
 const BOARD = {
   user: { id: 'u-pal', username: 'Pal' },
   userTags: [] as string[],
+  userCollections: [] as string[],
   totalCount: 0,
   returnedCount: 0,
   note: '',
@@ -86,8 +98,21 @@ describe('ProfileCollectionTab', () => {
     expect(screen.getByRole('option', { name: '#fire' })).toBeTruthy();
     expect(mockedInventory).toHaveBeenCalledWith(
       'u-pal',
-      expect.objectContaining({ q: '', tag: null, limit: 60, offset: 0 }),
+      expect.objectContaining({ q: '', tag: null, category: null, limit: 60, offset: 0 }),
     );
+  });
+
+  it('offers the collections dropdown from the inventory facets', async () => {
+    mockedInventory.mockResolvedValue({
+      ...BOARD,
+      cards: [inventoryCard('c-1', 'Ada Lovelace')],
+      totalCount: 1,
+      returnedCount: 1,
+      userCollections: ['Physics'],
+    });
+    render(<ProfileCollectionTab userId="u-pal" />);
+    expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Physics' })).toBeTruthy();
   });
 
   it('appends further pages while cards remain', async () => {

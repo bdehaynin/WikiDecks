@@ -21,7 +21,7 @@ function first(value: string | string[] | undefined): string {
  *
  * Server-rendered perks table (static content, same for everyone) with the
  * interactive checkout island mounted below. `session_id` in the URL means
- * Stripe redirected back after payment - coins and PRO arrive via the webhook,
+ * Stripe redirected back after payment - wikicoins and PRO arrive via the webhook,
  * usually within seconds, so the banner says "processing" rather than
  * claiming the grant happened.
  */
@@ -70,9 +70,11 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           <Crown className="h-3.5 w-3.5" aria-hidden />
           Membership
         </p>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Coins and WikiDecks PRO</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-white">
+          Wikicoins and WikiDecks PRO
+        </h1>
         <p className="mx-auto mt-1 max-w-xl text-sm text-slate-400">
-          Top up coins for packs and auctions, or go PRO for{' '}
+          Top up wikicoins for packs and auctions, or go PRO for{' '}
           <span className="font-mono tabular-nums text-white">
             {formatCents(Math.round(PRO_PRICE_USD_MONTHLY * 100))} USD/month
           </span>{' '}
@@ -86,7 +88,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           role="status"
           className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-xs text-green-200"
         >
-          Payment received and processing. Coins or PRO status land as soon as Stripe confirms -
+          Payment received and processing. Wikicoins or PRO status land as soon as Stripe confirms -
           usually within seconds. Your balance updates automatically.
         </p>
       ) : null}

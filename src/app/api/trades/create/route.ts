@@ -4,9 +4,10 @@
  * `POST /api/trades/create` - propose a card swap to another player.
  *
  * Body: `{ "receiverId", "senderCardIds": […], "receiverCardIds": […],
- * "senderNote"? }`. Both sides pin exact owned copies (1-6 each, no
- * overlap); ownership on both sides and auction locks are verified before
- * the proposal is stored.
+ * "senderNote"?, "senderCoins"?, "receiverCoins"? }`. Both sides pin exact
+ * owned copies (1-6 each, no overlap); ownership on both sides and auction
+ * locks are verified before the proposal is stored. Coin stakes are whole
+ * wikicoins quoted now and re-checked at acceptance.
  */
 
 import { NextResponse } from 'next/server';
@@ -54,6 +55,8 @@ export async function POST(request: Request) {
         return fail('A card cannot be on both sides of the trade.', 400);
       case 'NOTE_TOO_LONG':
         return fail('Notes must be 280 characters or fewer.', 400);
+      case 'BAD_COINS':
+        return fail('Coin stakes must be whole non-negative wikicoins.', 400);
     }
   }
 
@@ -85,6 +88,10 @@ export async function POST(request: Request) {
         return fail(FAVORITE_LOCK_MESSAGE, 400, {
           code: FAVORITE_LOCK_CODE,
           userCardId: result.userCardId,
+        });
+      case 'insufficient_funds':
+        return fail('You cannot cover the wikicoin stake on your side.', 409, {
+          code: 'INSUFFICIENT_FUNDS',
         });
       case 'ok':
         return NextResponse.json({ trade: result.trade }, { status: 201 });

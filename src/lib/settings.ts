@@ -19,9 +19,9 @@ export function parseSoundPreference(raw: string | null | undefined): boolean {
   return raw !== 'off';
 }
 
-/** Stored blur preference: only an explicit 'on' blurs. */
+/** Stored blur preference: only an explicit 'off' disables. On by default. */
 export function parseArtworkBlur(raw: string | null | undefined): boolean {
-  return raw === 'on';
+  return raw !== 'off';
 }
 
 function readKey(key: string): string | null {
@@ -53,9 +53,9 @@ export function useSoundEnabled(): [boolean, (next: boolean) => void] {
   return [enabled, set];
 }
 
-/** Blur card artwork (photosensitivity / moderation comfort). Off by default. */
+/** Blur card artwork (photosensitivity / moderation comfort). On by default. */
 export function useArtworkBlur(): [boolean, (next: boolean) => void] {
-  const [blur, setBlurState] = useState(false);
+  const [blur, setBlurState] = useState(true);
   useEffect(() => {
     setBlurState(parseArtworkBlur(readKey(ARTWORK_BLUR_KEY)));
     const onStorage = (event: StorageEvent) => {

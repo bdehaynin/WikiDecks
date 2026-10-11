@@ -38,16 +38,17 @@ afterEach(() => {
 });
 
 describe('GET /api/cron/guild-monthly-reset', () => {
-  it('settles bare when no secret is configured (dev)', async () => {
+  it('halts with 503 when no secret is configured', async () => {
     mockedReset.mockResolvedValue(SETTLED);
     const res = await GET(tick('GET'));
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(SETTLED);
+    expect(res.status).toBe(503);
+    expect(mockedReset).not.toHaveBeenCalled();
   });
 
   it('accepts POST ticks too', async () => {
+    vi.stubEnv('CRON_SECRET', 's3cret');
     mockedReset.mockResolvedValue(SETTLED);
-    expect((await POST(tick('POST'))).status).toBe(200);
+    expect((await POST(tick('POST', 's3cret'))).status).toBe(200);
   });
 
   it('demands the bearer secret when configured', async () => {
@@ -64,8 +65,11 @@ describe('GET /api/cron/guild-monthly-reset', () => {
   });
 
   it('replays settled months instead of paying twice', async () => {
+    vi.stubEnv('CRON_SECRET', 's3cret');
     mockedReset.mockResolvedValue({ ...SETTLED, guildsZeroed: 0, alreadySettled: true });
-    const body = (await (await GET(tick('GET'))).json()) as { alreadySettled: boolean };
+    const body = (await (await GET(tick('GET', 's3cret'))).json()) as {
+      alreadySettled: boolean;
+    };
     expect(body.alreadySettled).toBe(true);
   });
 });

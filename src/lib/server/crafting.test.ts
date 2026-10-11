@@ -9,16 +9,33 @@
  * (covered in `lib/cards/variants.test.ts`).
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   nextCraftTier,
+  tradeUp,
   TRADE_UP_INPUT_COUNT,
   TRADE_UP_SUCCESSORS,
   validateBulkTradeUpInput,
   validateTradeUpInput,
 } from './crafting';
 import { TRADE_UP_PANEL } from '@/components/trade-up-panel';
+
+vi.mock('@/lib/prisma', () => {
+  const tx = {
+    userCard: { findMany: vi.fn(), deleteMany: vi.fn() },
+    auction: { findFirst: vi.fn() },
+    tradeCard: { findFirst: vi.fn() },
+  };
+  return { prisma: { ...tx, $transaction: (callback: (tx: unknown) => unknown) => callback(tx) } };
+});
+
+import { prisma } from '@/lib/prisma';
+
+const mockedCopies = vi.mocked(prisma.userCard.findMany);
+const mockedDelete = vi.mocked(prisma.userCard.deleteMany);
+const mockedAuction = vi.mocked(prisma.auction.findFirst);
+const mockedTradeCard = vi.mocked(prisma.tradeCard.findFirst);
 
 describe('TRADE_UP_INPUT_COUNT', () => {
   it('consumes five copies per craft', () => {
@@ -76,7 +93,30 @@ describe('nextCraftTier', () => {
 
   it('stops at the ceiling', () => {
     expect(nextCraftTier('LEGENDARY')).toBeNull();
-    expect(nextCraftTier('LEGENDARY_PLUS')).toBeNull();
+  });
+});
+
+describe('tradeUp ceiling guard', () => {
+  function legendaryCopy(id: string) {
+    return {
+      id,
+      userId: 'u-1',
+      inAuction: false,
+      card: { rarity: 'LEGENDARY', categories: ['Science'] },
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedCopies.mockResolvedValue(['a', 'b', 'c', 'd', 'e'].map(legendaryCopy) as never);
+    mockedAuction.mockResolvedValue(null);
+    mockedTradeCard.mockResolvedValue(null);
+  });
+
+  it('refuses Legendary inputs before deleting anything', async () => {
+    const result = await tradeUp('u-1', ['a', 'b', 'c', 'd', 'e']);
+    expect(result).toEqual({ kind: 'no_higher_tier' });
+    expect(mockedDelete).not.toHaveBeenCalled();
   });
 });
 

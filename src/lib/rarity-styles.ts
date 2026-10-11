@@ -29,7 +29,6 @@ export const RARITY_COLORS: Record<RarityTier, RarityColors> = {
   SUPER_RARE: { base: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.45)' },
   ULTRA_RARE: { base: '#ec4899', glow: 'rgba(236, 72, 153, 0.5)' },
   LEGENDARY: { base: '#f59e0b', glow: 'rgba(245, 158, 11, 0.55)' },
-  LEGENDARY_PLUS: { base: '#ff2d55', glow: 'rgba(255, 45, 85, 0.6)' },
 };
 
 /** Text colour for the tier name. */
@@ -40,7 +39,6 @@ export const RARITY_TEXT: Record<RarityTier, string> = {
   SUPER_RARE: 'text-rarity-super-rare',
   ULTRA_RARE: 'text-rarity-ultra-rare',
   LEGENDARY: 'text-rarity-legendary',
-  LEGENDARY_PLUS: 'text-rarity-legendary-plus',
 };
 
 /** Filled chip used for the tier name on a card and in filter lists. */
@@ -54,8 +52,6 @@ export const RARITY_CHIP: Record<RarityTier, string> = {
     'bg-rarity-ultra-rare/15 text-rarity-ultra-rare ring-1 ring-inset ring-rarity-ultra-rare/40',
   LEGENDARY:
     'bg-rarity-legendary/15 text-rarity-legendary ring-1 ring-inset ring-rarity-legendary/40',
-  LEGENDARY_PLUS:
-    'bg-rarity-legendary-plus/15 text-rarity-legendary-plus ring-1 ring-inset ring-rarity-legendary-plus/40',
 };
 
 /**
@@ -82,5 +78,4 @@ export const HOLO_BORDER: Record<RarityTier, string> = {
   SUPER_RARE: 'ring-2 ring-violet-400/70 shadow-[0_0_24px_-4px_rgba(139,92,246,0.55)]',
   ULTRA_RARE: 'ring-2 ring-pink-400/70 shadow-[0_0_24px_-4px_rgba(236,72,153,0.55)]',
   LEGENDARY: 'ring-2 ring-amber-300/80 shadow-[0_0_28px_-4px_rgba(245,158,11,0.6)]',
-  LEGENDARY_PLUS: 'ring-2 ring-rose-400/80 shadow-[0_0_28px_-4px_rgba(255,45,85,0.65)]',
 };

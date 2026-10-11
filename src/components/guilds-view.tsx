@@ -4,7 +4,7 @@
  * components/guilds-view.tsx
  * ---------------------------------------------------------------------------
  * The guilds hub: browse + search public guilds, found one, or run the
- * member dashboard (roster, scores, chat, achievements).
+ * member dashboard (roster, scores, chat, guild achievements).
  *
  * ## Data flow
  *
@@ -18,7 +18,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
-  Award,
   ArrowLeftRight,
   Crown,
   Loader2,
@@ -28,6 +27,7 @@ import {
   Search,
   Send,
   Shield,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
@@ -36,14 +36,12 @@ import {
   ApiError,
   createGuild,
   errorMessage,
-  getAchievementProgress,
   getGuildMessages,
   getMyGuild,
   joinGuild,
   leaveGuild,
   listGuilds,
   postGuildMessage,
-  type AchievementEntry,
   type GuildChatMessage,
   type GuildListEntry,
   type MyGuild,
@@ -53,8 +51,9 @@ import { cn } from '@/lib/cn';
 
 import { TradeProposalModal } from './trade-proposal-modal';
 import { useToast } from './toast-provider';
+import { EmptyState } from './empty-state';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 
-const SEARCH_DEBOUNCE_MS = 300;
 const CHAT_POLL_MS = 5_000;
 
 export function GuildsView() {
@@ -62,31 +61,20 @@ export function GuildsView() {
 
   const [myGuild, setMyGuild] = useState<MyGuild | null>(null);
   const [directory, setDirectory] = useState<GuildListEntry[]>([]);
-  const [achievements, setAchievements] = useState<AchievementEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
   const [showCreate, setShowCreate] = useState(false);
 
   const isSignedIn = Boolean(session?.user);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [search]);
-
   const refresh = useCallback(async () => {
     setError(null);
     try {
-      const [mine, browsed, unlocked] = await Promise.all([
-        getMyGuild(),
-        listGuilds(debouncedSearch),
-        getAchievementProgress().catch(() => ({ entries: [] as AchievementEntry[] })),
-      ]);
+      const [mine, browsed] = await Promise.all([getMyGuild(), listGuilds(debouncedSearch)]);
       setMyGuild(mine.guild);
       setDirectory(browsed.guilds);
-      setAchievements(unlocked.entries);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         setMyGuild(null);
@@ -154,7 +142,6 @@ export function GuildsView() {
       ) : myGuild ? (
         <GuildDashboard
           guild={myGuild}
-          achievements={achievements}
           onChanged={() => {
             setIsLoading(true);
             void refresh();
@@ -315,21 +302,21 @@ function GuildBrowser({
           ))}
         </ul>
       ) : (
-        <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-          <Users className="h-9 w-9 text-slate-600" aria-hidden />
-          <h2 className="text-lg font-semibold text-white">
-            {search ? 'No guilds match that search' : 'No guilds yet'}
-          </h2>
-          <p className="max-w-md text-sm text-slate-400">
-            {search
+        <EmptyState
+          icon={<Users className="h-9 w-9 text-slate-600" aria-hidden />}
+          title={search ? 'No guilds match that search' : 'No guilds yet'}
+          description={
+            search
               ? 'Try a different name - or found the guild yourself.'
-              : 'Found the first guild and plant your flag at the top of the board.'}
-          </p>
-          <button type="button" onClick={onCreate} className="btn-primary mt-1">
-            <Plus className="h-4 w-4" aria-hidden />
-            Found a guild
-          </button>
-        </div>
+              : 'Found the first guild and plant your flag at the top of the board.'
+          }
+          action={
+            <button type="button" onClick={onCreate} className="btn-primary mt-1">
+              <Plus className="h-4 w-4" aria-hidden />
+              Found a guild
+            </button>
+          }
+        />
       )}
     </div>
   );
@@ -489,15 +476,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
 // Dashboard (members)
 // ---------------------------------------------------------------------------
 
-function GuildDashboard({
-  guild,
-  achievements,
-  onChanged,
-}: {
-  guild: MyGuild;
-  achievements: AchievementEntry[];
-  onChanged: () => void;
-}) {
+function GuildDashboard({ guild, onChanged }: { guild: MyGuild; onChanged: () => void }) {
   const [isLeaving, setIsLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
@@ -522,8 +501,6 @@ function GuildDashboard({
       setConfirmingLeave(false);
     }
   }
-
-  const unlocked = achievements.filter((entry) => entry.unlocked);
 
   return (
     <div className="space-y-6">
@@ -675,46 +652,15 @@ function GuildDashboard({
         />
       ) : null}
 
-      {/* ---------------------------------------------------- Achievements */}
-      <section className="panel space-y-3 p-4" aria-label="Achievements">
+      {/* ----------------------------------------- Guild achievements */}
+      <section className="panel space-y-2 p-4" aria-label="Guild achievements">
         <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-          <Award className="h-4 w-4 text-amber-400" aria-hidden />
-          Achievements
-          {unlocked.length > 0 ? (
-            <span className="font-mono text-xs tabular-nums text-slate-500">
-              {unlocked.length}/{achievements.length} unlocked
-            </span>
-          ) : null}
+          <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
+          Guild achievements
         </h3>
-        {achievements.length > 0 ? (
-          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {achievements.map((entry) => (
-              <li
-                key={entry.code}
-                className={cn(
-                  'rounded-lg px-3 py-2 ring-1 ring-inset',
-                  entry.unlocked
-                    ? 'bg-amber-400/10 ring-amber-400/30'
-                    : 'bg-surface-sunken opacity-60 ring-surface-border',
-                )}
-                title={entry.unlocked ? 'Unlocked' : 'Locked'}
-              >
-                <p
-                  className={cn(
-                    'text-sm font-medium',
-                    entry.unlocked ? 'text-amber-200' : 'text-slate-400',
-                  )}
-                >
-                  {entry.unlocked ? '★ ' : '☆ '}
-                  {entry.name}
-                </p>
-                <p className="text-xs text-slate-500">{entry.description}</p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-slate-500">No achievements yet.</p>
-        )}
+        <p className="text-sm text-slate-500">
+          Collective guild achievements live here. Rally your roster - the first season starts soon.
+        </p>
       </section>
     </div>
   );

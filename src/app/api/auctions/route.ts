@@ -85,6 +85,7 @@ export async function GET(request: Request) {
         { displayTitle: { contains: search, mode: 'insensitive' } },
         { wikiTitle: { contains: search, mode: 'insensitive' } },
         { snippet: { contains: search, mode: 'insensitive' } },
+        { primaryCategory: { contains: search, mode: 'insensitive' } },
       ];
     }
 
@@ -185,7 +186,7 @@ export async function POST(request: Request) {
       case 'USER_CARD_ID_REQUIRED':
         return fail('userCardId is required.', 400);
       case 'BAD_STARTING_BID':
-        return fail('startingBid must be an integer of at least 1 coin.', 400);
+        return fail('startingBid must be an integer of at least 1 wikicoin.', 400);
       case 'BAD_BUYOUT':
         return fail('buyoutPrice must be an integer above the starting bid.', 400);
       case 'BAD_DURATION':

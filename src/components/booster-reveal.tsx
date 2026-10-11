@@ -86,7 +86,7 @@ export function BoosterReveal({ opening }: BoosterRevealProps) {
 
       {opening.downgraded ? (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
-          This pool has no cards in every tier, so a few pulls came in below their rolled rarity.
+          This pool has no cards at every rarity, so a few pulls came in below their rolled rarity.
           You are never given a rarer card than the published odds promise.
         </p>
       ) : null}

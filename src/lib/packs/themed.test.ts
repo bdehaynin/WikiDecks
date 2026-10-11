@@ -102,9 +102,7 @@ describe('dealThemeIndexes', () => {
     const dealt = dealThemeIndexes(5, 5, (i) => tiers[i]!, random);
     expect([...new Set(dealt)]).toHaveLength(5);
     const ranks = dealt.map((i) =>
-      ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY', 'LEGENDARY_PLUS'].indexOf(
-        tiers[i]!,
-      ),
+      ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'].indexOf(tiers[i]!),
     );
     expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
   });

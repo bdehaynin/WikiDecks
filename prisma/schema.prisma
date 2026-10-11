@@ -33,6 +33,8 @@ datasource db {
 
 /// Card rarity. Mirrors `RARITY_TIERS` in `src/lib/scoring.ts` — if you change
 /// one, change the other, or generated cards will fail to map onto this enum.
+/// Legendary is the ceiling: any card can still roll shiny via the global
+/// 1-in-3,000 draw regardless of base rarity.
 enum Rarity {
   COMMON
   PC
@@ -40,7 +42,6 @@ enum Rarity {
   SUPER_RARE
   ULTRA_RARE
   LEGENDARY
-  LEGENDARY_PLUS
 }
 
 enum AuctionStatus {
@@ -79,9 +80,10 @@ model User {
   showcaseCards  String[] @default([])
   showcaseTheme  String   @default("default_slate")
   showcaseThemes String[] @default(["default_slate"])
-  /// Moderation: blur every card photo until toggled off (device-local
-  /// `localStorage` mirrors this so signed-out browsing still respects it).
-  blurArtwork Boolean @default(false)
+  /// Moderation: blur every flagged card photo by default; unchecking the
+  /// box in `/settings` opts out (device-local `localStorage` mirrors this
+  /// so signed-out browsing still respects it).
+  blurArtwork Boolean @default(true)
   bio    String?
   /// Free-booster stockpile (see `lib/boosters.ts`). `freeBoosters` is the
   /// last reconciled count; `lastPackRefillAt` anchors the accrual clock
@@ -133,6 +135,7 @@ model User {
   guildsLed       Guild[]        @relation("GuildLeader")
   guildMembership GuildMember[]
   guildWishes     GuildWishlist[]
+  profileWishlist ProfileWishlist[]
   guildMessages   GuildMessage[] @relation("GuildMessageAuthor")
   achievements    UserAchievement[]
   categoryRewardClaims CategoryRewardClaim[]
@@ -215,6 +218,7 @@ model Card {
 
   owners   UserCard[]
   wantedBy GuildWishlist[]
+  profileWantedBy ProfileWishlist[]
   purchases PackPurchaseCard[]
   sales    MarketSale[]
   avatarUsers User[] @relation("UserAvatarCard")
@@ -431,6 +435,12 @@ model Auction {
   currentBid Int           @default(0)
   /// Mirrors the latest `Bid` row; null while nobody has bid.
   highestBidderId String?
+  /// Proxy ceiling: the standing holder's hidden maximum. When a rival bid
+  /// lands below it, the engine auto-defends instead of yielding. Null
+  /// means no proxy (plain highest-bid-wins). Denormalized escrow state,
+  /// not a relation: a dangling id simply never defends.
+  proxyBidderId String?
+  proxyCeiling  Int?
   expiresAt  DateTime
   status     AuctionStatus @default(ACTIVE)
   createdAt  DateTime      @default(now())
@@ -509,6 +519,10 @@ model Trade {
   status       String     @default("PENDING")
   senderNote   String?
   receiverNote String?
+  /// Wikicoins the sender adds on top of their cards.
+  senderCoins  Int        @default(0)
+  /// Wikicoins the receiver adds on top of their cards.
+  receiverCoins Int       @default(0)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   /// Set when the trade reaches a terminal state.
@@ -639,6 +653,25 @@ model GuildWishlist {
   @@unique([guildId, userId])
   @@index([guildId])
   @@map("guild_wishlist")
+}
+
+/// A player's public wishlist: article-level wants visible on profiles.
+///
+/// Unlike the client-local wishlist in `lib/card-details.ts` (a device
+/// cache with notify prefs), these rows are the shareable source visitors
+/// read on the profile Wishlist tab. One row per player per article.
+model ProfileWishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  cardId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardId])
+  @@index([userId])
+  @@map("profile_wishlist")
 }
 
 /// Monthly season ledger: one row per settled month (`YYYY-MM`).

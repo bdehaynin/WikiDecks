@@ -1,0 +1,98 @@
+/**
+ * lib/server/trades.test.ts
+ * ---------------------------------------------------------------------------
+ * Engine tests for the trade lifecycle race guards: the terminal stamp is
+ * conditional on PENDING, so a concurrent answer wins instead of
+ * double-applying. A lost race reports `not_pending` and rolls the
+ * attempt's moves back with it.
+ *
+ * The transaction body runs against a fake tx (no live database); what
+ * this pins is the guard contract, not Prisma itself.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { respondTrade } from './trades';
+
+vi.mock('server-only', () => ({}));
+
+vi.mock('@/lib/prisma', () => {
+  const tx = {
+    trade: { findUnique: vi.fn(), updateMany: vi.fn() },
+    auction: { findMany: vi.fn(), updateMany: vi.fn() },
+    userCard: { update: vi.fn() },
+    user: { updateMany: vi.fn(), update: vi.fn() },
+    tradeCard: { findMany: vi.fn() },
+  };
+  return { prisma: { ...tx, $transaction: (callback: (tx: unknown) => unknown) => callback(tx) } };
+});
+
+import { prisma } from '@/lib/prisma';
+
+const mockedFind = vi.mocked(prisma.trade.findUnique);
+const mockedStamp = vi.mocked(prisma.trade.updateMany);
+const mockedAuctions = vi.mocked(prisma.auction.findMany);
+const mockedMoves = vi.mocked(prisma.userCard.update);
+const mockedRivals = vi.mocked(prisma.tradeCard.findMany);
+const mockedAuctionCancel = vi.mocked(prisma.auction.updateMany);
+
+function pendingTrade() {
+  return {
+    id: 't-1',
+    status: 'PENDING',
+    senderId: 'u-sender',
+    receiverId: 'u-me',
+    senderCoins: 0,
+    receiverCoins: 0,
+    offeredCards: [
+      {
+        userCardId: 'copy-a',
+        side: 'SENDER',
+        userCard: { id: 'copy-a', userId: 'u-sender', cardId: 'card-a', isFavorite: false },
+      },
+      {
+        userCardId: 'copy-b',
+        side: 'RECEIVER',
+        userCard: { id: 'copy-b', userId: 'u-me', cardId: 'card-b', isFavorite: false },
+      },
+    ],
+  } as never;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedFind.mockResolvedValue(pendingTrade());
+  mockedAuctions.mockResolvedValue([]);
+  mockedRivals.mockResolvedValue([]);
+  mockedAuctionCancel.mockResolvedValue({ count: 0 });
+});
+
+describe('respondTrade race guards', () => {
+  it('accepts cleanly when the stamp lands', async () => {
+    mockedStamp.mockResolvedValue({ count: 1 });
+    const result = await respondTrade('u-me', 't-1', 'ACCEPT');
+    expect(result).toEqual({
+      kind: 'ok',
+      tradeId: 't-1',
+      status: 'ACCEPTED',
+      invalidatedTrades: 0,
+      invalidatedAuctions: 0,
+    });
+    expect(mockedStamp).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 't-1', status: 'PENDING' } }),
+    );
+    expect(mockedMoves).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports not_pending when a rival answer wins the race', async () => {
+    mockedStamp.mockResolvedValue({ count: 0 });
+    const result = await respondTrade('u-me', 't-1', 'ACCEPT');
+    expect(result).toEqual({ kind: 'not_pending' });
+  });
+
+  it('rejects through the same conditional stamp', async () => {
+    mockedStamp.mockResolvedValue({ count: 1 });
+    const result = await respondTrade('u-me', 't-1', 'REJECT');
+    expect(result).toMatchObject({ kind: 'ok', status: 'REJECTED' });
+  });
+});

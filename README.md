@@ -238,7 +238,7 @@ for the win. Combat math and quiz generation live in `src/lib/duels.ts`
 | Rule        | Detail                                                                                        |
 | ----------- | --------------------------------------------------------------------------------------------- |
 | Decks       | 3 unique owned cards per side; bot draws randomly, PvP fields the 3 strongest                 |
-| Quiz scale  | Questions per round by the challenger's card rarity: 1/2/2/3/4/5/5 (C/PC/R/SR/UR/L/L+)        |
+| Quiz scale  | Questions per round by the challenger's card rarity: 1/2/2/3/4/5 (C/PC/R/SR/UR/L)             |
 | Combat      | Per round: boosted challenger ATK vs opponent DEF, and vice versa; damage floored at zero     |
 | Quiz boost  | +20% attack and +10 score points per correct answer                                           |
 | Match score | Sum of the 3 round scores; ties break on summed card power, then stand as a draw              |
@@ -278,17 +278,16 @@ Step function over the 30-day pageview total from
 
 | Tier       | 30-day pageviews | Badge |
 | ---------- | ---------------- | ----- |
-| Common     | `< 300`          | `C`   |
-| Uncommon   | `< 3K`           | `PC`  |
-| Rare       | `< 30K`          | `R`   |
-| Super Rare | `< 200K`         | `SR`  |
-| Ultra Rare | `< 1.2M`         | `UR`  |
-| Legendary  | `< 5M`           | `L`   |
-| Legendary+ | `>= 5M`          | `L+`  |
+| Common     | `< 50`           | `C`   |
+| Uncommon   | `50 – 249`       | `PC`  |
+| Rare       | `250 – 999`      | `R`   |
+| Super Rare | `1,000 – 4,999`  | `SR`  |
+| Ultra Rare | `5,000 – 19,999` | `UR`  |
+| Legendary  | `20,000+`        | `L`   |
 
-Legendary+ is reserved for breakout phenomena — nothing observed (max
-~1.8M) has ever qualified. Power bonuses climb 0/10/25/50/90/150/220 down
-the ladder, so L/L+ lift power far beyond raw ATK+DEF.
+Legendary is the ceiling. Power bonuses climb 0/10/25/50/90/150 down
+the ladder, so L lifts power far beyond raw ATK+DEF. Any card can still
+roll shiny via the global 1-in-3,000 draw regardless of base rarity.
 
 Observed reference points (Oct 2026): `Racket (programming language)` 3.3K,
 `Dune (novel)` 80K, `Taylor Swift` 574K, `ChatGPT` 1.8M.
@@ -405,10 +404,12 @@ wiki-masters-english/
 │   │       ├── stripe/portal/      Customer Portal link
 │   │       ├── stripe/webhook/     Grant coins + PRO (signature-verified)
 │   │       ├── auctions/           GET board; POST: list a copy (tier-capped)
-│   │       ├── auctions/bid/       Escrowed bids (refunds outbid players)
+│   │       ├── auctions/bid/       Escrowed bids + proxy ceilings (anti-sniping)
 │   │       ├── auctions/settle/    Close expired listings, credit sellers
 │   │       ├── auctions/cancel/    Withdraw an unbid listing
 │   │       ├── auctions/create/    Listing alias for trading clients
+│   │       ├── cron/auctions-settle/ Timer settlement sweep (CRON_SECRET)
+│   │       ├── cron/guild-monthly-reset/ Season settlement tick (CRON_SECRET)
 │   │       ├── market/stats/       Summary public, history PRO-gated
 │   │       ├── market/history/     Per-card realised prices (PRO only)
 │   │       ├── guilds/             GET directory (ranked); POST create/join/leave
@@ -416,7 +417,8 @@ wiki-masters-english/
 │   │       ├── guilds/mine/        Caller's guild + scored roster
 │   │       ├── leaderboard/        Top players + top guilds (public)
 │   │       ├── achievements/       Catalogue + unlock state
-│   │       ├── trades/             GET buckets; POST create/respond
+│   │       ├── trades/             GET buckets; POST create/respond/counter
+│   │       ├── wishlist/           GET public wants; POST want/unwant
 │   │       ├── users/inventory/    Public cards for the trade picker
 │   │       ├── duels/allowance/     Read-only daily allowance
 │   │       ├── duels/history/       Recent duels with labels
@@ -483,6 +485,8 @@ wiki-masters-english/
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | for pay  | Publishable key (`pk_test_...` / `pk_live_...`) for checkout redirects        |
 | `STRIPE_PRO_PRICE_ID`                | for pay  | Recurring $9.99 USD/month PRO price (`price_...`)                             |
 | `SEED_DEMO_PASSWORD`                 | no       | Password for the seeded demo account (default `wikidecks-demo`)               |
+| `CRON_SECRET`                        | **yes**  | Bearer secret for `/api/cron/*` ticks (unset halts with 503)                  |
+| `CLOUDFLARE_TURNSTILE_SECRET_KEY`    | **yes**  | Bot-check secret (unset fails closed in production)                           |
 | `WIKIMEDIA_USER_AGENT`               | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429                   |
 | `WIKIPEDIA_ORIGIN`                   | no       | Override the API host (tests/mocks)                                           |
 | `WIKIMEDIA_ORIGIN`                   | no       | Override the pageviews host                                                   |
@@ -496,26 +500,26 @@ wiki-masters-english/
 
 ## Available scripts
 
-| Script                  | Description                                 |
-| ----------------------- | ------------------------------------------- |
-| `npm run dev`           | Start the dev server                        |
-| `npm run build`         | Production build                            |
-| `npm start`             | Serve the production build                  |
-| `npm run typecheck`     | `tsc --noEmit`                              |
-| `npm run test`          | Vitest unit tests (scoring + pack draws)    |
-| `npm run test:watch`    | Vitest in watch mode                        |
-| `npm run lint`          | ESLint (flat config)                        |
-| `npm run lint:fix`      | ESLint with autofix                         |
-| `npm run format`        | Prettier write                              |
-| `npm run format:check`  | Prettier check                              |
-| `npm run verify`        | typecheck + lint + format:check             |
-| `npm run db:generate`   | Generate the Prisma client                  |
-| `npm run db:push`       | Push schema straight to the database (dev)  |
-| `npm run db:migrate`    | Create/apply a migration                    |
-| `npm run db:deploy`     | Apply migrations (production)               |
-| `npm run db:studio`     | Prisma Studio                               |
-| `npm run db:seed`       | Generate 25 cards + the demo account        |
-| `npm run cards:preview` | Print live stat breakdowns (balance tuning) |
+| Script                  | Description                                        |
+| ----------------------- | -------------------------------------------------- |
+| `npm run dev`           | Start the dev server                               |
+| `npm run build`         | Production build                                   |
+| `npm start`             | Serve the production build                         |
+| `npm run typecheck`     | `tsc --noEmit`                                     |
+| `npm run test`          | Vitest suite (unit + mocked-tx engine/route tests) |
+| `npm run test:watch`    | Vitest in watch mode                               |
+| `npm run lint`          | ESLint (flat config)                               |
+| `npm run lint:fix`      | ESLint with autofix                                |
+| `npm run format`        | Prettier write                                     |
+| `npm run format:check`  | Prettier check                                     |
+| `npm run verify`        | typecheck + lint + format:check                    |
+| `npm run db:generate`   | Generate the Prisma client                         |
+| `npm run db:push`       | Push schema straight to the database (dev)         |
+| `npm run db:migrate`    | Create/apply a migration                           |
+| `npm run db:deploy`     | Apply migrations (production)                      |
+| `npm run db:studio`     | Prisma Studio                                      |
+| `npm run db:seed`       | Generate 25 cards + the demo account               |
+| `npm run cards:preview` | Print live stat breakdowns (balance tuning)        |
 
 ---
 
@@ -695,11 +699,12 @@ The signed-in player's inventory. Requires a session.
 curl 'localhost:3000/api/collection?rarity=ULTRA_RARE&q=einstein&limit=50' -b '…'
 ```
 
-Accepts `rarity`, `q`, `tag`, `favoritesOnly` and `limit` (capped at 200).
-`q` matches title, wiki title or snippet text; `tag` matches one player tag
-exactly. Returns the cards (with `userCardId`, `isFavorite` and `tags`), the
-distinct `userTags` list for the filter dropdown, plus the player's live
-`coins` balance, `subscriptionTier` and `isPro` (the sidebar coin counter
+Accepts `rarity`, `q`, `tag`, `category`, `favoritesOnly` and `limit` (capped at 200).
+`q` matches title, wiki title, snippet text or collection name; `tag` matches one player tag
+exactly; `category` matches one collection set (VTE `primaryCategory`) exactly.
+Returns the cards (with `userCardId`, `isFavorite` and `tags`), the
+distinct `userTags` and `userCollections` lists for the filter dropdowns, plus the player's live
+`coins` balance, `subscriptionTier` and `isPro` (the sidebar wikicoin counter
 reads those; gated routes still re-check).
 
 Starring is `POST /api/collection/favorite {"userCardId","isFavorite"}`;
@@ -751,14 +756,51 @@ rates below with a guaranteed Rare-or-better floor. `429` when empty (with
 
 ### Official drop rates (free booster, per card)
 
-| C   | PC  | R   | SR  | UR   | L     | L+    |
-| --- | --- | --- | --- | ---- | ----- | ----- |
-| 60% | 22% | 11% | 5%  | 1.6% | 0.38% | 0.02% |
+| C   | PC  | R   | SR  | UR   | L    |
+| --- | --- | --- | --- | ---- | ---- |
+| 60% | 22% | 11% | 5%  | 1.6% | 0.4% |
 
 Paid boosters keep their own differentiated tables (the monetisation
 ladder); only the free booster rolls on this table, so its odds are exactly
 the published ones. The guarantee upgrades (never downgrades) one slot when
 nothing hits Rare, keeping every rate an honest lower bound.
+
+### Pack opening presentation
+
+The reveal is a staged client animation over a server-decided `PackOpening`
+(laser cut → foil tear → peek → flip stack → summary grid), so effects can
+never desynchronise from what was minted. Sound lives in
+[`src/lib/audio.ts`](src/lib/audio.ts): pack-tear, card-flip and legendary
+sting one-shots plus an ambient loop for the sequence, all honoring the
+settings mute switch live and degrading silently when assets are missing.
+Drop-in MP3s expected under `public/audio/` (`bgm-ambient`, `pack-open`,
+`card-flip`, `legendary-reveal`). A Legendary top card earns the dramatic
+treatment: golden aura, slow 1.6s flip, pre-flip stage shiver, expanded
+focus and the sting (all motion-safe for reduced-motion players).
+
+### Sensitive content filtering
+
+Wikipedia exposes no content-rating API, so cards carry a stored
+`isSensitive` flag computed from the article's own metadata (title, short
+description, category names) at seed time and on every on-demand mint or
+re-seed. [`src/lib/sensitivity.ts`](src/lib/sensitivity.ts) defines the
+deterministic standard: case-insensitive word-start-anchored stems for
+explicit adult/graphic terms (so `pornography` and `corpses` flag but
+`Heart` and `Brain` never do), whole-word matching for short signals that
+hide inside innocent words (`rape` flags assault coverage, not `rapeseed`),
+and per-field exemptions for known-benign technical phrases (`execution
+unit`, speculative/out-of-order execution). Rendering is double-gated: the
+account blur switch (on by default — uncheck in settings to show sensitive
+artwork) AND the flag must both hold, with a
+per-card "Click to reveal" peek that never opens the details modal.
+
+### Notification bell polling
+
+`GET /api/notifications` aggregates outbids, requests, offers, challenges,
+invites and wishlist lots; read state is a device-local watermark. The bell
+polls every 45s, accelerating to every 5s on `/auctions` and `/marketplace`
+so outbid and wishlist alerts land inside the anti-sniping window. Hidden
+tabs skip ticks and navigating away restores the standard cadence.
 
 ### Friends, messages, profile, catalog
 
@@ -773,6 +815,9 @@ nothing hits Rare, keeping every rate an honest lower bound.
   receipts) and `GET /api/messages/threads` — friends-only both ways.
 - `GET /api/profile` (self) and `GET /api/users/profile?userId=` (public) —
   Dex level, lifetime stats, top-5 showcase, catalogue completion %.
+- `GET /api/wishlist?userId=` — public wanted-article list behind the
+  profile Wishlist tab; `POST /api/wishlist/want` and
+  `POST /api/wishlist/unwant` (`{"cardId"}`) curate it (signed-in, idempotent).
 - `GET /api/catalog` — public encyclopedia with rarity counts, `q` and
   `rarity` filters.
 
@@ -785,10 +830,10 @@ pageviews), falling back to its most popular non-maintenance Wikipedia
 category (`lib/categories/popular.ts`). The winning set name lands in
 `Card.primaryCategory`, so `GET /api/collections/sets` and
 `POST /api/collections/claims` work unchanged whatever the source.
-Completing a set (`owned == total`) unlocks a coin reward of
-`total × 100 × multiplier(rarest tier)` (1x Common … 8x Legendary+), claimed
+Completing a set (`owned == total`) unlocks a wikicoin reward of
+`total × 100 × multiplier(rarest rarity)` (1x Common … 5x Legendary), claimed
 once via `POST /api/collections/claims {"category"}` — the unique
-`(userId, category)` pair turns double submits into `409`, and the coins
+`(userId, category)` pair turns double submits into `409`, and the wikicoins
 land in the same transaction, immediately spendable in the Auction House.
 `GET /api/collections/sets` returns every set with progress, reward, claim
 state and card previews (unowned render as silhouettes).
@@ -806,8 +851,9 @@ past the tier cap (5 FREE / 10 PRO); `409` if the copy is already listed.
 
 ### `GET /api/auctions`
 
-Board query: `?mine=1`, `?rarity=`, `?q=` (title, wiki title or snippet) and
-`?sort=` — `ending` (default), `recent` (newest first), `lowest` / `highest`
+Board query: `?mine=1`, `?rarity=`, `?q=` (title, wiki title, snippet or
+collection name) and `?sort=` — `ending` (default), `recent` (newest first),
+`lowest` / `highest`
 by effective price (standing bid, reserve while unbid; ties break on expiry).
 Legacy values `new`, `price_asc`, `price_desc` still map.
 
@@ -816,15 +862,19 @@ Legacy values `new`, `price_asc`, `price_desc` still map.
 ```bash
 curl -X POST localhost:3000/api/auctions/bid \
   -H 'Content-Type: application/json' -b '…' \
-  -d '{"auctionId":"…","amount":150}'
+  -d '{"auctionId":"…","amount":150,"maxBid":300}'
 ```
 
 Escrowed bidding: the amount leaves the bidder's balance immediately and the
 previous highest bidder is refunded in the same transaction. Opening bids must
-meet `startingBid`; later bids must raise by at least 1 coin. `201` on
-success; `402` for insufficient coins, `409` when too low (`minimum` in the
-body) or when the bidder already owns the card, `410` once the clock runs
-out, `403` on your own listing.
+meet `startingBid`; later bids must raise by at least +1 and +5%, whichever
+demands more. An optional `maxBid` registers a proxy ceiling that
+auto-defends later bids up to that amount (you only ever pay the minimum to
+lead). A bid in the last 10 seconds extends the clock a minute out
+(anti-sniping); the result reports `extended` and `proxyDefended`. `201` on
+success; `402` for insufficient wikicoins, `409` when too low (`minimum` in
+the body), outpaced (`OUTPACED` - the board moved mid-bid), or a malformed
+ceiling, `410` once the clock runs out, `403` on your own listing.
 
 ### `POST /api/auctions/settle`
 
@@ -832,7 +882,10 @@ Closes expired `ACTIVE` listings: ownership moves to the highest bidder, the
 seller is credited, and a `MarketSale` row records the realised price.
 Bidless listings expire with no movement. Omit the body to settle every due
 listing (the marketplace page does this on load); pass `{"auctionId":"…"}`
-for one. Permissionless apart from sign-in, and idempotent.
+for one. Permissionless apart from sign-in, and idempotent: every terminal
+write is conditional on `ACTIVE`, so a double tick or a settle-vs-buyout
+race pays at most once. `GET|POST /api/cron/auctions-settle` runs the same
+sweep on a timer (requires `CRON_SECRET`, 503 without it).
 
 ### `GET /api/market/history`
 
@@ -880,12 +933,17 @@ curl -X POST localhost:3000/api/trades/create \
   -d '{"receiverId":"…","senderCardIds":["…"],"receiverCardIds":["…"]}'
 ```
 
-Proposes a swap pinning exact owned copies (1–6 per side). `201` on success;
-`409` for stale ownership, auction-locked cards, or duplicate holdings.
+Proposes a swap pinning exact owned copies (1–6 per side), optionally with
+wikicoin stakes (`senderCoins`/`receiverCoins`, whole non-negative numbers).
+`201` on success; `409` for stale ownership, auction-locked cards, duplicate
+holdings, or an uncovered sender stake.
 Answering is `POST /api/trades/respond {"tradeId":"…","action":"ACCEPT"}` —
-ACCEPT atomically swaps ownership, stamps ACCEPTED, and cancels rival
-pending trades plus live auctions on those copies. `GET /api/trades` returns
-incoming/outgoing/history buckets.
+ACCEPT atomically swaps ownership, moves both coin stakes, stamps ACCEPTED,
+and cancels rival pending trades plus live auctions on those copies.
+Countering is `POST /api/trades/counter` with the same body plus `tradeId` —
+only the receiver may counter, back to the same partner; the original is
+rejected with the counter note and a fresh trade goes out with swapped roles.
+`GET /api/trades` returns incoming/outgoing/history buckets.
 
 ### `POST /api/duels/match`
 
@@ -938,7 +996,7 @@ Returns `201` with the created user, `400` for invalid input (or a missing bot
 token), `403` for a rejected bot challenge, `409` if the
 email or username is taken, or `429` past the per-IP registration budget
 (10 attempts / 10 minutes, with a `Retry-After` hint). New accounts start
-with **1,000 coins**.
+with **0 wikicoins** and a full 10-pack stockpile.
 
 All other auth endpoints (`/api/auth/signin`, `/api/auth/session`,
 `/api/auth/callback/*`, `/api/auth/signout`, `/api/auth/csrf`) are NextAuth's.
@@ -1138,14 +1196,12 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   `market_sales` for the PRO history chart.
 - **In-memory caching and rate limiting.** Both are per-process. A
   multi-instance deployment needs Redis.
-- **No integration tests.** `npm test` covers the pure layers (`scoring.ts`
-  stat math, `packs.ts` seeded draws, `pro.ts` entitlements, artwork
-  precedence, product catalogue, duel combat + rarity-scaled quiz + match
-  scoring, auction bidding/escrow/
-  settlement rules). The purchase, webhook,
-  perk, auction, duel, guild and trade routes were reviewed by hand (the duel allowance SQL
-  was additionally executed against real Postgres semantics) but nothing
-  re-checks them automatically. Route-level integration tests are the obvious
+- **No live-database integration tests.** `npm test` covers pure layers plus
+  route/engine suites with mocked transactions (auction escrow + race guards,
+  trade lifecycle, crafting, wishlist, settlement ticks, pack rules, duel
+  combat, market math). Nothing runs against real Postgres semantics yet -
+  the duel allowance SQL was executed by hand, and the newer hand-written
+  migrations are SQL-reviewed but unapplied. A live-DB job is the obvious
   next step.
 
 ---

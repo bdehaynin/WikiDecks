@@ -55,6 +55,15 @@ export class SlidingWindowLimiter {
 /** Registration abuse guard: 10 accounts per 10 minutes per IP. */
 export const registerLimiter = new SlidingWindowLimiter(10, 10 * 60 * 1000);
 
+/**
+ * Credential-stuffing guards for sign-in: 20 attempts per 10 minutes per
+ * IP (roomy enough for shared NAT, tight enough to blunt spraying) plus 10
+ * attempts per 15 minutes per email (blunts targeted guessing even when the
+ * attacker rotates addresses). Either ceiling denies the attempt.
+ */
+export const loginIpLimiter = new SlidingWindowLimiter(20, 10 * 60 * 1000);
+export const loginEmailLimiter = new SlidingWindowLimiter(10, 15 * 60 * 1000);
+
 /** Best-effort client identity for limiting: first forwarded address. */
 export function clientIpFromHeaders(headers: Headers): string {
   const forwarded = headers.get('x-forwarded-for');

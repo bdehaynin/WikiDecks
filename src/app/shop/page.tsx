@@ -5,7 +5,7 @@ import { ShopView } from '@/components/shop-view';
 export const metadata: Metadata = {
   title: 'Cosmetics Shop',
   description:
-    'Preview, buy and equip pack-opening play mats and room backgrounds with coins or Stripe.',
+    'Preview, buy and equip pack-opening play mats and room backgrounds with wikicoins or Stripe.',
 };
 
 /**

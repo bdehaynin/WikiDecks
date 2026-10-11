@@ -20,18 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import {
-  Bot,
-  Coins,
-  Loader2,
-  LogIn,
-  Play,
-  RotateCcw,
-  Search,
-  Skull,
-  Swords,
-  Trophy,
-} from 'lucide-react';
+import { Bot, Loader2, LogIn, Play, RotateCcw, Search, Skull, Swords, Trophy } from 'lucide-react';
 
 import {
   ApiError,
@@ -50,12 +39,13 @@ import {
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { DECK_SIZE, questionsForRarity } from '@/lib/duels';
-import { formatNumber } from '@/lib/format';
+import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { RarityBadge } from './rarity-badge';
+import { WikicoinIcon } from './wikicoin-icon';
 
 type Stage =
   | { name: 'setup' }
@@ -214,7 +204,7 @@ export function DuelsView() {
         await refreshPlayer();
         notify(
           result.winner === 'challenger'
-            ? `Victory! +${formatNumber(result.rewards?.challengerGranted ?? 0)} coins.`
+            ? `Victory! +${formatWikicoins(result.rewards?.challengerGranted ?? 0)}.`
             : result.winner === 'draw'
               ? 'Draw. Both sides take the draw purse.'
               : 'Defeat. Your deck fought bravely.',
@@ -929,7 +919,7 @@ function ResultStage({
         </p>
 
         <p className="flex items-center gap-1.5 text-sm text-amber-300">
-          <Coins className="h-4 w-4" aria-hidden />+{formatNumber(granted)} coins
+          <WikicoinIcon />+{formatWikicoins(granted)}
         </p>
       </div>
 

@@ -25,7 +25,7 @@
 
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
-import { Coins, Loader2, LogIn, PackageOpen, TriangleAlert } from 'lucide-react';
+import { Loader2, LogIn, PackageOpen, TriangleAlert } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 
 import { getPack, type PackDefinition, type PackOpening } from '@/lib/packs';
@@ -38,13 +38,14 @@ import {
   type PurchaseResult,
   type PurchaseSlot,
 } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
+import { WikicoinIcon } from './wikicoin-icon';
 
 interface PackPurchasePanelProps {
   pack: PackDefinition;
@@ -148,9 +149,8 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
           <p className="text-sm text-slate-400">
             Spent{' '}
             <span className="font-mono tabular-nums text-white">
-              {formatNumber(lastPurchase?.cost ?? pack.cost)}
-            </span>{' '}
-            coins
+              {formatWikicoins(lastPurchase?.cost ?? pack.cost)}
+            </span>
             {lastPurchase && lastPurchase.refundedCoins > 0 ? (
               <>
                 {' '}
@@ -168,7 +168,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
             onClick={() => void buy()}
             disabled={isBuying || !botCheckPassed}
             className="btn-ghost"
-            title={`Costs ${formatNumber(pack.cost)} coins`}
+            title={`Costs ${formatWikicoins(pack.cost)}`}
           >
             <PackageOpen className={cn('h-4 w-4', isBuying && 'animate-pulse')} aria-hidden />
             {isBuying ? 'Opening…' : `Buy another (${formatNumber(pack.cost)})`}
@@ -198,7 +198,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
         <div className="text-right">
           <p className="text-[11px] uppercase tracking-wider text-slate-500">Your balance</p>
           <p className="flex items-center justify-end gap-1 font-mono text-xl tabular-nums text-white">
-            <Coins className="h-4 w-4 text-amber-400" aria-hidden />
+            <WikicoinIcon />
             {coins === null ? '-' : formatNumber(coins)}
           </p>
         </div>
@@ -210,12 +210,8 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
         disabled={isBuying || coins === null || !canAfford || !botCheckPassed}
         className="btn-primary mt-5 w-full sm:w-auto"
       >
-        {isBuying ? (
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-        ) : (
-          <Coins className="h-4 w-4" aria-hidden />
-        )}
-        {isBuying ? 'Minting cards…' : `Buy for ${formatNumber(pack.cost)} coins`}
+        {isBuying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <WikicoinIcon />}
+        {isBuying ? 'Minting cards…' : `Buy for ${formatWikicoins(pack.cost)}`}
       </button>
 
       {isTurnstileConfigured ? (

@@ -28,10 +28,22 @@ interface AuthFormProps {
   mode: AuthMode;
 }
 
+/**
+ * Same-origin callback guard: only absolute app paths (`/pack`, …) are
+ * honoured. Anything else (absolute URLs, protocol-relative `//evil`,
+ * blank) falls back to the pack stage, so a crafted
+ * `/login?callbackUrl=https://evil…` link cannot bounce a fresh session
+ * off-site after sign-in.
+ */
+export function safeCallbackUrl(raw: string | null | undefined): string {
+  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')) return raw;
+  return '/pack';
+}
+
 export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get('callbackUrl') ?? '/pack';
+  const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'));
 
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -136,7 +148,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       </h1>
       <p className="mt-1 text-sm text-slate-400">
         {isRegister
-          ? 'New accounts start with 1,000 coins and 10 booster packs.'
+          ? 'New accounts start with 10 booster packs. Earn wikicoins through play.'
           : 'Collect cards generated from English Wikipedia.'}
       </p>
 

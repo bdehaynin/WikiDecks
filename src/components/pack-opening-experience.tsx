@@ -27,7 +27,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, Wand2 } from 'lucide-react';
+import { Sparkles, Volume2, VolumeX, Wand2 } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
@@ -36,9 +36,22 @@ import { STANDARD_VARIANT } from '@/lib/cards/variants';
 import type { RarityTier } from '@/lib/scoring';
 import { RARITY_LABELS, rarityRank } from '@/lib/scoring';
 import { PLAY_MATS, ROOM_BACKGROUNDS, useStageCosmetics } from '@/lib/cosmetics';
+import {
+  playCardFlip,
+  playLegendaryReveal,
+  playPackOpen,
+  startBackgroundMusic,
+  stopBackgroundMusic,
+} from '@/lib/audio';
+import { useSoundEnabled } from '@/lib/settings';
 import { cn } from '@/lib/cn';
 
 import { WikiCard } from './wiki-card';
+
+/** True when a pull earns the dramatic treatment: Legendary is the ceiling. */
+export function isLegendaryReveal(rarity: RarityTier | undefined): boolean {
+  return rarity === 'LEGENDARY';
+}
 
 type Phase = 'sealed' | 'tearing' | 'peeking' | 'stack';
 
@@ -50,7 +63,6 @@ const RARITY_GLOW: Record<RarityTier, string> = {
   SUPER_RARE: 'shadow-[0_0_24px_-2px_rgba(236,72,153,0.9)]',
   ULTRA_RARE: 'shadow-[0_0_26px_-2px_rgba(251,191,36,0.95)]',
   LEGENDARY: 'shadow-[0_0_30px_-2px_rgba(251,146,60,1)]',
-  LEGENDARY_PLUS: 'shadow-[0_0_30px_-2px_rgba(212,175,55,1)]',
 };
 
 const DRAG_THRESHOLD_PX = 110;
@@ -66,6 +78,7 @@ export function PackOpeningExperience({
   const [flipped, setFlipped] = useState<boolean[]>(() => opening.cards.map(() => false));
   const [tray, setTray] = useState<number[]>([]);
   const [streamerGlow, setStreamerGlow] = useState(true);
+  const [soundOn, setSound] = useSoundEnabled();
   // Server slots when signed in, device-local picks for guests.
   const { mat, room, selectMat, selectRoom } = useStageCosmetics();
   const completed = useRef(false);
@@ -81,7 +94,8 @@ export function PackOpeningExperience({
   }, [opening.seed, opening.cards]);
 
   // Hands-free opening chain: laser cut, foil tear, peek, auto-deal.
-  // Timings zero out for reduced-motion players (instant cut).
+  // Timings zero out for reduced-motion players (instant cut). The tear
+  // plays the pack-opening SFX; the ambient loop runs for the sequence.
   useEffect(() => {
     const reduced =
       typeof window !== 'undefined' &&
@@ -101,8 +115,24 @@ export function PackOpeningExperience({
     };
   }, [opening.seed]);
 
+  // Foil tear SFX lands exactly on the tearing phase.
+  useEffect(() => {
+    if (phase === 'tearing') void playPackOpen();
+  }, [phase, opening.seed]);
+
+  // Ambient music for the sequence; stops when the stage unmounts.
+  useEffect(() => {
+    startBackgroundMusic();
+    return () => stopBackgroundMusic();
+  }, [opening.seed]);
+
   const remaining = opening.cards.map((_, index) => index).filter((index) => !tray.includes(index));
   const top = remaining[0];
+  const topRarity = top === undefined ? undefined : opening.deliveredRarities[top];
+  // Legendary on top earns the dramatic treatment: golden aura, slow flip,
+  // sting and (pre-flip) a shiver of anticipation.
+  const legendaryTop = top !== undefined && isLegendaryReveal(topRarity);
+  const legendaryPending = legendaryTop && !(flipped[top as number] ?? false);
   // Golden anticipation for SR-or-better pulls, from peeking onward.
   const rarePull = opening.deliveredRarities.some(
     (rarity) => rarityRank(rarity) >= rarityRank('SUPER_RARE'),
@@ -116,20 +146,34 @@ export function PackOpeningExperience({
     }
   }, [tray, total, onComplete]);
 
+  function flipSound(legendary: boolean) {
+    void (legendary ? playLegendaryReveal() : playCardFlip());
+  }
+
   function flipTop() {
     if (top === undefined) return;
+    flipSound(isLegendaryReveal(opening.deliveredRarities[top]));
     setFlipped((current) => current.map((value, index) => (index === top ? true : value)));
   }
 
   function trayTop() {
     if (top === undefined) return;
+    flipSound(isLegendaryReveal(opening.deliveredRarities[top]));
     setFlipped((current) => current.map((value, index) => (index === top ? true : value)));
     setTray((current) => [...current, top]);
   }
 
   function revealAll() {
+    void playCardFlip();
     setFlipped(opening.cards.map(() => true));
     setTray(opening.cards.map((_, index) => index));
+  }
+
+  function toggleSound() {
+    const next = !soundOn;
+    setSound(next);
+    if (!next) stopBackgroundMusic();
+    else startBackgroundMusic();
   }
 
   return (
@@ -218,19 +262,34 @@ export function PackOpeningExperience({
               'relative mx-auto max-w-xl rounded-2xl border p-6',
               mat.surface,
               mat.rail,
+              legendaryPending && 'motion-safe:animate-legendary-shake',
             )}
           >
             {rarePull ? <SparkleBurst seed={`${opening.seed}-stack`} /> : null}
+            {legendaryTop ? <LegendaryAura seed={opening.seed} /> : null}
             {top !== undefined ? (
-              <div className="flex justify-center">
-                <DraggableFlipCard
-                  card={opening.cards[top] as DisplayCard}
-                  variant={opening.variants[top]}
-                  flipped={flipped[top] ?? false}
-                  glow={streamerGlow}
-                  onFlip={flipTop}
-                  onRemove={trayTop}
-                />
+              <div className="flex flex-col items-center">
+                {legendaryTop ? (
+                  <p
+                    role="status"
+                    aria-label="Legendary pull"
+                    className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-300 ring-1 ring-inset ring-amber-400/40"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                    Legendary pull
+                  </p>
+                ) : null}
+                <div className={cn(legendaryTop && 'scale-105 sm:scale-110')}>
+                  <DraggableFlipCard
+                    card={opening.cards[top] as DisplayCard}
+                    variant={opening.variants[top]}
+                    flipped={flipped[top] ?? false}
+                    glow={streamerGlow}
+                    legendary={legendaryTop}
+                    onFlip={flipTop}
+                    onRemove={trayTop}
+                  />
+                </div>
               </div>
             ) : null}
             {remaining.length > 1 ? (
@@ -251,6 +310,21 @@ export function PackOpeningExperience({
               <Sparkles className="h-3.5 w-3.5" aria-hidden />
               Streamer glow
             </label>
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-pressed={soundOn}
+              aria-label={soundOn ? 'Mute opening sounds' : 'Unmute opening sounds'}
+              title={soundOn ? 'Mute sounds' : 'Unmute sounds'}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface-sunken px-2.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
+            >
+              {soundOn ? (
+                <Volume2 className="h-4 w-4" aria-hidden />
+              ) : (
+                <VolumeX className="h-4 w-4" aria-hidden />
+              )}
+              Sound
+            </button>
             <button type="button" onClick={revealAll} className="btn-ghost">
               <Wand2 className="h-4 w-4" aria-hidden />
               Reveal all
@@ -343,6 +417,23 @@ function SparkleBurst({ seed, count = 26 }: { seed: string; count?: number }) {
     </div>
   );
 }
+/**
+ * Intense golden aura behind a Legendary top card: layered radial glow plus
+ * a slow-pulsing ring. Decorative only - the "Legendary pull" status line
+ * carries the announcement for assistive tech.
+ */
+function LegendaryAura({ seed }: { seed: string }) {
+  return (
+    <div aria-hidden data-testid="legendary-aura" className="pointer-events-none absolute inset-0">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_55%_at_50%_45%,rgba(245,158,11,0.28),transparent)] motion-reduce:opacity-70" />
+      <div
+        className="absolute left-1/2 top-[8%] h-72 w-72 -translate-x-1/2 rounded-full ring-2 ring-amber-300/50 motion-safe:animate-legendary-pulse"
+        style={{ filter: `hue-rotate(${seed.length % 12}deg)` }}
+      />
+    </div>
+  );
+}
+
 function bestPullLabel(opening: PackOpening): string {
   let best: RarityTier | null = null;
   for (const rarity of opening.deliveredRarities) {
@@ -371,6 +462,7 @@ function DraggableFlipCard({
   variant,
   flipped,
   glow,
+  legendary,
   onFlip,
   onRemove,
 }: {
@@ -378,6 +470,8 @@ function DraggableFlipCard({
   variant: CardVariant | undefined;
   flipped: boolean;
   glow: boolean;
+  /** Legendary pulls flip deliberately slowly with a golden edge. */
+  legendary?: boolean;
   onFlip: () => void;
   onRemove: () => void;
 }) {
@@ -442,8 +536,10 @@ function DraggableFlipCard({
     >
       <div className="[perspective:900px]">
         <div
+          data-testid={legendary ? 'legendary-flip' : undefined}
           className={cn(
-            'relative aspect-[5/7] transition-transform duration-500 [transform-style:preserve-3d] motion-reduce:transition-none',
+            'relative aspect-[5/7] transition-transform [transform-style:preserve-3d] motion-reduce:transition-none',
+            legendary ? 'duration-[1600ms]' : 'duration-500',
             flipped && '[transform:rotateY(180deg)]',
           )}
         >

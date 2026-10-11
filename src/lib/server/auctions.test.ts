@@ -1,0 +1,239 @@
+/**
+ * lib/server/auctions.test.ts
+ * ---------------------------------------------------------------------------
+ * Engine tests for auction concurrency guards: every terminal write is
+ * conditional, so a rival bid, buyout or settlement winning the race turns
+ * the loser into a retryable outcome instead of double-applying.
+ *
+ * The transaction bodies run against a fake tx (no live database); what
+ * this pins is the guard contract, not Prisma itself.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { buyoutAuction, cancelListing, placeBid, settleDueAuctions } from './auctions';
+
+vi.mock('@/lib/prisma', () => {
+  const tx = {
+    auction: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      updateMany: vi.fn(),
+      update: vi.fn(),
+    },
+    user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
+    userCard: { update: vi.fn(), findUnique: vi.fn() },
+    bid: { create: vi.fn() },
+    trade: { updateMany: vi.fn() },
+    marketSale: { create: vi.fn() },
+  };
+  return { prisma: { ...tx, $transaction: (callback: (tx: unknown) => unknown) => callback(tx) } };
+});
+
+import { prisma } from '@/lib/prisma';
+
+const tx = prisma as unknown as {
+  auction: {
+    findUnique: ReturnType<typeof vi.fn>;
+    findMany: ReturnType<typeof vi.fn>;
+    updateMany: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+  };
+  user: {
+    updateMany: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    findUnique: ReturnType<typeof vi.fn>;
+  };
+  userCard: { update: ReturnType<typeof vi.fn> };
+  bid: { create: ReturnType<typeof vi.fn> };
+  marketSale: { create: ReturnType<typeof vi.fn> };
+};
+
+function liveAuction() {
+  return {
+    id: 'a-1',
+    status: 'ACTIVE',
+    sellerId: 'u-seller',
+    startingBid: 100,
+    currentBid: 100,
+    highestBidderId: 'u-prev',
+    expiresAt: new Date(Date.now() + 3_600_000),
+    userCardId: 'copy-1',
+    userCard: { cardId: 'card-1' },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  tx.user.findUnique.mockResolvedValue({ coins: 1000 });
+});
+
+describe('placeBid race guard', () => {
+  it('claims the standing bid before moving escrow', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', amount: 150 });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 'a-1', status: 'ACTIVE', currentBid: 100 }),
+      }),
+    );
+    expect(tx.bid.create).toHaveBeenCalled();
+  });
+
+  it('reports outpaced when a rival moves the board first', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toEqual({ kind: 'outpaced' });
+    expect(tx.bid.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('placeBid proxy defense', () => {
+  function proxiedAuction() {
+    return {
+      ...liveAuction(),
+      proxyBidderId: 'u-proxy',
+      proxyCeiling: 300,
+    };
+  }
+
+  beforeEach(() => {
+    tx.auction.findUnique.mockResolvedValue(proxiedAuction());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    tx.user.findUnique.mockResolvedValue({ coins: 500 });
+  });
+
+  it('auto-defends a standing proxy at the new minimum', async () => {
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', defended: true });
+    // minNextBid(150) = max(151, ceil(150 * 1.05)) = 158.
+    expect(tx.auction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'a-1' },
+        data: expect.objectContaining({ currentBid: 158, highestBidderId: 'u-proxy' }),
+      }),
+    );
+    // Challenger refunded in full; both bids stay on the ledger.
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'u-me' }, data: { coins: { increment: 150 } } }),
+    );
+    expect(tx.bid.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('yields and clears the proxy when the ceiling falls short', async () => {
+    tx.auction.findUnique.mockResolvedValue({
+      ...proxiedAuction(),
+      proxyCeiling: 120,
+    });
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', defended: false });
+    expect(tx.auction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'a-1' },
+        data: { proxyBidderId: null, proxyCeiling: null },
+      }),
+    );
+  });
+
+  it('registers a ceiling above the paid amount', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    const result = await placeBid('a-1', 'u-me', 150, 400);
+    expect(result).toMatchObject({ kind: 'ok', defended: false });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ proxyBidderId: 'u-me', proxyCeiling: 400 }),
+      }),
+    );
+  });
+});
+
+describe('placeBid anti-sniping', () => {
+  beforeEach(() => {
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    tx.user.findUnique.mockResolvedValue({ coins: 500 });
+  });
+
+  it('extends the clock when bidding inside the snipe window', async () => {
+    tx.auction.findUnique.mockResolvedValue({
+      ...liveAuction(),
+      expiresAt: new Date(Date.now() + 5_000),
+    });
+    const before = Date.now();
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', extended: true });
+    const claim = tx.auction.updateMany.mock.calls[0]?.[0] as {
+      data: { expiresAt?: Date };
+    };
+    const extended = claim.data.expiresAt?.getTime() ?? 0;
+    expect(extended).toBeGreaterThanOrEqual(before + 60_000);
+    expect(extended).toBeLessThanOrEqual(Date.now() + 60_000);
+  });
+
+  it('leaves the clock alone outside the window', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', extended: false });
+    const claim = tx.auction.updateMany.mock.calls[0]?.[0] as {
+      data: { expiresAt?: Date };
+    };
+    expect(claim.data.expiresAt).toBeUndefined();
+  });
+});
+describe('buyoutAuction race guard', () => {
+  function buyoutRow() {
+    return { ...liveAuction(), buyoutPrice: 500 };
+  }
+
+  it('contests a buyout that loses the stamp instead of double-spending', async () => {
+    tx.auction.findUnique.mockResolvedValue(buyoutRow());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    const result = await buyoutAuction('a-1', 'u-me');
+    expect(result).toEqual({ kind: 'contested' });
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+    expect(tx.marketSale.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('cancelListing race guard', () => {
+  it('backs off when a bid lands mid-cancel', async () => {
+    tx.auction.findUnique.mockResolvedValue({ ...liveAuction(), currentBid: 0 });
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    const result = await cancelListing('a-1', 'u-seller');
+    expect(result).toEqual({ kind: 'not_active' });
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('settleOneAuction race guard', () => {
+  function dueAuction() {
+    return {
+      ...liveAuction(),
+      expiresAt: new Date(Date.now() - 1_000),
+      currentBid: 150,
+      highestBidderId: 'u-winner',
+    };
+  }
+
+  it('settles once and skips the re-run', async () => {
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue(dueAuction());
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    const first = await settleDueAuctions(new Date());
+    expect(first.settled).toHaveLength(1);
+    expect(first.settled[0]).toMatchObject({ auctionId: 'a-1', outcome: 'sold' });
+    expect(tx.userCard.update).toHaveBeenCalledTimes(1);
+
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    const second = await settleDueAuctions(new Date());
+    expect(second.settled).toHaveLength(0);
+    expect(tx.userCard.update).toHaveBeenCalledTimes(1);
+  });
+});

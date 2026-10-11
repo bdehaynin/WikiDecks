@@ -23,7 +23,6 @@ export const RARITY_REWARD_MULTIPLIER: Record<RarityTier, number> = {
   SUPER_RARE: 2,
   ULTRA_RARE: 3,
   LEGENDARY: 5,
-  LEGENDARY_PLUS: 8,
 };
 
 /**

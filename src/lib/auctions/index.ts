@@ -42,6 +42,15 @@ export const AUCTION_DEFAULT_DURATION_HOURS = 72;
 /** Upper bound on listing duration (one week). */
 export const AUCTION_MAX_DURATION_HOURS = 168;
 
+/**
+ * Anti-sniping: a valid bid landing this close to the clock extends the
+ * listing instead of ending it mid-click.
+ */
+export const SNIPE_WINDOW_MS = 10_000;
+
+/** Closing time granted by an anti-sniping extension, from the bid moment. */
+export const SNIPE_EXTENSION_MS = 60_000;
+
 /** Minimum state needed to price or validate a bid on an auction. */
 export interface AuctionLike {
   status: string;

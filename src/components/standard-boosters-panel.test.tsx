@@ -67,7 +67,7 @@ describe('StandardBoostersPanel countdown', () => {
     render(<StandardBoostersPanel />);
     await act(async () => {});
     expect(stageText()).toMatch(/9\s*\/\s*10/);
-    expect(screen.getByText(/prochain dans/i)).toBeTruthy();
+    expect(screen.getByText(/next in/i)).toBeTruthy();
     expect(screen.getByText('1:05')).toBeTruthy();
 
     await act(async () => {
@@ -102,22 +102,22 @@ describe('StandardBoostersPanel countdown', () => {
 });
 
 describe('StandardBoostersPanel minimalist layout', () => {
-  it('stacks a clean Ouvrir action above the compact counter box', async () => {
+  it('stacks a clean Open action above the compact counter box', async () => {
     mockedBoosters.mockResolvedValue(stock(9, 596_000));
     render(<StandardBoostersPanel />);
     await act(async () => {});
 
     const stage = screen.getByRole('region', { name: /standard booster/i });
-    const action = within(stage).getByRole('button', { name: /^ouvrir$/i });
+    const action = within(stage).getByRole('button', { name: /^open$/i });
     expect(action).toBeTruthy();
 
     // Compact status box: stock counter plus the live countdown, nothing else.
-    expect(screen.getByText(/paquets disponibles/i)).toBeTruthy();
-    expect(screen.getByText(/prochain dans/i)).toBeTruthy();
+    expect(screen.getByText(/packs available/i)).toBeTruthy();
+    expect(screen.getByText(/next in/i)).toBeTruthy();
     expect(screen.getByText('9:56')).toBeTruthy();
 
     // Vertical stack order: the action sits above the counter box.
-    const counter = screen.getByText(/paquets disponibles/i).closest('div');
+    const counter = screen.getByText(/packs available/i).closest('div');
     expect(counter).toBeTruthy();
     expect(action.compareDocumentPosition(counter!).toString()).toContain(
       String(Node.DOCUMENT_POSITION_FOLLOWING),
@@ -137,11 +137,11 @@ describe('StandardBoostersPanel exhausted state', () => {
     mockedBoosters.mockResolvedValue(stock(0, 510_000));
     render(<StandardBoostersPanel />);
     await act(async () => {});
-    expect(screen.getByText(/paquets disponibles/i)).toBeTruthy();
-    expect(screen.getByText(/prochain dans/i)).toBeTruthy();
+    expect(screen.getByText(/packs available/i)).toBeTruthy();
+    expect(screen.getByText(/next in/i)).toBeTruthy();
     expect(screen.getByText('8:30')).toBeTruthy();
     // The open action is replaced, not merely dimmed.
-    expect(screen.queryByRole('button', { name: /^ouvrir$/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^open$/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /open standard booster/i })).toBeNull();
     // Minimalist stage: no PRO upsell card polluting the empty state.
     expect(screen.queryByText(/WikiDecks PRO/)).toBeNull();
@@ -152,7 +152,7 @@ describe('StandardBoostersPanel exhausted state', () => {
     mockedCheckout.mockResolvedValue({ sessionId: 's-1', url: null });
     render(<StandardBoostersPanel />);
     await act(async () => {});
-    const cta = screen.getByRole('button', { name: /rechargez 10 paquets/i });
+    const cta = screen.getByRole('button', { name: /restock 10 packs/i });
     // House style: no em/en dashes anywhere in player-facing copy.
     expect(cta.textContent).not.toMatch(/[—–]/);
     expect(cta.textContent).toContain('$1.99');

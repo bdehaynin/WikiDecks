@@ -112,16 +112,16 @@ describe('FriendsView profile links', () => {
 });
 
 describe('FriendsView share button', () => {
-  it('copies the public profile link and toasts in French', async () => {
+  it('copies the public profile link and toasts confirmation', async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     render(<FriendsView />);
-    fireEvent.click(await screen.findByRole('button', { name: /partager/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^share$/i }));
     await vi.waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('http://localhost:3000/profile?userId=u-me');
     });
     await vi.waitFor(() => {
-      expect(mockedNotify).toHaveBeenCalledWith('Lien copié dans le presse-papier !', 'success');
+      expect(mockedNotify).toHaveBeenCalledWith('Link copied to clipboard!', 'success');
     });
     vi.unstubAllGlobals();
   });

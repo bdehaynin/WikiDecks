@@ -48,10 +48,11 @@ describe('rarityForPageviews', () => {
     expect(rarityForPageviews(Infinity).rarity).toBe('COMMON');
   });
 
-  it('never mints the reserved LEGENDARY_PLUS tier', () => {
+  it('caps the ladder at LEGENDARY for every view count', () => {
     for (const views of [0, 49, 50, 999, 5_000, 19_999, 20_000, 1e9]) {
-      expect(rarityForPageviews(views).rarity).not.toBe('LEGENDARY_PLUS');
+      expect(SPEC_RARITY_ORDER).toContain(rarityForPageviews(views).rarity);
     }
+    expect(SPEC_RARITY_ORDER.at(-1)).toBe('LEGENDARY');
   });
 });
 

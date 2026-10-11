@@ -1,7 +1,7 @@
 /**
  * lib/card-backgrounds.test.ts
  * ---------------------------------------------------------------------------
- * Unit tests for the rarity-to-background mapping: all seven tiers resolve
+ * Unit tests for the rarity-to-background mapping: all six rarities resolve
  * to distinct PNG URLs under the served directory.
  */
 
@@ -19,7 +19,6 @@ describe('CARD_BACKGROUNDS', () => {
       SUPER_RARE: '/card-backgrounds/super_rare.png',
       ULTRA_RARE: '/card-backgrounds/ultra_rare.png',
       LEGENDARY: '/card-backgrounds/legendary.png',
-      LEGENDARY_PLUS: '/card-backgrounds/legendary_plus.png',
     });
   });
 

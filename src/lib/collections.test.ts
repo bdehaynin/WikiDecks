@@ -17,9 +17,10 @@ describe('setReward', () => {
     expect(setReward(10, 'COMMON')).toBe(1000);
     // 10-card Legendary shelf: 10 × 100 × 5.
     expect(setReward(10, 'LEGENDARY')).toBe(5000);
-    // Fractional multipliers round to whole coins.
+    // Fractional multipliers round to whole wikicoins.
     expect(setReward(3, 'PC')).toBe(375);
-    expect(setReward(1, 'LEGENDARY_PLUS')).toBe(800);
+    // A single Legendary card still clears the floor: 1 x 100 x 5.
+    expect(setReward(1, 'LEGENDARY')).toBe(500);
   });
 
   it('floors degenerate sets honestly', () => {
@@ -33,7 +34,7 @@ describe('rarestInSet', () => {
   it('picks the rarest tier, COMMON when empty', () => {
     expect(rarestInSet(['COMMON', 'RARE', 'PC'])).toBe('RARE');
     expect(rarestInSet([])).toBe('COMMON');
-    expect(rarestInSet(['LEGENDARY', 'LEGENDARY_PLUS'])).toBe('LEGENDARY_PLUS');
+    expect(rarestInSet(['LEGENDARY', 'ULTRA_RARE'])).toBe('LEGENDARY');
   });
 });
 

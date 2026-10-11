@@ -42,7 +42,6 @@ const ALL_COMMON: Record<RarityTier, number> = {
   SUPER_RARE: 0,
   ULTRA_RARE: 0,
   LEGENDARY: 0,
-  LEGENDARY_PLUS: 0,
 };
 
 // ---------------------------------------------------------------------------
@@ -205,7 +204,6 @@ describe('drawRarity', () => {
       SUPER_RARE: 0,
       ULTRA_RARE: 0,
       LEGENDARY: 0,
-      LEGENDARY_PLUS: 0,
     };
     expect(() => drawRarity(empty, () => 0.5)).toThrow(/sum to zero/);
   });
@@ -317,14 +315,13 @@ describe('OFFICIAL_DROP_WEIGHTS', () => {
       RARE: 11,
       SUPER_RARE: 5,
       ULTRA_RARE: 1.6,
-      LEGENDARY: 0.38,
-      LEGENDARY_PLUS: 0.02,
+      LEGENDARY: 0.4,
     });
     expect(totalWeight(OFFICIAL_DROP_WEIGHTS)).toBeCloseTo(100, 10);
   });
 
   it('hits exact cumulative boundaries with stubbed rolls', () => {
-    // Cumulative edges (percent of 100): 60 / 82 / 93 / 98 / 99.6 / 99.98.
+    // Cumulative edges (percent of 100): 60 / 82 / 93 / 98 / 99.6 / 100.
     // Interior points only: exact edges are binary-float ambiguous.
     const cases: Array<[number, RarityTier]> = [
       [0, 'COMMON'],
@@ -338,9 +335,7 @@ describe('OFFICIAL_DROP_WEIGHTS', () => {
       [0.985, 'ULTRA_RARE'],
       [0.995, 'ULTRA_RARE'],
       [0.997, 'LEGENDARY'],
-      [0.9997, 'LEGENDARY'],
-      [0.9999, 'LEGENDARY_PLUS'],
-      [0.99999, 'LEGENDARY_PLUS'],
+      [0.9999, 'LEGENDARY'],
     ];
     for (const [roll, expected] of cases) {
       expect(drawRarity(OFFICIAL_DROP_WEIGHTS, () => roll)).toBe(expected);
