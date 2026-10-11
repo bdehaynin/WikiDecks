@@ -7,7 +7,7 @@
  * a craftable selector; a Common shelf shows the craft line.
  */
 
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CollectionCard } from '@/lib/api-client';
@@ -101,5 +101,72 @@ describe('TradeUpPanel Legendary ceiling', () => {
     await act(async () => {});
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.getByRole('button', { name: /^Trade up$/ })).toBeTruthy();
+    expect(screen.getByText(/Crafting 4 Common → 1 Uncommon/)).toBeTruthy();
+  });
+
+  it('publishes the per-tier price matrix', async () => {
+    mockedCollection.mockResolvedValue({
+      cards: [card('a', 'COMMON')],
+      totalCount: 1,
+      returnedCount: 1,
+      userTags: [],
+      userCollections: [],
+      coins: 0,
+      username: 'player',
+      subscriptionTier: 'FREE',
+      isPro: false,
+    });
+    render(<TradeUpPanel onCrafted={() => {}} />);
+    await act(async () => {});
+    const matrix = screen.getByTestId('trade-up-requirements').textContent ?? '';
+    expect(matrix).toMatch(/4 Common → 1 Uncommon/);
+    expect(matrix).toMatch(/6 Uncommon → 1 Rare/);
+    expect(matrix).toMatch(/10 Rare → 1 Super Rare/);
+    expect(matrix).toMatch(/15 Super Rare → 1 Ultra Rare/);
+    expect(matrix).toMatch(/25 Ultra Rare → 1 Legendary/);
+  });
+
+  it('requires six copies on an Uncommon shelf', async () => {
+    const pcs = Array.from({ length: 5 }, (_, index) => card(`p${index}`, 'PC'));
+    mockedCollection.mockResolvedValue({
+      cards: pcs,
+      totalCount: 5,
+      returnedCount: 5,
+      userTags: [],
+      userCollections: [],
+      coins: 0,
+      username: 'player',
+      subscriptionTier: 'FREE',
+      isPro: false,
+    });
+    render(<TradeUpPanel onCrafted={() => {}} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /Uncommon \(5\)/ }));
+    expect(screen.getByText(/Need 1 more unlocked Uncommon \(6 per craft/i)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /^Trade up$/ }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it('requires ten copies on a Rare shelf', async () => {
+    const rares = Array.from({ length: 9 }, (_, index) => card(`r${index}`, 'RARE'));
+    mockedCollection.mockResolvedValue({
+      cards: rares,
+      totalCount: 9,
+      returnedCount: 9,
+      userTags: [],
+      userCollections: [],
+      coins: 0,
+      username: 'player',
+      subscriptionTier: 'FREE',
+      isPro: false,
+    });
+    render(<TradeUpPanel onCrafted={() => {}} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /Rare \(9\)/ }));
+    expect(screen.getByText(/Need 1 more unlocked Rare \(10 per craft/i)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /^Trade up$/ }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 });

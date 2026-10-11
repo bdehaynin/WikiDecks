@@ -1,19 +1,20 @@
 /**
  * app/api/crafting/trade-up-bulk/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/crafting/trade-up-bulk` - fuse several groups of five in one
+ * `POST /api/crafting/trade-up-bulk` - fuse several same-tier groups in one
  * batch transaction.
  *
- * Body: `{ "userCardIds": ["…", ×5, ×10, …] }`. Ids chunk in order; every
- * group must be rarity-uniform and below the ceiling, or the whole batch
- * fails with nothing consumed. Rewards mint per group with the same
- * inheritance rules as the single trade-up.
+ * Body: `{ "userCardIds": ["…", …] }`. The whole batch must share one rarity
+ * below the ceiling, in an exact multiple of that tier's price (4/6/10/15/25
+ * from Common to Ultra Rare) - or the whole batch fails with nothing
+ * consumed. Rewards mint per group with the same inheritance rules as the
+ * single trade-up.
  */
 
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { tradeUpBulk, validateBulkTradeUpInput, TRADE_UP_INPUT_COUNT } from '@/lib/server/crafting';
+import { tradeUpBulk, validateBulkTradeUpInput } from '@/lib/server/crafting';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -41,11 +42,9 @@ export async function POST(request: Request) {
       case 'IDS_REQUIRED':
         return fail('userCardIds is required.', 400);
       case 'EMPTY':
-        return fail('Select at least five copies to craft.', 400);
+        return fail('Select at least one full set to craft.', 400);
       case 'DUPLICATE_IDS':
         return fail('Each input copy may only be used once.', 400);
-      case 'NOT_MULTIPLE':
-        return fail(`Bulk crafting needs multiples of ${TRADE_UP_INPUT_COUNT} copies.`, 400);
     }
   }
 
@@ -57,13 +56,19 @@ export async function POST(request: Request) {
       case 'not_owned':
         return fail('You can only craft copies you own.', 403);
       case 'mixed_rarity':
-        return fail('Every group of five must share one rarity.', 409, {
+        return fail('Every bulk batch must share one rarity.', 409, {
           code: 'MIXED_RARITY',
         });
       case 'no_higher_tier':
         return fail('Legendary copies cannot be traded up further.', 409, {
           code: 'MAX_TIER',
         });
+      case 'wrong_count':
+        return fail(
+          `Bulk crafting needs exact multiples of ${result.expected} copies of one rarity (got ${result.actual}).`,
+          400,
+          { code: 'WRONG_COUNT', expected: result.expected, actual: result.actual },
+        );
       case 'locked':
         return fail(
           result.reason === 'IN_AUCTION'

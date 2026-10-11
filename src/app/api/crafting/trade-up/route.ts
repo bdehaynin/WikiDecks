@@ -1,20 +1,22 @@
 /**
  * app/api/crafting/trade-up/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/crafting/trade-up` - fuse 5 copies of one rarity into 1 of the
- * next.
+ * `POST /api/crafting/trade-up` - fuse N copies of one rarity into 1 of the
+ * next (4 Common to Uncommon, 6 Uncommon to Rare, 10 Rare to Super Rare,
+ * 15 Super Rare to Ultra Rare, 25 Ultra Rare to Legendary).
  *
- * Body: `{ "userCardIds": ["…", ×5] }`. Every input must be owned, share one
- * rarity below Legendary, and sit outside auction escrow and pending trades.
- * When all five share a category tag the result is drawn from that tag's
- * target-rarity pool (`inheritedTag` names it); otherwise from the global
- * pool. The crafted copy rolls variants like any other pull.
+ * Body: `{ "userCardIds": ["…", …] }`. Every input must be owned, share one
+ * rarity below Legendary in exactly the tier's count, and sit outside auction
+ * escrow and pending trades. When all inputs share a category tag the result
+ * is drawn from that tag's target-rarity pool (`inheritedTag` names it);
+ * otherwise from the global pool. The crafted copy rolls variants like any
+ * other pull.
  */
 
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { tradeUp, validateTradeUpInput, TRADE_UP_INPUT_COUNT } from '@/lib/server/crafting';
+import { tradeUp, validateTradeUpInput } from '@/lib/server/crafting';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -41,8 +43,6 @@ export async function POST(request: Request) {
     switch (parsed.reason) {
       case 'IDS_REQUIRED':
         return fail('userCardIds is required.', 400);
-      case 'WRONG_COUNT':
-        return fail(`Trade-up needs exactly ${TRADE_UP_INPUT_COUNT} copies.`, 400);
       case 'DUPLICATE_IDS':
         return fail('Each input copy may only be used once.', 400);
     }
@@ -56,13 +56,19 @@ export async function POST(request: Request) {
       case 'not_owned':
         return fail('You can only craft copies you own.', 403);
       case 'mixed_rarity':
-        return fail('All five inputs must share one rarity.', 409, {
+        return fail('All inputs must share one rarity.', 409, {
           code: 'MIXED_RARITY',
         });
       case 'no_higher_tier':
         return fail('Legendary copies cannot be traded up further.', 409, {
           code: 'MAX_TIER',
         });
+      case 'wrong_count':
+        return fail(
+          `Trade-up needs exactly ${result.expected} copies of one rarity (got ${result.actual}).`,
+          400,
+          { code: 'WRONG_COUNT', expected: result.expected, actual: result.actual },
+        );
       case 'locked':
         return fail(
           result.reason === 'IN_AUCTION'

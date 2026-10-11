@@ -1,13 +1,16 @@
 /**
  * lib/server/crafting.ts
  * ---------------------------------------------------------------------------
- * Trade-up crafting: 5 copies of one rarity become 1 copy of the next.
+ * Trade-up crafting: N copies of one rarity become 1 copy of the next, with
+ * the price scaling by tier - 4 Commons to Uncommon, 6 Uncommons to Rare,
+ * 10 Rares to Super Rare, 15 Super Rares to Ultra Rare, and 25 Ultra Rares
+ * to Legendary.
  *
  * One Prisma transaction: validate the inputs (owned, uniform rarity, unlocked,
- * rarity has a successor), pick the result, delete the inputs, grant the
- * result with freshly rolled variants. Deleting first and granting inside
- * the same transaction keeps the collection consistent - a crash mid-craft
- * never eats cards without paying out.
+ * exact tier count, rarity has a successor), pick the result, delete the
+ * inputs, grant the result with freshly rolled variants. Deleting first and
+ * granting inside the same transaction keeps the collection consistent - a
+ * crash mid-craft never eats cards without paying out.
  *
  * ## Collection inheritance
  *
@@ -25,8 +28,24 @@ import { sharedCollectionTag, rollCardVariant, type CardVariant } from '@/lib/ca
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { TRADE_PENDING } from '../trades';
 
-/** Copies consumed per craft. */
-export const TRADE_UP_INPUT_COUNT = 5;
+/**
+ * Copies consumed per craft, by input tier - the full six-rung ladder, with
+ * Uncommon priced at 6 between the 4-copy Common step and the 10-copy Rare
+ * step. Legendary has no successor, so it carries null instead of a price.
+ */
+export const TRADE_UP_INPUT_COUNTS: Readonly<Record<RarityTier, number | null>> = {
+  COMMON: 4,
+  PC: 6,
+  RARE: 10,
+  SUPER_RARE: 15,
+  ULTRA_RARE: 25,
+  LEGENDARY: null,
+} as const;
+
+/** Copies one craft of `tier` consumes, or null at the ceiling. */
+export function tradeUpInputCount(tier: RarityTier): number | null {
+  return TRADE_UP_INPUT_COUNTS[tier] ?? null;
+}
 
 /** Successor tier per input tier; LEGENDARY has no successor. */
 export const TRADE_UP_SUCCESSORS: Readonly<Record<RarityTier, RarityTier | null>> = {
@@ -43,8 +62,13 @@ export function nextCraftTier(tier: RarityTier): RarityTier | null {
   return TRADE_UP_SUCCESSORS[tier] ?? null;
 }
 
-export type TradeUpInvalidReason = 'IDS_REQUIRED' | 'WRONG_COUNT' | 'DUPLICATE_IDS';
+export type TradeUpInvalidReason = 'IDS_REQUIRED' | 'DUPLICATE_IDS';
 
+/**
+ * Shape validation only: the exact count depends on the inputs' tier, which
+ * is only known after loading them, so the count is enforced inside the
+ * transaction (`wrong_count`) rather than here.
+ */
 export function validateTradeUpInput(
   userCardIds: unknown,
 ): { ok: true; ids: string[] } | { ok: false; reason: TradeUpInvalidReason } {
@@ -52,7 +76,7 @@ export function validateTradeUpInput(
     return { ok: false, reason: 'IDS_REQUIRED' };
   }
   const ids = userCardIds.filter((id): id is string => typeof id === 'string' && id.trim() !== '');
-  if (ids.length !== TRADE_UP_INPUT_COUNT) return { ok: false, reason: 'WRONG_COUNT' };
+  if (ids.length === 0) return { ok: false, reason: 'IDS_REQUIRED' };
   if (new Set(ids).size !== ids.length) return { ok: false, reason: 'DUPLICATE_IDS' };
   return { ok: true, ids };
 }
@@ -87,6 +111,7 @@ export type TradeUpResult =
   | { kind: 'not_owned' }
   | { kind: 'mixed_rarity' }
   | { kind: 'no_higher_tier' }
+  | { kind: 'wrong_count'; expected: number; actual: number }
   | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' }
   | { kind: 'exhausted' };
 
@@ -100,25 +125,24 @@ export type TradeUpBulkResult =
   | { kind: 'not_owned' }
   | { kind: 'mixed_rarity' }
   | { kind: 'no_higher_tier' }
+  | { kind: 'wrong_count'; expected: number; actual: number }
   | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' }
   | { kind: 'exhausted' };
 
 /**
- * Validate a bulk recipe: at least one full group of five, all distinct
- * ids. Group uniformity is checked against stored tiers in `tradeUpBulk`.
+ * Shape validation only: bulk batches must share one tier, whose price is
+ * only known after loading, so the multiple-of-tier-count check lives in
+ * the transaction (`wrong_count`) rather than here.
  */
 export function validateBulkTradeUpInput(
   userCardIds: unknown,
-):
-  | { ok: true; ids: string[] }
-  | { ok: false; reason: 'IDS_REQUIRED' | 'DUPLICATE_IDS' | 'EMPTY' | 'NOT_MULTIPLE' } {
+): { ok: true; ids: string[] } | { ok: false; reason: 'IDS_REQUIRED' | 'DUPLICATE_IDS' | 'EMPTY' } {
   if (!Array.isArray(userCardIds) || userCardIds.length === 0) {
     return { ok: false, reason: 'IDS_REQUIRED' };
   }
   const ids = userCardIds.filter((id): id is string => typeof id === 'string' && id.trim() !== '');
   if (ids.length === 0) return { ok: false, reason: 'EMPTY' };
   if (new Set(ids).size !== ids.length) return { ok: false, reason: 'DUPLICATE_IDS' };
-  if (ids.length % TRADE_UP_INPUT_COUNT !== 0) return { ok: false, reason: 'NOT_MULTIPLE' };
   return { ok: true, ids };
 }
 
@@ -260,10 +284,15 @@ export async function tradeUp(userId: string, userCardIds: string[]): Promise<Tr
 
     const tiers = new Set(guard.copies.map((copy) => copy.card.rarity));
     if (tiers.size !== 1) return { kind: 'mixed_rarity' } as const;
+    const fromTier = guard.copies[0]?.card.rarity as RarityTier;
     // Ceiling check before anything is deleted: Legendary inputs have no
     // successor, and the delete below cannot be undone on this path.
-    if (!nextCraftTier(guard.copies[0]?.card.rarity as RarityTier)) {
+    const required = tradeUpInputCount(fromTier);
+    if (required === null) {
       return { kind: 'no_higher_tier' } as const;
+    }
+    if (userCardIds.length !== required) {
+      return { kind: 'wrong_count', expected: required, actual: userCardIds.length } as const;
     }
 
     await tx.userCard.deleteMany({ where: { id: { in: userCardIds } } });
@@ -285,12 +314,14 @@ export async function tradeUp(userId: string, userCardIds: string[]): Promise<Tr
 }
 
 /**
- * Bulk trade-up: every full group of five crafts in a single transaction.
+ * Bulk trade-up: whole same-tier groups craft in a single transaction.
  *
- * Groups are chunked in input order and each must be tier-uniform (a mixed
- * group fails the whole batch - nothing is consumed). All inputs are
- * guarded up front, then deleted together before any reward mints, so a
- * mid-batch pool exhaustion cannot eat cards without paying out.
+ * The batch must share one tier (the panel only ever sends one tier at a
+ * time): the tier sets the group price, and the input count must be an
+ * exact multiple of it. Groups chunk in input order; a mixed batch fails
+ * with nothing consumed. All inputs are guarded up front, then deleted
+ * together before any reward mints, so a mid-batch pool exhaustion cannot
+ * eat cards without paying out.
  */
 export async function tradeUpBulk(
   userId: string,
@@ -300,20 +331,23 @@ export async function tradeUpBulk(
     const guard = await loadAndGuard(tx, userId, userCardIds);
     if (!guard.ok) return guard.result;
 
-    const byId = new Map(guard.copies.map((copy) => [copy.id, copy]));
-    const groups: LoadedCopy[][] = [];
-    for (let i = 0; i < userCardIds.length; i += TRADE_UP_INPUT_COUNT) {
-      const group = userCardIds.slice(i, i + TRADE_UP_INPUT_COUNT).map((id) => byId.get(id));
-      if (group.some((copy) => copy === undefined)) return { kind: 'not_found' } as const;
-      groups.push(group as LoadedCopy[]);
+    const tiers = new Set(guard.copies.map((copy) => copy.card.rarity));
+    if (tiers.size !== 1) return { kind: 'mixed_rarity' } as const;
+    const fromTier = guard.copies[0]?.card.rarity as RarityTier;
+    const required = tradeUpInputCount(fromTier);
+    if (required === null) {
+      return { kind: 'no_higher_tier' } as const;
+    }
+    if (userCardIds.length % required !== 0) {
+      return { kind: 'wrong_count', expected: required, actual: userCardIds.length } as const;
     }
 
-    for (const group of groups) {
-      const tiers = new Set(group.map((copy) => copy.card.rarity));
-      if (tiers.size !== 1) return { kind: 'mixed_rarity' } as const;
-      if (!nextCraftTier(group[0]?.card.rarity as RarityTier)) {
-        return { kind: 'no_higher_tier' } as const;
-      }
+    const byId = new Map(guard.copies.map((copy) => [copy.id, copy]));
+    const groups: LoadedCopy[][] = [];
+    for (let i = 0; i < userCardIds.length; i += required) {
+      const group = userCardIds.slice(i, i + required).map((id) => byId.get(id));
+      if (group.some((copy) => copy === undefined)) return { kind: 'not_found' } as const;
+      groups.push(group as LoadedCopy[]);
     }
 
     await tx.userCard.deleteMany({ where: { id: { in: userCardIds } } });

@@ -3,13 +3,16 @@
 /**
  * components/trade-up-panel.tsx
  * ---------------------------------------------------------------------------
- * Trade-up crafting: fuse 5 copies of one rarity into 1 of the next.
+ * Trade-up crafting: fuse N copies of one rarity into 1 of the next, with
+ * the price scaling by tier (4 Common to Uncommon, 6 Uncommon to Rare,
+ * 10 Rare to Super Rare, 15 Super Rare to Ultra Rare, 25 Ultra Rare to
+ * Legendary).
  *
  * The panel groups the player's unlocked copies by rarity (auction-escrowed
  * copies are excluded - crafting them would strand escrow) and auto-picks
- * the first five of the selected rarity. When the five share a collection tag
- * the panel names the inheritance up front; the server re-derives it anyway,
- * so a forged client claim steers nothing.
+ * the first N of the selected rarity. When the inputs share a collection
+ * tag the panel names the inheritance up front; the server re-derives it
+ * anyway, so a forged client claim steers nothing.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -33,11 +36,18 @@ import { cn } from '@/lib/cn';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 
-// Successor map mirrors `TRADE_UP_SUCCESSORS` in `lib/server/crafting.ts`
-// (pinned by `crafting.test.ts`). Duplicated rather than imported because
-// the server module pulls in Prisma/pg, which cannot ship to the browser -
-// and the route re-validates everything anyway, so drift fails closed.
-const CRAFT_COUNT = 5;
+// Tier mirrors of `TRADE_UP_INPUT_COUNTS` / `TRADE_UP_SUCCESSORS` in
+// `lib/server/crafting.ts` (pinned by `crafting.test.ts`). Duplicated
+// rather than imported because the server module pulls in Prisma/pg, which
+// cannot ship to the browser - and the route re-validates everything
+// anyway, so drift fails closed.
+const CRAFT_COUNTS: Record<string, number> = {
+  COMMON: 4,
+  PC: 6,
+  RARE: 10,
+  SUPER_RARE: 15,
+  ULTRA_RARE: 25,
+};
 
 const SUCCESSORS: Record<string, string> = {
   COMMON: 'PC',
@@ -47,8 +57,13 @@ const SUCCESSORS: Record<string, string> = {
   ULTRA_RARE: 'LEGENDARY',
 };
 
+/** Price of one craft of `tier` (0 when the tier cannot craft). */
+function craftCountFor(tier: string): number {
+  return CRAFT_COUNTS[tier] ?? 0;
+}
+
 /** Exported for the drift test in `lib/server/crafting.test.ts`. */
-export const TRADE_UP_PANEL = { count: CRAFT_COUNT, successors: SUCCESSORS };
+export const TRADE_UP_PANEL = { counts: CRAFT_COUNTS, successors: SUCCESSORS };
 
 export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
   const { notify } = useToast();
@@ -91,16 +106,22 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
   }, [cards]);
 
   const eligible = useMemo(() => groups.get(tier) ?? [], [groups, tier]);
-  const inputs = eligible.slice(0, CRAFT_COUNT);
-  const canCraft = inputs.length === CRAFT_COUNT;
+  const required = craftCountFor(tier);
+  const inputs = eligible.slice(0, required);
+  const canCraft = required > 0 && inputs.length === required;
   const successor = SUCCESSORS[tier] ?? null;
   const inherited = canCraft ? sharedCollectionTag(inputs.map((card) => card.categories)) : null;
 
   // Bulk selection: duplicate extras keep one copy per card on the shelf;
-  // non-favorites sweep everything unlocked (leftovers stay).
-  function floored(ids: string[]): string[] {
-    return ids.slice(0, Math.floor(ids.length / CRAFT_COUNT) * CRAFT_COUNT);
-  }
+  // non-favorites sweep everything unlocked (leftovers stay). Floored to
+  // whole groups of the tier's price.
+  const floored = useCallback(
+    (ids: string[]): string[] => {
+      if (required <= 0) return [];
+      return ids.slice(0, Math.floor(ids.length / required) * required);
+    },
+    [required],
+  );
 
   const duplicateExtras = useMemo(() => {
     const seen = new Set<string>();
@@ -110,11 +131,11 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
       else seen.add(card.id);
     }
     return floored(extras);
-  }, [eligible]);
+  }, [eligible, floored]);
 
   const nonFavorites = useMemo(
     () => floored(eligible.filter((card) => !card.isFavorite).map((card) => card.userCardId)),
-    [eligible],
+    [eligible, floored],
   );
 
   async function bulkCraft(ids: string[], label: string) {
@@ -178,8 +199,16 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
             Trade-up crafting
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Fuse 5 copies of one rarity into 1 of the next. Five inputs sharing a collection tag
-            inherit it, mixed inputs draw from the global pool.
+            Fuse higher rarities from lower ones: the price scales with the tier, and inputs sharing
+            a collection tag inherit it (mixed inputs draw from the global pool).
+          </p>
+          <p className="mt-1 text-xs text-slate-400" data-testid="trade-up-requirements">
+            {RARITY_TIERS.filter((entry) => SUCCESSORS[entry])
+              .map(
+                (entry) =>
+                  `${CRAFT_COUNTS[entry]} ${RARITY_LABELS[entry]} → 1 ${RARITY_LABELS[SUCCESSORS[entry] as RarityTier]}`,
+              )
+              .join(' · ')}
           </p>
         </div>
       </div>
@@ -236,8 +265,8 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
             </>
           ) : (
             <>
-              Need {CRAFT_COUNT - inputs.length} more unlocked {RARITY_LABELS[tier]} (copies on the
-              auction block are excluded).
+              Need {required - inputs.length} more unlocked {RARITY_LABELS[tier]} ({required} per
+              craft, copies on the auction block are excluded).
             </>
           )}
         </p>

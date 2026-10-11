@@ -1,8 +1,9 @@
 /**
  * app/api/crafting/trade-up-bulk/route.test.ts
  * ---------------------------------------------------------------------------
- * Route tests for bulk trade-ups: auth, recipe validation (multiples of
- * five) and engine outcome mapping. The engine is mocked.
+ * Route tests for bulk trade-ups: auth, recipe validation (shape only - the
+ * tier price is engine-checked) and engine outcome mapping. The engine is
+ * mocked.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,10 +45,25 @@ describe('POST /api/crafting/trade-up-bulk', () => {
     expect(mockedBulk).not.toHaveBeenCalled();
   });
 
-  it('rejects non-multiple recipes before touching the engine', async () => {
+  it('rejects empty recipes before touching the engine', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    expect((await POST(post({ userCardIds: ['a', 'b', 'c'] }))).status).toBe(400);
+    expect((await POST(post({ userCardIds: [] }))).status).toBe(400);
     expect(mockedBulk).not.toHaveBeenCalled();
+  });
+
+  it('maps a tier-price mismatch to 400 with the expected count', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedBulk.mockResolvedValue({
+      kind: 'wrong_count',
+      expected: 10,
+      actual: 7,
+    } as Awaited<ReturnType<typeof tradeUpBulk>>);
+    const res = await POST(post({ userCardIds: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; code: string; expected: number };
+    expect(body.code).toBe('WRONG_COUNT');
+    expect(body.expected).toBe(10);
+    expect(body.error).toMatch(/multiples of 10 copies/);
   });
 
   it('crafts every group in one batch at 201', async () => {
@@ -73,6 +89,7 @@ describe('POST /api/crafting/trade-up-bulk', () => {
     ['not_owned', 403],
     ['mixed_rarity', 409],
     ['no_higher_tier', 409],
+    ['wrong_count', 400],
     ['locked', 409],
     ['exhausted', 409],
   ])('maps %s to %i', async (kind, status) => {

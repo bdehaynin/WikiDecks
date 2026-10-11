@@ -46,11 +46,25 @@ describe('POST /api/crafting/trade-up', () => {
     expect(mockedTradeUp).not.toHaveBeenCalled();
   });
 
-  it('rejects malformed recipes before touching the engine', async () => {
+  it('rejects duplicate recipes before touching the engine', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    expect((await POST(post({ userCardIds: ['a', 'b'] }))).status).toBe(400);
     expect((await POST(post({ userCardIds: ['a', 'b', 'c', 'd', 'a'] }))).status).toBe(400);
     expect(mockedTradeUp).not.toHaveBeenCalled();
+  });
+
+  it('maps a tier-price mismatch to 400 with the expected count', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedTradeUp.mockResolvedValue({
+      kind: 'wrong_count',
+      expected: 10,
+      actual: 5,
+    } as Awaited<ReturnType<typeof tradeUp>>);
+    const res = await POST(post({ userCardIds: IDS }));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; code: string; expected: number };
+    expect(body.code).toBe('WRONG_COUNT');
+    expect(body.expected).toBe(10);
+    expect(body.error).toMatch(/exactly 10 copies/);
   });
 
   it('mints the higher-tier instance at 201 with its inheritance tag', async () => {
@@ -90,6 +104,7 @@ describe('POST /api/crafting/trade-up', () => {
     ['not_owned', 403],
     ['mixed_rarity', 409],
     ['no_higher_tier', 409],
+    ['wrong_count', 400],
     ['locked', 409],
     ['exhausted', 409],
   ])('maps %s to %i', async (kind, status) => {

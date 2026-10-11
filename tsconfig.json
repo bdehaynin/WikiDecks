@@ -36,6 +36,10 @@
     // this, an environment-owned file can fail `npm run typecheck` for
     // everyone (e.g. `neon.ts` importing an uninstalled package).
     "neon.ts",
-    ".agents"
+    ".agents",
+    // Local reference drop (upstream prototype for visual comparison), not
+    // part of this project's build. Without this, its sources fail
+    // `npm run typecheck` for everyone.
+    "wikimasters-clone"
   ]
 }

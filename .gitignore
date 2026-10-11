@@ -62,3 +62,8 @@ skills-lock.json
 
 # Local reference artwork, not part of the project
 /Card backgrounds from wikimasters/
+
+# Standalone mock of wiki-masters.com — local prototyping only, never shipped.
+# Self-contained: own package.json, node_modules, src/, public/, data/.
+# Its own .gitignore covers build artefacts; this line hides the whole thing.
+/wikimasters-clone/

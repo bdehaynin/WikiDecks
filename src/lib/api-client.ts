@@ -450,7 +450,8 @@ export interface TradeUpResult {
 }
 
 /**
- * Fuse 5 copies of one rarity into 1 of the next. Shared-tag inputs inherit
+ * Fuse N copies of one rarity into 1 of the next (tier-priced: 5/5/10/15/20).
+ * Shared-tag inputs inherit
  * their collection; mixed inputs draw from the global pool.
  */
 export function tradeUpCraft(userCardIds: string[]): Promise<TradeUpResult> {
@@ -468,7 +469,8 @@ export interface TradeUpBulkResult {
 }
 
 /**
- * Fuse several groups of five in one batch transaction. Every group must
+ * Fuse same-tier groups in one batch transaction (each an exact multiple of
+ * the tier price). Every group must
  * be rarity-uniform; a mixed group fails the whole batch with nothing
  * consumed.
  */
