@@ -613,13 +613,21 @@ export interface MyBidView {
   seller: { id: string; username: string };
   card: {
     id: string;
+    wikiTitle: string;
     displayTitle: string;
+    snippet: string;
+    /** Article lead; absent on rows minted before the column existed. */
+    extract?: string;
     imageUrl: string | null;
+    pageUrl: string | null;
     rarity: string;
     rarityLabel: string;
     atk: number;
     def: number;
     power: number;
+    pageviews: number;
+    categories: string[];
+    isSensitive: boolean;
   };
 }
 
@@ -640,11 +648,17 @@ function toMyBidView(
         id: string;
         wikiTitle: string;
         displayTitle: string;
+        snippet: string;
+        extract: string;
         imageUrl: string | null;
         customImageUrl: string | null;
+        pageUrl: string | null;
         rarity: RarityTier;
         atk: number;
         def: number;
+        pageviews: number;
+        categories: string[];
+        isSensitive: boolean;
       };
     };
   },
@@ -670,13 +684,20 @@ function toMyBidView(
     seller: row.seller,
     card: {
       id: card.id,
+      wikiTitle: card.wikiTitle,
       displayTitle: card.displayTitle,
+      snippet: card.snippet,
+      extract: card.extract,
       imageUrl: art.url,
+      pageUrl: card.pageUrl,
       rarity: card.rarity,
       rarityLabel: RARITY_LABELS[card.rarity],
       atk: card.atk,
       def: card.def,
       power: computePower(card.atk, card.def, card.rarity),
+      pageviews: card.pageviews,
+      categories: card.categories,
+      isSensitive: card.isSensitive,
     },
   };
 }
@@ -728,11 +749,17 @@ export async function listMyBids(userId: string): Promise<{
               id: true,
               wikiTitle: true,
               displayTitle: true,
+              snippet: true,
+              extract: true,
               imageUrl: true,
               customImageUrl: true,
+              pageUrl: true,
               rarity: true,
               atk: true,
               def: true,
+              pageviews: true,
+              categories: true,
+              isSensitive: true,
             },
           },
         },

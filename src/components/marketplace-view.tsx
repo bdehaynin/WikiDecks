@@ -13,12 +13,13 @@
  * /api/auctions/settle` with no id): settlement is permissionless and
  * idempotent, which keeps the board fresh without a cron job.
  *
- * ## PRO gating
+ * ## No analytics strip
  *
- * The summary strip is public. Anything derived from realised sales
- * (per-rarity averages, recent sales, per-card price history) renders only
- * for PRO members; FREE players see a teaser with an upgrade CTA - the same
- * pattern as the `/pro` page.
+ * The auction house is a trading floor, not a dashboard: the page shows
+ * live listings, bids and the sell flow, and nothing derived from realised
+ * sales. Per-auction price history still lives behind the details modal
+ * for PRO members (see `CardDetailsModal`), but the page itself carries no
+ * summary tiles, no averages and no upgrade teaser.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -26,7 +27,6 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
   ChartColumn,
-  Crown,
   Gavel,
   Loader2,
   LogIn,
@@ -34,7 +34,7 @@ import {
   Search,
   Store,
   Timer,
-  TrendingUp,
+  Trophy,
   X,
 } from 'lucide-react';
 
@@ -46,7 +46,6 @@ import {
   errorMessage,
   getCollection,
   getMarketHistory,
-  getMarketStats,
   getMyBids,
   listAuctions,
   placeAuctionBid,
@@ -54,18 +53,26 @@ import {
   toDisplayCardFromAuctionCard,
   type AuctionListing,
   type CollectionCard,
-  type MarketStats,
   type MyBid,
   type PriceHistory,
 } from '@/lib/api-client';
 import { minNextBid } from '@/lib/auctions';
 import { copyTags } from '@/lib/collection-groups';
-import { RARITY_CODES, RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { TIER_LIMITS } from '@/lib/pro';
+import {
+  RARITY_CODES,
+  RARITY_LABELS,
+  RARITY_SLUGS,
+  RARITY_TIERS,
+  type RarityTier,
+} from '@/lib/scoring';
+import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
+import { CardPickGrid } from './card-pick-grid';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -88,6 +95,46 @@ function timeLeft(expiresAt: string, now: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours}h ${minutes % 60}m`;
   return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
+/**
+ * Settled auctions I won: the hammer fell my way (sold/completed with my
+ * bid standing). Everything else settled lands in History.
+ */
+function wonBids(bids: { active: MyBid[]; history: MyBid[] } | null): MyBid[] {
+  if (!bids) return [];
+  return bids.history.filter(
+    (bid) => bid.winning && (bid.status === 'SOLD' || bid.status === 'COMPLETED'),
+  );
+}
+
+/**
+ * A bid row as a full card face: artwork, lead text, stats and rarity
+ * treatment, so every bids section shows cards - never text rows.
+ */
+function myBidFace(bid: MyBid): DisplayCard {
+  const card = bid.card;
+  return {
+    id: card.id,
+    wikiTitle: card.wikiTitle,
+    displayTitle: card.displayTitle,
+    snippet: card.snippet,
+    extract: card.extract,
+    imageUrl: card.imageUrl,
+    rarity: card.rarity as RarityTier,
+    rarityLabel: card.rarityLabel,
+    raritySlug: RARITY_SLUGS[card.rarity as RarityTier],
+    atk: card.atk,
+    def: card.def,
+    power: card.power,
+    pageviews: card.pageviews,
+    categories: card.categories,
+    pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+    isSensitive: card.isSensitive,
+  };
 }
 
 /**
@@ -135,7 +182,6 @@ export function MarketplaceView() {
   const { coins, setCoins, isPro } = usePlayer();
 
   const [auctions, setAuctions] = useState<AuctionListing[]>([]);
-  const [stats, setStats] = useState<MarketStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -148,7 +194,7 @@ export function MarketplaceView() {
   const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
   const [details, setDetails] = useState<AuctionListing | null>(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [tab, setTab] = useState<'market' | 'bids' | 'listings'>('market');
+  const [tab, setTab] = useState<'market' | 'listings' | 'bids' | 'won' | 'history'>('market');
 
   const [myListings, setMyListings] = useState<AuctionListing[]>([]);
   const [listingsLoading, setListingsLoading] = useState(false);
@@ -168,22 +214,14 @@ export function MarketplaceView() {
       } catch {
         /* offline or anonymous - the board below matters more */
       }
-      const [board, market] = await Promise.all([
-        listAuctions({ rarity, sort, q: debouncedSearch, limit: 60 }),
-        getMarketStats(isPro).catch((cause: unknown) => {
-          // FREE players get a 403 on `detail=1`; the summary alone renders.
-          if (cause instanceof ApiError && cause.status === 403) return getMarketStats(false);
-          throw cause;
-        }),
-      ]);
+      const board = await listAuctions({ rarity, sort, q: debouncedSearch, limit: 60 });
       setAuctions(board.auctions);
-      setStats(market);
     } catch (cause) {
       setError(errorMessage(cause, 'Could not load the auction house.'));
     } finally {
       setIsLoading(false);
     }
-  }, [rarity, sort, debouncedSearch, isPro]);
+  }, [rarity, sort, debouncedSearch]);
 
   useEffect(() => {
     setIsLoading(true);
@@ -244,10 +282,13 @@ export function MarketplaceView() {
     }
   }, [refresh, refreshListings, refreshBids, notify]);
 
-  // Opening a tab lazily loads its data once; mutations refresh explicitly.
+  // Opening a tab lazily loads its data once; bidding refreshes the board
+  // and the bids dashboard together, so every section stays current with
+  // no manual refresh control.
   useEffect(() => {
     if (tab === 'listings' && myListings.length === 0 && !listingsLoading) void refreshListings();
-    if (tab === 'bids' && bids === null && !bidsLoading) void refreshBids();
+    if ((tab === 'bids' || tab === 'won' || tab === 'history') && bids === null && !bidsLoading)
+      void refreshBids();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
@@ -300,23 +341,31 @@ export function MarketplaceView() {
 
   return (
     <div className="space-y-6">
-      <MarketSummary stats={stats} />
-
       <div
-        className="flex gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
+        className="flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
         role="tablist"
         aria-label="Auction sections"
       >
         <SectionTab active={tab === 'market'} onClick={() => setTab('market')} label="Market" />
         <SectionTab
-          active={tab === 'bids'}
-          onClick={() => setTab('bids')}
-          label={`My bids${bids ? ` (${bids.active.length})` : ''}`}
-        />
-        <SectionTab
           active={tab === 'listings'}
           onClick={() => setTab('listings')}
-          label={`My listings${myListings.length > 0 ? ` (${myListings.length})` : ''}`}
+          label={`My listings (${myListings.length}/${isPro ? TIER_LIMITS.PRO.maxActiveAuctions : TIER_LIMITS.FREE.maxActiveAuctions})`}
+        />
+        <SectionTab
+          active={tab === 'bids'}
+          onClick={() => setTab('bids')}
+          label={`My bids (${bids?.active.length ?? 0})`}
+        />
+        <SectionTab
+          active={tab === 'won'}
+          onClick={() => setTab('won')}
+          label={`Won (${wonBids(bids).length})`}
+        />
+        <SectionTab
+          active={tab === 'history'}
+          onClick={() => setTab('history')}
+          label={`History (${bids?.history.length ?? 0})`}
         />
       </div>
 
@@ -438,16 +487,29 @@ export function MarketplaceView() {
       ) : null}
 
       {tab === 'bids' ? (
-        <MyBidsPanel
-          bids={bids}
+        <LiveBidsSection
+          bids={bids?.active ?? null}
           isLoading={bidsLoading}
           now={now}
-          onRefresh={() => void refreshBids()}
           onOpenBid={(bid) => setBidTarget(myBidToListing(bid))}
         />
       ) : null}
 
-      {tab === 'market' ? <MarketAnalytics stats={stats} isPro={isPro} /> : null}
+      {tab === 'won' ? (
+        <WonBidsSection
+          bids={bids === null ? null : wonBids(bids)}
+          isLoading={bidsLoading}
+          onOpenDetails={(bid) => setDetails(myBidToListing(bid))}
+        />
+      ) : null}
+
+      {tab === 'history' ? (
+        <BidHistorySection
+          bids={bids?.history ?? null}
+          isLoading={bidsLoading}
+          onOpenDetails={(bid) => setDetails(myBidToListing(bid))}
+        />
+      ) : null}
 
       {bidTarget ? (
         <BidModal
@@ -458,6 +520,7 @@ export function MarketplaceView() {
           onBid={(next) => {
             setBidTarget(next);
             void refresh();
+            void refreshBids();
           }}
           onBalance={setCoins}
         />
@@ -519,7 +582,7 @@ function SectionTab({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        'flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+        'flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors',
         active ? 'bg-surface-raised text-white shadow' : 'text-slate-400 hover:text-slate-200',
       )}
     >
@@ -744,298 +807,140 @@ function MyListingsPanel({
   );
 }
 
-function MyBidsPanel({
+function BidsLoading() {
+  return (
+    <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+      <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+      <span className="sr-only">Loading your bids</span>
+    </div>
+  );
+}
+
+function LiveBidsSection({
   bids,
   isLoading,
   now,
-  onRefresh,
   onOpenBid,
 }: {
-  bids: { active: MyBid[]; history: MyBid[] } | null;
+  bids: MyBid[] | null;
   isLoading: boolean;
   now: number;
-  onRefresh: () => void;
   onOpenBid: (bid: MyBid) => void;
 }) {
+  if (isLoading && bids === null) return <BidsLoading />;
+  if (!bids || bids.length === 0) {
+    return (
+      <EmptyState
+        icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
+        title="No live bids"
+        description="Find a listing on the Market tab to enter escrow."
+      />
+    );
+  }
   return (
-    <div className="space-y-4">
-      <div className="panel flex flex-wrap items-center gap-3 p-4">
-        <div className="min-w-[12rem] flex-1">
-          <h2 className="text-sm font-semibold text-white">Your bids</h2>
-          <p className="text-xs text-slate-500">
-            Live escrow first, then everything you have touched - outbid attempts stay visible after
-            the refund.
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {bids.map((bid) => (
+        <li key={bid.auctionId} className="flex flex-col gap-2">
+          <WikiCard card={myBidFace(bid)} interactive={false} />
+          <div className="space-y-1.5">
+            <p className="truncate text-center text-xs text-slate-500">
+              Listed by <span className="text-slate-300">{bid.seller.username}</span> · ends in{' '}
+              {timeLeft(bid.expiresAt, now)}
+            </p>
+            <p className="text-center font-mono text-xs tabular-nums text-slate-400">
+              Standing <span className="text-amber-300">{formatNumber(bid.currentBid)}</span>
+              {' · '}Yours <span className="text-slate-100">{formatNumber(bid.myBid ?? 0)}</span>
+            </p>
+            <p className="text-center">
+              {bid.winning ? (
+                <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+                  Winning
+                </span>
+              ) : (
+                <span className="rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 ring-1 ring-inset ring-red-500/30">
+                  Outbid
+                </span>
+              )}
+            </p>
+            <button type="button" onClick={() => onOpenBid(bid)} className="btn-primary w-full">
+              <Gavel className="h-4 w-4" aria-hidden />
+              {bid.buyoutPrice ? 'Bid / Buy' : 'Bid again'}
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function WonBidsSection({
+  bids,
+  isLoading,
+  onOpenDetails,
+}: {
+  bids: MyBid[] | null;
+  isLoading: boolean;
+  onOpenDetails: (bid: MyBid) => void;
+}) {
+  if (isLoading && bids === null) return <BidsLoading />;
+  if (!bids || bids.length === 0) {
+    return (
+      <EmptyState
+        icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
+        title="No wins yet"
+        description="Win an auction and the card lands here."
+      />
+    );
+  }
+  return (
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {bids.map((bid) => (
+        <li key={bid.auctionId} className="flex flex-col gap-2">
+          <WikiCard card={myBidFace(bid)} onSelect={() => onOpenDetails(bid)} />
+          <p className="text-center font-mono text-xs tabular-nums text-slate-400">
+            Won for <span className="text-amber-300">{formatNumber(bid.currentBid)}</span>
           </p>
-        </div>
-        <button type="button" onClick={onRefresh} className="btn-ghost">
-          Refresh
-        </button>
-      </div>
-
-      {isLoading && bids === null ? (
-        <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-          <span className="sr-only">Loading your bids</span>
-        </div>
-      ) : (
-        <>
-          <section aria-label="Live bids">
-            <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
-              Live ({bids?.active.length ?? 0})
-            </h3>
-            {bids && bids.active.length > 0 ? (
-              <ul className="space-y-2">
-                {bids.active.map((bid) => (
-                  <li key={bid.auctionId} className="panel flex flex-wrap items-center gap-3 p-3">
-                    {bid.card.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={bid.card.imageUrl}
-                        alt=""
-                        className="h-12 w-12 rounded-lg object-cover ring-1 ring-surface-border"
-                      />
-                    ) : null}
-                    <div className="min-w-[10rem] flex-1">
-                      <p className="truncate text-sm font-medium text-slate-100">
-                        {bid.card.displayTitle}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Listed by {bid.seller.username} · {bid.bidsCount} bid
-                        {bid.bidsCount === 1 ? '' : 's'} · ends in {timeLeft(bid.expiresAt, now)}
-                      </p>
-                    </div>
-                    <div className="text-right font-mono text-sm tabular-nums">
-                      <p className="text-slate-400">
-                        Standing{' '}
-                        <span className="text-amber-300">
-                          {formatNumber(bid.currentBid > 0 ? bid.currentBid : bid.startingBid)}
-                        </span>
-                      </p>
-                      <p className="text-slate-400">
-                        Yours <span className="text-slate-100">{formatNumber(bid.myBid ?? 0)}</span>
-                      </p>
-                    </div>
-                    {bid.winning ? (
-                      <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
-                        Winning
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 ring-1 ring-inset ring-red-500/30">
-                        Outbid
-                      </span>
-                    )}
-                    <button type="button" onClick={() => onOpenBid(bid)} className="btn-primary">
-                      <Gavel className="h-4 w-4" aria-hidden />
-                      {bid.buyoutPrice ? 'Bid / Buy' : 'Bid again'}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="panel px-4 py-6 text-center text-sm text-slate-500">
-                No live bids - find a listing on the Market tab to enter escrow.
-              </p>
-            )}
-          </section>
-
-          <section aria-label="Bid history">
-            <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
-              Settled ({bids?.history.length ?? 0})
-            </h3>
-            {bids && bids.history.length > 0 ? (
-              <ul className="divide-y divide-surface-border rounded-xl bg-surface-sunken ring-1 ring-surface-border">
-                {bids.history.map((bid) => (
-                  <li
-                    key={bid.auctionId}
-                    className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm"
-                  >
-                    <span className="min-w-[10rem] flex-1 truncate text-slate-200">
-                      {bid.card.displayTitle}
-                    </span>
-                    <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-400 ring-1 ring-inset ring-surface-border">
-                      {bid.status}
-                    </span>
-                    <span className="font-mono tabular-nums text-slate-400">
-                      {bid.currentBid > 0 ? `${formatNumber(bid.currentBid)} final` : 'no bids'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="panel px-4 py-6 text-center text-sm text-slate-500">
-                Nothing settled yet.
-              </p>
-            )}
-          </section>
-        </>
-      )}
-    </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Market summary + analytics
-// ---------------------------------------------------------------------------
-
-function MarketSummary({ stats }: { stats: MarketStats | null }) {
-  if (!stats) return null;
-  return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <SummaryTile label="Active listings" value={formatNumber(stats.summary.activeListings)} />
-      <SummaryTile label="Ending within 24h" value={formatNumber(stats.summary.endingSoon)} />
-      <SummaryTile
-        label="Rarest floor"
-        value={rarestFloor(stats) ?? '-'}
-        hint={rarestFloorHint(stats)}
+function BidHistorySection({
+  bids,
+  isLoading,
+  onOpenDetails,
+}: {
+  bids: MyBid[] | null;
+  isLoading: boolean;
+  onOpenDetails: (bid: MyBid) => void;
+}) {
+  if (isLoading && bids === null) return <BidsLoading />;
+  if (!bids || bids.length === 0) {
+    return (
+      <EmptyState
+        icon={<Timer className="h-9 w-9 text-slate-600" aria-hidden />}
+        title="Nothing settled yet"
+        description="Auctions you touched appear here once the clock runs out."
       />
-      <SummaryTile
-        label="Cheapest floor"
-        value={cheapestFloor(stats) ?? '-'}
-        hint={cheapestFloorHint(stats)}
-      />
-    </dl>
-  );
-}
-
-function floorEntries(stats: MarketStats): Array<{ rarity: string; floor: number }> {
-  return Object.entries(stats.summary.floorByRarity)
-    .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
-    .map(([rarity, floor]) => ({ rarity, floor }));
-}
-
-function rarestFloor(stats: MarketStats): string | null {
-  const entries = floorEntries(stats);
-  if (entries.length === 0) return null;
-  const top = entries[entries.length - 1];
-  return top ? formatWikicoins(top.floor) : null;
-}
-
-function rarestFloorHint(stats: MarketStats): string | undefined {
-  const entries = floorEntries(stats);
-  const top = entries[entries.length - 1];
-  return top ? (RARITY_LABELS[top.rarity as RarityTier] ?? top.rarity) : undefined;
-}
-
-function cheapestFloor(stats: MarketStats): string | null {
-  const entries = floorEntries(stats);
-  if (entries.length === 0) return null;
-  const min = Math.min(...entries.map((entry) => entry.floor));
-  return formatWikicoins(min);
-}
-
-function cheapestFloorHint(stats: MarketStats): string | undefined {
-  const entries = floorEntries(stats);
-  const min = Math.min(...entries.map((entry) => entry.floor));
-  const match = entries.find((entry) => entry.floor === min);
-  return match ? (RARITY_LABELS[match.rarity as RarityTier] ?? match.rarity) : undefined;
-}
-
-function SummaryTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+    );
+  }
   return (
-    <div className="panel p-3">
-      <dt className="text-[11px] uppercase tracking-wider text-slate-500">{label}</dt>
-      <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-white">{value}</dd>
-      {hint ? <dd className="text-[11px] text-slate-500">{hint}</dd> : null}
-    </div>
-  );
-}
-
-function MarketAnalytics({ stats, isPro }: { stats: MarketStats | null; isPro: boolean }) {
-  return (
-    <section className="panel space-y-4 p-4" aria-label="Market analytics">
-      <div className="flex items-center gap-2">
-        <TrendingUp className="h-4 w-4 text-blue-400" aria-hidden />
-        <h2 className="text-sm font-semibold text-white">Market analytics</h2>
-        {!isPro ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
-            <Crown className="h-3 w-3" aria-hidden />
-            Pro
-          </span>
-        ) : null}
-      </div>
-
-      {stats?.detail ? (
-        <div className="space-y-4">
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            {RARITY_TIERS.map((tier) => {
-              const bucket = stats.detail?.byRarity[tier];
-              return (
-                <li
-                  key={tier}
-                  className="rounded-lg bg-surface-sunken p-2.5 ring-1 ring-surface-border"
-                >
-                  <p className="text-[11px] font-medium text-slate-300">{RARITY_LABELS[tier]}</p>
-                  <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-white">
-                    {bucket && bucket.count > 0 ? `${formatNumber(bucket.avgSold)} avg` : '-'}
-                  </p>
-                  <p className="text-[11px] tabular-nums text-slate-500">
-                    {bucket && bucket.count > 0
-                      ? `${bucket.count} sold · ${formatNumber(bucket.minSold)}-${formatNumber(bucket.maxSold)}`
-                      : 'no sales in 30d'}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-
-          {stats.detail.recentSales.length > 0 ? (
-            <div>
-              <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
-                Recent sales
-              </h3>
-              <ul className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border">
-                {stats.detail.recentSales.slice(0, 8).map((sale) => (
-                  <li
-                    key={`${sale.wikiTitle}-${sale.soldAt}`}
-                    className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
-                  >
-                    <span className="truncate text-slate-200">{sale.title}</span>
-                    <span className="inline-flex shrink-0 items-center gap-1 font-mono tabular-nums text-amber-300">
-                      <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
-                      {formatNumber(sale.price)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <p className="text-sm text-slate-500">
-              No completed sales in the last {stats.detail.windowDays} days yet - be the first to
-              close an auction.
-            </p>
-          )}
-        </div>
-      ) : (
-        <div className="relative overflow-hidden rounded-lg bg-surface-sunken p-4 ring-1 ring-surface-border">
-          <div aria-hidden className="select-none space-y-2 opacity-40 blur-[3px]">
-            <div className="flex gap-2">
-              {[70, 45, 90, 60, 80, 35].map((width, index) => (
-                <div
-                  key={index}
-                  className="h-10 flex-1 rounded bg-surface-raised"
-                  style={{ width }}
-                />
-              ))}
-            </div>
-            <div className="h-3 w-2/3 rounded bg-surface-raised" />
-            <div className="h-3 w-1/2 rounded bg-surface-raised" />
-          </div>
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-t from-surface-sunken via-surface-sunken/70 to-transparent p-4 text-center">
-            <p className="text-sm font-medium text-slate-200">
-              30-day price history, per-rarity averages and recent sales
-            </p>
-            <p className="max-w-md text-xs text-slate-400">
-              Detailed market history is a WikiDecks PRO perk - upgrade to see what cards actually
-              sell for before you bid.
-            </p>
-            <Link href="/pro" className="btn-primary mt-1">
-              <Crown className="h-4 w-4" aria-hidden />
-              Upgrade to PRO
-            </Link>
-          </div>
-        </div>
-      )}
-    </section>
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {bids.map((bid) => (
+        <li key={bid.auctionId} className="flex flex-col gap-2">
+          <WikiCard card={myBidFace(bid)} onSelect={() => onOpenDetails(bid)} />
+          <p className="flex items-center justify-center gap-2 text-xs">
+            <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-400 ring-1 ring-inset ring-surface-border">
+              {bid.status}
+            </span>
+            <span className="font-mono tabular-nums text-slate-400">
+              {bid.currentBid > 0 ? `${formatNumber(bid.currentBid)} final` : 'no bids'}
+            </span>
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1474,35 +1379,26 @@ function CreateListingModal({
       ) : (
         <form onSubmit={submit} className="space-y-3">
           <div>
-            <label
-              htmlFor="listing-card"
+            <p
+              id="listing-card-label"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
             >
               Card ({listable.length} available)
-            </label>
-            <select
-              id="listing-card"
-              value={selectedId}
-              onChange={(event) => setSelectedId(event.target.value)}
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              {listable.map((card) => {
-                const tag = copyTagFor.get(card.userCardId);
-                const treatments = [
-                  card.variant.isFullArt ? 'Full Art' : '',
-                  card.variant.isShiny ? 'Shiny' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ');
-                return (
-                  <option key={card.userCardId} value={card.userCardId}>
-                    {card.displayTitle}
-                    {tag ? ` ${tag}` : ''} · {card.rarityLabel} · {card.atk}/{card.def}
-                    {treatments ? ` · ${treatments}` : ''}
-                  </option>
-                );
-              })}
-            </select>
+            </p>
+            <CardPickGrid
+              entries={listable.map((card) => ({
+                userCardId: card.userCardId,
+                displayTitle: card.displayTitle,
+                copyTag: copyTagFor.get(card.userCardId) ?? null,
+                face: card,
+              }))}
+              selected={selectedId === '' ? new Set() : new Set([selectedId])}
+              onToggle={(id) => setSelectedId(id)}
+              emptyHint="Nothing available to list."
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Sister copies read #2, #3 and so on - pick the exact copy to put on the block.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

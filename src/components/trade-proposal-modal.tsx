@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Loader2, Search, X } from 'lucide-react';
+import { Loader2, Search, X } from 'lucide-react';
 
 import {
   ApiError,
@@ -36,7 +36,7 @@ import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
 import { usePlayer } from './player-provider';
-import { WikiCard } from './wiki-card';
+import { CardPickGrid } from './card-pick-grid';
 import { WikicoinIcon } from './wikicoin-icon';
 
 export interface CounterPrefill {
@@ -392,7 +392,7 @@ export function TradeProposalModal({
               )}
             </div>
 
-            <CardGrid
+            <CardPickGrid
               entries={tab === 'mine' ? visibleMine : visibleTheirs}
               selected={tab === 'mine' ? selectedMine : selectedTheirs}
               onToggle={(id) =>
@@ -467,55 +467,4 @@ function filterEntries(entries: Entry[], search: string, rarity: RarityTier | nu
     if (needle && !entry.displayTitle.toLowerCase().includes(needle)) return false;
     return true;
   });
-}
-
-function CardGrid({
-  entries,
-  selected,
-  onToggle,
-  emptyHint,
-}: {
-  entries: Entry[];
-  selected: Set<string>;
-  onToggle: (id: string) => void;
-  emptyHint: string;
-}) {
-  if (entries.length === 0) {
-    return (
-      <p className="rounded-lg bg-surface-sunken px-3 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-        {emptyHint}
-      </p>
-    );
-  }
-  return (
-    <ul className="grid max-h-96 grid-cols-2 gap-3 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border sm:grid-cols-3 lg:grid-cols-4">
-      {entries.map((entry) => {
-        const active = selected.has(entry.userCardId);
-        return (
-          <li key={entry.userCardId} className="relative min-w-0">
-            <button
-              type="button"
-              onClick={() => onToggle(entry.userCardId)}
-              aria-pressed={active}
-              aria-label={`${entry.displayTitle}${entry.copyTag ? ` ${entry.copyTag}` : ''}`}
-              className={cn(
-                'block w-full rounded-2xl ring-2 ring-offset-2 ring-offset-surface-sunken transition',
-                active ? 'ring-emerald-400' : 'ring-transparent hover:ring-slate-500',
-              )}
-            >
-              <WikiCard card={entry.face} interactive={false} />
-            </button>
-            {active ? (
-              <span
-                aria-hidden
-                className="absolute left-1/2 top-2 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full bg-emerald-500 text-emerald-950 shadow"
-              >
-                <Check className="h-4 w-4" />
-              </span>
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
-  );
 }

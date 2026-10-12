@@ -693,13 +693,21 @@ export interface MyBid {
   seller: { id: string; username: string };
   card: {
     id: string;
+    wikiTitle: string;
     displayTitle: string;
+    snippet: string;
+    /** Article lead; absent on rows minted before the column existed. */
+    extract?: string;
     imageUrl: string | null;
+    pageUrl: string | null;
     rarity: string;
     rarityLabel: string;
     atk: number;
     def: number;
     power: number;
+    pageviews: number;
+    categories: string[];
+    isSensitive: boolean;
   };
 }
 

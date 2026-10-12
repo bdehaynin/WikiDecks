@@ -7,7 +7,7 @@
  * listings" checkbox anymore (the tab owns that slice).
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MarketplaceView } from './marketplace-view';
@@ -59,7 +59,6 @@ vi.mock('@/lib/api-client', () => {
     createAuction: vi.fn(),
     getCollection: vi.fn(),
     getMarketHistory: vi.fn(),
-    getMarketStats: vi.fn(),
     getMyBids: vi.fn(),
     listAuctions: vi.fn(),
     placeAuctionBid: vi.fn(),
@@ -67,20 +66,52 @@ vi.mock('@/lib/api-client', () => {
   };
 });
 
-import { getMarketStats, listAuctions, settleAuctions } from '@/lib/api-client';
+import {
+  getCollection,
+  createAuction,
+  getMyBids,
+  listAuctions,
+  settleAuctions,
+} from '@/lib/api-client';
+
+const mockedBids = vi.mocked(getMyBids);
 
 const mockedSettle = vi.mocked(settleAuctions);
 const mockedList = vi.mocked(listAuctions);
-const mockedStats = vi.mocked(getMarketStats);
+const mockedCollection = vi.mocked(getCollection);
+const mockedCreate = vi.mocked(createAuction);
+
+function collectionCard(userCardId: string, title: string) {
+  return {
+    userCardId,
+    id: `card-${userCardId}`,
+    wikiTitle: title,
+    displayTitle: title,
+    snippet: `${title} snippet.`,
+    imageUrl: null,
+    rarity: 'RARE',
+    rarityLabel: 'Rare',
+    raritySlug: 'rare',
+    atk: 80,
+    def: 127,
+    power: 232,
+    pageviews: 12_400,
+    categories: ['Science'],
+    pageUrl: `https://en.wikipedia.org/wiki/${title}`,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+    tags: [],
+    inAuction: false,
+    variant: { isFullArt: false, isShiny: false },
+  };
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
   mockedSettle.mockResolvedValue({ settled: [], count: 0 });
   mockedList.mockResolvedValue({ auctions: [] });
-  mockedStats.mockResolvedValue({
-    summary: { activeListings: 0, endingSoon: 0, countByRarity: {}, floorByRarity: {} },
-  } as never);
 });
 
 afterEach(() => {
@@ -88,11 +119,13 @@ afterEach(() => {
 });
 
 describe('MarketplaceView tabs', () => {
-  it('renders the three section tabs', async () => {
+  it('renders the five section tabs with live counts', async () => {
     render(<MarketplaceView />);
-    expect(await screen.findByRole('tab', { name: 'Market' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /my bids/i })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /my listings/i })).toBeTruthy();
+    await screen.findByRole('tab', { name: 'Market' });
+    expect(screen.getByRole('tab', { name: /my listings \(0\/5\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /my bids \(0\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /won \(0\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /history \(0\)/i })).toBeTruthy();
   });
 
   it('drops the redundant listings checkbox from the toolbar', async () => {
@@ -110,5 +143,146 @@ describe('MarketplaceView tabs', () => {
     expect(screen.getByRole('tab', { name: /my listings/i }).getAttribute('aria-selected')).toBe(
       'true',
     );
+  });
+
+  it('shows no analytics strip and no PRO upsell on the trading floor', async () => {
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    expect(screen.queryByText(/active listings/i)).toBeNull();
+    expect(screen.queryByText(/market analytics/i)).toBeNull();
+    expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
+  });
+});
+
+describe('MarketplaceView bid sections', () => {
+  function bid(overrides: Record<string, unknown> = {}) {
+    return {
+      auctionId: 'auction-1',
+      status: 'ACTIVE',
+      startingBid: 10,
+      buyoutPrice: null,
+      currentBid: 40,
+      highestBidderId: 'u-me',
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      bidsCount: 2,
+      myBid: 40,
+      winning: true,
+      seller: { id: 'u-seller', username: 'Seller' },
+      card: {
+        id: 'card-1',
+        wikiTitle: 'Ada Lovelace',
+        displayTitle: 'Ada Lovelace',
+        snippet: 'Pioneer of computing.',
+        imageUrl: null,
+        pageUrl: null,
+        rarity: 'RARE',
+        rarityLabel: 'Rare',
+        atk: 80,
+        def: 127,
+        power: 232,
+        pageviews: 12_400,
+        categories: ['Computing'],
+        isSensitive: false,
+      },
+      ...overrides,
+    };
+  }
+
+  function dashboard() {
+    return {
+      active: [bid()],
+      history: [
+        bid({ auctionId: 'auction-won', status: 'COMPLETED', currentBid: 140, myBid: 140 }),
+        bid({
+          auctionId: 'auction-lost',
+          status: 'EXPIRED',
+          currentBid: 0,
+          myBid: 5,
+          winning: false,
+        }),
+      ],
+    };
+  }
+
+  it('shows live bids as full cards with no header and no refresh button', async () => {
+    mockedBids.mockResolvedValue(dashboard() as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getByRole('tab', { name: /my bids \(0\)/i }));
+    await screen.findByText(/winning/i);
+
+    // Full faces, not text rows; the section stays current without controls.
+    expect(screen.queryByRole('heading', { name: /your bids/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^refresh$/i })).toBeNull();
+    expect(screen.getByText(/winning/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /bid again/i })).toBeTruthy();
+    expect(mockedBids).toHaveBeenCalledTimes(1);
+    // Counts land on the tabs once loaded.
+    expect(screen.getByRole('tab', { name: /my bids \(1\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /won \(1\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /history \(2\)/i })).toBeTruthy();
+  });
+
+  it('splits won cards from the rest of history', async () => {
+    mockedBids.mockResolvedValue(dashboard() as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /won \(0\)/i }));
+    await screen.findByText(/won for/i);
+    expect(screen.getByText('140')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /view details for ada lovelace/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: /history \(2\)/i }));
+    await screen.findByText(/no bids/i);
+    expect(screen.getByText(/completed/i)).toBeTruthy();
+    expect(screen.getByText(/expired/i)).toBeTruthy();
+  });
+});
+
+describe('MarketplaceView visual listing picker', () => {
+  it('picks the listed copy from card faces instead of a dropdown', async () => {
+    mockedCollection.mockResolvedValue({
+      cards: [collectionCard('copy-a', 'Ada Lovelace'), collectionCard('copy-b', 'Grace Hopper')],
+    } as never);
+    mockedCreate.mockResolvedValue({} as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
+    await screen.findByText(/card \(2 available\)/i);
+
+    // Faces, not option rows: no card dropdown remains.
+    expect(screen.getByRole('button', { name: 'Ada Lovelace' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /ada lovelace/i })).toBeNull();
+    expect(screen.queryByRole('option', { name: /grace hopper/i })).toBeNull();
+
+    // The first copy comes preselected; switching faces swaps the listing.
+    expect(screen.getByRole('button', { name: 'Ada Lovelace' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Grace Hopper' }));
+    expect(screen.getByRole('button', { name: 'Grace Hopper' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /start auction/i }));
+    await act(async () => {});
+    expect(mockedCreate).toHaveBeenCalledWith({
+      userCardId: 'copy-b',
+      startingBid: 50,
+      buyoutPrice: null,
+      durationHours: 72,
+    });
+    // Success closes the modal back to the board.
+    expect(screen.queryByText(/card \(2 available\)/i)).toBeNull();
+  });
+
+  it('explains an empty shelf without a picker', async () => {
+    mockedCollection.mockResolvedValue({ cards: [] } as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
+    await screen.findByText(/nothing available to list/i);
+    expect(screen.queryByRole('button', { name: /start auction/i })).toBeNull();
   });
 });
