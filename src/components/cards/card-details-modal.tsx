@@ -52,6 +52,7 @@ import {
   dustCard,
   errorMessage,
   getAuctionBids,
+  getCardSummary,
   getMarketHistory,
   unwantWishlistCard,
   wantWishlistCard,
@@ -124,6 +125,39 @@ export function CardDetailsModal({
   const [confirmingDust, setConfirmingDust] = useState(false);
   const [isDusting, setIsDusting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Detail lead text: the in-memory extract when the card carries one,
+  // fetched by catalogue id otherwise. Cleared synchronously on every card
+  // change so card A's text never leaks under card B's title; the unmount
+  // guard drops late resolutions. Sensitivity never re-resolves here - the
+  // stored flag (computed at seed/mint time against title, lead,
+  // categories and file data) already covered this text before first
+  // paint, so the blur decision cannot flash.
+  const [excerpt, setExcerpt] = useState<string | null>(() =>
+    card.extract?.trim() ? card.extract : null,
+  );
+  useEffect(() => {
+    let cancelled = false;
+    setExcerpt(null);
+    const inMemory = card.extract?.trim() ? card.extract : null;
+    if (inMemory !== null) {
+      setExcerpt(inMemory);
+      return undefined;
+    }
+    void getCardSummary(card.id)
+      .then((result) => {
+        if (!cancelled && result.extract.trim() !== '') setExcerpt(result.extract);
+      })
+      .catch(() => {
+        // Offline or unknown card: the one-liner stands alone.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Keyed on the catalogue id on purpose: the in-memory lead belongs to
+    // this card, and the clear-then-fill above keeps switches atomic.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.id]);
 
   const tell = useCallback(
     (message: string, kind: 'success' | 'error' | 'info' = 'info') => {
@@ -237,7 +271,11 @@ export function CardDetailsModal({
       >
         {/* -------------------------------------------------- Left: preview */}
         <div className="min-w-0">
-          <WikiCard card={card} interactive={false} />
+          <WikiCard
+            card={excerpt ? { ...card, extract: excerpt } : card}
+            interactive={false}
+            size="lg"
+          />
         </div>
 
         {/* ------------------------------------------------- Right: details */}

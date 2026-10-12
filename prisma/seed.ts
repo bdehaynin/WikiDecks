@@ -151,6 +151,7 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
       description: profile.description,
       categories: profile.categories,
       fileCategories,
+      extract: profile.extract,
     });
     await prisma.card.upsert({
       where: { wikiTitle: profile.wikiTitle },

@@ -67,3 +67,8 @@ skills-lock.json
 # Self-contained: own package.json, node_modules, src/, public/, data/.
 # Its own .gitignore covers build artefacts; this line hides the whole thing.
 /wikimasters-clone/
+
+# Reverse-engineering notes for wiki-masters.com — local reference only.
+# Reverse-engineered from a third-party production site; not project source.
+/WIKIMASTERS_*.md
+/wikimasters_*.md

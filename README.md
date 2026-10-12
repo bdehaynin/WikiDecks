@@ -805,8 +805,9 @@ deterministic standard: case-insensitive word-start-anchored stems for
 explicit adult/graphic terms (so `pornography` and `corpses` flag but
 `Heart` and `Brain` never do), whole-word matching for short signals that
 hide inside innocent words (`rape` flags assault coverage, not `rapeseed`),
-and per-field exemptions for known-benign technical phrases (`execution
-unit`, speculative/out-of-order execution). The same matcher also judges
+per-field exemptions for known-benign technical phrases (`execution
+unit`, speculative/out-of-order execution), and the article lead itself (a
+clean title can sit above a graphic body). The same matcher also judges
 the picture itself: [`getFilePageCategories`](src/lib/wikipedia.ts) reads
 `prop=categories` on the image's `File:` page (Commons-first, local wiki
 on a miss) from the `pageimage` filename, and either source flags the card
@@ -817,6 +818,18 @@ metadata outage never blocks minting. Rendering is double-gated: the
 account blur switch (on by default — uncheck in settings to show sensitive
 artwork) AND the flag must both hold, with a
 per-card "Click to reveal" peek that never opens the details modal.
+
+### Card detail lead text
+
+`WikiCard` takes an optional `size`: grid faces (`md`, the default) keep the
+compact two-line body, while detail faces (`lg`, used by the details modal
+preview and the reveal browser) render the article lead as a ten-line
+`text-[10px]` block that overflows silently. The modal resolves its lead by
+catalogue id (`GET /api/cards/summary`) only when the card in hand carries
+none — every face payload already ships `extract` — clearing the previous
+card's text synchronously on switch with an unmount guard, so late text can
+never leak across cards or flip the pre-paint blur decision. Reveal steps
+stage each lead 100 ms after arrival (persisted, never hidden).
 
 ### Notification bell polling
 

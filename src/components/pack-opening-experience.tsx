@@ -66,6 +66,12 @@ export function PackOpeningExperience({
   const [active, setActive] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [details, setDetails] = useState<number | null>(null);
+  // Staged lead reveal: each newly stepped-to card shows its one-liner for
+  // 100 ms before the lead paragraph lands. The excerpt is already in
+  // memory (no fetch); the beat is pure theatre. Unlike the reference
+  // design there is no hide at the end of the window - the browser persists
+  // each face, so blanking the body after 1.2 s would fight the layout.
+  const [excerptOn, setExcerptOn] = useState(true);
   const [soundOn, setSound] = useSoundEnabled();
   const { isPro } = usePlayer();
   // Server slots when signed in, device-local picks for guests.
@@ -83,6 +89,14 @@ export function PackOpeningExperience({
     setDetails(null);
     completed.current = false;
   }, [opening.seed, opening.cards]);
+
+  // Lead-text beat per step (see `excerptOn`): cleared on unmount and on
+  // every arrival, so a fast clicker never lands a stale timer.
+  useEffect(() => {
+    setExcerptOn(false);
+    const timer = window.setTimeout(() => setExcerptOn(true), 100);
+    return () => window.clearTimeout(timer);
+  }, [active, opening.seed]);
 
   // Hands-free opening chain: laser cut, foil tear, peek, stacked browser.
   // Timings zero out for reduced-motion players (instant cut). The tear
@@ -297,9 +311,10 @@ export function PackOpeningExperience({
                     className="block w-full cursor-pointer text-left transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
                     <WikiCard
-                      card={activeCard}
+                      card={excerptOn ? activeCard : { ...activeCard, extract: undefined }}
                       interactive={false}
                       variant={opening.variants[active]}
+                      size="lg"
                     />
                   </button>
                 </div>

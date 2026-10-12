@@ -252,6 +252,28 @@ describe('PackOpeningExperience', () => {
     unmount();
     expect(mockedBgmStop).toHaveBeenCalled();
   });
+
+  it('stages each step lead 100 ms after arrival and never hides it', async () => {
+    const base = testOpening();
+    const opening: PackOpening = {
+      ...base,
+      seed: 'staged-lead-1',
+      cards: [
+        { ...testCard('c-1', 'Alpha'), extract: 'Alpha lead paragraph.' },
+        { ...testCard('c-2', 'Beta'), extract: 'Beta lead paragraph.' },
+      ],
+    };
+    render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    // First card's beat already elapsed while the browser opened.
+    expect(await screen.findByText('Alpha lead paragraph.', {}, { timeout: 2000 })).toBeTruthy();
+
+    // Stepping shows the one-liner first; the lead lands on its beat.
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(screen.queryByText('Beta lead paragraph.')).toBeNull();
+    expect(screen.getByText('Beta snippet.')).toBeTruthy();
+    expect(await screen.findByText('Beta lead paragraph.', {}, { timeout: 2000 })).toBeTruthy();
+  });
 });
 
 describe('isLegendaryReveal', () => {

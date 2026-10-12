@@ -18,6 +18,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
+
+import { markFreshLogin } from '@/lib/pwa';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
@@ -83,6 +85,9 @@ export function AuthForm({ mode }: AuthFormProps) {
     try {
       // Full redirect: Google's consent screen lives off-site, so there is
       // no `redirect: false` variant - NextAuth lands back on callbackUrl.
+      // Stamp first: the tab survives the round trip, so the install sheet
+      // still fires once for this login.
+      markFreshLogin();
       await signIn('google', { callbackUrl });
     } catch {
       setError('Something went wrong. Please try again.');
@@ -134,6 +139,8 @@ export function AuthForm({ mode }: AuthFormProps) {
 
       router.push(callbackUrl);
       router.refresh();
+      // Credentials success: the install sheet fires once for this login.
+      markFreshLogin();
     } catch {
       setError('Something went wrong. Please try again.');
     } finally {

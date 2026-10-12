@@ -105,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Mobile top bar */}
-      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-white/10 bg-zinc-950/90 px-4 py-3 backdrop-blur-md lg:hidden">
+      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-white/10 bg-zinc-950/90 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md lg:hidden">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}

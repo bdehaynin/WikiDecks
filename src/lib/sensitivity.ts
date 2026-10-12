@@ -15,6 +15,13 @@
  * actually shown, article metadata judges the topic; a hit on any source
  * flags the card (logical OR).
  *
+ * A fifth source is the article lead itself (`Card.extract`, the opening
+ * paragraphs): a clean title can sit above a graphic body, so the lead is
+ * judged with the same signals. Like every other source this runs at
+ * seed/mint time and persists on the stored flag - never at render - so
+ * the blur decision always precedes first paint and cards can never flash
+ * unblurred.
+ *
  * ## The deterministic standard
  *
  * Matching is case-insensitive with word-start anchoring (a leading `\b`),
@@ -99,6 +106,12 @@ export interface SensitivityInput {
    * category flags the card even when the article metadata is clean.
    */
   fileCategories?: readonly string[] | null;
+  /**
+   * Article lead (opening paragraphs). A clean title can sit above a
+   * graphic body, so the lead is judged too. Evaluated at seed/mint time
+   * with everything else - the stored flag is what renders read.
+   */
+  extract?: string | null;
 }
 
 /**
@@ -112,6 +125,7 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
     input.description ?? '',
     ...(input.categories ?? []),
     ...(input.fileCategories ?? []),
+    input.extract ?? '',
   ];
   return haystacks.some((text) => {
     const lower = text.toLowerCase();

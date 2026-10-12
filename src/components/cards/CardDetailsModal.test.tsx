@@ -32,6 +32,7 @@ vi.mock('@/lib/api-client', () => {
     ApiError,
     dustCard: vi.fn(),
     getAuctionBids: vi.fn(),
+    getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
     getMarketHistory: vi.fn(),
     wantWishlistCard: vi.fn(),
     unwantWishlistCard: vi.fn(),
@@ -67,10 +68,11 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-import { dustCard, getAuctionBids, getMarketHistory } from '@/lib/api-client';
+import { dustCard, getAuctionBids, getCardSummary, getMarketHistory } from '@/lib/api-client';
 
 const mockedDust = vi.mocked(dustCard);
 const mockedHistory = vi.mocked(getMarketHistory);
+const mockedSummary = vi.mocked(getCardSummary);
 
 function testCard(overrides: Partial<DisplayCard> = {}): DisplayCard {
   return {
@@ -187,6 +189,71 @@ describe('CardDetailsModal details', () => {
     expect(link.getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Ada_Lovelace');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Detail lead text
+// ---------------------------------------------------------------------------
+
+describe('CardDetailsModal lead excerpt', () => {
+  it('renders the in-memory lead without fetching', () => {
+    render(
+      <CardDetailsModal
+        card={testCard({ extract: 'Augusta Ada King led early computing work.' })}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByText('Augusta Ada King led early computing work.')).toBeTruthy();
+    expect(mockedSummary).not.toHaveBeenCalled();
+  });
+
+  it('fetches the lead by card id when memory has none', async () => {
+    mockedSummary.mockResolvedValue({ id: 'card-1', extract: 'Fetched lead paragraph.' });
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(mockedSummary).toHaveBeenCalledWith('card-1');
+    expect(await screen.findByText('Fetched lead paragraph.')).toBeTruthy();
+  });
+
+  it('never leaks the previous card text on switch', async () => {
+    mockedSummary.mockResolvedValue({ id: 'card-2', extract: 'Grace Hopper lead paragraph.' });
+    const { rerender } = render(
+      <CardDetailsModal
+        card={testCard({ extract: 'Augusta Ada King led early computing work.' })}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByText('Augusta Ada King led early computing work.')).toBeTruthy();
+    rerender(
+      <CardDetailsModal
+        card={testCard({
+          id: 'card-2',
+          displayTitle: 'Grace Hopper',
+          snippet: 'Compiler pioneer.',
+        })}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    // Cleared synchronously: card A's text is gone before card B resolves.
+    expect(screen.queryByText('Augusta Ada King led early computing work.')).toBeNull();
+    expect(await screen.findByText('Grace Hopper lead paragraph.')).toBeTruthy();
   });
 });
 
@@ -508,10 +575,11 @@ describe('card variants', () => {
 });
 
 describe('card backgrounds', () => {
-  it('paints the text section over the tier PNG with a contrast scrim', () => {
+  it('paints the zoomed backplate under the face with a contrast scrim', () => {
     render(<WikiCard card={{ ...testCard(), rarity: 'ULTRA_RARE', rarityLabel: 'Ultra Rare' }} />);
-    const body = screen.getByTestId('card-body');
-    expect(body.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.png');
+    const backplate = screen.getByTestId('card-backplate');
+    expect(backplate.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.png');
+    expect(backplate.className).toMatch(/scale-\[1\.8\]/);
     expect(screen.getByTestId('card-body-scrim')).toBeDefined();
   });
 
@@ -528,7 +596,7 @@ describe('card backgrounds', () => {
       const { unmount } = render(
         <WikiCard card={{ ...testCard(), rarity, rarityLabel: rarity }} />,
       );
-      expect(screen.getByTestId('card-body').getAttribute('style')).toContain(file);
+      expect(screen.getByTestId('card-backplate').getAttribute('style')).toContain(file);
       unmount();
     }
   });

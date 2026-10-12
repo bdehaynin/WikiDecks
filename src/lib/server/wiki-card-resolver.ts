@@ -118,6 +118,7 @@ async function persistProfile(profile: CardProfile) {
     description: profile.description,
     categories: profile.categories,
     fileCategories,
+    extract: profile.extract,
   });
   // No batch context for popularity ranking on demand: the alphabetically
   // first non-maintenance category stands in until the next re-seed ranks

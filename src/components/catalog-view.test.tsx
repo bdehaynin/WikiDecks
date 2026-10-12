@@ -27,6 +27,7 @@ vi.mock('@/lib/api-client', () => ({
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
   getCatalogue: vi.fn(),
+  getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
   discoverCard: vi.fn(),
   toDisplayCard: (card: Record<string, unknown>) => ({
     ...card,

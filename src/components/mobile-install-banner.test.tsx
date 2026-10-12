@@ -2,15 +2,15 @@
 /**
  * components/mobile-install-banner.test.tsx
  * ---------------------------------------------------------------------------
- * Component tests for the install flow: post-login banner render and
- * dismissal, the Android native prompt vs the iOS guide, and the landing
- * CTA sharing the same modal.
+ * Component tests for the install flow: once-per-login sheet trigger with
+ * the 1.2 s delay, snooze persistence, the native prompt, the iOS and
+ * in-app guide branches, and the landing CTA sharing the same modal.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { INSTALL_DISMISSED_KEY } from '@/lib/pwa';
+import { INSTALL_SNOOZED_AT_KEY, markFreshLogin } from '@/lib/pwa';
 import { LandingInstallCta, MobileInstallBanner } from './mobile-install-banner';
 
 let sessionState: { data: unknown; status: string } = { data: null, status: 'unauthenticated' };
@@ -19,16 +19,28 @@ vi.mock('next-auth/react', () => ({
   useSession: () => sessionState,
 }));
 
-const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15';
+const ANDROID_UA =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+
+function userAgent(ua: string) {
+  // NOTE: no `clipboard` key - an explicit `clipboard: undefined` entry
+  // breaks the stubbed navigator read in jsdom. Copy-link paths guard the
+  // missing API with try/catch instead.
+  vi.stubGlobal('navigator', { userAgent: ua, maxTouchPoints: 0 });
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
+  window.sessionStorage.clear();
+  vi.useFakeTimers();
+  userAgent(ANDROID_UA);
   sessionState = { data: null, status: 'unauthenticated' };
 });
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -36,73 +48,115 @@ function signIn() {
   sessionState = { data: { user: { id: 'u-1', username: 'Me' } }, status: 'authenticated' };
 }
 
+function showSheet() {
+  signIn();
+  markFreshLogin();
+  render(<MobileInstallBanner />);
+  // The sheet lands 1.2 s after load.
+  act(() => {
+    vi.advanceTimersByTime(1200);
+  });
+}
+
 describe('MobileInstallBanner', () => {
-  it('renders the English sheet for signed-in players', () => {
-    signIn();
-    render(<MobileInstallBanner />);
+  it('renders the English sheet once per login', () => {
+    showSheet();
     expect(screen.getByText('Install WikiDecks')).toBeTruthy();
     expect(screen.getByText(/home screen/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /^install$/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /later/i })).toBeTruthy();
   });
 
+  it('stays hidden without a fresh login', () => {
+    signIn();
+    render(<MobileInstallBanner />);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.queryByText('Install WikiDecks')).toBeNull();
+  });
+
   it('stays hidden for guests', () => {
+    markFreshLogin();
     render(<MobileInstallBanner />);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
     expect(screen.queryByText('Install WikiDecks')).toBeNull();
   });
 
-  it('stays hidden once dismissed', () => {
+  it('stays hidden while snoozed', () => {
     signIn();
-    window.localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
+    markFreshLogin();
+    window.localStorage.setItem(INSTALL_SNOOZED_AT_KEY, String(Date.now()));
     render(<MobileInstallBanner />);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
     expect(screen.queryByText('Install WikiDecks')).toBeNull();
   });
 
-  it('persists dismissal through Later and the X', () => {
-    signIn();
-    render(<MobileInstallBanner />);
+  it('snoozes for three days through Later and the X', () => {
+    showSheet();
     fireEvent.click(screen.getByRole('button', { name: /later/i }));
-    expect(window.localStorage.getItem(INSTALL_DISMISSED_KEY)).toBe('1');
+    expect(window.localStorage.getItem(INSTALL_SNOOZED_AT_KEY)).toBeTruthy();
     expect(screen.queryByText('Install WikiDecks')).toBeNull();
     cleanup();
 
+    signIn();
+    markFreshLogin();
     render(<MobileInstallBanner />);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
     expect(screen.queryByText('Install WikiDecks')).toBeNull();
   });
 
-  it('uses the native prompt on Android and dismisses on accept', async () => {
-    signIn();
+  it('uses the native prompt on Android and snoozes on accept', async () => {
+    showSheet();
     const prompt = vi.fn();
-    render(<MobileInstallBanner />);
     const event = new Event('beforeinstallprompt');
     (event as unknown as Record<string, unknown>).prompt = prompt;
     (event as unknown as Record<string, unknown>).userChoice = Promise.resolve({
       outcome: 'accepted',
     });
-    window.dispatchEvent(event);
-
-    fireEvent.click(await screen.findByRole('button', { name: /^install$/i }));
-    await vi.waitFor(() => {
-      expect(prompt).toHaveBeenCalledTimes(1);
+    // Dispatch inside act so the capture render lands before the click
+    // (fake timers strand the update between dispatch and click).
+    act(() => {
+      window.dispatchEvent(event);
     });
-    await vi.waitFor(() => {
-      expect(window.localStorage.getItem(INSTALL_DISMISSED_KEY)).toBe('1');
-    });
+    fireEvent.click(screen.getByRole('button', { name: /^install$/i }));
+    await act(async () => {});
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(INSTALL_SNOOZED_AT_KEY)).toBeTruthy();
+    expect(screen.queryByText('Install WikiDecks')).toBeNull();
   });
 
-  it('opens the share-menu guide on iOS', async () => {
-    signIn();
-    vi.stubGlobal('navigator', { userAgent: IPHONE_UA });
-    render(<MobileInstallBanner />);
-    fireEvent.click(await screen.findByRole('button', { name: /^install$/i }));
-    expect(await screen.findByText(/add to home screen/i)).toBeTruthy();
+  it('opens the five-step guide on modern iOS Safari', async () => {
+    userAgent(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1',
+    );
+    showSheet();
+    fireEvent.click(screen.getByRole('button', { name: /^install$/i }));
+    expect(screen.getByText(/add to home screen/i)).toBeTruthy();
+    expect(screen.getByText(/tap the aa button/i)).toBeTruthy();
+  });
+
+  it('offers a copy link in in-app browsers instead of steps', async () => {
+    userAgent(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 300.0.0.0',
+    );
+    showSheet();
+    fireEvent.click(screen.getByRole('button', { name: /^install$/i }));
+    expect(screen.getByRole('button', { name: /copy the link/i })).toBeTruthy();
+    expect(screen.queryByText(/tap the aa button/i)).toBeNull();
   });
 });
 
 describe('LandingInstallCta', () => {
-  it('opens the install guide for visitors', async () => {
+  it('opens the install guide for visitors', () => {
     render(<LandingInstallCta />);
     fireEvent.click(screen.getByRole('button', { name: /install app/i }));
-    expect(await screen.findByRole('dialog', { name: /install wikidecks/i })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /install wikidecks/i })).toBeTruthy();
   });
 });

@@ -1874,6 +1874,22 @@ export function unwantWishlistCard(cardId: string): Promise<{ cardId: string; re
   });
 }
 
+/**
+ * Fetch one card's article lead by catalogue id.
+ *
+ * The details modal calls this only when the card in hand carries no lead
+ * text (older rows, thin payloads): the common path already has `extract`
+ * in memory and never hits the network. Returns the stored lead verbatim -
+ * sensitivity is *not* recomputed here; the stored flag (resolved at
+ * seed/mint time against title, lead, categories and file data) stays the
+ * single render authority, so late text can never flip the blur decision.
+ */
+export function getCardSummary(cardId: string): Promise<{ id: string; extract: string }> {
+  return request<{ id: string; extract: string }>(
+    `/api/cards/summary?id=${encodeURIComponent(cardId)}`,
+  );
+}
+
 /** Store featured copies and/or the active theme (locked themes auto-buy when affordable). */
 export function updateShowcase(input: { cardIds?: string[]; themeId?: string }): Promise<{
   showcase: ProfileShowcaseView;

@@ -127,4 +127,31 @@ describe('isSensitiveArticle', () => {
     expect(isSensitiveArticle({ wikiTitle: 'Mars', fileCategories: null })).toBe(false);
     expect(isSensitiveArticle({ wikiTitle: 'Pornography', fileCategories: undefined })).toBe(true);
   });
+
+  it('flags a graphic lead even when the title is clean', () => {
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Museum of Mourning',
+        description: 'Museum of funeral customs.',
+        categories: ['Museums'],
+        extract: 'The gallery displays corpses preserved in glass cases.',
+      }),
+    ).toBe(true);
+  });
+
+  it('leaves a benign lead unflagged', () => {
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Museum of Mourning',
+        description: 'Museum of funeral customs.',
+        categories: ['Museums'],
+        extract: 'The gallery documents nineteenth-century memorial traditions.',
+      }),
+    ).toBe(false);
+  });
+
+  it('tolerates a missing lead (article-only verdict)', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'Mars', extract: null })).toBe(false);
+    expect(isSensitiveArticle({ wikiTitle: 'Pornography', extract: undefined })).toBe(true);
+  });
 });

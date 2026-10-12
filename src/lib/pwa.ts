@@ -1,23 +1,34 @@
 /**
  * lib/pwa.ts
  * ---------------------------------------------------------------------------
- * Install-prompt logic: dismissal persistence, platform detection and
- * visibility rules.
+ * Install-prompt store: fresh-login gating, snooze timestamps and the
+ * one-shot native prompt event.
  *
- * The `beforeinstallprompt` event itself is deliberately *not* wrapped
- * here - it is a one-shot browser event the component owns. Everything in
- * this file is pure (or window-guarded) and unit-testable.
+ * The sheet appears once per *login*, not once per page load: sign-in stamps
+ * a `sessionStorage` flag that the trigger consumes (reads and clears), and
+ * dismissing stamps a 3-day `localStorage` snooze. No counters, no cleanup
+ * jobs. The `beforeinstallprompt` event itself stays with the component
+ * (one-shot browser event); everything here is pure (or window-guarded) and
+ * unit-testable.
  */
 
-/** Dismissal flag for the post-login banner (device-local, sticky). */
-export const INSTALL_DISMISSED_KEY = 'wikidecks:install-dismissed';
+import { isStandaloneDisplay } from './platform';
 
-/** Stored dismissal: only an explicit `'1'` counts (garbage means show). */
-export function parseInstallDismissed(raw: string | null | undefined): boolean {
-  return raw === '1';
-}
+export { isStandaloneDisplay };
 
-function readKey(key: string): string | null {
+/** Dismissal timestamp: 3-day snooze window after either button. */
+export const INSTALL_SNOOZED_AT_KEY = 'wikidecks:pwa-install-dismissed-at';
+
+/** Fresh-login flag: set at sign-in, consumed once by the sheet trigger. */
+export const FRESH_LOGIN_KEY = 'wikidecks:pwa-fresh-login';
+
+/** Snooze window after a dismiss (matched to the reference design). */
+export const INSTALL_SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** On-demand sheet trigger for any component (`LandingInstallCta`, …). */
+export const OPEN_INSTALL_PROMPT_EVENT = 'wikidecks:open-install-prompt';
+
+function readLocal(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
   } catch {
@@ -25,7 +36,7 @@ function readKey(key: string): string | null {
   }
 }
 
-function writeKey(key: string, value: string): void {
+function writeLocal(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
   } catch {
@@ -33,46 +44,86 @@ function writeKey(key: string, value: string): void {
   }
 }
 
-/** True once the player dismissed the banner on this device. */
-export function isInstallDismissed(): boolean {
-  if (typeof window === 'undefined') return false;
-  return parseInstallDismissed(readKey(INSTALL_DISMISSED_KEY));
-}
-
-/** Remember the dismissal so the banner stays gone. */
-export function dismissInstallBanner(): void {
-  if (typeof window === 'undefined') return;
-  writeKey(INSTALL_DISMISSED_KEY, '1');
-}
-
-/** iOS Safari never fires `beforeinstallprompt`: share-menu install instead. */
-export function isIosDevice(userAgent: string): boolean {
-  return /iphone|ipad|ipod/i.test(userAgent);
-}
-
-/** Already running installed (standalone window or iOS fullscreen). */
-export function isStandaloneDisplay(): boolean {
-  if (typeof window === 'undefined') return false;
+function readSession(key: string): string | null {
   try {
-    if (window.matchMedia('(display-mode: standalone)').matches) return true;
+    return window.sessionStorage.getItem(key);
   } catch {
-    // jsdom and old browsers: fall through to the iOS check.
+    return null;
   }
-  return (
-    typeof navigator !== 'undefined' &&
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  );
+}
+
+function writeSession(key: string, value: string): void {
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch {
+    // Private-mode quota errors must not break sign-in.
+  }
+}
+
+function removeSession(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // Storage already gone; nothing to clear.
+  }
+}
+
+/** Stamp a fresh login so the sheet trigger fires once for this session. */
+export function markFreshLogin(): void {
+  if (typeof window === 'undefined') return;
+  writeSession(FRESH_LOGIN_KEY, '1');
 }
 
 /**
- * Banner visibility: signed-in, not dismissed, not already installed.
- * Viewport size is enforced with CSS (`lg:hidden`) rather than JS so the
- * rule stays testable and resize-proof.
+ * Read and clear the fresh-login flag: first call after sign-in returns
+ * true, every later call returns false - the entire frequency control.
  */
-export function shouldShowInstallBanner(input: {
+export function consumeFreshLogin(): boolean {
+  if (typeof window === 'undefined') return false;
+  const fresh = readSession(FRESH_LOGIN_KEY) === '1';
+  if (fresh) removeSession(FRESH_LOGIN_KEY);
+  return fresh;
+}
+
+/** True while a dismiss from the last 3 days still snoozes the sheet. */
+export function isInstallPromptSnoozed(now: number = Date.now()): boolean {
+  if (typeof window === 'undefined') return false;
+  const stamped = Number(readLocal(INSTALL_SNOOZED_AT_KEY));
+  if (!Number.isFinite(stamped) || stamped <= 0) return false;
+  return now - stamped < INSTALL_SNOOZE_MS;
+}
+
+/** Snooze the sheet for 3 days (either button dismisses). */
+export function snoozeInstallPrompt(now: number = Date.now()): void {
+  if (typeof window === 'undefined') return;
+  writeLocal(INSTALL_SNOOZED_AT_KEY, String(now));
+}
+
+/** Fire the on-demand install sheet event. */
+export function openInstallPrompt(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new Event(OPEN_INSTALL_PROMPT_EVENT));
+}
+
+/**
+ * Sheet visibility: signed-in, mobile, fresh login, neither snoozed nor
+ * installed. Viewport size stays CSS-enforced (`lg:hidden`) so the rule is
+ * resize-proof; the OS gate lives here so desktops never qualify in logic
+ * either.
+ */
+export function shouldShowInstallSheet(input: {
   status: string;
-  dismissed: boolean;
+  freshLogin: boolean;
+  snoozed: boolean;
   standalone: boolean;
+  mobileOs: 'android' | 'ios' | null;
+  capacitorNative: boolean;
 }): boolean {
-  return input.status === 'authenticated' && !input.dismissed && !input.standalone;
+  if (input.capacitorNative) return false;
+  if (input.status !== 'authenticated') return false;
+  if (input.standalone) return false;
+  if (input.mobileOs === null) return false;
+  if (!input.freshLogin) return false;
+  if (input.snoozed) return false;
+  return true;
 }

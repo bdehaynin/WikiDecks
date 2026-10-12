@@ -113,17 +113,86 @@ describe('WikiCard body copy', () => {
   });
 });
 
-describe('WikiCard artwork viewport', () => {
-  it('renders the illustration at 52% of the face', () => {
-    render(<WikiCard card={testCard()} />);
-    expect(screen.getByTestId('card-artwork').className).toMatch(/h-\[52%\]/);
+describe('WikiCard detail size', () => {
+  const lead = 'Augusta Ada King was an English mathematician and writer of engine notes.';
+
+  it('renders the lead as a ten-line block on lg faces', () => {
+    render(<WikiCard card={testCard({ extract: lead })} size="lg" />);
+    const body = screen.getByText(lead);
+    expect(body.className).toMatch(/line-clamp-\[10\]/);
+    expect(body.className).toMatch(/text-\[10px\]/);
   });
 
-  it('keeps the text section slim with a two-line extract', () => {
+  it('falls back to the compact body on lg faces without lead text', () => {
+    render(<WikiCard card={testCard({ extract: '' })} size="lg" />);
+    expect(screen.getByText('Pioneer of computing.')).toBeTruthy();
+  });
+
+  it('keeps the compact body on md faces even with lead text', () => {
+    render(<WikiCard card={testCard({ extract: lead })} />);
+    const body = screen.getByText(lead);
+    // No ResizeObserver in jsdom: single-line default earns three lines.
+    expect(body.className).toMatch(/line-clamp-3/);
+    expect(body.className).not.toMatch(/line-clamp-\[10\]/);
+  });
+});
+
+describe('WikiCard artwork viewport', () => {
+  it('renders the illustration at 45% of the face', () => {
+    render(<WikiCard card={testCard()} />);
+    expect(screen.getByTestId('card-artwork').className).toMatch(/h-\[45%\]/);
+  });
+
+  it('gives short titles a three-line body by default', () => {
     render(<WikiCard card={testCard()} />);
     const extract = screen.getByText('Pioneer of computing.');
-    expect(extract.className).toMatch(/line-clamp-2/);
+    // No ResizeObserver in jsdom: single-line default earns three lines.
+    expect(extract.className).toMatch(/line-clamp-3/);
     expect(extract.className).toMatch(/min-h-\[2\.5rem\]/);
+  });
+
+  it('squeezes the body to two lines when the title wraps', () => {
+    const observe = vi.fn((target: unknown) => {
+      Object.defineProperty(target as HTMLElement, 'clientHeight', {
+        value: 40,
+        configurable: true,
+      });
+    });
+    class FakeResizeObserver {
+      constructor(_callback: () => void) {}
+      observe = observe;
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const computed = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockReturnValue({ lineHeight: '20px' } as CSSStyleDeclaration);
+    try {
+      render(<WikiCard card={testCard()} />);
+      expect(screen.getByText('Pioneer of computing.').className).toMatch(/line-clamp-2/);
+      expect(observe).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      computed.mockRestore();
+    }
+  });
+
+  it('paints a zoomed full-bleed backplate under standard printings', () => {
+    render(<WikiCard card={testCard({ rarity: 'LEGENDARY' })} />);
+    const backplate = screen.getByTestId('card-backplate');
+    expect(backplate.className).toMatch(/scale-\[1\.8\]/);
+    expect(backplate.getAttribute('style')).toContain('legendary.png');
+  });
+
+  it('skips the backplate layer on full-art printings', () => {
+    render(
+      <WikiCard
+        card={testCard({ imageUrl: 'https://example.com/ada.jpg' })}
+        variant={{ isFullArt: true, isShiny: false }}
+      />,
+    );
+    expect(screen.queryByTestId('card-backplate')).toBeNull();
   });
 
   it('keeps the grey placeholder for standard printings without artwork', () => {
