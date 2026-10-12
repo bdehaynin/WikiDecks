@@ -65,13 +65,21 @@ async function findUserForSubscription(subscription: Stripe.Subscription): Promi
 }
 
 function periodEnd(subscription: Stripe.Subscription): Date | null {
-  // `current_period_end` is a Unix timestamp in seconds.
-  const end = (subscription as unknown as { current_period_end?: unknown }).current_period_end;
-  if (typeof end !== 'number' || !Number.isFinite(end)) return null;
-  return new Date(end * 1000);
+  // Since Basil, billing periods belong to subscription items.
+  const ends = subscription.items.data
+    .map((item) => item.current_period_end)
+    .filter((end) => Number.isFinite(end) && end > 0);
+  return ends.length ? new Date(Math.min(...ends) * 1000) : null;
 }
 
 async function handleSessionCompleted(session: Stripe.Checkout.Session) {
+  // Delayed payment methods send `checkout.session.completed` before funds
+  // settle. Wait for `checkout.session.async_payment_succeeded` before granting
+  // an entitlement; subscriptions with no immediate charge remain eligible.
+  if (session.payment_status !== 'paid' && session.payment_status !== 'no_payment_required') {
+    return;
+  }
+
   const metadata = session.metadata ?? {};
   const userId = typeof metadata.userId === 'string' ? metadata.userId : null;
   const kind = metadata.kind;
@@ -176,14 +184,16 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
     return;
   }
   const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-  const expiresAt = periodEnd(subscription) ?? new Date(Date.now() + 30 * 86_400_000);
+  const expiresAt = periodEnd(subscription);
+  if (!expiresAt) throw new Error('Subscription has no billing period.');
   const customerId =
     typeof session.customer === 'string' ? session.customer : (session.customer?.id ?? null);
 
   await prisma.user.update({
     where: { id: userId },
     data: {
-      subscriptionTier: 'PRO',
+      subscriptionTier:
+        subscription.status === 'active' || subscription.status === 'trialing' ? 'PRO' : 'FREE',
       subscriptionExpiresAt: expiresAt,
       ...(customerId ? { stripeCustomerId: customerId } : {}),
     },
@@ -199,6 +209,7 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
 
   const expiresAt = periodEnd(subscription);
   const live = subscription.status === 'active' || subscription.status === 'trialing';
+  if (live && !expiresAt) throw new Error('Subscription has no billing period.');
 
   // A cancel-at-period-end subscription stays `active` until the period ends,
   // so perks correctly survive until the paid time runs out.
@@ -260,9 +271,24 @@ export async function POST(request: Request) {
       case 'checkout.session.completed':
         await handleSessionCompleted(event.data.object as Stripe.Checkout.Session);
         break;
-      case 'customer.subscription.updated':
-        await handleSubscriptionUpdated(event.data.object as Stripe.Subscription);
+      case 'checkout.session.async_payment_succeeded':
+        await handleSessionCompleted(event.data.object as Stripe.Checkout.Session);
         break;
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+        // Fetch current state so a delayed snapshot cannot restore stale access.
+        await handleSubscriptionUpdated(
+          await stripe.subscriptions.retrieve((event.data.object as Stripe.Subscription).id),
+        );
+        break;
+      case 'invoice.paid':
+      case 'invoice.payment_failed': {
+        const invoice = event.data.object as Stripe.Invoice;
+        const subscription = invoice.parent?.subscription_details?.subscription;
+        const id = typeof subscription === 'string' ? subscription : subscription?.id;
+        if (id) await handleSubscriptionUpdated(await stripe.subscriptions.retrieve(id));
+        break;
+      }
       case 'customer.subscription.deleted':
         await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
         break;

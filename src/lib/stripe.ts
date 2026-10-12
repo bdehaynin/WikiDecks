@@ -19,6 +19,7 @@
  */
 
 import Stripe from 'stripe';
+import { randomBytes } from 'node:crypto';
 
 import {
   COIN_BUNDLES,
@@ -88,4 +89,13 @@ export function getWebhookSecret(): string {
 /** Canonical app origin for success/cancel redirects. */
 export function getAppUrl(): string {
   return (process.env.NEXTAUTH_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+}
+
+/** Unique Dashboard label for comparing Checkout flows. */
+export function getCheckoutIntegrationIdentifier(): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz';
+  const suffix = Array.from(randomBytes(8), (byte) => alphabet.charAt(byte % alphabet.length)).join(
+    '',
+  );
+  return `wikidecks_${suffix}`;
 }

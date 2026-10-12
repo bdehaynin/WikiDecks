@@ -30,6 +30,7 @@ import { prisma } from '@/lib/prisma';
 import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import {
   getAppUrl,
+  getCheckoutIntegrationIdentifier,
   getCoinBundle,
   getProPriceId,
   getStripe,
@@ -124,6 +125,7 @@ export async function POST(request: Request) {
       }
 
       const session = await stripe.checkout.sessions.create({
+        integration_identifier: getCheckoutIntegrationIdentifier(),
         mode: 'payment',
         customer: customerId,
         line_items: [
@@ -152,6 +154,7 @@ export async function POST(request: Request) {
       // dashboard price id is needed; the pack count credited comes from
       // `PACK_RECHARGE_PACKS` in the webhook, never from the request.
       const session = await stripe.checkout.sessions.create({
+        integration_identifier: getCheckoutIntegrationIdentifier(),
         mode: 'payment',
         customer: customerId,
         line_items: [
@@ -188,6 +191,7 @@ export async function POST(request: Request) {
     }
 
     const session = await stripe.checkout.sessions.create({
+      integration_identifier: getCheckoutIntegrationIdentifier(),
       mode: 'subscription',
       customer: customerId,
       line_items: [{ price: getProPriceId(), quantity: 1 }],
