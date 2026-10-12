@@ -17,16 +17,22 @@
  *
  * ## Rarity relaxation
  *
- * A pool can be empty at the top tiers - nothing in a 90-card pool may
- * currently be Legendary. Before dealing, stockless rolled tiers are
- * topped up from Wikipedia (`ensurePackStock`: bounded, natural-rarity
- * matches only, persisted as ordinary rows). Whatever stays empty walks
- * *down* the ladder and records what was actually delivered
+ * Draws bucket the whole catalogue by stored tier, so every bucket is
+ * stocked on a healthy catalogue. A rolled tier can still come up empty
+ * (scarce low tiers, thin catalogues): stockless rolled tiers top up from
+ * Wikipedia first (`ensurePackStock`: bounded, natural-rarity matches only,
+ * persisted as ordinary rows), and whatever stays empty walks *down* the
+ * ladder toward Common and records what was actually delivered
  * (`downgraded`). Walking down only keeps the advertised pack odds honest:
- * players never receive a rarer card than they paid odds for.
+ * players never receive a rarer card than they paid odds for. When even
+ * the walk finds nothing (no card at or below the request), the slot is
+ * left empty rather than upgraded - short packs are honest, upgrades lie.
  */
 
-import 'server-only';
+// Deliberately *not* marked `server-only`: like `server/crafting.ts`, this
+// module is imported by unit tests with mocked catalogue/minting, which the
+// marker would forbid. It still only ever runs server-side (pack routes
+// import it; no client component may).
 
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import {
@@ -43,7 +49,7 @@ import {
   type PackOpening,
 } from '@/lib/packs';
 
-import { getCatalogueCards, type DisplayCard } from './cards';
+import { getPackDrawPool, type DisplayCard } from './cards';
 import { finalizePackLineup } from '@/lib/packs/generation';
 import { ensurePackStock } from './pack-resolver';
 
@@ -68,21 +74,23 @@ function randomItem<T>(items: readonly T[], random: () => number): T {
 /**
  * Pick one unused card at or below `desired`.
  *
- * Falls back to any unused card when the ladder is exhausted, and finally to
- * recycling a card already pulled - real packs do contain duplicates, and
- * showing one beats rendering an empty slot.
+ * Tiers below the request fill in first (COMMON anchors the walk): a rolled
+ * Common never becomes an Uncommon, let alone a Legendary. Only when no
+ * unused copy exists at or below the request do already-pulled copies
+ * recycle - again at or below the request, so duplicates keep the packed
+ * odds honest too. Returns null only when the pool holds nothing at or
+ * below the request at all (an empty tier the top-up could not mint for).
  */
 function drawCard(
   desired: RarityTier,
   buckets: ReadonlyMap<RarityTier, DisplayCard[]>,
   used: Set<string>,
-  everyCard: readonly DisplayCard[],
   random: () => number,
 ): { card: DisplayCard; tier: RarityTier } | null {
   const startIndex = RARITY_TIERS.indexOf(desired);
 
-  // 1. Walk down from the desired tier.
-  for (let i = startIndex; i < RARITY_TIERS.length; i += 1) {
+  // 1. Unused copies, desired tier first, then down toward Common.
+  for (let i = startIndex; i >= 0; i -= 1) {
     const tier = RARITY_TIERS[i] as RarityTier;
     const candidates = (buckets.get(tier) ?? []).filter((card) => !used.has(card.id));
     if (candidates.length > 0) {
@@ -90,17 +98,15 @@ function drawCard(
     }
   }
 
-  // 2. Ladder exhausted: take any unused card regardless of tier.
-  const spare = everyCard.filter((card) => !used.has(card.id));
-  if (spare.length > 0) {
-    const card = randomItem(spare, random);
-    return { card, tier: card.rarity };
-  }
-
-  // 3. Everything is used: recycle.
-  if (everyCard.length > 0) {
-    const card = randomItem(everyCard, random);
-    return { card, tier: card.rarity };
+  // 2. Everything at or below the request is used: recycle a copy rather
+  // than render an empty slot. Real packs contain duplicates, and a
+  // same-or-lower duplicate keeps the published odds a lower bound.
+  for (let i = startIndex; i >= 0; i -= 1) {
+    const tier = RARITY_TIERS[i] as RarityTier;
+    const candidates = buckets.get(tier) ?? [];
+    if (candidates.length > 0) {
+      return { card: randomItem(candidates, random), tier };
+    }
   }
 
   return null;
@@ -154,7 +160,7 @@ export async function openPack(packId: string, seed: string = newPackSeed()): Pr
  * opens through its own definition rather than `openPack`.
  */
 export async function openStandardBooster(seed: string = newPackSeed()): Promise<PackOpening> {
-  const catalogue = await getCatalogueCards(STANDARD_BOOSTER_CARD_COUNT * 2);
+  const catalogue = await getPackDrawPool();
 
   if (catalogue.cards.length === 0) {
     return {
@@ -211,8 +217,10 @@ function dealFromRarities(
   const deliveredRarities: RarityTier[] = [];
 
   for (const desired of requestedRarities) {
-    const drawn = drawCard(desired, buckets, used, everyCard, random);
-    if (!drawn) break;
+    const drawn = drawCard(desired, buckets, used, random);
+    // An unfillable slot is skipped, not fatal: later requests still deal,
+    // and the `downgraded` flag below records the shortfall honestly.
+    if (!drawn) continue;
     used.add(drawn.card.id);
     cards.push(drawn.card);
     deliveredRarities.push(drawn.tier);
@@ -243,7 +251,7 @@ export async function openPackFromDefinition(
   definition: PackDefinition,
   seed: string = newPackSeed(),
 ): Promise<PackOpening> {
-  const catalogue = await getCatalogueCards(definition.cardCount * 2);
+  const catalogue = await getPackDrawPool();
 
   if (catalogue.cards.length === 0) {
     return {

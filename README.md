@@ -777,7 +777,10 @@ only by spends, recharges and signup (10/10) - no login path resets them.
 Paid boosters keep their own differentiated tables (the monetisation
 ladder); only the free booster rolls on this table, so its odds are exactly
 the published ones. The guarantee upgrades (never downgrades) one slot when
-nothing hits Rare, keeping every rate an honest lower bound.
+nothing hits Rare, keeping every rate an honest lower bound. Draws pull from
+the whole catalogue bucketed by stored tier; an empty tier walks DOWN toward
+Common (flagged `downgraded`) and shortens the pack rather than upgrading -
+no delivered card ever outranks its roll.
 
 ### Pack opening presentation
 

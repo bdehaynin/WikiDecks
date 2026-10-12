@@ -268,6 +268,39 @@ export async function getFeaturedCards(limit = 4): Promise<DisplayCard[]> {
 }
 
 /**
+ * The full draw pool for pack openings: every stored card, untrimmed.
+ *
+ * Pack draws bucket by stored tier and walk *down* on misses, so a capped,
+ * rarest-first sample (what `getCatalogueCards` returns) would starve the
+ * low tiers and inflate the top: rolled Commons would find no Commons and
+ * every pack would skew Legendary. The whole catalogue keeps every bucket
+ * stocked; scarce tiers top up from live minting (`ensurePackStock`) and
+ * duplicates recycle within tier. Falls back to the live sample with no
+ * database, same as the catalogue path.
+ */
+export async function getPackDrawPool(): Promise<CardCollection> {
+  if (await isDatabaseAvailable()) {
+    try {
+      const rows = await prisma.card.findMany();
+      if (rows.length > 0) {
+        return {
+          cards: rows.map((row) =>
+            rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null }),
+          ),
+          source: 'database',
+          totalCount: rows.length,
+          notice: null,
+        };
+      }
+    } catch {
+      // Fall through to the live path.
+    }
+  }
+
+  return getCatalogueCards(200);
+}
+
+/**
  * A player's collection, filtered by rarity and free-text search.
  *
  * Search matches the display title, the wiki title or the snippet,
