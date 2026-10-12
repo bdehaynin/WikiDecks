@@ -23,6 +23,7 @@ const CARD = {
   wikiTitle: 'Ada Lovelace',
   displayTitle: 'Ada Lovelace',
   snippet: 'English mathematician and writer.',
+  extract: 'Ada Lovelace was an English mathematician.',
   imageUrl: 'https://example.com/ada.jpg',
   pageUrl: 'https://en.wikipedia.org/wiki/Ada_Lovelace',
   rarity: 'RARE' as const,

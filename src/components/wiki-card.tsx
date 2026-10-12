@@ -149,6 +149,9 @@ export function WikiCard({
   const [revealed, setRevealed] = useState(false);
   const sensitive = card.isSensitive === true;
   const blurred = blurArtwork && sensitive && !revealed;
+  // Body copy: the article lead when the backend has loaded it, the
+  // one-line summary until then (older rows predate the column).
+  const bodyText = card.extract?.trim() ? card.extract : card.snippet;
 
   return (
     <article
@@ -309,9 +312,9 @@ export function WikiCard({
           <h3 className="line-clamp-1 text-center text-sm font-bold leading-snug text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]">
             {card.displayTitle}
           </h3>
-          {card.snippet ? (
+          {bodyText ? (
             <p className="mt-0.5 line-clamp-2 min-h-[2.5rem] px-0.5 text-center text-[11px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
-              {card.snippet}
+              {bodyText}
             </p>
           ) : null}
 

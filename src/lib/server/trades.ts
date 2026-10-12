@@ -177,6 +177,8 @@ export interface TradeCardView {
     wikiTitle: string;
     displayTitle: string;
     snippet: string;
+    /** Article lead; absent on rows minted before the column existed. */
+    extract?: string;
     imageUrl: string | null;
     rarity: string;
     rarityLabel: string;
@@ -232,6 +234,7 @@ function toTradeView(row: TradeRow): TradeView {
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
+          extract: card.extract,
           imageUrl: art.url,
           rarity: card.rarity,
           rarityLabel: RARITY_LABELS[card.rarity],
@@ -260,6 +263,7 @@ const TRADE_INCLUDE = {
               wikiTitle: true,
               displayTitle: true,
               snippet: true,
+              extract: true,
               imageUrl: true,
               customImageUrl: true,
               rarity: true,
@@ -680,6 +684,7 @@ export async function getPublicInventory(
             wikiTitle: true,
             displayTitle: true,
             snippet: true,
+            extract: true,
             imageUrl: true,
             customImageUrl: true,
             rarity: true,
@@ -731,6 +736,7 @@ export async function getPublicInventory(
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
+          extract: card.extract,
           imageUrl: art.url,
           rarity: card.rarity,
           rarityLabel: RARITY_LABELS[card.rarity],

@@ -129,6 +129,12 @@ describe('getOrCreateWikiCard', () => {
     expect(result.created).toBe(true);
     expect(result.card.id).toBe('card-9');
     expect(mockedUpsert).toHaveBeenCalledOnce();
+    // The article lead persists with the one-liner for card bodies.
+    const upsertArgs = mockedUpsert.mock.calls[0]?.[0] as unknown as {
+      create: { snippet: string; extract: string };
+    };
+    expect(upsertArgs.create.snippet).toBe('English mathematician and writer.');
+    expect(upsertArgs.create.extract).toBe('Ada Lovelace…');
     // The quiz warms from the stored row so the minted card plays instantly.
     expect(mockedWarm).toHaveBeenCalledOnce();
     const [quizCard, count] = mockedWarm.mock.calls[0] as unknown as [

@@ -56,6 +56,8 @@ export function toPackDisplayCard(card: {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  /** Article lead; always present on freshly minted cards. */
+  extract?: string;
   imageUrl: string | null;
   pageUrl: string;
   rarity: RarityTier;

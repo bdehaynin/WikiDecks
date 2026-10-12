@@ -1,0 +1,88 @@
+/**
+ * app/api/packs/boosters/route.test.ts
+ * ---------------------------------------------------------------------------
+ * Route tests for the stockpile read: the reconciled count, and the
+ * anchor-on-read repair that keeps legacy rows (null or unusable stamps)
+ * accruing instead of resetting the timer on every reload.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import { GET } from './route';
+
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: { user: { findUnique: vi.fn(), update: vi.fn() } },
+}));
+
+const mockedUserId = vi.mocked(getCurrentUserId);
+const mockedFind = vi.mocked(prisma.user.findUnique);
+const mockedUpdate = vi.mocked(prisma.user.update);
+
+const T0 = new Date('2026-10-12T12:00:00.000Z').getTime();
+
+function holder(overrides: Record<string, unknown> = {}) {
+  return {
+    freeBoosters: 0,
+    lastPackRefillAt: null,
+    subscriptionTier: 'FREE',
+    subscriptionExpiresAt: null,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers();
+  vi.setSystemTime(T0);
+  mockedUserId.mockResolvedValue(null);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('GET /api/packs/boosters', () => {
+  it('requires sign-in', async () => {
+    expect((await GET()).status).toBe(401);
+    expect(mockedFind).not.toHaveBeenCalled();
+  });
+
+  it('anchors a legacy null stamp so the timer accrues across reloads', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedFind.mockResolvedValue(holder({ freeBoosters: 0, lastPackRefillAt: null }) as never);
+    mockedUpdate.mockResolvedValue({} as never);
+    const res = await GET();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { boosters: number; cap: number };
+    expect(body.boosters).toBe(0);
+    expect(body.cap).toBe(10);
+    // The reconciled anchor is persisted: the next read measures from it.
+    expect(mockedUpdate).toHaveBeenCalledWith({
+      where: { id: 'u-1' },
+      data: { lastPackRefillAt: new Date(T0) },
+    });
+  });
+
+  it('accrues from the persisted anchor on later reads without rewriting it', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedFind.mockResolvedValue(
+      holder({ freeBoosters: 0, lastPackRefillAt: new Date(T0 - 25 * 60_000) }) as never,
+    );
+    const res = await GET();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { boosters: number };
+    expect(body.boosters).toBe(2);
+    expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+
+  it('reads through even when the anchor repair fails', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedFind.mockResolvedValue(holder() as never);
+    mockedUpdate.mockRejectedValue(new Error('db down'));
+    const res = await GET();
+    expect(res.status).toBe(200);
+  });
+});

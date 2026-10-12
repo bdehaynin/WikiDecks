@@ -178,6 +178,10 @@ model Card {
   displayTitle String
   /// Short flavour line from the Page Summary API.
   snippet String
+  /// Opening paragraphs of the article (plain text lead). Rendered as the
+  /// card body with the one-line `snippet` as fallback; backfilled empty
+  /// for rows minted before this column existed (re-seed fills it).
+  extract String @default("")
   /// Raw thumbnail from the Wikipedia Page Summary API. May be a non-free
   /// fair-use image for fictional characters and pop culture — see
   /// `customImageUrl` below, which takes precedence wherever it is set.

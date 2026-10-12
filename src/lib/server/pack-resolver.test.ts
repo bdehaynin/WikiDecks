@@ -49,6 +49,7 @@ function resolvedCard(wikiTitle: string, rarity: RarityTier) {
     wikiTitle,
     displayTitle: wikiTitle,
     snippet: '',
+    extract: '',
     imageUrl: null,
     pageUrl: `https://en.wikipedia.org/wiki/${wikiTitle}`,
     rarity,

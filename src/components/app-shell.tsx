@@ -11,7 +11,9 @@
  * - Desktop (`lg:` and up): `w-60` sidebar fixed to the viewport edge on a
  *   near-black background; content is offset with `lg:pl-60`.
  * - Mobile: the sidebar becomes a slide-over drawer behind a slim top bar
- *   (menu button, logo, coins). The drawer closes on navigation.
+ *   (menu button, logo, coins). The drawer closes on navigation. A fixed
+ *   bottom tab bar (Packs, Collection, Trade, Market, More) gives thumbs
+ *   one-tap travel; More reopens the drawer for everything else.
  *
  * Session and balance state come from the existing providers, so this file
  * owns no data fetching - it only arranges what `useSession` and
@@ -33,6 +35,7 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  MoreHorizontal,
   PackageOpen,
   Search,
   Settings,
@@ -71,6 +74,14 @@ const NAV_ITEMS = [
   { href: '/achievements', label: 'Achievements', icon: Award },
   { href: '/leaderboard', label: 'Leaderboard', icon: Trophy },
   { href: '/settings', label: 'Settings', icon: Settings },
+] as const;
+
+/** Thumb-reach travel for mobile: four top destinations plus the drawer. */
+const BOTTOM_NAV_ITEMS = [
+  { href: '/pack', label: 'Packs', icon: PackageOpen },
+  { href: '/collection', label: 'Collection', icon: BookMarked },
+  { href: '/trades', label: 'Trade', icon: ArrowLeftRight },
+  { href: '/auctions', label: 'Market', icon: Store },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -174,7 +185,56 @@ export function AppShell({ children }: { children: ReactNode }) {
       <MobileInstallBanner />
       {/* Global command-menu search (people, cards, collections). */}
       <SearchPalette />
+      {/* Thumb travel for signed-in mobile players (desktop has the sidebar). */}
+      {status === 'authenticated' ? <BottomNav onMore={() => setDrawerOpen(true)} /> : null}
     </div>
+  );
+}
+
+/**
+ * Fixed bottom tab bar, mobile only. Four destinations ride as links with
+ * the active one highlighted; More reopens the drawer for everything else
+ * (guilds, duels, settings, …). The `main` bottom padding clears it; the
+ * safe-area inset keeps it off the home indicator.
+ */
+function BottomNav({ onMore }: { onMore: () => void }) {
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Primary"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-zinc-950/95 backdrop-blur-md lg:hidden"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+    >
+      <div className="grid grid-cols-5">
+        {BOTTOM_NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive ? 'page' : undefined}
+              className={cn(
+                'flex flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+                isActive ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-200',
+              )}
+            >
+              <Icon className="h-5 w-5" aria-hidden />
+              {item.label}
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={onMore}
+          aria-label="More navigation"
+          className="flex flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium text-slate-500 transition-colors hover:text-slate-200"
+        >
+          <MoreHorizontal className="h-5 w-5" aria-hidden />
+          More
+        </button>
+      </div>
+    </nav>
   );
 }
 

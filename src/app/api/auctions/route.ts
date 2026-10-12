@@ -140,6 +140,7 @@ export async function GET(request: Request) {
             wikiTitle: card.wikiTitle,
             displayTitle: card.displayTitle,
             snippet: card.snippet,
+            extract: card.extract,
             imageUrl: art.url,
             rarity: card.rarity,
             rarityLabel: RARITY_LABELS[card.rarity],

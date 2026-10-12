@@ -43,6 +43,7 @@ export interface ResolvedWikiCard {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  extract: string;
   imageUrl: string | null;
   pageUrl: string;
   rarity: RarityTier;
@@ -70,6 +71,7 @@ function toResolvedCard(row: {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  extract: string;
   imageUrl: string | null;
   customImageUrl: string | null;
   pageUrl: string | null;
@@ -90,6 +92,7 @@ function toResolvedCard(row: {
     wikiTitle: row.wikiTitle,
     displayTitle: row.displayTitle,
     snippet: row.snippet,
+    extract: row.extract,
     imageUrl: art.url,
     pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
     rarity: row.rarity,
@@ -126,6 +129,7 @@ async function persistProfile(profile: CardProfile) {
       wikiTitle: profile.wikiTitle,
       displayTitle: profile.displayTitle,
       snippet: profile.description,
+      extract: profile.extract,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
       customImageUrl: profile.customImageUrl,
       isCustomArtwork: profile.isCustomArtwork,
@@ -143,6 +147,7 @@ async function persistProfile(profile: CardProfile) {
     update: {
       displayTitle: profile.displayTitle,
       snippet: profile.description,
+      extract: profile.extract,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
       ...(profile.customImageUrl
         ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }

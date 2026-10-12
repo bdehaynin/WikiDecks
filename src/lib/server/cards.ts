@@ -109,6 +109,7 @@ export function toDisplayCard(profile: CardProfile): DisplayCard {
     wikiTitle: profile.wikiTitle,
     displayTitle: profile.displayTitle,
     snippet: profile.description,
+    extract: profile.extract,
     imageUrl: art.url,
     rarity: profile.rarity,
     rarityLabel: profile.rarityLabel,
@@ -131,6 +132,7 @@ function rowToDisplayCard(row: {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  extract: string;
   imageUrl: string | null;
   customImageUrl: string | null;
   rarity: RarityTier;
@@ -153,6 +155,7 @@ function rowToDisplayCard(row: {
     wikiTitle: row.wikiTitle,
     displayTitle: row.displayTitle,
     snippet: row.snippet,
+    extract: row.extract,
     imageUrl: art.url,
     rarity: row.rarity,
     rarityLabel: RARITY_LABELS[row.rarity],
@@ -365,6 +368,7 @@ export async function upsertCardFromProfile(profile: CardProfile) {
       wikiTitle: profile.wikiTitle,
       displayTitle: profile.displayTitle,
       snippet: profile.description,
+      extract: profile.extract,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
       // Persist the legal override alongside the scraped thumbnail so reads
       // never need the override map. Refresh on re-seed without blanking a
@@ -383,6 +387,7 @@ export async function upsertCardFromProfile(profile: CardProfile) {
     update: {
       displayTitle: profile.displayTitle,
       snippet: profile.description,
+      extract: profile.extract,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
       ...(profile.customImageUrl
         ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }

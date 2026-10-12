@@ -77,6 +77,8 @@ interface CatalogueCard {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  /** Article lead; minted cards always carry it, catalogue rows may predate it. */
+  extract?: string;
   imageUrl: string | null;
   customImageUrl: string | null;
   pageUrl: string | null;
@@ -92,6 +94,7 @@ const CARD_SELECT = {
   wikiTitle: true,
   displayTitle: true,
   snippet: true,
+  extract: true,
   imageUrl: true,
   customImageUrl: true,
   pageUrl: true,
@@ -183,6 +186,7 @@ export async function POST(request: Request) {
       wikiTitle: card.wikiTitle,
       displayTitle: card.displayTitle,
       snippet: card.snippet,
+      extract: card.extract,
       imageUrl: card.imageUrl,
       customImageUrl: null,
       pageUrl: card.pageUrl,
@@ -432,6 +436,7 @@ function toRewardCard(card: CatalogueCard, variant: CardVariant) {
     wikiTitle: card.wikiTitle,
     displayTitle: card.displayTitle,
     snippet: card.snippet,
+    extract: card.extract,
     imageUrl: art.url,
     pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
     rarity: card.rarity,

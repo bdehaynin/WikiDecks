@@ -217,7 +217,15 @@ export function StandardBoostersPanel() {
         </p>
       ) : null}
 
-      {opening ? <BoosterReveal opening={opening} /> : null}
+      {opening ? (
+        <BoosterReveal
+          opening={opening}
+          onDone={() => {
+            setOpening(null);
+            void refreshPlayer();
+          }}
+        />
+      ) : null}
     </section>
   );
 

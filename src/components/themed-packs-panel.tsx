@@ -188,7 +188,7 @@ export function ThemedPacksPanel({
         </p>
       ) : null}
 
-      {opening ? <BoosterReveal opening={opening} /> : null}
+      {opening ? <BoosterReveal opening={opening} onDone={() => setOpening(null)} /> : null}
     </div>
   );
 }

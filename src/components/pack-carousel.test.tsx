@@ -9,7 +9,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { PackCarousel } from './pack-carousel';
+import { PackCarousel, PackStageArt } from './pack-carousel';
 
 const ITEMS = [
   { id: 'free', name: 'Free Booster', meta: '5 cards' },
@@ -57,9 +57,10 @@ describe('PackCarousel', () => {
     expect(onIndex).toHaveBeenCalledWith(1);
   });
 
-  it('renders nothing without boosters', () => {
+  it('renders an empty strip without boosters', () => {
     const { container } = render(<PackCarousel items={[]} index={0} onIndex={() => {}} />);
-    expect(container.firstChild).toBeNull();
+    expect(container.firstChild).not.toBeNull();
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
   });
 
   it('shows all ten boosters at once with no truncation', () => {
@@ -72,5 +73,30 @@ describe('PackCarousel', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(10);
     expect(screen.getByRole('radio', { name: /pack 10/i })).toBeTruthy();
     expect(screen.getByLabelText('Booster 1 of 10')).toBeTruthy();
+  });
+
+  it('lays chips out as a swipe strip with desktop-only arrows', () => {
+    renderCarousel(0);
+    const strip = screen.getByRole('radiogroup');
+    expect(strip.className).toMatch(/snap-x/);
+    expect(strip.className).toMatch(/overflow-x-auto/);
+    const chips = screen.getAllByRole('radio');
+    for (const chip of chips) expect(chip.className).toMatch(/snap-center/);
+    // Touch users swipe; arrows are a desktop affordance.
+    expect(screen.getByRole('button', { name: /previous booster/i }).className).toMatch(/md:block/);
+    expect(screen.getByRole('button', { name: /next booster/i }).className).toMatch(/md:block/);
+  });
+});
+
+describe('PackStageArt', () => {
+  it('names the pack above the graphic with its card-count tag', () => {
+    render(<PackStageArt title="Frontier Pack" subtitle="5 cards · 750 wikicoins" />);
+    expect(screen.getByText('Frontier Pack')).toBeTruthy();
+    expect(screen.getByText('5 cards · 750 wikicoins')).toBeTruthy();
+  });
+
+  it('hides the caption only when asked', () => {
+    render(<PackStageArt title="Standard Booster" hideCaption />);
+    expect(screen.queryByText('Standard Booster')).toBeNull();
   });
 });

@@ -158,6 +158,7 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         wikiTitle: profile.wikiTitle,
         displayTitle: profile.displayTitle,
         snippet: profile.description,
+        extract: profile.extract,
         imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
         // Legal override from ARTWORK_OVERRIDES (resolved in wikipedia.ts).
         // Persisted so rendering never needs the map at read time.
@@ -177,6 +178,7 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
       update: {
         displayTitle: profile.displayTitle,
         snippet: profile.description,
+        extract: profile.extract,
         imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
         // Refresh the override on re-seed, but never blank a hand-curated DB
         // value: a null profile override leaves an existing custom image alone.

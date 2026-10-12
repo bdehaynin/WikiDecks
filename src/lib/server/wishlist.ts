@@ -18,6 +18,8 @@ export interface WishlistCardView {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  /** Article lead; absent on rows minted before the column existed. */
+  extract?: string;
   imageUrl: string | null;
   pageUrl: string;
   rarity: string;
@@ -38,6 +40,8 @@ function toView(row: {
     wikiTitle: string;
     displayTitle: string;
     snippet: string;
+    /** Optional until the generated client is regenerated post-migration. */
+    extract?: string;
     imageUrl: string | null;
     customImageUrl: string | null;
     pageUrl: string | null;
@@ -59,6 +63,7 @@ function toView(row: {
     wikiTitle: card.wikiTitle,
     displayTitle: card.displayTitle,
     snippet: card.snippet,
+    extract: card.extract,
     imageUrl: art.url,
     pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
     rarity: card.rarity,

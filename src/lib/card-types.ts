@@ -24,6 +24,12 @@ export interface DisplayCard {
   displayTitle: string;
   /** Short flavour line from the Page Summary API. */
   snippet: string;
+  /**
+   * Opening paragraphs of the article (plain-text lead). Rendered as the
+   * card body with `snippet` as fallback; `undefined` (older payloads and
+   * quiz-only shapes) reads as "no lead text", so nothing ever blanks.
+   */
+  extract?: string;
   imageUrl: string | null;
   rarity: RarityTier;
   rarityLabel: string;

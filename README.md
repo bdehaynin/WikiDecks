@@ -759,6 +759,9 @@ Opening spends one under optimistic concurrency, requires a Turnstile token
 (`400` missing / `403` rejected), and mints 5 cards on the official drop
 rates below with a guaranteed Rare-or-better floor. `429` when empty (with
 `nextRefillAt`); the read-only view reports `{ boosters, cap, nextRefillAt }`.
+When the stored anchor is missing or unusable (pre-stockpile rows), the
+read persists the reconciled anchor best-effort - otherwise the timer
+would reset on every reload and 0/10 could never accrue.
 At 0/10 the stage swaps the Open action for a prominent PRO upgrade card
 (FREE players; 3-minute refills, daily 15-card PRO pack, more duels and
 auctions) with the one-time Stripe restock as the secondary action. Balance

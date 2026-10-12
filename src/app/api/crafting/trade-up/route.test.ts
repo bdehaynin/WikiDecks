@@ -76,6 +76,7 @@ describe('POST /api/crafting/trade-up', () => {
         wikiTitle: 'X',
         displayTitle: 'X',
         snippet: '',
+        extract: '',
         imageUrl: null,
         pageUrl: 'https://en.wikipedia.org/wiki/X',
         rarity: 'RARE',

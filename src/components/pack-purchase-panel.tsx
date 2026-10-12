@@ -179,7 +179,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
           <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
         ) : null}
 
-        <BoosterReveal opening={opening} />
+        <BoosterReveal opening={opening} onDone={() => setOpening(null)} />
       </div>
     );
   }

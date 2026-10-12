@@ -86,6 +86,33 @@ describe('WikiCard sensitive blur', () => {
   });
 });
 
+describe('WikiCard body copy', () => {
+  it('prefers the article lead over the one-line summary', () => {
+    render(
+      <WikiCard
+        card={testCard({
+          snippet: 'Pioneer of computing.',
+          extract: 'Augusta Ada King was an English mathematician and writer.',
+        })}
+      />,
+    );
+    expect(
+      screen.getByText('Augusta Ada King was an English mathematician and writer.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Pioneer of computing.')).toBeNull();
+  });
+
+  it('falls back to the one-liner for rows minted before the lead column', () => {
+    render(<WikiCard card={testCard({ extract: '' })} />);
+    expect(screen.getByText('Pioneer of computing.')).toBeTruthy();
+  });
+
+  it('falls back to the one-liner when the lead is blank whitespace', () => {
+    render(<WikiCard card={testCard({ extract: '   ' })} />);
+    expect(screen.getByText('Pioneer of computing.')).toBeTruthy();
+  });
+});
+
 describe('WikiCard artwork viewport', () => {
   it('renders the illustration at 52% of the face', () => {
     render(<WikiCard card={testCard()} />);

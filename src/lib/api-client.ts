@@ -230,6 +230,7 @@ export function toDisplayCardFromInventory(row: PublicInventoryCard): DisplayCar
     wikiTitle: card.wikiTitle,
     displayTitle: card.displayTitle,
     snippet: card.snippet,
+    extract: card.extract,
     imageUrl: card.imageUrl,
     rarity: card.rarity as RarityTier,
     rarityLabel: card.rarityLabel,
@@ -254,6 +255,7 @@ export function toDisplayCardFromWishlist(row: WishlistCardView): DisplayCard {
     wikiTitle: row.wikiTitle,
     displayTitle: row.displayTitle,
     snippet: row.snippet,
+    extract: row.extract,
     imageUrl: row.imageUrl,
     rarity: row.rarity as RarityTier,
     rarityLabel: row.rarityLabel,
@@ -333,6 +335,8 @@ export interface AuctionListingCard {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  /** Article lead; absent on rows minted before the column existed. */
+  extract?: string;
   imageUrl: string | null;
   rarity: RarityTier;
   rarityLabel: string;
@@ -430,6 +434,8 @@ export interface TradeUpReward {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  /** Article lead; absent on rows minted before the column existed. */
+  extract?: string;
   imageUrl: string | null;
   pageUrl: string;
   rarity: RarityTier;
@@ -450,7 +456,7 @@ export interface TradeUpResult {
 }
 
 /**
- * Fuse N copies of one rarity into 1 of the next (tier-priced: 5/5/10/15/20).
+ * Fuse N copies of one rarity into 1 of the next (tier-priced: 4/6/10/15/25).
  * Shared-tag inputs inherit
  * their collection; mixed inputs draw from the global pool.
  */
@@ -1815,6 +1821,8 @@ export interface WishlistCardView {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  /** Article lead; absent on rows minted before the column existed. */
+  extract?: string;
   imageUrl: string | null;
   pageUrl: string;
   rarity: RarityTier;
@@ -1997,6 +2005,8 @@ export interface TradeCardView {
     wikiTitle: string;
     displayTitle: string;
     snippet: string;
+    /** Article lead; absent on rows minted before the column existed. */
+    extract?: string;
     imageUrl: string | null;
     rarity: string;
     rarityLabel: string;

@@ -3,8 +3,13 @@
  * ---------------------------------------------------------------------------
  * `GET /api/packs/boosters` - read-only view of the free-booster stockpile.
  *
- * Reconciles purely in memory (no write): spending is the only operation
- * that persists, inside `POST /api/packs/open-free`.
+ * Reconciles in memory (no write) with one exception: when the stored
+ * anchor is missing or unusable (legacy rows from before the stockpile, or
+ * clock-skewed future stamps), the reconciled anchor is persisted
+ * best-effort. Without that write the clock would float on every read and
+ * the timer would visibly reset on each reload instead of accruing - the
+ * anchor has to exist for elapsed time to mean anything. Spending (in
+ * `POST /api/packs/open-free`) still owns every other write.
  */
 
 import { NextResponse } from 'next/server';
@@ -43,6 +48,20 @@ export async function GET() {
       Date.now(),
       refillMs,
     );
+    // Anchor a clock that has none: legacy and never-opened rows carry a
+    // null (or unusable) stamp, and without a persisted anchor every read
+    // re-derives "now" - the countdown resets on each reload and 0/10 can
+    // never accrue. Best-effort: the read succeeds even if this fails.
+    const storedAnchor =
+      holder.lastPackRefillAt == null ? NaN : new Date(holder.lastPackRefillAt).getTime();
+    if (!Number.isFinite(storedAnchor) || storedAnchor > Date.now()) {
+      await prisma.user
+        .update({
+          where: { id: userId },
+          data: { lastPackRefillAt: state.lastRefillAt },
+        })
+        .catch(() => undefined);
+    }
     return NextResponse.json({
       boosters: state.available,
       cap: BOOSTER_CAP,

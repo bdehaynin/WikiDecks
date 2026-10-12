@@ -88,6 +88,7 @@ export async function POST(request: Request) {
         wikiTitle: true,
         displayTitle: true,
         snippet: true,
+        extract: true,
         imageUrl: true,
         customImageUrl: true,
         pageUrl: true,
@@ -192,6 +193,7 @@ export async function POST(request: Request) {
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
+          extract: card.extract,
           imageUrl: art.url,
           pageUrl:
             card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,

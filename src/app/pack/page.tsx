@@ -83,22 +83,31 @@ export default async function PackPage({
    */
 
   return (
-    <div className="space-y-8">
-      <header className="text-center">
-        <h1 className="text-2xl font-bold tracking-tight text-white">Open a Pack</h1>
-        <p className="mt-1 text-sm text-slate-400">Discover 5 new Wikipedia cards</p>
-        <div className="mt-2">
+    // Mobile-first stage: the pre-open experience fits one viewport height
+    // (sticky top bar accounted for) with no page scroll - header, swipe
+    // strip, artwork, action and counter stack compactly. Opened results
+    // scroll inside their own container instead. Desktop keeps the roomy
+    // spaced layout.
+    <div className="flex h-[calc(100dvh-5rem)] flex-col gap-2 overflow-hidden md:h-auto md:gap-0 md:space-y-8 md:overflow-visible">
+      <header className="shrink-0 text-center">
+        <h1 className="text-xl font-bold tracking-tight text-white md:text-2xl">Open a Pack</h1>
+        <p className="mt-0.5 text-xs text-slate-400 md:mt-1 md:text-sm">
+          Discover 5 new Wikipedia cards
+        </p>
+        <div className="mt-1 md:mt-2">
           <PackOddsModal tables={tables} />
         </div>
       </header>
 
       {/* -------------------------------------------------- Stage + carousel */}
-      <PackShowcase
-        packs={PACKS}
-        themes={CORE_THEMED_PACKS}
-        featured={featuredTheme(Date.now())}
-        initialPackId={initialPackId}
-      />
+      <div className="min-h-0 flex-1 overflow-y-auto md:overflow-visible">
+        <PackShowcase
+          packs={PACKS}
+          themes={CORE_THEMED_PACKS}
+          featured={featuredTheme(Date.now())}
+          initialPackId={initialPackId}
+        />
+      </div>
     </div>
   );
 }

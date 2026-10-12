@@ -86,6 +86,7 @@ export interface CraftedReward {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  extract: string;
   imageUrl: string | null;
   pageUrl: string;
   rarity: RarityTier;
@@ -178,6 +179,7 @@ async function craftGroupReward(
     wikiTitle: true,
     displayTitle: true,
     snippet: true,
+    extract: true,
     imageUrl: true,
     customImageUrl: true,
     pageUrl: true,
@@ -224,6 +226,7 @@ async function craftGroupReward(
       wikiTitle: picked.wikiTitle,
       displayTitle: picked.displayTitle,
       snippet: picked.snippet,
+      extract: picked.extract,
       imageUrl: art.url,
       pageUrl:
         picked.pageUrl ?? `https://en.wikipedia.org/wiki/${picked.wikiTitle.replace(/ /g, '_')}`,
