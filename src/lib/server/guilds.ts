@@ -860,31 +860,34 @@ export async function runMonthlyReset(
   now: number = Date.now(),
 ): Promise<MonthlyResetResult & { alreadySettled: boolean }> {
   const month = previousSeasonKey(now);
+  return guildTransaction(async (tx) => {
+    // Read the idempotency marker and the board in the same serializable
+    // transaction as payouts/reset. Guild activity racing this snapshot must
+    // serialize before or after the season boundary, never disappear between
+    // the board read and the zeroing writes.
+    const existing = await tx.guildSeason.findUnique({
+      where: { month },
+      select: { id: true, payouts: true },
+    });
+    if (existing) {
+      return {
+        month,
+        payouts: (existing.payouts as MonthlyResetResult['payouts']) ?? [],
+        guildsZeroed: 0,
+        alreadySettled: true,
+      };
+    }
 
-  const existing = await prisma.guildSeason.findUnique({
-    where: { month },
-    select: { id: true, payouts: true },
-  });
-  if (existing) {
-    return {
-      month,
-      payouts: (existing.payouts as MonthlyResetResult['payouts']) ?? [],
-      guildsZeroed: 0,
-      alreadySettled: true,
-    };
-  }
+    const board = await tx.guild.findMany({
+      select: { id: true, name: true, monthlyPoints: true },
+    });
+    const payouts = monthlyPayouts(
+      board.map((row) => ({ guildId: row.id, monthlyPoints: row.monthlyPoints })),
+    ).map((entry) => ({
+      ...entry,
+      name: board.find((row) => row.id === entry.guildId)?.name ?? '?',
+    }));
 
-  const board = await prisma.guild.findMany({
-    select: { id: true, name: true, monthlyPoints: true },
-  });
-  const payouts = monthlyPayouts(
-    board.map((row) => ({ guildId: row.id, monthlyPoints: row.monthlyPoints })),
-  ).map((entry) => ({
-    ...entry,
-    name: board.find((row) => row.id === entry.guildId)?.name ?? '?',
-  }));
-
-  await prisma.$transaction(async (tx) => {
     for (const payout of payouts) {
       await tx.guild.update({
         where: { id: payout.guildId },
@@ -899,10 +902,8 @@ export async function runMonthlyReset(
         payouts: JSON.parse(JSON.stringify(payouts)) as unknown as object,
       },
     });
+    return { month, payouts, guildsZeroed: board.length, alreadySettled: false };
   });
-
-  const total = await prisma.guild.count();
-  return { month, payouts, guildsZeroed: total, alreadySettled: false };
 }
 
 // ---------------------------------------------------------------------------
