@@ -239,6 +239,7 @@ model Card {
   @@index([def])
   @@index([pageviews])
   @@index([primaryCategory])
+  @@index([categoryKeys], type: Gin, map: "cards_categoryKeys_gin_idx")
   @@map("cards")
 }
 
