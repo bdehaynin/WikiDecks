@@ -275,27 +275,33 @@ export async function getFeaturedCards(limit = 4): Promise<DisplayCard[]> {
 
 const MAX_PACK_DRAW_CANDIDATES = 15;
 
-/** A seeded UUID cursor in the same v4 key space as database draw keys. */
-export function packDrawCursor(seed: string, rarity: RarityTier): string {
-  const random = createRandom(hashSeed(`pack-draw-cursor:${rarity}:${seed}`));
-  const bytes = Array.from({ length: 16 }, () => Math.floor(random() * 256));
-  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x40;
-  bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80;
-  const hex = bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+/** Select distinct uniform integer ranks from a dense per-rarity slot range. */
+export function packDrawSlots(
+  seed: string,
+  rarity: RarityTier,
+  rarityCount: number,
+  maxCards: number,
+): number[] {
+  const count = Math.max(0, Math.floor(rarityCount));
+  if (count === 0) return [];
+
+  const limit = Math.min(MAX_PACK_DRAW_CANDIDATES, Math.max(1, Math.floor(maxCards)));
+  if (count <= limit) return Array.from({ length: count }, (_, index) => index);
+
+  const random = createRandom(hashSeed(`pack-draw-slots:${rarity}:${seed}`));
+  const slots = new Set<number>();
+  while (slots.size < limit) slots.add(Math.floor(random() * count));
+  return [...slots];
 }
 
 /**
- * Small, deterministic candidate window for pack draws.
+ * Uniform seeded sample for pack draws.
  *
- * `drawKey` is generated uniformly when a catalogue card is inserted and
- * indexed with rarity. A seeded cursor seeks forward through each rarity's
- * randomized ring, wrapping once, and reads no more than the number of slots
- * the pack can deal from any one tier. This keeps odds independent of the
- * number of cards while preserving walk-down rarity fallback and without-
- * replacement draws. If the database is configured but this query fails
- * (for example, its required migration is missing), fail the draw instead of
- * silently dealing from a truncated or rarity-biased catalogue.
+ * Dense per-rarity slot ranges let the seeded sampler choose exact integer
+ * ranks uniformly, then resolve those ranks through the composite primary
+ * key. This transfers no more than the pack's slot count per tier without
+ * favoring cards near a UUID cursor. If the database is configured but its
+ * required migration/query fails, fail closed rather than truncating the pool.
  */
 export async function getPackDrawPool(options: {
   seed: string;
@@ -306,9 +312,15 @@ export async function getPackDrawPool(options: {
     Math.max(1, Math.floor(options.maxCards)),
   );
   if (await isDatabaseAvailable()) {
-    const [common, pc, rare, superRare, ultraRare, legendary] = RARITY_TIERS.map((rarity) =>
-      packDrawCursor(options.seed, rarity),
+    const counts = await prisma.$queryRaw<Array<{ rarity: RarityTier; count: number }>>`
+      SELECT "rarity", "nextSlot" AS count
+      FROM "pack_draw_counters"
+    `;
+    const countByRarity = new Map(counts.map(({ rarity, count }) => [rarity, count]));
+    const sampledSlots = RARITY_TIERS.map((rarity) =>
+      packDrawSlots(options.seed, rarity, countByRarity.get(rarity) ?? 0, candidateLimit),
     );
+    const [common, pc, rare, superRare, ultraRare, legendary] = sampledSlots;
     const rows = await prisma.$queryRaw<
       Array<{
         id: string;
@@ -326,57 +338,32 @@ export async function getPackDrawPool(options: {
         isSensitive: boolean;
       }>
     >`
-      WITH rarity_cursors(rarity, cursor) AS (
-        SELECT 'COMMON'::"Rarity", ${common}::uuid
-        UNION ALL SELECT 'PC'::"Rarity", ${pc}::uuid
-        UNION ALL SELECT 'RARE'::"Rarity", ${rare}::uuid
-        UNION ALL SELECT 'SUPER_RARE'::"Rarity", ${superRare}::uuid
-        UNION ALL SELECT 'ULTRA_RARE'::"Rarity", ${ultraRare}::uuid
-        UNION ALL SELECT 'LEGENDARY'::"Rarity", ${legendary}::uuid
+      WITH sampled_slots(rarity, slot) AS (
+        SELECT 'COMMON'::"Rarity", unnest(${common}::integer[])
+        UNION ALL SELECT 'PC'::"Rarity", unnest(${pc}::integer[])
+        UNION ALL SELECT 'RARE'::"Rarity", unnest(${rare}::integer[])
+        UNION ALL SELECT 'SUPER_RARE'::"Rarity", unnest(${superRare}::integer[])
+        UNION ALL SELECT 'ULTRA_RARE'::"Rarity", unnest(${ultraRare}::integer[])
+        UNION ALL SELECT 'LEGENDARY'::"Rarity", unnest(${legendary}::integer[])
       )
-      SELECT candidates.id,
-             candidates."wikiTitle",
-             candidates."displayTitle",
-             candidates.snippet,
-             candidates."imageUrl",
-             candidates."customImageUrl",
-             candidates.rarity,
-             candidates.atk,
-             candidates.def,
-             candidates.pageviews,
-             candidates.categories,
-             candidates."pageUrl",
-             candidates."isSensitive"
-      FROM rarity_cursors rc
-      CROSS JOIN LATERAL (
-        SELECT windowed.*
-        FROM (
-          (
-            SELECT c.id, c."wikiTitle", c."displayTitle", c.snippet,
-                   c."imageUrl", c."customImageUrl", c.rarity, c.atk, c.def,
-                   c.pageviews, c.categories, c."pageUrl", c."isSensitive",
-                   c."drawKey", 0 AS ring_part
-            FROM cards c
-            WHERE c.rarity = rc.rarity AND c."drawKey" >= rc.cursor
-            ORDER BY c."drawKey", c.id
-            LIMIT ${candidateLimit}
-          )
-          UNION ALL
-          (
-            SELECT c.id, c."wikiTitle", c."displayTitle", c.snippet,
-                   c."imageUrl", c."customImageUrl", c.rarity, c.atk, c.def,
-                   c.pageviews, c.categories, c."pageUrl", c."isSensitive",
-                   c."drawKey", 1 AS ring_part
-            FROM cards c
-            WHERE c.rarity = rc.rarity AND c."drawKey" < rc.cursor
-            ORDER BY c."drawKey", c.id
-            LIMIT ${candidateLimit}
-          )
-        ) AS windowed
-        ORDER BY windowed.ring_part, windowed."drawKey", windowed.id
-        LIMIT ${candidateLimit}
-      ) AS candidates
-      ORDER BY rc.rarity, candidates.ring_part, candidates."drawKey", candidates.id
+      SELECT c.id,
+             c."wikiTitle",
+             c."displayTitle",
+             c.snippet,
+             c."imageUrl",
+             c."customImageUrl",
+             c.rarity,
+             c.atk,
+             c.def,
+             c.pageviews,
+             c.categories,
+             c."pageUrl",
+             c."isSensitive"
+      FROM sampled_slots sampled
+      JOIN "pack_draw_slots" draw_slot
+        ON draw_slot.rarity = sampled.rarity AND draw_slot.slot = sampled.slot
+      JOIN cards c ON c.id = draw_slot."cardId"
+      ORDER BY sampled.rarity, sampled.slot
     `;
     return {
       cards: rows.map((row) => rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null })),

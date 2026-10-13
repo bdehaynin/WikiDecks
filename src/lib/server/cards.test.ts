@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
-import { packDrawCursor, getPackDrawPool } from './cards';
+import { createRandom, hashSeed } from '@/lib/packs';
+import { packDrawSlots, getPackDrawPool } from './cards';
+import { RARITY_TIERS } from '@/lib/scoring';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({ prisma: { $queryRaw: vi.fn(), card: { findMany: vi.fn() } } }));
@@ -11,19 +13,52 @@ const queryRaw = vi.mocked(prisma.$queryRaw);
 beforeEach(() => {
   vi.resetAllMocks();
   process.env.DATABASE_URL = 'postgresql://preview.test/neondb';
-  queryRaw.mockResolvedValueOnce([] as never); // the cached availability probe
+  queryRaw.mockResolvedValueOnce([] as never); // cached availability probe
 });
 
-describe('indexed pack draw pool', () => {
-  it('generates a deterministic v4 cursor independently for each rarity', () => {
-    const common = packDrawCursor('audit-seed', 'COMMON');
-    expect(common).toBe(packDrawCursor('audit-seed', 'COMMON'));
-    expect(common).not.toBe(packDrawCursor('audit-seed-2', 'COMMON'));
-    expect(common).not.toBe(packDrawCursor('audit-seed', 'LEGENDARY'));
-    expect(common).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+describe('uniform indexed pack draw pool', () => {
+  it('returns a deterministic, distinct sample of dense ranks per rarity', () => {
+    const common = packDrawSlots('audit-seed', 'COMMON', 10_000, 5);
+    expect(common).toEqual(packDrawSlots('audit-seed', 'COMMON', 10_000, 5));
+    expect(common).toHaveLength(5);
+    expect(new Set(common).size).toBe(5);
+    expect(common.every((slot) => slot >= 0 && slot < 10_000)).toBe(true);
+    expect(common).not.toEqual(packDrawSlots('audit-seed-2', 'COMMON', 10_000, 5));
+    expect(common).not.toEqual(packDrawSlots('audit-seed', 'LEGENDARY', 10_000, 5));
   });
 
-  it('uses a seeded, indexed cursor per rarity and caps candidates by pack size', async () => {
+  it('returns every slot for a scarce tier and caps larger pack requests at 15', () => {
+    expect(packDrawSlots('scarce', 'COMMON', 3, 5)).toEqual([0, 1, 2]);
+    expect(packDrawSlots('large', 'COMMON', 500, 99)).toHaveLength(15);
+    expect(packDrawSlots('empty', 'COMMON', 0, 5)).toEqual([]);
+  });
+
+  it('samples cards without fixed-catalogue UUID-gap bias', () => {
+    const cardCount = 1_000;
+    const trials = 100_000;
+    const frequencies = new Uint32Array(cardCount);
+
+    for (let trial = 0; trial < trials; trial += 1) {
+      const seed = `distribution:${trial}`;
+      const candidateSlots = packDrawSlots(seed, 'COMMON', cardCount, 5);
+      const choose = createRandom(hashSeed(`selection:${seed}`));
+      const selected = candidateSlots[Math.floor(choose() * candidateSlots.length)];
+      const index = selected ?? 0;
+      frequencies[index] = (frequencies[index] ?? 0) + 1;
+    }
+
+    const mean = trials / cardCount;
+    const chiSquared = [...frequencies].reduce(
+      (sum, frequency) => sum + (frequency - mean) ** 2 / mean,
+      0,
+    );
+    expect(chiSquared).toBeLessThan(1_200);
+  });
+
+  it('resolves sampled ranks through the dense slot primary key', async () => {
+    queryRaw.mockResolvedValueOnce(
+      RARITY_TIERS.map((rarity, index) => ({ rarity, count: index === 0 ? 100 : 2 })) as never,
+    );
     queryRaw.mockResolvedValueOnce([
       {
         id: 'common-a',
@@ -64,26 +99,11 @@ describe('indexed pack draw pool', () => {
 
     const [strings, ...values] = queryRaw.mock.calls.at(-1) as [TemplateStringsArray, ...unknown[]];
     const sql = strings.join('?');
-    expect(sql).toContain('CROSS JOIN LATERAL');
-    expect(sql).toContain('UNION ALL');
-    expect(sql).toContain('c."drawKey" >= rc.cursor');
-    expect(sql).toContain('c."drawKey" < rc.cursor');
-    expect(values.slice(0, 6)).toEqual([
-      packDrawCursor('pack-seed', 'COMMON'),
-      packDrawCursor('pack-seed', 'PC'),
-      packDrawCursor('pack-seed', 'RARE'),
-      packDrawCursor('pack-seed', 'SUPER_RARE'),
-      packDrawCursor('pack-seed', 'ULTRA_RARE'),
-      packDrawCursor('pack-seed', 'LEGENDARY'),
-    ]);
-    expect(values.slice(-3)).toEqual([15, 15, 15]);
-  });
-
-  it('uses smaller limits for smaller packs', async () => {
-    queryRaw.mockResolvedValueOnce([] as never);
-    await getPackDrawPool({ seed: 'starter-seed', maxCards: 5 });
-
-    const values = queryRaw.mock.calls.at(-1)?.slice(1);
-    expect(values?.slice(-3)).toEqual([5, 5, 5]);
+    expect(sql).toContain('JOIN "pack_draw_slots"');
+    expect(sql).toContain('draw_slot.slot = sampled.slot');
+    expect(sql).not.toContain('drawKey');
+    const arrays = values.slice(-6) as number[][];
+    expect(arrays.map((slots) => slots.length)).toEqual([15, 2, 2, 2, 2, 2]);
+    expect(arrays[0]).toEqual(packDrawSlots('pack-seed', 'COMMON', 100, 15));
   });
 });
