@@ -29,8 +29,13 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { finalizePackLineup } from '@/lib/packs/generation';
-import { dealThemeIndexes, filterThemePool, getThemedPack, THEMED_PACKS } from '@/lib/packs/themed';
-import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
+import {
+  dealThemeIndexes,
+  getThemedPack,
+  normaliseCategory,
+  THEMED_PACKS,
+} from '@/lib/packs/themed';
+import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -40,6 +45,23 @@ interface ThemedBody {
   theme?: unknown;
   turnstileToken?: unknown;
 }
+
+type ThemedCardRow = {
+  poolSize: number | bigint;
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  isSensitive: boolean;
+  imageUrl: string | null;
+  customImageUrl: string | null;
+  pageUrl: string | null;
+  rarity: RarityTier;
+  atk: number;
+  def: number;
+  pageviews: number;
+  categories: string[];
+};
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
   return NextResponse.json({ error: message, ...extra }, { status });
@@ -74,31 +96,29 @@ export async function POST(request: Request) {
   const seed = randomUUID();
 
   try {
-    const catalogue = await prisma.card.findMany({
-      select: {
-        id: true,
-        wikiTitle: true,
-        displayTitle: true,
-        snippet: true,
-        isSensitive: true,
-        imageUrl: true,
-        customImageUrl: true,
-        pageUrl: true,
-        rarity: true,
-        atk: true,
-        def: true,
-        pageviews: true,
-        categories: true,
-      },
-    });
-    const pool = filterThemePool(catalogue, theme);
-    if (pool.length < theme.cardCount) {
+    const categoryKeys = theme.categories.map(normaliseCategory);
+    const matchedRows = await prisma.$queryRaw<ThemedCardRow[]>`
+      SELECT
+        (SELECT COUNT(*)::int FROM "cards"
+          WHERE "categoryKeys" && ${categoryKeys}::text[]) AS "poolSize",
+        card."id", card."wikiTitle", card."displayTitle", card."snippet",
+        card."isSensitive", card."imageUrl", card."customImageUrl", card."pageUrl",
+        card."rarity", card."atk", card."def", card."pageviews", card."categories"
+      FROM "cards" AS card
+      WHERE card."categoryKeys" && ${categoryKeys}::text[]
+      ORDER BY md5(card."id" || ${seed}), card."id"
+      LIMIT ${theme.cardCount}
+    `;
+    const poolSize = Number(matchedRows[0]?.poolSize ?? 0);
+    if (poolSize < theme.cardCount) {
       return fail(
-        `The ${theme.name} collection only holds ${pool.length} cards - come back after the catalogue grows.`,
+        `The ${theme.name} collection only holds ${poolSize} cards - come back after the catalogue grows.`,
         409,
-        { code: 'THEME_POOL_TOO_SMALL', theme: theme.slug, poolSize: pool.length },
+        { code: 'THEME_POOL_TOO_SMALL', theme: theme.slug, poolSize },
       );
     }
+
+    const pool = matchedRows.map(({ poolSize: _poolSize, ...card }) => card);
 
     // Uniform seeded draw, ascending reveal, variants pre-sort - the same
     // finalizer every other pack uses.

@@ -206,6 +206,8 @@ model Card {
   pageviews       Int      @default(0)
   /// Category names, `Category:` prefix stripped.
   categories      String[] @default([])
+  /// Trimmed, case-folded categories for indexed exact-membership queries.
+  categoryKeys    String[] @default([])
   /// The card's single collection set: its most popular non-maintenance
   /// category (see `lib/categories/popular.ts`). Null when no category
   /// qualifies. Set by the seed; re-seeds recompute it from the batch.
