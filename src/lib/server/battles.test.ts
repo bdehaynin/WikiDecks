@@ -28,6 +28,8 @@ import {
   acceptChallenge,
   answerInvite,
   createRoom,
+  getRoom,
+  getTacticalDuel,
   launchRoom,
   playTurn,
 } from './battles';
@@ -248,6 +250,96 @@ describe('group room launch', () => {
 });
 
 describe('battle metadata snapshots', () => {
+  it('renders tactical decks from snapshots without reading mutable card rows', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      id: 'duel',
+      status: 'ACTIVE',
+      challengerId: 'a',
+      opponentId: 'b',
+      challengerDeck: ['a1', 'a2', 'a3'],
+      opponentDeck: ['b1', 'b2', 'b3'],
+      challengerCards: ['a1', 'a2', 'a3'].map((id) =>
+        snapshotBattleCard(id, cardData(id, { atk: 30 })),
+      ),
+      opponentCards: ['b1', 'b2', 'b3'].map((id) =>
+        snapshotBattleCard(id, cardData(id, { rarity: 'LEGENDARY', atk: 90 })),
+      ),
+      challengerHp: 90,
+      opponentHp: 90,
+      challengerMaxHp: 90,
+      opponentMaxHp: 90,
+      turnUserId: 'a',
+      usedCards: [],
+      winnerId: null,
+      currentQuiz: null,
+      currentAttack: null,
+      resolvedAt: null,
+      challenger: { id: 'a', username: 'A' },
+      opponent: { id: 'b', username: 'B' },
+    } as never);
+
+    const result = await getTacticalDuel('duel', 'a');
+    expect(result).toMatchObject({
+      view: {
+        challengerDeck: [
+          { userCardId: 'a1', atk: 30 },
+          { userCardId: 'a2', atk: 30 },
+          { userCardId: 'a3', atk: 30 },
+        ],
+        opponentDeck: [
+          { userCardId: 'b1', rarity: 'LEGENDARY', atk: 90 },
+          { userCardId: 'b2', rarity: 'LEGENDARY', atk: 90 },
+          { userCardId: 'b3', rarity: 'LEGENDARY', atk: 90 },
+        ],
+      },
+    });
+    expect(mock.userCard.findMany).not.toHaveBeenCalled();
+  });
+
+  it('renders group room cards from snapshots without reading mutable card rows', async () => {
+    mock.battleRoom.findUnique.mockResolvedValue({
+      id: 'room',
+      code: 'ROOM',
+      status: 'LOBBY',
+      hostId: 'a',
+      cardOrder: [],
+      roundIndex: 0,
+      currentQuiz: null,
+      cardSnapshots: [
+        snapshotBattleCard('a1', cardData('a1', { atk: 30 })),
+        snapshotBattleCard('b1', cardData('b1', { rarity: 'LEGENDARY', atk: 90 })),
+      ],
+      members: [
+        {
+          userId: 'a',
+          ready: true,
+          score: 0,
+          userCardId: 'a1',
+          user: { id: 'a', username: 'A' },
+        },
+        {
+          userId: 'b',
+          ready: true,
+          score: 0,
+          userCardId: 'b1',
+          user: { id: 'b', username: 'B' },
+        },
+      ],
+    } as never);
+
+    const result = await getRoom('room', null);
+    expect(result).toMatchObject({
+      view: {
+        members: [
+          { card: { userCardId: 'a1', atk: 30 } },
+          { card: { userCardId: 'b1', rarity: 'LEGENDARY', atk: 90 } },
+        ],
+      },
+    });
+    expect(mock.userCard.findMany).not.toHaveBeenCalled();
+    expect(mock.roomInvite.findUnique).not.toHaveBeenCalled();
+  });
+
   it('freezes both tactical decks when a challenged duel is accepted', async () => {
     mock.tacticalDuel.findUnique.mockResolvedValue({
       id: 'duel',

@@ -822,30 +822,34 @@ export async function getTacticalDuel(
     return { error: 'forbidden' };
   }
 
-  const copies = await prisma.userCard.findMany({
-    where: { id: { in: [...duel.challengerDeck, ...duel.opponentDeck] } },
-    select: {
-      id: true,
-      userId: true,
-      card: {
-        select: {
-          id: true,
-          wikiTitle: true,
-          displayTitle: true,
-          imageUrl: true,
-          customImageUrl: true,
-          rarity: true,
-          atk: true,
-          def: true,
-        },
-      },
-    },
-  });
-  const faces = new Map(copies.map((copy) => [copy.id, toFace(copy as BattleCopy)]));
   const snapshots = new Map([
     ...parseBattleCardSnapshots(duel.challengerCards),
     ...parseBattleCardSnapshots(duel.opponentCards),
   ]);
+  const deckIds = [...duel.challengerDeck, ...duel.opponentDeck];
+  const missingSnapshotIds = deckIds.filter((id) => !snapshots.has(id));
+  const copies = missingSnapshotIds.length
+    ? await prisma.userCard.findMany({
+        where: { id: { in: missingSnapshotIds } },
+        select: {
+          id: true,
+          userId: true,
+          card: {
+            select: {
+              id: true,
+              wikiTitle: true,
+              displayTitle: true,
+              imageUrl: true,
+              customImageUrl: true,
+              rarity: true,
+              atk: true,
+              def: true,
+            },
+          },
+        },
+      })
+    : [];
+  const faces = new Map(copies.map((copy) => [copy.id, toFace(copy as BattleCopy)]));
   const faceOf = (id: string): BattleCardFace | null => {
     const snapshot = snapshots.get(id);
     return snapshot ? toFace(toCopyFromSnapshot(snapshot)) : (faces.get(id) ?? null);
@@ -1663,26 +1667,31 @@ export async function getRoom(
   });
   if (!room) return { error: 'not_found' };
 
-  const copies = await prisma.userCard.findMany({
-    where: { id: { in: room.members.map((member) => member.userCardId) } },
-    select: {
-      id: true,
-      card: {
+  const snapshots = parseBattleCardSnapshots(room.cardSnapshots);
+  const missingSnapshotIds = room.members
+    .map((member) => member.userCardId)
+    .filter((id) => !snapshots.has(id));
+  const copies = missingSnapshotIds.length
+    ? await prisma.userCard.findMany({
+        where: { id: { in: missingSnapshotIds } },
         select: {
           id: true,
-          wikiTitle: true,
-          displayTitle: true,
-          imageUrl: true,
-          customImageUrl: true,
-          rarity: true,
-          atk: true,
-          def: true,
+          card: {
+            select: {
+              id: true,
+              wikiTitle: true,
+              displayTitle: true,
+              imageUrl: true,
+              customImageUrl: true,
+              rarity: true,
+              atk: true,
+              def: true,
+            },
+          },
         },
-      },
-    },
-  });
+      })
+    : [];
   const liveFaces = new Map(copies.map((copy) => [copy.id, toFace(copy as BattleCopy)]));
-  const snapshots = parseBattleCardSnapshots(room.cardSnapshots);
   const faceOf = (id: string): BattleCardFace | null => {
     const snapshot = snapshots.get(id);
     return snapshot ? toFace(toCopyFromSnapshot(snapshot)) : (liveFaces.get(id) ?? null);
