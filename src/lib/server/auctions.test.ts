@@ -17,6 +17,7 @@ import {
   createListing,
   placeBid,
   settleDueAuctions,
+  listMyBids,
 } from './auctions';
 
 vi.mock('@/lib/prisma', () => {
@@ -42,6 +43,48 @@ vi.mock('@/lib/prisma', () => {
 });
 
 import { prisma } from '@/lib/prisma';
+
+it('includes instant purchases and lost bids once in settled history', async () => {
+  const base = {
+    startingBid: 100,
+    buyoutPrice: 200,
+    currentBid: 200,
+    expiresAt: new Date(),
+    seller: { id: 'seller', username: 'Seller' },
+    _count: { bids: 1 },
+    userCard: {
+      card: {
+        id: 'card',
+        wikiTitle: 'Article',
+        displayTitle: 'Article',
+        snippet: 'Summary',
+        imageUrl: null,
+        customImageUrl: null,
+        pageUrl: null,
+        rarity: 'COMMON',
+        atk: 10,
+        def: 10,
+        pageviews: 1,
+        categories: [],
+        isSensitive: false,
+      },
+    },
+  };
+  vi.mocked(prisma.auction.findMany).mockResolvedValue([
+    { ...base, id: 'instant', status: 'COMPLETED', highestBidderId: 'buyer', bids: [] },
+    { ...base, id: 'lost', status: 'COMPLETED', highestBidderId: 'rival', bids: [{ amount: 100 }] },
+  ] as never);
+  const result = await listMyBids('buyer');
+  expect(
+    result.history.map((row) => ({ id: row.auctionId, winning: row.winning, amount: row.myBid })),
+  ).toEqual([
+    { id: 'instant', winning: true, amount: 200 },
+    { id: 'lost', winning: false, amount: 100 },
+  ]);
+  expect(vi.mocked(prisma.auction.findMany).mock.calls[0]![0]?.where).toEqual({
+    OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }],
+  });
+});
 
 const tx = prisma as unknown as {
   auction: {
@@ -222,6 +265,23 @@ describe('placeBid anti-sniping', () => {
   });
 });
 describe('buyoutAuction race guard', () => {
+  it('records the actual buyer and paid price while refunding previous escrow', async () => {
+    tx.auction.findUnique.mockResolvedValue(buyoutRow());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    vi.mocked(prisma.trade.updateMany).mockResolvedValue({ count: 0 });
+    tx.user.findUnique.mockResolvedValue({ coins: 500 });
+    expect(await buyoutAuction('a-1', 'u-me')).toMatchObject({ kind: 'ok', price: 500 });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: 'COMPLETED', highestBidderId: 'u-me', currentBid: 500 },
+      }),
+    );
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u-prev' },
+      data: { coins: { increment: 100 } },
+    });
+  });
   function buyoutRow() {
     return { ...liveAuction(), buyoutPrice: 500 };
   }

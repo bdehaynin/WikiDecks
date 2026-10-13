@@ -31,6 +31,8 @@ export interface ArtworkOverride {
   sourceUrl: string;
   /** Short license id from the file's `imageinfo` metadata. */
   license: string;
+  /** Direct license link when verified from the source file page. */
+  licenseUrl?: string;
   /** One-line credit safe to render under the artwork. */
   credit: string;
 }
@@ -64,7 +66,8 @@ export const ARTWORK_OVERRIDES: Readonly<Record<string, ArtworkOverride>> = {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Dune_cosplay_at_Fan_Expo_Denver_2026.jpg/960px-Dune_cosplay_at_Fan_Expo_Denver_2026.jpg',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:Dune_cosplay_at_Fan_Expo_Denver_2026.jpg',
     license: 'CC BY-SA 4.0',
-    credit: 'Dune cosplay photo, CC BY-SA 4.0, via Wikimedia Commons',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    credit: 'Sandworm cosplay photo by SpiritedMichelle, CC BY-SA 4.0, via Wikimedia Commons',
   },
   'Jurassic Park (film)': {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/WonderCon_2012_-_Jurassic_Park_cosplay_%287019608889%29.jpg/960px-WonderCon_2012_-_Jurassic_Park_cosplay_%287019608889%29.jpg',

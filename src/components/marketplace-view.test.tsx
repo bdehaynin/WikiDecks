@@ -235,7 +235,7 @@ describe('MarketplaceView bid sections', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /history \(2\)/i }));
     await screen.findByText(/no bids/i);
-    expect(screen.getByText(/completed/i)).toBeTruthy();
+    expect(screen.getByText('Won', { exact: true })).toBeTruthy();
     expect(screen.getByText(/expired/i)).toBeTruthy();
   });
 });

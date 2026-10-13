@@ -15,6 +15,7 @@ import { settleDueAuctions } from '@/lib/server/auctions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;

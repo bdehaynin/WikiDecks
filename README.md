@@ -99,7 +99,7 @@ Next.js App Router (React Server Components)
    │                     └─► src/lib/server/pack-opener.ts (deterministic pack opening)
    │
    ├── Route handlers ───► /api/cards/[title]     ──► getCardProfile()      (any article -> card)
-   │                     ├► /api/packs/open      ──► openPack()            (preview, free)
+   │                     ├► /api/packs/open-free ──► stockpiled booster     (authenticated)
    │                     ├► /api/packs/purchase  ──► coins -> UserCard     (paid, transactional)
    │                     ├► /api/collection      ──► the player's inventory
    │                     └► /api/auth/*          ──► NextAuth + /api/auth/register
@@ -647,13 +647,13 @@ curl localhost:3000/api/cards/Taylor_Swift
 }
 ```
 
-### `GET /api/packs/open?packId=<id>[&seed=<seed>]`
+### `GET /api/packs/open?packId=<id>[&seed=<seed>]` (retired)
 
-Returns a complete opening. Same seed always yields the same cards. This is a
-**free preview** — it does not charge coins or grant anything.
+Returns `410 Gone`. The old preview path could reach card-minting code without
+authentication and is no longer available.
 
 ```bash
-curl 'localhost:3000/api/packs/open?packId=encyclopedic-vault&seed=demo'
+curl -i 'localhost:3000/api/packs/open?packId=encyclopedic-vault'
 ```
 
 ### `POST /api/packs/purchase`
@@ -744,12 +744,12 @@ Stripe only — HMAC-signed, no session. Handles `checkout.session.completed`
 `customer.subscription.deleted` (tier back to FREE). Always test with the
 Stripe CLI: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
 
-### `POST /api/packs/free` and `POST /api/packs/pro-daily`
+### `POST /api/packs/free` (retired) and `POST /api/packs/pro-daily`
 
-No body. Free claims enforce the 10-min / 3-min cooldown (`429` with
-`nextClaimAt` while cooling); the daily pack requires live PRO (`403` with an
-upgrade hint otherwise) and a 24-hour window. Both return a `PackOpening` the
-reveal animation renders directly.
+The legacy free route returns `410 Gone`; free packs now use the shared
+stockpile endpoint below. The daily pack requires live PRO (`403` with an
+upgrade hint otherwise) and a 24-hour window, returning a `PackOpening` for
+the reveal animation.
 
 ### `POST /api/packs/open-free` and `GET /api/packs/boosters`
 
@@ -787,11 +787,10 @@ no delivered card ever outranks its roll.
 The reveal is a staged client animation over a server-decided `PackOpening`
 (laser cut → foil tear → peek → flip stack → summary grid), so effects can
 never desynchronise from what was minted. Sound lives in
-[`src/lib/audio.ts`](src/lib/audio.ts): pack-tear, card-flip and legendary
-sting one-shots plus an ambient loop for the sequence, all honoring the
-settings mute switch live and degrading silently when assets are missing.
-Drop-in MP3s expected under `public/audio/` (`bgm-ambient`, `pack-open`,
-`card-flip`, `legendary-reveal`). A Legendary top card earns the dramatic
+[`src/lib/audio.ts`](src/lib/audio.ts): quiet original WAV effects for the
+pack tear, card flip and legendary sting plus an ambient loop for the
+sequence, all honoring the settings mute switch live and stopping when the
+tab is hidden. A Legendary top card earns the dramatic
 treatment: golden aura, slow 1.6s flip, pre-flip stage shiver, expanded
 focus and the sting (all motion-safe for reduced-motion players).
 
@@ -819,25 +818,21 @@ account blur switch (on by default — uncheck in settings to show sensitive
 artwork) AND the flag must both hold, with a
 per-card "Click to reveal" peek that never opens the details modal.
 
-### Card detail lead text
+### Card detail text
 
-`WikiCard` takes an optional `size`: grid faces (`md`, the default) keep the
-compact two-line body, while detail faces (`lg`, used by the details modal
-preview and the reveal browser) render the article lead as a ten-line
-`text-[10px]` block that overflows silently. The modal resolves its lead by
-catalogue id (`GET /api/cards/summary`) only when the card in hand carries
-none — every face payload already ships `extract` — clearing the previous
-card's text synchronously on switch with an unmount guard, so late text can
-never leak across cards or flip the pre-paint blur decision. Reveal steps
-stage each lead 100 ms after arrival (persisted, never hidden).
+Card faces use a cleaned short summary in the two-line body. The details
+inspector fetches article text from `GET /api/cards/summary` when opened,
+keeping catalogue, collection and pack payloads compact. Pack reveals do not
+replace the summary with a wall of article text.
 
 ### Notification bell polling
 
 `GET /api/notifications` aggregates outbids, requests, offers, challenges,
-invites and wishlist lots; read state is a device-local watermark. The bell
-polls every 45s, accelerating to every 5s on `/auctions` and `/marketplace`
-so outbid and wishlist alerts land inside the anti-sniping window. Hidden
-tabs skip ticks and navigating away restores the standard cadence.
+invites and wishlist lots. The bell polls every 45s, accelerating to every 5s
+on `/auctions` and `/marketplace`. Polling waits for each request to finish,
+pauses in hidden/offline tabs, and refreshes when the page becomes visible or
+online again. Multiple visible tabs still poll independently; push fan-out is
+a later scale step.
 
 ### Friends, messages, profile, catalog
 
@@ -1221,33 +1216,31 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   every pack slot grants an instance, and trades, crafts and auctions pin
   `UserCard.id`. `PackPurchase.refunded` stays as an audit column and
   records 0.
-- **The free preview endpoint still exists.** `/api/packs/open` draws packs
-  without charging. That is intentional (it powers the odds display and lets
-  reviewers try the reveal without an account), but it means pack _contents_
-  are visible without paying — only ownership costs coins.
+- **Legacy free-mint endpoints are retired.** `/api/packs/open` and the old
+  `/api/packs/free` handler return `410 Gone`; pack contents and ownership are
+  granted only through the current authenticated pack flows.
 - **JWT sessions cannot be revoked.** With `strategy: 'jwt'` there is no
   server-side denylist, so a stolen cookie stays valid until it expires
   (30 days). Acceptable for a game, not for anything else. The fix is either
   database sessions (one query per request) or a token-version column.
-- **Rate limiting is per-process.** `POST /api/auth/register` allows 10
-  attempts per 10 minutes per IP (`429` + `Retry-After`), and the Wikipedia
-  client throttles itself upstream — but both buckets live in process memory.
-  A multi-instance deployment needs Redis before this faces real abuse, and
-  the register budget is the first thing to move there.
+- **Authentication rate limits are per-process.** Registration and sign-in
+  IP/email buckets live in a module `Map`; serverless instances do not share
+  them and cold starts reset them. Replace them with shared atomic counters and
+  edge-level abuse controls before public growth. Pack-opening limits already
+  use a database-backed per-user window.
 - **No email verification or password reset.** Both need an email provider.
 - **Auction bid history lives in `bids`, not on the row.** `Auction` tracks
   the standing bid only; every escrowed offer (including outbid ones) is a
   `Bid` row, so refunds are auditable. Realised prices accumulate in
   `market_sales` for the PRO history chart.
-- **In-memory caching and rate limiting.** Both are per-process. A
-  multi-instance deployment needs Redis.
-- **No live-database integration tests.** `npm test` covers pure layers plus
-  route/engine suites with mocked transactions (auction escrow + race guards,
-  trade lifecycle, crafting, wishlist, settlement ticks, pack rules, duel
-  combat, market math). Nothing runs against real Postgres semantics yet -
-  the duel allowance SQL was executed by hand, and the newer hand-written
-  migrations are SQL-reviewed but unapplied. A live-DB job is the obvious
-  next step.
+- **Process-local caches remain advisory.** Battle quizzes and some rate-limit
+  state are cached in one process; do not rely on those caches for global
+  correctness or abuse protection.
+- **No automated live-database CI job or capacity run.** An isolated Neon
+  Preview branch has been migrated and exercised with synthetic users for
+  transaction races, auction history and completed tactical/group battles.
+  Those hand-run checks do not replace repeatable CI integration coverage,
+  production recovery rehearsal or representative load testing.
 
 ---
 
@@ -1255,10 +1248,10 @@ Deliberately not built yet, so nobody mistakes them for oversights:
 
 Code is licensed under the [MIT License](LICENSE).
 
-Article text and images belong to their respective Wikipedia contributors and are
-licensed **CC BY-SA 4.0**. This project displays them via the Wikimedia APIs and
-links back to the source article on every card. Card artwork is hot-linked from
-Wikimedia and is not redistributed in this repository.
+Wikipedia article text is available under **CC BY-SA 4.0**. Images can have
+separate authors, credits and license terms, which should be checked on each
+source file page. This project displays Wikimedia-hosted artwork by URL and
+does not redistribute those image files in this repository.
 
 Data is retrieved from:
 

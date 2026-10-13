@@ -307,6 +307,7 @@ export interface GuildListEntry {
   iconUrl: string | null;
   leader: string;
   memberCount: number;
+  maxMembers: number;
   cardCount: number;
   score: number;
   createdAt: string;
@@ -373,6 +374,7 @@ export async function listGuilds(search: string): Promise<{ guilds: GuildListEnt
         coinsVault: row?.coinsVault ?? 0,
         leader: row?.leader.username ?? '?',
         memberCount: entry.memberCount,
+        maxMembers: row?.maxMembers ?? GUILD_MAX_MEMBERS,
         cardCount: entry.cardCount,
         score: entry.score,
         createdAt: row?.createdAt.toISOString() ?? new Date(0).toISOString(),

@@ -719,9 +719,9 @@ export interface MyBid {
   highestBidderId: string | null;
   expiresAt: string;
   bidsCount: number;
-  /** My latest escrowed amount on this auction. */
+  /** My latest bid, or the final buyout price when I won without a bid. */
   myBid: number | null;
-  /** True when I hold the standing bid. */
+  /** True when I'm leading an active auction or won its completed sale. */
   winning: boolean;
   seller: { id: string; username: string };
   card: {
@@ -1323,6 +1323,7 @@ export interface GuildListEntry {
   coinsVault?: number;
   leader: string;
   memberCount: number;
+  maxMembers: number;
   cardCount: number;
   score: number;
   createdAt: string;

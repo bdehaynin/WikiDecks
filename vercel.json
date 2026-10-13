@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["cle1"],
+  "crons": [
+    {
+      "path": "/api/cron/auctions-settle",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/guild-monthly-reset",
+      "schedule": "0 0 1 * *"
+    }
+  ]
+}

@@ -62,6 +62,7 @@ import {
   type PriceHistory,
 } from '@/lib/api-client';
 import { FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
+import { getArtworkOverride } from '@/lib/artwork-overrides';
 import { formatBidTime, formatWikicoins } from '@/lib/format';
 import {
   attributionText,
@@ -134,6 +135,9 @@ export function CardDetailsModal({
   const [confirmingDust, setConfirmingDust] = useState(false);
   const [isDusting, setIsDusting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const configuredArtwork = getArtworkOverride(card.wikiTitle);
+  // A separately curated DB image must never inherit another photo's credits.
+  const artwork = configuredArtwork?.url === card.imageUrl ? configuredArtwork : null;
   const [wishPending, setWishPending] = useState(false);
   const [favorite, setFavoriteState] = useState(owner?.isFavorite ?? card.isFavorite);
   useEffect(
@@ -488,6 +492,31 @@ export function CardDetailsModal({
               {/* Attribution + external link */}
               <div className="space-y-1.5 text-xs text-slate-500">
                 <p>{attributionText()}</p>
+                {artwork ? (
+                  <div className="space-y-1">
+                    <p>Artwork: {artwork.credit}. Cropped for card display.</p>
+                    <p className="flex flex-wrap gap-x-3 gap-y-1">
+                      <a
+                        href={artwork.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-400 hover:text-blue-300"
+                      >
+                        View artwork source
+                      </a>
+                      {artwork.licenseUrl ? (
+                        <a
+                          href={artwork.licenseUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-400 hover:text-blue-300"
+                        >
+                          Artwork license
+                        </a>
+                      ) : null}
+                    </p>
+                  </div>
+                ) : null}
                 <a
                   href={card.pageUrl || articleUrl}
                   target="_blank"

@@ -50,10 +50,12 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
+import { GUILD_CREATE_COST } from '@/lib/guilds';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
+
+import { EmptyState } from './empty-state';
 import { TradeProposalModal } from './trade-proposal-modal';
 import { useToast } from './toast-provider';
-import { EmptyState } from './empty-state';
-import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 const CHAT_POLL_MS = 5_000;
 
@@ -265,7 +267,7 @@ function GuildBrowser({
                   <dt className="sr-only">Members</dt>
                   <dd>
                     <span className="font-mono tabular-nums text-slate-200">
-                      {formatNumber(guild.memberCount)}
+                      {formatNumber(guild.memberCount)} / {formatNumber(guild.maxMembers)}
                     </span>{' '}
                     members
                   </dd>
@@ -289,15 +291,22 @@ function GuildBrowser({
               <button
                 type="button"
                 onClick={() => void join(guild.id)}
-                disabled={joiningId !== null}
-                className="btn-primary w-full"
+                disabled={joiningId !== null || guild.memberCount >= guild.maxMembers}
+                className={cn(
+                  'w-full',
+                  guild.memberCount >= guild.maxMembers ? 'btn-ghost opacity-60' : 'btn-primary',
+                )}
               >
                 {joiningId === guild.id ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                 ) : (
                   <Users className="h-4 w-4" aria-hidden />
                 )}
-                {joiningId === guild.id ? 'Joining…' : 'Join guild'}
+                {joiningId === guild.id
+                  ? 'Joining…'
+                  : guild.memberCount >= guild.maxMembers
+                    ? 'Guild full'
+                    : 'Join guild'}
               </button>
             </li>
           ))}
@@ -389,7 +398,12 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-white">Found a guild</h2>
+          <div>
+            <h2 className="text-base font-semibold text-white">Found a guild</h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Founding costs {formatNumber(GUILD_CREATE_COST)} wikicoins.
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}

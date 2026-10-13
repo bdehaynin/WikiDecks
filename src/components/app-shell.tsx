@@ -192,8 +192,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 English Wikipedia
               </a>{' '}
-              via the Wikimedia APIs. Article content and images are licensed by their respective
-              authors under CC BY-SA 4.0.
+              via the Wikimedia APIs. Wikipedia article text is available under CC BY-SA 4.0; images
+              may have separate author credits and license terms on their source pages.
             </p>
           </footer>
         </div>

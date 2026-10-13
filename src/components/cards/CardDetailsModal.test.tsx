@@ -16,6 +16,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DisplayCard } from '@/lib/card-types';
+import { ARTWORK_OVERRIDES } from '@/lib/artwork-overrides';
 import { WikiCard } from '@/components/wiki-card';
 import { FullArtCard, ShinyCard } from './card-variants';
 import { CardDetailsModal } from './card-details-modal';
@@ -139,6 +140,34 @@ describe('WikiCard trigger', () => {
 // ---------------------------------------------------------------------------
 
 describe('CardDetailsModal details', () => {
+  it('identifies the displayed Dune override without crediting a different custom image', () => {
+    const source = ARTWORK_OVERRIDES['Dune (novel)']!;
+    const props = { owner: null, isPro: false, onClose: () => {}, onChanged: () => {} };
+    const { rerender } = render(
+      <CardDetailsModal
+        {...props}
+        card={testCard({ wikiTitle: 'Dune (novel)', imageUrl: source.url })}
+      />,
+    );
+    expect(screen.getByText(/SpiritedMichelle/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View artwork source' }).getAttribute('href')).toBe(
+      source.sourceUrl,
+    );
+    expect(screen.getByRole('link', { name: 'Artwork license' }).getAttribute('href')).toBe(
+      source.licenseUrl,
+    );
+    rerender(
+      <CardDetailsModal
+        {...props}
+        card={testCard({
+          wikiTitle: 'Dune (novel)',
+          imageUrl: 'https://example.invalid/different.jpg',
+        })}
+      />,
+    );
+    expect(screen.queryByText(/SpiritedMichelle/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View artwork source' })).toBeNull();
+  });
   it('renders the header, rarity pill and stat grid', () => {
     render(
       <CardDetailsModal

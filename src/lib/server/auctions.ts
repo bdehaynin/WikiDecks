@@ -591,7 +591,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           buyoutPrice: price,
           expiresAt: { equals: auction.expiresAt, gt: new Date() },
         },
-        data: { status: 'COMPLETED' },
+        data: { status: 'COMPLETED', highestBidderId: buyerId, currentBid: price },
       });
       if (stamped.count === 0) throw new AuctionRace();
 
@@ -662,9 +662,9 @@ export interface MyBidView {
   highestBidderId: string | null;
   expiresAt: string;
   bidsCount: number;
-  /** My latest escrowed amount on this auction (null when never bid). */
+  /** My latest bid, or the final buyout price when I won without a bid. */
   myBid: number | null;
-  /** True when I hold the standing bid. */
+  /** True when I'm leading an active auction or won its completed sale. */
   winning: boolean;
   seller: { id: string; username: string };
   card: {
@@ -705,7 +705,7 @@ function toMyBidView(
         wikiTitle: string;
         displayTitle: string;
         snippet: string;
-        extract: string;
+        extract?: string;
         imageUrl: string | null;
         customImageUrl: string | null;
         pageUrl: string | null;
@@ -735,7 +735,10 @@ function toMyBidView(
     highestBidderId: row.highestBidderId,
     expiresAt: row.expiresAt.toISOString(),
     bidsCount: row._count.bids,
-    myBid: row.bids.length > 0 ? (row.bids[0]?.amount ?? null) : null,
+    myBid:
+      row.status === 'COMPLETED' && row.highestBidderId === userId
+        ? row.currentBid
+        : (row.bids[0]?.amount ?? null),
     winning: row.highestBidderId === userId,
     seller: row.seller,
     card: {
@@ -773,7 +776,9 @@ export async function listMyBids(userId: string): Promise<{
   const rows = await prisma.auction.findMany({
     // Include every auction the player ever bid on, even after being outbid,
     // but fetch only their latest bid rather than the entire bid ledger.
-    where: { bids: { some: { bidderId: userId } } },
+    where: {
+      OR: [{ bids: { some: { bidderId: userId } } }, { highestBidderId: userId }],
+    },
     orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     select: {
       id: true,
@@ -799,7 +804,6 @@ export async function listMyBids(userId: string): Promise<{
               wikiTitle: true,
               displayTitle: true,
               snippet: true,
-              extract: true,
               imageUrl: true,
               customImageUrl: true,
               pageUrl: true,

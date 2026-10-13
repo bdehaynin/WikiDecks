@@ -885,7 +885,7 @@ function BidHistorySection({
           <WikiCard card={myBidFace(bid)} onSelect={() => onOpenDetails(bid)} />
           <p className="flex items-center justify-center gap-2 text-xs">
             <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-400 ring-1 ring-inset ring-surface-border">
-              {bid.status}
+              {bid.status === 'COMPLETED' ? (bid.winning ? 'Won' : 'Lost') : bid.status}
             </span>
             <span className="font-mono tabular-nums text-slate-400">
               {bid.currentBid > 0 ? `${formatNumber(bid.currentBid)} final` : 'no bids'}

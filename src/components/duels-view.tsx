@@ -95,6 +95,8 @@ export function DuelsView() {
       const message = errorMessage(cause, 'Could not load your collection.');
       setError(message);
       notify(message);
+    } finally {
+      setCollectionLoading(false);
     }
   }, [notify]);
 
