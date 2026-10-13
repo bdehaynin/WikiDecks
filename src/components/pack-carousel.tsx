@@ -139,6 +139,12 @@ export function PackCarousel({
           >
             {items.map((item, i) => {
               const active = i === current;
+              const accents = [
+                'from-blue-500/75 via-indigo-500/40 to-slate-950',
+                'from-emerald-400/70 via-teal-600/40 to-slate-950',
+                'from-violet-500/75 via-fuchsia-500/40 to-slate-950',
+                'from-amber-400/75 via-orange-600/40 to-slate-950',
+              ];
               return (
                 <button
                   key={item.id}
@@ -147,21 +153,42 @@ export function PackCarousel({
                   aria-checked={active}
                   onClick={() => jump(i)}
                   className={cn(
-                    'w-36 shrink-0 snap-center rounded-xl border px-3 py-2 text-left transition-colors sm:w-40',
+                    'group w-28 shrink-0 snap-center rounded-2xl border p-2 text-left transition-[opacity,transform,border-color,box-shadow] duration-500 ease-out sm:w-36 md:w-40',
                     active
-                      ? 'border-white/25 bg-white/10 ring-1 ring-white/20'
-                      : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
+                      ? 'z-10 scale-100 border-white/35 bg-white/5 opacity-100 shadow-[0_12px_40px_-18px_rgba(129,140,248,.75)] ring-1 ring-white/20'
+                      : 'scale-[.9] border-surface-border/70 bg-surface-raised/40 opacity-50 hover:scale-[.94] hover:opacity-80',
                   )}
                 >
                   <span
                     className={cn(
-                      'block truncate text-sm font-semibold',
+                      'relative mx-auto flex h-20 w-full items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-gradient-to-br transition-all duration-500 sm:h-24',
+                      accents[i % accents.length],
+                      active ? 'saturate-125' : 'saturate-50',
+                    )}
+                    aria-hidden
+                  >
+                    <span className="absolute inset-x-0 top-0 h-1.5 bg-white/30" />
+                    <span className="absolute inset-y-0 left-3 w-px bg-white/10" />
+                    <span className="absolute inset-y-0 right-3 w-px bg-white/10" />
+                    <span className="absolute inset-0 bg-[linear-gradient(115deg,transparent_20%,rgba(255,255,255,.15)_45%,transparent_68%)]" />
+                    <span
+                      className={cn(
+                        'relative text-xl font-black tracking-[.18em] text-white drop-shadow-lg sm:text-2xl',
+                        active && 'scale-110 transition-transform duration-500',
+                      )}
+                    >
+                      W
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      'mt-2 block truncate text-center text-xs font-semibold sm:text-sm',
                       active ? 'text-white' : 'text-slate-300',
                     )}
                   >
                     {item.name}
                   </span>
-                  <span className="block truncate font-mono text-[11px] uppercase tabular-nums text-slate-500">
+                  <span className="mt-0.5 block truncate text-center font-mono text-[9px] uppercase tabular-nums text-slate-500 sm:text-[10px]">
                     {item.meta}
                   </span>
                 </button>

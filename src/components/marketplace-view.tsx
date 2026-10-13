@@ -66,6 +66,7 @@ import {
   RARITY_TIERS,
   type RarityTier,
 } from '@/lib/scoring';
+import { RARITY_CHIP } from '@/lib/rarity-styles';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -341,6 +342,16 @@ export function MarketplaceView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setShowCreate(true)}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-5 text-sm font-bold text-emerald-950 shadow-[0_8px_24px_-12px_rgba(52,211,153,0.75)] transition hover:-translate-y-0.5 hover:from-emerald-300 hover:to-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        >
+          <Plus className="h-4 w-4" aria-hidden />
+          Sell a card
+        </button>
+      </div>
       <div
         className="flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
         role="tablist"
@@ -372,31 +383,48 @@ export function MarketplaceView() {
       {tab === 'market' ? (
         <>
           {/* ---------------------------------------------------------- Toolbar */}
-          <div className="panel flex flex-wrap items-center gap-3 p-4">
-            <div className="relative min-w-[12rem] flex-1">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-                aria-hidden
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search title or article text…"
-                aria-label="Search auctions"
-                className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <FilterChip onClick={() => setRarity(null)} active={rarity === null} label="All" />
-              {RARITY_TIERS.map((tier) => (
-                <FilterChip
-                  key={tier}
-                  onClick={() => setRarity(rarity === tier ? null : tier)}
-                  active={rarity === tier}
-                  label={RARITY_LABELS[tier]}
+          <div className="panel flex flex-wrap items-end gap-3 p-4">
+            <div className="min-w-[13rem] flex-1 space-y-2">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                  aria-hidden
                 />
-              ))}
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search auctions"
+                  aria-label="Search auctions"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Filter by rarity"
+              >
+                {RARITY_TIERS.map((tier) => {
+                  const code = tier === 'PC' ? 'UC' : RARITY_CODES[tier];
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => setRarity(rarity === tier ? null : tier)}
+                      aria-pressed={rarity === tier}
+                      aria-label={`Filter ${RARITY_LABELS[tier]}`}
+                      title={`${RARITY_LABELS[tier]} (${code})`}
+                      className={cn(
+                        'inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 font-mono text-xs font-bold ring-1 ring-inset transition',
+                        RARITY_CHIP[tier],
+                        rarity === tier ? 'ring-white/70' : 'opacity-65 hover:opacity-100',
+                      )}
+                    >
+                      {code}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -413,10 +441,6 @@ export function MarketplaceView() {
                 <option value="lowest">Lowest bid</option>
                 <option value="highest">Highest bid</option>
               </select>
-              <button type="button" onClick={() => setShowCreate(true)} className="btn-primary">
-                <Plus className="h-4 w-4" aria-hidden />
-                Sell a card
-              </button>
             </div>
           </div>
 
@@ -457,16 +481,6 @@ export function MarketplaceView() {
               icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
               title="No auctions right now"
               description="Be the first to list a card - every auction starts below."
-              action={
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(true)}
-                  className="btn-primary mt-1"
-                >
-                  <Plus className="h-4 w-4" aria-hidden />
-                  Sell a card
-                </button>
-              }
             />
           )}
         </>
@@ -481,7 +495,6 @@ export function MarketplaceView() {
           onClaim={() => void claimFinished()}
           onRefresh={() => void refreshListings()}
           onCancel={(id) => void cancelListing(id)}
-          onOpenSell={() => setShowCreate(true)}
           onOpenDetails={setDetails}
         />
       ) : null}
@@ -584,32 +597,6 @@ function SectionTab({
       className={cn(
         'flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors',
         active ? 'bg-surface-raised text-white shadow' : 'text-slate-400 hover:text-slate-200',
-      )}
-    >
-      {label}
-    </button>
-  );
-}
-
-function FilterChip({
-  onClick,
-  active,
-  label,
-}: {
-  onClick: () => void;
-  active: boolean;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-        active
-          ? 'bg-white/10 text-white ring-slate-400'
-          : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-slate-200',
       )}
     >
       {label}
@@ -727,7 +714,6 @@ function MyListingsPanel({
   onClaim,
   onRefresh,
   onCancel,
-  onOpenSell,
   onOpenDetails,
 }: {
   listings: AuctionListing[];
@@ -737,7 +723,6 @@ function MyListingsPanel({
   onClaim: () => void;
   onRefresh: () => void;
   onCancel: (auctionId: string) => void;
-  onOpenSell: () => void;
   onOpenDetails: (auction: AuctionListing) => void;
 }) {
   return (
@@ -795,12 +780,6 @@ function MyListingsPanel({
           icon={<Store className="h-9 w-9 text-slate-600" aria-hidden />}
           title="No active listings"
           description="List a card and it will appear here until the clock runs out or you cancel it."
-          action={
-            <button type="button" onClick={onOpenSell} className="btn-primary mt-1">
-              <Plus className="h-4 w-4" aria-hidden />
-              Sell a card
-            </button>
-          }
         />
       )}
     </div>

@@ -13,30 +13,30 @@
 import { rarityRank, type RarityTier } from './scoring';
 
 /**
- * Reward multiplier keyed off the rarest tier present in the set.
- * Completing a Legendary shelf pays 5x a Common shelf of equal size.
+ * Reward multiplier keyed off the rarest tier present in the set. The
+ * premium stays modest so a large completion is useful without replacing
+ * coins earned through play and auctions.
  */
 export const RARITY_REWARD_MULTIPLIER: Record<RarityTier, number> = {
   COMMON: 1,
-  PC: 1.25,
-  RARE: 1.5,
-  SUPER_RARE: 2,
-  ULTRA_RARE: 3,
-  LEGENDARY: 5,
+  PC: 1.1,
+  RARE: 1.25,
+  SUPER_RARE: 1.5,
+  ULTRA_RARE: 1.75,
+  LEGENDARY: 2,
 };
 
 /**
  * Coin reward for completing a set.
  *
- *   Reward = totalCards × 100 × multiplier(rarest tier in set)
+ *   Reward = totalCards × 15 × multiplier(rarest tier in set)
  *
- * Rounded to whole coins. A minimum of 100 coins keeps degenerate
- * single-card sets worth claiming.
+ * Rounded to whole coins. A 50-coin floor keeps tiny sets worth claiming.
  */
 export function setReward(totalCards: number, rarestTier: RarityTier): number {
   const size = Math.max(0, Math.floor(totalCards));
   if (size === 0) return 0;
-  return Math.max(100, Math.round(size * 100 * RARITY_REWARD_MULTIPLIER[rarestTier]));
+  return Math.max(50, Math.round(size * 15 * RARITY_REWARD_MULTIPLIER[rarestTier]));
 }
 
 /** Rarest tier in a set of card rarities (COMMON when empty). */

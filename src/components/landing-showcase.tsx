@@ -41,12 +41,12 @@ export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }
       <div className="landing-marquee flex w-max gap-4 py-2">
         {row.map((card) => (
           <div key={card.id} className="w-40 shrink-0 sm:w-48">
-            <WikiCard card={card} interactive={false} />
+            <WikiCard card={card} interactive={false} action={null} />
           </div>
         ))}
         {row.map((card) => (
           <div key={`repeat-${card.id}`} className="w-40 shrink-0 sm:w-48" aria-hidden>
-            <WikiCard card={card} interactive={false} />
+            <WikiCard card={card} interactive={false} action={null} />
           </div>
         ))}
       </div>

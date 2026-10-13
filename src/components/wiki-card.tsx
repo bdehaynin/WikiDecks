@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { Eye, EyeOff, Puzzle, Shield, Star, Swords } from 'lucide-react';
+import { Eye, EyeOff, Puzzle, Shield, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
@@ -349,7 +349,7 @@ export function WikiCard({
             </span>
             <VariantBadges treatment={treatment} />
           </span>
-          {action ?? <CornerStar active={card.isFavorite} label={card.displayTitle} />}
+          {action}
         </div>
       </div>
 
@@ -485,23 +485,5 @@ export function ArtworkFallback({ label, rarity }: { label: string; rarity?: Rar
     >
       <Puzzle className="h-14 w-14 text-slate-400" strokeWidth={1.5} aria-hidden />
     </div>
-  );
-}
-
-/** Static favourite star shown when the caller passes no `action`. */
-function CornerStar({ active, label }: { active: boolean; label: string }) {
-  return (
-    <span
-      role="img"
-      aria-label={active ? `Favorited: ${label}` : `Not favorited: ${label}`}
-      title={active ? 'Favorited' : 'Not favorited'}
-      className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm"
-    >
-      <Star
-        className={cn('h-4 w-4', active ? 'text-amber-500' : 'text-slate-900/30')}
-        aria-hidden
-        fill={active ? 'currentColor' : 'none'}
-      />
-    </span>
   );
 }

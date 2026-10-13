@@ -134,12 +134,16 @@ const config: Config = {
         // travel direction with a short fade. One-shot (`both` fill at the
         // call site); `motion-safe` gates it for reduced-motion players.
         'stack-in-right': {
-          '0%': { transform: 'translateX(48px)', opacity: '0' },
-          '100%': { transform: 'translateX(0)', opacity: '1' },
+          '0%': { transform: 'translateX(32px) rotateY(0deg)', opacity: '0' },
+          '72%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+          '88%': { transform: 'translateX(0) rotateY(-7deg)', opacity: '1' },
+          '100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
         },
         'stack-in-left': {
-          '0%': { transform: 'translateX(-48px)', opacity: '0' },
-          '100%': { transform: 'translateX(0)', opacity: '1' },
+          '0%': { transform: 'translateX(-32px) rotateY(0deg)', opacity: '0' },
+          '72%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+          '88%': { transform: 'translateX(0) rotateY(7deg)', opacity: '1' },
+          '100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
         },
       },
       animation: {
@@ -151,8 +155,8 @@ const config: Config = {
         'sparkle-twinkle': 'sparkle-twinkle 1.8s ease-in-out infinite',
         'legendary-shake': 'legendary-shake 0.6s ease-in-out infinite',
         'legendary-pulse': 'legendary-pulse 2.2s ease-in-out infinite',
-        'stack-in-right': 'stack-in-right 260ms ease-out both',
-        'stack-in-left': 'stack-in-left 260ms ease-out both',
+        'stack-in-right': 'stack-in-right 520ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'stack-in-left': 'stack-in-left 520ms cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
   },

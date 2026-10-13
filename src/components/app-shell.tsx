@@ -115,9 +115,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Menu className="h-5 w-5" aria-hidden />
         </button>
         <Logo />
+        <NotificationBell />
         <div className="ml-auto flex items-center gap-1">
           <SearchButton />
-          <NotificationBell />
           <TopCoins />
         </div>
       </div>
@@ -136,13 +136,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-hidden
           />
           <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-white/10 bg-zinc-950">
-            <div className="flex items-center justify-between px-4 pb-2 pt-4">
+            <div className="flex items-center gap-2 px-4 pb-2 pt-4">
               <Logo />
+              <NotificationBell />
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close navigation"
-                className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                className="ml-auto rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
               >
                 <X className="h-5 w-5" aria-hidden />
               </button>
@@ -157,7 +158,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="hidden items-center justify-end gap-2 pt-5 lg:flex">
             <SearchButton />
-            <NotificationBell />
             <TopCoins />
           </div>
 
@@ -301,8 +301,9 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <>
-      <div className="px-4 pb-2 pt-4">
+      <div className="flex items-center gap-2 px-4 pb-2 pt-4">
         <Logo />
+        <NotificationBell />
       </div>
 
       <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -329,12 +330,6 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
           );
         })}
       </nav>
-
-      {/* Persistent sidebar entry: bell, label and live unread badge. The
-          top bars keep their own icon bells (the sidebar hides on mobile). */}
-      <div className="px-3 pb-1">
-        <NotificationBell layout="nav" />
-      </div>
 
       <div className="space-y-2 border-t border-white/10 p-3">
         {status === 'loading' ? (

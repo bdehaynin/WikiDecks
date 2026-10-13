@@ -44,7 +44,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
         className="inline-flex items-center gap-1.5 text-sm text-emerald-300/90 transition-colors hover:text-emerald-200"
       >
         <CircleHelp className="h-4 w-4" aria-hidden />
-        How it works? · Drop odds
+        View pack odds
       </button>
 
       {open ? (
@@ -57,11 +57,16 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
             role="dialog"
             aria-modal="true"
             aria-label="Drop odds"
-            className="panel max-h-[85vh] w-full max-w-2xl space-y-5 overflow-y-auto p-5"
+            className="panel max-h-[85dvh] w-full max-w-2xl space-y-5 overflow-y-auto p-4 sm:p-6"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-white">Drop odds</h2>
+              <div>
+                <h2 className="text-lg font-bold text-white">Pack odds</h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  The chance of each rarity for a single card.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -72,25 +77,27 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
               </button>
             </div>
 
-            <p className="text-xs leading-relaxed text-slate-400">
-              Every pull is minted on the server from these per-card probabilities, so a result
-              cannot be re-rolled. Each column sums to 100%.
+            <p className="rounded-xl border border-surface-border bg-surface-sunken p-3 text-sm leading-relaxed text-slate-300">
+              Every card in a pack rolls independently. These percentages are the odds for one card;
+              rarity results are fixed when the pack is opened.
             </p>
 
             {tables.map((table) => (
               <section key={table.id} aria-label={`${table.name} odds`}>
-                <h3 className="text-sm font-semibold text-white">
-                  {table.name}{' '}
-                  <span className="font-normal text-slate-500">· {table.cardCount} cards</span>
+                <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold text-white">
+                  {table.name}
+                  <span className="font-normal text-slate-500">
+                    {table.cardCount} cards per pack
+                  </span>
                 </h3>
                 {table.note ? <p className="mt-0.5 text-xs text-slate-500">{table.note}</p> : null}
-                <table className="mt-2 w-full text-sm">
+                <table className="mt-2 w-full overflow-hidden rounded-xl text-sm">
                   <thead>
                     <tr className="border-b border-surface-border text-left text-[11px] uppercase tracking-wider text-slate-500">
-                      <th scope="col" className="py-1.5 pr-4 font-medium">
+                      <th scope="col" className="bg-white/[.03] py-2.5 pl-3 pr-4 font-medium">
                         Rarity
                       </th>
-                      <th scope="col" className="py-1.5 text-right font-medium">
+                      <th scope="col" className="bg-white/[.03] py-2.5 pr-3 text-right font-medium">
                         Per card
                       </th>
                     </tr>
@@ -99,15 +106,15 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                     {table.rows.map((row) => (
                       <tr
                         key={row.tier}
-                        className="border-b border-surface-border/40 last:border-0"
+                        className="border-b border-surface-border/40 last:border-0 even:bg-white/[.02]"
                       >
                         <th
                           scope="row"
-                          className="py-1.5 pr-4 text-left font-medium text-slate-300"
+                          className="py-2.5 pl-3 pr-4 text-left font-medium text-slate-300"
                         >
                           {row.label}
                         </th>
-                        <td className="py-1.5 text-right font-mono tabular-nums text-white">
+                        <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-white">
                           {pct(row.perCard)}
                         </td>
                       </tr>

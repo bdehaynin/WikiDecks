@@ -611,6 +611,13 @@ export function createAuction(input: {
   });
 }
 
+/** Average realised price from completed market sales for one catalogue card. */
+export function getAverageSalePrice(
+  cardId: string,
+): Promise<{ cardId: string; count: number; average: number }> {
+  return request(`/api/market/average?cardId=${encodeURIComponent(cardId)}`);
+}
+
 export interface AuctionListQuery {
   mine?: boolean;
   rarity?: RarityTier | null;
@@ -1539,6 +1546,15 @@ export interface CollectionSetView {
 /** Every category set with the caller's progress and claim state. */
 export function listCollectionSets(): Promise<{ sets: CollectionSetView[] }> {
   return request<{ sets: CollectionSetView[] }>('/api/collections/sets');
+}
+
+/** Add a group of catalogue articles to the signed-in player's profile wishlist. */
+export function wantWishlistCards(cardIds: string[]): Promise<{ added: number }> {
+  return request<{ added: number }>('/api/wishlist/want/bulk', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardIds }),
+  });
 }
 
 /** Claim a completed set's coin reward (atomic with the claim record). */

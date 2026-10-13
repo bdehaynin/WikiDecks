@@ -44,6 +44,7 @@ import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
+import { PackQuickListModal } from './pack-quick-list-modal';
 
 /** True when a pull earns the dramatic treatment: Legendary is the ceiling. */
 export function isLegendaryReveal(rarity: RarityTier | undefined): boolean {
@@ -65,6 +66,7 @@ export function PackOpeningExperience({
   const [active, setActive] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [details, setDetails] = useState<number | null>(null);
+  const [listing, setListing] = useState<number | null>(null);
   // Staged lead reveal: each newly stepped-to card shows its one-liner for
   // 100 ms before the lead paragraph lands. The excerpt is already in
   // memory (no fetch); the beat is pure theatre. Unlike the reference
@@ -85,6 +87,7 @@ export function PackOpeningExperience({
     setActive(0);
     setDirection(1);
     setDetails(null);
+    setListing(null);
     completed.current = false;
   }, [opening.seed, opening.cards]);
 
@@ -244,12 +247,6 @@ export function PackOpeningExperience({
 
       {phase === 'browser' ? (
         <div className="space-y-3 px-4 py-5">
-          {opening.downgraded ? (
-            <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
-              This pool has no cards at every rarity, so a few pulls came in below their rolled
-              rarity. You are never given a rarer card than the published odds promise.
-            </p>
-          ) : null}
           <div
             className={cn(
               'relative mx-auto max-w-xl rounded-2xl border p-4',
@@ -289,7 +286,7 @@ export function PackOpeningExperience({
                 <div
                   key={`${opening.seed}-${active}`}
                   className={cn(
-                    'relative',
+                    'relative [perspective:900px]',
                     direction === 1
                       ? 'motion-safe:animate-stack-in-right'
                       : 'motion-safe:animate-stack-in-left',
@@ -367,6 +364,18 @@ export function PackOpeningExperience({
           isPro={isPro}
           onClose={() => setDetails(null)}
           onChanged={() => undefined}
+          packOpening
+          onListOnMarket={() => {
+            setListing(details);
+            setDetails(null);
+          }}
+        />
+      ) : null}
+
+      {listing !== null && opening.cards[listing] ? (
+        <PackQuickListModal
+          card={opening.cards[listing] as DisplayCard}
+          onClose={() => setListing(null)}
         />
       ) : null}
 

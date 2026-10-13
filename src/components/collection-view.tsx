@@ -27,7 +27,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { BookMarked, Loader2, LogIn, PackageOpen, Pencil, Search, Star, X } from 'lucide-react';
+import { BookMarked, Loader2, LogIn, Pencil, Search, Star, X } from 'lucide-react';
 
 import {
   getCollection,
@@ -256,10 +256,6 @@ export function CollectionView() {
             </span>
             <span className="text-xs text-slate-500">wikicoins</span>
           </span>
-          <Link href="/pack" className="btn-ghost">
-            <PackageOpen className="h-4 w-4" aria-hidden />
-            Open a pack
-          </Link>
         </div>
       </div>
 
@@ -561,12 +557,6 @@ function CollectionEmptyState({
       icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
       title="Your collection is empty"
       description="Open your first booster pack. Every card is a real English Wikipedia article, measured for rarity, attack and defense."
-      action={
-        <Link href="/pack" className="btn-primary mt-1">
-          <PackageOpen className="h-4 w-4" aria-hidden />
-          Open a pack
-        </Link>
-      }
     />
   );
 }

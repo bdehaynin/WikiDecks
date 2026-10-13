@@ -100,6 +100,8 @@ export function CardDetailsModal({
   onClose,
   onChanged,
   notify,
+  packOpening = false,
+  onListOnMarket,
 }: {
   card: DisplayCard;
   /** Null when the viewer does not own this copy (catalogue, others' listings). */
@@ -112,6 +114,9 @@ export function CardDetailsModal({
   onChanged: () => void;
   /** Optional toast sink; falls back to inline feedback only. */
   notify?: (message: string, kind?: 'success' | 'error' | 'info') => void;
+  /** Pack pulls can be listed without leaving the reveal sequence. */
+  packOpening?: boolean;
+  onListOnMarket?: () => void;
 }) {
   const { data: session } = useSession();
   const [tab, setTab] = useState<'details' | 'market'>('details');
@@ -357,38 +362,49 @@ export function CardDetailsModal({
                 />
               </dl>
 
-              {/* Wishlist */}
-              <div className="space-y-2 rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
-                <button
-                  type="button"
-                  onClick={() => toggleWish()}
-                  aria-pressed={wished}
-                  className={cn('btn-ghost w-full', wished && 'text-rose-300')}
-                >
-                  <Heart className="h-4 w-4" aria-hidden fill={wished ? 'currentColor' : 'none'} />
-                  {wished ? 'Remove from wishlist' : 'Add to wishlist'}
+              {/* A freshly acquired card should be listed, not wished for. */}
+              {packOpening ? (
+                <button type="button" onClick={onListOnMarket} className="btn-primary w-full">
+                  <Gavel className="h-4 w-4" aria-hidden />
+                  List on the market
                 </button>
-                {wished && wishEntry ? (
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-400">
-                    <input
-                      type="checkbox"
-                      checked={wishEntry.notify}
-                      onChange={(event) =>
-                        persist(setWishlistNotify(wishlist, card.id, event.target.checked))
-                      }
-                      className="h-4 w-4 rounded border-surface-border bg-surface-raised text-blue-500"
+              ) : (
+                <div className="space-y-2 rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
+                  <button
+                    type="button"
+                    onClick={() => toggleWish()}
+                    aria-pressed={wished}
+                    className={cn('btn-ghost w-full', wished && 'text-rose-300')}
+                  >
+                    <Heart
+                      className="h-4 w-4"
+                      aria-hidden
+                      fill={wished ? 'currentColor' : 'none'}
                     />
-                    <span className="inline-flex items-center gap-1">
-                      {wishEntry.notify ? (
-                        <Bell className="h-3.5 w-3.5" aria-hidden />
-                      ) : (
-                        <BellOff className="h-3.5 w-3.5" aria-hidden />
-                      )}
-                      Notify me about this card
-                    </span>
-                  </label>
-                ) : null}
-              </div>
+                    {wished ? 'Remove from wishlist' : 'Add to wishlist'}
+                  </button>
+                  {wished && wishEntry ? (
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-400">
+                      <input
+                        type="checkbox"
+                        checked={wishEntry.notify}
+                        onChange={(event) =>
+                          persist(setWishlistNotify(wishlist, card.id, event.target.checked))
+                        }
+                        className="h-4 w-4 rounded border-surface-border bg-surface-raised text-blue-500"
+                      />
+                      <span className="inline-flex items-center gap-1">
+                        {wishEntry.notify ? (
+                          <Bell className="h-3.5 w-3.5" aria-hidden />
+                        ) : (
+                          <BellOff className="h-3.5 w-3.5" aria-hidden />
+                        )}
+                        Notify me about this card
+                      </span>
+                    </label>
+                  ) : null}
+                </div>
+              )}
 
               {/* Attribution + external link */}
               <div className="space-y-1.5 text-xs text-slate-500">

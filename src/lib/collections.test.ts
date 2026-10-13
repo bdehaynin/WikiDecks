@@ -12,21 +12,21 @@ import { describe, expect, it } from 'vitest';
 import { rarestInSet, setProgress, setReward } from './collections';
 
 describe('setReward', () => {
-  it('multiplies set size by 100 and the rarest-tier multiplier', () => {
-    // 10 Commons: 10 × 100 × 1.
-    expect(setReward(10, 'COMMON')).toBe(1000);
-    // 10-card Legendary shelf: 10 × 100 × 5.
-    expect(setReward(10, 'LEGENDARY')).toBe(5000);
+  it('scales rewards with set size and applies a modest rarity premium', () => {
+    // 10 Commons: 10 × 15 × 1.
+    expect(setReward(10, 'COMMON')).toBe(150);
+    // 10-card Legendary shelf: 10 × 15 × 2.
+    expect(setReward(10, 'LEGENDARY')).toBe(300);
     // Fractional multipliers round to whole wikicoins.
-    expect(setReward(3, 'PC')).toBe(375);
-    // A single Legendary card still clears the floor: 1 x 100 x 5.
-    expect(setReward(1, 'LEGENDARY')).toBe(500);
+    expect(setReward(3, 'PC')).toBe(50);
+    // A single Legendary card still clears the 50-coin floor.
+    expect(setReward(1, 'LEGENDARY')).toBe(50);
   });
 
   it('floors degenerate sets honestly', () => {
     expect(setReward(0, 'LEGENDARY')).toBe(0);
     expect(setReward(-4, 'COMMON')).toBe(0);
-    expect(setReward(1, 'COMMON')).toBe(100);
+    expect(setReward(1, 'COMMON')).toBe(50);
   });
 });
 

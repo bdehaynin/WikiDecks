@@ -718,7 +718,6 @@ export async function listMyBids(userId: string): Promise<{
     where: { bidderId: userId },
     select: { auctionId: true, amount: true, createdAt: true },
     orderBy: { createdAt: 'desc' },
-    take: 200,
   });
 
   // Latest bid per auction: first occurrence wins in desc order.

@@ -351,6 +351,25 @@ describe('CardDetailsModal wishlist', () => {
       { cardId: 'card-1', notify: false },
     ]);
   });
+
+  it('offers market listing instead of wishlist controls for a fresh pack pull', () => {
+    const onListOnMarket = vi.fn();
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        packOpening
+        onListOnMarket={onListOnMarket}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /add to wishlist/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /list on the market/i }));
+    expect(onListOnMarket).toHaveBeenCalledTimes(1);
+  });
 });
 
 // ---------------------------------------------------------------------------
