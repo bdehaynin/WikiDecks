@@ -57,13 +57,21 @@ describe('PackCarousel', () => {
     expect(onIndex).toHaveBeenCalledWith(1);
   });
 
+  it('moves between pack types with the keyboard arrow keys', () => {
+    const onIndex = renderCarousel(0);
+    fireEvent.keyDown(screen.getByRole('radio', { name: /free booster/i }), {
+      key: 'ArrowRight',
+    });
+    expect(onIndex).toHaveBeenCalledWith(1);
+  });
+
   it('renders an empty strip without boosters', () => {
     const { container } = render(<PackCarousel items={[]} index={0} onIndex={() => {}} />);
     expect(container.firstChild).not.toBeNull();
     expect(screen.queryAllByRole('radio')).toHaveLength(0);
   });
 
-  it('shows all ten boosters at once with no truncation', () => {
+  it('keeps every booster selectable in the swipeable carousel', () => {
     const ten = Array.from({ length: 10 }, (_, i) => ({
       id: `pack-${i}`,
       name: `Pack ${i + 1}`,
@@ -73,6 +81,7 @@ describe('PackCarousel', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(10);
     expect(screen.getByRole('radio', { name: /pack 10/i })).toBeTruthy();
     expect(screen.getByLabelText('Booster 1 of 10')).toBeTruthy();
+    expect(screen.getByRole('radiogroup').className).toMatch(/overflow-x-auto/);
   });
 
   it('lays chips out as a swipe strip with desktop-only arrows', () => {

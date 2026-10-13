@@ -18,7 +18,19 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Crown } from 'lucide-react';
+import {
+  Atom,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Crown,
+  Landmark,
+  Leaf,
+  Palette,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react';
 
 import type { PackDefinition } from '@/lib/packs';
 import type { ThemedPack } from '@/lib/packs/themed';
@@ -34,6 +46,137 @@ export interface CarouselItem {
   id: string;
   name: string;
   meta: string;
+}
+
+interface PackCoverStyle {
+  background: string;
+  glow: string;
+  Icon: LucideIcon;
+  label: string;
+}
+
+function coverStyle(item: CarouselItem): PackCoverStyle {
+  if (item.id === 'free') {
+    return {
+      background: 'from-emerald-300 via-teal-700 to-slate-950',
+      glow: 'bg-emerald-200/45',
+      Icon: BookOpen,
+      label: 'OPEN KNOWLEDGE',
+    };
+  }
+  if (item.id === 'pro') {
+    return {
+      background: 'from-amber-200 via-amber-600 to-violet-950',
+      glow: 'bg-amber-100/50',
+      Icon: Crown,
+      label: 'PREMIUM EDITION',
+    };
+  }
+  if (item.id.includes('starter')) {
+    return {
+      background: 'from-lime-300 via-emerald-700 to-slate-950',
+      glow: 'bg-lime-200/40',
+      Icon: Sparkles,
+      label: 'FIRST EDITION',
+    };
+  }
+  if (item.id.includes('frontier')) {
+    return {
+      background: 'from-sky-300 via-blue-700 to-indigo-950',
+      glow: 'bg-cyan-200/45',
+      Icon: Compass,
+      label: 'EXPLORER EDITION',
+    };
+  }
+  if (item.id.includes('vault')) {
+    return {
+      background: 'from-orange-200 via-amber-600 to-rose-950',
+      glow: 'bg-yellow-100/45',
+      Icon: Landmark,
+      label: 'ARCHIVE EDITION',
+    };
+  }
+  if (/science|tech|quantum|space/i.test(item.name)) {
+    return {
+      background: 'from-cyan-200 via-blue-700 to-indigo-950',
+      glow: 'bg-cyan-100/45',
+      Icon: Atom,
+      label: 'SCIENCE COLLECTION',
+    };
+  }
+  if (/history|greece|civilization|ancient/i.test(item.name)) {
+    return {
+      background: 'from-amber-200 via-orange-700 to-red-950',
+      glow: 'bg-amber-100/45',
+      Icon: Landmark,
+      label: 'HISTORY COLLECTION',
+    };
+  }
+  if (/nature|universe|cheese/i.test(item.name)) {
+    return {
+      background: 'from-lime-200 via-emerald-700 to-teal-950',
+      glow: 'bg-lime-100/45',
+      Icon: Leaf,
+      label: 'NATURE COLLECTION',
+    };
+  }
+  return {
+    background: 'from-fuchsia-200 via-violet-700 to-indigo-950',
+    glow: 'bg-fuchsia-100/45',
+    Icon: Palette,
+    label: 'CULTURE COLLECTION',
+  };
+}
+
+function PackCover({ item }: { item: CarouselItem }) {
+  const style = coverStyle(item);
+  const Icon = style.Icon;
+
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        'relative isolate aspect-[.64] w-[115%] max-w-56 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
+        style.background,
+      )}
+    >
+      <div className="absolute inset-1 rounded-[.65rem] border border-white/25 sm:rounded-[.9rem]" />
+      <div className="absolute inset-0 -z-10 bg-[linear-gradient(145deg,transparent_15%,rgba(255,255,255,.3)_36%,transparent_48%,rgba(255,255,255,.08)_62%,transparent_75%)]" />
+      <div className={cn('absolute -right-8 top-10 h-28 w-28 rounded-full blur-2xl', style.glow)} />
+      <div className="absolute inset-0 -z-10 opacity-20 [background-image:repeating-linear-gradient(135deg,transparent_0_9px,rgba(255,255,255,.4)_10px,transparent_11px_20px)]" />
+
+      <div className="absolute inset-x-2 top-2 flex items-center justify-between border-b border-white/35 pb-1 text-[7px] font-black tracking-[.16em] text-white drop-shadow sm:inset-x-3 sm:top-3 sm:pb-1.5 sm:text-[9px]">
+        <span>WIKIDECKS</span>
+        <span className="rounded-sm border border-white/60 bg-black/20 px-1 py-0.5">WD</span>
+      </div>
+
+      <div className="absolute inset-x-0 top-[24%] flex justify-center">
+        <div className="relative flex aspect-square w-[70%] items-center justify-center rounded-full border border-white/35 bg-black/15 shadow-[0_0_35px_rgba(255,255,255,.12)] backdrop-blur-[2px]">
+          <div className="absolute inset-1 rounded-full border border-white/15" />
+          <Icon
+            className="h-[52%] w-[52%] text-white drop-shadow-[0_4px_8px_rgba(0,0,0,.65)]"
+            strokeWidth={1.25}
+          />
+          <Sparkles className="absolute right-[8%] top-[10%] h-[18%] w-[18%] text-white/90" />
+        </div>
+      </div>
+
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-2 pb-2 pt-10 text-center sm:px-3 sm:pb-3 sm:pt-14">
+        <p className="text-[6px] font-bold tracking-[.16em] text-white/75 sm:text-[8px]">
+          {style.label}
+        </p>
+        <p className="mt-1 line-clamp-2 text-[10px] font-black leading-tight text-white drop-shadow sm:text-sm">
+          {item.name}
+        </p>
+        <p className="mt-1 text-[7px] font-semibold uppercase tracking-[.1em] text-white/70 sm:text-[9px]">
+          {item.meta.split(' · ')[0]}
+        </p>
+      </div>
+
+      <div className="absolute inset-x-0 top-0 h-1 bg-white/45" />
+      <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/35" />
+    </div>
+  );
 }
 
 /**
@@ -133,62 +276,52 @@ export function PackCarousel({
           <div
             ref={trackRef}
             onScroll={onScroll}
-            className="flex min-w-0 flex-1 snap-x snap-mandatory gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] before:w-1/3 before:shrink-0 before:content-[''] after:w-1/3 after:shrink-0 after:content-[''] [&::-webkit-scrollbar]:hidden"
             role="radiogroup"
             aria-label="Boosters"
           >
             {items.map((item, i) => {
               const active = i === current;
-              const accents = [
-                'from-blue-500/75 via-indigo-500/40 to-slate-950',
-                'from-emerald-400/70 via-teal-600/40 to-slate-950',
-                'from-violet-500/75 via-fuchsia-500/40 to-slate-950',
-                'from-amber-400/75 via-orange-600/40 to-slate-950',
-              ];
+              const adjacent =
+                items.length > 1 &&
+                (i === (current - 1 + items.length) % items.length ||
+                  i === (current + 1) % items.length);
               return (
                 <button
                   key={item.id}
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  tabIndex={active ? 0 : -1}
                   onClick={() => jump(i)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowLeft') {
+                      event.preventDefault();
+                      step(-1);
+                    } else if (event.key === 'ArrowRight') {
+                      event.preventDefault();
+                      step(1);
+                    }
+                  }}
                   className={cn(
-                    'group w-28 shrink-0 snap-center rounded-2xl border p-2 text-left transition-[opacity,transform,border-color,box-shadow] duration-500 ease-out sm:w-36 md:w-40',
+                    'relative flex w-1/3 shrink-0 snap-center flex-col items-center px-1 py-3 text-center transition-[opacity,transform,filter] duration-500 ease-out sm:px-2 sm:py-4',
                     active
-                      ? 'z-10 scale-100 border-white/35 bg-white/5 opacity-100 shadow-[0_12px_40px_-18px_rgba(129,140,248,.75)] ring-1 ring-white/20'
-                      : 'scale-[.9] border-surface-border/70 bg-surface-raised/40 opacity-50 hover:scale-[.94] hover:opacity-80',
+                      ? 'z-20 scale-100 opacity-100'
+                      : adjacent
+                        ? 'z-10 scale-[.78] opacity-55 grayscale-[.2] hover:scale-[.82] hover:opacity-80'
+                        : 'scale-[.7] opacity-0',
                   )}
                 >
+                  <PackCover item={item} />
                   <span
                     className={cn(
-                      'relative mx-auto flex h-20 w-full items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-gradient-to-br transition-all duration-500 sm:h-24',
-                      accents[i % accents.length],
-                      active ? 'saturate-125' : 'saturate-50',
-                    )}
-                    aria-hidden
-                  >
-                    <span className="absolute inset-x-0 top-0 h-1.5 bg-white/30" />
-                    <span className="absolute inset-y-0 left-3 w-px bg-white/10" />
-                    <span className="absolute inset-y-0 right-3 w-px bg-white/10" />
-                    <span className="absolute inset-0 bg-[linear-gradient(115deg,transparent_20%,rgba(255,255,255,.15)_45%,transparent_68%)]" />
-                    <span
-                      className={cn(
-                        'relative text-xl font-black tracking-[.18em] text-white drop-shadow-lg sm:text-2xl',
-                        active && 'scale-110 transition-transform duration-500',
-                      )}
-                    >
-                      W
-                    </span>
-                  </span>
-                  <span
-                    className={cn(
-                      'mt-2 block truncate text-center text-xs font-semibold sm:text-sm',
+                      'mt-2 block w-full truncate text-[10px] font-bold sm:text-sm',
                       active ? 'text-white' : 'text-slate-300',
                     )}
                   >
                     {item.name}
                   </span>
-                  <span className="mt-0.5 block truncate text-center font-mono text-[9px] uppercase tabular-nums text-slate-500 sm:text-[10px]">
+                  <span className="mt-0.5 block w-full truncate font-mono text-[8px] uppercase tabular-nums text-slate-500 sm:text-[10px]">
                     {item.meta}
                   </span>
                 </button>
@@ -222,9 +355,9 @@ type StageSelection =
   | { kind: 'pro'; id: string; name: string; meta: string };
 
 /**
- * Central stage for the pack page: the swipe strip on top, the active
- * pack's name and card-count tag over one glowing illustration in the
- * middle, and the selected booster panel below.
+ * Central stage for the pack page: a three-pack cover carousel centers
+ * the active pack, with its neighbors faded behind it, over the selected
+ * booster panel.
  */
 export function PackShowcase({
   packs,
@@ -294,7 +427,6 @@ export function PackShowcase({
           aria-label={`${current.name} stage`}
           className={isOpening ? '' : 'space-y-3 md:space-y-4'}
         >
-          {isOpening ? null : <PackStageArt title={current.name} subtitle={current.meta} />}
           {current.kind === 'free' ? (
             <StandardBoostersPanel key="free" onOpeningChange={setIsOpening} />
           ) : current.kind === 'paid' ? (
