@@ -170,17 +170,21 @@ export async function claimCategoryReward(
   category: string,
 ): Promise<ClaimRewardResult> {
   return claimTransaction(async (tx) => {
-    const members = await tx.card.findMany({
+    // Aggregate in Postgres: a large category returns at most six rows,
+    // rather than transferring every member ID just to count its size.
+    const members = await tx.card.groupBy({
+      by: ['rarity'],
       where: { primaryCategory: category },
-      select: { id: true, rarity: true },
+      _count: { _all: true },
     });
-    if (members.length === 0) return { kind: 'not_found' } as const;
+    const total = members.reduce((sum, group) => sum + group._count._all, 0);
+    if (total === 0) return { kind: 'not_found' } as const;
 
     const owned = await tx.card.count({
       where: { primaryCategory: category, owners: { some: { userId } } },
     });
-    if (owned < members.length) {
-      return { kind: 'incomplete', owned, total: members.length } as const;
+    if (owned < total) {
+      return { kind: 'incomplete', owned, total } as const;
     }
 
     const existing = await tx.categoryRewardClaim.findUnique({
@@ -189,7 +193,7 @@ export async function claimCategoryReward(
     });
     if (existing) return { kind: 'already_claimed' } as const;
 
-    const reward = setReward(members.length, rarestInSet(members.map((card) => card.rarity)));
+    const reward = setReward(total, rarestInSet(members.map((group) => group.rarity)));
 
     // The unique pair is the double-claim backstop: a concurrent claim
     // collides here instead of paying twice (handled as already_claimed
