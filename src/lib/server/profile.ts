@@ -16,6 +16,7 @@ import 'server-only';
 import type { AvatarCardView } from '@/lib/avatar';
 import { experienceFor, levelForXp } from '@/lib/levels';
 import { prisma } from '@/lib/prisma';
+import { countDistinctOwnedCards } from '@/lib/profile-completion';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { resolveShowcase, type ShowcaseCardView, type ShowcaseView } from './showcase';
 
@@ -65,6 +66,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
           id: true,
           card: {
             select: {
+              id: true,
               displayTitle: true,
               imageUrl: true,
               customImageUrl: true,
@@ -98,6 +100,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     user._count.duelsWon,
   );
   const { level, current, needed } = levelForXp(experience);
+  const uniqueCardsOwned = countDistinctOwnedCards(user.collection.map((row) => row.card.id));
 
   // Customizable showcase (stored picks, or the strongest fallback when
   // nothing was ever picked). Power has no SQL equivalent, so the frame is
@@ -129,9 +132,9 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
         tradesCompleted,
       },
       completion: {
-        owned: user._count.collection,
+        owned: uniqueCardsOwned,
         total: catalogueSize,
-        percent: catalogueSize > 0 ? Math.round((user._count.collection / catalogueSize) * 100) : 0,
+        percent: catalogueSize > 0 ? Math.round((uniqueCardsOwned / catalogueSize) * 100) : 0,
       },
       showcase,
     },
