@@ -115,6 +115,10 @@ October 13 implementation update: market summary aggregation now runs in Postgre
 
 For the first few hundred users, keep Next.js/Vercel + one Neon primary, the isolated Preview branch, Stripe Checkout, and selective Turnstile. A microservice/sharding rewrite is not warranted by current table sizes. Fix correctness and query bounds before purchasing larger compute.
 
+The Vercel dashboard currently identifies this project as Hobby. That plan is described as personal/non-commercial use, and Hobby cron jobs run at most once daily with up to 59 minutes of timing variance. The current auction-settlement cron is daily (`0 0 * * *`); if auctions need timely settlement, move to a plan that supports minute-level schedules or a dedicated worker before launch. Vercel documents automatic Function concurrency up to 30,000 for Hobby/Pro and 100,000+ for Enterprise; this is a platform ceiling, not a capacity test or a guarantee for this application's database. Hundreds of thousands of concurrent users requires Enterprise-class capacity or a deliberately distributed architecture, plus representative Neon load tests and connection/query budgets. Plan change is a paid decision and was not made.
+
+References: [Vercel Hobby plan](https://vercel.com/docs/plans/hobby), [Cron job limits and timing](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Function limits](https://vercel.com/docs/functions/limitations), [concurrency scaling](https://vercel.com/docs/functions/concurrency-scaling).
+
 Before launch:
 
 1. Prove Production/Preview app URLs, database branches, Stripe modes/secrets/prices and Turnstile keys map correctly. Run sandbox payment/replay/async-failure tests with the preview database only.
