@@ -8,10 +8,8 @@
  *
  *   1. **Authentication.** No session, no purchase. Checked before any
  *      database work so an anonymous flood costs nothing.
- *   2. **Bot verification.** A Cloudflare Turnstile token must accompany the
- *      request (missing: 400, rejected: 403), verified before any database
- *      or upstream work. Without it, scripts could mint cards at machine
- *      speed.
+ *   2. **Burst guard.** A shared database-backed limiter allows ordinary
+ *      openings and requires Turnstile only after rapid repeat activity.
  *   2. **Server-minted seed.** The request body may *not* contain a seed. A
  *      client that could choose its own seed could re-roll until it liked the
  *      result. The seed is generated here from `crypto.randomUUID()` (122 bits
@@ -43,8 +41,8 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
-import { verifyTurnstileToken } from '@/lib/turnstile';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { createRandom, hashSeed, PACKS, rollPackRarities, type PackDefinition } from '@/lib/packs';
 import { ensurePackStock } from '@/lib/server/pack-resolver';
 import type { CardVariant } from '@/lib/cards/variants';
@@ -126,24 +124,14 @@ export async function POST(request: Request) {
     return fail('Unknown pack.', 400, { available: PACKS.map((candidate) => candidate.id) });
   }
 
-  // 2b. Bot check before any database or upstream work. A missing token is a
-  // client bug (400); a token Cloudflare rejects is a bot (403). Tokens are
-  // single-use, so the client resets the widget after every attempt.
-  const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
-  if (!turnstileToken) {
-    return fail('Bot verification is required to open a pack.', 400, {
-      code: 'TURNSTILE_REQUIRED',
-    });
-  }
-  const turnstile = await verifyTurnstileToken(
-    turnstileToken,
-    clientIpFromHeaders(request.headers),
-  );
-  if (!turnstile.ok) {
-    return fail('Bot verification failed. Complete the challenge and try again.', 403, {
-      code: 'TURNSTILE_FAILED',
-    });
-  }
+  // 2b. Shared burst guard: ordinary opens pass without Turnstile; rapid
+  // repeat opens require a fresh, single-use token before catalogue work.
+  const guard = await guardPackAction({
+    userId,
+    token: typeof body.turnstileToken === 'string' ? body.turnstileToken : null,
+    ip: clientIpFromHeaders(request.headers),
+  });
+  if (!guard.allowed) return fail(guard.message, guard.status, { code: guard.code });
 
   // 3. The catalogue must be in the database. Drawing from the live Wikipedia
   //    fallback would mint cards that have no row, so nothing could be granted

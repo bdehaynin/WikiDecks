@@ -11,10 +11,10 @@
  * reconciliation read, so two concurrent opens cannot spend the same pack;
  * the loser recomputes once and otherwise hears 429.
  *
- * Body: `{ "turnstileToken": "…" }`. Missing token: 400, rejected: 403 -
- * standard boosters are the most farmable surface in the game, so the bot check
- * runs before any minting. Each opening mints 5 cards on the official drop
- * rates with a guaranteed Rare-or-better floor.
+ * Body: optional `{ "turnstileToken": "…" }`. A shared per-user limiter
+ * allows normal play and requests a Turnstile step-up only after a burst.
+ * Each opening mints 5 cards on the official drop rates with a guaranteed
+ * Rare-or-better floor.
  *
  * The path keeps its legacy name (`open-free`) for API stability; the
  * display name is Standard Booster everywhere players read it.
@@ -27,9 +27,9 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { computeBoosters } from '@/lib/boosters';
 import { limitsForUser } from '@/lib/pro';
-import { verifyTurnstileToken } from '@/lib/turnstile';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { openStandardBooster } from '@/lib/server/pack-opener';
+import { guardPackAction } from '@/lib/server/pack-action-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -75,21 +75,12 @@ export async function POST(request: Request) {
     });
   }
 
-  const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
-  if (!turnstileToken) {
-    return fail('Bot verification is required to open a standard booster.', 400, {
-      code: 'TURNSTILE_REQUIRED',
-    });
-  }
-  const turnstile = await verifyTurnstileToken(
-    turnstileToken,
-    clientIpFromHeaders(request.headers),
-  );
-  if (!turnstile.ok) {
-    return fail('Bot verification failed. Complete the challenge and try again.', 403, {
-      code: 'TURNSTILE_FAILED',
-    });
-  }
+  const guard = await guardPackAction({
+    userId,
+    token: typeof body.turnstileToken === 'string' ? body.turnstileToken : null,
+    ip: clientIpFromHeaders(request.headers),
+  });
+  if (!guard.allowed) return fail(guard.message, guard.status, { code: guard.code });
 
   // Draw first (read-only), then spend + grant atomically.
   const opening = await openStandardBooster(randomUUID());

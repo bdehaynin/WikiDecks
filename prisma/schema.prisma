@@ -140,6 +140,7 @@ model User {
   achievements    UserAchievement[]
   categoryRewardClaims CategoryRewardClaim[]
   packPurchases   PackPurchase[]
+  packActionWindow PackActionWindow?
   coinPurchases   CoinPurchase[]
   packRecharges   PackRecharge[]
   cosmetics       UserCosmetic[]
@@ -312,6 +313,18 @@ model PackPurchase {
 
   @@index([userId, createdAt])
   @@map("pack_purchases")
+}
+
+/// Shared sliding pack-action quota and short Turnstile step-up grant.
+model PackActionWindow {
+  userId          String   @id @map("user_id")
+  windowStartedAt DateTime @map("window_started_at")
+  requestCount    Int      @default(0) @map("request_count")
+  verifiedUntil   DateTime? @map("verified_until")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("pack_action_windows")
 }
 
 /// Join table recording which cards a purchase actually delivered.

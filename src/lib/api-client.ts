@@ -100,6 +100,7 @@ export interface CollectionQuery {
 
 export interface ApiErrorBody {
   error: string;
+  code?: string;
   field?: string;
   required?: number;
   available?: string[];
@@ -118,6 +119,19 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
     this.body = body;
+  }
+}
+
+/** Try an ordinary action first; only request Turnstile after a step-up response. */
+export async function withTurnstileStepUp<T>(
+  action: (token?: string | null) => Promise<T>,
+  requestToken: () => Promise<string>,
+): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.body?.code !== 'TURNSTILE_REQUIRED') throw error;
+    return action(await requestToken());
   }
 }
 

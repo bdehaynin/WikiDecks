@@ -3,22 +3,20 @@
 /**
  * components/turnstile-widget.tsx
  * ---------------------------------------------------------------------------
- * Cloudflare Turnstile verification, shared by pack purchases and
- * registration. Managed checks stay invisible unless a visitor needs to
- * interact with them.
+ * Cloudflare Turnstile verification for registration and pack-action
+ * step-up checks. Pack verification is requested only after burst activity.
  *
- * The parent owns the token lifecycle: `onVerify` receives the issued token
- * (or null when it expires / errors), and bumping `resetSignal` resets the
- * widget for a fresh token after every attempt - tokens are single-use, so
- * reusing one across attempts always fails server-side.
+ * Registration owns its token lifecycle through `TurnstileWidget`. Pack
+ * challenges are executed on demand by `TurnstileChallengeProvider`.
  *
  * When no site key is configured (local development), nothing renders and
  * the parent must not gate on a token: the server bypasses verification in
  * that case. `isConfigured` lets callers express exactly that.
  */
 
-import { useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
+import type { ReactNode } from 'react';
 
 export const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY ?? '';
 
@@ -26,6 +24,9 @@ export const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_S
 // “For testing only” badge. It is used in Preview, where verification is a
 // no-op, so keep that test-only badge out of the interface.
 const isTurnstileTestKey = TURNSTILE_SITE_KEY === '1x00000000000000000000AA';
+const unavailableChallenge = async (): Promise<string> => {
+  throw new Error('Security verification is unavailable. Please try again later.');
+};
 
 /** False in local development (no site key): the server bypasses verification. */
 export const isTurnstileConfigured = TURNSTILE_SITE_KEY.length > 0;
@@ -65,4 +66,135 @@ export function TurnstileWidget({
       />
     </div>
   );
+}
+
+type ChallengeContextValue = { requestTurnstileToken: () => Promise<string> };
+const ChallengeContext = createContext<ChallengeContextValue | null>(null);
+
+/** One lazily-executed widget shared by the pack stage, not one per panel. */
+export function TurnstileChallengeProvider({ children }: { children: ReactNode }) {
+  const widgetRef = useRef<TurnstileInstance | null>(null);
+  const resolveRef = useRef<((token: string) => void) | null>(null);
+  const rejectRef = useRef<((error: Error) => void) | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+  const [isWidgetReady, setIsWidgetReady] = useState(false);
+  const executeIssuedRef = useRef(false);
+
+  const requestTurnstileToken = useCallback(() => {
+    if (!isTurnstileConfigured) {
+      return Promise.reject(
+        new Error('Security verification is unavailable. Please try again later.'),
+      );
+    }
+    if (resolveRef.current) {
+      return Promise.reject(new Error('A security check is already in progress.'));
+    }
+
+    return new Promise<string>((resolve, reject) => {
+      resolveRef.current = resolve;
+      rejectRef.current = reject;
+      setIsWidgetReady(false);
+      setIsChecking(true);
+      const timeout = window.setTimeout(() => {
+        const rejectPending = rejectRef.current;
+        resolveRef.current = null;
+        rejectRef.current = null;
+        executeIssuedRef.current = false;
+        setIsChecking(false);
+        rejectPending?.(new Error('Security check timed out. Please try again.'));
+      }, 120_000);
+      const finish = () => window.clearTimeout(timeout);
+      const originalResolve = resolveRef.current;
+      const originalReject = rejectRef.current;
+      resolveRef.current = (token) => {
+        finish();
+        originalResolve(token);
+      };
+      rejectRef.current = (error) => {
+        finish();
+        originalReject(error);
+      };
+
+      executeIssuedRef.current = false;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isChecking || !isWidgetReady || executeIssuedRef.current) return;
+    executeIssuedRef.current = true;
+    widgetRef.current?.reset();
+    widgetRef.current?.execute();
+  }, [isChecking, isWidgetReady]);
+
+  const settle = useCallback((token: string | null, error?: Error) => {
+    setIsChecking(false);
+    const resolve = resolveRef.current;
+    const reject = rejectRef.current;
+    resolveRef.current = null;
+    rejectRef.current = null;
+    executeIssuedRef.current = false;
+    if (error) reject?.(error);
+    else if (token) resolve?.(token);
+    else reject?.(new Error('Security check expired. Please try again.'));
+  }, []);
+
+  useEffect(() => () => rejectRef.current?.(new Error('Security check was cancelled.')), []);
+
+  return (
+    <ChallengeContext.Provider value={{ requestTurnstileToken }}>
+      {children}
+      {isTurnstileConfigured ? (
+        <div
+          className={
+            isChecking
+              ? 'fixed inset-0 z-[100] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-sm'
+              : 'pointer-events-none fixed left-[-10000px] top-0 h-px w-px overflow-hidden'
+          }
+          aria-live="polite"
+        >
+          {isChecking ? (
+            <section
+              aria-label="Quick security check"
+              className="panel flex w-full max-w-md flex-col items-center gap-3 p-6 text-center shadow-2xl"
+            >
+              <h2 className="text-base font-bold text-white">Quick security check</h2>
+              <p role="status" className="text-sm text-slate-300">
+                We occasionally check browsers to protect pack openings. Please complete this check
+                to continue.
+              </p>
+              <div
+                className={
+                  isTurnstileTestKey
+                    ? 'pointer-events-none fixed left-[-10000px] top-0 h-px w-px overflow-hidden'
+                    : 'min-h-16'
+                }
+              >
+                <Turnstile
+                  ref={widgetRef}
+                  siteKey={TURNSTILE_SITE_KEY}
+                  options={{ theme: 'dark', appearance: 'interaction-only', execution: 'execute' }}
+                  onWidgetLoad={() => {
+                    setIsWidgetReady(true);
+                  }}
+                  onSuccess={(token) => settle(token)}
+                  onExpire={() => settle(null)}
+                  onError={() =>
+                    settle(null, new Error('Security check failed. Please try again.'))
+                  }
+                />
+              </div>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+    </ChallengeContext.Provider>
+  );
+}
+
+export function useTurnstileChallenge() {
+  const context = useContext(ChallengeContext);
+  if (!context) {
+    return { requestTurnstileToken: unavailableChallenge };
+  }
+  return context;
 }

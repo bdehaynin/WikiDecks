@@ -19,13 +19,19 @@ import { Loader2, LogIn, PackageOpen } from 'lucide-react';
 
 import { type ThemedPack } from '@/lib/packs/themed';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
-import { ApiError, errorMessage, openThemedPack, toDisplayCard } from '@/lib/api-client';
+import {
+  ApiError,
+  errorMessage,
+  openThemedPack,
+  toDisplayCard,
+  withTurnstileStepUp,
+} from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
-import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
+import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { WikicoinIcon } from './wikicoin-icon';
 
@@ -43,24 +49,25 @@ export function ThemedPacksPanel({
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
   const { notify } = useToast();
+  const { requestTurnstileToken } = useTurnstileChallenge();
 
   const [theme, setTheme] = useState<ThemedPack | null>(themes[0] ?? null);
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBuying, setIsBuying] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileSignal, setTurnstileSignal] = useState(0);
 
   const isSignedIn = Boolean(session?.user);
   const canAfford = theme !== null && coins !== null && coins >= theme.cost;
-  const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
 
   async function buy() {
     if (isBuying || !theme) return;
     setIsBuying(true);
     setError(null);
     try {
-      const result = await openThemedPack(theme.slug, turnstileToken);
+      const result = await withTurnstileStepUp(
+        (token) => openThemedPack(theme.slug, token),
+        requestTurnstileToken,
+      );
       setCoins(result.coinsRemaining);
       setOpening({
         pack: {
@@ -96,7 +103,6 @@ export function ThemedPacksPanel({
       notify(message);
     } finally {
       setIsBuying(false);
-      setTurnstileSignal((signal) => signal + 1);
     }
   }
 
@@ -167,9 +173,6 @@ export function ThemedPacksPanel({
           Every card is guaranteed to belong to <span className="text-slate-300">{theme.name}</span>
           . Targeting costs extra - random boosters give more rarity per wikicoin.
         </p>
-        {isTurnstileConfigured ? (
-          <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
-        ) : null}
         {!isSignedIn ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
             <LogIn className="h-3.5 w-3.5" aria-hidden />
@@ -179,7 +182,7 @@ export function ThemedPacksPanel({
           <button
             type="button"
             onClick={() => void buy()}
-            disabled={isBuying || !canAfford || !botCheckPassed}
+            disabled={isBuying || !canAfford}
             title={!canAfford ? 'Not enough wikicoins' : undefined}
             className="btn-primary"
           >

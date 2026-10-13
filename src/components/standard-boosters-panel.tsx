@@ -30,6 +30,7 @@ import {
   getBoosters,
   openStandardBooster,
   startCheckout,
+  withTurnstileStepUp,
   type BoosterState,
 } from '@/lib/api-client';
 import type { PackOpening } from '@/lib/packs';
@@ -39,7 +40,7 @@ import { formatCountdownShort } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
-import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
+import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 
 export function StandardBoostersPanel({
@@ -49,14 +50,13 @@ export function StandardBoostersPanel({
 }) {
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
+  const { requestTurnstileToken } = useTurnstileChallenge();
 
   const [stock, setStock] = useState<BoosterState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpening, setIsOpening] = useState(false);
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileSignal, setTurnstileSignal] = useState(0);
   const [isRecharging, setIsRecharging] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const lastLoadRef = useRef(0);
@@ -94,8 +94,7 @@ export function StandardBoostersPanel({
     void load();
   }, [now, stock, load]);
 
-  const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
-  const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening && botCheckPassed;
+  const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening;
   const exhausted = !isLoading && stock !== null && stock.boosters <= 0;
   // PRO members refill every 3 minutes, so the upgrade card is only for
   // FREE players (unknown/absent tier reads as FREE, never hide the upsell).
@@ -106,7 +105,7 @@ export function StandardBoostersPanel({
     setIsOpening(true);
     setError(null);
     try {
-      const result = await openStandardBooster(turnstileToken);
+      const result = await withTurnstileStepUp(openStandardBooster, requestTurnstileToken);
       setOpening(result.opening);
       onOpeningChange?.(true);
       setStock({
@@ -121,7 +120,6 @@ export function StandardBoostersPanel({
       notify(message);
     } finally {
       setIsOpening(false);
-      setTurnstileSignal((signal) => signal + 1);
     }
   }
 
@@ -206,7 +204,6 @@ export function StandardBoostersPanel({
             type="button"
             onClick={() => void open()}
             disabled={!canOpen}
-            title={!botCheckPassed ? 'Complete the challenge first' : undefined}
             className="min-h-[2.5rem] text-lg font-bold text-emerald-400 transition-colors hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isOpening ? (
@@ -218,9 +215,6 @@ export function StandardBoostersPanel({
               'Open'
             )}
           </button>
-          {isTurnstileConfigured ? (
-            <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
-          ) : null}
           <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
         </>
       )}

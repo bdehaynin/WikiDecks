@@ -3,8 +3,8 @@
  * ---------------------------------------------------------------------------
  * `POST /api/packs/open-themed` - open a collection-themed booster.
  *
- * Body: `{ "theme": "quantum-physics", "turnstileToken": "…" }`. The theme
- * must come from the `THEMED_PACKS` catalogue; every dealt card carries the
+ * Body: `{ "theme": "quantum-physics" }`, with an optional Turnstile token
+ * after a burst step-up. The theme must come from the `THEMED_PACKS` catalogue; every dealt card carries the
  * theme's Wikipedia category (`matchesTheme`), so the pool - not the odds -
  * is the loot table. Uniform within the theme, 5 cards ascending, variants
  * rolled per pull like every other pack.
@@ -23,9 +23,9 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { clientIpFromHeaders } from '@/lib/rate-limit';
-import { verifyTurnstileToken } from '@/lib/turnstile';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import { clientIpFromHeaders } from '@/lib/rate-limit';
+import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { finalizePackLineup } from '@/lib/packs/generation';
 import { dealThemeIndexes, filterThemePool, getThemedPack, THEMED_PACKS } from '@/lib/packs/themed';
@@ -63,21 +63,12 @@ export async function POST(request: Request) {
     return fail('Unknown theme.', 400, { available: THEMED_PACKS.map((pack) => pack.slug) });
   }
 
-  const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
-  if (!turnstileToken) {
-    return fail('Bot verification is required to open a pack.', 400, {
-      code: 'TURNSTILE_REQUIRED',
-    });
-  }
-  const turnstile = await verifyTurnstileToken(
-    turnstileToken,
-    clientIpFromHeaders(request.headers),
-  );
-  if (!turnstile.ok) {
-    return fail('Bot verification failed. Complete the challenge and try again.', 403, {
-      code: 'TURNSTILE_FAILED',
-    });
-  }
+  const guard = await guardPackAction({
+    userId,
+    token: typeof body.turnstileToken === 'string' ? body.turnstileToken : null,
+    ip: clientIpFromHeaders(request.headers),
+  });
+  if (!guard.allowed) return fail(guard.message, guard.status, { code: guard.code });
 
   const seed = randomUUID();
 

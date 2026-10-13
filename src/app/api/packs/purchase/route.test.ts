@@ -15,18 +15,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { verifyTurnstileToken } from '@/lib/turnstile';
+import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { prisma } from '@/lib/prisma';
 import { POST } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
-vi.mock('@/lib/turnstile', () => ({ verifyTurnstileToken: vi.fn() }));
+vi.mock('@/lib/server/pack-action-guard', () => ({ guardPackAction: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: { card: { findMany: vi.fn() }, $transaction: vi.fn() },
 }));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
-const mockedTurnstile = vi.mocked(verifyTurnstileToken);
+const mockedPackGuard = vi.mocked(guardPackAction);
 const mockedFindMany = vi.mocked(prisma.card.findMany);
 const mockedTransaction = vi.mocked(prisma.$transaction);
 
@@ -73,7 +73,7 @@ const RANK = ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'];
 beforeEach(() => {
   vi.clearAllMocks();
   mockedUserId.mockResolvedValue(null);
-  mockedTurnstile.mockResolvedValue({ ok: true });
+  mockedPackGuard.mockResolvedValue({ allowed: true });
 });
 
 describe('POST /api/packs/purchase', () => {
@@ -101,22 +101,24 @@ describe('POST /api/packs/purchase', () => {
     expect(mockedTransaction).not.toHaveBeenCalled();
   });
 
-  it('gates bots: missing token 400, rejected token 403', async () => {
+  it('returns the server step-up challenge before catalogue work', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    const missing = await POST(post({ packId: 'starter-folio' }));
-    expect(missing.status).toBe(400);
-    expect(await missing.json()).toEqual(expect.objectContaining({ code: 'TURNSTILE_REQUIRED' }));
-
-    mockedTurnstile.mockResolvedValue({ ok: false, reason: 'failed' });
-    const rejected = await POST(post({ packId: 'starter-folio', turnstileToken: 'bad' }));
-    expect(rejected.status).toBe(403);
+    mockedPackGuard.mockResolvedValueOnce({
+      allowed: false,
+      status: 428,
+      code: 'TURNSTILE_REQUIRED',
+      message: 'Complete a quick browser security check to continue.',
+    });
+    const response = await POST(post({ packId: 'starter-folio' }));
+    expect(response.status).toBe(428);
+    expect(await response.json()).toEqual(expect.objectContaining({ code: 'TURNSTILE_REQUIRED' }));
     expect(mockedFindMany).not.toHaveBeenCalled();
   });
 
   it('reports an empty catalogue as 503 without charging', async () => {
     mockedUserId.mockResolvedValue('u-1');
     mockedFindMany.mockResolvedValue([]);
-    const res = await POST(post({ packId: 'starter-folio', turnstileToken: 't' }));
+    const res = await POST(post({ packId: 'starter-folio' }));
     expect(res.status).toBe(503);
     expect(mockedTransaction).not.toHaveBeenCalled();
   });

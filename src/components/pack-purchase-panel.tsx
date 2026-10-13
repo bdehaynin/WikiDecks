@@ -37,13 +37,14 @@ import {
   type PurchasedCard,
   type PurchaseResult,
   type PurchaseSlot,
+  withTurnstileStepUp,
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
-import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
+import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { WikicoinIcon } from './wikicoin-icon';
 
@@ -59,18 +60,14 @@ export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelPr
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
   const { notify } = useToast();
+  const { requestTurnstileToken } = useTurnstileChallenge();
 
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [isBuying, setIsBuying] = useState(false);
-  // Single-use bot token, issued by the widget. Fresh challenge per attempt:
-  // the signal below resets the widget after every buy, success or failure.
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileSignal, setTurnstileSignal] = useState(0);
 
   const isSignedIn = Boolean(session?.user);
   const canAfford = coins !== null && coins >= pack.cost;
-  const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
 
   const buy = useCallback(async () => {
     setIsBuying(true);
@@ -78,7 +75,10 @@ export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelPr
 
     try {
       // Only the pack id is sent; the seed is minted server-side.
-      const result = await purchasePack(pack.id, turnstileToken);
+      const result = await withTurnstileStepUp(
+        (token) => purchasePack(pack.id, token),
+        requestTurnstileToken,
+      );
 
       // Trust the server's figure, not our own arithmetic.
       setCoins(result.coinsRemaining);
@@ -101,11 +101,8 @@ export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelPr
       notify(message);
     } finally {
       setIsBuying(false);
-      // The token is single-use either way: force a fresh challenge for the
-      // next attempt instead of replaying a spent token.
-      setTurnstileSignal((signal) => signal + 1);
     }
-  }, [pack, setCoins, notify, turnstileToken, onOpeningChange]);
+  }, [pack, setCoins, notify, requestTurnstileToken, onOpeningChange]);
 
   // ---------------------------------------------------------------- signed out
   if (status === 'loading') {
@@ -177,23 +174,12 @@ export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelPr
       <button
         type="button"
         onClick={() => void buy()}
-        disabled={isBuying || coins === null || !canAfford || !botCheckPassed}
+        disabled={isBuying || coins === null || !canAfford}
         className="btn-primary mt-5 w-full sm:w-auto"
       >
         {isBuying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <WikicoinIcon />}
         {isBuying ? 'Minting cards…' : `Buy for ${formatWikicoins(pack.cost)}`}
       </button>
-
-      {isTurnstileConfigured ? (
-        <div className="mt-4">
-          <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
-          {!botCheckPassed && !isBuying ? (
-            <p className="mt-1 text-xs text-slate-500">
-              Verifying your browser before opening the pack…
-            </p>
-          ) : null}
-        </div>
-      ) : null}
 
       {/*
         A disabled button with no explanation is a dead end, so the reason is
