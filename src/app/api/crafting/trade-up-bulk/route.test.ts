@@ -97,4 +97,15 @@ describe('POST /api/crafting/trade-up-bulk', () => {
     mockedBulk.mockResolvedValue({ kind } as Awaited<ReturnType<typeof tradeUpBulk>>);
     expect((await POST(post({ userCardIds: TEN }))).status).toBe(status);
   });
+
+  it('identifies active-battle copies in the conflict response', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedBulk.mockResolvedValue({
+      kind: 'locked',
+      reason: 'IN_BATTLE',
+    } as Awaited<ReturnType<typeof tradeUpBulk>>);
+    const res = await POST(post({ userCardIds: TEN }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual(expect.objectContaining({ code: 'COPY_IN_BATTLE' }));
+  });
 });

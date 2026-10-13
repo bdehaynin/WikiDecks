@@ -113,4 +113,15 @@ describe('POST /api/crafting/trade-up', () => {
     mockedTradeUp.mockResolvedValue({ kind } as Awaited<ReturnType<typeof tradeUp>>);
     expect((await POST(post({ userCardIds: IDS }))).status).toBe(status);
   });
+
+  it('identifies active-battle copies in the conflict response', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedTradeUp.mockResolvedValue({
+      kind: 'locked',
+      reason: 'IN_BATTLE',
+    } as Awaited<ReturnType<typeof tradeUp>>);
+    const res = await POST(post({ userCardIds: IDS }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual(expect.objectContaining({ code: 'COPY_IN_BATTLE' }));
+  });
 });

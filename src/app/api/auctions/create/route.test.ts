@@ -50,4 +50,14 @@ describe('POST /api/auctions/create favorite lock', () => {
       }),
     );
   });
+
+  it('returns a specific conflict when a copy is fielded in battle', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedCreate.mockResolvedValue({ kind: 'battle_locked' } as never);
+    const res = await POST(post(LISTING));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual(
+      expect.objectContaining({ code: 'COPY_IN_BATTLE', userCardId: 'c-1' }),
+    );
+  });
 });

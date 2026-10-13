@@ -243,6 +243,21 @@ describe('POST /api/auctions', () => {
       expect.objectContaining({ code: 'AUCTION_LIMIT', limit: 5, upgradeUrl: '/pro' }),
     );
   });
+
+  it('returns a specific conflict when a copy is fielded in battle', async () => {
+    mockedUserId.mockResolvedValue('seller-1');
+    mockedCreate.mockResolvedValue({ kind: 'battle_locked' } as never);
+    const res = await POST(
+      postRequest('http://localhost/api/auctions', {
+        userCardId: 'copy-1',
+        startingBid: 50,
+      }),
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual(
+      expect.objectContaining({ code: 'COPY_IN_BATTLE', userCardId: 'copy-1' }),
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------
