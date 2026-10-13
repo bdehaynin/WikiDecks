@@ -40,7 +40,12 @@ export interface CollectionSetView {
   reward: number;
   claimed: boolean;
   claimedAt: string | null;
+  rarities: RarityTier[];
+}
+
+export interface CollectionSetCardPage {
   cards: SetCardView[];
+  nextCursor: string | null;
 }
 
 function toSetCard(
@@ -82,28 +87,26 @@ function toSetCard(
  * percent descending, then name - the next payout is always on top.
  */
 export async function getCollectionSets(userId: string): Promise<{ sets: CollectionSetView[] }> {
-  const [cards, ownedIds, claims] = await Promise.all([
-    prisma.card.findMany({
-      where: { primaryCategory: { not: null } },
-      select: {
-        id: true,
-        displayTitle: true,
-        imageUrl: true,
-        customImageUrl: true,
-        wikiTitle: true,
-        rarity: true,
-        atk: true,
-        def: true,
-        primaryCategory: true,
-      },
-      orderBy: [{ primaryCategory: 'asc' }, { pageviews: 'desc' }],
-    }),
-    prisma.userCard
-      .findMany({
-        where: { userId, card: { primaryCategory: { not: null } } },
-        select: { cardId: true },
-      })
-      .then((rows) => new Set(rows.map((row) => row.cardId))),
+  // Aggregate directly in Postgres: the overview should scale with the number
+  // of category/rarity groups, not with the number of cards or owned copies.
+  // The EXISTS lookup uses UserCard's (userId, cardId) index and counts each
+  // article once even if the player owns duplicate copies.
+  const [groups, claims] = await Promise.all([
+    prisma.$queryRaw<Array<{ category: string; rarity: RarityTier; total: number; owned: number }>>`
+      SELECT c."primaryCategory" AS category,
+             c.rarity,
+             COUNT(*)::int AS total,
+             COUNT(*) FILTER (
+               WHERE EXISTS (
+                 SELECT 1
+                 FROM user_cards uc
+                 WHERE uc."cardId" = c.id AND uc."userId" = ${userId}
+               )
+             )::int AS owned
+      FROM cards c
+      WHERE c."primaryCategory" IS NOT NULL
+      GROUP BY c."primaryCategory", c.rarity
+    `,
     prisma.categoryRewardClaim.findMany({
       where: { userId },
       select: { category: true, claimedAt: true },
@@ -111,19 +114,18 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
   ]);
 
   const claimedBy = new Map(claims.map((claim) => [claim.category, claim.claimedAt]));
-  const byCategory = new Map<string, typeof cards>();
-  for (const card of cards) {
-    const category = card.primaryCategory ?? '';
-    if (!category) continue;
-    const bucket = byCategory.get(category) ?? [];
-    bucket.push(card);
-    byCategory.set(category, bucket);
+  const byCategory = new Map<string, typeof groups>();
+  for (const group of groups) {
+    const bucket = byCategory.get(group.category) ?? [];
+    bucket.push(group);
+    byCategory.set(group.category, bucket);
   }
 
   const sets: CollectionSetView[] = [...byCategory.entries()].map(([category, members]) => {
-    const owned = members.filter((card) => ownedIds.has(card.id)).length;
-    const progress = setProgress(category, owned, members.length);
-    const reward = setReward(members.length, rarestInSet(members.map((card) => card.rarity)));
+    const total = members.reduce((sum, group) => sum + group.total, 0);
+    const owned = members.reduce((sum, group) => sum + group.owned, 0);
+    const progress = setProgress(category, owned, total);
+    const reward = setReward(total, rarestInSet(members.map((group) => group.rarity)));
     const claimedAt = claimedBy.get(category) ?? null;
     return {
       category,
@@ -134,7 +136,7 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
       reward,
       claimed: claimedAt !== null,
       claimedAt: claimedAt?.toISOString() ?? null,
-      cards: members.map((card) => toSetCard(card, ownedIds.has(card.id))),
+      rarities: [...new Set(members.map((group) => group.rarity))],
     };
   });
 
@@ -145,6 +147,114 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
   });
 
   return { sets };
+}
+
+const SET_CARD_PAGE_SIZE = 60;
+
+function decodeSetCursor(raw: string | null): { pageviews: number; id: string } | null {
+  if (!raw || raw.length > 256) return null;
+  try {
+    const value = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as {
+      pageviews?: unknown;
+      id?: unknown;
+    };
+    if (
+      typeof value.pageviews !== 'number' ||
+      !Number.isSafeInteger(value.pageviews) ||
+      typeof value.id !== 'string' ||
+      value.id.length === 0 ||
+      value.id.length > 64
+    ) {
+      return null;
+    }
+    return { pageviews: value.pageviews, id: value.id };
+  } catch {
+    return null;
+  }
+}
+
+/** Load a bounded page for one expanded set, with optional card filters. */
+export async function getCollectionSetCards(
+  userId: string,
+  options: {
+    category: string;
+    search?: string;
+    rarity?: RarityTier | null;
+    cursor?: string | null;
+  },
+): Promise<CollectionSetCardPage> {
+  const category = options.category.trim();
+  if (!category || category.length > 120) throw new Error('Invalid collection category.');
+  const cursor = decodeSetCursor(options.cursor ?? null);
+  if (options.cursor && !cursor) throw new Error('Invalid collection cursor.');
+  const search = options.search?.trim().slice(0, 80) ?? '';
+  const cards = await prisma.card.findMany({
+    where: {
+      primaryCategory: category,
+      ...(options.rarity ? { rarity: options.rarity } : {}),
+      ...(search || cursor
+        ? {
+            AND: [
+              ...(search
+                ? [
+                    {
+                      OR: [
+                        { displayTitle: { contains: search, mode: 'insensitive' as const } },
+                        { wikiTitle: { contains: search, mode: 'insensitive' as const } },
+                      ],
+                    },
+                  ]
+                : []),
+              ...(cursor
+                ? [
+                    {
+                      OR: [
+                        { pageviews: { lt: cursor.pageviews } },
+                        { pageviews: cursor.pageviews, id: { lt: cursor.id } },
+                      ],
+                    },
+                  ]
+                : []),
+            ],
+          }
+        : {}),
+    },
+    select: {
+      id: true,
+      displayTitle: true,
+      imageUrl: true,
+      customImageUrl: true,
+      wikiTitle: true,
+      rarity: true,
+      atk: true,
+      def: true,
+      pageviews: true,
+    },
+    orderBy: [{ pageviews: 'desc' }, { id: 'desc' }],
+    take: SET_CARD_PAGE_SIZE + 1,
+  });
+  const hasMore = cards.length > SET_CARD_PAGE_SIZE;
+  const page = cards.slice(0, SET_CARD_PAGE_SIZE);
+  const ownedRows = page.length
+    ? await prisma.userCard.findMany({
+        where: { userId, cardId: { in: page.map((card) => card.id) } },
+        select: { cardId: true },
+        distinct: ['cardId'],
+      })
+    : [];
+  const ownedIds = new Set(ownedRows.map((row) => row.cardId));
+  const last = page.at(-1);
+  const nextCursor =
+    hasMore && last
+      ? Buffer.from(JSON.stringify({ pageviews: last.pageviews, id: last.id }), 'utf8').toString(
+          'base64url',
+        )
+      : null;
+
+  return {
+    cards: page.map((card) => toSetCard(card, ownedIds.has(card.id))),
+    nextCursor,
+  };
 }
 
 export type ClaimRewardResult =

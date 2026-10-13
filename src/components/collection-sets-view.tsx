@@ -12,7 +12,7 @@
  * player's balance refreshes from the server's figure on success.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
@@ -21,8 +21,10 @@ import { Award, Check, ChevronDown, Heart, Layers, Loader2, LogIn, Search } from
 import {
   claimSetReward,
   errorMessage,
+  listCollectionSetCards,
   listCollectionSets,
-  wantWishlistCards,
+  wantCollectionMissingCards,
+  type SetCardView,
   type CollectionSetView,
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
@@ -48,6 +50,11 @@ export function CollectionSetsView() {
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [wishlisting, setWishlisting] = useState<string | null>(null);
+  const [cardsBySet, setCardsBySet] = useState<Record<string, SetCardView[]>>({});
+  const [cursorBySet, setCursorBySet] = useState<Record<string, string | null>>({});
+  const [loadedSets, setLoadedSets] = useState<Set<string>>(() => new Set());
+  const [loadingCards, setLoadingCards] = useState<Set<string>>(() => new Set());
+  const cardRequestVersion = useRef(new Map<string, number>());
 
   const refresh = useCallback(async () => {
     try {
@@ -63,6 +70,56 @@ export function CollectionSetsView() {
     if (status === 'authenticated') void refresh();
   }, [status, refresh]);
 
+  const loadSetCards = useCallback(
+    async (category: string, cursor: string | null = null, append = false) => {
+      const version = (cardRequestVersion.current.get(category) ?? 0) + 1;
+      cardRequestVersion.current.set(category, version);
+      if (!append) {
+        setLoadedSets((current) => {
+          const next = new Set(current);
+          next.delete(category);
+          return next;
+        });
+        setCursorBySet((current) => ({ ...current, [category]: null }));
+      }
+      setLoadingCards((current) => new Set(current).add(category));
+      try {
+        const page = await listCollectionSetCards({ category, search, rarity, cursor });
+        if (cardRequestVersion.current.get(category) !== version) return;
+        setCardsBySet((current) => ({
+          ...current,
+          [category]: append ? [...(current[category] ?? []), ...page.cards] : page.cards,
+        }));
+        setCursorBySet((current) => ({ ...current, [category]: page.nextCursor }));
+        setLoadedSets((current) => new Set(current).add(category));
+      } catch (cause) {
+        notify(errorMessage(cause, 'Could not load cards in this collection.'));
+      } finally {
+        if (cardRequestVersion.current.get(category) === version) {
+          setLoadingCards((current) => {
+            const next = new Set(current);
+            next.delete(category);
+            return next;
+          });
+        }
+      }
+    },
+    [notify, rarity, search],
+  );
+
+  // Filters apply in the expanded card list. Debounce text so a long query
+  // does not issue one database request per keystroke.
+  useEffect(() => {
+    if (expanded.size === 0 || status !== 'authenticated') return;
+    const timer = window.setTimeout(
+      () => {
+        for (const category of expanded) void loadSetCards(category);
+      },
+      search ? 250 : 0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [expanded, loadSetCards, search, status]);
+
   async function claim(category: string) {
     setClaiming(category);
     try {
@@ -77,16 +134,10 @@ export function CollectionSetsView() {
     }
   }
 
-  async function addMissingToWishlist(set: CollectionSetView) {
-    const ids = set.cards.filter((card) => !card.owned).map((card) => card.cardId);
-    if (ids.length === 0) return;
-    setWishlisting(set.category);
+  async function addMissingToWishlist(category: string) {
+    setWishlisting(category);
     try {
-      let added = 0;
-      for (let start = 0; start < ids.length; start += 500) {
-        const result = await wantWishlistCards(ids.slice(start, start + 500));
-        added += result.added;
-      }
+      const { added } = await wantCollectionMissingCards(category);
       notify(
         added > 0
           ? `${added} missing card${added === 1 ? '' : 's'} added to your wishlist.`
@@ -148,13 +199,10 @@ export function CollectionSetsView() {
 
   const query = search.trim().toLocaleLowerCase();
   const visibleSets = sets.filter((set) => {
-    const categoryMatches = set.category.toLocaleLowerCase().includes(query);
-    const matchingCards = set.cards.some(
-      (card) =>
-        (rarity === null || card.rarity === rarity) &&
-        (!query || categoryMatches || card.displayTitle.toLocaleLowerCase().includes(query)),
+    return (
+      (!query || set.category.toLocaleLowerCase().includes(query) || expanded.has(set.category)) &&
+      (rarity === null || set.rarities.includes(rarity))
     );
-    return matchingCards || (categoryMatches && rarity === null);
   });
 
   return (
@@ -169,8 +217,8 @@ export function CollectionSetsView() {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Find a collection or card"
-            aria-label="Search collections and cards"
+            placeholder="Find a collection or a card in an expanded collection"
+            aria-label="Search collections and expanded cards"
             className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
@@ -191,27 +239,22 @@ export function CollectionSetsView() {
       ) : null}
       <ul className="space-y-3">
         {visibleSets.map((set) => {
-          const categoryMatches = set.category.toLocaleLowerCase().includes(query);
-          const cards = set.cards.filter(
-            (card) =>
-              (rarity === null || card.rarity === rarity) &&
-              (!query || categoryMatches || card.displayTitle.toLocaleLowerCase().includes(query)),
-          );
+          const cards = cardsBySet[set.category] ?? [];
           const isExpanded = expanded.has(set.category);
-          const missing = set.cards.filter((card) => !card.owned).length;
+          const missing = Math.max(set.total - set.owned, 0);
           return (
             <li key={set.category} className="panel space-y-3 p-4">
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     setExpanded((current) => {
                       const next = new Set(current);
                       if (next.has(set.category)) next.delete(set.category);
                       else next.add(set.category);
                       return next;
-                    })
-                  }
+                    });
+                  }}
                   aria-expanded={isExpanded}
                   className="inline-flex min-w-0 flex-1 items-center gap-2 text-left"
                 >
@@ -261,7 +304,7 @@ export function CollectionSetsView() {
                 {missing > 0 ? (
                   <button
                     type="button"
-                    onClick={() => void addMissingToWishlist(set)}
+                    onClick={() => void addMissingToWishlist(set.category)}
                     disabled={wishlisting !== null}
                     className="btn-ghost !px-3 !py-1.5 text-xs"
                     title={`Add ${missing} unowned cards to your wishlist`}
@@ -293,7 +336,15 @@ export function CollectionSetsView() {
               </div>
 
               {isExpanded ? (
-                cards.length > 0 ? (
+                loadingCards.has(set.category) && !loadedSets.has(set.category) ? (
+                  <div
+                    className="flex items-center gap-2 py-4 text-sm text-slate-400"
+                    aria-busy="true"
+                  >
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    Loading cards…
+                  </div>
+                ) : cards.length > 0 ? (
                   <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {cards.map((card) => (
                       <li
@@ -353,12 +404,26 @@ export function CollectionSetsView() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => setExpanded((current) => new Set(current).add(set.category))}
+                  onClick={() => {
+                    setExpanded((current) => new Set(current).add(set.category));
+                  }}
                   className="text-xs font-semibold text-blue-300 hover:text-blue-200"
                 >
                   View {set.total} cards
                 </button>
               )}
+              {isExpanded && cursorBySet[set.category] ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void loadSetCards(set.category, cursorBySet[set.category] ?? null, true)
+                  }
+                  disabled={loadingCards.has(set.category)}
+                  className="btn-ghost !px-3 !py-1.5 text-xs"
+                >
+                  {loadingCards.has(set.category) ? 'Loading…' : 'Load more cards'}
+                </button>
+              ) : null}
             </li>
           );
         })}

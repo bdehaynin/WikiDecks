@@ -1573,12 +1573,31 @@ export interface CollectionSetView {
   reward: number;
   claimed: boolean;
   claimedAt: string | null;
-  cards: SetCardView[];
+  rarities: RarityTier[];
 }
 
 /** Every category set with the caller's progress and claim state. */
 export function listCollectionSets(): Promise<{ sets: CollectionSetView[] }> {
   return request<{ sets: CollectionSetView[] }>('/api/collections/sets');
+}
+
+export interface CollectionSetCardPage {
+  cards: SetCardView[];
+  nextCursor: string | null;
+}
+
+/** Load one bounded, filterable page of an expanded collection set. */
+export function listCollectionSetCards(input: {
+  category: string;
+  search?: string;
+  rarity?: RarityTier | null;
+  cursor?: string | null;
+}): Promise<CollectionSetCardPage> {
+  const params = new URLSearchParams({ category: input.category });
+  if (input.search) params.set('q', input.search);
+  if (input.rarity) params.set('rarity', input.rarity);
+  if (input.cursor) params.set('cursor', input.cursor);
+  return request<CollectionSetCardPage>(`/api/collections/sets/cards?${params}`);
 }
 
 /** Add a group of catalogue articles to the signed-in player's profile wishlist. */
@@ -1587,6 +1606,15 @@ export function wantWishlistCards(cardIds: string[]): Promise<{ added: number }>
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ cardIds }),
+  });
+}
+
+/** Add every unowned card in a category to the wishlist without fetching IDs. */
+export function wantCollectionMissingCards(category: string): Promise<{ added: number }> {
+  return request<{ added: number }>('/api/wishlist/want/category', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category }),
   });
 }
 

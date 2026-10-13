@@ -109,7 +109,7 @@ describe('SearchPalette', () => {
           reward: 200,
           claimed: false,
           claimedAt: null,
-          cards: [],
+          rarities: ['COMMON'],
         },
       ],
     });
