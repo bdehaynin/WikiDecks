@@ -14,22 +14,21 @@
  * settings (or another tab) takes effect immediately with no subscription.
  * BGM additionally stops the moment a trigger observes the muted state.
  *
- * Drop-in assets (MP3) expected under `public/audio/`:
- *   bgm-ambient.mp3, pack-open.mp3, card-flip.mp3, legendary-reveal.mp3
+ * Original synthesized WAV assets live under `public/audio/`.
  */
 
 import { parseSoundPreference, SOUND_KEY } from './settings';
 
-/** Placeholder paths served from `public/audio/`. */
+/** Pack-only audio served from `public/audio/`; no navigation/button sounds. */
 export const AUDIO_PATHS = {
   /** Ambient loop behind the opening sequence. */
-  bgm: '/audio/bgm-ambient.mp3',
+  bgm: '/audio/bgm-ambient.wav',
   /** Foil tear when the booster opens. */
-  packOpen: '/audio/pack-open.mp3',
+  packOpen: '/audio/pack-open.wav',
   /** Standard card flip. */
-  cardFlip: '/audio/card-flip.mp3',
+  cardFlip: '/audio/card-flip.wav',
   /** Dramatic sting for Legendary reveals. */
-  legendaryReveal: '/audio/legendary-reveal.mp3',
+  legendaryReveal: '/audio/legendary-reveal.wav',
 } as const;
 
 export type SoundName = keyof typeof AUDIO_PATHS;
@@ -63,7 +62,10 @@ function audioElement(src: string, options?: { loop?: boolean; volume?: number }
  * blocked - never throws, so callers need no guards.
  */
 export async function playSound(name: SoundName, volume = 1): Promise<boolean> {
-  if (!isSoundEnabled()) return false;
+  if (!isSoundEnabled()) {
+    stopBackgroundMusic();
+    return false;
+  }
   const element = audioElement(AUDIO_PATHS[name], { volume });
   if (!element) return false;
   try {
@@ -98,7 +100,10 @@ let bgm: HTMLAudioElement | null = null;
  * block autoplay otherwise, which degrades to `false` here.
  */
 export function startBackgroundMusic(volume = 0.35): boolean {
-  if (!isSoundEnabled()) return false;
+  if (!isSoundEnabled()) {
+    stopBackgroundMusic();
+    return false;
+  }
   try {
     if (bgm) {
       if (bgm.paused) void bgm.play().catch(() => {});

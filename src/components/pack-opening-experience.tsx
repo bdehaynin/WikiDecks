@@ -40,6 +40,7 @@ import {
   stopBackgroundMusic,
 } from '@/lib/audio';
 import { cn } from '@/lib/cn';
+import { useSoundEnabled } from '@/lib/settings';
 
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
@@ -124,11 +125,20 @@ export function PackOpeningExperience({
     if (phase === 'tearing') void playPackOpen();
   }, [phase, opening.seed]);
 
-  // Ambient music for the sequence; stops when the stage unmounts.
+  const [soundEnabled] = useSoundEnabled();
+  // Stop immediately on mute (including another tab), hidden pages or unmount.
   useEffect(() => {
-    startBackgroundMusic();
-    return () => stopBackgroundMusic();
-  }, [opening.seed]);
+    const sync = () => {
+      if (soundEnabled && document.visibilityState !== 'hidden') startBackgroundMusic();
+      else stopBackgroundMusic();
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      stopBackgroundMusic();
+    };
+  }, [opening.seed, soundEnabled]);
 
   const activeRarity = activeCard === undefined ? undefined : opening.deliveredRarities[active];
   // Legendary on top earns the dramatic treatment: golden aura, badge and

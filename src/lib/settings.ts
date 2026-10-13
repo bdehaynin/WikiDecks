@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export const SOUND_KEY = 'wikidecks:sound';
+const SOUND_CHANGED_EVENT = 'wikidecks:sound-changed';
 export const ARTWORK_BLUR_KEY = 'wikidecks:artwork-blur';
 
 /** Stored sound preference: 'on' or 'off'. Anything else means on. */
@@ -44,11 +45,22 @@ function writeKey(key: string, value: string): void {
 export function useSoundEnabled(): [boolean, (next: boolean) => void] {
   const [enabled, setEnabled] = useState(true);
   useEffect(() => {
-    setEnabled(parseSoundPreference(readKey(SOUND_KEY)));
+    const sync = () => setEnabled(parseSoundPreference(readKey(SOUND_KEY)));
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SOUND_KEY || event.key === null) sync();
+    };
+    sync();
+    window.addEventListener('storage', onStorage);
+    window.addEventListener(SOUND_CHANGED_EVENT, sync);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener(SOUND_CHANGED_EVENT, sync);
+    };
   }, []);
   const set = useCallback((next: boolean) => {
     setEnabled(next);
     writeKey(SOUND_KEY, next ? 'on' : 'off');
+    window.dispatchEvent(new Event(SOUND_CHANGED_EVENT));
   }, []);
   return [enabled, set];
 }

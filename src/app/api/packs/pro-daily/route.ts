@@ -34,6 +34,26 @@ export const dynamic = 'force-dynamic';
 
 const PACK_SIZE = TIER_LIMITS.PRO.proDailyPackSize;
 
+/** Read-only claim state, so returning to the carousel preserves the cooldown. */
+export async function GET() {
+  const userId = await getCurrentUserId();
+  if (!userId)
+    return NextResponse.json({ error: 'Sign in to view your daily pack.' }, { status: 401 });
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { subscriptionTier: true, subscriptionExpiresAt: true, dailyProPackClaimedAt: true },
+  });
+  if (!user || !isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
+    return NextResponse.json({ error: 'An active PRO membership is required.' }, { status: 403 });
+  }
+  const next = user.dailyProPackClaimedAt
+    ? user.dailyProPackClaimedAt.getTime() + PRO_DAILY_WINDOW_MS
+    : 0;
+  return NextResponse.json({
+    nextClaimAt: next > Date.now() ? new Date(next).toISOString() : null,
+  });
+}
+
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {

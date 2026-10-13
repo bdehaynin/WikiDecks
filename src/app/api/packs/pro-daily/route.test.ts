@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { POST } from './route';
+import { POST, GET } from './route';
 const mock = vi.hoisted(() => ({
   userId: vi.fn(),
   user: vi.fn(),
@@ -46,6 +46,18 @@ beforeEach(() => {
   );
 });
 describe('daily PRO opening', () => {
+  it('reads the persisted cooldown without drawing any cards', async () => {
+    const claimedAt = new Date();
+    mock.user.mockResolvedValue({
+      subscriptionTier: 'PRO',
+      subscriptionExpiresAt: null,
+      dailyProPackClaimedAt: claimedAt,
+    });
+    const result = await (await GET()).json();
+    expect(result.nextClaimAt).toBe(new Date(claimedAt.getTime() + 86400000).toISOString());
+    expect(mock.draw).not.toHaveBeenCalled();
+    expect(mock.transaction).not.toHaveBeenCalled();
+  });
   it('grants all 15 slots as distinct copies, including repeated articles', async () => {
     const response = await POST(request());
     expect(response.status).toBe(201);

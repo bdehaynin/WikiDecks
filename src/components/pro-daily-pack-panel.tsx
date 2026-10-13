@@ -3,7 +3,13 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Crown, Loader2, PackageOpen } from 'lucide-react';
-import { ApiError, claimProDailyPack, errorMessage, withTurnstileStepUp } from '@/lib/api-client';
+import {
+  ApiError,
+  claimProDailyPack,
+  getProDailyPackStatus,
+  errorMessage,
+  withTurnstileStepUp,
+} from '@/lib/api-client';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import type { PackOpening } from '@/lib/packs';
 import { BoosterReveal } from './booster-reveal';
@@ -22,6 +28,30 @@ export function ProDailyPackPanel({
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nextClaimAt, setNextClaimAt] = useState<string | null>(null);
+  const [checkingClaim, setCheckingClaim] = useState(true);
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (!isPro) {
+      setCheckingClaim(false);
+      return;
+    }
+    let current = true;
+    setCheckingClaim(true);
+    void getProDailyPackStatus()
+      .then((status) => {
+        if (current) setNextClaimAt(status.nextClaimAt);
+      })
+      .catch(() => {
+        // The claim route still enforces membership/cooldown on a failed read.
+      })
+      .finally(() => {
+        if (current) setCheckingClaim(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [isPro, isLoading]);
 
   useEffect(() => {
     if (!nextClaimAt) return;
@@ -91,7 +121,11 @@ export function ProDailyPackPanel({
         <button
           type="button"
           onClick={() => void claim()}
-          disabled={pending || Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > Date.now())}
+          disabled={
+            pending ||
+            checkingClaim ||
+            Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > Date.now())
+          }
           className="btn-primary mt-4"
         >
           {pending ? (

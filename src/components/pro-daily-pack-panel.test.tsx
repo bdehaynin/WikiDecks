@@ -3,7 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import type * as ApiClient from '@/lib/api-client';
-const mock = vi.hoisted(() => ({ player: vi.fn(), claim: vi.fn(), token: vi.fn() }));
+const mock = vi.hoisted(() => ({
+  player: vi.fn(),
+  claim: vi.fn(),
+  token: vi.fn(),
+  status: vi.fn(),
+}));
 vi.mock('./player-provider', () => ({ usePlayer: mock.player }));
 vi.mock('./turnstile-widget', () => ({
   useTurnstileChallenge: () => ({ requestTurnstileToken: mock.token }),
@@ -11,6 +16,7 @@ vi.mock('./turnstile-widget', () => ({
 vi.mock('@/lib/api-client', async (original) => ({
   ...(await original<typeof ApiClient>()),
   claimProDailyPack: mock.claim,
+  getProDailyPackStatus: mock.status,
 }));
 vi.mock('./booster-reveal', () => ({
   BoosterReveal: ({ onDone }: { onDone: () => void }) => (
@@ -20,6 +26,7 @@ vi.mock('./booster-reveal', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mock.player.mockReturnValue({ isPro: true, isLoading: false });
+  mock.status.mockResolvedValue({ nextClaimAt: null });
   mock.claim.mockResolvedValue({
     opening: { seed: 'test' },
     nextClaimAt: new Date(Date.now() + 86400000).toISOString(),
@@ -29,6 +36,11 @@ afterEach(cleanup);
 it('replaces the pack with the opening, then shows its cooldown', async () => {
   const onChange = vi.fn();
   render(<ProDailyPackPanel onOpeningChange={onChange} />);
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Open daily PRO pack' }).hasAttribute('disabled'),
+    ).toBe(false),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Open daily PRO pack' }));
   await waitFor(() => expect(screen.getByText('Finish reveal')).toBeTruthy());
   expect(onChange).toHaveBeenCalledWith(true);

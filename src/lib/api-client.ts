@@ -549,6 +549,11 @@ export function claimFreePack(): Promise<FreePackResult> {
 }
 
 /** Claim the daily PRO pack (PRO + 24h window enforced server-side). */
+export function getProDailyPackStatus(): Promise<{ nextClaimAt: string | null }> {
+  return request<{ nextClaimAt: string | null }>('/api/packs/pro-daily');
+}
+
+/** Claim the daily PRO pack (PRO + 24h window enforced server-side). */
 export function claimProDailyPack(turnstileToken?: string | null): Promise<ProDailyResult> {
   return request<ProDailyResult>('/api/packs/pro-daily', {
     method: 'POST',

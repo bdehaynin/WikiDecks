@@ -109,3 +109,9 @@ The endpoint previously loaded three seven-card Vault draws and deduplicated the
 Unused `/api/packs/open` demo GET is retired (410): it could invoke catalogue minting without authentication. The unused legacy `/api/packs/free` separate cooldown is also retired in favor of `/api/packs/open-free` stockpiled boosters, preventing a second independent free allowance and an unguarded minting path. Existing UI uses the stockpiled endpoint. Default server opening seeds now use `crypto.randomUUID()`.
 
 Five focused files / 24 tests and repository verification pass. Browser acceptance of the newly exposed PRO claim remains pending until its Preview deployment is Ready.
+
+Runtime acceptance: commit `9db7c12` deployed Ready (`FfQqiTkEo9Ke64HjZMiHTAnQC8bp`). Synthetic player 2 claimed the daily pack through the browser: collection grew from 18 to 33 copies, the selector was replaced by a fifteen-card reveal, and finishing restored the PRO panel with its next-claim timestamp. Added a read-only authenticated claim-status endpoint so reloads preserve cooldown display. The complete suite at this checkpoint passed **1,180 tests / 143 files**.
+
+Replaced missing audio placeholders with four quiet original synthesized PCM WAV assets, and added an asset integrity check. Sound preference now synchronizes mounted consumers/other tabs; background audio stops on mute, hidden pages and unmount. Focused audio/settings/asset tests and repository verification pass.
+
+Real database battle run `bd16a258` completed a five-turn tactical duel and a two-round group battle using new synthetic Preview users. Concurrent accepts succeeded once, duplicate turn answers resolved once, replay after completion left balances unchanged, and concurrent room respondents advanced each round once. Evidence: ignored `.cache/audit-preview-battles.json`. These exercise server functions against Postgres; rendered battle UI acceptance remains separate.
