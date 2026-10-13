@@ -132,14 +132,16 @@ describe('MobileInstallBanner', () => {
     expect(screen.queryByText('Install WikiDecks')).toBeNull();
   });
 
-  it('opens the five-step guide on modern iOS Safari', async () => {
+  it('shows current Apple share-sheet and web-app instructions on modern iOS Safari', async () => {
     userAgent(
       'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1',
     );
     showSheet();
     fireEvent.click(screen.getByRole('button', { name: /^install$/i }));
     expect(screen.getByText(/add to home screen/i)).toBeTruthy();
-    expect(screen.getByText(/tap the aa button/i)).toBeTruthy();
+    expect(screen.getByText(/Page Menu/)).toBeTruthy();
+    expect(screen.getByText('Open as Web App')).toBeTruthy();
+    expect(screen.getByText('Edit Actions')).toBeTruthy();
   });
 
   it('offers a copy link in in-app browsers instead of steps', async () => {

@@ -34,6 +34,7 @@ import {
   type RoomView,
 } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { useToast } from './toast-provider';
 
@@ -354,11 +355,11 @@ function RoomBoard({
     }
   }, [roomId, notify]);
 
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [load]);
+  useVisiblePolling(
+    load,
+    POLL_MS,
+    !['COMPLETED', 'CANCELLED', 'DECLINED'].includes(view?.status ?? ''),
+  );
 
   useEffect(() => {
     setAnswers({});

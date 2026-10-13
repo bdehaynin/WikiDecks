@@ -26,6 +26,7 @@ import {
   type MessageThreadView,
 } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
@@ -52,12 +53,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     }
   }, [notify]);
 
-  useEffect(() => {
-    if (status !== 'authenticated') return;
-    void loadThreads();
-    const timer = setInterval(() => void loadThreads(), THREAD_POLL_MS);
-    return () => clearInterval(timer);
-  }, [status, loadThreads]);
+  useVisiblePolling(loadThreads, THREAD_POLL_MS, status === 'authenticated');
 
   const active = threads.find((thread) => thread.userId === activeId) ?? null;
 
@@ -216,11 +212,7 @@ function Conversation({
     }
   }, [userId]);
 
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), OPEN_POLL_MS);
-    return () => clearInterval(timer);
-  }, [load]);
+  useVisiblePolling(load, OPEN_POLL_MS);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'nearest' });

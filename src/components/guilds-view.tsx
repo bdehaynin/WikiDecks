@@ -48,6 +48,7 @@ import {
 } from '@/lib/api-client';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { TradeProposalModal } from './trade-proposal-modal';
 import { useToast } from './toast-provider';
@@ -688,11 +689,7 @@ function GuildChat({ guildId }: { guildId: string }) {
     }
   }, [guildId]);
 
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), CHAT_POLL_MS);
-    return () => clearInterval(timer);
-  }, [load]);
+  useVisiblePolling(load, CHAT_POLL_MS);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'nearest' });

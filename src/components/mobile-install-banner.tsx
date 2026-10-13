@@ -12,8 +12,8 @@
  *   display or a completed install), on desktop, or inside a native shell.
  * - The guide renders exactly one branch: in-app webviews get a "Copy link"
  *   button (they cannot install at all), Android with a captured native
- *   prompt gets an Install button, iOS Safari ≥ 27 gets the five-step guide
- *   (the "More" row only exists there), everything else gets two manual
+ *   prompt gets an Install button, modern iOS Safari gets current Apple menu instructions,
+ *   older Safari gets the share-sheet guide; other browsers get manual
  *   steps. "Later" (the snooze path) is always present.
  * - `useInstallPrompt` is shared with the landing CTA so guests get the
  *   same flow without duplicating the event wiring.
@@ -179,40 +179,46 @@ export function InstallGuideModal({
             <Download className="h-4 w-4" aria-hidden />
             Install
           </button>
-        ) : os === 'ios' && (safariVersion ?? 0) >= 27 ? (
+        ) : os === 'ios' && (safariVersion ?? 0) >= 26 ? (
           <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
-            <li>Tap the Aa button in the address bar.</li>
             <li>
-              Tap the Share icon <Share className="inline h-4 w-4" aria-hidden /> and choose{' '}
-              <strong>&ldquo;Share&rdquo;</strong>.
+              Tap the {safariVersion && safariVersion >= 27 ? 'Page Menu' : 'More'} button, then
+              choose <strong>Share</strong>. With a top or bottom toolbar, tap the Share icon{' '}
+              <Share className="inline h-4 w-4" aria-hidden /> directly.
             </li>
             <li>
-              Tap <strong>&ldquo;More&rdquo;</strong>.
+              Scroll down and choose <strong>Add to Home Screen</strong>. If the option is missing,
+              tap <strong>Edit Actions</strong> at the bottom of the list to enable it.
             </li>
             <li>
-              Tap <strong>&ldquo;Add to Home Screen&rdquo;</strong>.
+              Turn on <strong>Open as Web App</strong>.
             </li>
-            <li>Tap &ldquo;More&rdquo; again if it does not appear.</li>
+            <li>
+              Tap <strong>Add</strong>.
+            </li>
           </ol>
         ) : (
           <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
             {os === 'ios' ? (
               <>
                 <li>
-                  Tap the share icon <Share className="inline h-4 w-4" aria-hidden /> at the bottom
-                  of Safari.
+                  Open this page in Safari, then tap the Share icon{' '}
+                  <Share className="inline h-4 w-4" aria-hidden />. Depending on your toolbar, you
+                  may need to open its menu first.
                 </li>
                 <li>
                   Scroll down and choose <strong>&ldquo;Add to Home Screen&rdquo;</strong>.
                 </li>
-                <li>Confirm with &ldquo;Add&rdquo; at the top right.</li>
+                <li>
+                  Enable <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.
+                </li>
               </>
             ) : (
               <>
                 <li>Open the browser menu (⋮ at the top right).</li>
                 <li>
-                  Choose <strong>&ldquo;Install app&rdquo;</strong> or &ldquo;Add to Home
-                  screen&rdquo;.
+                  Choose <strong>Install and create shortcut</strong>, then <strong>Install</strong>
+                  . Older browser versions may call this <strong>Add to Home screen</strong>.
                 </li>
               </>
             )}
@@ -317,8 +323,7 @@ export function MobileInstallBanner() {
             </button>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-slate-400">
-            Add WikiDecks to your home screen: full-screen play and notifications for your trades,
-            auctions and battles.
+            Launch WikiDecks from your home screen and play in a dedicated app window.
           </p>
           <button
             type="button"

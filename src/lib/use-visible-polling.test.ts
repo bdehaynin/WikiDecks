@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useVisiblePolling } from './use-visible-polling';
+let hidden = false;
+let online = true;
+beforeEach(() => {
+  hidden = false;
+  online = true;
+  vi.useFakeTimers();
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() =>
+    hidden ? 'hidden' : 'visible',
+  );
+  vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+it('pauses hidden/offline pages and refreshes when they resume', async () => {
+  const task = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useVisiblePolling(task, 1000));
+  await act(async () => {});
+  expect(task).toHaveBeenCalledTimes(1);
+  act(() => {
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10000);
+  });
+  expect(task).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(task).toHaveBeenCalledTimes(2);
+  act(() => {
+    online = false;
+    window.dispatchEvent(new Event('offline'));
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10000);
+  });
+  expect(task).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    online = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  expect(task).toHaveBeenCalledTimes(3);
+});
+it('never overlaps a slow poll and stops after unmount', async () => {
+  let finish!: () => void;
+  const task = vi.fn().mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const hook = renderHook(() => useVisiblePolling(task, 1000));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+    window.dispatchEvent(new Event('online'));
+  });
+  expect(task).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    finish();
+  });
+  hook.unmount();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(task).toHaveBeenCalledTimes(1);
+});
+it('does not poll a disabled or initially hidden view', async () => {
+  const task = vi.fn().mockResolvedValue(undefined);
+  hidden = true;
+  renderHook(() => useVisiblePolling(task, 1000));
+  renderHook(() => useVisiblePolling(task, 1000, false));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(task).not.toHaveBeenCalled();
+});
