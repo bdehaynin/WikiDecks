@@ -834,6 +834,16 @@ model CategoryRewardClaim {
   @@map("category_reward_claims")
 }
 
+/// Incrementally maintained catalogue size by collection-set category and rarity.
+model CategorySetStat {
+  category String @db.Text
+  rarity   String @db.Text
+  total    Int
+
+  @@id([category, rarity])
+  @@map("category_set_stats")
+}
+
 /// A challenge-based 1v1 tactical duel: 3v3 decks, HP from summed DEF.
 ///
 /// Decks pin exact `UserCard` ids (`challengerDeck` / `opponentDeck`, three

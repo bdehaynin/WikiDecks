@@ -87,25 +87,28 @@ function toSetCard(
  * percent descending, then name - the next payout is always on top.
  */
 export async function getCollectionSets(userId: string): Promise<{ sets: CollectionSetView[] }> {
-  // Aggregate directly in Postgres: the overview should scale with the number
-  // of category/rarity groups, not with the number of cards or owned copies.
-  // The EXISTS lookup uses UserCard's (userId, cardId) index and counts each
-  // article once even if the player owns duplicate copies.
+  // Catalogue totals come from trigger-maintained category/rarity counters,
+  // avoiding a full cards-table aggregate for every overview request. Owned
+  // progress is derived only from this user's copies and counts distinct cards.
   const [groups, claims] = await Promise.all([
     prisma.$queryRaw<Array<{ category: string; rarity: RarityTier; total: number; owned: number }>>`
-      SELECT c."primaryCategory" AS category,
-             c.rarity,
-             COUNT(*)::int AS total,
-             COUNT(*) FILTER (
-               WHERE EXISTS (
-                 SELECT 1
-                 FROM user_cards uc
-                 WHERE uc."cardId" = c.id AND uc."userId" = ${userId}
-               )
-             )::int AS owned
-      FROM cards c
-      WHERE c."primaryCategory" IS NOT NULL
-      GROUP BY c."primaryCategory", c.rarity
+      WITH owned AS (
+        SELECT c."primaryCategory" AS category,
+               c.rarity,
+               COUNT(DISTINCT c.id)::int AS owned
+        FROM user_cards uc
+        JOIN cards c ON c.id = uc."cardId"
+        WHERE uc."userId" = ${userId}
+          AND c."primaryCategory" IS NOT NULL
+        GROUP BY c."primaryCategory", c.rarity
+      )
+      SELECT stats.category,
+             stats.rarity,
+             stats.total,
+             COALESCE(owned.owned, 0)::int AS owned
+      FROM category_set_stats stats
+      LEFT JOIN owned
+        ON owned.category = stats.category AND owned.rarity = stats.rarity
     `,
     prisma.categoryRewardClaim.findMany({
       where: { userId },

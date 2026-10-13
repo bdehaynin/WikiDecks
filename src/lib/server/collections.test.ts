@@ -71,7 +71,11 @@ describe('collection set browsing', () => {
     expect(mockedOwnedCards).not.toHaveBeenCalled();
     expect(mockedQueryRaw).toHaveBeenCalledOnce();
     expect(mockedQueryRaw.mock.calls[0]?.slice(1)).toEqual(['owner']);
-    expect(String(mockedQueryRaw.mock.calls[0]?.[0])).toContain('GROUP BY');
+    const query = String(mockedQueryRaw.mock.calls[0]?.[0]);
+    expect(query).toContain('GROUP BY');
+    expect(query).toContain('category_set_stats');
+    expect(query).toContain('COUNT(DISTINCT c.id)');
+    expect(query).not.toContain('COUNT(*) FILTER');
   });
 
   it('pages card details with a server cap, deterministic keyset and bounded ownership lookup', async () => {
