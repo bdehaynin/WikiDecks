@@ -57,7 +57,7 @@ export async function POST(request: Request) {
         customerId = customer.id;
         await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: customerId } });
       }
-      const appUrl = getAppUrl();
+      const appUrl = getAppUrl(request.url);
       const session = await stripe.checkout.sessions.create({
         mode: 'payment',
         customer: customerId,

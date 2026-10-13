@@ -86,7 +86,7 @@ export async function POST(request: Request) {
     return fail(error instanceof Error ? error.message : 'Payments are not configured.', 503);
   }
 
-  const appUrl = getAppUrl();
+  const appUrl = getAppUrl(request.url);
 
   try {
     // Reuse the Stripe customer across purchases so the portal, invoices and

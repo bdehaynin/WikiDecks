@@ -61,6 +61,7 @@ function requiredEnv(name: string): string {
 }
 
 let client: Stripe | null = null;
+let clientKey: string | null = null;
 
 /**
  * Shared Stripe client.
@@ -70,7 +71,11 @@ let client: Stripe | null = null;
  * time of writing.
  */
 export function getStripe(): Stripe {
-  const key = requiredEnv('STRIPE_SECRET_KEY');
+  const key = requiredEnv(
+    process.env.VERCEL_ENV === 'preview' && process.env.STRIPE_SECRET_KEY_TEST
+      ? 'STRIPE_SECRET_KEY_TEST'
+      : 'STRIPE_SECRET_KEY',
+  );
   // A Preview with an isolated database must never create real charges or
   // customer/subscription records in the production Stripe account.
   if (process.env.VERCEL_ENV === 'preview' && !/^(sk|rk)_test_/.test(key)) {
@@ -79,8 +84,9 @@ export function getStripe(): Stripe {
   if (process.env.VERCEL_ENV === 'production' && !/^(sk|rk)_live_/.test(key)) {
     throw new Error('Production requires a Stripe live-mode key.');
   }
-  if (!client) {
+  if (!client || clientKey !== key) {
     client = new Stripe(key);
+    clientKey = key;
   }
   return client;
 }
@@ -96,7 +102,25 @@ export function getWebhookSecret(): string {
 }
 
 /** Canonical app origin for success/cancel redirects. */
-export function getAppUrl(): string {
+export function getAppUrl(requestUrl?: string): string {
+  if (process.env.VERCEL_ENV === 'preview') {
+    const allowedHosts = [process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL].filter(Boolean);
+    if (requestUrl) {
+      try {
+        const requested = new URL(requestUrl);
+        if (
+          requested.protocol === 'https:' &&
+          !requested.port &&
+          allowedHosts.includes(requested.hostname)
+        )
+          return requested.origin;
+      } catch {
+        /* Fall back to Vercel's own assigned origin. */
+      }
+    }
+    const hostname = process.env.VERCEL_BRANCH_URL ?? process.env.VERCEL_URL;
+    if (hostname) return `https://${hostname}`;
+  }
   return (process.env.NEXTAUTH_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 }
 

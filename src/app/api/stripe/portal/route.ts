@@ -22,7 +22,7 @@ import { getAppUrl, getStripe } from '@/lib/stripe';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
     return NextResponse.json({ error: 'You must be signed in.' }, { status: 401 });
@@ -56,7 +56,7 @@ export async function GET() {
   try {
     const session = await stripe.billingPortal.sessions.create({
       customer: user.stripeCustomerId,
-      return_url: `${getAppUrl()}/pro`,
+      return_url: `${getAppUrl(request.url)}/pro`,
     });
     return NextResponse.json({ url: session.url });
   } catch (error) {
