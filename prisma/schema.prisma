@@ -867,6 +867,8 @@ model TacticalDuel {
 
   @@index([challengerId, status])
   @@index([opponentId, status])
+  @@index([challengerDeck], type: Gin, map: "tactical_duels_challenger_deck_gin_idx")
+  @@index([opponentDeck], type: Gin, map: "tactical_duels_opponent_deck_gin_idx")
   @@map("tactical_duels")
 }
 
@@ -914,6 +916,7 @@ model RoomMember {
 
   @@unique([roomId, userId])
   @@index([roomId])
+  @@index([userCardId], map: "room_members_user_card_id_idx")
   @@map("room_members")
 }
 
