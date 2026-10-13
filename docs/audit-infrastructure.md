@@ -122,7 +122,7 @@ References: [Vercel Hobby plan](https://vercel.com/docs/plans/hobby), [Cron job 
 Before launch:
 
 1. Prove Production/Preview app URLs, database branches, Stripe modes/secrets/prices and Turnstile keys map correctly. Run sandbox payment/replay/async-failure tests with the preview database only.
-2. Resolve Stripe payout requirements and confirm actual webhook delivery success, not just endpoint existence.
+2. Resolve Stripe payout requirements and confirm actual Production webhook delivery success. One isolated Preview sandbox event has now returned HTTP 200; this does not verify live delivery.
 3. Verify scheduled settlement/month reset, authenticated cron handling, and recovery from repeated/failed ticks.
 4. Choose recovery-point/recovery-time objectives, enlarge retention if needed, protect the production branch, and rehearse restore to a separate branch. Six-hour retention is a short incident window.
 5. Enable agreed query telemetry, error/latency monitoring, compute/connection/storage alerts, and webhook-failure/backlog alerts. Installing pg_stat_statements changes the database and was not done here.
@@ -146,4 +146,4 @@ At tens/hundreds of thousands concurrently active users: model actual requests/u
 
 ### One-event Stripe sandbox webhook check — October 13
 
-With owner approval, created a temporary project-wide Vercel automation-bypass secret solely to let Stripe reach the protected isolated Preview webhook. Triggered one Stripe CLI sandbox fixture (`customer.subscription.updated`); Stripe displayed HTTP **200 OK** for the Preview webhook at 8:00:29 PM UTC. The Stripe CLI fixture also created test-only customer/product/price/subscription and related sample events; no live account, Production database, or real payment was involved. Immediately afterward, disabled the sandbox destination and reset its URL to the clean audit Preview endpoint without a bypass query. The permanent Vercel bypass-secret removal is awaiting the required final confirmation. No Production webhook or deployment was changed.
+With owner approval, created a temporary project-wide Vercel automation-bypass secret solely to let Stripe reach the protected isolated Preview webhook. Triggered one Stripe CLI sandbox fixture (`customer.subscription.updated`); Stripe displayed HTTP **200 OK** for the Preview webhook at 8:00:29 PM UTC. The Stripe CLI fixture also created test-only customer/product/price/subscription and related sample events; no live account, Production database, or real payment was involved. Immediately afterward, disabled the sandbox destination and reset its URL to the clean audit Preview endpoint without a bypass query. The temporary Vercel bypass secret was then permanently removed; the Vercel settings showed “Automation Bypass removed.” A final Stripe API read confirmed the sandbox endpoint is disabled and its URL has no bypass query. No Production webhook or deployment was changed.
