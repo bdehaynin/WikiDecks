@@ -1,6 +1,6 @@
 # Acceptance evidence and remaining requirements
 
-Checkpoint: October 13, 2026. Branch `codex/overnight-quality-audit`; pending local commit adds indexed bounded candidate windows for standard/store/daily pack draws, with its schema migration applied only to Neon Preview. `npm run verify`, optimized production build, and all 1,208 tests in 149 files pass locally. The latest pushed Preview still renders the public landing page; authenticated set browsing still needs rendered acceptance. This remains an incomplete acceptance audit, not launch approval. A full synthetic 3v3 bot duel passed through deck selection, all quiz rounds, fight resolution and Victory/reward UI.
+Checkpoint: October 13, 2026. Branch `codex/overnight-quality-audit`; commit `0edb47c` adds indexed bounded candidate windows for standard/store/daily pack draws, with its schema migration applied only to Neon Preview. Vercel deployment `5KFtkEhvp7MbLnv3Yi2rPHWVtwsW` is Ready at `cle1`, and its unique Preview URL renders the public landing page. `npm run verify`, optimized production build, and all 1,208 tests in 149 files pass. Authenticated set browsing still needs rendered acceptance. This remains an incomplete acceptance audit, not launch approval. A full synthetic 3v3 bot duel passed through deck selection, all quiz rounds, fight resolution and Victory/reward UI.
 
 The guild directory's undisclosed-capacity and founding-cost issues have since been corrected locally; this follow-up also awaits verification and Preview deployment.
 
