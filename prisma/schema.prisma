@@ -848,6 +848,9 @@ model TacticalDuel {
   status          String    @default("CHALLENGED")
   challengerDeck  String[]  @default([])
   opponentDeck    String[]  @default([])
+  /// Immutable card metadata captured when the challenge is accepted.
+  challengerCards Json?
+  opponentCards   Json?
   challengerHp    Int       @default(0)
   opponentHp      Int       @default(0)
   challengerMaxHp Int?
@@ -878,15 +881,17 @@ model TacticalDuel {
 /// member's card once launched; `roundIndex` points at the live card and
 /// `currentQuiz` holds its keyed quiz. Scores accumulate on `RoomMember`.
 model BattleRoom {
-  id          String   @id @default(cuid())
-  code        String   @unique
-  hostId      String
-  status      String   @default("LOBBY")
-  cardOrder   String[] @default([])
-  roundIndex  Int      @default(0)
-  currentQuiz Json?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  code          String   @unique
+  hostId        String
+  status        String   @default("LOBBY")
+  cardOrder     String[] @default([])
+  roundIndex    Int      @default(0)
+  currentQuiz   Json?
+  /// Immutable card metadata captured when this room launches.
+  cardSnapshots Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   host    User           @relation("BattleHost", fields: [hostId], references: [id], onDelete: Cascade)
   members RoomMember[]

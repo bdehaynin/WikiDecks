@@ -48,6 +48,12 @@ import {
 import { validateDeck } from '../duels';
 import { consumeDuelAllowance } from './duels';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import {
+  parseBattleCardSnapshots,
+  snapshotBattleCard,
+  type BattleCardSnapshot,
+  type BattleCardSnapshotCard,
+} from './battle-card-snapshots';
 
 // ---------------------------------------------------------------------------
 // Shared quiz cache (per-process, TTL)
@@ -97,19 +103,7 @@ interface BattleCopy {
   id: string;
   userId: string;
   inAuction: boolean;
-  card: {
-    id: string;
-    wikiTitle: string;
-    displayTitle: string;
-    snippet: string;
-    imageUrl: string | null;
-    customImageUrl: string | null;
-    rarity: RarityTier;
-    atk: number;
-    def: number;
-    pageviews: number;
-    categories: string[];
-  };
+  card: BattleCardSnapshotCard;
 }
 
 type BattleTx = Pick<
@@ -192,6 +186,22 @@ function toFace(copy: BattleCopy): BattleCardFace {
     def: copy.card.def,
     power: computePower(copy.card.atk, copy.card.def, copy.card.rarity),
   };
+}
+
+function toCopyFromSnapshot(
+  snapshot: BattleCardSnapshot,
+  ownership?: Pick<BattleCopy, 'userId' | 'inAuction'>,
+): BattleCopy {
+  return {
+    id: snapshot.userCardId,
+    userId: ownership?.userId ?? '',
+    inAuction: ownership?.inAuction ?? false,
+    card: snapshot.card,
+  };
+}
+
+function toSnapshotJson(snapshots: readonly BattleCardSnapshot[]): object {
+  return JSON.parse(JSON.stringify(snapshots)) as object;
 }
 
 /** Daily battle allowance cap for a user (FREE 3 / PRO 20). */
@@ -324,22 +334,38 @@ export async function acceptChallenge(
     await lockUserCardRows(tx, fieldedCopyIds);
     if (await hasBattleLockedCopy(tx, fieldedCopyIds)) return { kind: 'locked' } as const;
 
-    const challengerCopies = await tx.userCard.findMany({
-      where: { id: { in: duel.challengerDeck } },
-      select: { id: true, userId: true, inAuction: true, card: { select: { def: true } } },
+    const copies = await tx.userCard.findMany({
+      where: { id: { in: fieldedCopyIds } },
+      select: {
+        id: true,
+        userId: true,
+        inAuction: true,
+        card: {
+          select: {
+            id: true,
+            wikiTitle: true,
+            displayTitle: true,
+            snippet: true,
+            imageUrl: true,
+            customImageUrl: true,
+            rarity: true,
+            atk: true,
+            def: true,
+            pageviews: true,
+            categories: true,
+          },
+        },
+      },
     });
+    if (copies.length !== fieldedCopyIds.length) return { kind: 'locked' } as const;
+    const byId = new Map(copies.map((copy) => [copy.id, copy]));
+    const challengerCopies = duel.challengerDeck.map((id) => byId.get(id));
     if (
-      challengerCopies.length !== duel.challengerDeck.length ||
-      challengerCopies.some((copy) => copy.userId !== duel.challengerId || copy.inAuction)
+      challengerCopies.some((copy) => !copy || copy.userId !== duel.challengerId || copy.inAuction)
     ) {
       return { kind: 'locked' } as const;
     }
-
-    const opponentCopies = await tx.userCard.findMany({
-      where: { id: { in: deck.ids } },
-      select: { id: true, userId: true, inAuction: true, card: { select: { def: true } } },
-    });
-    const byId = new Map(opponentCopies.map((copy) => [copy.id, copy]));
+    const opponentCopies = deck.ids.map((id) => byId.get(id));
     for (const id of deck.ids) {
       const copy = byId.get(id);
       if (!copy || copy.userId !== opponentId) return { kind: 'not_owned' } as const;
@@ -356,8 +382,16 @@ export async function acceptChallenge(
       return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
     }
 
-    const challengerHp = tacticalStartingHp(challengerCopies.map((copy) => copy.card.def));
-    const opponentHp = tacticalStartingHp(opponentCopies.map((copy) => copy.card.def));
+    const challengerHp = tacticalStartingHp(challengerCopies.map((copy) => copy!.card.def));
+    const opponentHp = tacticalStartingHp(opponentCopies.map((copy) => copy!.card.def));
+    const challengerCards = duel.challengerDeck.map((id) => {
+      const copy = byId.get(id)!;
+      return snapshotBattleCard(id, copy.card);
+    });
+    const opponentCards = deck.ids.map((id) => {
+      const copy = byId.get(id)!;
+      return snapshotBattleCard(id, copy.card);
+    });
 
     // The accepter strikes first.
     await tx.tacticalDuel.update({
@@ -365,6 +399,8 @@ export async function acceptChallenge(
       data: {
         status: TACTICAL_STATUS.ACTIVE,
         opponentDeck: deck.ids,
+        challengerCards: toSnapshotJson(challengerCards),
+        opponentCards: toSnapshotJson(opponentCards),
         challengerHp,
         opponentHp,
         challengerMaxHp: challengerHp,
@@ -457,6 +493,8 @@ export async function playTurn(
         status: true,
         challengerDeck: true,
         opponentDeck: true,
+        challengerCards: true,
+        opponentCards: true,
         challengerHp: true,
         opponentHp: true,
         turnUserId: true,
@@ -476,8 +514,14 @@ export async function playTurn(
     if (!deck.includes(userCardId)) return { kind: 'not_in_deck' } as const;
     if (duel.usedCards.includes(userCardId)) return { kind: 'already_used' } as const;
 
-    const copy = await loadCopy(tx, userCardId);
-    if (!copy || copy.userId !== userId) return { kind: 'not_in_deck' } as const;
+    const ownedCopy = await loadCopy(tx, userCardId);
+    if (!ownedCopy || ownedCopy.userId !== userId) return { kind: 'not_in_deck' } as const;
+    const snapshots = parseBattleCardSnapshots(
+      userId === duel.challengerId ? duel.challengerCards : duel.opponentCards,
+    );
+    const copy = snapshots.has(userCardId)
+      ? toCopyFromSnapshot(snapshots.get(userCardId)!, ownedCopy)
+      : ownedCopy;
 
     const quizCard = toQuizCard(copy);
     const count = tacticalQuestionsForRarity(copy.card.rarity);
@@ -550,6 +594,8 @@ export async function answerTurn(
         status: true,
         challengerDeck: true,
         opponentDeck: true,
+        challengerCards: true,
+        opponentCards: true,
         challengerHp: true,
         opponentHp: true,
         challengerMaxHp: true,
@@ -596,12 +642,22 @@ export async function answerTurn(
     const challengerUsed = usedCards.filter((id) => duel.challengerDeck.includes(id)).length;
     const opponentUsed = usedCards.filter((id) => duel.opponentDeck.includes(id)).length;
 
-    const decks = await tx.userCard.findMany({
-      where: { id: { in: [...duel.challengerDeck, ...duel.opponentDeck] } },
-      select: { id: true, card: { select: { rarity: true, def: true } } },
-    });
+    const snapshotById = new Map([
+      ...parseBattleCardSnapshots(duel.challengerCards),
+      ...parseBattleCardSnapshots(duel.opponentCards),
+    ]);
+    const allDeckIds = [...duel.challengerDeck, ...duel.opponentDeck];
+    const legacyIds = allDeckIds.filter((id) => !snapshotById.has(id));
+    const decks = legacyIds.length
+      ? await tx.userCard.findMany({
+          where: { id: { in: legacyIds } },
+          select: { id: true, card: { select: { rarity: true, def: true } } },
+        })
+      : [];
+    const liveById = new Map(decks.map((row) => [row.id, row.card]));
+    const cardFor = (id: string) => snapshotById.get(id)?.card ?? liveById.get(id);
     const startingHp = (ids: string[]) =>
-      tacticalStartingHp(ids.map((id) => decks.find((row) => row.id === id)?.card.def ?? 0));
+      tacticalStartingHp(ids.map((id) => cardFor(id)?.def ?? 0));
     const end = evaluateTacticalEnd({
       challengerHp,
       opponentHp,
@@ -627,9 +683,7 @@ export async function answerTurn(
             : duel.opponentId;
 
       const rarityOf = (ids: string[]): RarityTier[] =>
-        ids.map(
-          (id) => decks.find((row) => row.id === id)?.card.rarity ?? ('COMMON' as RarityTier),
-        );
+        ids.map((id) => cardFor(id)?.rarity ?? ('COMMON' as RarityTier));
       const purse = tacticalRewards(
         end.winner,
         rarityOf(duel.challengerDeck),
@@ -747,6 +801,8 @@ export async function getTacticalDuel(
       opponentId: true,
       challengerDeck: true,
       opponentDeck: true,
+      challengerCards: true,
+      opponentCards: true,
       challengerHp: true,
       opponentHp: true,
       challengerMaxHp: true,
@@ -786,7 +842,14 @@ export async function getTacticalDuel(
     },
   });
   const faces = new Map(copies.map((copy) => [copy.id, toFace(copy as BattleCopy)]));
-  const faceOf = (id: string): BattleCardFace | null => faces.get(id) ?? null;
+  const snapshots = new Map([
+    ...parseBattleCardSnapshots(duel.challengerCards),
+    ...parseBattleCardSnapshots(duel.opponentCards),
+  ]);
+  const faceOf = (id: string): BattleCardFace | null => {
+    const snapshot = snapshots.get(id);
+    return snapshot ? toFace(toCopyFromSnapshot(snapshot)) : (faces.get(id) ?? null);
+  };
 
   const attack = duel.currentAttack as { byUserId: string; userCardId: string; atk: number } | null;
   const quiz = duel.currentQuiz as BattleQuizQuestion[] | null;
@@ -1293,7 +1356,26 @@ export async function launchRoom(
     if (await hasBattleLockedCopy(tx, fieldedCopyIds, roomId)) return { kind: 'locked' } as const;
     const copies = await tx.userCard.findMany({
       where: { id: { in: fieldedCopyIds } },
-      select: { id: true, userId: true, inAuction: true },
+      select: {
+        id: true,
+        userId: true,
+        inAuction: true,
+        card: {
+          select: {
+            id: true,
+            wikiTitle: true,
+            displayTitle: true,
+            snippet: true,
+            imageUrl: true,
+            customImageUrl: true,
+            rarity: true,
+            atk: true,
+            def: true,
+            pageviews: true,
+            categories: true,
+          },
+        },
+      },
     });
     const byId = new Map(copies.map((copy) => [copy.id, copy]));
     if (
@@ -1321,8 +1403,14 @@ export async function launchRoom(
       order[j] = left;
     }
 
-    const first = await loadCopy(tx, order[0] as string);
-    if (!first) return { kind: 'not_found' } as const;
+    const copyById = new Map(copies.map((copy) => [copy.id, copy as BattleCopy]));
+    const snapshots = order.map((id) => {
+      const copy = copyById.get(id);
+      return copy ? snapshotBattleCard(id, copy.card) : null;
+    });
+    if (snapshots.some((snapshot) => snapshot === null)) return { kind: 'not_found' } as const;
+    const validSnapshots = snapshots as BattleCardSnapshot[];
+    const first = toCopyFromSnapshot(validSnapshots[0]!);
     const quiz = getCachedQuiz(toQuizCard(first), tacticalQuestionsForRarity(first.card.rarity));
 
     await tx.battleRoom.update({
@@ -1331,6 +1419,7 @@ export async function launchRoom(
         status: ROOM_STATUS.ACTIVE,
         cardOrder: order,
         roundIndex: 0,
+        cardSnapshots: toSnapshotJson(validSnapshots),
         currentQuiz: JSON.parse(JSON.stringify(quiz)) as unknown as object,
       },
     });
@@ -1388,6 +1477,7 @@ export async function answerRound(
         cardOrder: true,
         roundIndex: true,
         currentQuiz: true,
+        cardSnapshots: true,
         members: { select: { userId: true, userCardId: true, score: true } },
       },
     });
@@ -1410,7 +1500,10 @@ export async function answerRound(
     if (existing) return { kind: 'already_answered' } as const;
 
     const correct = gradeBattleQuiz(quiz, answers);
-    const attack = await loadCopy(tx, attackId);
+    const snapshots = parseBattleCardSnapshots(room.cardSnapshots);
+    const attack = snapshots.has(attackId)
+      ? toCopyFromSnapshot(snapshots.get(attackId)!)
+      : await loadCopy(tx, attackId);
     const points = battleRoundPoints(correct, attack?.card.rarity ?? 'COMMON');
 
     await tx.battleAnswer.create({
@@ -1439,7 +1532,10 @@ export async function answerRound(
         });
         await payoutRoom(tx, roomId);
       } else {
-        const next = await loadCopy(tx, room.cardOrder[nextIndex] as string);
+        const nextId = room.cardOrder[nextIndex] as string;
+        const next = snapshots.has(nextId)
+          ? toCopyFromSnapshot(snapshots.get(nextId)!)
+          : await loadCopy(tx, nextId);
         const nextQuiz = next
           ? getCachedQuiz(toQuizCard(next), tacticalQuestionsForRarity(next.card.rarity))
           : [];
@@ -1552,6 +1648,7 @@ export async function getRoom(
       cardOrder: true,
       roundIndex: true,
       currentQuiz: true,
+      cardSnapshots: true,
       members: {
         select: {
           userId: true,
@@ -1584,7 +1681,12 @@ export async function getRoom(
       },
     },
   });
-  const faces = new Map(copies.map((copy) => [copy.id, toFace(copy as BattleCopy)]));
+  const liveFaces = new Map(copies.map((copy) => [copy.id, toFace(copy as BattleCopy)]));
+  const snapshots = parseBattleCardSnapshots(room.cardSnapshots);
+  const faceOf = (id: string): BattleCardFace | null => {
+    const snapshot = snapshots.get(id);
+    return snapshot ? toFace(toCopyFromSnapshot(snapshot)) : (liveFaces.get(id) ?? null);
+  };
 
   const isMember = viewerId !== null && room.members.some((member) => member.userId === viewerId);
   const quiz = room.currentQuiz as BattleQuizQuestion[] | null;
@@ -1606,7 +1708,7 @@ export async function getRoom(
     round = {
       index: room.roundIndex,
       rounds: room.cardOrder.length,
-      attackCard: faces.get(attackId) ?? null,
+      attackCard: faceOf(attackId),
       questions: quiz && isMember ? publicBattleQuiz(quiz) : [],
       answered: answered !== null,
       answersIn,
@@ -1652,7 +1754,7 @@ export async function getRoom(
         ready: member.ready,
         score: member.score,
         isHost: member.userId === room.hostId,
-        card: faces.get(member.userCardId) ?? null,
+        card: faceOf(member.userCardId),
       })),
       round,
       leaderboard,

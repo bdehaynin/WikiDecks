@@ -29,8 +29,11 @@ import {
   answerInvite,
   createRoom,
   launchRoom,
+  playTurn,
 } from './battles';
 import { consumeDuelAllowance } from './duels';
+import { snapshotBattleCard, type BattleCardSnapshotCard } from './battle-card-snapshots';
+import { battleRoundPoints } from '../battles';
 
 type ModelMock = Record<
   'findUnique' | 'findMany' | 'findFirst' | 'update' | 'create' | 'count' | 'createMany',
@@ -66,6 +69,26 @@ function activeDuel() {
     usedCards: ['a1', 'a2', 'b1', 'b2', 'b3'],
     currentQuiz: quiz,
     currentAttack: { byUserId: 'a', userCardId: 'a3', atk: 80 },
+  };
+}
+
+function cardData(
+  id: string,
+  overrides: Partial<BattleCardSnapshotCard> = {},
+): BattleCardSnapshotCard {
+  return {
+    id: `card-${id}`,
+    wikiTitle: `Article_${id}`,
+    displayTitle: `Article ${id}`,
+    snippet: `Short summary ${id}`,
+    imageUrl: null,
+    customImageUrl: null,
+    rarity: 'COMMON',
+    atk: 20,
+    def: 30,
+    pageviews: 100,
+    categories: ['Test'],
+    ...overrides,
   };
 }
 
@@ -176,6 +199,135 @@ describe('group room launch', () => {
 
     expect(await launchRoom('a', 'room')).toEqual({ kind: 'locked' });
     expect(mock.battleRoom.update).not.toHaveBeenCalled();
+  });
+
+  it('stores the launch-time metadata for every fielded group card', async () => {
+    mock.battleRoom.findUnique.mockResolvedValue({
+      id: 'room',
+      hostId: 'a',
+      status: 'LOBBY',
+      members: [
+        { userId: 'a', userCardId: 'a1', ready: true },
+        { userId: 'b', userCardId: 'b1', ready: true },
+      ],
+    } as never);
+    mock.userCard.findMany.mockResolvedValue([
+      { id: 'a1', userId: 'a', inAuction: false, card: cardData('a1') },
+      {
+        id: 'b1',
+        userId: 'b',
+        inAuction: false,
+        card: cardData('b1', { rarity: 'LEGENDARY', atk: 91, def: 84 }),
+      },
+    ] as never);
+    mock.userCard.findUnique.mockImplementation(async ({ where }) =>
+      where.id === 'a1' ? { card: cardData('a1') } : { card: cardData('b1') },
+    );
+
+    expect(await launchRoom('a', 'room', () => 0)).toMatchObject({ kind: 'ok', rounds: 2 });
+    const update = mock.battleRoom.update.mock.calls[0]?.[0] as {
+      data: { cardSnapshots: unknown };
+    };
+    expect(update.data.cardSnapshots).toEqual(
+      expect.arrayContaining([
+        {
+          userCardId: 'a1',
+          card: expect.objectContaining({ displayTitle: 'Article a1', rarity: 'COMMON' }),
+        },
+        {
+          userCardId: 'b1',
+          card: expect.objectContaining({
+            displayTitle: 'Article b1',
+            rarity: 'LEGENDARY',
+            atk: 91,
+          }),
+        },
+      ]),
+    );
+  });
+});
+
+describe('battle metadata snapshots', () => {
+  it('freezes both tactical decks when a challenged duel is accepted', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      id: 'duel',
+      challengerId: 'a',
+      opponentId: 'b',
+      status: 'CHALLENGED',
+      challengerDeck: ['a1', 'a2', 'a3'],
+    } as never);
+    mock.userCard.findMany.mockImplementation(async ({ where }) => {
+      const ids = where.id.in as string[];
+      return ids.map((id) => ({
+        id,
+        userId: id.startsWith('a') ? 'a' : 'b',
+        inAuction: false,
+        card: cardData(id, id === 'b1' ? { rarity: 'LEGENDARY', atk: 92 } : {}),
+      }));
+    });
+
+    expect(await acceptChallenge('b', 'duel', ['b1', 'b2', 'b3'], 3)).toMatchObject({
+      kind: 'ok',
+    });
+    const update = mock.tacticalDuel.update.mock.calls[0]?.[0] as {
+      data: { challengerCards: unknown[]; opponentCards: unknown[] };
+    };
+    expect(update.data.challengerCards).toHaveLength(3);
+    expect(update.data.opponentCards[0]).toMatchObject({
+      userCardId: 'b1',
+      card: { rarity: 'LEGENDARY', atk: 92 },
+    });
+  });
+
+  it('uses the accepted tactical snapshot even if the live article stats later change', async () => {
+    const snapshot = snapshotBattleCard(
+      'a3',
+      cardData('a3', { atk: 11, def: 17, rarity: 'COMMON' }),
+    );
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      ...activeDuel(),
+      currentQuiz: null,
+      challengerCards: [snapshot],
+      opponentCards: [],
+    } as never);
+    mock.userCard.findUnique.mockResolvedValue({
+      id: 'a3',
+      userId: 'a',
+      inAuction: false,
+      card: cardData('a3', { atk: 900, def: 900, rarity: 'LEGENDARY' }),
+    } as never);
+
+    const result = await playTurn('a', 'duel', 'a3');
+    expect(result).toMatchObject({
+      kind: 'ok',
+      turn: { attackCard: { atk: 11, def: 17, rarity: 'COMMON' }, questionCount: 1 },
+    });
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ currentAttack: expect.objectContaining({ atk: 11 }) }),
+      }),
+    );
+  });
+
+  it('scores a group round with the stored rarity instead of refreshed card metadata', async () => {
+    const snapshot = snapshotBattleCard('a1', cardData('a1', { rarity: 'LEGENDARY' }));
+    mock.battleRoom.findUnique.mockResolvedValue({
+      id: 'room',
+      status: 'ACTIVE',
+      cardOrder: ['a1'],
+      roundIndex: 0,
+      currentQuiz: quiz,
+      cardSnapshots: [snapshot],
+      members: [{ userId: 'a', userCardId: 'a1', score: 0 }],
+    } as never);
+    mock.battleAnswer.findUnique.mockResolvedValue(null);
+    mock.battleAnswer.count.mockResolvedValue(1);
+    mock.roomMember.update.mockResolvedValue({ score: 100 } as never);
+    mock.roomMember.findMany.mockResolvedValue([{ userId: 'a', score: 100 }] as never);
+
+    const result = await answerRound('a', 'room', [0], 0);
+    expect(result).toMatchObject({ kind: 'ok', points: battleRoundPoints(1, 'LEGENDARY') });
+    expect(mock.userCard.findUnique).not.toHaveBeenCalled();
   });
 });
 
