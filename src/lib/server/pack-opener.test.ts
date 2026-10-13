@@ -16,6 +16,7 @@ import { rarityRank, type RarityTier } from '@/lib/scoring';
 import type { DisplayCard } from '@/lib/server/cards';
 import { getPackDrawPool } from '@/lib/server/cards';
 import { ensurePackStock } from '@/lib/server/pack-resolver';
+import { STANDARD_BOOSTER_DEFINITION, STANDARD_BOOSTER_CARD_COUNT } from '@/lib/packs';
 import { openStandardBooster } from './pack-opener';
 
 vi.mock('@/lib/server/cards', () => ({ getPackDrawPool: vi.fn() }));
@@ -71,6 +72,16 @@ beforeEach(() => {
 });
 
 describe('openStandardBooster dealing', () => {
+  it('scopes the seeded candidate window to this pack and its maximum slot count', async () => {
+    mockedPool.mockResolvedValue(catalogue(poolOf([['COMMON', 5]])));
+    await openStandardBooster('cursor-seed');
+
+    expect(mockedPool).toHaveBeenCalledWith({
+      seed: `${STANDARD_BOOSTER_DEFINITION.id}:cursor-seed`,
+      maxCards: STANDARD_BOOSTER_CARD_COUNT,
+    });
+  });
+
   it('never upgrades: starved low tiers walk down or shorten, never up', async () => {
     // Top-heavy pool with nothing below Ultra Rare: every Common roll must
     // come back empty rather than as a Legendary.

@@ -200,6 +200,9 @@ model Card {
   /// credit it instead of linking back to the article's file page.
   isCustomArtwork Boolean @default(false)
   rarity    Rarity @default(COMMON)
+  /// Randomized stable ordering used to seek a small, seeded draw window
+  /// without loading the full catalogue on every pack opening.
+  drawKey   String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   atk       Int    @default(10)
   def       Int    @default(10)
   /// 30-day pageview total at the time the card was generated.
@@ -232,6 +235,7 @@ model Card {
   avatarUsers User[] @relation("UserAvatarCard")
 
   @@index([rarity])
+  @@index([rarity, drawKey, id])
   @@index([atk])
   @@index([def])
   @@index([pageviews])

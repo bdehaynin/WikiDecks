@@ -28,11 +28,13 @@ import {
   computePower,
   RARITY_LABELS,
   RARITY_SLUGS,
+  RARITY_TIERS,
   rarityRank,
   type RarityTier,
 } from '@/lib/scoring';
 import type { CardCollection, DisplayCard } from '@/lib/card-types';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import { createRandom, hashSeed } from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
 import { CARD_FACE_SELECT } from './card-face-select';
 import { getCardProfiles, type CardProfile } from '@/lib/wikipedia';
@@ -271,34 +273,117 @@ export async function getFeaturedCards(limit = 4): Promise<DisplayCard[]> {
     .slice(0, limit);
 }
 
+const MAX_PACK_DRAW_CANDIDATES = 15;
+
+/** A seeded UUID cursor in the same v4 key space as database draw keys. */
+export function packDrawCursor(seed: string, rarity: RarityTier): string {
+  const random = createRandom(hashSeed(`pack-draw-cursor:${rarity}:${seed}`));
+  const bytes = Array.from({ length: 16 }, () => Math.floor(random() * 256));
+  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80;
+  const hex = bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /**
- * The full draw pool for pack openings: every stored card, untrimmed.
+ * Small, deterministic candidate window for pack draws.
  *
- * Pack draws bucket by stored tier and walk *down* on misses, so a capped,
- * rarest-first sample (what `getCatalogueCards` returns) would starve the
- * low tiers and inflate the top: rolled Commons would find no Commons and
- * every pack would skew Legendary. The whole catalogue keeps every bucket
- * stocked; scarce tiers top up from live minting (`ensurePackStock`) and
- * duplicates recycle within tier. Falls back to the live sample with no
- * database, same as the catalogue path.
+ * `drawKey` is generated uniformly when a catalogue card is inserted and
+ * indexed with rarity. A seeded cursor seeks forward through each rarity's
+ * randomized ring, wrapping once, and reads no more than the number of slots
+ * the pack can deal from any one tier. This keeps odds independent of the
+ * number of cards while preserving walk-down rarity fallback and without-
+ * replacement draws. If the database is configured but this query fails
+ * (for example, its required migration is missing), fail the draw instead of
+ * silently dealing from a truncated or rarity-biased catalogue.
  */
-export async function getPackDrawPool(): Promise<CardCollection> {
+export async function getPackDrawPool(options: {
+  seed: string;
+  maxCards: number;
+}): Promise<CardCollection> {
+  const candidateLimit = Math.min(
+    MAX_PACK_DRAW_CANDIDATES,
+    Math.max(1, Math.floor(options.maxCards)),
+  );
   if (await isDatabaseAvailable()) {
-    try {
-      const rows = await prisma.card.findMany({ select: CARD_FACE_SELECT });
-      if (rows.length > 0) {
-        return {
-          cards: rows.map((row) =>
-            rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null }),
-          ),
-          source: 'database',
-          totalCount: rows.length,
-          notice: null,
-        };
-      }
-    } catch {
-      // Fall through to the live path.
-    }
+    const [common, pc, rare, superRare, ultraRare, legendary] = RARITY_TIERS.map((rarity) =>
+      packDrawCursor(options.seed, rarity),
+    );
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        wikiTitle: string;
+        displayTitle: string;
+        snippet: string;
+        imageUrl: string | null;
+        customImageUrl: string | null;
+        rarity: RarityTier;
+        atk: number;
+        def: number;
+        pageviews: number;
+        categories: string[];
+        pageUrl: string | null;
+        isSensitive: boolean;
+      }>
+    >`
+      WITH rarity_cursors(rarity, cursor) AS (
+        SELECT 'COMMON'::"Rarity", ${common}::uuid
+        UNION ALL SELECT 'PC'::"Rarity", ${pc}::uuid
+        UNION ALL SELECT 'RARE'::"Rarity", ${rare}::uuid
+        UNION ALL SELECT 'SUPER_RARE'::"Rarity", ${superRare}::uuid
+        UNION ALL SELECT 'ULTRA_RARE'::"Rarity", ${ultraRare}::uuid
+        UNION ALL SELECT 'LEGENDARY'::"Rarity", ${legendary}::uuid
+      )
+      SELECT candidates.id,
+             candidates."wikiTitle",
+             candidates."displayTitle",
+             candidates.snippet,
+             candidates."imageUrl",
+             candidates."customImageUrl",
+             candidates.rarity,
+             candidates.atk,
+             candidates.def,
+             candidates.pageviews,
+             candidates.categories,
+             candidates."pageUrl",
+             candidates."isSensitive"
+      FROM rarity_cursors rc
+      CROSS JOIN LATERAL (
+        SELECT windowed.*
+        FROM (
+          (
+            SELECT c.id, c."wikiTitle", c."displayTitle", c.snippet,
+                   c."imageUrl", c."customImageUrl", c.rarity, c.atk, c.def,
+                   c.pageviews, c.categories, c."pageUrl", c."isSensitive",
+                   c."drawKey", 0 AS ring_part
+            FROM cards c
+            WHERE c.rarity = rc.rarity AND c."drawKey" >= rc.cursor
+            ORDER BY c."drawKey", c.id
+            LIMIT ${candidateLimit}
+          )
+          UNION ALL
+          (
+            SELECT c.id, c."wikiTitle", c."displayTitle", c.snippet,
+                   c."imageUrl", c."customImageUrl", c.rarity, c.atk, c.def,
+                   c.pageviews, c.categories, c."pageUrl", c."isSensitive",
+                   c."drawKey", 1 AS ring_part
+            FROM cards c
+            WHERE c.rarity = rc.rarity AND c."drawKey" < rc.cursor
+            ORDER BY c."drawKey", c.id
+            LIMIT ${candidateLimit}
+          )
+        ) AS windowed
+        ORDER BY windowed.ring_part, windowed."drawKey", windowed.id
+        LIMIT ${candidateLimit}
+      ) AS candidates
+      ORDER BY rc.rarity, candidates.ring_part, candidates."drawKey", candidates.id
+    `;
+    return {
+      cards: rows.map((row) => rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null })),
+      source: 'database',
+      totalCount: rows.length,
+      notice: null,
+    };
   }
 
   return getCatalogueCards(200);

@@ -159,7 +159,10 @@ export async function openPack(packId: string, seed: string = newPackSeed()): Pr
  * opens through its own definition rather than `openPack`.
  */
 export async function openStandardBooster(seed: string = newPackSeed()): Promise<PackOpening> {
-  const catalogue = await getPackDrawPool();
+  const catalogue = await getPackDrawPool({
+    seed: `${STANDARD_BOOSTER_DEFINITION.id}:${seed}`,
+    maxCards: STANDARD_BOOSTER_CARD_COUNT,
+  });
 
   if (catalogue.cards.length === 0) {
     return {
@@ -250,7 +253,10 @@ export async function openPackFromDefinition(
   definition: PackDefinition,
   seed: string = newPackSeed(),
 ): Promise<PackOpening> {
-  const catalogue = await getPackDrawPool();
+  const catalogue = await getPackDrawPool({
+    seed: `${definition.id}:${seed}`,
+    maxCards: definition.cardCount,
+  });
 
   if (catalogue.cards.length === 0) {
     return {
