@@ -143,3 +143,7 @@ At tens/hundreds of thousands concurrently active users: model actual requests/u
 - [Turnstile appearance modes](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/): `interaction-only` and invisible-widget distinctions.
 - [Stripe webhook handling](https://docs.stripe.com/webhooks): retry, duplicate, ordering and signature considerations.
 - [Stripe Checkout fulfillment](https://docs.stripe.com/checkout/fulfillment): fulfill server-side, including asynchronous payments.
+
+### One-event Stripe sandbox webhook check — October 13
+
+With owner approval, created a temporary project-wide Vercel automation-bypass secret solely to let Stripe reach the protected isolated Preview webhook. Triggered one Stripe CLI sandbox fixture (`customer.subscription.updated`); Stripe displayed HTTP **200 OK** for the Preview webhook at 8:00:29 PM UTC. The Stripe CLI fixture also created test-only customer/product/price/subscription and related sample events; no live account, Production database, or real payment was involved. Immediately afterward, disabled the sandbox destination and reset its URL to the clean audit Preview endpoint without a bypass query. The permanent Vercel bypass-secret removal is awaiting the required final confirmation. No Production webhook or deployment was changed.
