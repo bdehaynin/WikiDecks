@@ -50,6 +50,7 @@ it('includes instant purchases and lost bids once in settled history', async () 
     buyoutPrice: 200,
     currentBid: 200,
     expiresAt: new Date(),
+    updatedAt: new Date(),
     seller: { id: 'seller', username: 'Seller' },
     _count: { bids: 1 },
     userCard: {
@@ -70,10 +71,22 @@ it('includes instant purchases and lost bids once in settled history', async () 
       },
     },
   };
-  vi.mocked(prisma.auction.findMany).mockResolvedValue([
-    { ...base, id: 'instant', status: 'COMPLETED', highestBidderId: 'buyer', bids: [] },
-    { ...base, id: 'lost', status: 'COMPLETED', highestBidderId: 'rival', bids: [{ amount: 100 }] },
-  ] as never);
+  vi.mocked(prisma.auction.findMany)
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([
+      { ...base, id: 'instant', status: 'COMPLETED', highestBidderId: 'buyer', bids: [] },
+      {
+        ...base,
+        id: 'lost',
+        status: 'COMPLETED',
+        highestBidderId: 'rival',
+        bids: [{ amount: 100 }],
+      },
+    ] as never);
+  vi.mocked(prisma.auction.count)
+    .mockResolvedValueOnce(0)
+    .mockResolvedValueOnce(2)
+    .mockResolvedValueOnce(1);
   const result = await listMyBids('buyer');
   expect(
     result.history.map((row) => ({ id: row.auctionId, winning: row.winning, amount: row.myBid })),
@@ -81,8 +94,146 @@ it('includes instant purchases and lost bids once in settled history', async () 
     { id: 'instant', winning: true, amount: 200 },
     { id: 'lost', winning: false, amount: 100 },
   ]);
-  expect(vi.mocked(prisma.auction.findMany).mock.calls[0]![0]?.where).toEqual({
-    OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }],
+  expect(result).toMatchObject({
+    activeCount: 0,
+    historyCount: 2,
+    wonCount: 1,
+    historyCursor: null,
+  });
+  expect(vi.mocked(prisma.auction.findMany).mock.calls[1]![0]).toMatchObject({
+    take: 25,
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    where: {
+      AND: [
+        {
+          OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }],
+        },
+        { status: { not: 'ACTIVE' } },
+      ],
+    },
+  });
+});
+
+it('returns a stable keyset cursor for the next bounded settled-history page', async () => {
+  const rows = Array.from({ length: 25 }, (_, index) => ({
+    id: `auction-${index}`,
+    status: 'COMPLETED',
+    startingBid: 100,
+    buyoutPrice: null,
+    currentBid: 100,
+    highestBidderId: 'buyer',
+    expiresAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date(`2026-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
+    seller: { id: 'seller', username: 'Seller' },
+    _count: { bids: 1 },
+    bids: [{ amount: 100 }],
+    userCard: {
+      card: {
+        id: 'card',
+        wikiTitle: 'Article',
+        displayTitle: 'Article',
+        snippet: 'Summary',
+        imageUrl: null,
+        customImageUrl: null,
+        pageUrl: null,
+        rarity: 'COMMON',
+        atk: 10,
+        def: 10,
+        pageviews: 1,
+        categories: [],
+        isSensitive: false,
+      },
+    },
+  }));
+  vi.mocked(prisma.auction.findMany)
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(rows as never);
+  vi.mocked(prisma.auction.count)
+    .mockResolvedValueOnce(0)
+    .mockResolvedValueOnce(25)
+    .mockResolvedValueOnce(25);
+
+  const result = await listMyBids('buyer');
+  expect(result.history).toHaveLength(24);
+  expect(result.historyCursor).toBeTruthy();
+  const cursor = Buffer.from(result.historyCursor!, 'base64url').toString('utf8');
+  expect(JSON.parse(cursor)).toMatchObject({ id: 'auction-23', date: expect.any(String) });
+});
+
+it('rejects malformed or oversized auction history cursors', async () => {
+  await expect(listMyBids('buyer', { history: 'bad cursor' })).rejects.toThrow(
+    'Invalid history cursor.',
+  );
+  await expect(listMyBids('buyer', { active: 'a'.repeat(257) })).rejects.toThrow(
+    'Invalid history cursor.',
+  );
+});
+
+it('bounds active bids and advances on a stable expiry cursor', async () => {
+  const rows = Array.from({ length: 25 }, (_, index) => ({
+    id: `active-${index}`,
+    status: 'ACTIVE',
+    startingBid: 100,
+    buyoutPrice: null,
+    currentBid: 100,
+    highestBidderId: 'buyer',
+    expiresAt: new Date(`2026-02-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    seller: { id: 'seller', username: 'Seller' },
+    _count: { bids: 1 },
+    bids: [{ amount: 100 }],
+    userCard: {
+      card: {
+        id: 'card',
+        wikiTitle: 'Article',
+        displayTitle: 'Article',
+        snippet: 'Summary',
+        imageUrl: null,
+        customImageUrl: null,
+        pageUrl: null,
+        rarity: 'COMMON',
+        atk: 10,
+        def: 10,
+        pageviews: 1,
+        categories: [],
+        isSensitive: false,
+      },
+    },
+  }));
+  vi.mocked(prisma.auction.findMany)
+    .mockResolvedValueOnce(rows as never)
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([]);
+  vi.mocked(prisma.auction.count)
+    .mockResolvedValueOnce(25)
+    .mockResolvedValueOnce(0)
+    .mockResolvedValueOnce(0);
+
+  const first = await listMyBids('buyer');
+  expect(first.active).toHaveLength(24);
+  expect(first.activeCount).toBe(25);
+  expect(first.activeCursor).toBeTruthy();
+  const cursor = Buffer.from(first.activeCursor!, 'base64url').toString('utf8');
+  expect(JSON.parse(cursor)).toMatchObject({ id: 'active-23', date: expect.any(String) });
+
+  vi.mocked(prisma.auction.count).mockResolvedValue(25);
+  await listMyBids('buyer', { active: first.activeCursor });
+  expect(vi.mocked(prisma.auction.findMany).mock.calls[2]![0]?.where).toMatchObject({
+    AND: [
+      {
+        AND: [
+          { OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }] },
+          { status: 'ACTIVE' },
+        ],
+      },
+      {
+        OR: [
+          { expiresAt: { gt: expect.any(Date) } },
+          { expiresAt: expect.any(Date), id: { lt: 'active-23' } },
+        ],
+      },
+    ],
   });
 });
 

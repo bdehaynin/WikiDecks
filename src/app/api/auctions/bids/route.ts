@@ -17,15 +17,26 @@ import { listMyBids } from '@/lib/server/auctions';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
     return NextResponse.json({ error: 'You must be signed in to see your bids.' }, { status: 401 });
   }
 
   try {
-    return NextResponse.json(await listMyBids(userId));
+    const searchParams = new URL(request.url).searchParams;
+    const activeCursor = searchParams.get('activeCursor');
+    const historyCursor = searchParams.get('historyCursor');
+    if ([activeCursor, historyCursor].some((cursor) => cursor && cursor.length > 256)) {
+      return NextResponse.json({ error: 'Invalid history cursor.' }, { status: 400 });
+    }
+    return NextResponse.json(
+      await listMyBids(userId, { active: activeCursor, history: historyCursor }),
+    );
   } catch (error) {
+    if (error instanceof RangeError) {
+      return NextResponse.json({ error: 'Invalid history cursor.' }, { status: 400 });
+    }
     console.error('[auctions/bids] failed:', error);
     return NextResponse.json({ error: 'Could not load your bids.' }, { status: 500 });
   }

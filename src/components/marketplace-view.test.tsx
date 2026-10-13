@@ -7,7 +7,7 @@
  * listings" checkbox anymore (the tab owns that slice).
  */
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MarketplaceView } from './marketplace-view';
@@ -201,6 +201,11 @@ describe('MarketplaceView bid sections', () => {
           winning: false,
         }),
       ],
+      activeCount: 1,
+      historyCount: 2,
+      wonCount: 1,
+      activeCursor: null,
+      historyCursor: null,
     };
   }
 
@@ -237,6 +242,60 @@ describe('MarketplaceView bid sections', () => {
     await screen.findByText(/no bids/i);
     expect(screen.getByText('Won', { exact: true })).toBeTruthy();
     expect(screen.getByText(/expired/i)).toBeTruthy();
+  });
+
+  it('appends older settled rows from the history cursor without replacing the first page', async () => {
+    mockedBids
+      .mockResolvedValueOnce({
+        ...dashboard(),
+        historyCursor: 'next-page',
+        historyCount: 3,
+      } as never)
+      .mockResolvedValueOnce({
+        active: [],
+        history: [bid({ auctionId: 'auction-older', status: 'SOLD', winning: false })],
+        activeCount: 1,
+        historyCount: 3,
+        wonCount: 1,
+        activeCursor: null,
+        historyCursor: null,
+      } as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getByRole('tab', { name: /history/i }));
+    await screen.findByText(/expired/i);
+    expect(screen.getByRole('tab', { name: /history \(3\)/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /load older auctions/i }));
+
+    await screen.findByText('SOLD', { exact: true });
+    expect(screen.getByText(/expired/i)).toBeTruthy();
+    expect(mockedBids).toHaveBeenNthCalledWith(1);
+    expect(mockedBids).toHaveBeenNthCalledWith(2, { history: 'next-page' });
+    expect(screen.queryByRole('button', { name: /load older auctions/i })).toBeNull();
+  });
+
+  it('appends older live bids independently from auction history', async () => {
+    mockedBids
+      .mockResolvedValueOnce({ ...dashboard(), activeCursor: 'active-page' } as never)
+      .mockResolvedValueOnce({
+        active: [bid({ auctionId: 'auction-active-older' })],
+        history: [],
+        activeCount: 2,
+        historyCount: 2,
+        wonCount: 1,
+        activeCursor: null,
+        historyCursor: null,
+      } as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getByRole('tab', { name: /my bids/i }));
+    await screen.findByText(/winning/i);
+    fireEvent.click(screen.getByRole('button', { name: /load older bids/i }));
+
+    await waitFor(() => expect(mockedBids).toHaveBeenCalledTimes(2));
+    expect(mockedBids).toHaveBeenNthCalledWith(2, { active: 'active-page' });
+    expect(screen.getByRole('tab', { name: /my bids \(2\)/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /load older bids/i })).toBeNull();
   });
 });
 

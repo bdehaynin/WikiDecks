@@ -696,6 +696,7 @@ function toMyBidView(
     currentBid: number;
     highestBidderId: string | null;
     expiresAt: Date;
+    updatedAt: Date;
     seller: { id: string; username: string };
     _count: { bids: number };
     bids: Array<{ amount: number }>;
@@ -769,67 +770,161 @@ function toMyBidView(
  * come from my `Bid` history rather than the auction table so refunded,
  * outbid attempts still show in history.
  */
-export async function listMyBids(userId: string): Promise<{
+const MY_BID_HISTORY_PAGE_SIZE = 24;
+
+export async function listMyBids(
+  userId: string,
+  cursors: { active?: string | null; history?: string | null } = {},
+): Promise<{
   active: MyBidView[];
   history: MyBidView[];
+  activeCount: number;
+  historyCount: number;
+  wonCount: number;
+  activeCursor: string | null;
+  historyCursor: string | null;
 }> {
-  const rows = await prisma.auction.findMany({
-    // Include every auction the player ever bid on, even after being outbid,
-    // but fetch only their latest bid rather than the entire bid ledger.
-    where: {
-      OR: [{ bids: { some: { bidderId: userId } } }, { highestBidderId: userId }],
-    },
-    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-    select: {
-      id: true,
-      status: true,
-      startingBid: true,
-      buyoutPrice: true,
-      currentBid: true,
-      highestBidderId: true,
-      expiresAt: true,
-      seller: { select: { id: true, username: true } },
-      _count: { select: { bids: true } },
-      bids: {
-        where: { bidderId: userId },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: 1,
-        select: { amount: true },
+  const involvedWhere = {
+    OR: [{ bids: { some: { bidderId: userId } } }, { highestBidderId: userId }],
+  } satisfies Prisma.AuctionWhereInput;
+  const activeWhere = {
+    AND: [involvedWhere, { status: 'ACTIVE' }],
+  } satisfies Prisma.AuctionWhereInput;
+  const historyWhere = {
+    AND: [involvedWhere, { status: { not: 'ACTIVE' } }],
+  } satisfies Prisma.AuctionWhereInput;
+  const activeCursorWhere = decodeMyBidCursor(cursors.active, 'expiresAt');
+  const historyCursorWhere = decodeMyBidCursor(cursors.history, 'updatedAt');
+  const activePageWhere = activeCursorWhere
+    ? ({ AND: [activeWhere, activeCursorWhere] } satisfies Prisma.AuctionWhereInput)
+    : activeWhere;
+  const historyPageWhere = historyCursorWhere
+    ? ({ AND: [historyWhere, historyCursorWhere] } satisfies Prisma.AuctionWhereInput)
+    : historyWhere;
+
+  const [activeRows, historyRows, activeCount, historyCount, wonCount] = await Promise.all([
+    prisma.auction.findMany({
+      where: activePageWhere,
+      orderBy: [{ expiresAt: 'asc' }, { id: 'desc' }],
+      take: MY_BID_HISTORY_PAGE_SIZE + 1,
+      select: myBidSelect(userId),
+    }),
+    prisma.auction.findMany({
+      where: historyPageWhere,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: MY_BID_HISTORY_PAGE_SIZE + 1,
+      select: myBidSelect(userId),
+    }),
+    prisma.auction.count({ where: activeWhere }),
+    prisma.auction.count({ where: historyWhere }),
+    prisma.auction.count({
+      where: {
+        AND: [
+          involvedWhere,
+          { status: { in: ['SOLD', 'COMPLETED'] } },
+          { highestBidderId: userId },
+        ],
       },
-      userCard: {
-        select: {
-          card: {
-            select: {
-              id: true,
-              wikiTitle: true,
-              displayTitle: true,
-              snippet: true,
-              imageUrl: true,
-              customImageUrl: true,
-              pageUrl: true,
-              rarity: true,
-              atk: true,
-              def: true,
-              pageviews: true,
-              categories: true,
-              isSensitive: true,
-            },
+    }),
+  ]);
+
+  const hasMoreActive = activeRows.length > MY_BID_HISTORY_PAGE_SIZE;
+  const activePageRows = hasMoreActive ? activeRows.slice(0, MY_BID_HISTORY_PAGE_SIZE) : activeRows;
+  const hasMoreHistory = historyRows.length > MY_BID_HISTORY_PAGE_SIZE;
+  const pageRows = hasMoreHistory ? historyRows.slice(0, MY_BID_HISTORY_PAGE_SIZE) : historyRows;
+  const active = activePageRows.map((row) => toMyBidView(row, userId));
+  const history = pageRows.map((row) => toMyBidView(row, userId));
+  const lastActive = activePageRows.at(-1);
+  const last = pageRows.at(-1);
+  return {
+    active,
+    history,
+    activeCount,
+    historyCount,
+    wonCount,
+    activeCursor:
+      hasMoreActive && lastActive ? encodeMyBidCursor(lastActive.expiresAt, lastActive.id) : null,
+    historyCursor: hasMoreHistory && last ? encodeMyBidCursor(last.updatedAt, last.id) : null,
+  };
+}
+
+function myBidSelect(userId: string) {
+  return {
+    id: true,
+    status: true,
+    startingBid: true,
+    buyoutPrice: true,
+    currentBid: true,
+    highestBidderId: true,
+    expiresAt: true,
+    updatedAt: true,
+    seller: { select: { id: true, username: true } },
+    _count: { select: { bids: true } },
+    bids: {
+      where: { bidderId: userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 1,
+      select: { amount: true },
+    },
+    userCard: {
+      select: {
+        card: {
+          select: {
+            id: true,
+            wikiTitle: true,
+            displayTitle: true,
+            snippet: true,
+            imageUrl: true,
+            customImageUrl: true,
+            pageUrl: true,
+            rarity: true,
+            atk: true,
+            def: true,
+            pageviews: true,
+            categories: true,
+            isSensitive: true,
           },
         },
       },
     },
-  });
+  } as const satisfies Prisma.AuctionSelect;
+}
 
-  const active: MyBidView[] = [];
-  const history: MyBidView[] = [];
-  for (const row of rows) {
-    const view = toMyBidView(row, userId);
-    if (row.status === 'ACTIVE') active.push(view);
-    else history.push(view);
+function encodeMyBidCursor(date: Date, id: string): string {
+  return Buffer.from(JSON.stringify({ date: date.toISOString(), id })).toString('base64url');
+}
+
+function decodeMyBidCursor(
+  cursor: string | null | undefined,
+  orderField: 'expiresAt' | 'updatedAt',
+): Prisma.AuctionWhereInput | null {
+  if (!cursor) return null;
+  if (cursor.length > 256) throw new RangeError('Invalid history cursor.');
+  try {
+    const decoded: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (
+      !decoded ||
+      typeof decoded !== 'object' ||
+      !('date' in decoded) ||
+      !('id' in decoded) ||
+      typeof decoded.date !== 'string' ||
+      typeof decoded.id !== 'string' ||
+      decoded.id.length < 1 ||
+      decoded.id.length > 64
+    ) {
+      throw new Error('Invalid history cursor.');
+    }
+    const date = new Date(decoded.date);
+    if (!Number.isFinite(date.getTime()) || date.toISOString() !== decoded.date) {
+      throw new Error('Invalid history cursor.');
+    }
+    const operator = orderField === 'updatedAt' ? 'lt' : 'gt';
+    return {
+      OR: [{ [orderField]: { [operator]: date } }, { [orderField]: date, id: { lt: decoded.id } }],
+    };
+  } catch {
+    throw new RangeError('Invalid history cursor.');
   }
-
-  active.sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
-  return { active, history };
 }
 
 export { TIER_LIMITS };

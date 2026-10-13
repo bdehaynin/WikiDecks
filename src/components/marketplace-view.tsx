@@ -54,6 +54,7 @@ import {
   type AuctionListing,
   type CollectionCard,
   type MyBid,
+  type MyBidsResult,
   type PriceHistory,
 } from '@/lib/api-client';
 import { minNextBid } from '@/lib/auctions';
@@ -193,8 +194,10 @@ export function MarketplaceView() {
 
   const [myListings, setMyListings] = useState<AuctionListing[]>([]);
   const [listingsLoading, setListingsLoading] = useState(false);
-  const [bids, setBids] = useState<{ active: MyBid[]; history: MyBid[] } | null>(null);
+  const [bids, setBids] = useState<MyBidsResult | null>(null);
   const [bidsLoading, setBidsLoading] = useState(false);
+  const [activeBidsLoadingMore, setActiveBidsLoadingMore] = useState(false);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [claimNote, setClaimNote] = useState<string | null>(null);
 
   const isSignedIn = Boolean(session?.user);
@@ -253,6 +256,50 @@ export function MarketplaceView() {
       setBidsLoading(false);
     }
   }, [notify]);
+
+  const loadMoreHistory = useCallback(async () => {
+    if (!bids?.historyCursor || historyLoadingMore) return;
+    setHistoryLoadingMore(true);
+    try {
+      const page = await getMyBids({ history: bids.historyCursor });
+      setBids((current) =>
+        current
+          ? {
+              ...page,
+              active: current.active,
+              activeCursor: current.activeCursor,
+              history: [...current.history, ...page.history],
+            }
+          : page,
+      );
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load older auction history.'));
+    } finally {
+      setHistoryLoadingMore(false);
+    }
+  }, [bids?.historyCursor, historyLoadingMore, notify]);
+
+  const loadMoreActiveBids = useCallback(async () => {
+    if (!bids?.activeCursor || activeBidsLoadingMore) return;
+    setActiveBidsLoadingMore(true);
+    try {
+      const page = await getMyBids({ active: bids.activeCursor });
+      setBids((current) =>
+        current
+          ? {
+              ...page,
+              active: [...current.active, ...page.active],
+              history: current.history,
+              historyCursor: current.historyCursor,
+            }
+          : page,
+      );
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load older active bids.'));
+    } finally {
+      setActiveBidsLoadingMore(false);
+    }
+  }, [activeBidsLoadingMore, bids?.activeCursor, notify]);
 
   // "Claim" finished auctions: settlement is permissionless and idempotent,
   // so anyone can close due listings. Running it here credits sellers and
@@ -360,17 +407,17 @@ export function MarketplaceView() {
         <SectionTab
           active={tab === 'bids'}
           onClick={() => setTab('bids')}
-          label={`My bids (${bids?.active.length ?? 0})`}
+          label={`My bids (${bids?.activeCount ?? 0})`}
         />
         <SectionTab
           active={tab === 'won'}
           onClick={() => setTab('won')}
-          label={`Won (${wonBids(bids).length})`}
+          label={`Won (${bids?.wonCount ?? 0})`}
         />
         <SectionTab
           active={tab === 'history'}
           onClick={() => setTab('history')}
-          label={`History (${bids?.history.length ?? 0})`}
+          label={`History (${bids?.historyCount ?? 0})`}
         />
       </div>
 
@@ -477,6 +524,9 @@ export function MarketplaceView() {
         <LiveBidsSection
           bids={bids?.active ?? null}
           isLoading={bidsLoading}
+          hasMore={Boolean(bids?.activeCursor)}
+          isLoadingMore={activeBidsLoadingMore}
+          onLoadMore={() => void loadMoreActiveBids()}
           now={now}
           onOpenBid={(bid) => setBidTarget(myBidToListing(bid))}
         />
@@ -486,6 +536,9 @@ export function MarketplaceView() {
         <WonBidsSection
           bids={bids === null ? null : wonBids(bids)}
           isLoading={bidsLoading}
+          hasMore={Boolean(bids?.historyCursor)}
+          isLoadingMore={historyLoadingMore}
+          onLoadMore={() => void loadMoreHistory()}
           onOpenDetails={(bid) => setDetails(myBidToListing(bid))}
         />
       ) : null}
@@ -494,6 +547,9 @@ export function MarketplaceView() {
         <BidHistorySection
           bids={bids?.history ?? null}
           isLoading={bidsLoading}
+          hasMore={Boolean(bids?.historyCursor)}
+          isLoadingMore={historyLoadingMore}
+          onLoadMore={() => void loadMoreHistory()}
           onOpenDetails={(bid) => setDetails(myBidToListing(bid))}
         />
       ) : null}
@@ -772,16 +828,22 @@ function BidsLoading() {
 function LiveBidsSection({
   bids,
   isLoading,
+  hasMore,
+  isLoadingMore,
+  onLoadMore,
   now,
   onOpenBid,
 }: {
   bids: MyBid[] | null;
   isLoading: boolean;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  onLoadMore: () => void;
   now: number;
   onOpenBid: (bid: MyBid) => void;
 }) {
   if (isLoading && bids === null) return <BidsLoading />;
-  if (!bids || bids.length === 0) {
+  if ((!bids || bids.length === 0) && !hasMore) {
     return (
       <EmptyState
         icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
@@ -791,52 +853,70 @@ function LiveBidsSection({
     );
   }
   return (
-    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {bids.map((bid) => (
-        <li key={bid.auctionId} className="flex flex-col gap-2">
-          <WikiCard card={myBidFace(bid)} interactive={false} />
-          <div className="space-y-1.5">
-            <p className="truncate text-center text-xs text-slate-500">
-              Listed by <span className="text-slate-300">{bid.seller.username}</span> · ends in{' '}
-              {timeLeft(bid.expiresAt, now)}
-            </p>
-            <p className="text-center font-mono text-xs tabular-nums text-slate-400">
-              Standing <span className="text-amber-300">{formatNumber(bid.currentBid)}</span>
-              {' · '}Yours <span className="text-slate-100">{formatNumber(bid.myBid ?? 0)}</span>
-            </p>
-            <p className="text-center">
-              {bid.winning ? (
-                <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
-                  Winning
-                </span>
-              ) : (
-                <span className="rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 ring-1 ring-inset ring-red-500/30">
-                  Outbid
-                </span>
-              )}
-            </p>
-            <button type="button" onClick={() => onOpenBid(bid)} className="btn-primary w-full">
-              <Gavel className="h-4 w-4" aria-hidden />
-              {bid.buyoutPrice ? 'Bid / Buy' : 'Bid again'}
-            </button>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-5">
+      {bids && bids.length > 0 ? (
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {bids.map((bid) => (
+            <li key={bid.auctionId} className="flex flex-col gap-2">
+              <WikiCard card={myBidFace(bid)} interactive={false} />
+              <div className="space-y-1.5">
+                <p className="truncate text-center text-xs text-slate-500">
+                  Listed by <span className="text-slate-300">{bid.seller.username}</span> · ends in{' '}
+                  {timeLeft(bid.expiresAt, now)}
+                </p>
+                <p className="text-center font-mono text-xs tabular-nums text-slate-400">
+                  Standing <span className="text-amber-300">{formatNumber(bid.currentBid)}</span>
+                  {' · '}Yours{' '}
+                  <span className="text-slate-100">{formatNumber(bid.myBid ?? 0)}</span>
+                </p>
+                <p className="text-center">
+                  {bid.winning ? (
+                    <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+                      Winning
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 ring-1 ring-inset ring-red-500/30">
+                      Outbid
+                    </span>
+                  )}
+                </p>
+                <button type="button" onClick={() => onOpenBid(bid)} className="btn-primary w-full">
+                  <Gavel className="h-4 w-4" aria-hidden />
+                  {bid.buyoutPrice ? 'Bid / Buy' : 'Bid again'}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-center text-sm text-slate-400">
+          No bids on this page. Load older bids to continue.
+        </p>
+      )}
+      {hasMore ? (
+        <LoadOlderAuctions loading={isLoadingMore} onClick={onLoadMore} label="Load older bids" />
+      ) : null}
+    </div>
   );
 }
 
 function WonBidsSection({
   bids,
   isLoading,
+  hasMore,
+  isLoadingMore,
+  onLoadMore,
   onOpenDetails,
 }: {
   bids: MyBid[] | null;
   isLoading: boolean;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  onLoadMore: () => void;
   onOpenDetails: (bid: MyBid) => void;
 }) {
   if (isLoading && bids === null) return <BidsLoading />;
-  if (!bids || bids.length === 0) {
+  if ((!bids || bids.length === 0) && !hasMore) {
     return (
       <EmptyState
         icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
@@ -846,30 +926,45 @@ function WonBidsSection({
     );
   }
   return (
-    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {bids.map((bid) => (
-        <li key={bid.auctionId} className="flex flex-col gap-2">
-          <WikiCard card={myBidFace(bid)} onSelect={() => onOpenDetails(bid)} />
-          <p className="text-center font-mono text-xs tabular-nums text-slate-400">
-            Won for <span className="text-amber-300">{formatNumber(bid.currentBid)}</span>
-          </p>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-5">
+      {bids && bids.length > 0 ? (
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {bids.map((bid) => (
+            <li key={bid.auctionId} className="flex flex-col gap-2">
+              <WikiCard card={myBidFace(bid)} onSelect={() => onOpenDetails(bid)} />
+              <p className="text-center font-mono text-xs tabular-nums text-slate-400">
+                Won for <span className="text-amber-300">{formatNumber(bid.currentBid)}</span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-center text-sm text-slate-400">
+          No wins on this page. Load older results to continue.
+        </p>
+      )}
+      {hasMore ? <LoadOlderAuctions loading={isLoadingMore} onClick={onLoadMore} /> : null}
+    </div>
   );
 }
 
 function BidHistorySection({
   bids,
   isLoading,
+  hasMore,
+  isLoadingMore,
+  onLoadMore,
   onOpenDetails,
 }: {
   bids: MyBid[] | null;
   isLoading: boolean;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  onLoadMore: () => void;
   onOpenDetails: (bid: MyBid) => void;
 }) {
   if (isLoading && bids === null) return <BidsLoading />;
-  if (!bids || bids.length === 0) {
+  if ((!bids || bids.length === 0) && !hasMore) {
     return (
       <EmptyState
         icon={<Timer className="h-9 w-9 text-slate-600" aria-hidden />}
@@ -879,21 +974,49 @@ function BidHistorySection({
     );
   }
   return (
-    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {bids.map((bid) => (
-        <li key={bid.auctionId} className="flex flex-col gap-2">
-          <WikiCard card={myBidFace(bid)} onSelect={() => onOpenDetails(bid)} />
-          <p className="flex items-center justify-center gap-2 text-xs">
-            <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-400 ring-1 ring-inset ring-surface-border">
-              {bid.status === 'COMPLETED' ? (bid.winning ? 'Won' : 'Lost') : bid.status}
-            </span>
-            <span className="font-mono tabular-nums text-slate-400">
-              {bid.currentBid > 0 ? `${formatNumber(bid.currentBid)} final` : 'no bids'}
-            </span>
-          </p>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-5">
+      {bids && bids.length > 0 ? (
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {bids.map((bid) => (
+            <li key={bid.auctionId} className="flex flex-col gap-2">
+              <WikiCard card={myBidFace(bid)} onSelect={() => onOpenDetails(bid)} />
+              <p className="flex items-center justify-center gap-2 text-xs">
+                <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-400 ring-1 ring-inset ring-surface-border">
+                  {bid.status === 'COMPLETED' ? (bid.winning ? 'Won' : 'Lost') : bid.status}
+                </span>
+                <span className="font-mono tabular-nums text-slate-400">
+                  {bid.currentBid > 0 ? `${formatNumber(bid.currentBid)} final` : 'no bids'}
+                </span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-center text-sm text-slate-400">
+          No entries on this page. Load older results to continue.
+        </p>
+      )}
+      {hasMore ? <LoadOlderAuctions loading={isLoadingMore} onClick={onLoadMore} /> : null}
+    </div>
+  );
+}
+
+function LoadOlderAuctions({
+  loading,
+  onClick,
+  label = 'Load older auctions',
+}: {
+  loading: boolean;
+  onClick: () => void;
+  label?: string;
+}) {
+  return (
+    <div className="flex justify-center">
+      <button type="button" className="btn-ghost" disabled={loading} onClick={onClick}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+        {loading ? 'Loading older records…' : label}
+      </button>
+    </div>
   );
 }
 

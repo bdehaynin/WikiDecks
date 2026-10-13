@@ -748,8 +748,24 @@ export interface MyBid {
  * The bidder's dashboard: live auctions I have bid on plus settled ones I
  * touched. Refunded, outbid attempts stay visible in `history`.
  */
-export function getMyBids(): Promise<{ active: MyBid[]; history: MyBid[] }> {
-  return request<{ active: MyBid[]; history: MyBid[] }>('/api/auctions/bids');
+export interface MyBidsResult {
+  active: MyBid[];
+  history: MyBid[];
+  activeCount: number;
+  historyCount: number;
+  wonCount: number;
+  activeCursor: string | null;
+  historyCursor: string | null;
+}
+
+export function getMyBids(
+  cursors: { active?: string | null; history?: string | null } = {},
+): Promise<MyBidsResult> {
+  const params = new URLSearchParams();
+  if (cursors.active) params.set('activeCursor', cursors.active);
+  if (cursors.history) params.set('historyCursor', cursors.history);
+  const query = params.size > 0 ? `?${params.toString()}` : '';
+  return request<MyBidsResult>(`/api/auctions/bids${query}`);
 }
 
 // ---------------------------------------------------------------------------
