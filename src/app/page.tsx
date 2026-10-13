@@ -27,7 +27,7 @@ export default async function HomePage() {
   const catalogue = await getCatalogueCards(24);
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[#090c0a] lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
+    <div className="min-h-screen overflow-x-clip bg-[#090c0a] lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
       <section className="min-w-0 bg-[#111815] px-5 pb-12 pt-7 sm:px-8 sm:pt-9 lg:px-[clamp(2.5rem,6vw,6rem)] lg:pb-16 lg:pt-10">
         <div className="mx-auto max-w-5xl">
           <LandingBrand />
