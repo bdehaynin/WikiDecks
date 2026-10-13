@@ -29,10 +29,10 @@ export interface ArtworkOverride {
   url: string;
   /** Commons file page, for attribution / "view source" links. */
   sourceUrl: string;
-  /** Short license id from the file's `imageinfo` metadata. */
+  /** Short license identifier or public-domain status from the file page. */
   license: string;
-  /** Direct license link when verified from the source file page. */
-  licenseUrl?: string;
+  /** Direct license or public-domain mark link verified from the source page. */
+  licenseUrl: string;
   /** One-line credit safe to render under the artwork. */
   credit: string;
 }
@@ -48,40 +48,46 @@ export const ARTWORK_OVERRIDES: Readonly<Record<string, ArtworkOverride>> = {
     sourceUrl:
       'https://commons.wikimedia.org/wiki/File:Cosplay_of_Pikachu_from_Pokemon_at_GalaxyCon_Richmond_2020_(49666784027).jpg',
     license: 'CC BY 2.0',
-    credit: 'Pikachu cosplay photo, CC BY 2.0, via Wikimedia Commons',
+    licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
+    credit: 'Pikachu cosplay photograph by Super Festivals (CC BY 2.0, via Wikimedia Commons)',
   },
   'Harry Potter': {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Harry_Potter_cosplay.jpg/960px-Harry_Potter_cosplay.jpg',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:Harry_Potter_cosplay.jpg',
     license: 'CC BY-SA 2.0',
-    credit: 'Harry Potter cosplay photo, CC BY-SA 2.0, via Wikimedia Commons',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/2.0/',
+    credit: 'Harry Potter cosplay photograph by GabboT (CC BY-SA 2.0, via Wikimedia Commons)',
   },
   'Star Wars': {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/NYCC_2023_Cosplay_of_Darth_Vader.jpg/960px-NYCC_2023_Cosplay_of_Darth_Vader.jpg',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:NYCC_2023_Cosplay_of_Darth_Vader.jpg',
-    license: 'Public domain',
-    credit: 'Darth Vader cosplay photo, public domain, via Wikimedia Commons',
+    license: 'Public domain mark',
+    licenseUrl: 'https://creativecommons.org/publicdomain/mark/1.0/',
+    credit:
+      'Darth Vader cosplay photograph by Bob B. Brown (public domain mark, via Wikimedia Commons)',
   },
   'Dune (novel)': {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Dune_cosplay_at_Fan_Expo_Denver_2026.jpg/960px-Dune_cosplay_at_Fan_Expo_Denver_2026.jpg',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:Dune_cosplay_at_Fan_Expo_Denver_2026.jpg',
     license: 'CC BY-SA 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-    credit: 'Sandworm cosplay photo by SpiritedMichelle, CC BY-SA 4.0, via Wikimedia Commons',
+    credit: 'Sandworm cosplay photograph by SpiritedMichelle (CC BY-SA 4.0, via Wikimedia Commons)',
   },
   'Jurassic Park (film)': {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/WonderCon_2012_-_Jurassic_Park_cosplay_%287019608889%29.jpg/960px-WonderCon_2012_-_Jurassic_Park_cosplay_%287019608889%29.jpg',
     sourceUrl:
       'https://commons.wikimedia.org/wiki/File:WonderCon_2012_-_Jurassic_Park_cosplay_(7019608889).jpg',
     license: 'CC BY 2.0',
-    credit: 'Jurassic Park cosplay photo, CC BY 2.0, via Wikimedia Commons',
+    licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
+    credit: 'Jurassic Park cosplay photograph by Doug Kline (CC BY 2.0, via Wikimedia Commons)',
   },
   'The Lord of the Rings': {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Gandalf_Cosplay_at_the_2014_New_York_Comic_Con.jpg/960px-Gandalf_Cosplay_at_the_2014_New_York_Comic_Con.jpg',
     sourceUrl:
       'https://commons.wikimedia.org/wiki/File:Gandalf_Cosplay_at_the_2014_New_York_Comic_Con.jpg',
     license: 'CC BY 2.0',
-    credit: 'Gandalf cosplay photo, CC BY 2.0, via Wikimedia Commons',
+    licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
+    credit: 'Gandalf cosplay photograph by Eden, Janine and Jim (CC BY 2.0, via Wikimedia Commons)',
   },
 };
 

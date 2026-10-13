@@ -140,7 +140,7 @@ Final verification interruption: the full regression run completed with 1,186 pa
 
 ### Continued browser/source acceptance during the command-review limit
 
-- Dune artwork origin is verified from the actual Commons file page: sandworm cosplay by SpiritedMichelle, CC BY-SA 4.0. Six canonical titles have explicit overrides, with database custom URLs taking precedence. `audit-artwork.md` documents this; a local inspector credit/source/license follow-up and tests are prepared but not executed.
+- Six Commons overrides were reverified against their file pages. The detail inspector now identifies each creator, links the Commons source and the license/public-domain mark, and states that the image was cropped for the card. Tests require every override to have a direct legal-status URL and creator/crop credit. Unknown database custom URLs still lack verified provenance metadata.
 - `audit-acceptance.md` maps the full original scope to evidence and remaining proof. Battle/infrastructure reports now distinguish their initial mocked/read-only checkpoint from subsequent real Preview validation.
 - The deployed guest landing visibly separates the two columns and fades the card strip edges; source uses a 76-second transform animation paused on hover. Guest cards have no favorite controls. Screenshot: ignored `.cache/audit-guest-landing.png`. Actual pointer-hover behavior still needs rendered acceptance.
 - Synthetic player 2 searched for player 1 and sent a request. Player 1 signed in, saw the incoming request, accepted it, and saw one online friend with profile/duel/whisper links. A synthetic direct message persisted after reload with the conversation preview. No real player was contacted. Screenshot: `.cache/audit-friend-accepted.png`.
@@ -248,3 +248,7 @@ After explicit approval, the verified `vercel-preview` branch (`br-autumn-union-
 ### Empty Preview runtime smoke test — October 13
 
 Commit `5a70e11` is Ready at `https://wiki-decks-fb4188yr6-wiki-decks.vercel.app/`. The guest page loads after audit-fixture cleanup without synthetic labels. `GET /api/market/stats` returns a valid empty-state JSON payload (`activeListings: 0`, `endingSoon: 0`, every rarity count `0`, and null rarity floors). This confirms the homepage and one public database-backed API handle the intentionally empty Preview state; authenticated feature and payment acceptance still need fresh disposable fixtures.
+
+### Artwork attribution verification and correction — October 13
+
+Reverified the six configured Wikimedia Commons files and added the actual credited creators plus direct license or public-domain-mark links to the card detail inspector. The inspector notes that the artwork is cropped for card display, satisfying the change notice for attribution, and only assigns a curated credit when the displayed URL matches that override. The Star Wars entry is now explicitly labeled Public Domain Mark 1.0 (a status mark, not a copyright license). Focused artwork and card-detail suites pass (38 tests); `npm run verify` and the optimized Next.js build pass. A fresh Preview render is still pending. Custom image URLs stored outside the curated override map remain un-inventoried and need source/license metadata before they can be credited safely.

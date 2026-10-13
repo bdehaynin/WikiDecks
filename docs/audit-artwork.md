@@ -10,10 +10,17 @@ The configured file is [Dune cosplay at Fan Expo Denver 2026](https://commons.wi
 
 The source comment explains that these overrides were introduced as alternatives to non-free article lead images. This is the repository's chosen policy, not a finding that every Wikipedia thumbnail has identical reuse terms.
 
-## Prepared attribution improvement
+## Verified overrides and attribution
 
-The inspector previously linked only to the article, obscuring the origin of replacement artwork. A local follow-up displays the configured artwork credit and file link when the displayed URL exactly matches that override. Dune now includes the verified creator and direct license link. It also notes the crop used for card display. A different custom database URL does not inherit that photo's attribution.
+All six current Commons file pages were rechecked on October 13, 2026. The card detail inspector now shows each known creator, the license or public-domain-mark link, the Commons source link, and that the image was cropped for the card. Attribution only appears when the resolved image URL matches a curated override; an unrelated database custom URL does not inherit an override's credit.
 
-The other five entries' creators/licenses were not independently reverified in this continuation. Unknown custom database images still need stored creator/source/license metadata. Default Wikipedia images should eventually carry their own file-page provenance rather than relying only on an article link.
+| Article               | Creator              | Commons file page                                                                                                                         | File-page status                                                |
+| --------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Pokémon               | Super Festivals      | [Pikachu cosplay](<https://commons.wikimedia.org/wiki/File:Cosplay_of_Pikachu_from_Pokemon_at_GalaxyCon_Richmond_2020_(49666784027).jpg>) | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)       |
+| Harry Potter          | GabboT               | [Harry Potter cosplay](https://commons.wikimedia.org/wiki/File:Harry_Potter_cosplay.jpg)                                                  | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
+| Star Wars             | Bob B. Brown         | [Darth Vader cosplay](https://commons.wikimedia.org/wiki/File:NYCC_2023_Cosplay_of_Darth_Vader.jpg)                                       | Public Domain Mark 1.0 (a mark, not a copyright license)        |
+| Dune (novel)          | SpiritedMichelle     | [Sandworm cosplay](https://commons.wikimedia.org/wiki/File:Dune_cosplay_at_Fan_Expo_Denver_2026.jpg)                                      | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Jurassic Park (film)  | Doug Kline           | [Jurassic Park cosplay](<https://commons.wikimedia.org/wiki/File:WonderCon_2012_-_Jurassic_Park_cosplay_(7019608889).jpg>)                | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)       |
+| The Lord of the Rings | Eden, Janine and Jim | [Gandalf cosplay](https://commons.wikimedia.org/wiki/File:Gandalf_Cosplay_at_the_2014_New_York_Comic_Con.jpg)                             | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)       |
 
-Tests are prepared for matching-source attribution and preventing attribution of a different custom image. Execution, formatting, commit and rendered acceptance remain pending while automatic approval review is unavailable due to the account usage limit.
+Unknown custom image URLs stored in the database still need a complete inventory and creator/source/license metadata. Default Wikipedia thumbnails should eventually link to their specific Commons file page instead of relying only on the article link. The source and credit tests pass; the remaining provenance gap is unknown database custom imagery, not these six entries.

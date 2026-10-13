@@ -42,7 +42,23 @@ describe('ARTWORK_OVERRIDES', () => {
         /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/,
       );
       expect(entry.license.length, `${title}: license`).toBeGreaterThan(0);
+      expect(entry.licenseUrl, `${title}: licenseUrl`).toMatch(/^https:\/\//);
       expect(entry.credit.length, `${title}: credit`).toBeGreaterThan(0);
+    }
+  });
+
+  it('names the verified creator for every current override', () => {
+    const creators: Record<string, string> = {
+      Pokémon: 'Super Festivals',
+      'Harry Potter': 'GabboT',
+      'Star Wars': 'Bob B. Brown',
+      'Dune (novel)': 'SpiritedMichelle',
+      'Jurassic Park (film)': 'Doug Kline',
+      'The Lord of the Rings': 'Eden, Janine and Jim',
+    };
+
+    for (const [title, creator] of Object.entries(creators)) {
+      expect(ARTWORK_OVERRIDES[title]?.credit, title).toContain(creator);
     }
   });
 });
@@ -50,7 +66,8 @@ describe('ARTWORK_OVERRIDES', () => {
 describe('getArtworkOverride', () => {
   it('returns the entry for an exact canonical title', () => {
     const entry = getArtworkOverride('Star Wars');
-    expect(entry?.license).toBe('Public domain');
+    expect(entry?.license).toBe('Public domain mark');
+    expect(entry?.credit).toContain('Bob B. Brown');
   });
 
   it('returns null for titles without an override', () => {

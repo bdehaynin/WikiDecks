@@ -504,16 +504,14 @@ export function CardDetailsModal({
                       >
                         View artwork source
                       </a>
-                      {artwork.licenseUrl ? (
-                        <a
-                          href={artwork.licenseUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-400 hover:text-blue-300"
-                        >
-                          Artwork license
-                        </a>
-                      ) : null}
+                      <a
+                        href={artwork.licenseUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-400 hover:text-blue-300"
+                      >
+                        Artwork license
+                      </a>
                     </p>
                   </div>
                 ) : null}

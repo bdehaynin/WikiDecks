@@ -150,6 +150,7 @@ describe('CardDetailsModal details', () => {
       />,
     );
     expect(screen.getByText(/SpiritedMichelle/)).toBeTruthy();
+    expect(screen.getByText(/Cropped for card display/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'View artwork source' }).getAttribute('href')).toBe(
       source.sourceUrl,
     );
