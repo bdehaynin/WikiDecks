@@ -109,6 +109,35 @@ describe('FriendsView profile links', () => {
       '/profile?userId=u-away',
     );
   });
+
+  it('loads the next roster page and appends friends without replacing the first page', async () => {
+    const nextFriend = {
+      ...PAL,
+      friendshipId: 'f-2',
+      userId: 'u-pal-2',
+      username: 'Second Pal',
+    };
+    mockedList
+      .mockResolvedValueOnce({
+        friends: [PAL],
+        incoming: [],
+        outgoing: [],
+        nextCursors: { friends: 'page-2', incoming: null, outgoing: null },
+      })
+      .mockResolvedValueOnce({
+        friends: [nextFriend],
+        incoming: [],
+        outgoing: [],
+        nextCursors: { friends: null, incoming: null, outgoing: null },
+      });
+
+    render(<FriendsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more friends' }));
+
+    expect(await screen.findByTitle("View Second Pal's profile")).toBeTruthy();
+    expect(screen.getByTitle("View Pal's profile")).toBeTruthy();
+    expect(mockedList).toHaveBeenLastCalledWith({ friends: 'page-2' });
+  });
 });
 
 describe('FriendsView share button', () => {

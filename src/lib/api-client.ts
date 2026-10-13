@@ -1774,16 +1774,26 @@ export interface MessageThreadView {
 }
 
 /** Friends, incoming and outgoing requests. */
-export function listFriends(): Promise<{
+export type FriendListKind = 'friends' | 'incoming' | 'outgoing';
+export type FriendListCursors = Partial<Record<FriendListKind, string>>;
+
+export function listFriends(cursors: FriendListCursors = {}): Promise<{
   friends: FriendView[];
   incoming: FriendRequestView[];
   outgoing: FriendRequestView[];
+  nextCursors: Record<FriendListKind, string | null>;
 }> {
+  const params = new URLSearchParams();
+  for (const [kind, cursor] of Object.entries(cursors)) {
+    if (cursor) params.set(`${kind}Cursor`, cursor);
+  }
+  const query = params.toString();
   return request<{
     friends: FriendView[];
     incoming: FriendRequestView[];
     outgoing: FriendRequestView[];
-  }>('/api/friends');
+    nextCursors: Record<FriendListKind, string | null>;
+  }>(`/api/friends${query ? `?${query}` : ''}`);
 }
 
 /** Ask another player to be friends (reverse pending auto-accepts). */

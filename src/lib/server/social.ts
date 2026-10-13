@@ -53,6 +53,12 @@ export interface FriendView {
 }
 
 const ONLINE_WINDOW_MS = 10 * 60 * 1000;
+export const FRIEND_LIST_PAGE_SIZE = 50;
+
+export interface FriendPage {
+  friends: FriendView[];
+  nextCursor: string | null;
+}
 
 /** The user columns every friendship payload carries (legacy + card photo). */
 export const friendUserSelect = {
@@ -66,8 +72,8 @@ export const friendUserSelect = {
   lastSeenAt: true,
 } as const;
 
-/** Everyone sharing an ACCEPTED row with `userId`, most recent first. */
-export async function friendsOf(userId: string): Promise<FriendView[]> {
+/** One bounded page of accepted friends, most recently updated first. */
+export async function friendsOf(userId: string, cursor?: string | null): Promise<FriendPage> {
   const rows = await prisma.friendship.findMany({
     where: {
       status: 'ACCEPTED',
@@ -77,21 +83,27 @@ export async function friendsOf(userId: string): Promise<FriendView[]> {
       requester: { select: friendUserSelect },
       addressee: { select: friendUserSelect },
     },
-    orderBy: { updatedAt: 'desc' },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    take: FRIEND_LIST_PAGE_SIZE + 1,
   });
 
   const now = Date.now();
-  return rows.map((row) => {
-    const other = row.requesterId === userId ? row.addressee : row.requester;
-    const seenAt = other.lastSeenAt?.getTime() ?? 0;
-    return {
-      friendshipId: row.id,
-      userId: other.id,
-      username: other.username,
-      avatar: other.avatar,
-      avatarCard: toAvatarCardView(other),
-      lastSeenAt: other.lastSeenAt?.toISOString() ?? null,
-      online: now - seenAt < ONLINE_WINDOW_MS,
-    };
-  });
+  const pageRows = rows.slice(0, FRIEND_LIST_PAGE_SIZE);
+  return {
+    friends: pageRows.map((row) => {
+      const other = row.requesterId === userId ? row.addressee : row.requester;
+      const seenAt = other.lastSeenAt?.getTime() ?? 0;
+      return {
+        friendshipId: row.id,
+        userId: other.id,
+        username: other.username,
+        avatar: other.avatar,
+        avatarCard: toAvatarCardView(other),
+        lastSeenAt: other.lastSeenAt?.toISOString() ?? null,
+        online: now - seenAt < ONLINE_WINDOW_MS,
+      };
+    }),
+    nextCursor: rows.length > FRIEND_LIST_PAGE_SIZE ? (pageRows.at(-1)?.id ?? null) : null,
+  };
 }

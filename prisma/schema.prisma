@@ -785,6 +785,8 @@ model Friendship {
   @@unique([requesterId, addresseeId])
   @@index([addresseeId, status])
   @@index([requesterId, status])
+  @@index([addresseeId, status, updatedAt, id], map: "friendships_addressee_status_updatedAt_id_idx")
+  @@index([requesterId, status, updatedAt, id], map: "friendships_requester_status_updatedAt_id_idx")
   @@map("friendships")
 }
 

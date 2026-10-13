@@ -24,6 +24,7 @@ import {
   searchPlayers,
   sendFriendRequest,
   type FriendRequestView,
+  type FriendListKind,
   type FriendView,
   type PlayerSearchMatch,
 } from '@/lib/api-client';
@@ -33,6 +34,12 @@ import { buildProfileShareUrl, copyTextToClipboard } from '@/lib/share';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
+const EMPTY_NEXT_CURSORS: Record<FriendListKind, string | null> = {
+  friends: null,
+  incoming: null,
+  outgoing: null,
+};
+
 export function FriendsView() {
   const { data: session, status } = useSession();
   const { notify } = useToast();
@@ -40,6 +47,8 @@ export function FriendsView() {
   const [friends, setFriends] = useState<FriendView[]>([]);
   const [incoming, setIncoming] = useState<FriendRequestView[]>([]);
   const [outgoing, setOutgoing] = useState<FriendRequestView[]>([]);
+  const [nextCursors, setNextCursors] = useState(EMPTY_NEXT_CURSORS);
+  const [loadingMore, setLoadingMore] = useState<FriendListKind | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlayerSearchMatch[] | null>(null);
@@ -52,12 +61,37 @@ export function FriendsView() {
       setFriends(result.friends);
       setIncoming(result.incoming);
       setOutgoing(result.outgoing);
+      setNextCursors(result.nextCursors ?? EMPTY_NEXT_CURSORS);
     } catch (cause) {
       notify(errorMessage(cause, 'Could not load friends.'));
     } finally {
       setIsLoading(false);
     }
   }, [notify]);
+
+  async function loadMore(kind: FriendListKind) {
+    const cursor = nextCursors[kind];
+    if (!cursor || loadingMore) return;
+    setLoadingMore(kind);
+    try {
+      const result = await listFriends({ [kind]: cursor });
+      if (kind === 'friends') {
+        setFriends((current) => appendUnique(current, result.friends, (row) => row.friendshipId));
+      } else if (kind === 'incoming') {
+        setIncoming((current) => appendUnique(current, result.incoming, (row) => row.friendshipId));
+      } else {
+        setOutgoing((current) => appendUnique(current, result.outgoing, (row) => row.friendshipId));
+      }
+      setNextCursors((current) => ({
+        ...current,
+        [kind]: result.nextCursors?.[kind] ?? null,
+      }));
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load more friends.'));
+    } finally {
+      setLoadingMore(null);
+    }
+  }
 
   useEffect(() => {
     if (status === 'authenticated') void refresh();
@@ -244,7 +278,8 @@ export function FriendsView() {
           {incoming.length > 0 ? (
             <section className="panel space-y-2 p-4" aria-label="Incoming requests">
               <h2 className="text-sm font-semibold text-white">
-                Requests for you ({incoming.length})
+                Requests for you ({incoming.length}
+                {nextCursors.incoming ? '+' : ''})
               </h2>
               <ul className="space-y-2">
                 {incoming.map((request) => (
@@ -285,13 +320,23 @@ export function FriendsView() {
                   </li>
                 ))}
               </ul>
+              {nextCursors.incoming ? (
+                <LoadMoreButton
+                  loading={loadingMore === 'incoming'}
+                  onClick={() => void loadMore('incoming')}
+                  label="Load more requests"
+                />
+              ) : null}
             </section>
           ) : null}
 
           {/* ------------------------------------------------------ Roster */}
           <section className="panel space-y-2 p-4" aria-label="Friends">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-white">Friends ({friends.length})</h2>
+              <h2 className="text-sm font-semibold text-white">
+                Friends ({friends.length}
+                {nextCursors.friends ? '+' : ''})
+              </h2>
               {session?.user ? <ShareProfileButton userId={session.user.id} /> : null}
             </div>
             {friends.length > 0 ? (
@@ -357,13 +402,21 @@ export function FriendsView() {
                 No friends yet - look one up above. A reverse request accepts instantly.
               </p>
             )}
+            {nextCursors.friends ? (
+              <LoadMoreButton
+                loading={loadingMore === 'friends'}
+                onClick={() => void loadMore('friends')}
+                label="Load more friends"
+              />
+            ) : null}
           </section>
 
           {/* ------------------------------------------------------ Outgoing */}
           {outgoing.length > 0 ? (
             <section className="panel space-y-2 p-4" aria-label="Sent requests">
               <h2 className="text-sm font-semibold text-white">
-                Waiting on them ({outgoing.length})
+                Waiting on them ({outgoing.length}
+                {nextCursors.outgoing ? '+' : ''})
               </h2>
               <ul className="space-y-2">
                 {outgoing.map((request) => (
@@ -395,11 +448,45 @@ export function FriendsView() {
                   </li>
                 ))}
               </ul>
+              {nextCursors.outgoing ? (
+                <LoadMoreButton
+                  loading={loadingMore === 'outgoing'}
+                  onClick={() => void loadMore('outgoing')}
+                  label="Load more sent requests"
+                />
+              ) : null}
             </section>
           ) : null}
         </>
       )}
     </div>
+  );
+}
+
+function appendUnique<T>(current: T[], page: T[], getId: (row: T) => string): T[] {
+  const seen = new Set(current.map(getId));
+  return [...current, ...page.filter((row) => !seen.has(getId(row)))];
+}
+
+function LoadMoreButton({
+  loading,
+  onClick,
+  label,
+}: {
+  loading: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={loading}
+      className="btn-ghost mx-auto mt-2 flex !px-3 !py-1.5 text-xs"
+    >
+      {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+      {loading ? 'Loading…' : label}
+    </button>
   );
 }
 
