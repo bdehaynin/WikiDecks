@@ -33,6 +33,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import type Stripe from 'stripe';
 
 import { prisma } from '@/lib/prisma';
@@ -334,7 +335,7 @@ export async function POST(request: Request) {
     return ok({ type: event.type });
   } catch (error) {
     // 500 -> Stripe retries later. Safe: every handler above is idempotent.
-    console.error('[stripe/webhook] handler failed:', error);
+    console.error('[stripe/webhook] handler failed:', stripeErrorSummary(error));
     return NextResponse.json({ error: 'Webhook handling failed.' }, { status: 500 });
   }
 }

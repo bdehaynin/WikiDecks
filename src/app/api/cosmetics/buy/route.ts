@@ -10,6 +10,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
@@ -108,7 +109,7 @@ export async function POST(request: Request) {
         );
     }
   } catch (error) {
-    console.error('[cosmetics/buy] failed:', error);
+    console.error('[cosmetics/buy] failed:', stripeErrorSummary(error));
     return fail('Could not complete the purchase.', 500);
   }
 }

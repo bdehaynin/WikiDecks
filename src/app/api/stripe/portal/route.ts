@@ -14,6 +14,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
     });
     return NextResponse.json({ url: session.url });
   } catch (error) {
-    console.error('[stripe/portal] failed:', error);
+    console.error('[stripe/portal] failed:', stripeErrorSummary(error));
     return NextResponse.json({ error: 'Could not open the billing portal.' }, { status: 502 });
   }
 }

@@ -82,3 +82,10 @@ The owner entered a Preview key, then chose separate names: `STRIPE_SECRET_KEY` 
 - These environment changes require a new deployment. Sandbox Checkout, webhook delivery/replay, renewal/cancellation and account-mode alignment are still unverified at this preparation checkpoint.
 
 Still required: remaining rendered desktop/mobile acceptance, deployed Preview environment mapping and replacement of old previews, real sandbox Checkout/webhook lifecycle validation, remaining social/message checks and complete battle sessions, bounded large-catalog pack/set queries and history pagination, and representative load testing beyond the bounded concurrency scenarios above. Do not present this checkpoint as launch approval or completed infrastructure verification.
+
+### Checkout follow-up — October 13
+
+- Deployment `BEmYuDH6FahKKmia12HPGKr3fQzv` at commit `130ea5d` verified Preview-local authentication callbacks and synthetic account login. Checkout reached Stripe but failed because the supplied test key belonged to the main account's shared test mode, while the configured price belongs to the separate WikiDecks sandbox. The owner reports replacing it with the sandbox key; the next deployment must verify this at runtime.
+- Checkout return URLs now go to the existing `/pro` page. Added a redirect for older sessions frozen with `/pro/success`, which previously had no route. Return status says confirmation is pending rather than treating a query parameter as proof of payment.
+- Billing errors now log only bounded diagnostic fields and approved account IDs, omitting raw SDK errors, headers, messages and payment objects. Six focused test files (35 tests) and TypeScript, ESLint and formatting checks pass.
+- The first synthetic account may retain a customer ID from the earlier wrong-account attempt. Use the second synthetic account for a clean sandbox test; do not reset actual user billing records.

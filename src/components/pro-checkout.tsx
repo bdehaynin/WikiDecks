@@ -118,7 +118,7 @@ export function ProCheckout() {
           <ul className="grid gap-2 text-sm text-slate-300 sm:grid-cols-2">
             <li>3-minute free-pack cooldown (vs 10 minutes)</li>
             <li>Daily pack of 15 high-rarity cards</li>
-            <li>20 daily duels (vs 3) once duels launch</li>
+            <li>20 daily duels (vs 3)</li>
             <li>10 active auction listings (vs 5)</li>
             <li>Full market price history and charts</li>
           </ul>

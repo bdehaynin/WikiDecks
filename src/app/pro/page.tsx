@@ -88,8 +88,8 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           role="status"
           className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-xs text-green-200"
         >
-          Payment received and processing. Wikicoins or PRO status land as soon as Stripe confirms -
-          usually within seconds. Your balance updates automatically.
+          We’re checking your payment. Your balance or PRO status will update after Stripe confirms
+          it.
         </p>
       ) : null}
 
@@ -160,7 +160,7 @@ function SignedInGate() {
   return (
     <p className="flex items-center justify-center gap-2 text-center text-xs text-slate-500">
       <LogIn className="h-3.5 w-3.5" aria-hidden />
-      You will be asked to sign in before checkout - purchases attach to your account.
+      Purchases are linked to your WikiDecks account.
     </p>
   );
 }

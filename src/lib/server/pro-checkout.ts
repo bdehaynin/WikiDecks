@@ -65,7 +65,7 @@ export async function getOrCreateProCheckout({
       line_items: [{ price: priceId, quantity: 1 }],
       metadata: { userId, kind: 'pro', checkoutGeneration: generation },
       subscription_data: { metadata: { userId, kind: 'pro' } },
-      success_url: `${appUrl}/pro/success?session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${appUrl}/pro?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/pro?cancelled=1`,
     };
     await prisma.proCheckoutAttempt.createMany({

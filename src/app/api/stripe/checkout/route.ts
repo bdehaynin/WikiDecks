@@ -24,6 +24,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
@@ -148,7 +149,7 @@ export async function POST(request: Request) {
         // Everything the webhook needs, from sources the client cannot forge:
         // amounts from the bundle table, identity from the session.
         metadata: { userId, kind: 'coins', bundleId: bundle.id, coins: String(bundle.coins) },
-        success_url: `${appUrl}/pro/success?session_id={CHECKOUT_SESSION_ID}`,
+        success_url: `${appUrl}/pro?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${appUrl}/pro?cancelled=1`,
       });
 
@@ -232,7 +233,7 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
-    console.error('[stripe/checkout] failed:', error);
+    console.error('[stripe/checkout] failed:', stripeErrorSummary(error));
     return fail('Could not start checkout. Please try again.', 502);
   }
 }
