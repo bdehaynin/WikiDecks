@@ -68,18 +68,24 @@
     display: none;
   }
 
-  /* Landing hero: the card strip loops forever (the row is rendered
-     twice, so -50% is one exact copy). */
+  /* Landing hero: the card strip loops smoothly forever (the row is
+     rendered twice, so -50% is one exact copy). Hovering a card pauses
+     the track in place so visitors can inspect it without chasing it. */
   .landing-marquee {
-    animation: landing-marquee 70s linear infinite;
+    animation: landing-marquee 76s linear infinite;
+    will-change: transform;
+  }
+
+  .landing-marquee:hover {
+    animation-play-state: paused;
   }
 
   @keyframes landing-marquee {
     from {
-      transform: translateX(0);
+      transform: translate3d(0, 0, 0);
     }
     to {
-      transform: translateX(-50%);
+      transform: translate3d(-50%, 0, 0);
     }
   }
 }

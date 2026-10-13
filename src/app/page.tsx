@@ -6,7 +6,12 @@ import { authOptions } from '@/lib/auth';
 import { getCatalogueCards } from '@/lib/server/cards';
 
 import { AuthForm } from '@/components/auth-form';
-import { LandingFeatures, LandingHero, LandingHeroCarousel } from '@/components/landing-showcase';
+import {
+  LandingBrand,
+  LandingFeatures,
+  LandingHero,
+  LandingHeroCarousel,
+} from '@/components/landing-showcase';
 
 /**
  * Signed-out marketing page: card carousel, hero and feature rows on the
@@ -22,41 +27,45 @@ export default async function HomePage() {
   const catalogue = await getCatalogueCards(24);
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-12 lg:px-8">
-      <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-        <LandingHeroCarousel cards={catalogue.cards} />
-        <div className="mt-8">
-          <LandingHero />
+    <div className="min-h-screen overflow-hidden bg-[#090c0a] lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
+      <section className="min-w-0 bg-[#111815] px-5 pb-12 pt-7 sm:px-8 sm:pt-9 lg:px-[clamp(2.5rem,6vw,6rem)] lg:pb-16 lg:pt-10">
+        <div className="mx-auto max-w-5xl">
+          <LandingBrand />
+          <div className="mt-7 sm:mt-9">
+            <LandingHeroCarousel cards={catalogue.cards} />
+          </div>
+          <div className="mt-8 sm:mt-10">
+            <LandingHero />
+          </div>
+          <div className="mt-10 sm:mt-14">
+            <LandingFeatures cards={catalogue.cards} />
+          </div>
+          <p className="mt-4 border-t border-white/10 pt-6 text-xs text-slate-500">
+            Card data derived from{' '}
+            <a
+              href="https://en.wikipedia.org"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-300 underline underline-offset-2 hover:text-blue-300"
+            >
+              English Wikipedia
+            </a>{' '}
+            via the Wikimedia APIs. Article content and images are licensed by their respective
+            authors under CC BY-SA 4.0.
+          </p>
         </div>
-      </div>
+      </section>
 
       <aside
         aria-label="Create your account"
-        className="mt-10 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0"
+        className="flex min-w-0 items-center justify-center border-t border-white/15 bg-[#090c0a] px-5 py-10 sm:px-8 lg:min-h-screen lg:border-l lg:border-t-0 lg:px-10 lg:py-16"
       >
-        <div className="lg:sticky lg:top-6">
+        <div className="w-full max-w-md">
           <Suspense fallback={<div className="panel mx-auto max-w-md animate-pulse p-6" />}>
             <AuthForm mode="register" />
           </Suspense>
         </div>
       </aside>
-
-      <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-        <LandingFeatures cards={catalogue.cards} />
-        <p className="border-t border-white/5 pt-6 text-xs text-slate-600">
-          Card data derived from{' '}
-          <a
-            href="https://en.wikipedia.org"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-slate-400 underline underline-offset-2 hover:text-blue-400"
-          >
-            English Wikipedia
-          </a>{' '}
-          via the Wikimedia APIs. Article content and images are licensed by their respective
-          authors under CC BY-SA 4.0.
-        </p>
-      </div>
     </div>
   );
 }

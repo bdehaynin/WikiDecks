@@ -34,7 +34,7 @@ export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }
 
   return (
     <div
-      className="relative overflow-hidden"
+      className="landing-carousel relative isolate overflow-hidden"
       role="img"
       aria-label="A rotating showcase of collectible cards"
     >
@@ -52,30 +52,36 @@ export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }
       </div>
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-surface to-transparent"
+        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-[#090c0a] via-[#090c0a]/70 to-transparent sm:w-20"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-surface to-transparent"
+        className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[#090c0a] via-[#090c0a]/70 to-transparent sm:w-20"
       />
     </div>
   );
 }
 
-/** Brand mark, headline and supporting copy under the carousel. */
+/** Small brand mark above the card showcase. */
+export function LandingBrand() {
+  return (
+    <p className="flex items-center gap-2 text-sm font-semibold text-white">
+      <span
+        aria-hidden
+        className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 font-bold text-white shadow-card"
+      >
+        W
+      </span>
+      {APP_NAME}
+    </p>
+  );
+}
+
+/** Headline and supporting copy below the carousel. */
 export function LandingHero() {
   return (
     <div className="max-w-2xl">
-      <p className="flex items-center gap-2 text-sm font-semibold text-white">
-        <span
-          aria-hidden
-          className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 font-bold text-white shadow-card"
-        >
-          W
-        </span>
-        {APP_NAME}
-      </p>
-      <h1 className="mt-6 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+      <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
         The encyclopedia becomes your playground.
       </h1>
       <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-400">
