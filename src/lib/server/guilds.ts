@@ -24,12 +24,12 @@ import {
   giftPointsForRarity,
   GUILD_CREATE_COST,
   GUILD_MAX_MEMBERS,
+  DUEL_WIN_SCORE_POINTS,
   guildScore,
   monthlyPayouts,
   nextLeaderAfterLeave,
   playerScore,
   previousSeasonKey,
-  rankGuilds,
   rankPlayers,
   type GuildInput,
 } from '@/lib/guilds';
@@ -37,7 +37,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
 import type { AvatarCardView } from '@/lib/avatar';
-import { RARITY_LABELS } from '@/lib/scoring';
+import { RARITY_LABELS, RARITY_POWER_BONUS, type RarityTier } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 
 /** Retry database-only critical sections after conflicts, including insert races. */
@@ -313,73 +313,98 @@ export interface GuildListEntry {
   createdAt: string;
 }
 
-/**
- * All guilds, ranked by total member score.
- *
- * Scores are computed in JS from fetched collections (card power has no SQL
- * equivalent), so the browse window is capped at 100 guilds - documented,
- * and plenty until the game needs real pagination.
- */
+interface RankedGuildRow {
+  id: string;
+  name: string;
+  tag: string;
+  description: string | null;
+  iconUrl: string | null;
+  monthlyPoints: number;
+  coinsVault: number;
+  maxMembers: number;
+  leader: string;
+  memberCount: bigint;
+  cardCount: bigint;
+  score: bigint;
+  createdAt: Date;
+}
+
+/** Aggregate guild scores in Postgres so global rankings do not depend on a recent-guild window. */
+async function queryRankedGuilds(search: string, take: number): Promise<RankedGuildRow[]> {
+  const rarityBonus = (rarity: string): number => RARITY_POWER_BONUS[rarity as RarityTier] ?? 0;
+  return prisma.$queryRaw<RankedGuildRow[]>`
+    WITH member_scores AS (
+      SELECT
+        gm."guildId",
+        gm."userId",
+        COUNT(uc.id)::bigint AS card_count,
+        COALESCE(SUM(c.atk + c.def + CASE c.rarity::text
+          WHEN 'COMMON' THEN ${rarityBonus('COMMON')}
+          WHEN 'PC' THEN ${rarityBonus('PC')}
+          WHEN 'RARE' THEN ${rarityBonus('RARE')}
+          WHEN 'SUPER_RARE' THEN ${rarityBonus('SUPER_RARE')}
+          WHEN 'ULTRA_RARE' THEN ${rarityBonus('ULTRA_RARE')}
+          WHEN 'LEGENDARY' THEN ${rarityBonus('LEGENDARY')}
+          ELSE 0
+        END), 0)::bigint AS collection_score
+      FROM guild_members gm
+      LEFT JOIN user_cards uc ON uc."userId" = gm."userId"
+      LEFT JOIN cards c ON c.id = uc."cardId"
+      GROUP BY gm."guildId", gm."userId"
+    ),
+    member_totals AS (
+      SELECT
+        ms."guildId",
+        ms."userId",
+        ms.card_count,
+        ms.collection_score + COUNT(d.id) * ${DUEL_WIN_SCORE_POINTS} AS total_score
+      FROM member_scores ms
+      LEFT JOIN duels d ON d."winnerId" = ms."userId"
+      GROUP BY ms."guildId", ms."userId", ms.card_count, ms.collection_score
+    ),
+    guild_totals AS (
+      SELECT
+        g.id,
+        COUNT(gm."userId")::bigint AS member_count,
+        COALESCE(SUM(mt.card_count), 0)::bigint AS card_count,
+        COALESCE(SUM(mt.total_score), 0)::bigint AS score
+      FROM guilds g
+      LEFT JOIN guild_members gm ON gm."guildId" = g.id
+      LEFT JOIN member_totals mt ON mt."guildId" = gm."guildId" AND mt."userId" = gm."userId"
+      GROUP BY g.id
+    )
+    SELECT
+      g.id, g.name, g.tag, g.description, g."iconUrl", g."monthlyPoints", g."coinsVault",
+      g."maxMembers", leader.username AS leader, gt.member_count AS "memberCount",
+      gt.card_count AS "cardCount", gt.score, g."createdAt"
+    FROM guild_totals gt
+    JOIN guilds g ON g.id = gt.id
+    JOIN users leader ON leader.id = g."leaderId"
+    WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
+    ORDER BY gt.score DESC, gt.member_count DESC, g.name ASC
+    LIMIT ${take}
+  `;
+}
+
+/** Return the globally highest-ranked guilds without transferring member collections to the app. */
 export async function listGuilds(search: string): Promise<{ guilds: GuildListEntry[] }> {
-  const rows = await prisma.guild.findMany({
-    where: search ? { name: { contains: search, mode: 'insensitive' } } : {},
-    include: {
-      leader: { select: { username: true } },
-      _count: { select: { members: true } },
-      members: {
-        select: {
-          user: {
-            select: {
-              _count: { select: { collection: true, duelsWon: true } },
-              collection: { select: { card: { select: { atk: true, def: true, rarity: true } } } },
-            },
-          },
-        },
-      },
-    },
-    orderBy: { createdAt: 'desc' },
-    take: BROWSE_LIMIT,
-  });
-
-  const ranked = rankGuilds(
-    rows.map((row) => {
-      const memberScores = row.members.map((entry) =>
-        playerScore(
-          entry.user.collection.map((copy) => copy.card),
-          entry.user._count.duelsWon,
-        ),
-      );
-      const cardCount = row.members.reduce((sum, entry) => sum + entry.user._count.collection, 0);
-      return {
-        guildId: row.id,
-        name: row.name,
-        memberCount: row._count.members,
-        cardCount,
-        score: guildScore(memberScores),
-      };
-    }),
-  );
-  const byId = new Map(rows.map((row) => [row.id, row]));
-
+  const rows = await queryRankedGuilds(search, BROWSE_LIMIT);
   return {
-    guilds: ranked.map((entry) => {
-      const row = byId.get(entry.guildId);
-      return {
-        id: entry.guildId,
-        name: entry.name,
-        tag: row?.tag ?? '',
-        description: row?.description ?? null,
-        iconUrl: row?.iconUrl ?? null,
-        monthlyPoints: row?.monthlyPoints ?? 0,
-        coinsVault: row?.coinsVault ?? 0,
-        leader: row?.leader.username ?? '?',
-        memberCount: entry.memberCount,
-        maxMembers: row?.maxMembers ?? GUILD_MAX_MEMBERS,
-        cardCount: entry.cardCount,
-        score: entry.score,
-        createdAt: row?.createdAt.toISOString() ?? new Date(0).toISOString(),
-      };
-    }),
+    guilds: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      tag: row.tag,
+      description: row.description,
+      iconUrl: row.iconUrl,
+      monthlyPoints: row.monthlyPoints,
+      coinsVault: row.coinsVault,
+      leader: row.leader,
+      memberCount: Number(row.memberCount),
+      maxMembers: row.maxMembers ?? GUILD_MAX_MEMBERS,
+      cardCount: Number(row.cardCount),
+      score: Number(row.score),
+      createdAt: row.createdAt.toISOString(),
+    })),
   };
 }
 
@@ -1049,42 +1074,13 @@ export async function getLeaderboard(): Promise<{
     [...merged.values()].map((row) => [row.id, toAvatarCardView(row)]),
   );
 
-  const guildRows = await prisma.guild.findMany({
-    select: {
-      id: true,
-      name: true,
-      _count: { select: { members: true } },
-      members: {
-        select: {
-          user: {
-            select: {
-              _count: { select: { collection: true, duelsWon: true } },
-              collection: { select: { card: { select: { atk: true, def: true, rarity: true } } } },
-            },
-          },
-        },
-      },
-    },
-    take: BROWSE_LIMIT,
-  });
-
-  const guilds = rankGuilds(
-    guildRows.map((row) => {
-      const scores = row.members.map((entry) =>
-        playerScore(
-          entry.user.collection.map((copy) => copy.card),
-          entry.user._count.duelsWon,
-        ),
-      );
-      return {
-        guildId: row.id,
-        name: row.name,
-        memberCount: row._count.members,
-        cardCount: row.members.reduce((sum, entry) => sum + entry.user._count.collection, 0),
-        score: guildScore(scores),
-      };
-    }),
-  ).slice(0, LEADERBOARD_SIZE);
+  const guilds = (await queryRankedGuilds('', LEADERBOARD_SIZE)).map((row) => ({
+    guildId: row.id,
+    name: row.name,
+    memberCount: Number(row.memberCount),
+    cardCount: Number(row.cardCount),
+    score: Number(row.score),
+  }));
 
   return {
     players: players.map((entry) => ({

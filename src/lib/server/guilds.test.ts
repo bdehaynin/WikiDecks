@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
+  queryRaw: vi.fn(),
   membership: vi.fn(),
   count: vi.fn(),
   create: vi.fn(),
@@ -12,9 +13,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/prisma', () => ({ prisma: { $transaction: mocks.transaction } }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: { $transaction: mocks.transaction, $queryRaw: mocks.queryRaw },
+}));
 
-import { joinGuild, leaveGuild } from './guilds';
+import { joinGuild, leaveGuild, listGuilds } from './guilds';
 
 const tx = {
   guildMember: {
@@ -85,5 +88,60 @@ describe('guild membership concurrency', () => {
       where: { userId: 'player', guildId: 'guild' },
     });
     expect(mocks.remove).toHaveBeenCalledWith({ where: { userId: 'player' } });
+  });
+});
+
+describe('guild directory ranking', () => {
+  it('uses a parameterized global score aggregate and converts database counts', async () => {
+    const createdAt = new Date('2026-01-02T03:04:05.000Z');
+    mocks.queryRaw.mockResolvedValue([
+      {
+        id: 'older-winner',
+        name: 'Older Winner',
+        tag: 'OLD',
+        description: null,
+        iconUrl: null,
+        monthlyPoints: 25,
+        coinsVault: 100,
+        maxMembers: 20,
+        leader: 'captain',
+        memberCount: 3n,
+        cardCount: 125n,
+        score: 8765n,
+        createdAt,
+      },
+    ]);
+
+    await expect(listGuilds('Old')).resolves.toEqual({
+      guilds: [
+        {
+          id: 'older-winner',
+          name: 'Older Winner',
+          tag: 'OLD',
+          description: null,
+          iconUrl: null,
+          monthlyPoints: 25,
+          coinsVault: 100,
+          leader: 'captain',
+          memberCount: 3,
+          maxMembers: 20,
+          cardCount: 125,
+          score: 8765,
+          createdAt: createdAt.toISOString(),
+        },
+      ],
+    });
+
+    const [template, ...parameters] = mocks.queryRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+    const sql = [...template].join(' ');
+    expect(sql).toContain('FROM guild_members gm');
+    expect(sql).toContain('JOIN user_cards uc');
+    expect(sql).toContain('JOIN duels d');
+    expect(sql).toContain('ORDER BY gt.score DESC, gt.member_count DESC, g.name ASC');
+    expect(parameters).toContain('Old');
+    expect(parameters).toContain(100);
   });
 });
