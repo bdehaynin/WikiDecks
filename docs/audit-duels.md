@@ -36,8 +36,8 @@ These observations establish published rules and displayed results. They do **no
 - New server-engine tests cover invalid starts not consuming allowance, allowance using the creation transaction, lock-before-read ordering, completed-match replay without duplicate payouts, wrong-fraction damage, snapshot-based winners, attacker and stale-turn rejection, final group settlement and stale-round rejection.
 - Tactical and group route suites cover authentication/outcome mapping plus the new required identifiers and HTTP 409 stale-submission responses.
 - `npx prisma generate` succeeded. No Production migration or real/reference-player mutation was performed; the isolated Preview users and battles are synthetic.
-- The unit-test database is mocked in engine tests. The separate Neon Preview run `bd16a258` verifies real-Postgres concurrent acceptance, replay-safe tactical answers, and group-round advancement. It does not establish behavior under representative production load.
-- `npm run verify`, all **1,236 tests across 155 files**, and the optimized Next.js build pass. Vitest must use a workspace-local temp directory in this Windows sandbox; its default OS temp path can disappear under worker startup. Seven focused battle/economy/API suites also pass (73 tests).
+- The unit-test database is mocked in engine tests. The separate Neon Preview run `bd16a258` verifies real-Postgres concurrent acceptance, replay-safe tactical answers, and group-round advancement. The new fielded-copy lock has not yet had a real-Postgres race run: the current local `DATABASE_URL` did not pass the explicit `vercel-preview` endpoint guard, so no Neon query or mutation was attempted. The existing run does not establish behavior under representative production load.
+- `npm run verify`, all **1,240 tests across 156 files**, and the optimized Next.js build pass. Vitest must use a workspace-local temp directory in this Windows sandbox; its default OS temp path can disappear under worker startup. Four focused lock/battle suites also pass (44 tests).
 
 ## Remaining questions and follow-up work
 
