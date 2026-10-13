@@ -61,6 +61,11 @@ export async function POST(request: Request) {
           code: 'LOCKED_IN_AUCTION',
           userCardId: result.userCardId,
         });
+      case 'battle_locked':
+        return fail('A fielded card cannot change hands until its battle ends.', 409, {
+          code: 'COPY_IN_BATTLE',
+          userCardId: result.userCardId,
+        });
       case 'favorited':
         return fail(FAVORITE_LOCK_MESSAGE, 400, {
           code: FAVORITE_LOCK_CODE,

@@ -48,4 +48,14 @@ describe('POST /api/trades/respond favorite lock', () => {
       }),
     );
   });
+
+  it('keeps a battle-fielded copy from changing hands', async () => {
+    mockedUserId.mockResolvedValue('u-2');
+    mockedRespond.mockResolvedValue({ kind: 'battle_locked', userCardId: 'c-9' } as never);
+    const res = await POST(post({ tradeId: 't-1', action: 'ACCEPT' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual(
+      expect.objectContaining({ code: 'COPY_IN_BATTLE', userCardId: 'c-9' }),
+    );
+  });
 });

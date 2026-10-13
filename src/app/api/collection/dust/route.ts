@@ -51,9 +51,11 @@ export async function POST(request: Request) {
         return fail(
           result.reason === 'IN_AUCTION'
             ? 'That copy is on the auction block and cannot be recycled.'
-            : 'That copy is pinned in a pending trade and cannot be recycled.',
+            : result.reason === 'IN_TRADE'
+              ? 'That copy is pinned in a pending trade and cannot be recycled.'
+              : 'That copy is fielded in a battle and cannot be recycled until the match ends.',
           409,
-          { code: 'COPY_LOCKED' },
+          { code: result.reason === 'IN_BATTLE' ? 'COPY_IN_BATTLE' : 'COPY_LOCKED' },
         );
       case 'ok':
         return NextResponse.json(

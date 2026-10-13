@@ -73,9 +73,11 @@ export async function POST(request: Request) {
         return fail(
           result.reason === 'IN_AUCTION'
             ? 'A copy on the auction block cannot be crafted.'
-            : 'A copy pinned in a pending trade cannot be crafted.',
+            : result.reason === 'IN_TRADE'
+              ? 'A copy pinned in a pending trade cannot be crafted.'
+              : 'A copy fielded in a battle cannot be crafted until the match ends.',
           409,
-          { code: 'COPY_LOCKED' },
+          { code: result.reason === 'IN_BATTLE' ? 'COPY_IN_BATTLE' : 'COPY_LOCKED' },
         );
       case 'exhausted':
         return fail('No new cards remain at a target rarity. Open more packs first.', 409, {

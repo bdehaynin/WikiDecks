@@ -18,6 +18,9 @@ vi.mock('server-only', () => ({}));
 
 vi.mock('@/lib/prisma', () => {
   const tx = {
+    $queryRaw: vi.fn(),
+    tacticalDuel: { findFirst: vi.fn() },
+    roomMember: { findFirst: vi.fn() },
     trade: { findUnique: vi.fn(), updateMany: vi.fn() },
     auction: { findMany: vi.fn(), updateMany: vi.fn() },
     userCard: { updateMany: vi.fn() },
@@ -61,6 +64,9 @@ function pendingTrade() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
+  vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue(null);
+  vi.mocked(prisma.roomMember.findFirst).mockResolvedValue(null);
   mockedFind.mockResolvedValue(pendingTrade());
   mockedMoves.mockResolvedValue({ count: 1 });
   mockedAuctions.mockResolvedValue([]);
@@ -69,6 +75,17 @@ beforeEach(() => {
 });
 
 describe('respondTrade race guards', () => {
+  it('leaves a pending swap in place while a fielded copy is in battle', async () => {
+    vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue({ id: 'duel' } as never);
+
+    expect(await respondTrade('u-me', 't-1', 'ACCEPT')).toEqual({
+      kind: 'battle_locked',
+      userCardId: 'copy-a',
+    });
+    expect(mockedMoves).not.toHaveBeenCalled();
+    expect(mockedStamp).not.toHaveBeenCalled();
+  });
+
   it('accepts cleanly when the stamp lands', async () => {
     mockedStamp.mockResolvedValue({ count: 1 });
     const result = await respondTrade('u-me', 't-1', 'ACCEPT');

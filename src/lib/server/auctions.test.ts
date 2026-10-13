@@ -22,6 +22,9 @@ import {
 
 vi.mock('@/lib/prisma', () => {
   const tx = {
+    $queryRaw: vi.fn(),
+    tacticalDuel: { findFirst: vi.fn() },
+    roomMember: { findFirst: vi.fn() },
     auction: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
@@ -273,10 +276,27 @@ function liveAuction() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
+  vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue(null);
+  vi.mocked(prisma.roomMember.findFirst).mockResolvedValue(null);
   tx.user.findUnique.mockResolvedValue({ coins: 1000 });
 });
 
 describe('createListing capacity races', () => {
+  it('refuses to escrow a copy fielded in an active duel', async () => {
+    vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue({ id: 'duel' } as never);
+    expect(
+      await createListing('seller', {
+        userCardId: 'copy-1',
+        startingBid: 100,
+        buyoutPrice: null,
+        durationHours: 24,
+      }),
+    ).toEqual({ kind: 'battle_locked' });
+    expect(tx.auction.create).not.toHaveBeenCalled();
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+  });
+
   it('rechecks a rival listing after a serialization conflict instead of listing the same copy twice', async () => {
     vi.mocked(prisma.$transaction).mockRejectedValueOnce({ code: 'P2034' });
     tx.userCard.findUnique.mockResolvedValue({ id: 'copy-1', userId: 'seller', isFavorite: false });

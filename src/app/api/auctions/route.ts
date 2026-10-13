@@ -221,6 +221,11 @@ export async function POST(request: Request) {
           code: FAVORITE_LOCK_CODE,
           userCardId: parsed.input.userCardId,
         });
+      case 'battle_locked':
+        return fail('A card fielded in a battle cannot be auctioned until the match ends.', 409, {
+          code: 'COPY_IN_BATTLE',
+          userCardId: parsed.input.userCardId,
+        });
       case 'already_listed':
         return fail('That copy is already listed.', 409);
       case 'capped':

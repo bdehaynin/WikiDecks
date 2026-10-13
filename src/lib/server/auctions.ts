@@ -16,6 +16,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 
 import {
   escrowMovement,
@@ -73,6 +74,7 @@ export type CreateListingResult =
   | { kind: 'not_found' }
   | { kind: 'not_owned' }
   | { kind: 'favorited' }
+  | { kind: 'battle_locked' }
   | { kind: 'already_listed' }
   | { kind: 'capped'; cap: number; activeCount: number };
 
@@ -87,6 +89,10 @@ export async function createListing(
     try {
       return await prisma.$transaction(
         async (tx) => {
+          await lockUserCardRows(tx, [input.userCardId]);
+          if (await hasBattleLockedCopy(tx, [input.userCardId])) {
+            return { kind: 'battle_locked' } as const;
+          }
           const copy = await tx.userCard.findUnique({
             where: { id: input.userCardId },
             select: { id: true, userId: true, isFavorite: true },

@@ -27,6 +27,7 @@ import { resolveCardImage } from '@/lib/artwork-overrides';
 import { sharedCollectionTag, rollCardVariant, type CardVariant } from '@/lib/cards/variants';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { TRADE_PENDING } from '../trades';
+import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 
 /**
  * Copies consumed per craft, by input tier - the full six-rung ladder, with
@@ -113,7 +114,7 @@ export type TradeUpResult =
   | { kind: 'mixed_rarity' }
   | { kind: 'no_higher_tier' }
   | { kind: 'wrong_count'; expected: number; actual: number }
-  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' }
+  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' }
   | { kind: 'exhausted' };
 
 export type TradeUpBulkResult =
@@ -127,7 +128,7 @@ export type TradeUpBulkResult =
   | { kind: 'mixed_rarity' }
   | { kind: 'no_higher_tier' }
   | { kind: 'wrong_count'; expected: number; actual: number }
-  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' }
+  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' }
   | { kind: 'exhausted' };
 
 /**
@@ -150,7 +151,10 @@ export function validateBulkTradeUpInput(
 // Interactive-transaction client: same model delegates as `prisma`, minus
 // the transaction entry points. Keeps the group helpers typed without
 // importing generated internals.
-type Tx = Pick<typeof prisma, 'userCard' | 'auction' | 'tradeCard' | 'card'>;
+type Tx = Pick<
+  typeof prisma,
+  'userCard' | 'auction' | 'tradeCard' | 'card' | '$queryRaw' | 'tacticalDuel' | 'roomMember'
+>;
 
 interface LoadedCopy {
   id: string;
@@ -251,6 +255,7 @@ async function loadAndGuard(
 ): Promise<
   { ok: true; copies: LoadedCopy[] } | { ok: false; result: Exclude<TradeUpResult, { kind: 'ok' }> }
 > {
+  await lockUserCardRows(tx, userCardIds);
   const copies = (await tx.userCard.findMany({
     where: { id: { in: userCardIds } },
     select: {
@@ -264,6 +269,9 @@ async function loadAndGuard(
     return { ok: false, result: { kind: 'not_found' } as const };
   if (copies.some((copy) => copy.userId !== userId))
     return { ok: false, result: { kind: 'not_owned' } as const };
+  if (await hasBattleLockedCopy(tx, userCardIds)) {
+    return { ok: false, result: { kind: 'locked', reason: 'IN_BATTLE' } as const };
+  }
   if (copies.some((copy) => copy.inAuction)) {
     return { ok: false, result: { kind: 'locked', reason: 'IN_AUCTION' } as const };
   }

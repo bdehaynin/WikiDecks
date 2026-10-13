@@ -48,7 +48,9 @@ export async function POST(request: Request) {
       case 'not_owned':
         return fail('You can only field cards you own.', 403);
       case 'locked':
-        return fail('That copy is on the auction block.', 409, { code: 'COPY_LOCKED' });
+        return fail('That copy is on the auction block or fielded in another battle.', 409, {
+          code: 'COPY_LOCKED',
+        });
       case 'ok':
         return NextResponse.json({ roomId: result.roomId, ready: result.ready });
     }

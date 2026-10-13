@@ -27,6 +27,9 @@ import { TRADE_UP_PANEL } from '@/components/trade-up-panel';
 
 vi.mock('@/lib/prisma', () => {
   const tx = {
+    $queryRaw: vi.fn(),
+    tacticalDuel: { findFirst: vi.fn() },
+    roomMember: { findFirst: vi.fn() },
     userCard: { findMany: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
     auction: { findFirst: vi.fn() },
     tradeCard: { findFirst: vi.fn() },
@@ -85,6 +88,9 @@ function idList(count: number, prefix = 'id'): string[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
+  vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue(null);
+  vi.mocked(prisma.roomMember.findFirst).mockResolvedValue(null);
   mockedAuction.mockResolvedValue(null);
   mockedTradeCard.mockResolvedValue(null);
 });
@@ -200,6 +206,18 @@ describe('tradeUp wrong-count guard', () => {
 });
 
 describe('tradeUp consumption per tier', () => {
+  it('does not consume copies that are fielded in an active battle', async () => {
+    const ids = idList(4);
+    mockGuard(ids, 'COMMON');
+    vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue({ id: 'duel' } as never);
+
+    expect(await tradeUp('u-1', ids)).toEqual({
+      kind: 'locked',
+      reason: 'IN_BATTLE',
+    });
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['COMMON', 4, 'PC'],
     ['PC', 6, 'RARE'],

@@ -39,6 +39,7 @@ import { isTransactionConflict } from './transaction-errors';
 import type { AvatarCardView } from '@/lib/avatar';
 import { RARITY_LABELS, RARITY_POWER_BONUS, type RarityTier } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
+import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 
 /** Retry database-only critical sections after conflicts, including insert races. */
 async function guildTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -602,6 +603,7 @@ export async function giftWishlistCard(
   // Serialize the daily receipt count, spare-copy count and transfer. A
   // concurrent gift must re-read after the first one commits.
   return guildTransaction(async (tx) => {
+    await lockUserCardRows(tx, [userCardId]);
     const giverMembership = await tx.guildMember.findUnique({
       where: { userId: giverId },
       select: { guildId: true },
@@ -621,6 +623,7 @@ export async function giftWishlistCard(
     if (!copy || copy.userId !== giverId) return { kind: 'not_owned' } as const;
     if (copy.isFavorite) return { kind: 'favorited' } as const;
     if (copy.inAuction) return { kind: 'locked' } as const;
+    if (await hasBattleLockedCopy(tx, [userCardId])) return { kind: 'locked' } as const;
     const live = await tx.auction.findFirst({
       where: { userCardId, status: 'ACTIVE' },
       select: { id: true },

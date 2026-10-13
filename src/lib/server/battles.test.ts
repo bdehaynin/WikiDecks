@@ -6,10 +6,10 @@ vi.mock('./duels', () => ({ consumeDuelAllowance: vi.fn() }));
 vi.mock('@/lib/prisma', () => {
   const tx = {
     $queryRaw: vi.fn(async () => []),
-    tacticalDuel: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
+    tacticalDuel: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), create: vi.fn() },
     battleRoom: { findUnique: vi.fn(), update: vi.fn(), createMany: vi.fn() },
     battleAnswer: { findUnique: vi.fn(), create: vi.fn(), count: vi.fn() },
-    roomMember: { update: vi.fn(), findMany: vi.fn(), create: vi.fn() },
+    roomMember: { update: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn() },
     userCard: { findMany: vi.fn(), findUnique: vi.fn() },
     user: { update: vi.fn(), findUnique: vi.fn() },
     auction: { findFirst: vi.fn() },
@@ -28,6 +28,7 @@ import {
   acceptChallenge,
   answerInvite,
   createRoom,
+  launchRoom,
 } from './battles';
 import { consumeDuelAllowance } from './duels';
 
@@ -71,6 +72,8 @@ function activeDuel() {
 beforeEach(() => {
   vi.clearAllMocks();
   mock.userCard.findMany.mockResolvedValue([]);
+  mock.tacticalDuel.findFirst.mockResolvedValue(null);
+  mock.roomMember.findFirst.mockResolvedValue(null);
   mock.guildMember.findFirst.mockResolvedValue(null);
   mock.guildMember.findUnique.mockResolvedValue(null);
   mock.user.findUnique.mockResolvedValue({ id: 'b' });
@@ -84,6 +87,23 @@ beforeEach(() => {
 });
 
 describe('battle allowance validation', () => {
+  it('blocks accepting a challenge when either deck is already fielded elsewhere', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      id: 'duel',
+      challengerId: 'a',
+      opponentId: 'b',
+      status: 'CHALLENGED',
+      challengerDeck: ['a1', 'a2', 'a3'],
+    } as never);
+    mock.tacticalDuel.findFirst.mockResolvedValue({ id: 'other-duel' } as never);
+
+    expect(await acceptChallenge('b', 'duel', ['b1', 'b2', 'b3'], 3)).toEqual({
+      kind: 'locked',
+    });
+    expect(mock.userCard.findMany).not.toHaveBeenCalled();
+    expect(consumeDuelAllowance).not.toHaveBeenCalled();
+  });
+
   it('retries room-code collisions using a conflict-safe insert', async () => {
     mock.userCard.findUnique.mockResolvedValue({ id: 'a1', userId: 'a', inAuction: false });
     mock.battleRoom.createMany
@@ -135,6 +155,27 @@ describe('battle allowance validation', () => {
       3,
       expect.objectContaining({ user: mock.user, tacticalDuel: mock.tacticalDuel }),
     );
+  });
+});
+
+describe('group room launch', () => {
+  it('refuses to launch after a ready member no longer owns their selected copy', async () => {
+    mock.battleRoom.findUnique.mockResolvedValue({
+      id: 'room',
+      hostId: 'a',
+      status: 'LOBBY',
+      members: [
+        { userId: 'a', userCardId: 'a1', ready: true },
+        { userId: 'b', userCardId: 'b1', ready: true },
+      ],
+    } as never);
+    mock.userCard.findMany.mockResolvedValue([
+      { id: 'a1', userId: 'a', inAuction: false },
+      { id: 'b1', userId: 'other', inAuction: false },
+    ] as never);
+
+    expect(await launchRoom('a', 'room')).toEqual({ kind: 'locked' });
+    expect(mock.battleRoom.update).not.toHaveBeenCalled();
   });
 });
 

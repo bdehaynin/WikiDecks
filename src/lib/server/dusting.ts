@@ -10,26 +10,27 @@
  *
  * ## Locked copies cannot be dusted
  *
- * Copies backing an ACTIVE auction (explicit `inAuction` flag or a live row
- * as a safety net) and copies pinned in a PENDING trade are refused with
- * `locked`. Favorited copies are refused with `favorited`: the star is a
- * lock against accidental loss. Deleting any of them would strand someone
- * else's escrow, break a proposal the receiver is about to accept, or
- * destroy a card the player explicitly protected.
+ * Copies backing an ACTIVE auction, pinned in a PENDING trade, or fielded in
+ * an active battle are refused with `locked`. Favorited copies are refused
+ * with `favorited`: the star is a lock against accidental loss. Deleting any
+ * of them would strand escrow, break a proposal or match, or destroy a card
+ * the player explicitly protected.
  */
 
 import { prisma } from '@/lib/prisma';
 import { DUST_COINS } from '../card-details';
 import { TRADE_PENDING } from '../trades';
+import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 
 export type DustResult =
   | { kind: 'ok'; userCardId: string; coinsCredited: number; coins: number }
   | { kind: 'not_found' }
   | { kind: 'favorited' }
-  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' };
+  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' };
 
 export async function dustUserCard(userId: string, userCardId: string): Promise<DustResult> {
   return prisma.$transaction(async (tx) => {
+    await lockUserCardRows(tx, [userCardId]);
     const copy = await tx.userCard.findUnique({
       where: { id: userCardId },
       select: { id: true, userId: true, inAuction: true, isFavorite: true },
@@ -38,6 +39,9 @@ export async function dustUserCard(userId: string, userCardId: string): Promise<
 
     if (copy.isFavorite) return { kind: 'favorited' } as const;
     if (copy.inAuction) return { kind: 'locked', reason: 'IN_AUCTION' } as const;
+    if (await hasBattleLockedCopy(tx, [userCardId])) {
+      return { kind: 'locked', reason: 'IN_BATTLE' } as const;
+    }
     const liveAuction = await tx.auction.findFirst({
       where: { userCardId, status: 'ACTIVE' },
       select: { id: true },

@@ -15,6 +15,7 @@ import 'server-only';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
+import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import type { Prisma } from '@/generated/prisma/client';
 import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
 import {
@@ -356,6 +357,7 @@ export type RespondResult =
   | { kind: 'stale'; userCardId: string }
   | { kind: 'favorited'; userCardId: string }
   | { kind: 'locked'; userCardId: string }
+  | { kind: 'battle_locked'; userCardId: string }
   | { kind: 'insufficient_funds'; side: TradeSide };
 
 /**
@@ -399,7 +401,7 @@ export async function respondTrade(
 ): Promise<RespondResult> {
   try {
     return await tradeTransaction(async (tx) => {
-      const trade = await tx.trade.findUnique({
+      let trade = await tx.trade.findUnique({
         where: { id: tradeId },
         include: {
           offeredCards: {
@@ -452,6 +454,26 @@ export async function respondTrade(
         } as const;
       }
 
+      // Lock all copies before the final ownership and battle checks. Battle
+      // activation takes the same row locks, so either the swap wins first
+      // and the battle sees new ownership, or the battle wins and this swap
+      // stays pending until it ends.
+      const offeredCopyIds = trade.offeredCards.map((slot) => slot.userCardId);
+      await lockUserCardRows(tx, offeredCopyIds);
+      const currentTrade = await tx.trade.findUnique({
+        where: { id: tradeId },
+        include: {
+          offeredCards: {
+            include: {
+              userCard: { select: { id: true, userId: true, cardId: true, isFavorite: true } },
+            },
+          },
+        },
+      });
+      if (!currentTrade) return { kind: 'not_found' } as const;
+      if (currentTrade.status !== TRADE_PENDING) return { kind: 'not_pending' } as const;
+      trade = currentTrade;
+
       // ACCEPT - the atomic swap. Re-verify everything inside this
       // transaction: holdings may have moved since the proposal. A star added
       // after proposing locks the swap: favoriting protects the copy even
@@ -466,6 +488,13 @@ export async function respondTrade(
         side: (slot.side === 'RECEIVER' ? 'RECEIVER' : 'SENDER') as TradeSide,
         ownerId: slot.userCard.userId,
       }));
+
+      if (await hasBattleLockedCopy(tx, offeredCopyIds)) {
+        const lockedCopyId = offeredCopyIds.find((id) =>
+          slots.some((slot) => slot.userCardId === id),
+        );
+        return { kind: 'battle_locked', userCardId: lockedCopyId ?? offeredCopyIds[0]! } as const;
+      }
 
       const lockedRows = await tx.auction.findMany({
         where: { userCardId: { in: slots.map((slot) => slot.userCardId) }, status: 'ACTIVE' },

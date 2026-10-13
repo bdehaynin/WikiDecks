@@ -59,6 +59,14 @@ describe('POST /api/collection/dust', () => {
     expect((await POST(post({ userCardId: 'c-1' }))).status).toBe(409);
   });
 
+  it('does not recycle a card that is fielded in battle', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedDust.mockResolvedValue({ kind: 'locked', reason: 'IN_BATTLE' });
+    const res = await POST(post({ userCardId: 'c-1' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual(expect.objectContaining({ code: 'COPY_IN_BATTLE' }));
+  });
+
   it('recycles unlocked copies', async () => {
     mockedUserId.mockResolvedValue('u-1');
     mockedDust.mockResolvedValue({

@@ -47,6 +47,7 @@ import {
 } from '../battles';
 import { validateDeck } from '../duels';
 import { consumeDuelAllowance } from './duels';
+import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 
 // ---------------------------------------------------------------------------
 // Shared quiz cache (per-process, TTL)
@@ -241,6 +242,8 @@ export async function createChallenge(
   if (!opponent) return { kind: 'opponent_not_found' } as const;
 
   return prisma.$transaction(async (tx) => {
+    await lockUserCardRows(tx, deck.ids);
+    if (await hasBattleLockedCopy(tx, deck.ids)) return { kind: 'locked' } as const;
     const copies = await tx.userCard.findMany({
       where: { id: { in: deck.ids } },
       select: { id: true, userId: true, inAuction: true },
@@ -316,6 +319,10 @@ export async function acceptChallenge(
     if (!duel) return { kind: 'not_found' } as const;
     if (duel.opponentId !== opponentId) return { kind: 'not_opponent' } as const;
     if (duel.status !== TACTICAL_STATUS.CHALLENGED) return { kind: 'not_challenged' } as const;
+
+    const fieldedCopyIds = [...duel.challengerDeck, ...deck.ids];
+    await lockUserCardRows(tx, fieldedCopyIds);
+    if (await hasBattleLockedCopy(tx, fieldedCopyIds)) return { kind: 'locked' } as const;
 
     const challengerCopies = await tx.userCard.findMany({
       where: { id: { in: duel.challengerDeck } },
@@ -948,6 +955,8 @@ export async function createRoom(
 
   try {
     return await prisma.$transaction(async (tx) => {
+      await lockUserCardRows(tx, [userCardId]);
+      if (await hasBattleLockedCopy(tx, [userCardId])) return { kind: 'locked' } as const;
       const copy = await loadCopy(tx, userCardId);
       if (!copy || copy.userId !== hostId) return { kind: 'not_owned' } as const;
       if (copy.inAuction) return { kind: 'locked' } as const;
@@ -1027,6 +1036,8 @@ export async function joinRoom(
     });
     if (existing) return { kind: 'already_joined' } as const;
 
+    await lockUserCardRows(tx, [userCardId]);
+    if (await hasBattleLockedCopy(tx, [userCardId])) return { kind: 'locked' } as const;
     const copy = await loadCopy(tx, userCardId);
     if (!copy || copy.userId !== userId) return { kind: 'not_owned' } as const;
     if (copy.inAuction) return { kind: 'locked' } as const;
@@ -1166,6 +1177,8 @@ export async function answerInvite(
       return { kind: 'ok', roomId: room.id, status: INVITE_STATUS.ACCEPTED } as const;
     }
 
+    await lockUserCardRows(tx, [userCardId]);
+    if (await hasBattleLockedCopy(tx, [userCardId])) return { kind: 'locked' } as const;
     const copy = await loadCopy(tx, userCardId);
     if (!copy || copy.userId !== inviteeId) return { kind: 'not_owned' } as const;
     if (copy.inAuction) return { kind: 'locked' } as const;
@@ -1218,17 +1231,22 @@ export async function setReady(
     });
     if (!member) return { kind: 'not_member' } as const;
 
-    let nextCardId = member.userCardId;
-    if (typeof userCardId === 'string' && userCardId !== '' && userCardId !== member.userCardId) {
-      const copy = await loadCopy(tx, userCardId);
+    const selectingCard =
+      typeof userCardId === 'string' && userCardId !== '' && userCardId !== member.userCardId;
+    const nextCardId = selectingCard ? (userCardId as string) : member.userCardId;
+    if (ready || selectingCard) {
+      await lockUserCardRows(tx, [nextCardId]);
+      const copy = await loadCopy(tx, nextCardId);
       if (!copy || copy.userId !== userId) return { kind: 'not_owned' } as const;
       if (copy.inAuction) return { kind: 'locked' } as const;
       const live = await tx.auction.findFirst({
-        where: { userCardId, status: 'ACTIVE' },
+        where: { userCardId: nextCardId, status: 'ACTIVE' },
         select: { id: true },
       });
       if (live) return { kind: 'locked' } as const;
-      nextCardId = userCardId;
+      if (ready && (await hasBattleLockedCopy(tx, [nextCardId], roomId))) {
+        return { kind: 'locked' } as const;
+      }
     }
 
     await tx.roomMember.update({
@@ -1245,7 +1263,8 @@ export type LaunchResult =
   | { kind: 'forbidden' }
   | { kind: 'not_lobby' }
   | { kind: 'too_few' }
-  | { kind: 'not_ready' };
+  | { kind: 'not_ready' }
+  | { kind: 'locked' };
 
 export async function launchRoom(
   hostId: string,
@@ -1260,7 +1279,7 @@ export async function launchRoom(
         id: true,
         hostId: true,
         status: true,
-        members: { select: { userCardId: true, ready: true } },
+        members: { select: { userId: true, userCardId: true, ready: true } },
       },
     });
     if (!room) return { kind: 'not_found' } as const;
@@ -1268,6 +1287,29 @@ export async function launchRoom(
     if (room.status !== ROOM_STATUS.LOBBY) return { kind: 'not_lobby' } as const;
     if (room.members.length < 2) return { kind: 'too_few' } as const;
     if (room.members.some((member) => !member.ready)) return { kind: 'not_ready' } as const;
+
+    const fieldedCopyIds = room.members.map((member) => member.userCardId);
+    await lockUserCardRows(tx, fieldedCopyIds);
+    if (await hasBattleLockedCopy(tx, fieldedCopyIds, roomId)) return { kind: 'locked' } as const;
+    const copies = await tx.userCard.findMany({
+      where: { id: { in: fieldedCopyIds } },
+      select: { id: true, userId: true, inAuction: true },
+    });
+    const byId = new Map(copies.map((copy) => [copy.id, copy]));
+    if (
+      copies.length !== fieldedCopyIds.length ||
+      room.members.some((member) => {
+        const copy = byId.get(member.userCardId);
+        return !copy || copy.userId !== member.userId || copy.inAuction;
+      })
+    ) {
+      return { kind: 'locked' } as const;
+    }
+    const liveAuction = await tx.auction.findFirst({
+      where: { userCardId: { in: fieldedCopyIds }, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (liveAuction) return { kind: 'locked' } as const;
 
     // Sequence every fielded card in random order (Fisher-Yates).
     const order = room.members.map((member) => member.userCardId);

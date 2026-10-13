@@ -47,6 +47,12 @@ export async function POST(request: Request) {
         return fail('Need at least 2 players to launch.', 409, { code: 'TOO_FEW' });
       case 'not_ready':
         return fail('Every seat must be ready first.', 409, { code: 'NOT_READY' });
+      case 'locked':
+        return fail(
+          'A fielded card changed or is already in another battle. Update the deck before launching.',
+          409,
+          { code: 'COPY_IN_BATTLE' },
+        );
       case 'ok':
         return NextResponse.json({ roomId: result.roomId, rounds: result.rounds });
     }
