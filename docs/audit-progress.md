@@ -1,0 +1,72 @@
+# WikiDecks overnight quality audit
+
+Branch: `codex/overnight-quality-audit`. Started 2026-10-12.
+
+## Scope and continuation
+
+The user requested continued autonomous audit and improvements on this branch. Keep changes off `main`; verify changes and push reviewable branch checkpoints. Do not apply unreviewed schema migrations to production. Validate payments in test mode, without live charges. Never print credentials.
+
+## Requested work
+
+- [ ] Centered circular pack selector: immediate neighbors, smooth last/first wrap, selected purchase panel always matches.
+- [ ] Short consistent card summaries by default, article lead only in detail view; uniform footer separator.
+- [ ] Interactive favorite stars on owned cards including fresh pulls, with collection favorites filtering.
+- [ ] One notification control per viewport/drawer; no duplicate hidden polling.
+- [ ] Reuse collection rarity filter styling everywhere.
+- [ ] Catalog wishlist filter, full catalog counts by rarity and total, sort by rarity/title/ATK/DEF.
+- [ ] WikiMasters observed card/scoring behavior, with evidence and limits rather than invented formulas.
+- [ ] Duel and battle reference comparison, correctness, concurrency and retry tests.
+- [ ] Guild, friends, trades, messages and auction correctness/security audit.
+- [ ] Database query bounds, projections, indexes, connection pooling and launch scalability.
+- [ ] Vercel configuration/deployment and preview isolation verification.
+- [ ] Neon configuration/branch isolation/retention audit.
+- [ ] Cloudflare DNS/Turnstile action/hostname validation audit.
+- [ ] Stripe webhook/payment/subscription test validation and live readiness audit.
+- [ ] Desktop/mobile browser QA and full production build/test verification.
+
+## Evidence and findings
+
+- WikiMasters authenticated `/global-collection`: grid card `1984 (roman)` displays a one-line description; clicking it populates the card body's lead paragraphs in its inspector. Inspector separately exposes Q-Score, ATK, DEF and 30-day views. Visible values do not establish the private scoring formula.
+- Existing WikiDecks pack carousel couples CSS scrolling with index updates and timer-based echo suppression, allowing scroll state to override the clicked selection. Replacing with one controlled circular index avoids this source of disagreement.
+- Existing normal WikiCard faces prefer `extract` over `snippet`, contrary to the requested behavior. Pack opening also deliberately injects the extract after a timer; remove that behavior.
+- Mobile navigation drawer renders its own logo/notification header and a second one inside SidebarBody. Desktop/mobile hidden bell instances also mount simultaneously.
+
+See `audit-duels.md` and `audit-infrastructure.md` for bounded investigation reports as they become available.
+
+## Validation / remaining limits
+
+In progress. Report individual verified paths separately from untested live behavior. Hundreds of thousands of concurrent users is a future capacity target, not a capacity proven by source review or a small test run.
+
+### Implementation checkpoint — October 13
+
+Implemented, with browser acceptance still pending:
+
+- Controlled circular pack selection with centered selected cover, immediate wraparound neighbors, keyboard focus, and swipe/tap suppression. Tests repeatedly cross the last/first boundary.
+- Short cleaned summary on normal cards; article text loads in the inspector. Footer separator is anchored to the stats row.
+- Real owned-copy favorite buttons, including exact IDs returned by fresh pulls. Duplicate article pulls retain separate copy IDs and their individual variants. Landing and selection-only pickers remain without favorite controls.
+- One mounted notification control per desktop/mobile/drawer state. Feed and presence polling pause offline/hidden and avoid overlapping requests.
+- Shared Collection-style rarity chips across catalog, collection, auctions, collection sets, and trade picker. Catalog supports wishlist-only, rarity/title/ATK/DEF sorting, global total and per-rarity counts, and stale-response protection.
+- Server-backed wishlist membership lookup and notification preference, with optimistic rollback on errors. Feed queries respect the persisted preference. Requires the prepared branch migration.
+- Distinct-article ownership for set completion: duplicate copies cannot substitute for missing members. Serializable claims retry conflicts and preserve the unique payout ledger.
+- Market summary aggregates in SQL, returning at most six rarity rows. Thirty-day statistics now use all qualifying sales rather than the twenty-item recent-sales display limit.
+- Compact card projections omit article extracts in catalog, collection, and pack source queries; pack responses preserve the sensitive-content flag. Pack and set source queries remain unbounded and require further work before a large catalogue.
+- Turnstile validates expected action and hostname, uses a ten-second timeout, rejects test secrets and empty/localhost allowlists in Production, and fails closed if a deployed Preview lacks its secret. Official dummy-key metadata exception applies only outside Production. Existing production widget configuration was not changed.
+- Duel, guild, friendship, auction, and Stripe transaction fixes are described in the dedicated reports. Scoring reconstruction is empirical; stored stats were deliberately not rebalanced.
+
+Validation checkpoint: final production build succeeds; `npm run verify` passes TypeScript, ESLint and repository formatting; all **1,159 tests in 138 files pass**. No schema migration has been applied to Production.
+
+### Runtime checkpoint — October 13, morning
+
+- Vercel dashboard is authenticated and accessible. Database, unpooled database, Neon branch marker and Turnstile variables have separate Production/Preview scopes. Their write-only values were not revealed, so the deployed branch mapping is still unproven.
+- Stripe API and webhook secrets were shared across Production/Preview. Their scope was narrowed to Production only, preserving existing values. Vercel confirmed the save; existing deployments retain their old environment until replaced. Screenshot: ignored `.cache/vercel-stripe-production-scope.jpg`.
+- Application guards now reject live Stripe keys/events in Preview and test keys/events in Production. PRO displays use the approved $7.99/month constant. Checkout validates active USD monthly amount/interval/mode and refuses an old pending session with a different price ID.
+- The schema-only Neon Preview branch had no Prisma history. A read-only diff proved it identical to `main`, then the thirty main migrations were baselined and all three audit migrations applied there. A final schema diff reported no difference. Production was not targeted.
+- Synthetic users/cards were seeded only in that verified Preview endpoint. Local dev targets its pooled connection with TLS `verify-full`, official Turnstile dummy keys and deliberately invalid Stripe credentials. Fixture scripts/credentials remain in ignored `.cache`.
+- Real Postgres concurrency run `5c6af039` passed: rival accepts yielded `ok/not_pending`, duplicate listings `ok/already_listed`, competing bids `too_low/ok` with conserved escrow, parallel settlement wrote exactly one sale/transferred copy, and final-seat guild joins yielded `full/ok` without exceeding capacity.
+- This run exposed Prisma 7 adapter commit conflicts (`DriverAdapterError.cause.kind = TransactionWriteConflict`) that were missed by P2034-only retry checks. The installed adapter maps PostgreSQL 40001/40P01 to that shape. Shared conflict classification and bounded whole-transaction retries now cover auction, guild, trade and collection rewards; tests reject unrelated/message-only errors.
+- Desktop browser verified the selected panel/cover match across 1→10→1, and PRO shows $7.99. Opening replaces selection with the reveal stage. An exact fresh-copy star persisted through the API, loaded article text replaced the short summary in details, and an unstarred copy was listed contextually without leaving the pack. At 390×844 the listing dialog and reveal controls fit; only one notification bell is mounted. Screenshot: ignored `.cache/audit-mobile-pack-reveal.jpg` (synthetic fixture artwork/text).
+- Runtime found missing optional `/audio/pack-open.mp3` and `/audio/bgm-ambient.mp3` assets (404); sound handling needs follow-up. Browser acceptance is partial, not all-screen approval.
+- Mobile collection favorites persist after reload and filter to the correct owned copy. Browser testing exposed unfiltered totals driving the “Show more” action; the API now returns `filteredCount` separately, and the corrected browser no longer offers nonexistent remaining favorites.
+- Sandbox payment testing needs a Preview-only Stripe test API key. The owner has been asked to enter it directly in Vercel (never chat). A separate Preview test webhook/secret and test PRO price still need configuring and validating after the deployment URL is available.
+
+Still required: remaining rendered desktop/mobile acceptance, deployed Preview environment mapping and replacement of old previews, real sandbox Checkout/webhook lifecycle validation, remaining social/message checks and complete battle sessions, bounded large-catalog pack/set queries and history pagination, and representative load testing beyond the bounded concurrency scenarios above. Do not present this checkpoint as launch approval or completed infrastructure verification.

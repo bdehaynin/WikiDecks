@@ -25,6 +25,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { planPackCopies } from '@/lib/server/pack-copies';
 import { computeBoosters } from '@/lib/boosters';
 import { limitsForUser } from '@/lib/pro';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
     return fail('The card catalogue is empty. Run `npm run db:seed` first.', 503);
   }
 
+  const copyPlan = planPackCopies(userId, opening.cards, opening.variants);
   const result = await prisma.$transaction(async (tx) => {
     // Optimistic concurrency: only spend when the counter is exactly what
     // the reconciliation above read. A concurrent open wins the race and
@@ -101,17 +103,7 @@ export async function POST(request: Request) {
     });
     if (spent.count === 0) return { kind: 'conflict' as const };
 
-    const granted = await tx.userCard.createMany({
-      data: opening.cards.map((card, index) => {
-        const variant = opening.variants[index] ?? { isFullArt: false, isShiny: false };
-        return {
-          userId,
-          cardId: card.id,
-          isFullArt: variant.isFullArt,
-          isShiny: variant.isShiny,
-        };
-      }),
-    });
+    const granted = await tx.userCard.createMany({ data: copyPlan.data });
     return { kind: 'ok' as const, grantedCount: granted.count };
   });
 
@@ -142,7 +134,7 @@ export async function POST(request: Request) {
   const after = computeBoosters(remaining, reconciled.lastRefillAt, Date.now(), refillMs);
   return NextResponse.json(
     {
-      opening,
+      opening: { ...opening, cards: copyPlan.cards },
       granted: result.grantedCount,
       duplicates: opening.cards.length - result.grantedCount,
       boosters: remaining,

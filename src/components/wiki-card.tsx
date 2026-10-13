@@ -11,6 +11,8 @@ import { cardBackgroundUrl } from '@/lib/card-backgrounds';
 import { HOLO_BORDER, rarityStyle } from '@/lib/rarity-styles';
 import { useArtworkBlur } from '@/lib/settings';
 import type { DisplayCard } from '@/lib/card-types';
+import { cardSummary } from '@/lib/card-summary';
+import { CardFavoriteButton } from './cards/card-favorite-button';
 
 /**
  * Saturated pastel skins per tier: the frame carries a strong saturated
@@ -129,12 +131,15 @@ interface WikiCardProps {
    * Defaults to a static star reflecting `card.isFavorite`.
    */
   action?: React.ReactNode;
+  onFavoriteChange?: (value: boolean) => void;
   /**
    * Open the card details modal. When present the whole card becomes a
    * keyboard-operable button (Enter/Space) with a pointer cursor; when
    * absent the card stays a static article - server-render friendly.
    */
   onSelect?: (card: DisplayCard) => void;
+  /** Optional context for a sequence, e.g. the card's position in a pack. */
+  selectLabel?: string;
   /**
    * Pull treatment. Defaults to the variant carried by the card itself
    * (fresh openings and owned copies) - standard printing otherwise.
@@ -167,7 +172,9 @@ export function WikiCard({
   className,
   revealDelayMs,
   action,
+  onFavoriteChange,
   onSelect,
+  selectLabel,
   variant,
   size = 'md',
 }: WikiCardProps) {
@@ -198,7 +205,7 @@ export function WikiCard({
   const blurred = blurArtwork && sensitive && !revealed;
   // Body copy: the article lead when the backend has loaded it, the
   // one-line summary until then (older rows predate the column).
-  const bodyText = card.extract?.trim() ? card.extract : card.snippet;
+  const bodyText = cardSummary(card.snippet, card.extract);
   // Detail faces lead with the full excerpt; grid faces keep the compact
   // two-liner. The blur decision never depends on this text: it reads the
   // stored `isSensitive` flag (resolved server-side before first paint),
@@ -225,6 +232,7 @@ export function WikiCard({
       onKeyDown={
         selectable
           ? (event) => {
+              if ((event.target as HTMLElement).closest('button')) return;
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
                 onSelect(card);
@@ -234,7 +242,7 @@ export function WikiCard({
       }
       role={selectable ? 'button' : undefined}
       tabIndex={selectable ? 0 : undefined}
-      aria-label={selectable ? `View details for ${card.displayTitle}` : undefined}
+      aria-label={selectable ? (selectLabel ?? `View details for ${card.displayTitle}`) : undefined}
       title={selectable ? 'View details' : undefined}
       className={cn(
         'group relative flex aspect-[5/7] flex-col overflow-hidden rounded-2xl border-2 shadow-card',
@@ -349,7 +357,16 @@ export function WikiCard({
             </span>
             <VariantBadges treatment={treatment} />
           </span>
-          {action}
+          {action !== undefined ? (
+            action
+          ) : card.userCardId ? (
+            <CardFavoriteButton
+              userCardId={card.userCardId}
+              title={card.displayTitle}
+              isFavorite={card.isFavorite}
+              onChanged={onFavoriteChange}
+            />
+          ) : null}
         </div>
       </div>
 
@@ -377,7 +394,7 @@ export function WikiCard({
             {card.displayTitle}
           </h3>
           {detailExcerpt ? (
-            <p className="line-clamp-[10] min-h-0 flex-1 overflow-hidden px-0.5 text-center text-[10px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
+            <p className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-0.5 text-left text-[10px] leading-relaxed text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
               {detailExcerpt}
             </p>
           ) : bodyText ? (
@@ -394,9 +411,7 @@ export function WikiCard({
           {/* Raw Wikipedia categories stay in the data model (sets,
               search, quiz content) but off the physical card face. */}
 
-          <hr className="mx-0.5 mb-1.5 mt-2 border-white/25" />
-
-          <div className="mt-auto flex items-center justify-between px-1 pb-0.5 font-mono text-xs font-bold tabular-nums">
+          <div className="mt-auto flex shrink-0 items-center justify-between border-t border-white/25 px-1 pb-0.5 pt-2 font-mono text-xs font-bold tabular-nums">
             <span
               className="inline-flex items-center gap-1 text-red-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
               title={`Attack ${card.atk}`}

@@ -23,11 +23,31 @@ export function PresenceBeacon() {
 
   useEffect(() => {
     if (status !== 'authenticated' || !userId) return;
-    void sendHeartbeat().catch(() => undefined);
-    const timer = setInterval(() => {
-      void sendHeartbeat().catch(() => undefined);
-    }, HEARTBEAT_MS);
-    return () => clearInterval(timer);
+    let inFlight = false;
+    let lastSentAt = 0;
+    const heartbeat = async () => {
+      if (document.hidden || navigator.onLine === false || inFlight) return;
+      if (Date.now() - lastSentAt < HEARTBEAT_MS) return;
+      inFlight = true;
+      try {
+        await sendHeartbeat();
+        lastSentAt = Date.now();
+      } catch {
+        // Presence remains best effort; the next tick can retry.
+      } finally {
+        inFlight = false;
+      }
+    };
+    void heartbeat();
+    const resume = () => void heartbeat();
+    const timer = setInterval(resume, HEARTBEAT_MS);
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+    };
   }, [status, userId]);
 
   return null;

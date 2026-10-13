@@ -44,7 +44,9 @@ vi.mock('./player-provider', () => ({
   usePlayer: () => ({ coins: 88, isLoading: false, isPro: false, refresh: vi.fn() }),
 }));
 
-vi.mock('./notification-bell', () => ({ NotificationBell: () => null }));
+vi.mock('./notification-bell', () => ({
+  NotificationBell: () => <button aria-label="Notifications">Bell</button>,
+}));
 vi.mock('./mobile-install-banner', () => ({ MobileInstallBanner: () => null }));
 vi.mock('./search-palette', () => ({
   SearchPalette: () => null,
@@ -111,6 +113,18 @@ describe('AppShell bottom navigation', () => {
     expect(screen.queryByRole('dialog', { name: /navigation/i })).toBeNull();
     fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
     expect(screen.getByRole('dialog', { name: /navigation/i })).toBeTruthy();
+  });
+
+  it('mounts only one notification control with the mobile drawer open or closed', () => {
+    shell();
+    expect(screen.getAllByRole('button', { name: 'Notifications' })).toHaveLength(1);
+    fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
+    expect(screen.getAllByRole('button', { name: 'Notifications' })).toHaveLength(1);
+    expect(
+      within(screen.getByRole('dialog', { name: /navigation/i })).getAllByRole('link', {
+        name: 'WikiDecks',
+      }),
+    ).toHaveLength(1);
   });
 
   it('hides the bottom bar from guests', () => {

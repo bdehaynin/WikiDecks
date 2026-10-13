@@ -13,6 +13,7 @@
  * PRO subscription is live (deletion does not stop Stripe billing).
  */
 
+import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { signOut, useSession } from 'next-auth/react';
@@ -198,7 +199,9 @@ export function SettingsView() {
         </ul>
         <Link href="/pro" className="btn-ghost w-full sm:w-auto">
           <Crown className="h-4 w-4" aria-hidden />
-          {isPro ? 'Manage PRO ($9.99 USD/mo)' : 'Get PRO - $9.99 USD/month'}
+          {isPro
+            ? `Manage PRO ($${PRO_PRICE_USD_MONTHLY.toFixed(2)} USD/mo)`
+            : `Get PRO - $${PRO_PRICE_USD_MONTHLY.toFixed(2)} USD/month`}
         </Link>
       </section>
 

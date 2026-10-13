@@ -150,7 +150,7 @@ treatment.
 ## Payments and PRO
 
 Real money enters through Stripe, in two forms: one-time coin bundles and the
-**WikiDecks PRO** subscription ($9.99 USD/month). The `/pro` page sells both;
+**WikiDecks PRO** subscription ($7.99 USD/month). The `/pro` page sells both;
 every rule below lives in `src/lib/pro.ts` (pure, unit-tested) and is enforced
 in the routes, never just in the UI.
 
@@ -489,7 +489,7 @@ wiki-masters-english/
 | `STRIPE_SECRET_KEY`                  | for pay  | Stripe secret key (`sk_test_...` / `sk_live_...`)                             |
 | `STRIPE_WEBHOOK_SECRET`              | for pay  | Webhook signing secret (`whsec_...`) for `/api/stripe/webhook`                |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | for pay  | Publishable key (`pk_test_...` / `pk_live_...`) for checkout redirects        |
-| `STRIPE_PRO_PRICE_ID`                | for pay  | Recurring $9.99 USD/month PRO price (`price_...`)                             |
+| `STRIPE_PRO_PRICE_ID`                | for pay  | Recurring $7.99 USD/month PRO price (`price_...`)                             |
 | `SEED_DEMO_PASSWORD`                 | no       | Password for the seeded demo account (default `wikidecks-demo`)               |
 | `CRON_SECRET`                        | **yes**  | Bearer secret for `/api/cron/*` ticks (unset halts with 503)                  |
 | `CLOUDFLARE_TURNSTILE_SECRET_KEY`    | **yes**  | Bot-check secret (unset fails closed in production)                           |
@@ -1081,7 +1081,7 @@ depend on — a bad value fails the build fast rather than at 3 a.m.
 | `STRIPE_SECRET_KEY`                  | Yes      | `sk_live_…` for production.                                                                                             |
 | `STRIPE_WEBHOOK_SECRET`              | Yes      | Signing secret of the webhook below (`whsec_…`).                                                                        |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Yes      | `pk_live_…`.                                                                                                            |
-| `STRIPE_PRO_PRICE_ID`                | Yes      | Recurring $9.99 USD/month PRO price (`price_…`).                                                                        |
+| `STRIPE_PRO_PRICE_ID`                | Yes      | Recurring $7.99 USD/month PRO price (`price_…`).                                                                        |
 | `WIKIMEDIA_USER_AGENT`               | Yes      | Descriptive UA with contact, e.g. `wikidecks/1.0 (https://your.domain; you@domain)`. Generic UAs get HTTP 429 upstream. |
 | `SEED_DEMO_PASSWORD`                 | No       | Only for first-launch seeding; leave unset afterwards.                                                                  |
 | `WIKIPEDIA_*`                        | No       | Timeouts, cache TTL/size, retry counts — defaults in `.env.example` are sane.                                           |

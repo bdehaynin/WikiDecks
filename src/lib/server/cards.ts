@@ -34,6 +34,7 @@ import {
 import type { CardCollection, DisplayCard } from '@/lib/card-types';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { prisma } from '@/lib/prisma';
+import { CARD_FACE_SELECT } from './card-face-select';
 import { getCardProfiles, type CardProfile } from '@/lib/wikipedia';
 
 // ---------------------------------------------------------------------------
@@ -132,7 +133,7 @@ function rowToDisplayCard(row: {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
-  extract: string;
+  extract?: string;
   imageUrl: string | null;
   customImageUrl: string | null;
   rarity: RarityTier;
@@ -143,6 +144,7 @@ function rowToDisplayCard(row: {
   pageUrl: string | null;
   isFavorite: boolean;
   acquiredAt: Date | null;
+  isSensitive?: boolean;
 }): DisplayCard {
   // DB custom value first, then the override map, then the scraped thumbnail.
   const art = resolveCardImage({
@@ -169,6 +171,7 @@ function rowToDisplayCard(row: {
     categories: row.categories,
     pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
     isFavorite: row.isFavorite,
+    isSensitive: row.isSensitive,
     acquiredAt: row.acquiredAt?.toISOString() ?? null,
     degraded: [],
   };
@@ -221,6 +224,7 @@ export async function getCatalogueCards(limit: number): Promise<CardCollection> 
     try {
       const rows = await prisma.card.findMany({
         take: limit,
+        select: CARD_FACE_SELECT,
         orderBy: [{ rarity: 'desc' }, { pageviews: 'desc' }],
       });
 
@@ -281,7 +285,7 @@ export async function getFeaturedCards(limit = 4): Promise<DisplayCard[]> {
 export async function getPackDrawPool(): Promise<CardCollection> {
   if (await isDatabaseAvailable()) {
     try {
-      const rows = await prisma.card.findMany();
+      const rows = await prisma.card.findMany({ select: CARD_FACE_SELECT });
       if (rows.length > 0) {
         return {
           cards: rows.map((row) =>
@@ -333,7 +337,7 @@ export async function getCollectionCards(filters: CollectionFilters = {}): Promi
             }
           : {}),
       },
-      include: { card: true },
+      include: { card: { select: CARD_FACE_SELECT } },
       orderBy: { acquiredAt: 'desc' },
       take: 200,
     });

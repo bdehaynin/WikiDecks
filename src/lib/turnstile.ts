@@ -28,7 +28,16 @@ export interface VerifyTurnstileOptions {
   secret?: string;
   /** Defaults to global `fetch`. Injected in tests. */
   fetchImpl?: typeof fetch;
+  expectedAction?: 'signup' | 'pack_open';
+  expectedHostnames?: readonly string[];
+  timeoutMs?: number;
 }
+
+const TEST_SECRETS = new Set([
+  '1x0000000000000000000000000000000AA',
+  '2x0000000000000000000000000000000AA',
+  '3x0000000000000000000000000000000AA',
+]);
 
 /**
  * Verify a Turnstile token with Cloudflare.
@@ -51,9 +60,12 @@ export async function verifyTurnstileToken(
   options: VerifyTurnstileOptions = {},
 ): Promise<TurnstileVerdict> {
   const secret = options.secret ?? process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+  const production = process.env.VERCEL_ENV
+    ? process.env.VERCEL_ENV === 'production'
+    : process.env.NODE_ENV === 'production';
 
   if (!secret) {
-    if (process.env.NODE_ENV === 'production') {
+    if (production || process.env.VERCEL_ENV === 'preview') {
       console.error(
         '[turnstile] CLOUDFLARE_TURNSTILE_SECRET_KEY is not set - bot verification REFUSED. ' +
           'Set the secret key; nothing verifies until then.',
@@ -67,7 +79,24 @@ export async function verifyTurnstileToken(
     return { ok: true };
   }
 
-  if (typeof token !== 'string' || token.length === 0) {
+  const testSecret = TEST_SECRETS.has(secret);
+  if (production && testSecret) return { ok: false, reason: 'error' };
+  const hostnames =
+    options.expectedHostnames ??
+    process.env.TURNSTILE_HOSTNAMES?.split(',')
+      .map((host) => host.trim())
+      .filter(Boolean) ??
+    (production ? ['wiki-decks.com'] : []);
+  if (production && hostnames.length === 0) return { ok: false, reason: 'error' };
+  if (
+    production &&
+    hostnames.some(
+      (host) => host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost'),
+    )
+  )
+    return { ok: false, reason: 'error' };
+
+  if (typeof token !== 'string' || token.trim().length === 0 || token.length > 2048) {
     return { ok: false, reason: 'missing' };
   }
 
@@ -81,7 +110,9 @@ export async function verifyTurnstileToken(
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
     });
+    if (!response.ok) return { ok: false, reason: 'error' };
     payload = (await response.json()) as unknown;
   } catch {
     return { ok: false, reason: 'error' };
@@ -92,6 +123,13 @@ export async function verifyTurnstileToken(
     payload !== null &&
     (payload as { success?: unknown }).success === true
   ) {
+    const result = payload as { action?: unknown; hostname?: unknown };
+    // Official dummy keys deliberately omit/replace metadata. They are
+    // accepted only outside Production and still must pass Siteverify.
+    if (!testSecret && options.expectedAction && result.action !== options.expectedAction)
+      return { ok: false, reason: 'failed' };
+    if (!testSecret && hostnames.length > 0 && !hostnames.includes(String(result.hostname)))
+      return { ok: false, reason: 'failed' };
     return { ok: true };
   }
   return { ok: false, reason: 'failed' };

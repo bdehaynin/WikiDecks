@@ -48,6 +48,11 @@ function ok(extra?: Record<string, unknown>) {
   return NextResponse.json({ received: true, ...extra });
 }
 
+/** Prisma errors have stable codes; their translated message is not an API. */
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+}
+
 /** Resolve the player for a subscription event: metadata first, customer second. */
 async function findUserForSubscription(subscription: Stripe.Subscription): Promise<string | null> {
   const fromMetadata = subscription.metadata?.userId;
@@ -114,7 +119,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
         });
       });
     } catch (error) {
-      if (error instanceof Error && error.message.includes('Unique constraint')) {
+      if (isUniqueViolation(error)) {
         return; // Redelivery of an already-credited purchase.
       }
       throw error;
@@ -137,19 +142,19 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
             currency: (session.currency ?? 'usd').toLowerCase(),
           },
         });
-        const holder = await tx.user.findUnique({
-          where: { id: userId },
-          select: { freeBoosters: true },
-        });
-        await tx.user.update({
-          where: { id: userId },
-          data: {
-            freeBoosters: Math.min(BOOSTER_CAP, (holder?.freeBoosters ?? 0) + PACK_RECHARGE_PACKS),
-          },
-        });
+        // Add against the current locked row in one statement. Reading first
+        // and setting an absolute count could overwrite a simultaneous pack
+        // opening or another paid recharge.
+        const credited = await tx.$executeRaw`
+          UPDATE "users"
+          SET "freeBoosters" = LEAST(${BOOSTER_CAP}, "freeBoosters" + ${PACK_RECHARGE_PACKS}),
+              "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "id" = ${userId}
+        `;
+        if (credited !== 1) throw new Error('Recharge account no longer exists.');
       });
     } catch (error) {
-      if (error instanceof Error && error.message.includes('Unique constraint')) {
+      if (isUniqueViolation(error)) {
         return; // Redelivery of an already-credited recharge.
       }
       throw error;
@@ -167,7 +172,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
     try {
       await prisma.userCosmetic.create({ data: { userId, cosmeticId } });
     } catch (error) {
-      if (error instanceof Error && error.message.includes('Unique constraint')) {
+      if (isUniqueViolation(error)) {
         return; // Redelivery of an already-granted cosmetic.
       }
       throw error;
@@ -184,20 +189,11 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
     return;
   }
   const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-  const expiresAt = periodEnd(subscription);
-  if (!expiresAt) throw new Error('Subscription has no billing period.');
-  const customerId =
-    typeof session.customer === 'string' ? session.customer : (session.customer?.id ?? null);
+  await handleSubscriptionUpdated(subscription);
+}
 
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      subscriptionTier:
-        subscription.status === 'active' || subscription.status === 'trialing' ? 'PRO' : 'FREE',
-      subscriptionExpiresAt: expiresAt,
-      ...(customerId ? { stripeCustomerId: customerId } : {}),
-    },
-  });
+function isLiveSubscription(subscription: Stripe.Subscription): boolean {
+  return subscription.status === 'active' || subscription.status === 'trialing';
 }
 
 async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
@@ -207,33 +203,58 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
     return;
   }
 
-  const expiresAt = periodEnd(subscription);
-  const live = subscription.status === 'active' || subscription.status === 'trialing';
-  if (live && !expiresAt) throw new Error('Subscription has no billing period.');
-
-  // A cancel-at-period-end subscription stays `active` until the period ends,
-  // so perks correctly survive until the paid time runs out.
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      subscriptionTier: live ? 'PRO' : 'FREE',
-      ...(expiresAt ? { subscriptionExpiresAt: expiresAt } : {}),
-    },
-  });
+  const stripe = getStripe();
+  const customerId =
+    typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id;
+  // Compare-and-set the identity after external reads. If another delivery
+  // adopts a replacement subscription while we reconcile the old one, retry
+  // rather than overwriting its entitlement with the stale cancellation.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { stripeSubscriptionId: true, stripeCustomerId: true },
+    });
+    if (!user) return;
+    if (customerId && user.stripeCustomerId && customerId !== user.stripeCustomerId) {
+      console.warn('[stripe/webhook] subscription customer mismatch:', subscription.id);
+      return;
+    }
+    let current = subscription;
+    if (user.stripeSubscriptionId && user.stripeSubscriptionId !== subscription.id) {
+      const tracked = await stripe.subscriptions.retrieve(user.stripeSubscriptionId);
+      if (isLiveSubscription(tracked)) current = tracked;
+    }
+    if (!isLiveSubscription(current) && customerId) {
+      const candidates = await stripe.subscriptions.list({
+        customer: customerId,
+        status: 'all',
+        limit: 100,
+      });
+      const replacement = candidates.data.find(
+        (candidate) => isLiveSubscription(candidate) && candidate.metadata.userId === userId,
+      );
+      if (replacement) current = replacement;
+      else if (candidates.has_more) throw new Error('Subscription history needs reconciliation.');
+    }
+    const expiresAt = periodEnd(current);
+    const live = isLiveSubscription(current);
+    if (live && !expiresAt) throw new Error('Subscription has no billing period.');
+    const applied = await prisma.user.updateMany({
+      where: { id: userId, stripeSubscriptionId: user.stripeSubscriptionId },
+      data: {
+        stripeSubscriptionId: current.id,
+        subscriptionTier: live ? 'PRO' : 'FREE',
+        ...(expiresAt ? { subscriptionExpiresAt: expiresAt } : {}),
+        ...(customerId && !user.stripeCustomerId ? { stripeCustomerId: customerId } : {}),
+      },
+    });
+    if (applied.count === 1) return;
+  }
+  throw new Error('Subscription identity changed during reconciliation.');
 }
 
 async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
-  const userId = await findUserForSubscription(subscription);
-  if (!userId) {
-    console.warn('[stripe/webhook] deleted subscription for unknown user:', subscription.id);
-    return;
-  }
-
-  // Tier drops immediately; the old expiry stays as a receipt of when PRO ended.
-  await prisma.user.update({
-    where: { id: userId },
-    data: { subscriptionTier: 'FREE' },
-  });
+  await handleSubscriptionUpdated(subscription);
 }
 
 export async function POST(request: Request) {
@@ -264,6 +285,18 @@ export async function POST(request: Request) {
     // Wrong secret, forged body, or test-mode mismatch. 400 without detail:
     // the failure itself is the signal, and the body is attacker-controlled.
     return NextResponse.json({ error: 'Invalid signature.' }, { status: 400 });
+  }
+
+  // Signature validity proves the sender, but also pin the account mode to
+  // the deployment before any ownership or balance mutations occur.
+  if (
+    (process.env.VERCEL_ENV === 'preview' && event.livemode !== false) ||
+    (process.env.VERCEL_ENV === 'production' && event.livemode !== true)
+  ) {
+    return NextResponse.json(
+      { error: 'Payment mode does not match this environment.' },
+      { status: 400 },
+    );
   }
 
   try {

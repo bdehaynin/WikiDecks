@@ -458,6 +458,8 @@ function DuelBoard({
   const mineFirst = view.challenger.id === userId;
   const myHp = mineFirst ? view.challengerHp : view.opponentHp;
   const foeHp = mineFirst ? view.opponentHp : view.challengerHp;
+  const myMaxHp = mineFirst ? view.challengerMaxHp : view.opponentMaxHp;
+  const foeMaxHp = mineFirst ? view.opponentMaxHp : view.challengerMaxHp;
   const myDeck = mineFirst ? view.challengerDeck : view.opponentDeck;
   const myTurn = view.turnUserId === userId && view.status === 'ACTIVE';
   const openTurn: TacticalTurn | null = view.openTurn;
@@ -485,7 +487,11 @@ function DuelBoard({
     }
     setIsWorking(true);
     try {
-      const result = await answerTacticalTurn(duelId, picked as number[]);
+      const result = await answerTacticalTurn(
+        duelId,
+        picked as number[],
+        openTurn.attackUserCardId,
+      );
       const mineFirst = view.challenger.id === userId;
       const myCoins = mineFirst ? result.turn.challengerCoins : result.turn.opponentCoins;
       notify(
@@ -520,8 +526,8 @@ function DuelBoard({
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <HpBar label="You" hp={myHp} />
-        <HpBar label="Rival" hp={foeHp} />
+        <HpBar label="You" hp={myHp} maxHp={myMaxHp} />
+        <HpBar label="Rival" hp={foeHp} maxHp={foeMaxHp} />
       </div>
 
       {view.status === 'COMPLETED' ? (
@@ -589,9 +595,14 @@ function DuelBoard({
           <h3 className="text-sm font-semibold text-white">
             Defend against {openTurn.attackCard.displayTitle}
             <span className="ml-2 font-mono text-xs tabular-nums text-slate-400">
-              {openTurn.attackCard.atk} ATK per miss · your HP {openTurn.defenderHp}
+              Up to {formatNumber(openTurn.attackCard.atk)} damage · your HP{' '}
+              {formatNumber(openTurn.defenderHp)}
             </span>
           </h3>
+          <p className="text-xs text-slate-400">
+            Damage equals ATK × the fraction of answers you miss. Answer them all correctly to block
+            the attack.
+          </p>
           <ol className="space-y-3">
             {openTurn.questions.map((question, index) => (
               <li key={question.id}>
@@ -639,15 +650,15 @@ function DuelBoard({
 
       <p className="flex items-center gap-1.5 text-xs text-slate-500">
         <Heart className="h-3.5 w-3.5" aria-hidden />
-        Spent: {view.usedCards.length}/6 · instant win at 0 HP, else higher HP after all six cards.
+        Spent: {view.usedCards.length}/6 · win at 0 rival HP; after six attacks, highest percentage
+        of starting HP wins, then raw HP. An exact tie goes to the last defender.
       </p>
     </section>
   );
 }
 
-function HpBar({ label, hp }: { label: string; hp: number }) {
-  // Bars scale against a nominal full deck (~600 DEF); overkill decks pin.
-  const pct = Math.max(0, Math.min(100, Math.round((hp / 600) * 100)));
+function HpBar({ label, hp, maxHp }: { label: string; hp: number; maxHp: number }) {
+  const pct = maxHp > 0 ? Math.max(0, Math.min(100, Math.round((hp / maxHp) * 100))) : 0;
   return (
     <div className="rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
       <div className="flex items-baseline justify-between">

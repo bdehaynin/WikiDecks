@@ -23,6 +23,70 @@ function asFetch(mock: ReturnType<typeof stubFetch>): typeof fetch {
 }
 
 describe('verifyTurnstileToken', () => {
+  it('requires the expected action and exact hostname even after success', async () => {
+    for (const metadata of [
+      { action: 'signup', hostname: 'evil.example' },
+      { action: 'pack_open', hostname: 'wiki-decks.com' },
+      {},
+    ]) {
+      const fetchImpl = stubFetch({ success: true, ...metadata });
+      expect(
+        await verifyTurnstileToken('token', undefined, {
+          secret: SECRET,
+          expectedAction: 'signup',
+          expectedHostnames: ['wiki-decks.com'],
+          fetchImpl: asFetch(fetchImpl),
+        }),
+      ).toEqual({ ok: false, reason: 'failed' });
+    }
+    const fetchImpl = stubFetch({ success: true, action: 'signup', hostname: 'wiki-decks.com' });
+    expect(
+      await verifyTurnstileToken('token', undefined, {
+        secret: SECRET,
+        expectedAction: 'signup',
+        expectedHostnames: ['wiki-decks.com'],
+        fetchImpl: asFetch(fetchImpl),
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  it('refuses dummy secrets in Production but supports isolated Preview testing', async () => {
+    const fetchImpl = stubFetch({ success: true });
+    vi.stubEnv('VERCEL_ENV', 'production');
+    try {
+      expect(
+        await verifyTurnstileToken('dummy', undefined, {
+          secret: '1x0000000000000000000000000000000AA',
+          fetchImpl: asFetch(fetchImpl),
+        }),
+      ).toEqual({ ok: false, reason: 'error' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      vi.stubEnv('VERCEL_ENV', 'preview');
+      expect(
+        await verifyTurnstileToken('dummy', undefined, {
+          secret: '1x0000000000000000000000000000000AA',
+          expectedAction: 'signup',
+          fetchImpl: asFetch(fetchImpl),
+        }),
+      ).toEqual({ ok: true });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('fails closed on HTTP failures and oversized tokens', async () => {
+    const fetchImpl = vi.fn(async () =>
+      Response.json({ success: true }, { status: 503 }),
+    ) as typeof fetch;
+    expect(await verifyTurnstileToken('token', undefined, { secret: SECRET, fetchImpl })).toEqual({
+      ok: false,
+      reason: 'error',
+    });
+    expect(
+      await verifyTurnstileToken('x'.repeat(2049), undefined, { secret: SECRET, fetchImpl }),
+    ).toEqual({ ok: false, reason: 'missing' });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
   it('accepts a token Cloudflare confirms', async () => {
     const fetchImpl = stubFetch({ success: true });
     await expect(

@@ -104,6 +104,9 @@ model User {
   /// Stripe customer id, set on first checkout. Unique so a Stripe customer
   /// can never be linked to two accounts.
   stripeCustomerId String? @unique
+  /// Current entitlement identity; old cancellation events cannot revoke a replacement.
+  stripeSubscriptionId String? @unique
+  proCheckoutAttempt ProCheckoutAttempt?
   /// "FREE" or "PRO". Kept as a plain string (not an enum) so future tiers
   /// don't require a schema migration. Only ever *granted* by the Stripe
   /// webhook — never set from client input.
@@ -682,6 +685,7 @@ model ProfileWishlist {
   userId    String
   cardId    String
   createdAt DateTime @default(now())
+  notify    Boolean  @default(true)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
@@ -821,6 +825,8 @@ model TacticalDuel {
   opponentDeck    String[] @default([])
   challengerHp    Int      @default(0)
   opponentHp      Int      @default(0)
+  challengerMaxHp Int?
+  opponentMaxHp   Int?
   turnUserId      String?
   usedCards       String[] @default([])
   winnerId        String?
@@ -929,6 +935,19 @@ model BattleAnswer {
 /// delivery until it gets a 2xx, so `checkout.session.completed` can arrive
 /// more than once. `stripeSessionId` is unique, so the first delivery wins
 /// and retries become no-ops inside one transaction.
+/// Persistent generation and frozen Stripe parameters for concurrent PRO checkout starts.
+model ProCheckoutAttempt {
+  userId String @id
+  generation String @unique
+  parameters Json
+  stripeSessionId String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("pro_checkout_attempts")
+}
+
 model PackRecharge {
   id     String @id @default(cuid())
   userId String

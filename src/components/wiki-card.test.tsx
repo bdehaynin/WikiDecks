@@ -87,7 +87,7 @@ describe('WikiCard sensitive blur', () => {
 });
 
 describe('WikiCard body copy', () => {
-  it('prefers the article lead over the one-line summary', () => {
+  it('shows the short summary by default even when the article lead is available', () => {
     render(
       <WikiCard
         card={testCard({
@@ -96,10 +96,10 @@ describe('WikiCard body copy', () => {
         })}
       />,
     );
+    expect(screen.getByText('Pioneer of computing.')).toBeTruthy();
     expect(
-      screen.getByText('Augusta Ada King was an English mathematician and writer.'),
-    ).toBeTruthy();
-    expect(screen.queryByText('Pioneer of computing.')).toBeNull();
+      screen.queryByText('Augusta Ada King was an English mathematician and writer.'),
+    ).toBeNull();
   });
 
   it('falls back to the one-liner for rows minted before the lead column', () => {
@@ -116,10 +116,10 @@ describe('WikiCard body copy', () => {
 describe('WikiCard detail size', () => {
   const lead = 'Augusta Ada King was an English mathematician and writer of engine notes.';
 
-  it('renders the lead as a ten-line block on lg faces', () => {
+  it('renders readable scrollable article text only on detail faces', () => {
     render(<WikiCard card={testCard({ extract: lead })} size="lg" />);
     const body = screen.getByText(lead);
-    expect(body.className).toMatch(/line-clamp-\[10\]/);
+    expect(body.className).toMatch(/overflow-y-auto/);
     expect(body.className).toMatch(/text-\[10px\]/);
   });
 
@@ -130,7 +130,8 @@ describe('WikiCard detail size', () => {
 
   it('keeps the compact body on md faces even with lead text', () => {
     render(<WikiCard card={testCard({ extract: lead })} />);
-    const body = screen.getByText(lead);
+    const body = screen.getByText('Pioneer of computing.');
+    expect(screen.queryByText(lead)).toBeNull();
     // No ResizeObserver in jsdom: single-line default earns three lines.
     expect(body.className).toMatch(/line-clamp-3/);
     expect(body.className).not.toMatch(/line-clamp-\[10\]/);

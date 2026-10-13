@@ -24,6 +24,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { planPackCopies } from '@/lib/server/pack-copies';
 import { isProTier, PRO_DAILY_WINDOW_MS, TIER_LIMITS } from '@/lib/pro';
 import { getPack, type PackOpening } from '@/lib/packs';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -123,6 +124,7 @@ export async function POST() {
       tiers: order.map((index) => deliveredRarities[index] as RarityTier),
       variants: order.map((index) => pickedVariants[index] as PackOpening['variants'][number]),
     };
+    const copyPlan = planPackCopies(userId, ordered.cards, ordered.variants);
     const result = await prisma.$transaction(async (tx) => {
       const claimed = await tx.user.updateMany({
         where: {
@@ -135,17 +137,7 @@ export async function POST() {
         return { kind: 'cooldown' as const };
       }
 
-      const granted = await tx.userCard.createMany({
-        data: ordered.cards.map((card, index) => {
-          const variant = ordered.variants[index] ?? { isFullArt: false, isShiny: false };
-          return {
-            userId,
-            cardId: card.id,
-            isFullArt: variant.isFullArt,
-            isShiny: variant.isShiny,
-          };
-        }),
-      });
+      const granted = await tx.userCard.createMany({ data: copyPlan.data });
 
       return { kind: 'ok' as const, grantedCount: granted.count };
     });
@@ -161,7 +153,7 @@ export async function POST() {
     const opening: PackOpening = {
       pack: vault,
       seed,
-      cards: ordered.cards,
+      cards: copyPlan.cards,
       deliveredRarities: ordered.tiers,
       requestedRarities: [...ordered.tiers],
       variants: ordered.variants,

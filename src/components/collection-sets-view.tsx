@@ -33,8 +33,8 @@ import { useToast } from './toast-provider';
 import { RarityBadge } from './rarity-badge';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
-import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import { RARITY_CHIP } from '@/lib/rarity-styles';
+import { type RarityTier } from '@/lib/scoring';
+import { RarityFilters } from './rarity-filters';
 
 export function CollectionSetsView() {
   const { data: session, status } = useSession();
@@ -174,48 +174,12 @@ export function CollectionSetsView() {
             className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
-        <div
-          className="flex flex-wrap items-center gap-2"
-          role="group"
-          aria-label="Filter collections by rarity"
-        >
-          <span className="mr-1 text-xs font-medium text-slate-500">Rarity</span>
-          {RARITY_TIERS.map((tier) => (
-            <button
-              key={tier}
-              type="button"
-              onClick={() => setRarity(rarity === tier ? null : tier)}
-              aria-pressed={rarity === tier}
-              aria-label={`Filter ${RARITY_LABELS[tier]}`}
-              className={cn(
-                'rounded-lg px-2.5 py-1 text-xs font-bold ring-1 ring-inset transition',
-                RARITY_CHIP[tier],
-                rarity === tier ? 'ring-white/60' : 'opacity-65 hover:opacity-100',
-              )}
-            >
-              {tier === 'PC'
-                ? 'UC'
-                : tier === 'COMMON'
-                  ? 'C'
-                  : tier === 'RARE'
-                    ? 'R'
-                    : tier === 'SUPER_RARE'
-                      ? 'SR'
-                      : tier === 'ULTRA_RARE'
-                        ? 'UR'
-                        : 'L'}
-            </button>
-          ))}
-          {rarity ? (
-            <button
-              type="button"
-              onClick={() => setRarity(null)}
-              className="ml-auto text-xs text-slate-400 underline underline-offset-2 hover:text-white"
-            >
-              Clear rarity
-            </button>
-          ) : null}
-        </div>
+        <RarityFilters
+          selected={new Set(rarity ? [rarity] : [])}
+          onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+          onClear={() => setRarity(null)}
+          label="Filter collections by rarity"
+        />
       </div>
 
       {visibleSets.length === 0 ? (

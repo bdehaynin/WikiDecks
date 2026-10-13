@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   constructEvent: vi.fn(),
   retrieve: vi.fn(),
   update: vi.fn(),
+  updateMany: vi.fn(),
+  user: vi.fn(),
+  list: vi.fn(),
   transaction: vi.fn(),
 }));
 
@@ -12,11 +15,14 @@ vi.mock('@/lib/stripe', () => ({
   getWebhookSecret: () => 'test-signing-secret',
   getStripe: () => ({
     webhooks: { constructEvent: mocks.constructEvent },
-    subscriptions: { retrieve: mocks.retrieve },
+    subscriptions: { retrieve: mocks.retrieve, list: mocks.list },
   }),
 }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { user: { update: mocks.update }, $transaction: mocks.transaction },
+  prisma: {
+    user: { update: mocks.update, updateMany: mocks.updateMany, findUnique: mocks.user },
+    $transaction: mocks.transaction,
+  },
 }));
 
 import { POST } from './route';
@@ -26,6 +32,7 @@ const subscription = {
   id: 'sub_test',
   metadata: { userId: 'user_test' },
   status: 'active',
+  customer: 'cus_test',
   items: { data: [{ current_period_end: end }] },
 };
 
@@ -41,9 +48,29 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.retrieve.mockResolvedValue(subscription);
   mocks.update.mockResolvedValue({});
+  mocks.updateMany.mockResolvedValue({ count: 1 });
+  mocks.user.mockResolvedValue({ stripeSubscriptionId: null, stripeCustomerId: 'cus_test' });
+  mocks.list.mockResolvedValue({ data: [], has_more: false });
 });
 
+afterEach(() => vi.unstubAllEnvs());
 describe('Stripe webhook', () => {
+  it('refuses signed events from the wrong payment mode before touching balances', async () => {
+    for (const [environment, livemode] of [
+      ['preview', true],
+      ['production', false],
+    ] as const) {
+      vi.stubEnv('VERCEL_ENV', environment);
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        livemode,
+        data: { object: {} },
+      });
+      expect((await POST(request())).status).toBe(400);
+    }
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
   it('rejects missing signatures before processing', async () => {
     expect((await POST(request(''))).status).toBe(400);
     expect(mocks.constructEvent).not.toHaveBeenCalled();
@@ -70,9 +97,13 @@ describe('Stripe webhook', () => {
       'test-signing-secret',
     );
     expect(mocks.retrieve).toHaveBeenCalledWith('sub_test');
-    expect(mocks.update).toHaveBeenCalledWith({
-      where: { id: 'user_test' },
-      data: { subscriptionTier: 'PRO', subscriptionExpiresAt: new Date(end * 1000) },
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: 'user_test', stripeSubscriptionId: null },
+      data: {
+        stripeSubscriptionId: 'sub_test',
+        subscriptionTier: 'PRO',
+        subscriptionExpiresAt: new Date(end * 1000),
+      },
     });
   });
 
@@ -85,7 +116,7 @@ describe('Stripe webhook', () => {
       });
       mocks.retrieve.mockResolvedValue({ ...subscription, status: 'past_due' });
       expect((await POST(request())).status).toBe(200);
-      expect(mocks.update).toHaveBeenCalledWith(
+      expect(mocks.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ subscriptionTier: 'FREE' }),
         }),
@@ -105,5 +136,153 @@ describe('Stripe webhook', () => {
     });
     expect((await POST(request())).status).toBe(200);
     expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it('credits a paid recharge atomically and records it before changing the balance', async () => {
+    const create = vi.fn().mockResolvedValue({});
+    const execute = vi.fn().mockResolvedValue(1);
+    mocks.transaction.mockImplementation((run) =>
+      run({ packRecharge: { create }, $executeRaw: execute }),
+    );
+    mocks.constructEvent.mockReturnValue({
+      type: 'checkout.session.async_payment_succeeded',
+      data: {
+        object: {
+          id: 'cs_recharge',
+          payment_status: 'paid',
+          metadata: { kind: 'packs', userId: 'user_test', packs: '99999' },
+          amount_total: 199,
+          currency: 'usd',
+        },
+      },
+    });
+
+    expect((await POST(request())).status).toBe(200);
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        userId: 'user_test',
+        stripeSessionId: 'cs_recharge',
+        packs: 10,
+        amountCents: 199,
+        currency: 'usd',
+      },
+    });
+    const [query, cap, packs, userId] = execute.mock.calls[0]!;
+    expect(query.join('?')).toContain('"freeBoosters" + ?');
+    expect(query.join('?')).toContain('LEAST(');
+    expect([cap, packs, userId]).toEqual([10, 10, 'user_test']);
+    expect(create.mock.invocationCallOrder[0]!).toBeLessThan(execute.mock.invocationCallOrder[0]!);
+  });
+
+  it.each(['coins', 'packs'])(
+    'acknowledges duplicate %s deliveries by Prisma code without granting twice',
+    async (kind) => {
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        data: {
+          object: {
+            id: 'cs_duplicate',
+            payment_status: 'paid',
+            metadata: { kind, userId: 'user_test', coins: '5500' },
+          },
+        },
+      });
+      mocks.transaction.mockRejectedValueOnce({ code: 'P2002', message: 'localized error' });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns a retryable failure when a recharge cannot update its account', async () => {
+    mocks.constructEvent.mockReturnValue({
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_missing_user',
+          payment_status: 'paid',
+          metadata: { kind: 'packs', userId: 'deleted_user' },
+        },
+      },
+    });
+    mocks.transaction.mockImplementation((run) =>
+      run({
+        packRecharge: { create: vi.fn().mockResolvedValue({}) },
+        $executeRaw: vi.fn().mockResolvedValue(0),
+      }),
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect((await POST(request())).status).toBe(500);
+    log.mockRestore();
+  });
+
+  it('preserves a replacement subscription when an old subscription deletion arrives', async () => {
+    mocks.user.mockResolvedValue({ stripeSubscriptionId: 'sub_new', stripeCustomerId: 'cus_test' });
+    mocks.retrieve.mockResolvedValue({ ...subscription, id: 'sub_new' });
+    mocks.constructEvent.mockReturnValue({
+      type: 'customer.subscription.deleted',
+      data: { object: { ...subscription, id: 'sub_old', status: 'canceled' } },
+    });
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'user_test', stripeSubscriptionId: 'sub_new' },
+        data: expect.objectContaining({ stripeSubscriptionId: 'sub_new', subscriptionTier: 'PRO' }),
+      }),
+    );
+  });
+
+  it('adopts another active subscription before revoking the canceled current one', async () => {
+    mocks.user.mockResolvedValue({
+      stripeSubscriptionId: 'sub_test',
+      stripeCustomerId: 'cus_test',
+    });
+    mocks.list.mockResolvedValue({
+      data: [{ ...subscription, id: 'sub_replacement' }],
+      has_more: false,
+    });
+    mocks.constructEvent.mockReturnValue({
+      type: 'customer.subscription.deleted',
+      data: { object: { ...subscription, status: 'canceled' } },
+    });
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          stripeSubscriptionId: 'sub_replacement',
+          subscriptionTier: 'PRO',
+        }),
+      }),
+    );
+  });
+
+  it('retries identity reconciliation when another delivery adopts a replacement during the external read', async () => {
+    mocks.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValue({ count: 1 });
+    mocks.user
+      .mockResolvedValueOnce({ stripeSubscriptionId: 'sub_test', stripeCustomerId: 'cus_test' })
+      .mockResolvedValue({ stripeSubscriptionId: 'sub_new', stripeCustomerId: 'cus_test' });
+    mocks.retrieve.mockResolvedValue({ ...subscription, id: 'sub_new' });
+    mocks.constructEvent.mockReturnValue({
+      type: 'customer.subscription.deleted',
+      data: { object: { ...subscription, status: 'canceled' } },
+    });
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: 'user_test', stripeSubscriptionId: 'sub_new' },
+        data: expect.objectContaining({ subscriptionTier: 'PRO' }),
+      }),
+    );
+  });
+
+  it('does not reconcile subscription metadata onto a different Stripe customer', async () => {
+    mocks.user.mockResolvedValue({ stripeSubscriptionId: null, stripeCustomerId: 'cus_other' });
+    mocks.constructEvent.mockReturnValue({
+      type: 'customer.subscription.updated',
+      data: { object: subscription },
+    });
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 });

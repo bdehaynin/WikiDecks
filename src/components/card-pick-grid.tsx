@@ -62,7 +62,7 @@ export function CardPickGrid({
                 active ? 'ring-emerald-400' : 'ring-transparent hover:ring-slate-500',
               )}
             >
-              <WikiCard card={entry.face} interactive={false} />
+              <WikiCard card={entry.face} interactive={false} action={null} />
             </button>
             {active ? (
               <span

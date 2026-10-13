@@ -47,7 +47,9 @@ describe('guardPackAction', () => {
     await expect(
       guardPackAction({ userId: 'user-1', token: 'valid-token', ip: '203.0.113.2' }),
     ).resolves.toEqual({ allowed: true });
-    expect(mocks.verify).toHaveBeenCalledWith('valid-token', '203.0.113.2');
+    expect(mocks.verify).toHaveBeenCalledWith('valid-token', '203.0.113.2', {
+      expectedAction: 'pack_open',
+    });
     expect(mocks.executeRaw).toHaveBeenCalledOnce();
   });
 

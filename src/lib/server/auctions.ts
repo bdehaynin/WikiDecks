@@ -11,6 +11,8 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { isTransactionConflict } from './transaction-errors';
+import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { resolveCardImage } from '@/lib/artwork-overrides';
@@ -35,6 +37,20 @@ import { TRADE_PENDING } from '../trades';
 class AuctionRace extends Error {
   constructor() {
     super('AUCTION_RACE_LOST');
+  }
+}
+
+/** Economy mutations are retried as a whole after Postgres conflicts. */
+async function auctionTransaction<T>(
+  run: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      const conflict = isTransactionConflict(error);
+      if (!conflict || attempt >= 2) throw error;
+    }
   }
 }
 
@@ -64,52 +80,73 @@ export async function createListing(
   sellerId: string,
   input: ListingInput,
 ): Promise<CreateListingResult> {
-  return prisma.$transaction(async (tx) => {
-    const copy = await tx.userCard.findUnique({
-      where: { id: input.userCardId },
-      select: { id: true, userId: true, isFavorite: true },
-    });
-    if (!copy) return { kind: 'not_found' } as const;
-    if (copy.userId !== sellerId) return { kind: 'not_owned' } as const;
-    if (copy.isFavorite) return { kind: 'favorited' } as const;
+  // Predicate reads protect both the one-live-listing-per-copy rule and
+  // the seller's active-listing cap. Retry after a rival insert commits so
+  // its result becomes an ordinary already-listed/capped response.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          const copy = await tx.userCard.findUnique({
+            where: { id: input.userCardId },
+            select: { id: true, userId: true, isFavorite: true },
+          });
+          if (!copy) return { kind: 'not_found' } as const;
+          if (copy.userId !== sellerId) return { kind: 'not_owned' } as const;
+          if (copy.isFavorite) return { kind: 'favorited' } as const;
 
-    const live = await tx.auction.findFirst({
-      where: { userCardId: input.userCardId, status: 'ACTIVE' },
-      select: { id: true },
-    });
-    if (live) return { kind: 'already_listed' } as const;
+          const live = await tx.auction.findFirst({
+            where: { userCardId: input.userCardId, status: 'ACTIVE' },
+            select: { id: true },
+          });
+          if (live) return { kind: 'already_listed' } as const;
 
-    const seller = await tx.user.findUnique({
-      where: { id: sellerId },
-      select: { subscriptionTier: true, subscriptionExpiresAt: true },
-    });
-    if (!seller) return { kind: 'not_found' } as const;
+          const seller = await tx.user.findUnique({
+            where: { id: sellerId },
+            select: { subscriptionTier: true, subscriptionExpiresAt: true },
+          });
+          if (!seller) return { kind: 'not_found' } as const;
 
-    const cap = limitsForUser(seller).maxActiveAuctions;
-    const activeCount = await tx.auction.count({
-      where: { sellerId, status: 'ACTIVE' },
-    });
-    if (activeCount >= cap) return { kind: 'capped', cap, activeCount } as const;
+          const cap = limitsForUser(seller).maxActiveAuctions;
+          const activeCount = await tx.auction.count({
+            where: { sellerId, status: 'ACTIVE' },
+          });
+          if (activeCount >= cap) return { kind: 'capped', cap, activeCount } as const;
 
-    const auction = await tx.auction.create({
-      data: {
-        userCardId: input.userCardId,
-        sellerId,
-        startingBid: input.startingBid,
-        buyoutPrice: input.buyoutPrice,
-        currentBid: 0,
-        expiresAt: new Date(Date.now() + input.durationHours * 3_600_000),
-      },
-      select: { id: true, startingBid: true, buyoutPrice: true, expiresAt: true, status: true },
-    });
-    // Escrow the copy: flagged while it backs a live listing, so trade
-    // proposals and duplicate listings can reject it without a join.
-    await tx.userCard.update({
-      where: { id: input.userCardId },
-      data: { inAuction: true },
-    });
-    return { kind: 'ok', auction, cap } as const;
-  });
+          const auction = await tx.auction.create({
+            data: {
+              userCardId: input.userCardId,
+              sellerId,
+              startingBid: input.startingBid,
+              buyoutPrice: input.buyoutPrice,
+              currentBid: 0,
+              expiresAt: new Date(Date.now() + input.durationHours * 3_600_000),
+            },
+            select: {
+              id: true,
+              startingBid: true,
+              buyoutPrice: true,
+              expiresAt: true,
+              status: true,
+            },
+          });
+          // Escrow the copy: flagged while it backs a live listing, so trade
+          // proposals and duplicate listings can reject it without a join.
+          await tx.userCard.update({
+            where: { id: input.userCardId },
+            data: { inAuction: true },
+          });
+          return { kind: 'ok', auction, cap } as const;
+        },
+        { isolationLevel: 'Serializable' },
+      );
+    } catch (error) {
+      const conflict =
+        isTransactionConflict(error) ||
+        (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002');
+      if (!conflict || attempt >= 2) throw error;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -143,7 +180,7 @@ export async function placeBid(
   maxBid?: number,
 ): Promise<PlaceBidResult> {
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await auctionTransaction(async (tx) => {
       const auction = await tx.auction.findUnique({
         where: { id: auctionId },
         select: {
@@ -360,7 +397,7 @@ export async function settleDueAuctions(
  * a cron tick as well as from the marketplace page load.
  */
 async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAuction | null> {
-  return prisma.$transaction(async (tx) => {
+  return auctionTransaction(async (tx) => {
     const auction = await tx.auction.findUnique({
       where: { id: auctionId },
       select: {
@@ -391,7 +428,13 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
       // Conditional stamp first: a concurrent settler wins instead of us
       // expiring the copy twice.
       const stamped = await tx.auction.updateMany({
-        where: { id: auctionId, status: 'ACTIVE' },
+        where: {
+          id: auctionId,
+          status: 'ACTIVE',
+          currentBid: auction.currentBid,
+          highestBidderId: auction.highestBidderId,
+          expiresAt: { equals: auction.expiresAt, lte: now },
+        },
         data: { status: 'EXPIRED' },
       });
       if (stamped.count === 0) return null;
@@ -409,7 +452,13 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
     // The stamp below is conditional for the same reason as above: only the
     // worker that owns it pays out, so a double tick can never credit twice.
     const stamped = await tx.auction.updateMany({
-      where: { id: auctionId, status: 'ACTIVE' },
+      where: {
+        id: auctionId,
+        status: 'ACTIVE',
+        currentBid: auction.currentBid,
+        highestBidderId: auction.highestBidderId,
+        expiresAt: { equals: auction.expiresAt, lte: now },
+      },
       data: { status: 'COMPLETED' },
     });
     if (stamped.count === 0) return null;
@@ -444,7 +493,7 @@ export async function cancelListing(
   auctionId: string,
   sellerId: string,
 ): Promise<CancelListingResult> {
-  return prisma.$transaction(async (tx) => {
+  return auctionTransaction(async (tx) => {
     const auction = await tx.auction.findUnique({
       where: { id: auctionId },
       select: { id: true, sellerId: true, status: true, currentBid: true, userCardId: true },
@@ -494,7 +543,7 @@ export type BuyoutResult =
 
 export async function buyoutAuction(auctionId: string, buyerId: string): Promise<BuyoutResult> {
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await auctionTransaction(async (tx) => {
       const auction = await tx.auction.findUnique({
         where: { id: auctionId },
         select: {
@@ -534,7 +583,14 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
        * back with it.
        */
       const stamped = await tx.auction.updateMany({
-        where: { id: auctionId, status: 'ACTIVE', expiresAt: { gt: new Date() } },
+        where: {
+          id: auctionId,
+          status: 'ACTIVE',
+          currentBid: auction.currentBid,
+          highestBidderId: auction.highestBidderId,
+          buyoutPrice: price,
+          expiresAt: { equals: auction.expiresAt, gt: new Date() },
+        },
         data: { status: 'COMPLETED' },
       });
       if (stamped.count === 0) throw new AuctionRace();
@@ -714,23 +770,11 @@ export async function listMyBids(userId: string): Promise<{
   active: MyBidView[];
   history: MyBidView[];
 }> {
-  const myBids = await prisma.bid.findMany({
-    where: { bidderId: userId },
-    select: { auctionId: true, amount: true, createdAt: true },
-    orderBy: { createdAt: 'desc' },
-  });
-
-  // Latest bid per auction: first occurrence wins in desc order.
-  const latestByAuction = new Map<string, number>();
-  for (const bid of myBids) {
-    if (!latestByAuction.has(bid.auctionId)) latestByAuction.set(bid.auctionId, bid.amount);
-  }
-
-  const auctionIds = [...latestByAuction.keys()];
-  if (auctionIds.length === 0) return { active: [], history: [] };
-
   const rows = await prisma.auction.findMany({
-    where: { id: { in: auctionIds } },
+    // Include every auction the player ever bid on, even after being outbid,
+    // but fetch only their latest bid rather than the entire bid ledger.
+    where: { bids: { some: { bidderId: userId } } },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     select: {
       id: true,
       status: true,
@@ -741,6 +785,12 @@ export async function listMyBids(userId: string): Promise<{
       expiresAt: true,
       seller: { select: { id: true, username: true } },
       _count: { select: { bids: true } },
+      bids: {
+        where: { bidderId: userId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 1,
+        select: { amount: true },
+      },
       userCard: {
         select: {
           card: {
@@ -769,13 +819,7 @@ export async function listMyBids(userId: string): Promise<{
   const active: MyBidView[] = [];
   const history: MyBidView[] = [];
   for (const row of rows) {
-    const view = toMyBidView(
-      {
-        ...row,
-        bids: [{ amount: latestByAuction.get(row.id) ?? 0 }],
-      },
-      userId,
-    );
+    const view = toMyBidView(row, userId);
     if (row.status === 'ACTIVE') active.push(view);
     else history.push(view);
   }

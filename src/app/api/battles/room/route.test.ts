@@ -114,7 +114,7 @@ describe('POST /api/battles/room/answer', () => {
       completed: false,
     });
     const res = await answer(
-      post('/api/battles/room/answer', { roomId: 'r-1', answers: [0, 1, 2] }),
+      post('/api/battles/room/answer', { roomId: 'r-1', roundIndex: 0, answers: [0, 1, 2] }),
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(
@@ -126,7 +126,25 @@ describe('POST /api/battles/room/answer', () => {
     mockedUserId.mockResolvedValue('u-2');
     mockedAnswer.mockResolvedValue({ kind: 'already_answered' });
     expect(
-      (await answer(post('/api/battles/room/answer', { roomId: 'r-1', answers: [0] }))).status,
+      (
+        await answer(
+          post('/api/battles/room/answer', { roomId: 'r-1', roundIndex: 0, answers: [0] }),
+        )
+      ).status,
     ).toBe(409);
+  });
+
+  it('requires the displayed round and maps a delayed submission to a conflict', async () => {
+    mockedUserId.mockResolvedValue('u-2');
+    const missing = await answer(post('/api/battles/room/answer', { roomId: 'r-1', answers: [0] }));
+    expect(missing.status).toBe(400);
+    expect(mockedAnswer).not.toHaveBeenCalled();
+    mockedAnswer.mockResolvedValue({ kind: 'stale_round' });
+    const stale = await answer(
+      post('/api/battles/room/answer', { roomId: 'r-1', roundIndex: 0, answers: [0] }),
+    );
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: 'STALE_ROUND' });
+    expect(mockedAnswer).toHaveBeenCalledWith('u-2', 'r-1', [0], 0);
   });
 });

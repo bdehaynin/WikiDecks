@@ -38,8 +38,8 @@ import {
   type CollectionCard,
   type CollectionResponse,
 } from '@/lib/api-client';
-import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import { RARITY_CHIP, RARITY_TEXT } from '@/lib/rarity-styles';
+import { type RarityTier } from '@/lib/scoring';
+import { RarityFilters } from './rarity-filters';
 import { MAX_TAGS_PER_CARD, stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -190,6 +190,7 @@ export function CollectionView() {
 
   const cards = data?.cards ?? [];
   const ownedCount = data?.totalCount ?? 0;
+  const filteredCount = data?.filteredCount ?? ownedCount;
   // Duplicate copies stack per card + treatment; variants stay separate.
   // Computed inline over the loaded page(s): `cards` is a fresh array per
   // render, so memoising on it would never hit.
@@ -357,22 +358,11 @@ export function CollectionView() {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Rarity filter">
-          <FilterChip
-            onClick={() => setRarities(new Set())}
-            active={rarities.size === 0}
-            label="All"
-          />
-          {RARITY_TIERS.map((tier) => (
-            <FilterChip
-              key={tier}
-              onClick={() => toggleRarity(tier)}
-              active={rarities.has(tier)}
-              label={RARITY_LABELS[tier]}
-              tier={tier}
-            />
-          ))}
-        </div>
+        <RarityFilters
+          selected={rarities}
+          onToggle={toggleRarity}
+          onClear={() => setRarities(new Set())}
+        />
       </div>
 
       {error ? (
@@ -469,7 +459,7 @@ export function CollectionView() {
             {formatNumber(stackCopies)} {stackCopies === 1 ? 'copy' : 'copies'}) of{' '}
             {formatNumber(ownedCount)} collected.
           </p>
-          {cards.length < ownedCount ? (
+          {cards.length < filteredCount ? (
             <div className="text-center">
               <button
                 type="button"
@@ -478,7 +468,7 @@ export function CollectionView() {
                 className="btn-ghost"
               >
                 {isLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                Show more ({formatNumber(ownedCount - cards.length)} remaining)
+                Show more ({formatNumber(filteredCount - cards.length)} remaining)
               </button>
             </div>
           ) : null}
@@ -558,39 +548,6 @@ function CollectionEmptyState({
       title="Your collection is empty"
       description="Open your first booster pack. Every card is a real English Wikipedia article, measured for rarity, attack and defense."
     />
-  );
-}
-
-function FilterChip({
-  onClick,
-  active,
-  label,
-  tier,
-}: {
-  onClick: () => void;
-  active: boolean;
-  label: string;
-  /** Present on the rarity chips; absent on "All". */
-  tier?: RarityTier;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-        active
-          ? 'bg-white/10 text-white ring-slate-400'
-          : // Colour the chip by tier even when unselected, so the rarity
-            // ladder is readable at a glance.
-            'bg-surface-raised/60 ring-surface-border hover:text-slate-200',
-        !active && tier ? RARITY_CHIP[tier] : undefined,
-        !active && tier ? RARITY_TEXT[tier] : undefined,
-      )}
-    >
-      {label}
-    </button>
   );
 }
 

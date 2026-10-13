@@ -59,14 +59,8 @@ import {
 import { minNextBid } from '@/lib/auctions';
 import { copyTags } from '@/lib/collection-groups';
 import { TIER_LIMITS } from '@/lib/pro';
-import {
-  RARITY_CODES,
-  RARITY_LABELS,
-  RARITY_SLUGS,
-  RARITY_TIERS,
-  type RarityTier,
-} from '@/lib/scoring';
-import { RARITY_CHIP } from '@/lib/rarity-styles';
+import { RARITY_CODES, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
+import { RarityFilters } from './rarity-filters';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -399,32 +393,12 @@ export function MarketplaceView() {
                   className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
-              <div
-                className="flex flex-wrap items-center gap-1.5"
-                role="group"
-                aria-label="Filter by rarity"
-              >
-                {RARITY_TIERS.map((tier) => {
-                  const code = tier === 'PC' ? 'UC' : RARITY_CODES[tier];
-                  return (
-                    <button
-                      key={tier}
-                      type="button"
-                      onClick={() => setRarity(rarity === tier ? null : tier)}
-                      aria-pressed={rarity === tier}
-                      aria-label={`Filter ${RARITY_LABELS[tier]}`}
-                      title={`${RARITY_LABELS[tier]} (${code})`}
-                      className={cn(
-                        'inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 font-mono text-xs font-bold ring-1 ring-inset transition',
-                        RARITY_CHIP[tier],
-                        rarity === tier ? 'ring-white/70' : 'opacity-65 hover:opacity-100',
-                      )}
-                    >
-                      {code}
-                    </button>
-                  );
-                })}
-              </div>
+              <RarityFilters
+                selected={new Set(rarity ? [rarity] : [])}
+                onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+                onClear={() => setRarity(null)}
+                label="Filter by rarity"
+              />
             </div>
 
             <div className="ml-auto flex flex-wrap items-center gap-2">

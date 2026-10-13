@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   } catch (error) {
     // P2002: a concurrent claim won the race and hit the unique pair. The
     // coins were paid exactly once - report the collision, not a 500.
-    if (error instanceof Error && error.message.includes('Unique constraint')) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
       return fail('That reward was already claimed.', 409, { code: 'ALREADY_CLAIMED' });
     }
     console.error('[collections/claims] failed:', error);

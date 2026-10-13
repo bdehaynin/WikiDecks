@@ -40,6 +40,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { planPackCopies } from '@/lib/server/pack-copies';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
@@ -76,7 +77,7 @@ interface CatalogueCard {
   displayTitle: string;
   snippet: string;
   /** Article lead; minted cards always carry it, catalogue rows may predate it. */
-  extract?: string;
+  isSensitive?: boolean;
   imageUrl: string | null;
   customImageUrl: string | null;
   pageUrl: string | null;
@@ -92,7 +93,7 @@ const CARD_SELECT = {
   wikiTitle: true,
   displayTitle: true,
   snippet: true,
-  extract: true,
+  isSensitive: true,
   imageUrl: true,
   customImageUrl: true,
   pageUrl: true,
@@ -174,7 +175,7 @@ export async function POST(request: Request) {
       wikiTitle: card.wikiTitle,
       displayTitle: card.displayTitle,
       snippet: card.snippet,
-      extract: card.extract,
+      isSensitive: card.isSensitive,
       imageUrl: card.imageUrl,
       customImageUrl: null,
       pageUrl: card.pageUrl,
@@ -231,18 +232,8 @@ export async function POST(request: Request) {
       // 7. Grant every drawn card as its own instance - duplicates are
       //    real copies now, one row each with its rolled treatment.
       //    Variants persist per copy, index-aligned with `drawn`.
-      const variantById = new Map(drawn.map((card, index) => [card.id, variants[index]]));
-      await tx.userCard.createMany({
-        data: drawn.map((card) => {
-          const variant = variantById.get(card.id) ?? { isFullArt: false, isShiny: false };
-          return {
-            userId,
-            cardId: card.id,
-            isFullArt: variant.isFullArt,
-            isShiny: variant.isShiny,
-          };
-        }),
-      });
+      const copyPlan = planPackCopies(userId, drawn, variants);
+      await tx.userCard.createMany({ data: copyPlan.data });
 
       // 8. No duplicate refunds: the player paid for `cardCount` cards and
       //    receives `cardCount` instances. `PackPurchase.refunded` stays as
@@ -273,7 +264,10 @@ export async function POST(request: Request) {
           refundedCoins: 0,
           rolledRarity: deliveredRarities[index] ?? card.rarity,
           variant: variants[index] ?? { isFullArt: false, isShiny: false },
-          card: toRewardCard(card, variants[index] ?? { isFullArt: false, isShiny: false }),
+          card: {
+            ...toRewardCard(card, variants[index] ?? { isFullArt: false, isShiny: false }),
+            userCardId: copyPlan.cards[index]!.userCardId,
+          },
         };
       });
 
@@ -424,7 +418,7 @@ function toRewardCard(card: CatalogueCard, variant: CardVariant) {
     wikiTitle: card.wikiTitle,
     displayTitle: card.displayTitle,
     snippet: card.snippet,
-    extract: card.extract,
+    isSensitive: card.isSensitive,
     imageUrl: art.url,
     pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
     rarity: card.rarity,

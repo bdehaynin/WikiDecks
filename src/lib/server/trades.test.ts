@@ -20,7 +20,7 @@ vi.mock('@/lib/prisma', () => {
   const tx = {
     trade: { findUnique: vi.fn(), updateMany: vi.fn() },
     auction: { findMany: vi.fn(), updateMany: vi.fn() },
-    userCard: { update: vi.fn() },
+    userCard: { updateMany: vi.fn() },
     user: { updateMany: vi.fn(), update: vi.fn() },
     tradeCard: { findMany: vi.fn() },
   };
@@ -32,7 +32,7 @@ import { prisma } from '@/lib/prisma';
 const mockedFind = vi.mocked(prisma.trade.findUnique);
 const mockedStamp = vi.mocked(prisma.trade.updateMany);
 const mockedAuctions = vi.mocked(prisma.auction.findMany);
-const mockedMoves = vi.mocked(prisma.userCard.update);
+const mockedMoves = vi.mocked(prisma.userCard.updateMany);
 const mockedRivals = vi.mocked(prisma.tradeCard.findMany);
 const mockedAuctionCancel = vi.mocked(prisma.auction.updateMany);
 
@@ -62,6 +62,7 @@ function pendingTrade() {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedFind.mockResolvedValue(pendingTrade());
+  mockedMoves.mockResolvedValue({ count: 1 });
   mockedAuctions.mockResolvedValue([]);
   mockedRivals.mockResolvedValue([]);
   mockedAuctionCancel.mockResolvedValue({ count: 0 });
@@ -82,6 +83,29 @@ describe('respondTrade race guards', () => {
       expect.objectContaining({ where: { id: 't-1', status: 'PENDING' } }),
     );
     expect(mockedMoves).toHaveBeenCalledTimes(2);
+  });
+
+  it('guards every transfer against a different owner, a new favorite, or auction escrow', async () => {
+    mockedStamp.mockResolvedValue({ count: 1 });
+    await respondTrade('u-me', 't-1', 'ACCEPT');
+    expect(mockedMoves).toHaveBeenCalledWith({
+      where: { id: 'copy-a', userId: 'u-sender', isFavorite: false, inAuction: false },
+      data: { userId: 'u-me' },
+    });
+    expect(mockedMoves).toHaveBeenCalledWith({
+      where: { id: 'copy-b', userId: 'u-me', isFavorite: false, inAuction: false },
+      data: { userId: 'u-sender' },
+    });
+  });
+
+  it('aborts before any coin movement or terminal stamp if a copy changed', async () => {
+    mockedMoves.mockResolvedValueOnce({ count: 0 });
+    expect(await respondTrade('u-me', 't-1', 'ACCEPT')).toEqual({
+      kind: 'stale',
+      userCardId: 'copy-a',
+    });
+    expect(mockedStamp).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 
   it('reports not_pending when a rival answer wins the race', async () => {

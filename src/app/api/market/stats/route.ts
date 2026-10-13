@@ -64,14 +64,26 @@ export async function GET(request: Request) {
   }
 
   try {
-    const active = await prisma.auction.findMany({
-      where: { status: 'ACTIVE' },
-      select: {
-        startingBid: true,
-        expiresAt: true,
-        userCard: { select: { card: { select: { rarity: true } } } },
-      },
-    });
+    // Aggregate in Postgres: returning every listing made this endpoint's
+    // memory and transfer cost grow with the entire market on every visit.
+    const soonCutoff = new Date(Date.now() + 24 * 3_600_000);
+    const active = await prisma.$queryRaw<
+      {
+        rarity: RarityTier;
+        count: number;
+        floor: number;
+        endingSoon: number;
+      }[]
+    >`
+      SELECT c.rarity, COUNT(*)::int AS count,
+        MIN(a."startingBid")::int AS floor,
+        COUNT(*) FILTER (WHERE a."expiresAt" <= ${soonCutoff})::int AS "endingSoon"
+      FROM auctions a
+      JOIN user_cards uc ON uc.id = a."userCardId"
+      JOIN cards c ON c.id = uc."cardId"
+      WHERE a.status = 'ACTIVE'
+      GROUP BY c.rarity
+    `;
 
     const floorByRarity = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, null])) as Record<
       RarityTier,
@@ -82,19 +94,16 @@ export async function GET(request: Request) {
       number
     >;
     let endingSoon = 0;
-    const soonCutoff = Date.now() + 24 * 3_600_000;
-
-    for (const listing of active) {
-      const tier = listing.userCard.card.rarity;
-      countByRarity[tier] += 1;
-      if (floorByRarity[tier] === null || listing.startingBid < floorByRarity[tier]) {
-        floorByRarity[tier] = listing.startingBid;
-      }
-      if (listing.expiresAt.getTime() <= soonCutoff) endingSoon += 1;
+    let activeListings = 0;
+    for (const bucket of active) {
+      countByRarity[bucket.rarity] = bucket.count;
+      floorByRarity[bucket.rarity] = bucket.floor;
+      endingSoon += bucket.endingSoon;
+      activeListings += bucket.count;
     }
 
     const summary = {
-      activeListings: active.length,
+      activeListings,
       endingSoon,
       countByRarity,
       floorByRarity,
@@ -127,21 +136,34 @@ export async function GET(request: Request) {
     const byRarity = Object.fromEntries(
       RARITY_TIERS.map((tier) => [tier, emptyBucket()]),
     ) as Record<RarityTier, Bucket>;
-    const prices = {} as Record<RarityTier, number[]>;
-    for (const tier of RARITY_TIERS) prices[tier] = [];
-
-    for (const sale of sold) {
-      prices[sale.userCard.card.rarity].push(sale.currentBid);
-    }
-    for (const tier of RARITY_TIERS) {
-      const bucket = prices[tier];
-      if (bucket.length === 0) continue;
-      const sum = bucket.reduce((a, b) => a + b, 0);
-      byRarity[tier] = {
-        count: bucket.length,
-        avgSold: Math.round(sum / bucket.length),
-        minSold: Math.min(...bucket),
-        maxSold: Math.max(...bucket),
+    // The recent-sales list is capped for display only. Statistics must cover
+    // every sale in the stated 30-day window, rather than just the latest 20.
+    const aggregates = await prisma.$queryRaw<
+      {
+        rarity: RarityTier;
+        count: number;
+        avgSold: number;
+        minSold: number;
+        maxSold: number;
+      }[]
+    >`
+      SELECT c.rarity, COUNT(*)::int AS count,
+        ROUND(AVG(a."currentBid"))::int AS "avgSold",
+        MIN(a."currentBid")::int AS "minSold",
+        MAX(a."currentBid")::int AS "maxSold"
+      FROM auctions a
+      JOIN user_cards uc ON uc.id = a."userCardId"
+      JOIN cards c ON c.id = uc."cardId"
+      WHERE a.status IN ('SOLD', 'COMPLETED')
+        AND a."updatedAt" >= ${since} AND a."currentBid" > 0
+      GROUP BY c.rarity
+    `;
+    for (const bucket of aggregates) {
+      byRarity[bucket.rarity] = {
+        count: bucket.count,
+        avgSold: bucket.avgSold,
+        minSold: bucket.minSold,
+        maxSold: bucket.maxSold,
       };
     }
 
@@ -149,7 +171,7 @@ export async function GET(request: Request) {
       summary,
       detail: {
         windowDays: HISTORY_DAYS,
-        salesCount: sold.length,
+        salesCount: aggregates.reduce((sum, bucket) => sum + bucket.count, 0),
         byRarity,
         recentSales: sold.map((sale) => ({
           title: sale.userCard.card.displayTitle,

@@ -6,7 +6,7 @@
  * Body:
  *   { "kind": "coins", "bundleId": "coins-5500" }   one-time coin purchase
  *   { "kind": "packs" }                             10 stockpiled boosters, $1.99 USD
- *   { "kind": "pro" }                               $9.99 USD/month subscription
+ *   { "kind": "pro" }                               $7.99 USD/month subscription
  *
  * Returns `{ sessionId, url }`. The client redirects to `url`; no card data
  * ever touches our servers.
@@ -28,6 +28,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
+import { getOrCreateProCheckout } from '@/lib/server/pro-checkout';
 import {
   getAppUrl,
   getCheckoutIntegrationIdentifier,
@@ -106,11 +107,17 @@ export async function POST(request: Request) {
 
     let customerId = user.stripeCustomerId;
     if (!customerId) {
-      const customer = await stripe.customers.create({
-        email: user.email,
-        name: user.username,
-        metadata: { userId },
-      });
+      const customer = await stripe.customers.create(
+        {
+          email: user.email,
+          name: user.username,
+          metadata: { userId },
+        },
+        // Two tabs may both observe an empty customer id before either saves
+        // it. Stripe converges their creates on one customer instead of
+        // splitting this player's invoices and subscriptions across accounts.
+        { idempotencyKey: `wikidecks-customer-${userId}` },
+      );
       customerId = customer.id;
       await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: customerId } });
     }
@@ -190,18 +197,31 @@ export async function POST(request: Request) {
       return fail('You already have an active PRO subscription.', 409);
     }
 
-    const session = await stripe.checkout.sessions.create({
-      integration_identifier: getCheckoutIntegrationIdentifier(),
-      mode: 'subscription',
-      customer: customerId,
-      line_items: [{ price: getProPriceId(), quantity: 1 }],
-      metadata: { userId, kind: 'pro' },
-      // Copied onto the Subscription itself so subscription.* events carry the
-      // user even if the session metadata is ever unavailable.
-      subscription_data: { metadata: { userId } },
-      success_url: `${appUrl}/pro/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${appUrl}/pro?cancelled=1`,
+    const checkout = await getOrCreateProCheckout({
+      stripe,
+      userId,
+      customerId,
+      priceId: getProPriceId(),
+      appUrl,
     });
+    if (checkout.kind === 'active')
+      return fail(
+        'You already have an active PRO subscription. Refresh your account or manage billing.',
+        409,
+      );
+    if (checkout.kind === 'needs_reconciliation')
+      return fail(
+        'Your previous checkout needs reconciliation. Please contact support before starting another.',
+        409,
+        { code: 'CHECKOUT_RECONCILIATION_REQUIRED' },
+      );
+    if (checkout.kind !== 'ready')
+      return fail(
+        'Your subscription checkout is already processing. Please refresh your account shortly.',
+        409,
+        { code: 'CHECKOUT_PROCESSING' },
+      );
+    const session = checkout.session;
 
     return NextResponse.json(
       {

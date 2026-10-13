@@ -13,6 +13,7 @@
  * the server will not honour.
  */
 
+import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { useState } from 'react';
 import { AlertCircle, Crown, Loader2, PackageOpen, Settings2 } from 'lucide-react';
 
@@ -107,7 +108,9 @@ export function ProCheckout() {
             WikiDecks PRO
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            <span className="font-mono text-xl tabular-nums text-white">$9.99</span>{' '}
+            <span className="font-mono text-xl tabular-nums text-white">
+              ${PRO_PRICE_USD_MONTHLY.toFixed(2)}
+            </span>{' '}
             <span className="text-slate-500">USD / month. Cancel anytime from the portal.</span>
           </p>
         </div>

@@ -106,7 +106,7 @@ export async function GET() {
             status: 'ACTIVE',
             sellerId: { not: userId },
             userCard: {
-              card: { profileWantedBy: { some: { userId } } },
+              card: { profileWantedBy: { some: { userId, notify: true } } },
             },
           },
           select: {

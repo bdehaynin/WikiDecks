@@ -19,6 +19,8 @@ import type { CardVariant } from './cards/variants';
 export interface DisplayCard {
   /** Database id when available, otherwise the wiki title. */
   id: string;
+  /** Exact owned-copy id when the viewer owns this card (including fresh pulls). */
+  userCardId?: string;
   /** Canonical Wikipedia title; the natural unique key for a card. */
   wikiTitle: string;
   displayTitle: string;

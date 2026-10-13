@@ -3,13 +3,12 @@
 /**
  * components/pack-carousel.tsx
  * ---------------------------------------------------------------------------
- * The pack stage: a swipeable booster strip over a central illustration,
+ * The pack stage: a circular carousel of booster covers,
  * cycled with arrows on desktop and touch scroll on mobile.
  *
  * `PackCarousel` is the pure selection strip (order, wrap-around,
- * `aria-current`) - the contract the tests pin. Chips are radios in a
- * CSS scroll-snap row (no gesture library): swiping scrolls, the strip
- * reports the centered chip, arrows and taps jump. `PackShowcase` composes
+ * `aria-checked`) - the contract the tests pin. Covers are radios on a
+ * circular stage: swipes, arrows and taps update one controlled selection. `PackShowcase` composes
  * it with the central artwork and the existing open panels (free, paid,
  * themed, PRO), so all purchase/reveal logic stays where it was: only the
  * selection chrome is new. Panels key by item id so switching boosters
@@ -17,7 +16,8 @@
  */
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
+import { useRef, useState } from 'react';
 import {
   Atom,
   BookOpen,
@@ -136,7 +136,7 @@ function PackCover({ item }: { item: CarouselItem }) {
     <div
       aria-hidden
       className={cn(
-        'relative isolate aspect-[.64] w-[115%] max-w-56 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
+        'relative isolate aspect-[.64] w-full max-w-56 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
         style.background,
       )}
     >
@@ -179,14 +179,18 @@ function PackCover({ item }: { item: CarouselItem }) {
   );
 }
 
+/** Circular layout keeps the selected cover in the center, including at the wrap boundary. */
+export function packOffset(position: number, current: number, count: number): number {
+  if (count <= 1) return 0;
+  const halfway = Math.floor(count / 2);
+  return ((position - current + halfway + count) % count) - halfway;
+}
+
 /**
- * Swipe selection strip: arrows cycle with wrap-around, chips jump
- * directly, touch scrolling reports the centered chip back.
- *
- * Controlled (index lives with the caller) so the order/wrap contract is
- * testable without mounting any purchase logic. Programmatic jumps scroll
- * the strip; user scrolls are measured (nearest chip to center) and echoed
- * through `onIndex`, guarded so the echo never fights the jump.
+ * A controlled circular carousel. Each cover moves relative to the selected
+ * index; only the distant, invisible covers wrap across the stage. Visible
+ * covers always travel one slot, including the last-to-first transition.
+ * There is no scroll-position feedback to fight the actual selection.
  */
 export function PackCarousel({
   items,
@@ -197,131 +201,98 @@ export function PackCarousel({
   index: number;
   onIndex: (next: number) => void;
 }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const echoLock = useRef(false);
-  const current = items.length === 0 ? 0 : index % items.length;
+  const gesture = useRef<{ x: number; y: number } | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const suppressClickUntil = useRef(0);
+  const current = items.length === 0 ? 0 : ((index % items.length) + items.length) % items.length;
 
   function step(delta: 1 | -1) {
-    onIndex((current + delta + items.length) % items.length);
+    if (items.length > 1) onIndex((current + delta + items.length) % items.length);
   }
-
-  function scrollToChild(position: number) {
-    const track = trackRef.current;
-    const child = track?.children[position] as HTMLElement | undefined;
-    // jsdom (and very old browsers) have no `scrollTo`: selection still
-    // works, only the animated glide is skipped.
-    if (!track || !child || typeof track.scrollTo !== 'function') return;
-    echoLock.current = true;
-    track.scrollTo({
-      left: child.offsetLeft - track.clientWidth / 2 + child.clientWidth / 2,
-      behavior: 'smooth',
-    });
-    window.setTimeout(() => {
-      echoLock.current = false;
-    }, 350);
-  }
-
-  function jump(position: number) {
-    onIndex(position);
-    scrollToChild(position);
-  }
-
-  function onScroll() {
-    if (echoLock.current) return;
-    const track = trackRef.current;
-    if (!track || track.children.length === 0) return;
-    const center = track.scrollLeft + track.clientWidth / 2;
-    let best = 0;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    Array.from(track.children).forEach((node, position) => {
-      const child = node as HTMLElement;
-      const distance = Math.abs(child.offsetLeft + child.clientWidth / 2 - center);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = position;
-      }
-    });
-    if (best !== current) onIndex(best);
-  }
-
-  // External index changes (arrows) keep the active chip in view.
-  useEffect(() => {
-    const track = trackRef.current;
-    const child = track?.children[current] as HTMLElement | undefined;
-    if (!track || !child || typeof track.scrollTo !== 'function') return;
-    const target = child.offsetLeft - track.clientWidth / 2 + child.clientWidth / 2;
-    if (Math.abs(track.scrollLeft - target) > 4) {
-      echoLock.current = true;
-      track.scrollTo({ left: target, behavior: 'smooth' });
-      const timer = window.setTimeout(() => {
-        echoLock.current = false;
-      }, 350);
-      return () => window.clearTimeout(timer);
-    }
-    return undefined;
-  }, [current]);
 
   return (
-    <div className="flex items-center gap-2" role="group" aria-label="Choose a booster">
+    <div className="relative mx-auto w-full max-w-4xl" role="group" aria-label="Choose a booster">
       {items.length === 0 ? null : (
         <>
-          <button
-            type="button"
-            onClick={() => step(-1)}
-            aria-label="Previous booster"
-            className="hidden shrink-0 rounded-xl border border-surface-border bg-surface-raised/60 p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-white md:block"
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden />
-          </button>
           <div
-            ref={trackRef}
-            onScroll={onScroll}
-            className="flex min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] before:w-1/3 before:shrink-0 before:content-[''] after:w-1/3 after:shrink-0 after:content-[''] [&::-webkit-scrollbar]:hidden"
+            ref={stageRef}
+            className="relative isolate h-[18rem] touch-pan-y overflow-hidden sm:h-[27rem]"
             role="radiogroup"
             aria-label="Boosters"
+            onTouchStart={(event) => {
+              const touch = event.touches[0];
+              if (touch) gesture.current = { x: touch.clientX, y: touch.clientY };
+            }}
+            onTouchEnd={(event) => {
+              const start = gesture.current;
+              gesture.current = null;
+              const touch = event.changedTouches[0];
+              if (!start || !touch) return;
+              const dx = touch.clientX - start.x;
+              const dy = touch.clientY - start.y;
+              if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+                event.preventDefault();
+                suppressClickUntil.current = Date.now() + 350;
+                step(dx < 0 ? 1 : -1);
+              }
+            }}
+            onTouchCancel={() => {
+              gesture.current = null;
+            }}
           >
             {items.map((item, i) => {
-              const active = i === current;
-              const adjacent =
-                items.length > 1 &&
-                (i === (current - 1 + items.length) % items.length ||
-                  i === (current + 1) % items.length);
+              const offset = packOffset(i, current, items.length);
+              const active = offset === 0;
+              const visible = Math.abs(offset) <= 1;
               return (
                 <button
                   key={item.id}
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  aria-label={`${item.name}, ${item.meta}`}
+                  data-pack-index={i}
+                  aria-hidden={!visible || undefined}
                   tabIndex={active ? 0 : -1}
-                  onClick={() => jump(i)}
+                  onClick={() => {
+                    if (Date.now() >= suppressClickUntil.current) onIndex(i);
+                  }}
                   onKeyDown={(event) => {
-                    if (event.key === 'ArrowLeft') {
+                    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                       event.preventDefault();
-                      step(-1);
-                    } else if (event.key === 'ArrowRight') {
-                      event.preventDefault();
-                      step(1);
+                      const next =
+                        (current + (event.key === 'ArrowLeft' ? -1 : 1) + items.length) %
+                        items.length;
+                      onIndex(next);
+                      window.requestAnimationFrame(() =>
+                        stageRef.current
+                          ?.querySelector<HTMLButtonElement>(`[data-pack-index="${next}"]`)
+                          ?.focus(),
+                      );
                     }
                   }}
+                  style={{
+                    transform: `translateX(calc(-50% + ${offset * 78}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
+                  }}
                   className={cn(
-                    'relative flex w-1/3 shrink-0 snap-center flex-col items-center px-1 py-3 text-center transition-[opacity,transform,filter] duration-500 ease-out sm:px-2 sm:py-4',
+                    'absolute left-1/2 top-4 flex w-[42%] max-w-56 flex-col items-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] sm:top-6',
                     active
-                      ? 'z-20 scale-100 opacity-100'
-                      : adjacent
-                        ? 'z-10 scale-[.78] opacity-55 grayscale-[.2] hover:scale-[.82] hover:opacity-80'
-                        : 'scale-[.7] opacity-0',
+                      ? 'z-20 opacity-100'
+                      : visible
+                        ? 'saturate-75 z-10 opacity-60 hover:opacity-90'
+                        : 'pointer-events-none opacity-0',
                   )}
                 >
                   <PackCover item={item} />
                   <span
                     className={cn(
-                      'mt-2 block w-full truncate text-[10px] font-bold sm:text-sm',
+                      'mt-2 block w-full truncate text-xs font-bold sm:text-sm',
                       active ? 'text-white' : 'text-slate-300',
                     )}
                   >
                     {item.name}
                   </span>
-                  <span className="mt-0.5 block w-full truncate font-mono text-[8px] uppercase tabular-nums text-slate-500 sm:text-[10px]">
+                  <span className="mt-0.5 block w-full truncate font-mono text-[9px] uppercase tabular-nums text-slate-400 sm:text-[10px]">
                     {item.meta}
                   </span>
                 </button>
@@ -330,18 +301,29 @@ export function PackCarousel({
           </div>
           <button
             type="button"
+            onClick={() => step(-1)}
+            disabled={items.length < 2}
+            aria-label="Previous booster"
+            className="absolute left-0 top-[42%] z-30 rounded-full border border-white/15 bg-surface-sunken/90 p-2 text-slate-200 shadow-lg backdrop-blur transition-colors hover:border-white/40 hover:text-white disabled:opacity-30 sm:p-3"
+          >
+            <ChevronLeft className="h-5 w-5" aria-hidden />
+          </button>
+          <button
+            type="button"
             onClick={() => step(1)}
+            disabled={items.length < 2}
             aria-label="Next booster"
-            className="hidden shrink-0 rounded-xl border border-surface-border bg-surface-raised/60 p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-white md:block"
+            className="absolute right-0 top-[42%] z-30 rounded-full border border-white/15 bg-surface-sunken/90 p-2 text-slate-200 shadow-lg backdrop-blur transition-colors hover:border-white/40 hover:text-white disabled:opacity-30 sm:p-3"
           >
             <ChevronRight className="h-5 w-5" aria-hidden />
           </button>
-          <span
-            className="hidden shrink-0 font-mono text-xs tabular-nums text-slate-500 sm:block"
+          <p
+            className="text-center font-mono text-[11px] tabular-nums text-slate-500"
+            aria-live="polite"
             aria-label={`Booster ${current + 1} of ${items.length}`}
           >
             {current + 1} / {items.length}
-          </span>
+          </p>
         </>
       )}
     </div>
@@ -458,7 +440,7 @@ export function PackShowcase({
               </ul>
               <Link href="/pro" className="btn-primary mt-4 inline-flex">
                 <Crown className="h-4 w-4" aria-hidden />
-                Get PRO - $9.99 USD/month
+                Get PRO - ${PRO_PRICE_USD_MONTHLY.toFixed(2)} USD/month
               </Link>
             </section>
           )}

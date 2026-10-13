@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * `POST /api/battles/room/answer` - answer the live round.
  *
- * Body: `{ "roomId": "…", "answers": [1, 0, 3] }`. One graded row per
+ * Body: `{ "roomId": "…", "roundIndex": 0, "answers": [1, 0, 3] }`. One graded row per
  * member per round (retries converge); when every seat has answered, the
  * room advances - or completes with placement purses on the final round.
  */
@@ -26,18 +26,25 @@ export async function POST(request: Request) {
     return fail('You must be signed in to answer.', 401);
   }
 
-  let body: { roomId?: unknown; answers?: unknown };
+  let body: { roomId?: unknown; answers?: unknown; roundIndex?: unknown };
   try {
-    body = (await request.json()) as { roomId?: unknown; answers?: unknown };
+    body = (await request.json()) as typeof body;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
 
   const roomId = typeof body.roomId === 'string' ? body.roomId : '';
   if (!roomId) return fail('roomId is required.', 400);
+  if (
+    typeof body.roundIndex !== 'number' ||
+    !Number.isSafeInteger(body.roundIndex) ||
+    body.roundIndex < 0
+  ) {
+    return fail('roundIndex must identify the displayed round.', 400);
+  }
 
   try {
-    const result = await answerRound(userId, roomId, body.answers);
+    const result = await answerRound(userId, roomId, body.answers, body.roundIndex);
     switch (result.kind) {
       case 'not_found':
         return fail('Room not found.', 404);
@@ -51,6 +58,10 @@ export async function POST(request: Request) {
         return fail('answers must match the issued questions.', 400);
       case 'already_answered':
         return fail('You already answered this round.', 409, { code: 'ALREADY_ANSWERED' });
+      case 'stale_round':
+        return fail('That round has finished. Refresh the battle to see the current round.', 409, {
+          code: 'STALE_ROUND',
+        });
       case 'ok':
         return NextResponse.json(
           {

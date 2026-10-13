@@ -10,6 +10,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import { searchWikipediaTitles } from '@/lib/wikipedia';
 import { GET } from './route';
+import { getCurrentUserId } from '@/lib/auth/session';
+
+vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 
 vi.mock('@/lib/prisma', () => ({
   prisma: { card: { findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() } },
@@ -30,6 +34,32 @@ beforeEach(() => {
 });
 
 describe('GET /api/catalog paging', () => {
+  it('applies wishlist membership for the authenticated user, inclusive rarity filters, and stable stat ordering', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue('user-1');
+    await GET(
+      new Request(
+        'http://localhost/api/catalog?wishlistOnly=1&rarities=RARE,LEGENDARY&sort=atk-desc',
+      ),
+    );
+    expect(mockedFind).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          rarity: { in: ['RARE', 'LEGENDARY'] },
+          profileWantedBy: { some: { userId: 'user-1' } },
+        },
+        orderBy: [{ atk: 'desc' }, { id: 'asc' }],
+        select: expect.not.objectContaining({ extract: true }),
+      }),
+    );
+    expect(mockedSearch).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unauthenticated wishlist filter instead of leaking another user list', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue(null);
+    const response = await GET(new Request('http://localhost/api/catalog?wishlistOnly=1'));
+    expect(response.status).toBe(401);
+    expect(mockedFind).not.toHaveBeenCalled();
+  });
   it('skips by offset and caps the limit', async () => {
     await GET(new Request('http://localhost/api/catalog?limit=60&offset=120'));
     expect(mockedFind).toHaveBeenCalledWith(expect.objectContaining({ skip: 120, take: 60 }));

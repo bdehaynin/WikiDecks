@@ -11,13 +11,22 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { buyoutAuction, cancelListing, placeBid, settleDueAuctions } from './auctions';
+import {
+  buyoutAuction,
+  cancelListing,
+  createListing,
+  placeBid,
+  settleDueAuctions,
+} from './auctions';
 
 vi.mock('@/lib/prisma', () => {
   const tx = {
     auction: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
       updateMany: vi.fn(),
       update: vi.fn(),
     },
@@ -27,7 +36,9 @@ vi.mock('@/lib/prisma', () => {
     trade: { updateMany: vi.fn() },
     marketSale: { create: vi.fn() },
   };
-  return { prisma: { ...tx, $transaction: (callback: (tx: unknown) => unknown) => callback(tx) } };
+  return {
+    prisma: { ...tx, $transaction: vi.fn((callback: (tx: unknown) => unknown) => callback(tx)) },
+  };
 });
 
 import { prisma } from '@/lib/prisma';
@@ -36,6 +47,9 @@ const tx = prisma as unknown as {
   auction: {
     findUnique: ReturnType<typeof vi.fn>;
     findMany: ReturnType<typeof vi.fn>;
+    findFirst: ReturnType<typeof vi.fn>;
+    count: ReturnType<typeof vi.fn>;
+    create: ReturnType<typeof vi.fn>;
     updateMany: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
   };
@@ -44,7 +58,7 @@ const tx = prisma as unknown as {
     update: ReturnType<typeof vi.fn>;
     findUnique: ReturnType<typeof vi.fn>;
   };
-  userCard: { update: ReturnType<typeof vi.fn> };
+  userCard: { update: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> };
   bid: { create: ReturnType<typeof vi.fn> };
   marketSale: { create: ReturnType<typeof vi.fn> };
 };
@@ -66,6 +80,27 @@ function liveAuction() {
 beforeEach(() => {
   vi.clearAllMocks();
   tx.user.findUnique.mockResolvedValue({ coins: 1000 });
+});
+
+describe('createListing capacity races', () => {
+  it('rechecks a rival listing after a serialization conflict instead of listing the same copy twice', async () => {
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce({ code: 'P2034' });
+    tx.userCard.findUnique.mockResolvedValue({ id: 'copy-1', userId: 'seller', isFavorite: false });
+    tx.auction.findFirst.mockResolvedValue({ id: 'rival-listing' });
+    expect(
+      await createListing('seller', {
+        userCardId: 'copy-1',
+        startingBid: 100,
+        buyoutPrice: null,
+        durationHours: 24,
+      }),
+    ).toEqual({ kind: 'already_listed' });
+    expect(prisma.$transaction).toHaveBeenLastCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable',
+    });
+    expect(tx.auction.create).not.toHaveBeenCalled();
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+  });
 });
 
 describe('placeBid race guard', () => {
@@ -197,6 +232,15 @@ describe('buyoutAuction race guard', () => {
     tx.auction.updateMany.mockResolvedValue({ count: 0 });
     const result = await buyoutAuction('a-1', 'u-me');
     expect(result).toEqual({ kind: 'contested' });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          currentBid: 100,
+          highestBidderId: 'u-prev',
+          buyoutPrice: 500,
+        }),
+      }),
+    );
     expect(tx.userCard.update).not.toHaveBeenCalled();
     expect(tx.marketSale.create).not.toHaveBeenCalled();
   });
@@ -222,6 +266,19 @@ describe('settleOneAuction race guard', () => {
     };
   }
 
+  it('retries an adapter commit conflict and observes a rival completed settlement', async () => {
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce({
+      name: 'DriverAdapterError',
+      cause: { kind: 'TransactionWriteConflict' },
+    });
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue({ ...dueAuction(), status: 'COMPLETED' });
+    expect((await settleDueAuctions(new Date())).settled).toEqual([]);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.marketSale.create).not.toHaveBeenCalled();
+  });
+
   it('settles once and skips the re-run', async () => {
     tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
     tx.auction.findUnique.mockResolvedValue(dueAuction());
@@ -235,5 +292,25 @@ describe('settleOneAuction race guard', () => {
     const second = await settleDueAuctions(new Date());
     expect(second.settled).toHaveLength(0);
     expect(tx.userCard.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not transfer or pay out a snapshot invalidated by a last-second bid', async () => {
+    const snapshot = dueAuction();
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue(snapshot);
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    expect((await settleDueAuctions(new Date())).settled).toEqual([]);
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          currentBid: 150,
+          highestBidderId: 'u-winner',
+          expiresAt: expect.objectContaining({ equals: snapshot.expiresAt }),
+        }),
+      }),
+    );
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.marketSale.create).not.toHaveBeenCalled();
   });
 });

@@ -70,8 +70,17 @@ let client: Stripe | null = null;
  * time of writing.
  */
 export function getStripe(): Stripe {
+  const key = requiredEnv('STRIPE_SECRET_KEY');
+  // A Preview with an isolated database must never create real charges or
+  // customer/subscription records in the production Stripe account.
+  if (process.env.VERCEL_ENV === 'preview' && !/^(sk|rk)_test_/.test(key)) {
+    throw new Error('Preview requires a Stripe test-mode key. Live billing is disabled.');
+  }
+  if (process.env.VERCEL_ENV === 'production' && !/^(sk|rk)_live_/.test(key)) {
+    throw new Error('Production requires a Stripe live-mode key.');
+  }
   if (!client) {
-    client = new Stripe(requiredEnv('STRIPE_SECRET_KEY'));
+    client = new Stripe(key);
   }
   return client;
 }

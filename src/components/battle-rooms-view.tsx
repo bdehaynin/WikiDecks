@@ -360,6 +360,10 @@ function RoomBoard({
     return () => clearInterval(timer);
   }, [load]);
 
+  useEffect(() => {
+    setAnswers({});
+  }, [view?.round?.index]);
+
   if (!view || !userId) {
     return (
       <div className="panel flex h-40 items-center justify-center" aria-busy="true">
@@ -394,7 +398,7 @@ function RoomBoard({
     }
     setIsWorking(true);
     try {
-      const result = await answerBattleRound(roomId, picked as number[]);
+      const result = await answerBattleRound(roomId, picked as number[], round.index);
       notify(
         result.completed
           ? `Battle complete - +${result.points} this round, score ${result.score}.`

@@ -54,6 +54,8 @@ export interface PurchaseResult {
 export interface CollectionResponse {
   cards: CollectionCard[];
   totalCount: number;
+  /** Copies matching the active filters, distinct from the complete binder size. */
+  filteredCount?: number;
   returnedCount: number;
   /** Distinct player tags across the whole collection, for the filter. */
   userTags: string[];
@@ -1023,6 +1025,8 @@ export interface TacticalDuelView {
   opponent: { id: string; username: string };
   challengerHp: number;
   opponentHp: number;
+  challengerMaxHp: number;
+  opponentMaxHp: number;
   challengerDeck: BattleCardFace[];
   opponentDeck: BattleCardFace[];
   usedCards: string[];
@@ -1103,11 +1107,12 @@ export interface AnsweredTacticalTurn {
 export function answerTacticalTurn(
   duelId: string,
   answers: number[],
+  attackUserCardId: string,
 ): Promise<{ duelId: string; turn: AnsweredTacticalTurn }> {
   return request('/api/battles/duel/answer', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ duelId, answers }),
+    body: JSON.stringify({ duelId, answers, attackUserCardId }),
   });
 }
 
@@ -1220,6 +1225,7 @@ export function launchBattleRoom(roomId: string): Promise<{ roomId: string; roun
 export function answerBattleRound(
   roomId: string,
   answers: number[],
+  roundIndex: number,
 ): Promise<{
   roomId: string;
   correct: number;
@@ -1231,7 +1237,7 @@ export function answerBattleRound(
   return request('/api/battles/room/answer', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ roomId, answers }),
+    body: JSON.stringify({ roomId, answers, roundIndex }),
   });
 }
 
@@ -1904,6 +1910,20 @@ export function unwantWishlistCard(cardId: string): Promise<{ cardId: string; re
   });
 }
 
+export function getWishlistStatus(cardId: string) {
+  return request<{ cardId: string; wished: boolean; notify: boolean }>(
+    `/api/wishlist/status?cardId=${encodeURIComponent(cardId)}`,
+  );
+}
+
+export function updateWishlistNotifications(cardId: string, notify: boolean) {
+  return request<{ cardId: string; notify: boolean }>('/api/wishlist/status', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId, notify }),
+  });
+}
+
 /**
  * Fetch one card's article lead by catalogue id.
  *
@@ -1998,9 +2018,15 @@ export function updateUsername(username: string): Promise<{ username: string }> 
   });
 }
 
+export type CatalogueSort =
+  'rarity' | 'name-asc' | 'name-desc' | 'atk-desc' | 'atk-asc' | 'def-desc' | 'def-asc';
+
 export interface CatalogueQuery {
   q?: string;
   rarity?: RarityTier | null;
+  rarities?: readonly RarityTier[];
+  sort?: CatalogueSort;
+  wishlistOnly?: boolean;
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -2013,26 +2039,26 @@ export interface WikipediaSuggestionView {
 }
 
 /** Global encyclopedia of discoverable cards (public). */
-export function getCatalogue(query: CatalogueQuery = {}): Promise<{
+export interface CatalogueResult {
   cards: PurchasedCard[];
   totalCount: number;
   returnedCount: number;
+  catalogueCount?: number;
   countByRarity: Record<string, number>;
   suggestions: WikipediaSuggestionView[];
-}> {
+}
+
+export function getCatalogue(query: CatalogueQuery = {}): Promise<CatalogueResult> {
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.rarity) params.set('rarity', query.rarity);
+  if (query.rarities?.length) params.set('rarities', query.rarities.join(','));
+  if (query.sort) params.set('sort', query.sort);
+  if (query.wishlistOnly) params.set('wishlistOnly', '1');
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
   const qs = params.toString();
-  return request<{
-    cards: PurchasedCard[];
-    totalCount: number;
-    returnedCount: number;
-    countByRarity: Record<string, number>;
-    suggestions: WikipediaSuggestionView[];
-  }>(`/api/catalog${qs ? `?${qs}` : ''}`);
+  return request<CatalogueResult>(`/api/catalog${qs ? `?${qs}` : ''}`);
 }
 
 /** Mint any Wikipedia article as a playable card (signed in). */

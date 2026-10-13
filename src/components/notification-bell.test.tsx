@@ -120,7 +120,7 @@ describe('NotificationBell polling cadence', () => {
     expect(screen.getByRole('button', { name: /notifications/i })).toBeTruthy();
     expect(mockedFeed).toHaveBeenCalledTimes(1);
     await act(async () => {
-      vi.advanceTimersByTime(15_000);
+      await vi.advanceTimersByTimeAsync(15_000);
     });
     expect(mockedFeed).toHaveBeenCalledTimes(4);
   });
@@ -178,6 +178,23 @@ describe('NotificationBell polling cadence', () => {
     }
     await act(async () => {
       vi.advanceTimersByTime(5_000);
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not overlap slow feed requests and refreshes when a visible tab returns', async () => {
+    vi.useFakeTimers();
+    currentPath = '/auctions';
+    let finish!: (value: { notifications: [] }) => void;
+    mockedFeed.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    render(<NotificationBell />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ notifications: [] }));
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(mockedFeed).toHaveBeenCalledTimes(2);
   });

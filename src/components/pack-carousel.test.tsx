@@ -8,8 +8,9 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 
-import { PackCarousel, PackStageArt } from './pack-carousel';
+import { PackCarousel, PackStageArt, packOffset } from './pack-carousel';
 
 const ITEMS = [
   { id: 'free', name: 'Free Booster', meta: '5 cards' },
@@ -78,22 +79,47 @@ describe('PackCarousel', () => {
       meta: '5 cards',
     }));
     render(<PackCarousel items={ten} index={0} onIndex={() => {}} />);
-    expect(screen.getAllByRole('radio')).toHaveLength(10);
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByRole('radio', { name: /pack 10/i })).toBeTruthy();
     expect(screen.getByLabelText('Booster 1 of 10')).toBeTruthy();
-    expect(screen.getByRole('radiogroup').className).toMatch(/overflow-x-auto/);
+    expect(
+      screen.getByRole('radio', { name: /pack 1, 5 cards/i }).getAttribute('aria-checked'),
+    ).toBe('true');
   });
 
-  it('lays chips out as a swipe strip with desktop-only arrows', () => {
-    renderCarousel(0);
-    const strip = screen.getByRole('radiogroup');
-    expect(strip.className).toMatch(/snap-x/);
-    expect(strip.className).toMatch(/overflow-x-auto/);
-    const chips = screen.getAllByRole('radio');
-    for (const chip of chips) expect(chip.className).toMatch(/snap-center/);
-    // Touch users swipe; arrows are a desktop affordance.
-    expect(screen.getByRole('button', { name: /previous booster/i }).className).toMatch(/md:block/);
-    expect(screen.getByRole('button', { name: /next booster/i }).className).toMatch(/md:block/);
+  it('keeps the selected pack centered through repeated last-to-first cycles', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({
+      id: `pack-${i}`,
+      name: `Pack ${i + 1}`,
+      meta: '5 cards',
+    }));
+    function Controlled() {
+      const [index, setIndex] = useState(9);
+      return <PackCarousel items={ten} index={index} onIndex={setIndex} />;
+    }
+    render(<Controlled />);
+    for (let step = 0; step < 21; step += 1) {
+      const selected = screen
+        .getAllByRole('radio')
+        .find((el) => el.getAttribute('aria-checked') === 'true')!;
+      expect(selected.textContent).toContain(`Pack ${((9 + step) % 10) + 1}`);
+      expect(selected.style.transform).toContain('-50% + 0%');
+      fireEvent.click(screen.getByRole('button', { name: /next booster/i }));
+    }
+    expect(packOffset(0, 9, 10)).toBe(1);
+    expect(packOffset(9, 0, 10)).toBe(-1);
+  });
+
+  it('supports horizontal swipes without relying on scroll-position feedback', () => {
+    const onIndex = renderCarousel(0);
+    const stage = screen.getByRole('radiogroup');
+    fireEvent.touchStart(stage, { touches: [{ clientX: 180, clientY: 100 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 80, clientY: 105 }] });
+    expect(onIndex).toHaveBeenCalledWith(1);
+    onIndex.mockClear();
+    fireEvent.touchStart(stage, { touches: [{ clientX: 80, clientY: 100 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 90, clientY: 220 }] });
+    expect(onIndex).not.toHaveBeenCalled();
   });
 });
 

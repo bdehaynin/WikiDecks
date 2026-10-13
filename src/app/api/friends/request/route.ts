@@ -15,7 +15,6 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { relationshipWith, validateFriendRequest } from '@/lib/social';
-import { relationshipRows } from '@/lib/server/social';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,59 +47,73 @@ export async function POST(request: Request) {
     });
     if (!other) return fail('Player not found.', 404);
 
-    const rows = await relationshipRows(userId, otherId);
-    const relationship = relationshipWith(userId, otherId, rows);
-
-    const valid = validateFriendRequest(userId, otherId, relationship);
-    if (!valid.ok) {
-      if (valid.reason === 'SELF') return fail('You cannot befriend yourself.', 400);
-      if (valid.reason === 'ALREADY_FRIENDS') {
-        return fail(`You are already friends with ${other.username}.`, 409, {
-          code: 'ALREADY_FRIENDS',
-        });
-      }
-      return fail('A request to them is already pending.', 409, { code: 'ALREADY_PENDING' });
-    }
-
-    // A rejected request can be sent again: revive the settled row instead
-    // of colliding with the ordered-pair unique constraint. Works either
-    // way round - reviving my row re-asks them, reviving their row
-    // re-opens it for my answer.
-    if (relationship.kind === 'rejected') {
-      const revived = await prisma.friendship.updateMany({
-        where: { id: relationship.friendshipId, status: 'REJECTED' },
-        data: { status: 'PENDING' },
+    return await prisma.$transaction(async (tx) => {
+      // Both request directions share a transaction-scoped lock. The database
+      // unique key covers ordered pairs only, so it cannot prevent A→B and
+      // B→A inserting mirror rows when both initially see no relationship.
+      const pairKey = JSON.stringify([userId, otherId].sort());
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${pairKey}, 0))`;
+      const rows = await tx.friendship.findMany({
+        where: {
+          OR: [
+            { requesterId: userId, addresseeId: otherId },
+            { requesterId: otherId, addresseeId: userId },
+          ],
+        },
       });
-      if (revived.count > 0) {
+      const relationship = relationshipWith(userId, otherId, rows);
+
+      const valid = validateFriendRequest(userId, otherId, relationship);
+      if (!valid.ok) {
+        if (valid.reason === 'SELF') return fail('You cannot befriend yourself.', 400);
+        if (valid.reason === 'ALREADY_FRIENDS') {
+          return fail(`You are already friends with ${other.username}.`, 409, {
+            code: 'ALREADY_FRIENDS',
+          });
+        }
+        return fail('A request to them is already pending.', 409, { code: 'ALREADY_PENDING' });
+      }
+
+      // A rejected request can be sent again: revive the settled row instead
+      // of colliding with the ordered-pair unique constraint. Reset its
+      // direction so the player receiving this new request must consent,
+      // even if they were the requester of the old rejected request.
+      if (relationship.kind === 'rejected') {
+        const revived = await tx.friendship.updateMany({
+          where: { id: relationship.friendshipId, status: 'REJECTED' },
+          data: { status: 'PENDING', requesterId: userId, addresseeId: otherId },
+        });
+        if (revived.count > 0) {
+          return NextResponse.json(
+            { friendshipId: relationship.friendshipId, status: 'PENDING' },
+            { status: 200 },
+          );
+        }
+      }
+
+      // Reverse pending: accept it rather than storing a mirror row.
+      if (relationship.kind === 'pending_incoming') {
+        const accepted = await tx.friendship.updateMany({
+          where: { id: relationship.friendshipId, status: 'PENDING' },
+          data: { status: 'ACCEPTED' },
+        });
+        if (accepted.count === 0) return fail('That request is already settled.', 410);
         return NextResponse.json(
-          { friendshipId: relationship.friendshipId, status: 'PENDING' },
+          { friendshipId: relationship.friendshipId, status: 'ACCEPTED', autoAccepted: true },
           { status: 200 },
         );
       }
-    }
 
-    // Reverse pending: accept it rather than storing a mirror row.
-    if (relationship.kind === 'pending_incoming') {
-      const accepted = await prisma.friendship.updateMany({
-        where: { id: relationship.friendshipId, status: 'PENDING' },
-        data: { status: 'ACCEPTED' },
+      const created = await tx.friendship.create({
+        data: { requesterId: userId, addresseeId: otherId, status: 'PENDING' },
+        select: { id: true },
       });
-      if (accepted.count === 0) return fail('That request is already settled.', 410);
-      return NextResponse.json(
-        { friendshipId: relationship.friendshipId, status: 'ACCEPTED', autoAccepted: true },
-        { status: 200 },
-      );
-    }
-
-    const created = await prisma.friendship.create({
-      data: { requesterId: userId, addresseeId: otherId, status: 'PENDING' },
-      select: { id: true },
+      return NextResponse.json({ friendshipId: created.id, status: 'PENDING' }, { status: 201 });
     });
-    return NextResponse.json({ friendshipId: created.id, status: 'PENDING' }, { status: 201 });
   } catch (error) {
     // Unique-constraint race: a mirror request landed between the check and
     // the insert. Report it as a normal conflict rather than a 500.
-    if (error instanceof Error && error.message.includes('Unique constraint')) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
       return fail('A request between you two already exists.', 409, {
         code: 'ALREADY_PENDING',
       });

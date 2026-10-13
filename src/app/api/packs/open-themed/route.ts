@@ -23,6 +23,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { planPackCopies } from '@/lib/server/pack-copies';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
         wikiTitle: true,
         displayTitle: true,
         snippet: true,
-        extract: true,
+        isSensitive: true,
         imageUrl: true,
         customImageUrl: true,
         pageUrl: true,
@@ -112,6 +113,7 @@ export async function POST(request: Request) {
     const tiers = drawn.map((card) => card.rarity);
     const ordered = finalizePackLineup(drawn, tiers, random);
 
+    const copyPlan = planPackCopies(userId, ordered.cards, ordered.variants);
     const result = await prisma.$transaction(async (tx) => {
       const debited = await tx.user.updateMany({
         where: { id: userId, coins: { gte: theme.cost } },
@@ -122,20 +124,7 @@ export async function POST(request: Request) {
       // Grant every drawn card as its own instance - duplicates are real
       // copies, one row each with its rolled treatment. No refunds: the
       // player paid for `cardCount` cards and receives `cardCount` rows.
-      const variantById = new Map(
-        ordered.cards.map((card, index) => [card.id, ordered.variants[index]]),
-      );
-      await tx.userCard.createMany({
-        data: ordered.cards.map((card) => {
-          const variant = variantById.get(card.id) ?? { isFullArt: false, isShiny: false };
-          return {
-            userId,
-            cardId: card.id,
-            isFullArt: variant.isFullArt,
-            isShiny: variant.isShiny,
-          };
-        }),
-      });
+      await tx.userCard.createMany({ data: copyPlan.data });
 
       const purchase = await tx.packPurchase.create({
         data: {
@@ -180,11 +169,12 @@ export async function POST(request: Request) {
         rarity: ordered.tiers[index] ?? card.rarity,
         variant: ordered.variants[index] ?? { isFullArt: false, isShiny: false },
         card: {
+          userCardId: copyPlan.cards[index]!.userCardId,
           id: card.id,
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
-          extract: card.extract,
+          isSensitive: card.isSensitive,
           imageUrl: art.url,
           pageUrl:
             card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,

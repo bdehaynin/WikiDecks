@@ -92,6 +92,7 @@ export async function POST(request: Request) {
   const turnstile = await verifyTurnstileToken(
     turnstileToken,
     clientIpFromHeaders(request.headers),
+    { expectedAction: 'signup' },
   );
   if (!turnstile.ok) {
     return fail(

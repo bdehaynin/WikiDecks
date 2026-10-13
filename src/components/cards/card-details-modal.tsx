@@ -20,8 +20,8 @@
  *
  * ## Data
  *
- * Wishlist state is client-local (`localStorage`, see `lib/card-details.ts`)
- * until a server wishlist lands. Market history is PRO-gated through the
+ * Signed-in wishlist membership and notifications are persisted server-side.
+ * Local storage provides an offline cache. Market history is PRO-gated through the
  * existing `/api/market/history` endpoint. Dusting and selling go through
  * their routes; `onChanged` lets the parent refresh afterwards.
  */
@@ -53,6 +53,8 @@ import {
   errorMessage,
   getAuctionBids,
   getCardSummary,
+  getWishlistStatus,
+  updateWishlistNotifications,
   getMarketHistory,
   unwantWishlistCard,
   wantWishlistCard,
@@ -102,6 +104,7 @@ export function CardDetailsModal({
   notify,
   packOpening = false,
   onListOnMarket,
+  onFavoriteChange,
 }: {
   card: DisplayCard;
   /** Null when the viewer does not own this copy (catalogue, others' listings). */
@@ -117,6 +120,7 @@ export function CardDetailsModal({
   /** Pack pulls can be listed without leaving the reveal sequence. */
   packOpening?: boolean;
   onListOnMarket?: () => void;
+  onFavoriteChange?: (value: boolean) => void;
 }) {
   const { data: session } = useSession();
   const [tab, setTab] = useState<'details' | 'market'>('details');
@@ -130,6 +134,12 @@ export function CardDetailsModal({
   const [confirmingDust, setConfirmingDust] = useState(false);
   const [isDusting, setIsDusting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [wishPending, setWishPending] = useState(false);
+  const [favorite, setFavoriteState] = useState(owner?.isFavorite ?? card.isFavorite);
+  useEffect(
+    () => setFavoriteState(owner?.isFavorite ?? card.isFavorite),
+    [card.id, card.userCardId, card.isFavorite, owner?.isFavorite],
+  );
 
   // Detail lead text: the in-memory extract when the card carries one,
   // fetched by catalogue id otherwise. Cleared synchronously on every card
@@ -216,22 +226,73 @@ export function CardDetailsModal({
     }
   }
 
-  // Heart toggle: the device cache always updates; signed-in players also
-  // mirror the want onto the public profile wishlist (best-effort - a
-  // failure there must never undo the local toggle).
-  function toggleWish() {
+  useEffect(() => {
+    if (!session?.user?.id || packOpening) return;
+    let cancelled = false;
+    setWishPending(true);
+    void getWishlistStatus(card.id)
+      .then((result) => {
+        if (cancelled) return;
+        setWishlist((prev) =>
+          result.wished
+            ? [
+                ...prev.filter((entry) => entry.cardId !== card.id),
+                { cardId: card.id, notify: result.notify ?? true },
+              ]
+            : prev.filter((entry) => entry.cardId !== card.id),
+        );
+      })
+      .catch(() => {
+        // Keep the device cache usable while offline.
+      })
+      .finally(() => {
+        if (!cancelled) setWishPending(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [card.id, session?.user?.id, packOpening]);
+
+  // Optimistic cache updates roll back when persistence fails.
+  async function toggleWish() {
+    if (wishPending) return;
+    const previous = wishlist;
     const next = toggleWishlist(wishlist, card.id);
     persist(next);
     if (!session?.user) return;
-    const wanting = isWishlisted(next, card.id);
-    void (wanting ? wantWishlistCard(card.id) : unwantWishlistCard(card.id)).catch(() => {});
+    setWishPending(true);
+    try {
+      await (isWishlisted(next, card.id) ? wantWishlistCard(card.id) : unwantWishlistCard(card.id));
+      onChanged();
+    } catch (cause) {
+      persist(previous);
+      tell(errorMessage(cause, 'Could not save your wishlist.'), 'error');
+    } finally {
+      setWishPending(false);
+    }
+  }
+
+  async function changeWishNotifications(value: boolean) {
+    if (wishPending) return;
+    const previous = wishlist;
+    persist(setWishlistNotify(wishlist, card.id, value));
+    if (!session?.user?.id) return;
+    setWishPending(true);
+    try {
+      await updateWishlistNotifications(card.id, value);
+    } catch (cause) {
+      persist(previous);
+      tell(errorMessage(cause, 'Could not save notification preference.'), 'error');
+    } finally {
+      setWishPending(false);
+    }
   }
 
   const wished = isWishlisted(wishlist, card.id);
   const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
   // Favorite lock: the star (owner flag or card flag - same copy either
   // way) disables every outbound move and pins the banner below.
-  const favorited = owner !== null && (owner.isFavorite || card.isFavorite);
+  const favorited = (owner !== null || Boolean(card.userCardId)) && favorite;
 
   async function dust() {
     if (!owner || isDusting) return;
@@ -277,7 +338,17 @@ export function CardDetailsModal({
         {/* -------------------------------------------------- Left: preview */}
         <div className="min-w-0">
           <WikiCard
-            card={excerpt ? { ...card, extract: excerpt } : card}
+            card={{
+              ...card,
+              extract: excerpt ?? card.extract,
+              userCardId: owner?.userCardId ?? card.userCardId,
+              isFavorite: favorite,
+            }}
+            onFavoriteChange={(value) => {
+              setFavoriteState(value);
+              onFavoriteChange?.(value);
+              onChanged();
+            }}
             interactive={false}
             size="lg"
           />
@@ -364,7 +435,15 @@ export function CardDetailsModal({
 
               {/* A freshly acquired card should be listed, not wished for. */}
               {packOpening ? (
-                <button type="button" onClick={onListOnMarket} className="btn-primary w-full">
+                <button
+                  type="button"
+                  onClick={onListOnMarket}
+                  disabled={favorited}
+                  title={
+                    favorited ? 'Remove this card from favorites before listing it' : undefined
+                  }
+                  className="btn-primary w-full"
+                >
                   <Gavel className="h-4 w-4" aria-hidden />
                   List on the market
                 </button>
@@ -372,7 +451,8 @@ export function CardDetailsModal({
                 <div className="space-y-2 rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
                   <button
                     type="button"
-                    onClick={() => toggleWish()}
+                    onClick={() => void toggleWish()}
+                    disabled={wishPending}
                     aria-pressed={wished}
                     className={cn('btn-ghost w-full', wished && 'text-rose-300')}
                   >
@@ -388,9 +468,8 @@ export function CardDetailsModal({
                       <input
                         type="checkbox"
                         checked={wishEntry.notify}
-                        onChange={(event) =>
-                          persist(setWishlistNotify(wishlist, card.id, event.target.checked))
-                        }
+                        disabled={wishPending}
+                        onChange={(event) => void changeWishNotifications(event.target.checked)}
                         className="h-4 w-4 rounded border-surface-border bg-surface-raised text-blue-500"
                       />
                       <span className="inline-flex items-center gap-1">

@@ -18,6 +18,7 @@
  */
 
 import 'server-only';
+import { randomUUID } from 'node:crypto';
 
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma/client';
@@ -38,6 +39,7 @@ import {
   tacticalQuestionsForRarity,
   tacticalRewards,
   tacticalStartingHp,
+  tacticalDamage,
   type BattleQuizCard,
   type BattleQuizQuestion,
   type PublicBattleQuestion,
@@ -45,7 +47,6 @@ import {
 } from '../battles';
 import { validateDeck } from '../duels';
 import { consumeDuelAllowance } from './duels';
-import { awardBattlePoints } from './guilds';
 
 // ---------------------------------------------------------------------------
 // Shared quiz cache (per-process, TTL)
@@ -239,11 +240,6 @@ export async function createChallenge(
   });
   if (!opponent) return { kind: 'opponent_not_found' } as const;
 
-  const allowance = await consumeDuelAllowance(challengerId, limit);
-  if (!allowance.allowed) {
-    return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
-  }
-
   return prisma.$transaction(async (tx) => {
     const copies = await tx.userCard.findMany({
       where: { id: { in: deck.ids } },
@@ -260,6 +256,11 @@ export async function createChallenge(
       select: { id: true },
     });
     if (live) return { kind: 'locked' } as const;
+
+    const allowance = await consumeDuelAllowance(challengerId, limit, tx);
+    if (!allowance.allowed) {
+      return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
+    }
 
     const duel = await tx.tacticalDuel.create({
       data: {
@@ -299,12 +300,9 @@ export async function acceptChallenge(
   const deck = validateDeck(deckIds);
   if (!deck.ok) return { kind: 'bad_deck' } as const;
 
-  const allowance = await consumeDuelAllowance(opponentId, limit);
-  if (!allowance.allowed) {
-    return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
-  }
-
   return prisma.$transaction(async (tx) => {
+    // Serialize state transitions for this match before reading its status.
+    await tx.$queryRaw`SELECT "id" FROM "tactical_duels" WHERE "id" = ${duelId} FOR UPDATE`;
     const duel = await tx.tacticalDuel.findUnique({
       where: { id: duelId },
       select: {
@@ -341,10 +339,15 @@ export async function acceptChallenge(
       if (copy.inAuction) return { kind: 'locked' } as const;
     }
     const live = await tx.auction.findFirst({
-      where: { userCardId: { in: deck.ids }, status: 'ACTIVE' },
+      where: { userCardId: { in: [...deck.ids, ...duel.challengerDeck] }, status: 'ACTIVE' },
       select: { id: true },
     });
     if (live) return { kind: 'locked' } as const;
+
+    const allowance = await consumeDuelAllowance(opponentId, limit, tx);
+    if (!allowance.allowed) {
+      return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
+    }
 
     const challengerHp = tacticalStartingHp(challengerCopies.map((copy) => copy.card.def));
     const opponentHp = tacticalStartingHp(opponentCopies.map((copy) => copy.card.def));
@@ -357,6 +360,8 @@ export async function acceptChallenge(
         opponentDeck: deck.ids,
         challengerHp,
         opponentHp,
+        challengerMaxHp: challengerHp,
+        opponentMaxHp: opponentHp,
         turnUserId: opponentId,
       },
     });
@@ -378,10 +383,11 @@ export async function declineChallenge(opponentId: string, duelId: string): Prom
   if (!duel) return { kind: 'not_found' };
   if (duel.opponentId !== opponentId) return { kind: 'not_opponent' };
   if (duel.status !== TACTICAL_STATUS.CHALLENGED) return { kind: 'not_challenged' };
-  await prisma.tacticalDuel.update({
-    where: { id: duelId },
+  const changed = await prisma.tacticalDuel.updateMany({
+    where: { id: duelId, status: TACTICAL_STATUS.CHALLENGED },
     data: { status: TACTICAL_STATUS.DECLINED, resolvedAt: new Date() },
   });
+  if (changed.count === 0) return { kind: 'not_challenged' };
   return { kind: 'ok', duelId };
 }
 
@@ -402,10 +408,11 @@ export async function cancelChallenge(
   if (!duel) return { kind: 'not_found' };
   if (duel.challengerId !== challengerId) return { kind: 'forbidden' };
   if (duel.status !== TACTICAL_STATUS.CHALLENGED) return { kind: 'not_challenged' };
-  await prisma.tacticalDuel.update({
-    where: { id: duelId },
+  const changed = await prisma.tacticalDuel.updateMany({
+    where: { id: duelId, status: TACTICAL_STATUS.CHALLENGED },
     data: { status: TACTICAL_STATUS.CANCELLED, resolvedAt: new Date() },
   });
+  if (changed.count === 0) return { kind: 'not_challenged' };
   return { kind: 'ok', duelId };
 }
 
@@ -433,6 +440,7 @@ export async function playTurn(
   userCardId: string,
 ): Promise<PlayTurnResult> {
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "tactical_duels" WHERE "id" = ${duelId} FOR UPDATE`;
     const duel = await tx.tacticalDuel.findUnique({
       where: { id: duelId },
       select: {
@@ -511,16 +519,21 @@ export type AnswerTurnResult =
   | { kind: 'forbidden' }
   | { kind: 'not_defender' }
   | { kind: 'no_open_turn' }
+  | { kind: 'stale_turn' }
   | { kind: 'bad_answers' };
 
 export async function answerTurn(
   userId: string,
   duelId: string,
   answers: unknown,
+  attackUserCardId: string,
 ): Promise<AnswerTurnResult> {
   if (!Array.isArray(answers)) return { kind: 'bad_answers' } as const;
 
-  const result = await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
+    // Concurrent/retried submissions must see the first submission's committed
+    // state, not grade and pay out the same turn twice.
+    await tx.$queryRaw`SELECT "id" FROM "tactical_duels" WHERE "id" = ${duelId} FOR UPDATE`;
     const duel = await tx.tacticalDuel.findUnique({
       where: { id: duelId },
       select: {
@@ -532,6 +545,8 @@ export async function answerTurn(
         opponentDeck: true,
         challengerHp: true,
         opponentHp: true,
+        challengerMaxHp: true,
+        opponentMaxHp: true,
         turnUserId: true,
         usedCards: true,
         currentQuiz: true,
@@ -553,6 +568,7 @@ export async function answerTurn(
     if (!attack || !quiz) return { kind: 'no_open_turn' } as const;
     // Only the defender answers: the attacker's own turn is already spent.
     if (attack.byUserId === userId) return { kind: 'not_defender' } as const;
+    if (attack.userCardId !== attackUserCardId) return { kind: 'stale_turn' } as const;
     if (answers.length !== quiz.length) return { kind: 'bad_answers' } as const;
 
     const correct = gradeBattleQuiz(
@@ -560,20 +576,34 @@ export async function answerTurn(
       answers,
     );
     const wrong = quiz.length - correct;
-    const damage = Math.max(0, Math.floor(attack.atk)) * wrong;
+    const damage = tacticalDamage(attack.atk, wrong, quiz.length);
 
     const attackerIsChallenger = attack.byUserId === duel.challengerId;
     const challengerHp = attackerIsChallenger
       ? duel.challengerHp
-      : applyTacticalDamage(duel.challengerHp, attack.atk, wrong);
+      : applyTacticalDamage(duel.challengerHp, attack.atk, wrong, quiz.length);
     const opponentHp = attackerIsChallenger
-      ? applyTacticalDamage(duel.opponentHp, attack.atk, wrong)
+      ? applyTacticalDamage(duel.opponentHp, attack.atk, wrong, quiz.length)
       : duel.opponentHp;
     const usedCards = [...duel.usedCards, attack.userCardId];
     const challengerUsed = usedCards.filter((id) => duel.challengerDeck.includes(id)).length;
     const opponentUsed = usedCards.filter((id) => duel.opponentDeck.includes(id)).length;
 
-    const end = evaluateTacticalEnd({ challengerHp, opponentHp, challengerUsed, opponentUsed });
+    const decks = await tx.userCard.findMany({
+      where: { id: { in: [...duel.challengerDeck, ...duel.opponentDeck] } },
+      select: { id: true, card: { select: { rarity: true, def: true } } },
+    });
+    const startingHp = (ids: string[]) =>
+      tacticalStartingHp(ids.map((id) => decks.find((row) => row.id === id)?.card.def ?? 0));
+    const end = evaluateTacticalEnd({
+      challengerHp,
+      opponentHp,
+      challengerUsed,
+      opponentUsed,
+      challengerMaxHp: duel.challengerMaxHp ?? startingHp(duel.challengerDeck),
+      opponentMaxHp: duel.opponentMaxHp ?? startingHp(duel.opponentDeck),
+      lastDefender: attackerIsChallenger ? 'opponent' : 'challenger',
+    });
 
     let winnerId: string | null = null;
     let winnerSide: TacticalWinner | null = null;
@@ -589,10 +619,6 @@ export async function answerTurn(
             ? duel.challengerId
             : duel.opponentId;
 
-      const decks = await tx.userCard.findMany({
-        where: { id: { in: [...duel.challengerDeck, ...duel.opponentDeck] } },
-        select: { id: true, card: { select: { rarity: true } } },
-      });
       const rarityOf = (ids: string[]): RarityTier[] =>
         ids.map(
           (id) => decks.find((row) => row.id === id)?.card.rarity ?? ('COMMON' as RarityTier),
@@ -613,6 +639,26 @@ export async function answerTurn(
         where: { id: duel.opponentId },
         data: { coins: { increment: opponentCoins } },
       });
+
+      // Coins, guild points and the terminal status must commit together.
+      // Otherwise an award failure after settlement cannot be retried safely.
+      for (const participantId of [duel.challengerId, duel.opponentId]) {
+        const seat = await tx.guildMember.findUnique({
+          where: { userId: participantId },
+          select: { guildId: true },
+        });
+        if (!seat) continue;
+        const points =
+          participantId === winnerId ? BATTLE_VICTORY_POINTS : BATTLE_PARTICIPATION_POINTS;
+        await tx.guildMember.update({
+          where: { userId: participantId },
+          data: { monthlyPointsContributed: { increment: points } },
+        });
+        await tx.guild.update({
+          where: { id: seat.guildId },
+          data: { monthlyPoints: { increment: points } },
+        });
+      }
 
       await tx.tacticalDuel.update({
         where: { id: duelId },
@@ -657,35 +703,8 @@ export async function answerTurn(
         challengerCoins,
         opponentCoins,
       },
-      guildlets:
-        end.over && end.winner
-          ? {
-              winnerId,
-              loserId: winnerId === duel.challengerId ? duel.opponentId : duel.challengerId,
-              challengerId: duel.challengerId,
-              opponentId: duel.opponentId,
-            }
-          : null,
     } as const;
   });
-
-  // Monthly guild points ride outside the money transaction: winners take
-  // the victory purse, everyone else the participation purse. Guildless
-  // duelists are a silent no-op.
-  if (result.kind === 'ok' && result.turn.over && result.guildlets) {
-    const { winnerId: settledWinner, loserId, challengerId, opponentId } = result.guildlets;
-    if (settledWinner) {
-      await awardBattlePoints(settledWinner, true);
-      await awardBattlePoints(loserId, false);
-    } else {
-      await awardBattlePoints(challengerId, false);
-      await awardBattlePoints(opponentId, false);
-    }
-  }
-
-  const { guildlets: _dropped, ...rest } = result;
-  void _dropped;
-  return rest;
 }
 
 export interface TacticalDuelView {
@@ -695,6 +714,8 @@ export interface TacticalDuelView {
   opponent: { id: string; username: string };
   challengerHp: number;
   opponentHp: number;
+  challengerMaxHp: number;
+  opponentMaxHp: number;
   challengerDeck: BattleCardFace[];
   opponentDeck: BattleCardFace[];
   usedCards: string[];
@@ -721,6 +742,8 @@ export async function getTacticalDuel(
       opponentDeck: true,
       challengerHp: true,
       opponentHp: true,
+      challengerMaxHp: true,
+      opponentMaxHp: true,
       turnUserId: true,
       usedCards: true,
       winnerId: true,
@@ -782,6 +805,12 @@ export async function getTacticalDuel(
       opponent: duel.opponent,
       challengerHp: duel.challengerHp,
       opponentHp: duel.opponentHp,
+      challengerMaxHp:
+        duel.challengerMaxHp ??
+        tacticalStartingHp(duel.challengerDeck.map((id) => faceOf(id)?.def ?? 0)),
+      opponentMaxHp:
+        duel.opponentMaxHp ??
+        tacticalStartingHp(duel.opponentDeck.map((id) => faceOf(id)?.def ?? 0)),
       challengerDeck: duel.challengerDeck
         .map(faceOf)
         .filter((face): face is BattleCardFace => face !== null),
@@ -905,6 +934,8 @@ export type CreateRoomResult =
   | { kind: 'locked' }
   | { kind: 'allowance_exhausted'; used: number; limit: number };
 
+class RoomCodeExhaustedError extends Error {}
+
 export async function createRoom(
   hostId: string,
   userCardId: string,
@@ -915,41 +946,49 @@ export async function createRoom(
     return { kind: 'not_owned' } as const;
   }
 
-  const allowance = await consumeDuelAllowance(hostId, limit);
-  if (!allowance.allowed) {
-    return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
-  }
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const copy = await loadCopy(tx, userCardId);
+      if (!copy || copy.userId !== hostId) return { kind: 'not_owned' } as const;
+      if (copy.inAuction) return { kind: 'locked' } as const;
+      const live = await tx.auction.findFirst({
+        where: { userCardId, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (live) return { kind: 'locked' } as const;
 
-  return prisma.$transaction(async (tx) => {
-    const copy = await loadCopy(tx, userCardId);
-    if (!copy || copy.userId !== hostId) return { kind: 'not_owned' } as const;
-    if (copy.inAuction) return { kind: 'locked' } as const;
-    const live = await tx.auction.findFirst({
-      where: { userCardId, status: 'ACTIVE' },
-      select: { id: true },
-    });
-    if (live) return { kind: 'locked' } as const;
-
-    // Retry code mints: the unique code wins, collisions re-roll.
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const code = makeRoomCode(random);
-      try {
-        const room = await tx.battleRoom.create({
-          data: { code, hostId, status: ROOM_STATUS.LOBBY },
-          select: { id: true, code: true },
-        });
-        await tx.roomMember.create({
-          data: { roomId: room.id, userId: hostId, userCardId },
-        });
-        return { kind: 'ok', roomId: room.id, code: room.code } as const;
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('Unique constraint')) continue;
-        throw error;
+      const allowance = await consumeDuelAllowance(hostId, limit, tx);
+      if (!allowance.allowed) {
+        return {
+          kind: 'allowance_exhausted',
+          used: allowance.used,
+          limit: allowance.limit,
+        } as const;
       }
-    }
-    // Astronomically unlikely (62M codes): report as a conflict, not a 500.
-    return { kind: 'locked' } as const;
-  });
+
+      // ON CONFLICT DO NOTHING keeps the transaction usable after a collision.
+      // Catching a unique-constraint exception inside Postgres does not.
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const code = makeRoomCode(random);
+        const roomId = randomUUID();
+        const inserted = await tx.battleRoom.createMany({
+          data: { id: roomId, code, hostId, status: ROOM_STATUS.LOBBY },
+          skipDuplicates: true,
+        });
+        if (inserted.count === 1) {
+          await tx.roomMember.create({
+            data: { roomId, userId: hostId, userCardId },
+          });
+          return { kind: 'ok', roomId, code } as const;
+        }
+      }
+      // Roll back allowance as well if every code collides.
+      throw new RoomCodeExhaustedError();
+    });
+  } catch (error) {
+    if (error instanceof RoomCodeExhaustedError) return { kind: 'locked' } as const;
+    throw error;
+  }
 }
 
 export type JoinRoomResult =
@@ -972,12 +1011,8 @@ export async function joinRoom(
     return { kind: 'not_owned' } as const;
   }
 
-  const allowance = await consumeDuelAllowance(userId, limit);
-  if (!allowance.allowed) {
-    return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
-  }
-
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "battle_rooms" WHERE "code" = ${code} FOR UPDATE`;
     const room = await tx.battleRoom.findUnique({
       where: { code },
       select: { id: true, status: true, _count: { select: { members: true } } },
@@ -1001,6 +1036,11 @@ export async function joinRoom(
     });
     if (live) return { kind: 'locked' } as const;
 
+    const allowance = await consumeDuelAllowance(userId, limit, tx);
+    if (!allowance.allowed) {
+      return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
+    }
+
     await tx.roomMember.create({ data: { roomId: room.id, userId, userCardId } });
     return { kind: 'ok', roomId: room.id } as const;
   });
@@ -1022,6 +1062,7 @@ export async function inviteToRoom(
 ): Promise<InviteResult> {
   if (inviterId === inviteeId) return { kind: 'self_invite' } as const;
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "battle_rooms" WHERE "id" = ${roomId} FOR UPDATE`;
     const room = await tx.battleRoom.findUnique({
       where: { id: roomId },
       select: { id: true, status: true },
@@ -1081,10 +1122,11 @@ export async function answerInvite(
   if (invite.status !== INVITE_STATUS.PENDING) return { kind: 'not_pending' } as const;
 
   if (!accept) {
-    await prisma.roomInvite.update({
-      where: { id: inviteId },
+    const changed = await prisma.roomInvite.updateMany({
+      where: { id: inviteId, status: INVITE_STATUS.PENDING },
       data: { status: INVITE_STATUS.DECLINED },
     });
+    if (changed.count === 0) return { kind: 'not_pending' } as const;
     return { kind: 'ok', roomId: invite.roomId, status: INVITE_STATUS.DECLINED } as const;
   }
 
@@ -1092,12 +1134,18 @@ export async function answerInvite(
     return { kind: 'not_owned' } as const;
   }
 
-  const allowance = await consumeDuelAllowance(inviteeId, limit);
-  if (!allowance.allowed) {
-    return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
-  }
-
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "battle_rooms" WHERE "id" = ${invite.roomId} FOR UPDATE`;
+    // Recheck under a row lock: the invitation could have been declined after
+    // the initial lookup. Lock room first, matching inviteToRoom's order.
+    await tx.$queryRaw`SELECT "id" FROM "room_invites" WHERE "id" = ${inviteId} FOR UPDATE`;
+    const currentInvite = await tx.roomInvite.findUnique({
+      where: { id: inviteId },
+      select: { status: true },
+    });
+    if (!currentInvite || currentInvite.status !== INVITE_STATUS.PENDING) {
+      return { kind: 'not_pending' } as const;
+    }
     const room = await tx.battleRoom.findUnique({
       where: { id: invite.roomId },
       select: { id: true, status: true, _count: { select: { members: true } } },
@@ -1127,6 +1175,11 @@ export async function answerInvite(
     });
     if (live) return { kind: 'locked' } as const;
 
+    const allowance = await consumeDuelAllowance(inviteeId, limit, tx);
+    if (!allowance.allowed) {
+      return { kind: 'allowance_exhausted', used: allowance.used, limit: allowance.limit } as const;
+    }
+
     await tx.roomMember.create({ data: { roomId: room.id, userId: inviteeId, userCardId } });
     await tx.roomInvite.update({
       where: { id: inviteId },
@@ -1151,6 +1204,7 @@ export async function setReady(
   userCardId?: string,
 ): Promise<ReadyResult> {
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "battle_rooms" WHERE "id" = ${roomId} FOR UPDATE`;
     const room = await tx.battleRoom.findUnique({
       where: { id: roomId },
       select: { id: true, status: true },
@@ -1199,6 +1253,7 @@ export async function launchRoom(
   random: () => number = Math.random,
 ): Promise<LaunchResult> {
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "battle_rooms" WHERE "id" = ${roomId} FOR UPDATE`;
     const room = await tx.battleRoom.findUnique({
       where: { id: roomId },
       select: {
@@ -1266,16 +1321,23 @@ export type AnswerRoundResult =
   | { kind: 'not_member' }
   | { kind: 'no_open_round' }
   | { kind: 'bad_answers' }
+  | { kind: 'stale_round' }
   | { kind: 'already_answered' };
 
 export async function answerRound(
   userId: string,
   roomId: string,
   answers: unknown,
+  roundIndex: number,
 ): Promise<AnswerRoundResult> {
-  if (!Array.isArray(answers)) return { kind: 'bad_answers' } as const;
+  if (!Array.isArray(answers) || !Number.isSafeInteger(roundIndex) || roundIndex < 0) {
+    return { kind: 'bad_answers' } as const;
+  }
 
   return prisma.$transaction(async (tx) => {
+    // Without the room lock, two final respondents can each count only
+    // committed answers and leave a fully-answered round stuck forever.
+    await tx.$queryRaw`SELECT "id" FROM "battle_rooms" WHERE "id" = ${roomId} FOR UPDATE`;
     const room = await tx.battleRoom.findUnique({
       where: { id: roomId },
       select: {
@@ -1292,6 +1354,7 @@ export async function answerRound(
 
     const member = room.members.find((entry) => entry.userId === userId);
     if (!member) return { kind: 'not_member' } as const;
+    if (room.roundIndex !== roundIndex) return { kind: 'stale_round' } as const;
 
     const quiz = room.currentQuiz as BattleQuizQuestion[] | null;
     const attackId = room.cardOrder[room.roundIndex];
@@ -1621,9 +1684,10 @@ export async function cancelRoom(
   if (!room) return { kind: 'not_found' };
   if (room.hostId !== hostId) return { kind: 'forbidden' };
   if (room.status !== ROOM_STATUS.LOBBY) return { kind: 'not_lobby' };
-  await prisma.battleRoom.update({
-    where: { id: roomId },
+  const changed = await prisma.battleRoom.updateMany({
+    where: { id: roomId, status: ROOM_STATUS.LOBBY },
     data: { status: ROOM_STATUS.CANCELLED },
   });
+  if (changed.count === 0) return { kind: 'not_lobby' };
   return { kind: 'ok', roomId };
 }

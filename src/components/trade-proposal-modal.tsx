@@ -28,7 +28,8 @@ import {
   type PublicInventoryCard,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
-import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { type RarityTier } from '@/lib/scoring';
+import { RarityFilters } from './rarity-filters';
 import { copyTags } from '@/lib/collection-groups';
 import { TRADE_MAX_CARDS_PER_SIDE } from '@/lib/trades';
 import { formatNumber, formatWikicoins } from '@/lib/format';
@@ -343,19 +344,12 @@ export function TradeProposalModal({
                   className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
-              <select
-                value={rarity ?? ''}
-                onChange={(event) => setRarity((event.target.value || null) as RarityTier | null)}
-                aria-label="Filter by rarity"
-                className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="">All rarities</option>
-                {RARITY_TIERS.map((tier) => (
-                  <option key={tier} value={tier}>
-                    {RARITY_LABELS[tier]}
-                  </option>
-                ))}
-              </select>
+              <RarityFilters
+                selected={new Set(rarity ? [rarity] : [])}
+                onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+                onClear={() => setRarity(null)}
+                label="Filter by rarity"
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

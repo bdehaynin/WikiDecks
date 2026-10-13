@@ -14,6 +14,7 @@ import 'server-only';
 
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { prisma } from '@/lib/prisma';
+import { isTransactionConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
 import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
 import {
@@ -58,6 +59,24 @@ class FundsShortfall extends Error {
 class TradeRace extends Error {
   constructor() {
     super('TRADE_RACE_LOST');
+  }
+}
+
+class TradeCopyChanged extends Error {
+  constructor(readonly userCardId: string) {
+    super('TRADE_COPY_CHANGED');
+  }
+}
+
+/** Retry complete database-only operations after concurrent economy writes. */
+async function tradeTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      const conflict = isTransactionConflict(error);
+      if (!conflict || attempt >= 2) throw error;
+    }
   }
 }
 
@@ -157,7 +176,7 @@ export async function createTrade(
   input: TradeProposalInput,
 ): Promise<CreateTradeResult> {
   try {
-    return await prisma.$transaction((tx) => createTradeInTx(tx, senderId, input));
+    return await tradeTransaction((tx) => createTradeInTx(tx, senderId, input));
   } catch (error) {
     if (error instanceof FundsShortfall)
       return { kind: 'insufficient_funds', side: error.side } as const;
@@ -234,7 +253,6 @@ function toTradeView(row: TradeRow): TradeView {
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
-          extract: card.extract,
           imageUrl: art.url,
           rarity: card.rarity,
           rarityLabel: RARITY_LABELS[card.rarity],
@@ -263,7 +281,6 @@ const TRADE_INCLUDE = {
               wikiTitle: true,
               displayTitle: true,
               snippet: true,
-              extract: true,
               imageUrl: true,
               customImageUrl: true,
               rarity: true,
@@ -381,7 +398,7 @@ export async function respondTrade(
   action: RespondAction,
 ): Promise<RespondResult> {
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await tradeTransaction(async (tx) => {
       const trade = await tx.trade.findUnique({
         where: { id: tradeId },
         include: {
@@ -485,10 +502,16 @@ export async function respondTrade(
         slots,
       });
       for (const move of moves) {
-        await tx.userCard.update({
-          where: { id: move.userCardId },
+        const moved = await tx.userCard.updateMany({
+          where: {
+            id: move.userCardId,
+            userId: move.fromUserId,
+            isFavorite: false,
+            inAuction: false,
+          },
           data: { userId: move.toUserId },
         });
+        if (moved.count !== 1) throw new TradeCopyChanged(move.userCardId);
       }
       // Coin stakes move with the cards, in the same commit.
       await transferTradeCoins(tx, trade);
@@ -541,6 +564,8 @@ export async function respondTrade(
     if (error instanceof FundsShortfall)
       return { kind: 'insufficient_funds', side: error.side } as const;
     if (error instanceof TradeRace) return { kind: 'not_pending' } as const;
+    if (error instanceof TradeCopyChanged)
+      return { kind: 'stale', userCardId: error.userCardId } as const;
     throw error;
   }
 }
@@ -567,7 +592,7 @@ export async function counterTrade(
   input: TradeProposalInput,
 ): Promise<CounterTradeResult> {
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await tradeTransaction(async (tx) => {
       const trade = await tx.trade.findUnique({
         where: { id: tradeId },
         select: { id: true, status: true, senderId: true, receiverId: true },
@@ -736,7 +761,6 @@ export async function getPublicInventory(
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
-          extract: card.extract,
           imageUrl: art.url,
           rarity: card.rarity,
           rarityLabel: RARITY_LABELS[card.rarity],

@@ -41,11 +41,15 @@ interface AllowanceRow {
  * is read by the caller from the user's tier - a stale tier here can at worst
  * grant one duel at the old tier's limit.
  */
-export async function consumeDuelAllowance(userId: string, limit: number): Promise<DuelAllowance> {
+export async function consumeDuelAllowance(
+  userId: string,
+  limit: number,
+  db: Pick<typeof prisma, '$queryRaw' | 'user'> = prisma,
+): Promise<DuelAllowance> {
   const todayStart = new Date(startOfUtcDay());
   const tomorrowStart = new Date(startOfUtcDay() + 86_400_000);
 
-  const rows = await prisma.$queryRaw<AllowanceRow[]>`
+  const rows = await db.$queryRaw<AllowanceRow[]>`
     UPDATE "users"
     SET "dailyDuelsCount" = CASE
         WHEN "lastDuelDate" IS NULL OR "lastDuelDate" < ${todayStart} THEN 1
@@ -65,7 +69,7 @@ export async function consumeDuelAllowance(userId: string, limit: number): Promi
   if (rows.length === 0) {
     // Guard rejected the write: fetch the effective count for the message.
     // A separate read is fine here - nothing was consumed.
-    const user = await prisma.user.findUnique({
+    const user = await db.user.findUnique({
       where: { id: userId },
       select: { dailyDuelsCount: true, lastDuelDate: true },
     });

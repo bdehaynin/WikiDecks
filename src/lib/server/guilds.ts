@@ -35,9 +35,24 @@ import {
 } from '@/lib/guilds';
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { isTransactionConflict } from './transaction-errors';
 import type { AvatarCardView } from '@/lib/avatar';
 import { RARITY_LABELS } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
+
+/** Retry database-only critical sections after conflicts, including insert races. */
+async function guildTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      const conflict =
+        isTransactionConflict(error) ||
+        (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002');
+      if (!conflict || attempt >= 2) throw error;
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Achievements
@@ -107,7 +122,7 @@ export type CreateGuildResult =
   | { kind: 'insufficient'; required: number };
 
 export async function createGuild(userId: string, input: GuildInput): Promise<CreateGuildResult> {
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await guildTransaction(async (tx) => {
     const existing = await tx.guildMember.findUnique({
       where: { userId },
       select: { guildId: true },
@@ -168,7 +183,9 @@ export type JoinGuildResult =
   | { kind: 'not_open' };
 
 export async function joinGuild(userId: string, guildId: string): Promise<JoinGuildResult> {
-  const result = await prisma.$transaction(async (tx) => {
+  // Serializable predicate reads make count + insert a single capacity
+  // decision, including when two distinct users race for the final seat.
+  const result = await guildTransaction(async (tx) => {
     const existing = await tx.guildMember.findUnique({
       where: { userId },
       select: { guildId: true },
@@ -216,12 +233,16 @@ export type LeaveGuildResult =
   { kind: 'ok'; guildDeleted: boolean; newLeaderId: string | null } | { kind: 'not_in_guild' };
 
 export async function leaveGuild(userId: string): Promise<LeaveGuildResult> {
-  return prisma.$transaction(async (tx) => {
+  return guildTransaction(async (tx) => {
     const membership = await tx.guildMember.findUnique({
       where: { userId },
       select: { guildId: true, role: true },
     });
     if (!membership) return { kind: 'not_in_guild' } as const;
+
+    // Wishlist rows belong to the user/guild, not to the membership row, so
+    // deleting membership alone leaves an old want visible to guildmates.
+    await tx.guildWishlist.deleteMany({ where: { userId, guildId: membership.guildId } });
 
     const guild = await tx.guild.findUnique({
       where: { id: membership.guildId },
@@ -551,7 +572,9 @@ export async function giftWishlistCard(
   userCardId: string,
   now: number = Date.now(),
 ): Promise<GiftResult> {
-  return prisma.$transaction(async (tx) => {
+  // Serialize the daily receipt count, spare-copy count and transfer. A
+  // concurrent gift must re-read after the first one commits.
+  return guildTransaction(async (tx) => {
     const giverMembership = await tx.guildMember.findUnique({
       where: { userId: giverId },
       select: { guildId: true },

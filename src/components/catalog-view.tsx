@@ -10,8 +10,9 @@
  * actions, just the dex.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Loader2, Search, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
+import { BookOpen, Heart, Loader2, Search, Sparkles } from 'lucide-react';
 
 import {
   discoverCard,
@@ -19,6 +20,7 @@ import {
   getCatalogue,
   toDisplayCard,
   type PurchasedCard,
+  type CatalogueSort,
   type WikipediaSuggestionView,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
@@ -32,15 +34,19 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { EmptyState } from './empty-state';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { RarityFilters } from './rarity-filters';
 
 const PAGE_LIMIT = 60;
 
 export function CatalogView() {
   const { isPro } = usePlayer();
+  const { data: session } = useSession();
+  const requestId = useRef(0);
   const [details, setDetails] = useState<DisplayCard | null>(null);
   const [cards, setCards] = useState<PurchasedCard[]>([]);
   const [countByRarity, setCountByRarity] = useState<Record<string, number>>({});
   const [totalCount, setTotalCount] = useState(0);
+  const [catalogueCount, setCatalogueCount] = useState(0);
   const [suggestions, setSuggestions] = useState<WikipediaSuggestionView[]>([]);
   const [discovering, setDiscovering] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -48,19 +54,29 @@ export function CatalogView() {
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
-  const [rarity, setRarity] = useState<RarityTier | null>(null);
+  const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
+  const [sort, setSort] = useState<CatalogueSort>('rarity');
+  const [wishlistOnly, setWishlistOnly] = useState(false);
 
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
+      const id = ++requestId.current;
       setError(null);
       setIsLoading(true);
       try {
         const result = await getCatalogue({
           q: debouncedSearch,
-          rarity,
+          rarities: [...rarities],
+          sort,
+          wishlistOnly: wishlistOnly && Boolean(session?.user?.id),
           limit: PAGE_LIMIT,
           offset: nextOffset,
         });
+        if (id !== requestId.current) return;
+        setCatalogueCount(
+          result.catalogueCount ??
+            Object.values(result.countByRarity).reduce((sum, count) => sum + count, 0),
+        );
         setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
         setCountByRarity(result.countByRarity);
         setTotalCount(result.totalCount);
@@ -68,16 +84,20 @@ export function CatalogView() {
         // catalogue territory, not discovery territory.
         setSuggestions(append ? [] : (result.suggestions ?? []));
       } catch (cause) {
+        if (id !== requestId.current) return;
         setError(errorMessage(cause, 'Could not load the catalogue.'));
       } finally {
-        setIsLoading(false);
+        if (id === requestId.current) setIsLoading(false);
       }
     },
-    [debouncedSearch, rarity],
+    [debouncedSearch, rarities, sort, wishlistOnly, session?.user?.id],
   );
 
   useEffect(() => {
     void load(0, false);
+    return () => {
+      requestId.current += 1;
+    };
   }, [load]);
 
   /** Mint a live suggestion into a playable card and open it. */
@@ -100,45 +120,84 @@ export function CatalogView() {
 
   return (
     <div className="space-y-6">
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-        {RARITY_TIERS.map((tier) => (
+      <section className="panel p-4" aria-label="Catalog statistics">
+        <dl className="flex flex-wrap gap-x-5 gap-y-2">
+          {RARITY_TIERS.map((tier) => (
+            <div key={tier} className="flex items-baseline gap-1.5">
+              <dt className={cn('text-xs font-medium', RARITY_TEXT[tier])}>
+                {RARITY_LABELS[tier]}
+              </dt>
+              <dd className="font-mono text-sm font-bold tabular-nums text-white">
+                {formatNumber(countByRarity[tier] ?? 0)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-xs text-slate-400">
+          {formatNumber(catalogueCount)} cards in the catalog
+        </p>
+      </section>
+
+      <div className="panel space-y-4 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-0 flex-1 basis-48">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search title or summary…"
+              aria-label="Search the catalogue"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value as CatalogueSort)}
+            aria-label="Sort catalog"
+            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100"
+          >
+            <option value="rarity">Rarity</option>
+            <option value="name-asc">Name: A–Z</option>
+            <option value="name-desc">Name: Z–A</option>
+            <option value="atk-desc">Attack: highest first</option>
+            <option value="atk-asc">Attack: lowest first</option>
+            <option value="def-desc">Defense: highest first</option>
+            <option value="def-asc">Defense: lowest first</option>
+          </select>
           <button
-            key={tier}
             type="button"
-            onClick={() => setRarity(rarity === tier ? null : tier)}
-            aria-pressed={rarity === tier}
+            onClick={() => setWishlistOnly((value) => !value)}
+            disabled={!session?.user}
+            aria-pressed={wishlistOnly}
+            aria-label="Show wishlist only"
+            title={
+              session?.user ? 'Show cards on your wishlist' : 'Sign in to filter your wishlist'
+            }
             className={cn(
-              'rounded-lg p-2.5 text-left ring-1 ring-inset transition-colors',
-              rarity === tier
-                ? 'bg-white/10 ring-slate-400'
-                : 'bg-surface-raised/60 ring-surface-border hover:text-slate-200',
+              'btn-ghost',
+              wishlistOnly && 'border-rose-400/50 bg-rose-400/10 text-rose-300',
             )}
           >
-            <dt className={cn('text-[11px] font-medium', RARITY_TEXT[tier])}>
-              {RARITY_LABELS[tier]}
-            </dt>
-            <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-white">
-              {formatNumber(countByRarity[tier] ?? 0)}
-            </dd>
+            <Heart className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />{' '}
+            Wishlist
           </button>
-        ))}
-      </dl>
-
-      <div className="panel p-4">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search title or article text…"
-            aria-label="Search the catalogue"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
         </div>
+        <RarityFilters
+          selected={rarities}
+          onClear={() => setRarities(new Set())}
+          onToggle={(tier) =>
+            setRarities((prev) => {
+              const next = new Set(prev);
+              if (next.has(tier)) next.delete(tier);
+              else next.add(tier);
+              return next;
+            })
+          }
+        />
       </div>
 
       {error ? (
@@ -170,7 +229,7 @@ export function CatalogView() {
             ))}
           </ul>
           <p className="text-center text-xs text-slate-500">
-            Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} known cards.
+            Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} matching cards.
           </p>
           {cards.length < totalCount ? (
             <div className="text-center">
@@ -218,7 +277,7 @@ export function CatalogView() {
           owner={null}
           isPro={isPro}
           onClose={() => setDetails(null)}
-          onChanged={() => {}}
+          onChanged={() => void load(0, false)}
         />
       ) : null}
     </div>

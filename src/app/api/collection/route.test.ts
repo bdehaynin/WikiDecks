@@ -16,7 +16,7 @@ vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
-    userCard: { findMany: vi.fn() },
+    userCard: { findMany: vi.fn(), count: vi.fn() },
   },
 }));
 
@@ -36,9 +36,25 @@ beforeEach(() => {
     // The route only reads the whitelisted selection above.
   } as never);
   mockedCards.mockResolvedValue([]);
+  vi.mocked(prisma.userCard.count).mockResolvedValue(0);
 });
 
 describe('GET /api/collection rarity filter', () => {
+  it('separates matching copies from the total binder size for pagination', async () => {
+    mockedUser.mockResolvedValue({
+      coins: 0,
+      username: 'tester',
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+      _count: { collection: 23 },
+    } as never);
+    vi.mocked(prisma.userCard.count).mockResolvedValue(1);
+    const response = await GET(new Request('http://localhost/api/collection?favoritesOnly=1'));
+    expect(await response.json()).toMatchObject({ totalCount: 23, filteredCount: 1 });
+    expect(prisma.userCard.count).toHaveBeenCalledWith({
+      where: { userId: 'u-1', isFavorite: true },
+    });
+  });
   it('requires sign-in', async () => {
     mockedUserId.mockResolvedValue(null);
     expect((await GET(new Request('http://localhost/api/collection'))).status).toBe(401);

@@ -164,7 +164,11 @@ describe('POST /api/battles/duel/answer', () => {
       },
     });
     const res = await answer(
-      post('/api/battles/duel/answer', { duelId: 'd-1', answers: [0, 1, 2] }),
+      post('/api/battles/duel/answer', {
+        duelId: 'd-1',
+        attackUserCardId: 'c-1',
+        answers: [0, 1, 2],
+      }),
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(expect.objectContaining({ duelId: 'd-1' }));
@@ -174,11 +178,41 @@ describe('POST /api/battles/duel/answer', () => {
     mockedUserId.mockResolvedValue('u-1');
     mockedAnswer.mockResolvedValue({ kind: 'not_defender' });
     expect(
-      (await answer(post('/api/battles/duel/answer', { duelId: 'd-1', answers: [0] }))).status,
+      (
+        await answer(
+          post('/api/battles/duel/answer', {
+            duelId: 'd-1',
+            attackUserCardId: 'c-1',
+            answers: [0],
+          }),
+        )
+      ).status,
     ).toBe(403);
     mockedAnswer.mockResolvedValue({ kind: 'bad_answers' });
     expect(
+      (
+        await answer(
+          post('/api/battles/duel/answer', {
+            duelId: 'd-1',
+            attackUserCardId: 'c-1',
+            answers: [0],
+          }),
+        )
+      ).status,
+    ).toBe(400);
+  });
+
+  it('requires the displayed attack and maps a delayed submission to a conflict', async () => {
+    mockedUserId.mockResolvedValue('u-2');
+    expect(
       (await answer(post('/api/battles/duel/answer', { duelId: 'd-1', answers: [0] }))).status,
     ).toBe(400);
+    expect(mockedAnswer).not.toHaveBeenCalled();
+    mockedAnswer.mockResolvedValue({ kind: 'stale_turn' });
+    const stale = await answer(
+      post('/api/battles/duel/answer', { duelId: 'd-1', attackUserCardId: 'c-1', answers: [0] }),
+    );
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: 'STALE_TURN' });
   });
 });

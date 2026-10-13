@@ -1,0 +1,116 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type Stripe from 'stripe';
+import type { Prisma } from '@/generated/prisma/client';
+import { prisma } from '@/lib/prisma';
+import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
+
+type Result =
+  | { kind: 'ready'; session: Stripe.Checkout.Session }
+  | { kind: 'active' | 'processing' | 'needs_reconciliation' };
+
+/** One persisted generation freezes all request parameters across retries/deploys. */
+export async function getOrCreateProCheckout({
+  stripe,
+  userId,
+  customerId,
+  priceId,
+  appUrl,
+}: {
+  stripe: Stripe;
+  userId: string;
+  customerId: string;
+  priceId: string;
+  appUrl: string;
+}): Promise<Result> {
+  const price = await stripe.prices.retrieve(priceId);
+  if (
+    !price.active ||
+    price.currency !== 'usd' ||
+    price.unit_amount !== Math.round(PRO_PRICE_USD_MONTHLY * 100) ||
+    price.recurring?.interval !== 'month' ||
+    price.recurring.interval_count !== 1 ||
+    (process.env.VERCEL_ENV === 'production' && !price.livemode) ||
+    (process.env.VERCEL_ENV === 'preview' && price.livemode)
+  ) {
+    return { kind: 'needs_reconciliation' };
+  }
+  // Backstop a missed/delayed activation webhook: never sell a second active
+  // subscription just because the local entitlement has not caught up yet.
+  const subscriptions = await stripe.subscriptions.list({
+    customer: customerId,
+    status: 'all',
+    limit: 100,
+  });
+  if (
+    subscriptions.data.some(
+      (sub) =>
+        ['active', 'trialing'].includes(sub.status) &&
+        (sub.metadata.userId === userId ||
+          sub.items.data.some((item) => item.price.id === priceId)),
+    )
+  )
+    return { kind: 'active' };
+  if (subscriptions.has_more) return { kind: 'needs_reconciliation' };
+
+  for (let pass = 0; pass < 3; pass += 1) {
+    const generation = randomUUID();
+    const suffix = Array.from(
+      createHash('sha256').update(generation).digest().subarray(0, 8),
+      (byte) => String.fromCharCode(97 + (byte % 26)),
+    ).join('');
+    const parameters: Stripe.Checkout.SessionCreateParams = {
+      integration_identifier: `wikidecks_pro_${suffix}`,
+      mode: 'subscription',
+      customer: customerId,
+      line_items: [{ price: priceId, quantity: 1 }],
+      metadata: { userId, kind: 'pro', checkoutGeneration: generation },
+      subscription_data: { metadata: { userId, kind: 'pro' } },
+      success_url: `${appUrl}/pro/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl}/pro?cancelled=1`,
+    };
+    await prisma.proCheckoutAttempt.createMany({
+      data: [{ userId, generation, parameters: parameters as unknown as Prisma.InputJsonValue }],
+      skipDuplicates: true,
+    });
+    const attempt = await prisma.proCheckoutAttempt.findUnique({ where: { userId } });
+    if (!attempt) continue;
+    const frozen = attempt.parameters as unknown as Stripe.Checkout.SessionCreateParams;
+    if (frozen.line_items?.[0]?.price !== priceId) return { kind: 'needs_reconciliation' };
+
+    // Stripe may prune idempotency records after 24h. An unresolved attempt
+    // older than 23h must be reconciled, never blindly submitted a second time.
+    if (!attempt.stripeSessionId && Date.now() - attempt.createdAt.getTime() >= 23 * 3_600_000) {
+      return { kind: 'needs_reconciliation' };
+    }
+    let sessionId = attempt.stripeSessionId;
+    if (!sessionId) {
+      const created = await stripe.checkout.sessions.create(
+        attempt.parameters as unknown as Stripe.Checkout.SessionCreateParams,
+        { idempotencyKey: `wikidecks-pro-${attempt.generation}` },
+      );
+      sessionId = created.id;
+      await prisma.proCheckoutAttempt.updateMany({
+        where: { userId, generation: attempt.generation },
+        data: { stripeSessionId: sessionId },
+      });
+    }
+    // Retrieve current state: a cached idempotent create response can still
+    // say "open" after another tab has completed the same session.
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (session.status === 'open' && session.url) return { kind: 'ready', session };
+    let replaceable = session.status === 'expired';
+    if (session.status === 'complete') {
+      const subscriptionId =
+        typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+      if (!subscriptionId) return { kind: 'processing' };
+      const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+      replaceable = ['canceled', 'incomplete_expired'].includes(subscription.status);
+      if (!replaceable) return { kind: 'processing' };
+    }
+    if (!replaceable) return { kind: 'processing' };
+    await prisma.proCheckoutAttempt.deleteMany({
+      where: { userId, generation: attempt.generation },
+    });
+  }
+  return { kind: 'processing' };
+}

@@ -151,7 +151,7 @@ describe('StandardBoostersPanel exhausted state', () => {
     await act(async () => {});
     const cta = screen.getByRole('link', { name: /upgrade to pro/i });
     expect(cta.getAttribute('href')).toBe('/pro');
-    expect(cta.textContent).toContain('$9.99/month');
+    expect(cta.textContent).toContain('$7.99/month');
     expect(screen.getByText(/out of boosters/i)).toBeTruthy();
     expect(screen.getByText(/every 3 minutes/i)).toBeTruthy();
     // The one-time restock stays as the secondary action.

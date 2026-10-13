@@ -59,7 +59,7 @@ export function TurnstileWidget({
       <Turnstile
         ref={ref}
         siteKey={TURNSTILE_SITE_KEY}
-        options={{ theme: 'dark', appearance: 'interaction-only' }}
+        options={{ theme: 'dark', appearance: 'interaction-only', action: 'signup' }}
         onSuccess={(token) => onVerify(token)}
         onExpire={() => onVerify(null)}
         onError={() => onVerify(null)}
@@ -172,7 +172,12 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
                 <Turnstile
                   ref={widgetRef}
                   siteKey={TURNSTILE_SITE_KEY}
-                  options={{ theme: 'dark', appearance: 'interaction-only', execution: 'execute' }}
+                  options={{
+                    theme: 'dark',
+                    appearance: 'interaction-only',
+                    execution: 'execute',
+                    action: 'pack_open',
+                  }}
                   onWidgetLoad={() => {
                     setIsWidgetReady(true);
                   }}

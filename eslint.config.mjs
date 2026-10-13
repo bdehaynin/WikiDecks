@@ -29,6 +29,7 @@ const config = [
     ignores: [
       'node_modules/**',
       '.next/**',
+      '.cache/**',
       'out/**',
       'build/**',
       'dist/**',

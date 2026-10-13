@@ -67,19 +67,24 @@ export function PackOpeningExperience({
   const [direction, setDirection] = useState<1 | -1>(1);
   const [details, setDetails] = useState<number | null>(null);
   const [listing, setListing] = useState<number | null>(null);
-  // Staged lead reveal: each newly stepped-to card shows its one-liner for
-  // 100 ms before the lead paragraph lands. The excerpt is already in
-  // memory (no fetch); the beat is pure theatre. Unlike the reference
-  // design there is no hide at the end of the window - the browser persists
-  // each face, so blanking the body after 1.2 s would fight the layout.
-  const [excerptOn, setExcerptOn] = useState(true);
+  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const { isPro } = usePlayer();
   // Server slots when signed in, device-local picks for guests.
   const { mat, room, selectMat, selectRoom } = useStageCosmetics();
   const completed = useRef(false);
 
   const total = opening.cards.length;
-  const activeCard = opening.cards[active] as DisplayCard | undefined;
+  function cardAt(position: number): DisplayCard | undefined {
+    const card = opening.cards[position];
+    if (!card) return undefined;
+    return card.userCardId && favorites[card.userCardId] !== undefined
+      ? { ...card, isFavorite: favorites[card.userCardId]! }
+      : card;
+  }
+  function favoriteChanged(card: DisplayCard, value: boolean) {
+    if (card.userCardId) setFavorites((prev) => ({ ...prev, [card.userCardId!]: value }));
+  }
+  const activeCard = cardAt(active);
 
   // A new opening is a new seed: reset the whole sequence.
   useEffect(() => {
@@ -88,16 +93,9 @@ export function PackOpeningExperience({
     setDirection(1);
     setDetails(null);
     setListing(null);
+    setFavorites({});
     completed.current = false;
   }, [opening.seed, opening.cards]);
-
-  // Lead-text beat per step (see `excerptOn`): cleared on unmount and on
-  // every arrival, so a fast clicker never lands a stale timer.
-  useEffect(() => {
-    setExcerptOn(false);
-    const timer = window.setTimeout(() => setExcerptOn(true), 100);
-    return () => window.clearTimeout(timer);
-  }, [active, opening.seed]);
 
   // Hands-free opening chain: laser cut, foil tear, peek, stacked browser.
   // Timings zero out for reduced-motion players (instant cut). The tear
@@ -292,19 +290,14 @@ export function PackOpeningExperience({
                       : 'motion-safe:animate-stack-in-left',
                   )}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setDetails(active)}
-                    aria-label={`View details for ${activeCard.displayTitle} (card ${active + 1} of ${total})`}
-                    className="block w-full cursor-pointer text-left transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                  >
-                    <WikiCard
-                      card={excerptOn ? activeCard : { ...activeCard, extract: undefined }}
-                      interactive={false}
-                      variant={opening.variants[active]}
-                      size="lg"
-                    />
-                  </button>
+                  <WikiCard
+                    card={activeCard}
+                    onSelect={() => setDetails(active)}
+                    selectLabel={`View details for ${activeCard.displayTitle} (card ${active + 1} of ${total})`}
+                    onFavoriteChange={(value) => favoriteChanged(activeCard, value)}
+                    interactive={false}
+                    variant={opening.variants[active]}
+                  />
                 </div>
               ) : null}
             </div>
@@ -359,11 +352,12 @@ export function PackOpeningExperience({
 
       {details !== null && opening.cards[details] ? (
         <CardDetailsModal
-          card={opening.cards[details] as DisplayCard}
+          card={cardAt(details)!}
           owner={null}
           isPro={isPro}
           onClose={() => setDetails(null)}
           onChanged={() => undefined}
+          onFavoriteChange={(value) => favoriteChanged(opening.cards[details]!, value)}
           packOpening
           onListOnMarket={() => {
             setListing(details);
@@ -373,10 +367,7 @@ export function PackOpeningExperience({
       ) : null}
 
       {listing !== null && opening.cards[listing] ? (
-        <PackQuickListModal
-          card={opening.cards[listing] as DisplayCard}
-          onClose={() => setListing(null)}
-        />
+        <PackQuickListModal card={cardAt(listing)!} onClose={() => setListing(null)} />
       ) : null}
 
       <p className="px-4 pb-4 text-center text-[11px] text-slate-600">

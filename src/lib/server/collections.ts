@@ -15,6 +15,8 @@ import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { rarestInSet, setProgress, setReward } from '@/lib/collections';
 import { prisma } from '@/lib/prisma';
+import { isTransactionConflict } from './transaction-errors';
+import type { Prisma } from '@/generated/prisma/client';
 
 export interface SetCardView {
   cardId: string;
@@ -151,19 +153,31 @@ export type ClaimRewardResult =
   | { kind: 'incomplete'; owned: number; total: number }
   | { kind: 'already_claimed' };
 
+/** Retry the complete database-only claim after serialization conflicts. */
+async function claimTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      const conflict = isTransactionConflict(error);
+      if (!conflict || attempt >= 2) throw error;
+    }
+  }
+}
+
 export async function claimCategoryReward(
   userId: string,
   category: string,
 ): Promise<ClaimRewardResult> {
-  return prisma.$transaction(async (tx) => {
+  return claimTransaction(async (tx) => {
     const members = await tx.card.findMany({
       where: { primaryCategory: category },
       select: { id: true, rarity: true },
     });
     if (members.length === 0) return { kind: 'not_found' } as const;
 
-    const owned = await tx.userCard.count({
-      where: { userId, cardId: { in: members.map((card) => card.id) } },
+    const owned = await tx.card.count({
+      where: { primaryCategory: category, owners: { some: { userId } } },
     });
     if (owned < members.length) {
       return { kind: 'incomplete', owned, total: members.length } as const;

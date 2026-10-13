@@ -23,7 +23,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
   Award,
@@ -84,10 +84,28 @@ const BOTTOM_NAV_ITEMS = [
   { href: '/auctions', label: 'Market', icon: Store },
 ] as const;
 
+function subscribeDesktopLayout(onChange: () => void) {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  const media = window.matchMedia('(min-width: 1024px)');
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+function desktopLayoutSnapshot() {
+  return (
+    typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { status } = useSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const desktopLayout = useSyncExternalStore(
+    subscribeDesktopLayout,
+    desktopLayoutSnapshot,
+    () => false,
+  );
 
   // Signed-out marketing page: full-bleed landing with its own sticky
   // signup panel, no sidebar or top bars. Signed-in visitors never land
@@ -101,7 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/10 bg-zinc-950 lg:flex">
-        <SidebarBody onNavigate={() => undefined} />
+        {desktopLayout ? <SidebarBody onNavigate={() => undefined} /> : null}
       </aside>
 
       {/* Mobile top bar */}
@@ -115,7 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Menu className="h-5 w-5" aria-hidden />
         </button>
         <Logo />
-        <NotificationBell />
+        {!desktopLayout && !drawerOpen ? <NotificationBell /> : null}
         <div className="ml-auto flex items-center gap-1">
           <SearchButton />
           <TopCoins />
@@ -123,7 +141,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {/* Mobile drawer */}
-      {drawerOpen ? (
+      {drawerOpen && !desktopLayout ? (
         <div
           className="fixed inset-0 z-50 lg:hidden"
           role="dialog"
@@ -148,7 +166,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <X className="h-5 w-5" aria-hidden />
               </button>
             </div>
-            <SidebarBody onNavigate={() => setDrawerOpen(false)} />
+            <SidebarBody onNavigate={() => setDrawerOpen(false)} showBrand={false} />
           </aside>
         </div>
       ) : null}
@@ -267,7 +285,13 @@ function Logo() {
   );
 }
 
-function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
+function SidebarBody({
+  onNavigate,
+  showBrand = true,
+}: {
+  onNavigate: () => void;
+  showBrand?: boolean;
+}) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const { isPro } = usePlayer();
@@ -301,10 +325,12 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 px-4 pb-2 pt-4">
-        <Logo />
-        <NotificationBell />
-      </div>
+      {showBrand ? (
+        <div className="flex items-center gap-2 px-4 pb-2 pt-4">
+          <Logo />
+          <NotificationBell />
+        </div>
+      ) : null}
 
       <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {NAV_ITEMS.map((item) => {

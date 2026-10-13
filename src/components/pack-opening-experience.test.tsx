@@ -256,7 +256,7 @@ describe('PackOpeningExperience', () => {
     expect(mockedBgmStop).toHaveBeenCalled();
   });
 
-  it('stages each step lead 100 ms after arrival and never hides it', async () => {
+  it('keeps the short summary on pulls and populates article text only after opening details', async () => {
     const base = testOpening();
     const opening: PackOpening = {
       ...base,
@@ -268,14 +268,16 @@ describe('PackOpeningExperience', () => {
     };
     render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
-    // First card's beat already elapsed while the browser opened.
-    expect(await screen.findByText('Alpha lead paragraph.', {}, { timeout: 2000 })).toBeTruthy();
-
-    // Stepping shows the one-liner first; the lead lands on its beat.
+    expect(screen.getByText('Alpha snippet.')).toBeTruthy();
+    expect(screen.queryByText('Alpha lead paragraph.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /view details for alpha/i }));
+    expect(await screen.findByText('Alpha lead paragraph.')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: /next card/i }));
-    expect(screen.queryByText('Beta lead paragraph.')).toBeNull();
     expect(screen.getByText('Beta snippet.')).toBeTruthy();
-    expect(await screen.findByText('Beta lead paragraph.', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.queryByText('Beta lead paragraph.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /view details for beta/i }));
+    expect(await screen.findByText('Beta lead paragraph.')).toBeTruthy();
   });
 });
 

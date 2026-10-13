@@ -16,7 +16,7 @@ import type { DisplayCard } from '@/lib/card-types';
 import { WikicoinIcon } from './wikicoin-icon';
 
 export function PackQuickListModal({ card, onClose }: { card: DisplayCard; onClose: () => void }) {
-  const [copy, setCopy] = useState<CollectionCard | null>(null);
+  const [copy, setCopy] = useState<Pick<CollectionCard, 'userCardId'> | null>(null);
   const [average, setAverage] = useState<{ count: number; average: number } | null>(null);
   const [startingBid, setStartingBid] = useState('50');
   const [durationHours, setDurationHours] = useState(72);
@@ -29,7 +29,18 @@ export function PackQuickListModal({ card, onClose }: { card: DisplayCard; onClo
     let cancelled = false;
     setLoading(true);
     void Promise.all([
-      getCollection({ q: card.wikiTitle, limit: 500 }),
+      card.userCardId
+        ? Promise.resolve({
+            cards: [
+              {
+                id: card.id,
+                userCardId: card.userCardId,
+                isFavorite: card.isFavorite,
+                inAuction: false,
+              },
+            ],
+          })
+        : getCollection({ q: card.wikiTitle, limit: 500 }),
       getAverageSalePrice(card.id).catch(() => null),
     ])
       .then(([collection, result]) => {
@@ -50,7 +61,7 @@ export function PackQuickListModal({ card, onClose }: { card: DisplayCard; onClo
     return () => {
       cancelled = true;
     };
-  }, [card.id, card.wikiTitle]);
+  }, [card.id, card.wikiTitle, card.userCardId, card.isFavorite]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

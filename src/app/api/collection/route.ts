@@ -28,6 +28,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { isProTier } from '@/lib/pro';
 import {
@@ -129,11 +130,15 @@ export async function GET(request: Request) {
 
     const rows = await prisma.userCard.findMany({
       where,
-      include: { card: true },
-      orderBy: { acquiredAt: 'desc' },
+      include: { card: { select: CARD_FACE_SELECT } },
+      orderBy: [{ acquiredAt: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: limit,
     });
+    const filteredCount =
+      Object.keys(where).length === 1
+        ? owner._count.collection
+        : await prisma.userCard.count({ where });
 
     // Distinct player tags and collection sets for the filter dropdowns.
     // Bounded: one narrow select over the user's copies, computed in JS, so
@@ -170,7 +175,6 @@ export async function GET(request: Request) {
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
-          extract: card.extract,
           imageUrl: art.url,
           pageUrl:
             card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
@@ -193,6 +197,7 @@ export async function GET(request: Request) {
         };
       }),
       totalCount: owner._count.collection,
+      filteredCount,
       returnedCount: rows.length,
       userTags,
       userCollections,

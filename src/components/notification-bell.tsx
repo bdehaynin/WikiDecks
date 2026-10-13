@@ -76,13 +76,18 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   // loader and restart the interval: one mount, one timer per cadence.
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
+  const loadingRef = useRef(false);
 
   const load = useCallback(async () => {
+    if (loadingRef.current || document.hidden || navigator.onLine === false) return;
+    loadingRef.current = true;
     try {
       const result = await getNotifications();
       setItems(result.notifications);
     } catch (cause) {
       notifyRef.current(errorMessage(cause, 'Could not load notifications.'));
+    } finally {
+      loadingRef.current = false;
     }
   }, []);
 
@@ -100,7 +105,14 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       },
       live ? NOTIFICATION_POLL_FAST_MS : NOTIFICATION_POLL_MS,
     );
-    return () => clearInterval(timer);
+    const resume = () => void load();
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+    };
   }, [status, load, live]);
 
   if (status !== 'authenticated' || !session?.user) return null;

@@ -7,7 +7,7 @@
  *
  * - **Tactical duels.** 3v3 decks, HP = summed DEF, alternating turns from
  *   the accepter. The attacker fields an unused card, the defender answers
- *   that card's quiz, and every wrong answer deals the attacker's ATK.
+ *   that card's quiz, and the wrong-answer fraction scales the attacker's ATK.
  * - **Group battles.** Up to 15 players field one card each; cards run in
  *   random order and everybody answers every quiz simultaneously. Points
  *   scale with the card's rarity weight; placement scales the payout.
@@ -105,12 +105,23 @@ export function tacticalStartingHp(defs: readonly number[]): number {
   );
 }
 
-/** HP after `wrongCount` misses against an attacking card. Floored at zero. */
-export function applyTacticalDamage(hp: number, atk: number, wrongCount: number): number {
-  const safeHp = Number.isFinite(hp) ? hp : 0;
+/** Total damage is capped at ATK, irrespective of the quiz's rarity-based size. */
+export function tacticalDamage(atk: number, wrongCount: number, questionCount: number): number {
   const safeAtk = Number.isFinite(atk) ? Math.max(0, Math.floor(atk)) : 0;
   const safeWrong = Number.isFinite(wrongCount) ? Math.max(0, Math.floor(wrongCount)) : 0;
-  return Math.max(0, safeHp - safeAtk * safeWrong);
+  const total = Number.isFinite(questionCount) ? Math.max(0, Math.floor(questionCount)) : 0;
+  return total === 0 ? 0 : Math.round(safeAtk * (Math.min(safeWrong, total) / total));
+}
+
+/** HP after a quiz: ATK × wrong / total, rounded once and floored at zero. */
+export function applyTacticalDamage(
+  hp: number,
+  atk: number,
+  wrongCount: number,
+  questionCount: number,
+): number {
+  const safeHp = Number.isFinite(hp) ? Math.max(0, hp) : 0;
+  return Math.max(0, safeHp - tacticalDamage(atk, wrongCount, questionCount));
 }
 
 export type TacticalWinner = 'challenger' | 'opponent' | 'draw';
@@ -126,14 +137,17 @@ export interface TacticalEnd {
  * Instant victory at zero HP (a double knockout compares the negatives -
  * equal means draw, otherwise the higher, i.e. less-negative, side wins...
  * in practice HP floors at zero, so simultaneous zeros are a draw). With
- * all six cards spent, the higher remaining HP wins, ties draw. Anything
- * else plays on.
+ * all six cards spent, compare HP remaining / starting HP, then raw HP,
+ * then award an exact tie to the final turn's defender. Anything else plays on.
  */
 export function evaluateTacticalEnd(input: {
   challengerHp: number;
   opponentHp: number;
   challengerUsed: number;
   opponentUsed: number;
+  challengerMaxHp: number;
+  opponentMaxHp: number;
+  lastDefender: 'challenger' | 'opponent';
 }): TacticalEnd {
   const { challengerHp, opponentHp, challengerUsed, opponentUsed } = input;
   if (challengerHp <= 0 || opponentHp <= 0) {
@@ -144,7 +158,13 @@ export function evaluateTacticalEnd(input: {
     };
   }
   if (challengerUsed >= 3 && opponentUsed >= 3) {
-    if (challengerHp === opponentHp) return { over: true, winner: 'draw' };
+    // Cross-multiply integral HP instead of comparing rounded percentages.
+    const challengerRatio = challengerHp * Math.max(1, input.opponentMaxHp);
+    const opponentRatio = opponentHp * Math.max(1, input.challengerMaxHp);
+    if (challengerRatio !== opponentRatio) {
+      return { over: true, winner: challengerRatio > opponentRatio ? 'challenger' : 'opponent' };
+    }
+    if (challengerHp === opponentHp) return { over: true, winner: input.lastDefender };
     return { over: true, winner: challengerHp > opponentHp ? 'challenger' : 'opponent' };
   }
   return { over: false, winner: null };

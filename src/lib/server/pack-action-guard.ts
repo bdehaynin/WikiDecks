@@ -89,7 +89,7 @@ export async function guardPackAction({
     };
   }
 
-  const verdict = await verifyTurnstileToken(token, ip);
+  const verdict = await verifyTurnstileToken(token, ip, { expectedAction: 'pack_open' });
   if (!verdict.ok) {
     return {
       allowed: false,
