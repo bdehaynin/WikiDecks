@@ -24,6 +24,10 @@ The user requested continued autonomous audit and improvements on this branch. K
 - [ ] Stripe webhook/payment/subscription test validation and live readiness audit.
 - [ ] Desktop/mobile browser QA and full production build/test verification.
 
+## Current runtime checkpoint — October 13
+
+Vercel dashboard metadata confirms separate Production/Preview `NEXTAUTH_SECRET`, Stripe API/signing secrets, database URLs, Neon branch markers, and Turnstile settings. Secret values were not revealed. Production was not redeployed or migrated. The current audit Preview is Ready; its Stripe sandbox endpoint remains disabled with 15 failed deliveries to a Vercel-protected webhook. The Vercel access connector returned 404 for the deployment and branch alias. An owner-approved share link was created from the dashboard and revoked immediately; no Stripe endpoint was changed and no new event was sent. See `audit-infrastructure.md` for the distinction between successful signed-event replay and the still-unverified unattended webhook delivery.
+
 ## Evidence and findings
 
 - WikiMasters authenticated `/global-collection`: grid card `1984 (roman)` displays a one-line description; clicking it populates the card body's lead paragraphs in its inspector. Inspector separately exposes Q-Score, ATK, DEF and 30-day views. Visible values do not establish the private scoring formula.
