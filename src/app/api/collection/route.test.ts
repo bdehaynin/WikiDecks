@@ -96,6 +96,21 @@ describe('GET /api/collection rarity filter', () => {
     expect(second.skip).toBe(0);
   });
 
+  it('sorts the owned collection by name or rarity while retaining date-added as the default', async () => {
+    await GET(new Request('http://localhost/api/collection?sort=name'));
+    expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
+      orderBy: [{ card: { displayTitle: 'asc' } }, { id: 'asc' }],
+    });
+    await GET(new Request('http://localhost/api/collection?sort=rarity'));
+    expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
+      orderBy: [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }],
+    });
+    await GET(new Request('http://localhost/api/collection'));
+    expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
+      orderBy: [{ acquiredAt: 'desc' }, { id: 'desc' }],
+    });
+  });
+
   it('builds dropdown facets from only distinct tag and category values', async () => {
     vi.mocked(prisma.$queryRaw).mockResolvedValue([
       { kind: 'tag', value: 'trade-bait' },

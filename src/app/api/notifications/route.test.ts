@@ -45,6 +45,7 @@ function auctionBid(
       currentBid: amount + 10,
       highestBidderId,
       expiresAt: new Date('2026-10-09T12:00:00Z'),
+      updatedAt: new Date('2026-10-08T12:00:30Z'),
       userCard: { card: { displayTitle: title } },
     },
   };
@@ -119,7 +120,7 @@ describe('GET /api/notifications', () => {
 
   it('flags wanted cards on the block, skipping my own listings', async () => {
     mockedUserId.mockResolvedValue('u-me');
-    mockedWishlistLots.mockResolvedValue([
+    mockedWishlistLots.mockResolvedValueOnce([
       {
         id: 'a-wish',
         currentBid: 0,
@@ -136,5 +137,28 @@ describe('GET /api/notifications', () => {
     expect(item?.kind).toBe('wishlist');
     expect(item?.href).toBe('/auctions');
     expect(item?.detail).toContain('120 wikicoins');
+  });
+
+  it('notifies sellers when a completed auction has credited their balance', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    mockedWishlistLots.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        id: 'sale-1',
+        currentBid: 245,
+        updatedAt: new Date('2026-10-08T16:00:00Z'),
+        userCard: { card: { displayTitle: 'Sale card' } },
+      },
+    ] as never);
+    const response = await GET();
+    const body = (await response.json()) as {
+      notifications: Array<{ id: string; title: string; detail: string }>;
+    };
+    expect(body.notifications).toContainEqual(
+      expect.objectContaining({
+        id: 'sale:sale-1',
+        title: 'Sale card sold',
+        detail: expect.stringContaining('245 wikicoins'),
+      }),
+    );
   });
 });

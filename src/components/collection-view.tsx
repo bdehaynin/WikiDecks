@@ -27,12 +27,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { BookMarked, Loader2, LogIn, Pencil, Search, Star, X } from 'lucide-react';
+import {
+  BookMarked,
+  Check,
+  ListChecks,
+  Loader2,
+  LogIn,
+  Pencil,
+  Search,
+  Star,
+  Tag,
+  X,
+} from 'lucide-react';
 
 import {
   getCollection,
   errorMessage,
   ApiError,
+  dustCard,
   setCardTags,
   setFavorite,
   type CollectionCard,
@@ -64,7 +76,14 @@ export function CollectionView() {
   const debouncedSearch = useDebouncedValue(search);
   // Inclusive-OR tier filter: an empty set means "all rarities".
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<'rarity' | 'name' | 'favorites' | 'date-added'>(
+    'date-added',
+  );
+  const [multiSelect, setMultiSelect] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkTagMode, setBulkTagMode] = useState<'add' | 'remove' | null>(null);
+  const [confirmBulkDust, setConfirmBulkDust] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [collection, setCollection] = useState<string | null>(null);
   const [tagEditor, setTagEditor] = useState<CollectionCard | null>(null);
@@ -88,6 +107,7 @@ export function CollectionView() {
       }
 
       const id = ++requestId.current;
+      if (!append) setSelectedIds(new Set());
       setIsLoading(true);
       setError(null);
 
@@ -95,7 +115,8 @@ export function CollectionView() {
         const payload = await getCollection({
           q: debouncedSearch,
           rarities: [...rarities],
-          favoritesOnly,
+          favoritesOnly: sortBy === 'favorites',
+          sort: sortBy === 'favorites' ? 'date-added' : sortBy,
           tag,
           category: collection,
           limit: PAGE_LIMIT,
@@ -123,7 +144,7 @@ export function CollectionView() {
         if (id === requestId.current) setIsLoading(false);
       }
     },
-    [debouncedSearch, favoritesOnly, isSignedIn, rarities, setCoins, tag, collection],
+    [debouncedSearch, isSignedIn, rarities, setCoins, tag, collection, sortBy],
   );
 
   useEffect(() => {
@@ -146,12 +167,14 @@ export function CollectionView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userCollections]);
 
-  const hasFilters = Boolean(search || rarities.size > 0 || favoritesOnly || tag || collection);
+  const hasFilters = Boolean(
+    search || rarities.size > 0 || sortBy === 'favorites' || tag || collection,
+  );
 
   const clearFilters = useCallback(() => {
     setSearch('');
     setRarities(new Set());
-    setFavoritesOnly(false);
+    setSortBy('date-added');
     setTag(null);
     setCollection(null);
   }, []);
@@ -185,6 +208,117 @@ export function CollectionView() {
       setError(message);
       notify(message);
       void load();
+    }
+  }
+
+  function toggleStackSelection(stack: { copies: CollectionCard[] }) {
+    const ids = stack.copies.map((copy) => copy.userCardId);
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      const remove = ids.every((id) => next.has(id));
+      for (const id of ids) {
+        if (remove) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  }
+
+  async function applyBulkFavorite(isFavorite: boolean) {
+    const selected = cards.filter((card) => selectedIds.has(card.userCardId));
+    if (selected.length === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      // Keep concurrent writes bounded while applying the same idempotent
+      // favorite endpoint used by the single-card control.
+      for (let i = 0; i < selected.length; i += 8) {
+        await Promise.all(
+          selected.slice(i, i + 8).map((card) => setFavorite(card.userCardId, isFavorite)),
+        );
+      }
+      notify(
+        `${selected.length} card${selected.length === 1 ? '' : 's'} ${isFavorite ? 'added to' : 'removed from'} favorites.`,
+        'success',
+      );
+      setSelectedIds(new Set());
+      void load();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not update the selected cards.'));
+      void load();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function applyBulkTag(value: string, mode: 'add' | 'remove') {
+    const selected = cards.filter((card) => selectedIds.has(card.userCardId));
+    const normalized = stripTagHashes(value.trim()).replace(/\s+/g, ' ');
+    if (!normalized || selected.length === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      for (let i = 0; i < selected.length; i += 8) {
+        await Promise.all(
+          selected.slice(i, i + 8).map((card) => {
+            const tags =
+              mode === 'add'
+                ? [...card.tags, normalized]
+                : card.tags.filter(
+                    (tag) => tag.toLocaleLowerCase() !== normalized.toLocaleLowerCase(),
+                  );
+            return setCardTags(card.userCardId, tags);
+          }),
+        );
+      }
+      notify(
+        `Updated tags on ${selected.length} selected card${selected.length === 1 ? '' : 's'}.`,
+        'success',
+      );
+      setBulkTagMode(null);
+      setSelectedIds(new Set());
+      void load();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not update tags on every selected card.'));
+      void load();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function applyBulkDust() {
+    const selected = cards.filter((card) => selectedIds.has(card.userCardId));
+    if (selected.length === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      let recycled = 0;
+      for (let i = 0; i < selected.length; i += 6) {
+        const results = await Promise.all(
+          selected.slice(i, i + 6).map((card) =>
+            dustCard(card.userCardId).then(
+              () => true,
+              () => false,
+            ),
+          ),
+        );
+        recycled += results.filter(Boolean).length;
+      }
+      if (recycled > 0) {
+        const balance = await getCollection({ limit: 1 });
+        setCoins(balance.coins);
+      }
+      notify(
+        recycled === selected.length
+          ? `Recycled ${recycled} card${recycled === 1 ? '' : 's'}.`
+          : `Recycled ${recycled} of ${selected.length}. Locked cards and any copy that failed to update were kept.`,
+        recycled > 0 ? 'success' : undefined,
+      );
+      setSelectedIds(new Set());
+      setConfirmBulkDust(false);
+      void load();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not recycle the selected cards.'));
+      void load();
+    } finally {
+      setBulkBusy(false);
     }
   }
 
@@ -250,6 +384,25 @@ export function CollectionView() {
         </p>
 
         <div className="flex items-center gap-3 text-sm">
+          <button
+            type="button"
+            onClick={() => {
+              setMultiSelect((active) => !active);
+              setSelectedIds(new Set());
+            }}
+            aria-pressed={multiSelect}
+            className={cn(
+              'btn-ghost min-h-10',
+              multiSelect && 'border-emerald-400/40 text-emerald-300',
+            )}
+          >
+            {multiSelect ? (
+              <X className="h-4 w-4" aria-hidden />
+            ) : (
+              <ListChecks className="h-4 w-4" aria-hidden />
+            )}
+            {multiSelect ? 'Exit selection' : 'Select multiple'}
+          </button>
           <span className="flex items-center gap-1.5 text-slate-400">
             <WikicoinIcon />
             <span className="font-mono tabular-nums text-white">
@@ -286,22 +439,6 @@ export function CollectionView() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setFavoritesOnly((value) => !value)}
-            aria-pressed={favoritesOnly}
-            aria-label="Show favorites only"
-            title={favoritesOnly ? 'Showing favorites only' : 'Show favorites only'}
-            className={cn(
-              'mb-0.5 rounded-lg border p-2 transition-colors',
-              favoritesOnly
-                ? 'border-amber-400/50 bg-amber-400/10 text-amber-300'
-                : 'border-surface-border bg-surface-sunken text-slate-500 hover:text-slate-300',
-            )}
-          >
-            <Star className="h-4 w-4" aria-hidden fill={favoritesOnly ? 'currentColor' : 'none'} />
-          </button>
-
           {userTags.length > 0 ? (
             <div>
               <label
@@ -325,6 +462,26 @@ export function CollectionView() {
               </select>
             </div>
           ) : null}
+
+          <div>
+            <label
+              htmlFor="collection-sort"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+            >
+              Sort / filter
+            </label>
+            <select
+              id="collection-sort"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value as typeof sortBy)}
+              className="min-w-36 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            >
+              <option value="rarity">Rarity</option>
+              <option value="name">Name</option>
+              <option value="favorites">Favorites</option>
+              <option value="date-added">Date added</option>
+            </select>
+          </div>
 
           {userCollections.length > 0 ? (
             <div>
@@ -396,29 +553,52 @@ export function CollectionView() {
                 <li key={stack.key} className="relative">
                   <WikiCard
                     card={card}
-                    onSelect={() => setDetails(card)}
+                    onSelect={() => (multiSelect ? toggleStackSelection(stack) : setDetails(card))}
                     action={
-                      <button
-                        type="button"
-                        onClick={() => void toggleFavorite(card)}
-                        aria-pressed={card.isFavorite}
-                        aria-label={
-                          card.isFavorite
-                            ? `Unfavorite ${card.displayTitle}`
-                            : `Favorite ${card.displayTitle}`
-                        }
-                        title={card.isFavorite ? 'Remove favorite' : 'Mark as favorite'}
-                        className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm transition-colors hover:text-amber-500"
-                      >
-                        <Star
-                          className={cn(
-                            'h-4 w-4',
-                            card.isFavorite ? 'text-amber-500' : 'text-slate-900/30',
+                      multiSelect ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleStackSelection(stack)}
+                          aria-pressed={stack.copies.every((copy) =>
+                            selectedIds.has(copy.userCardId),
                           )}
-                          aria-hidden
-                          fill={card.isFavorite ? 'currentColor' : 'none'}
-                        />
-                      </button>
+                          aria-label={`${stack.copies.every((copy) => selectedIds.has(copy.userCardId)) ? 'Deselect' : 'Select'} ${card.displayTitle}`}
+                          className={cn(
+                            'rounded-md border p-1 shadow-sm backdrop-blur-sm',
+                            stack.copies.every((copy) => selectedIds.has(copy.userCardId))
+                              ? 'border-emerald-300 bg-emerald-400 text-emerald-950'
+                              : 'border-white/60 bg-black/50 text-white',
+                          )}
+                        >
+                          {stack.copies.every((copy) => selectedIds.has(copy.userCardId)) ? (
+                            <Check className="h-4 w-4" aria-hidden />
+                          ) : (
+                            <span className="block h-4 w-4" />
+                          )}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void toggleFavorite(card)}
+                          aria-pressed={card.isFavorite}
+                          aria-label={
+                            card.isFavorite
+                              ? `Unfavorite ${card.displayTitle}`
+                              : `Favorite ${card.displayTitle}`
+                          }
+                          title={card.isFavorite ? 'Remove favorite' : 'Mark as favorite'}
+                          className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm transition-colors hover:text-amber-500"
+                        >
+                          <Star
+                            className={cn(
+                              'h-4 w-4',
+                              card.isFavorite ? 'text-amber-500' : 'text-slate-900/30',
+                            )}
+                            aria-hidden
+                            fill={card.isFavorite ? 'currentColor' : 'none'}
+                          />
+                        </button>
+                      )
                     }
                   />
                   {stack.copies.length > 1 ? (
@@ -472,6 +652,71 @@ export function CollectionView() {
               </button>
             </div>
           ) : null}
+
+          {multiSelect ? (
+            <div className="fixed inset-x-3 bottom-4 z-30 mx-auto flex max-w-4xl flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2">
+              <span className="mr-1 text-sm text-slate-300">
+                <strong className="text-emerald-300">{selectedIds.size}</strong> selected
+              </span>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setSelectedIds(new Set(cards.map((card) => card.userCardId)))}
+                disabled={cards.length === 0}
+              >
+                Select all on page
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setBulkTagMode('add')}
+                disabled={selectedIds.size === 0 || bulkBusy}
+              >
+                <Tag className="h-4 w-4" aria-hidden />
+                Add tag
+              </button>
+              {cards.some((card) => selectedIds.has(card.userCardId) && card.tags.length > 0) ? (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setBulkTagMode('remove')}
+                  disabled={selectedIds.size === 0 || bulkBusy}
+                >
+                  Remove tag
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => void applyBulkFavorite(true)}
+                disabled={selectedIds.size === 0 || bulkBusy}
+              >
+                Favorite selected
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => void applyBulkFavorite(false)}
+                disabled={selectedIds.size === 0 || bulkBusy}
+              >
+                Remove favorites
+              </button>
+              <button
+                type="button"
+                className="btn-ghost border-red-500/30 text-red-300 hover:bg-red-500/10 hover:text-red-200"
+                onClick={() => setConfirmBulkDust(true)}
+                disabled={selectedIds.size === 0 || bulkBusy}
+              >
+                Recycle selected
+              </button>
+              {bulkBusy ? (
+                <Loader2
+                  className="h-4 w-4 animate-spin text-emerald-300"
+                  aria-label="Updating cards"
+                />
+              ) : null}
+            </div>
+          ) : null}
         </>
       ) : (
         <CollectionEmptyState
@@ -490,6 +735,71 @@ export function CollectionView() {
             void load();
           }}
         />
+      ) : null}
+
+      {bulkTagMode ? (
+        <BulkTagModal
+          mode={bulkTagMode}
+          tags={[
+            ...new Set(
+              cards.filter((card) => selectedIds.has(card.userCardId)).flatMap((card) => card.tags),
+            ),
+          ].sort((a, b) => a.localeCompare(b))}
+          onClose={() => setBulkTagMode(null)}
+          onSave={(value) => void applyBulkTag(value, bulkTagMode)}
+          isSaving={bulkBusy}
+        />
+      ) : null}
+
+      {confirmBulkDust ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setConfirmBulkDust(false)}
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Recycle selected cards"
+            className="panel w-full max-w-md space-y-4 p-5"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold text-white">Recycle selected cards?</h2>
+              <button
+                type="button"
+                onClick={() => setConfirmBulkDust(false)}
+                aria-label="Close"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-slate-100"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <p className="text-sm leading-6 text-slate-400">
+              This permanently removes {selectedIds.size} selected card{' '}
+              {selectedIds.size === 1 ? 'copy' : 'copies'} and credits 1 wikicoin for each.
+              Favorites and cards locked in an auction, trade, or battle are protected.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setConfirmBulkDust(false)}
+                disabled={bulkBusy}
+              >
+                Keep cards
+              </button>
+              <button
+                type="button"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => void applyBulkDust()}
+                disabled={bulkBusy}
+              >
+                {bulkBusy ? 'Recycling…' : 'Recycle cards'}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       <TradeUpPanel onCrafted={() => void load()} />
@@ -548,6 +858,95 @@ function CollectionEmptyState({
       title="Your collection is empty"
       description="Open your first booster pack. Every card is a real English Wikipedia article, measured for rarity, attack and defense."
     />
+  );
+}
+
+function BulkTagModal({
+  mode,
+  tags,
+  onClose,
+  onSave,
+  isSaving,
+}: {
+  mode: 'add' | 'remove';
+  tags: string[];
+  onClose: () => void;
+  onSave: (tag: string) => void;
+  isSaving: boolean;
+}) {
+  const [value, setValue] = useState(tags[0] ?? '');
+  const ready = value.trim().length > 0 && (mode === 'add' || tags.includes(value));
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'add' ? 'Add tag to selected cards' : 'Remove tag from selected cards'}
+        className="panel w-full max-w-md space-y-4 p-5"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-white">
+            {mode === 'add' ? 'Add a tag to selected cards' : 'Remove a tag from selected cards'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-slate-100"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (ready) onSave(value);
+          }}
+          className="space-y-3"
+        >
+          {mode === 'add' ? (
+            <input
+              autoFocus
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              maxLength={TAG_MAX_LENGTH}
+              placeholder="Enter a tag"
+              aria-label="Tag name"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            />
+          ) : (
+            <select
+              autoFocus
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              aria-label="Tag to remove"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            >
+              {tags.map((tag) => (
+                <option key={tag} value={tag}>
+                  #{stripTagHashes(tag)}
+                </option>
+              ))}
+            </select>
+          )}
+          {mode === 'remove' && tags.length === 0 ? (
+            <p className="text-xs text-slate-500">The selected cards have no tags to remove.</p>
+          ) : null}
+          <button type="submit" className="btn-primary w-full" disabled={!ready || isSaving}>
+            {isSaving
+              ? 'Saving…'
+              : mode === 'add'
+                ? 'Add tag to selected cards'
+                : 'Remove tag from selected cards'}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }
 

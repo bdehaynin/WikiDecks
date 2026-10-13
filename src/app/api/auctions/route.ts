@@ -52,6 +52,7 @@ export async function GET(request: Request) {
   const callerId = await getCurrentUserId().catch(() => null);
 
   const mine = searchParams.get('mine') === '1';
+  const pastSales = searchParams.get('pastSales') === '1';
   const rarityParam = searchParams.get('rarity');
   const rarity = (RARITY_TIERS as readonly string[]).includes(rarityParam ?? '')
     ? rarityParam
@@ -73,6 +74,7 @@ export async function GET(request: Request) {
   if (mine && !callerId) {
     return fail('You must be signed in to view your listings.', 401);
   }
+  if (pastSales && !mine) return fail('Past sales are only available to the listing owner.', 400);
 
   try {
     const cardFilter: {
@@ -91,7 +93,7 @@ export async function GET(request: Request) {
 
     const rows = await prisma.auction.findMany({
       where: {
-        status: 'ACTIVE',
+        status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
         ...(mine && callerId ? { sellerId: callerId } : {}),
         ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
       },
@@ -108,10 +110,12 @@ export async function GET(request: Request) {
       take: BOARD_FETCH_LIMIT,
     });
 
-    const ordered = sortAuctions(
-      rows.filter((row) => withinPriceRange(row, priceRange)),
-      sort,
-    ).slice(offset, offset + limit);
+    const visibleRows = rows.filter((row) => withinPriceRange(row, priceRange));
+    const ordered = pastSales
+      ? visibleRows
+          .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+          .slice(offset, offset + limit)
+      : sortAuctions(visibleRows, sort).slice(offset, offset + limit);
 
     return NextResponse.json({
       auctions: ordered.map((row) => {
@@ -123,6 +127,7 @@ export async function GET(request: Request) {
         });
         return {
           id: row.id,
+          status: row.status,
           userCardId: row.userCardId,
           startingBid: row.startingBid,
           buyoutPrice: row.buyoutPrice,
@@ -131,6 +136,7 @@ export async function GET(request: Request) {
           highestBidder: row.highestBidder,
           expiresAt: row.expiresAt.toISOString(),
           createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
           bidsCount: row._count.bids,
           seller: row.seller,
           isSeller: callerId !== null && callerId === row.sellerId,

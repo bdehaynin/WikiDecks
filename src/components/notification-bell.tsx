@@ -16,11 +16,12 @@
  * resumes on return), and navigating away resets to the standard interval.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Bell, Gavel, Heart, Swords, UserPlus, Users, Zap } from 'lucide-react';
+import { Bell, Coins, Gavel, Heart, Swords, UserPlus, Users, Zap } from 'lucide-react';
+import { createPortal } from 'react-dom';
 
 import {
   countUnread,
@@ -32,6 +33,7 @@ import {
 } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { PLAYER_AUCTION_SALE_EVENT, PLAYER_BALANCE_REFRESH_EVENT } from './player-provider';
 
 import { useToast } from './toast-provider';
 
@@ -42,6 +44,7 @@ const KIND_ICON = {
   duel_challenge: Zap,
   room_invite: Users,
   wishlist: Heart,
+  sale: Coins,
 } as const;
 
 function readWatermark(): number {
@@ -69,6 +72,8 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   const [items, setItems] = useState<FeedNotification[]>([]);
   const [seen, setSeen] = useState(0);
   const [open, setOpen] = useState(false);
+  const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const live = isLiveAuctionRoute(pathname);
 
@@ -77,12 +82,25 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
   const loadingRef = useRef(false);
+  const seenActionIds = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     if (loadingRef.current || document.hidden || navigator.onLine === false) return;
     loadingRef.current = true;
     try {
       const result = await getNotifications();
+      let balanceChanged = false;
+      let saleCompleted = false;
+      for (const item of result.notifications) {
+        if (item.kind !== 'outbid' && item.kind !== 'sale') continue;
+        const eventKey = `${item.id}:${item.createdAt}`;
+        if (seenActionIds.current.has(eventKey)) continue;
+        seenActionIds.current.add(eventKey);
+        balanceChanged = true;
+        if (item.kind === 'sale') saleCompleted = true;
+      }
+      if (balanceChanged) window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
+      if (saleCompleted) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
       setItems(result.notifications);
     } catch (cause) {
       notifyRef.current(errorMessage(cause, 'Could not load notifications.'));
@@ -115,9 +133,28 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
     };
   }, [status, load, live]);
 
-  if (status !== 'authenticated' || !session?.user) return null;
-
   const unread = countUnread(items, seen);
+
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const rect = buttonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(400, window.innerWidth - 24);
+      const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+      const top = Math.max(12, Math.min(rect.bottom + 10, window.innerHeight - 460));
+      setPanelStyle({ left, top, width, maxHeight: `calc(100vh - ${top + 12}px)` });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open, layout]);
+
+  if (status !== 'authenticated' || !session?.user) return null;
 
   function toggle() {
     if (open) {
@@ -133,6 +170,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
     <div className="relative">
       {layout === 'nav' ? (
         <button
+          ref={buttonRef}
           type="button"
           onClick={toggle}
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
@@ -152,6 +190,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
         </button>
       ) : (
         <button
+          ref={buttonRef}
           type="button"
           onClick={toggle}
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
@@ -170,69 +209,83 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
         </button>
       )}
 
-      {open ? (
-        <>
-          <div className="fixed inset-0 z-40" aria-hidden onClick={() => setOpen(false)} />
-          <div
-            role="dialog"
-            aria-label="Notifications"
-            className={cn(
-              'z-50 max-h-96 overflow-y-auto rounded-xl border border-surface-border bg-zinc-950 p-2 shadow-card',
-              layout === 'nav' ? 'absolute inset-x-0 top-full mt-2' : 'absolute right-0 mt-2 w-80',
-            )}
-          >
-            {items.length === 0 ? (
-              <p className="px-3 py-6 text-center text-xs text-slate-500">
-                All caught up - bids, requests and offers land here.
-              </p>
-            ) : (
-              <ul className="space-y-1">
-                {items.map((item) => {
-                  const Icon = KIND_ICON[item.kind] ?? Bell;
-                  const fresh = seen === 0 || Date.parse(item.createdAt) > seen;
-                  return (
-                    <li key={item.id}>
-                      <Link
-                        href={item.href}
-                        onClick={() => setOpen(false)}
-                        className={cn(
-                          'flex items-start gap-2.5 rounded-lg px-3 py-2.5 transition-colors hover:bg-white/5',
-                          fresh && 'bg-white/[0.03]',
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'mt-0.5 rounded-lg p-1.5',
-                            fresh
-                              ? 'bg-blue-500/15 text-blue-300'
-                              : 'bg-surface-sunken text-slate-500',
-                          )}
-                        >
-                          <Icon className="h-3.5 w-3.5" aria-hidden />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium text-slate-100">
-                            {item.title}
-                          </span>
-                          <span className="block truncate text-xs text-slate-500">
-                            {item.detail}
-                          </span>
-                        </span>
-                        {fresh ? (
-                          <span
-                            aria-hidden
-                            className="ml-auto mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-400"
-                          />
-                        ) : null}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        </>
-      ) : null}
+      {open
+        ? createPortal(
+            <>
+              <div className="fixed inset-0 z-40" aria-hidden onClick={() => setOpen(false)} />
+              <div
+                role="dialog"
+                aria-label="Notifications"
+                style={panelStyle}
+                className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111715] shadow-2xl shadow-black/60"
+              >
+                <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
+                  <h2 className="text-base font-semibold text-slate-100">Notifications</h2>
+                  <button
+                    type="button"
+                    onClick={() => setSeen(writeWatermarkNow())}
+                    className="text-sm text-emerald-400 transition-colors hover:text-emerald-300"
+                  >
+                    Mark all read
+                  </button>
+                </div>
+                {items.length === 0 ? (
+                  <p className="px-5 py-8 text-center text-sm text-slate-400">
+                    All caught up - bids, requests and offers land here.
+                  </p>
+                ) : (
+                  <ul className="min-h-0 overflow-y-auto">
+                    {items.map((item) => {
+                      const Icon = KIND_ICON[item.kind] ?? Bell;
+                      const fresh = seen === 0 || Date.parse(item.createdAt) > seen;
+                      return (
+                        <li key={item.id}>
+                          <Link
+                            href={item.href}
+                            onClick={() => setOpen(false)}
+                            className={cn(
+                              'flex min-h-20 items-start gap-3 border-b border-white/[0.07] px-5 py-4 transition-colors hover:bg-white/[0.04]',
+                              fresh && 'bg-emerald-400/[0.035]',
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                'mt-0.5 rounded-lg p-1.5',
+                                fresh
+                                  ? 'bg-blue-500/15 text-blue-300'
+                                  : 'bg-surface-sunken text-slate-500',
+                              )}
+                            >
+                              <Icon className="h-3.5 w-3.5" aria-hidden />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                                {item.kind.replace('_', ' ')}
+                              </span>
+                              <span className="mt-1 block text-sm leading-5 text-slate-100">
+                                {item.title}
+                              </span>
+                              <span className="mt-1 block text-xs leading-5 text-slate-400">
+                                {item.detail}
+                              </span>
+                            </span>
+                            {fresh ? (
+                              <span
+                                aria-hidden
+                                className="ml-auto mt-2 h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                              />
+                            ) : null}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

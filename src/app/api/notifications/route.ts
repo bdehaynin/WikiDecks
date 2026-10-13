@@ -24,7 +24,14 @@ export const dynamic = 'force-dynamic';
 
 export interface NotificationItem {
   id: string;
-  kind: 'outbid' | 'friend_request' | 'trade_offer' | 'duel_challenge' | 'room_invite' | 'wishlist';
+  kind:
+    | 'outbid'
+    | 'friend_request'
+    | 'trade_offer'
+    | 'duel_challenge'
+    | 'room_invite'
+    | 'wishlist'
+    | 'sale';
   title: string;
   detail: string;
   href: string;
@@ -38,7 +45,7 @@ export async function GET() {
   }
 
   try {
-    const [myBids, friendRequests, tradeOffers, challenges, invites, wishlistLots] =
+    const [myBids, friendRequests, tradeOffers, challenges, invites, wishlistLots, recentSales] =
       await Promise.all([
         prisma.bid.findMany({
           where: { bidderId: userId, auction: { status: 'ACTIVE' } },
@@ -51,6 +58,7 @@ export async function GET() {
                 currentBid: true,
                 highestBidderId: true,
                 expiresAt: true,
+                updatedAt: true,
                 userCard: { select: { card: { select: { displayTitle: true } } } },
               },
             },
@@ -119,6 +127,17 @@ export async function GET() {
           orderBy: { createdAt: 'desc' },
           take: 10,
         }),
+        prisma.auction.findMany({
+          where: { sellerId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
+          select: {
+            id: true,
+            currentBid: true,
+            updatedAt: true,
+            userCard: { select: { card: { select: { displayTitle: true } } } },
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: 20,
+        }),
       ]);
 
     // Latest bid per auction wins; only auctions I no longer lead qualify.
@@ -135,9 +154,9 @@ export async function GET() {
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
         title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
-        detail: `Standing bid ${bid.auction.currentBid} - yours was ${bid.amount}.`,
+        detail: `Standing bid ${bid.auction.currentBid} - your ${bid.amount} wikicoins were refunded automatically.`,
         href: '/auctions',
-        createdAt: bid.createdAt.toISOString(),
+        createdAt: bid.auction.updatedAt.toISOString(),
       });
     }
 
@@ -194,6 +213,17 @@ export async function GET() {
         detail: `Standing bid ${standing} wikicoins - your wishlist wants it.`,
         href: '/auctions',
         createdAt: lot.createdAt.toISOString(),
+      });
+    }
+
+    for (const sale of recentSales) {
+      notifications.push({
+        id: `sale:${sale.id}`,
+        kind: 'sale',
+        title: `${sale.userCard.card.displayTitle} sold`,
+        detail: `${sale.currentBid.toLocaleString()} wikicoins were added to your balance.`,
+        href: '/auctions',
+        createdAt: sale.updatedAt.toISOString(),
       });
     }
 

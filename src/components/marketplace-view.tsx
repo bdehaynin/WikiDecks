@@ -22,7 +22,7 @@
  * summary tiles, no averages and no upgrade teaser.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -66,7 +66,7 @@ import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
-import { usePlayer } from './player-provider';
+import { PLAYER_AUCTION_SALE_EVENT, usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import { CardPickGrid } from './card-pick-grid';
 import { CardDetailsModal } from './cards/card-details-modal';
@@ -144,6 +144,7 @@ function myBidFace(bid: MyBid): DisplayCard {
 function myBidToListing(bid: MyBid): AuctionListing {
   return {
     id: bid.auctionId,
+    status: bid.status,
     userCardId: '',
     startingBid: bid.startingBid,
     buyoutPrice: bid.buyoutPrice,
@@ -176,6 +177,8 @@ function myBidToListing(bid: MyBid): AuctionListing {
 export function MarketplaceView() {
   const { data: session, status } = useSession();
   const { coins, setCoins, isPro } = usePlayer();
+  const setCoinsRef = useRef(setCoins);
+  setCoinsRef.current = setCoins;
 
   const [auctions, setAuctions] = useState<AuctionListing[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -191,14 +194,16 @@ export function MarketplaceView() {
   const [details, setDetails] = useState<AuctionListing | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [tab, setTab] = useState<'market' | 'listings' | 'bids' | 'won' | 'history'>('market');
+  const [listingView, setListingView] = useState<'active' | 'sales'>('active');
 
   const [myListings, setMyListings] = useState<AuctionListing[]>([]);
+  const [pastSales, setPastSales] = useState<AuctionListing[] | null>(null);
   const [listingsLoading, setListingsLoading] = useState(false);
+  const [salesLoading, setSalesLoading] = useState(false);
   const [bids, setBids] = useState<MyBidsResult | null>(null);
   const [bidsLoading, setBidsLoading] = useState(false);
   const [activeBidsLoadingMore, setActiveBidsLoadingMore] = useState(false);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
-  const [claimNote, setClaimNote] = useState<string | null>(null);
 
   const isSignedIn = Boolean(session?.user);
 
@@ -208,7 +213,11 @@ export function MarketplaceView() {
       // Settle first so expired listings clear before the board renders.
       // A failure here is non-fatal: the listing query still works.
       try {
-        await settleAuctions();
+        const settled = await settleAuctions();
+        if (settled.count > 0 && isSignedIn) {
+          const balance = await getCollection({ limit: 1 });
+          setCoinsRef.current(balance.coins);
+        }
       } catch {
         /* offline or anonymous - the board below matters more */
       }
@@ -219,7 +228,7 @@ export function MarketplaceView() {
     } finally {
       setIsLoading(false);
     }
-  }, [rarity, sort, debouncedSearch]);
+  }, [rarity, sort, debouncedSearch, isSignedIn]);
 
   useEffect(() => {
     setIsLoading(true);
@@ -237,6 +246,15 @@ export function MarketplaceView() {
   const refreshListings = useCallback(async () => {
     setListingsLoading(true);
     try {
+      try {
+        const settled = await settleAuctions();
+        if (settled.count > 0) {
+          const balance = await getCollection({ limit: 1 });
+          setCoinsRef.current(balance.coins);
+        }
+      } catch {
+        // Listing data remains useful when settlement or balance sync is unavailable.
+      }
       const board = await listAuctions({ mine: true, sort: 'ending', limit: 60 });
       setMyListings(board.auctions);
     } catch (cause) {
@@ -245,6 +263,27 @@ export function MarketplaceView() {
       setListingsLoading(false);
     }
   }, [notify]);
+
+  const refreshPastSales = useCallback(async () => {
+    setSalesLoading(true);
+    try {
+      const board = await listAuctions({ mine: true, pastSales: true, limit: 60 });
+      setPastSales(board.auctions);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load your past sales.'));
+    } finally {
+      setSalesLoading(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    const refreshSalesOnNotification = () => {
+      void refreshPastSales();
+      void refreshListings();
+    };
+    window.addEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
+    return () => window.removeEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
+  }, [refreshPastSales, refreshListings]);
 
   const refreshBids = useCallback(async () => {
     setBidsLoading(true);
@@ -301,38 +340,16 @@ export function MarketplaceView() {
     }
   }, [activeBidsLoadingMore, bids?.activeCursor, notify]);
 
-  // "Claim" finished auctions: settlement is permissionless and idempotent,
-  // so anyone can close due listings. Running it here credits sellers and
-  // transfers won copies, then every tab refreshes to show the outcome.
-  const claimFinished = useCallback(async () => {
-    setClaimNote(null);
-    try {
-      const result = await settleAuctions();
-      const sold = result.settled.filter((row) => row.outcome === 'sold').length;
-      const expired = result.settled.length - sold;
-      const note =
-        result.settled.length === 0
-          ? 'Nothing to claim - no auctions have finished yet.'
-          : `Settled ${result.settled.length}: ${sold} sold, ${expired} returned to seller.`;
-      setClaimNote(note);
-      notify(note, 'success');
-      await Promise.all([refresh(), refreshListings(), refreshBids()]);
-    } catch (cause) {
-      const message = errorMessage(cause, 'Could not settle finished auctions.');
-      setClaimNote(message);
-      notify(message);
-    }
-  }, [refresh, refreshListings, refreshBids, notify]);
-
   // Opening a tab lazily loads its data once; bidding refreshes the board
   // and the bids dashboard together, so every section stays current with
   // no manual refresh control.
   useEffect(() => {
-    if (tab === 'listings' && myListings.length === 0 && !listingsLoading) void refreshListings();
+    if (tab === 'listings' && listingView === 'active') void refreshListings();
+    if (tab === 'listings' && listingView === 'sales') void refreshPastSales();
     if ((tab === 'bids' || tab === 'won' || tab === 'history') && bids === null && !bidsLoading)
       void refreshBids();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+  }, [tab, listingView]);
 
   const cancelListing = useCallback(
     async (auctionId: string) => {
@@ -425,7 +442,7 @@ export function MarketplaceView() {
         <>
           {/* ---------------------------------------------------------- Toolbar */}
           <div className="panel flex flex-wrap items-end gap-3 p-4">
-            <div className="min-w-[13rem] flex-1 space-y-2">
+            <div className="min-w-[13rem] flex-1">
               <div className="relative">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -440,13 +457,14 @@ export function MarketplaceView() {
                   className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
-              <RarityFilters
-                selected={new Set(rarity ? [rarity] : [])}
-                onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
-                onClear={() => setRarity(null)}
-                label="Filter by rarity"
-              />
             </div>
+
+            <RarityFilters
+              selected={new Set(rarity ? [rarity] : [])}
+              onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+              onClear={() => setRarity(null)}
+              label="Filter by rarity"
+            />
 
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <select
@@ -510,11 +528,14 @@ export function MarketplaceView() {
       {tab === 'listings' ? (
         <MyListingsPanel
           listings={myListings}
+          pastSales={pastSales ?? []}
+          view={listingView}
+          onViewChange={setListingView}
+          salesLoading={salesLoading}
           isLoading={listingsLoading}
           now={now}
-          claimNote={claimNote}
-          onClaim={() => void claimFinished()}
           onRefresh={() => void refreshListings()}
+          onRefreshSales={() => void refreshPastSales()}
           onCancel={(id) => void cancelListing(id)}
           onOpenDetails={setDetails}
         />
@@ -733,62 +754,93 @@ function AuctionMeta({
 }
 
 // ---------------------------------------------------------------------------
-// My auctions: listings, bids and claiming finished auctions
+// My active listings and completed sales
 // ---------------------------------------------------------------------------
 
 function MyListingsPanel({
   listings,
+  pastSales,
+  view,
+  onViewChange,
+  salesLoading,
   isLoading,
   now,
-  claimNote,
-  onClaim,
   onRefresh,
+  onRefreshSales,
   onCancel,
   onOpenDetails,
 }: {
   listings: AuctionListing[];
+  pastSales: AuctionListing[];
+  view: 'active' | 'sales';
+  onViewChange: (view: 'active' | 'sales') => void;
+  salesLoading: boolean;
   isLoading: boolean;
   now: number;
-  claimNote: string | null;
-  onClaim: () => void;
   onRefresh: () => void;
+  onRefreshSales: () => void;
   onCancel: (auctionId: string) => void;
   onOpenDetails: (auction: AuctionListing) => void;
 }) {
+  const showingSales = view === 'sales';
+  const refreshing = showingSales ? salesLoading : isLoading;
+  const refresh = showingSales ? onRefreshSales : onRefresh;
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Your listings">
+        <SectionTab
+          active={!showingSales}
+          onClick={() => onViewChange('active')}
+          label={`Active (${listings.length})`}
+        />
+        <SectionTab
+          active={showingSales}
+          onClick={() => onViewChange('sales')}
+          label={`Past sales (${pastSales.length})`}
+        />
+      </div>
       <div className="panel flex flex-wrap items-center gap-3 p-4">
         <div className="min-w-[12rem] flex-1">
-          <h2 className="text-sm font-semibold text-white">Your listings</h2>
+          <h2 className="text-sm font-semibold text-white">
+            {showingSales ? 'Past sales' : 'Active listings'}
+          </h2>
           <p className="text-xs text-slate-500">
-            Finished auctions settle on their own, but claiming closes them right away: winners
-            receive the card and you receive the wikicoins.
+            {showingSales
+              ? 'Completed sales and the wikicoins credited to your balance.'
+              : 'When a listing ends, it settles automatically and proceeds go straight to your balance.'}
           </p>
         </div>
-        <button type="button" onClick={onRefresh} className="btn-ghost">
+        <button type="button" onClick={refresh} className="btn-ghost">
           Refresh
-        </button>
-        <button type="button" onClick={onClaim} className="btn-primary">
-          <WikicoinIcon />
-          Claim finished auctions
         </button>
       </div>
 
-      {claimNote ? (
-        <p
-          role="status"
-          className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-2.5 text-xs text-blue-200"
-        >
-          {claimNote}
-        </p>
-      ) : null}
-
-      {isLoading && listings.length === 0 ? (
+      {refreshing && (showingSales ? pastSales.length === 0 : listings.length === 0) ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
           <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-          <span className="sr-only">Loading your listings</span>
+          <span className="sr-only">
+            {showingSales ? 'Loading past sales' : 'Loading active listings'}
+          </span>
         </div>
-      ) : listings.length > 0 ? (
+      ) : showingSales && pastSales.length > 0 ? (
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {pastSales.map((auction) => (
+            <li key={auction.id} className="flex flex-col gap-2">
+              <WikiCard
+                card={toDisplayCardFromAuctionCard(auction.card)}
+                onSelect={() => onOpenDetails(auction)}
+              />
+              <div className="panel flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                <span className="text-slate-400">Sold</span>
+                <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-emerald-300">
+                  <WikicoinIcon className="h-3.5 w-3.5" />
+                  {formatNumber(auction.currentBid)}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : !showingSales && listings.length > 0 ? (
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {listings.map((auction) => (
             <li key={auction.id} className="flex flex-col gap-2">
@@ -805,6 +857,12 @@ function MyListingsPanel({
             </li>
           ))}
         </ul>
+      ) : showingSales ? (
+        <EmptyState
+          icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
+          title="No sales yet"
+          description="Cards you sell will appear here, with the final price credited to your balance."
+        />
       ) : (
         <EmptyState
           icon={<Store className="h-9 w-9 text-slate-600" aria-hidden />}
@@ -920,8 +978,8 @@ function WonBidsSection({
     return (
       <EmptyState
         icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
-        title="No wins yet"
-        description="Win an auction and the card lands here."
+        title="No auction wins yet"
+        description="Cards you win will show up here as soon as the auction closes."
       />
     );
   }
@@ -968,8 +1026,8 @@ function BidHistorySection({
     return (
       <EmptyState
         icon={<Timer className="h-9 w-9 text-slate-600" aria-hidden />}
-        title="Nothing settled yet"
-        description="Auctions you touched appear here once the clock runs out."
+        title="No auction results yet"
+        description="Once an auction you bid on ends, its result and refund status will appear here."
       />
     );
   }

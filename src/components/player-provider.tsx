@@ -35,6 +35,9 @@ import { useSession } from 'next-auth/react';
 
 import { getCollection } from '@/lib/api-client';
 
+export const PLAYER_BALANCE_REFRESH_EVENT = 'wikidecks:refresh-player-balance';
+export const PLAYER_AUCTION_SALE_EVENT = 'wikidecks:player-auction-sale';
+
 interface PlayerContextValue {
   /** Live balance, or `null` while unknown / signed out. */
   coins: number | null;
@@ -88,6 +91,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (status === 'loading') return;
     void refresh();
+  }, [status, refresh]);
+
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    const onBalanceRefresh = () => void refresh();
+    window.addEventListener(PLAYER_BALANCE_REFRESH_EVENT, onBalanceRefresh);
+    return () => window.removeEventListener(PLAYER_BALANCE_REFRESH_EVENT, onBalanceRefresh);
   }, [status, refresh]);
 
   const setCoins = useCallback((next: number) => setCoinsState(next), []);

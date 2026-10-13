@@ -58,6 +58,9 @@ export async function GET(request: Request) {
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
   const tag = searchParams.get('tag')?.trim() ?? '';
   const category = searchParams.get('category')?.trim() ?? '';
+  const requestedSort = searchParams.get('sort');
+  const sort =
+    requestedSort === 'name' || requestedSort === 'rarity' ? requestedSort : 'date-added';
 
   // Inclusive-OR rarity filter: `rarities=RARE,SUPER_RARE` matches either.
   // The legacy single `rarity=` param still works and merges in.
@@ -130,7 +133,12 @@ export async function GET(request: Request) {
     const rows = await prisma.userCard.findMany({
       where,
       include: { card: { select: CARD_FACE_SELECT } },
-      orderBy: [{ acquiredAt: 'desc' }, { id: 'desc' }],
+      orderBy:
+        sort === 'name'
+          ? [{ card: { displayTitle: 'asc' } }, { id: 'asc' }]
+          : sort === 'rarity'
+            ? [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }]
+            : [{ acquiredAt: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: limit,
     });

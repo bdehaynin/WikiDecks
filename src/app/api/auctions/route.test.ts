@@ -74,6 +74,8 @@ function auctionRow(overrides: RowOverrides = {}) {
     highestBidder: null,
     expiresAt: new Date(now + (overrides.expiresInMs ?? 3_600_000)),
     createdAt: new Date(now - 60_000),
+    updatedAt: new Date(now - 30_000),
+    status: 'ACTIVE',
     _count: { bids: 0 },
     seller: { id: 'seller-1', username: 'seller' },
     userCard: {
@@ -108,6 +110,30 @@ describe('GET /api/auctions', () => {
     const res = await GET(new Request('http://localhost/api/auctions?mine=1'));
     expect(res.status).toBe(401);
     expect(mockedFindMany).not.toHaveBeenCalled();
+  });
+
+  it('restricts past sales to the signed-in listing owner and returns recent completions', async () => {
+    expect((await GET(new Request('http://localhost/api/auctions?pastSales=1'))).status).toBe(400);
+    mockedUserId.mockResolvedValue('seller-1');
+    mockedFindMany.mockResolvedValue([
+      { ...auctionRow({ id: 'sold' }), status: 'COMPLETED', currentBid: 120 },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ] as any);
+    const response = await GET(new Request('http://localhost/api/auctions?mine=1&pastSales=1'));
+    expect(response.status).toBe(200);
+    expect(mockedFindMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          sellerId: 'seller-1',
+          status: { in: ['SOLD', 'COMPLETED'] },
+        }),
+      }),
+    );
+    expect((await response.json()).auctions[0]).toMatchObject({
+      id: 'sold',
+      status: 'COMPLETED',
+      currentBid: 120,
+    });
   });
 
   it('lists active auctions, soonest-expiring first by default', async () => {

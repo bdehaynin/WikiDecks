@@ -199,18 +199,38 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
             Trade-up crafting
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Fuse higher rarities from lower ones: the price scales with the tier, and inputs sharing
-            a collection tag inherit it (mixed inputs draw from the global pool).
-          </p>
-          <p className="mt-1 text-xs text-slate-400" data-testid="trade-up-requirements">
-            {RARITY_TIERS.filter((entry) => SUCCESSORS[entry])
-              .map(
-                (entry) =>
-                  `${CRAFT_COUNTS[entry]} ${RARITY_LABELS[entry]} → 1 ${RARITY_LABELS[SUCCESSORS[entry] as RarityTier]}`,
-              )
-              .join(' · ')}
+            Trade copies for one card of the next rarity. Matching collection tags carry through;
+            mixed tags draw a reward from the global pool.
           </p>
         </div>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-surface-border">
+        <table className="w-full text-left text-xs" data-testid="trade-up-requirements">
+          <thead className="bg-surface-sunken text-[10px] uppercase tracking-wider text-slate-500">
+            <tr>
+              <th scope="col" className="px-3 py-2 font-medium">
+                Input copies
+              </th>
+              <th scope="col" className="px-3 py-2 font-medium">
+                Reward
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/[0.06]">
+            {RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).map((entry) => (
+              <tr key={entry}>
+                <td className="px-3 py-2 text-slate-300">
+                  <span className="font-mono tabular-nums text-white">{CRAFT_COUNTS[entry]}</span>{' '}
+                  {RARITY_LABELS[entry]} copies
+                </td>
+                <td className="px-3 py-2 font-medium text-emerald-300">
+                  1 {RARITY_LABELS[SUCCESSORS[entry] as RarityTier]}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Input rarity">

@@ -119,11 +119,16 @@ describe('TradeUpPanel Legendary ceiling', () => {
     render(<TradeUpPanel onCrafted={() => {}} />);
     await act(async () => {});
     const matrix = screen.getByTestId('trade-up-requirements').textContent ?? '';
-    expect(matrix).toMatch(/4 Common → 1 Uncommon/);
-    expect(matrix).toMatch(/6 Uncommon → 1 Rare/);
-    expect(matrix).toMatch(/10 Rare → 1 Super Rare/);
-    expect(matrix).toMatch(/15 Super Rare → 1 Ultra Rare/);
-    expect(matrix).toMatch(/25 Ultra Rare → 1 Legendary/);
+    expect(matrix).toContain('4 Common copies');
+    expect(matrix).toContain('1 Uncommon');
+    expect(matrix).toContain('6 Uncommon copies');
+    expect(matrix).toContain('1 Rare');
+    expect(matrix).toContain('10 Rare copies');
+    expect(matrix).toContain('1 Super Rare');
+    expect(matrix).toContain('15 Super Rare copies');
+    expect(matrix).toContain('1 Ultra Rare');
+    expect(matrix).toContain('25 Ultra Rare copies');
+    expect(matrix).toContain('1 Legendary');
   });
 
   it('requires six copies on an Uncommon shelf', async () => {

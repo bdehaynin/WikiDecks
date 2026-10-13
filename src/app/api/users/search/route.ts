@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * `GET /api/users/search?q=…` - player directory for friend search.
  *
- * Returns up to 10 username matches with avatar, level and collection size
+ * Returns up to 30 username matches with avatar, level and collection size
  * plus the caller's relationship to each (`none` | `pending_out` |
  * `pending_in` | `friends` | `self`), so the UI can show View Profile and
  * Add Friend actions without a second round-trip. Guests get an empty list:
@@ -59,7 +59,7 @@ export async function GET(request: Request) {
         _count: { select: { collection: true } },
       },
       orderBy: { username: 'asc' },
-      take: 10,
+      take: 30,
     });
 
     const ids = matches.map((match) => match.id);

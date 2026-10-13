@@ -66,7 +66,22 @@ export function PlayerPickerModal({
     setIsSearching(true);
     void searchPlayers(debounced)
       .then((result) => {
-        if (!cancelled) setResults(result.players);
+        if (!cancelled) {
+          const needle = debounced.toLocaleLowerCase();
+          const ranked = result.players
+            .map((player, index) => ({ player, index, name: player.username.toLocaleLowerCase() }))
+            .sort((a, b) => {
+              const rank = (name: string) =>
+                name === needle
+                  ? 0
+                  : name.startsWith(needle)
+                    ? 1
+                    : Math.max(2, name.indexOf(needle) + 2);
+              return rank(a.name) - rank(b.name) || a.index - b.index;
+            })
+            .map(({ player }) => player);
+          setResults(ranked);
+        }
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
@@ -124,7 +139,7 @@ export function PlayerPickerModal({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Username…"
+            placeholder="Search a nickname…"
             aria-label="Search players"
             className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
@@ -201,7 +216,7 @@ function SearchResults({
     );
   }
   return (
-    <ul className="space-y-1.5" aria-label="Matching players">
+    <ul className="max-h-72 space-y-1.5 overflow-y-auto" aria-label="Matching players">
       {results.map((player) => (
         <li key={player.id}>
           <button

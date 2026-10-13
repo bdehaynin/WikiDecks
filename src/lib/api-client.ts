@@ -95,6 +95,7 @@ export interface CollectionQuery {
   tag?: string | null;
   /** Exact collection (VTE set) match on the card's `primaryCategory`. */
   category?: string | null;
+  sort?: 'rarity' | 'name' | 'date-added';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -198,6 +199,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   if (query.category?.trim()) params.set('category', query.category.trim());
+  if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
 
@@ -366,6 +368,7 @@ export interface AuctionListingCard {
 
 export interface AuctionListing {
   id: string;
+  status: string;
   userCardId: string;
   startingBid: number;
   /** Instant-buy price, or null for auction-only listings. */
@@ -375,6 +378,7 @@ export interface AuctionListing {
   highestBidder: { id: string; username: string } | null;
   expiresAt: string;
   createdAt: string;
+  updatedAt?: string;
   bidsCount: number;
   seller: { id: string; username: string };
   isSeller: boolean;
@@ -632,6 +636,7 @@ export function getAverageSalePrice(
 
 export interface AuctionListQuery {
   mine?: boolean;
+  pastSales?: boolean;
   rarity?: RarityTier | null;
   sort?: 'ending' | 'recent' | 'lowest' | 'highest';
   q?: string;
@@ -644,6 +649,7 @@ export function listAuctions(
 ): Promise<{ auctions: AuctionListing[] }> {
   const params = new URLSearchParams();
   if (query.mine) params.set('mine', '1');
+  if (query.pastSales) params.set('pastSales', '1');
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.sort) params.set('sort', query.sort);
   if (query.q?.trim()) params.set('q', query.q.trim());
@@ -1718,7 +1724,14 @@ export function equipCosmetic(
 
 export interface FeedNotification {
   id: string;
-  kind: 'outbid' | 'friend_request' | 'trade_offer' | 'duel_challenge' | 'room_invite' | 'wishlist';
+  kind:
+    | 'outbid'
+    | 'friend_request'
+    | 'trade_offer'
+    | 'duel_challenge'
+    | 'room_invite'
+    | 'wishlist'
+    | 'sale';
   title: string;
   detail: string;
   href: string;
