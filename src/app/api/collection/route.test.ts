@@ -17,6 +17,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
     userCard: { findMany: vi.fn(), count: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }));
 
@@ -37,6 +38,7 @@ beforeEach(() => {
   } as never);
   mockedCards.mockResolvedValue([]);
   vi.mocked(prisma.userCard.count).mockResolvedValue(0);
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
 });
 
 describe('GET /api/collection rarity filter', () => {
@@ -88,10 +90,23 @@ describe('GET /api/collection rarity filter', () => {
     expect(first.skip).toBe(60);
     expect(first.take).toBe(60);
 
-    // Each request issues two copy queries (page rows, then tag facets).
+    // Facets are queried as a compact SQL distinct result, not as all copies.
     await GET(new Request('http://localhost/api/collection'));
-    const second = mockedCards.mock.calls[2]?.[0] as { skip?: number; take?: number };
+    const second = mockedCards.mock.calls[1]?.[0] as { skip?: number; take?: number };
     expect(second.skip).toBe(0);
+  });
+
+  it('builds dropdown facets from only distinct tag and category values', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      { kind: 'tag', value: 'trade-bait' },
+      { kind: 'category', value: 'Physics' },
+    ] as never);
+    const res = await GET(new Request('http://localhost/api/collection'));
+    expect(await res.json()).toMatchObject({
+      userTags: ['trade-bait'],
+      userCollections: ['Physics'],
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('clamps hostile offsets to zero', async () => {

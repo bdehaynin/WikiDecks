@@ -28,6 +28,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { Prisma } from '@/generated/prisma/client';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { isProTier } from '@/lib/pro';
@@ -104,13 +105,11 @@ export async function GET(request: Request) {
 
   try {
     /*
-     * Two sequential queries rather than three parallel ones.
-     *
      * `coins`, `username` and the *total* collection size all come from one
      * `_count` aggregate on the user row, which replaces a separate
-     * `userCard.count()` round-trip. The two remaining queries are issued
-     * sequentially: they are cheap, they run against a pooled connection, and
-     * the extra round-trip is negligible next to the page render this feeds.
+     * `userCard.count()` round-trip. The page and compact-facets queries are
+     * issued sequentially on the pooled connection; a filtered count is
+     * added only when the caller asks for a narrowed result set.
      */
     const owner = await prisma.user.findUnique({
       where: { id: userId },
@@ -140,23 +139,30 @@ export async function GET(request: Request) {
         ? owner._count.collection
         : await prisma.userCard.count({ where });
 
-    // Distinct player tags and collection sets for the filter dropdowns.
-    // Bounded: one narrow select over the user's copies, computed in JS, so
-    // the dropdowns only ever list values the collection actually holds.
-    const tagRows = await prisma.userCard.findMany({
-      where: { userId },
-      select: { tags: true, card: { select: { primaryCategory: true } } },
-    });
-    const userTags = [...new Set(tagRows.flatMap((row) => row.tags))].sort((a, b) =>
-      a.localeCompare(b),
-    );
-    const userCollections = [
-      ...new Set(
-        tagRows
-          .map((row) => row.card.primaryCategory)
-          .filter((entry): entry is string => entry !== null),
-      ),
-    ].sort((a, b) => a.localeCompare(b));
+    // Return only the distinct facet values needed by the dropdowns. The
+    // former query transferred every owned copy and all of its tags to the
+    // Function, making each collection page O(copies) in network payload.
+    // Keep the unnest/join/dedup work in Postgres and return only unique labels.
+    const facets = await prisma.$queryRaw<{ kind: 'tag' | 'category'; value: string }[]>(Prisma.sql`
+      SELECT DISTINCT 'tag'::text AS kind, tag AS value
+      FROM "user_cards" AS uc
+      CROSS JOIN LATERAL unnest(uc."tags") AS tag
+      WHERE uc."userId" = ${userId}
+      UNION
+      SELECT 'category'::text AS kind, c."primaryCategory" AS value
+      FROM "user_cards" AS uc
+      JOIN "cards" AS c ON c."id" = uc."cardId"
+      WHERE uc."userId" = ${userId}
+        AND c."primaryCategory" IS NOT NULL
+    `);
+    const userTags = facets
+      .filter((facet) => facet.kind === 'tag')
+      .map((facet) => facet.value)
+      .sort((a, b) => a.localeCompare(b));
+    const userCollections = facets
+      .filter((facet) => facet.kind === 'category')
+      .map((facet) => facet.value)
+      .sort((a, b) => a.localeCompare(b));
 
     return NextResponse.json({
       cards: rows.map((row) => {
