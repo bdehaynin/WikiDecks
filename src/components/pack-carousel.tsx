@@ -15,8 +15,6 @@
  * resets their reveal state instead of showing a stale opening.
  */
 
-import Link from 'next/link';
-import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { useRef, useState } from 'react';
 import {
   Atom,
@@ -40,6 +38,7 @@ import { cn } from '@/lib/cn';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { PackPurchasePanel } from './pack-purchase-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
+import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 
 export interface CarouselItem {
@@ -424,25 +423,7 @@ export function PackShowcase({
               onOpeningChange={setIsOpening}
             />
           ) : (
-            <section
-              aria-label="WikiDecks PRO"
-              className="rounded-2xl border border-violet-500/40 bg-gradient-to-br from-violet-600/20 via-surface to-surface p-5 shadow-[0_0_40px_-10px_rgba(139,92,246,0.5)]"
-            >
-              <h2 className="inline-flex items-center gap-2 text-base font-bold text-white">
-                <Crown className="h-5 w-5 text-amber-300" aria-hidden />
-                WikiDecks PRO
-              </h2>
-              <ul className="mt-2 grid gap-1.5 text-sm text-slate-300 sm:grid-cols-2">
-                <li>15-card premium pack, claimable daily</li>
-                <li>Free pack every 3 minutes instead of 10</li>
-                <li>10 auction slots instead of 5</li>
-                <li>Full 30-day market history and price charts</li>
-              </ul>
-              <Link href="/pro" className="btn-primary mt-4 inline-flex">
-                <Crown className="h-4 w-4" aria-hidden />
-                Get PRO - ${PRO_PRICE_USD_MONTHLY.toFixed(2)} USD/month
-              </Link>
-            </section>
+            <ProDailyPackPanel onOpeningChange={setIsOpening} />
           )}
         </section>
       </div>

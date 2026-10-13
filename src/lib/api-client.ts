@@ -102,6 +102,7 @@ export interface CollectionQuery {
 
 export interface ApiErrorBody {
   error: string;
+  nextClaimAt?: string;
   code?: string;
   field?: string;
   required?: number;
@@ -548,8 +549,12 @@ export function claimFreePack(): Promise<FreePackResult> {
 }
 
 /** Claim the daily PRO pack (PRO + 24h window enforced server-side). */
-export function claimProDailyPack(): Promise<ProDailyResult> {
-  return request<ProDailyResult>('/api/packs/pro-daily', { method: 'POST' });
+export function claimProDailyPack(turnstileToken?: string | null): Promise<ProDailyResult> {
+  return request<ProDailyResult>('/api/packs/pro-daily', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...(turnstileToken ? { turnstileToken } : {}) }),
+  });
 }
 
 /** Star or unstar an owned copy. */

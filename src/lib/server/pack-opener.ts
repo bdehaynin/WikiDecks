@@ -34,6 +34,7 @@
 // marker would forbid. It still only ever runs server-side (pack routes
 // import it; no client component may).
 
+import { randomUUID } from 'node:crypto';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import {
   createRandom,
@@ -124,9 +125,7 @@ function countStock(cards: readonly { rarity: RarityTier }[]): Record<RarityTier
 
 /** Mint a fresh, human-readable seed. */
 export function newPackSeed(): string {
-  const random = Math.floor(Math.random() * 0xffffffff).toString(36);
-  const stamp = Date.now().toString(36);
-  return `${stamp}-${random}`;
+  return randomUUID();
 }
 
 /** Mint cover for stockless rolled tiers, then deal from the grown pool. */

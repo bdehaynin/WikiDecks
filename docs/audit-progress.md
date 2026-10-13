@@ -99,3 +99,13 @@ Still required: remaining rendered desktop/mobile acceptance, deployed Preview e
 - Portal cancellation scheduled service end for November 13. Replaying its actual update twice preserved PRO until the paid expiry. Renewal and final deletion are not yet exercised at runtime.
 - The temporary share link was revoked after these checks; the dashboard returned to "Only people with access" and the former link returned a 302 instead of the active link's cookie-setting 307. Temporary local share-token and webhook-secret files were removed. Screenshot evidence remains in ignored `.cache/audit-sandbox-paid-portal.png` and `.cache/audit-preview-share-revoked.png`.
 - Set reward claims now aggregate counts by rarity in Postgres (at most six result rows), retaining distinct owned-article checks and serializable claims. Focused tests cover large grouped counts and empty sets; nine tests and repository verification pass. Set browsing still requires pagination/aggregation work.
+
+### Daily PRO feature repair — October 13
+
+Source review after the sandbox upgrade found the PRO carousel panel always sold membership and never offered the existing daily claim endpoint. The panel now checks membership, starts a claim with selective Turnstile step-up, replaces itself with the standard opening sequence, and shows the next claim time afterward. The odds dialog includes the daily PRO distribution.
+
+The endpoint previously loaded three seven-card Vault draws and deduplicated them, so it could grant fewer than the promised fifteen cards. It now performs one fifteen-slot draw using the same Vault weights, preserves duplicate articles as distinct copy IDs/variants, refuses short draws without consuming the allowance, and repeats the active membership predicate atomically with the cooldown claim. This also reduces catalogue reads from three to one per claim.
+
+Unused `/api/packs/open` demo GET is retired (410): it could invoke catalogue minting without authentication. The unused legacy `/api/packs/free` separate cooldown is also retired in favor of `/api/packs/open-free` stockpiled boosters, preventing a second independent free allowance and an unguarded minting path. Existing UI uses the stockpiled endpoint. Default server opening seeds now use `crypto.randomUUID()`.
+
+Five focused files / 24 tests and repository verification pass. Browser acceptance of the newly exposed PRO claim remains pending until its Preview deployment is Ready.

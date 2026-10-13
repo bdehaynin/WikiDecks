@@ -4,7 +4,9 @@ import {
   OFFICIAL_DROP_WEIGHTS,
   PACKS,
   totalWeight,
+  getPack,
 } from '@/lib/packs';
+import { TIER_LIMITS } from '@/lib/pro';
 import { CORE_THEMED_PACKS, featuredTheme } from '@/lib/packs/themed';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
@@ -52,7 +54,15 @@ export default async function PackPage({
   const initialPackId = PACKS.some((pack) => pack.id === requested) ? requested! : null;
 
   const officialTotal = totalWeight(OFFICIAL_DROP_WEIGHTS);
+  const premium = getPack('encyclopedic-vault');
   const tables: OddsTable[] = [
+    oddsTable(
+      'pro-daily',
+      'Daily PRO Pack',
+      TIER_LIMITS.PRO.proDailyPackSize,
+      (tier) => (premium.weights[tier] / totalWeight(premium.weights)) * 100,
+      'Available once every 24 hours with an active PRO membership.',
+    ),
     ...PACKS.map((pack) =>
       oddsTable(
         pack.id,
@@ -92,7 +102,7 @@ export default async function PackPage({
       <header className="shrink-0 text-center">
         <h1 className="text-xl font-bold tracking-tight text-white md:text-2xl">Open a Pack</h1>
         <p className="mt-0.5 text-xs text-slate-400 md:mt-1 md:text-sm">
-          Discover 5 new Wikipedia cards
+          Choose a booster and discover your next cards
         </p>
         <div className="mt-1 md:mt-2">
           <PackOddsModal tables={tables} />

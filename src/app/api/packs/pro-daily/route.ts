@@ -13,10 +13,8 @@
  *
  * ## The draw
  *
- * Three Encyclopedic Vault openings (the highest-tilted pack) are flattened
- * and the first 15 distinct cards granted. Duplicates of owned cards are
- * skipped silently: unlike the paid route there is no per-slot refund to pay
- * out, because nothing was charged.
+ * One 15-slot draw uses the Encyclopedic Vault rarity weights. Duplicate
+ * articles remain distinct owned copies, just as in standard/paid packs.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -27,16 +25,16 @@ import { prisma } from '@/lib/prisma';
 import { planPackCopies } from '@/lib/server/pack-copies';
 import { isProTier, PRO_DAILY_WINDOW_MS, TIER_LIMITS } from '@/lib/pro';
 import { getPack, type PackOpening } from '@/lib/packs';
-import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import { openPack } from '@/lib/server/pack-opener';
-import type { DisplayCard } from '@/lib/card-types';
+import { openPackFromDefinition } from '@/lib/server/pack-opener';
+import { guardPackAction } from '@/lib/server/pack-action-guard';
+import { clientIpFromHeaders } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const PACK_SIZE = TIER_LIMITS.PRO.proDailyPackSize;
 
-export async function POST() {
+export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
     return NextResponse.json(
@@ -82,53 +80,49 @@ export async function POST() {
       );
     }
 
-    const vault = getPack('encyclopedic-vault');
-    const openings = await Promise.all([
-      openPack(vault.id, randomUUID()),
-      openPack(vault.id, randomUUID()),
-      openPack(vault.id, randomUUID()),
-    ]);
-
-    if (openings.some((opening) => opening.source !== 'database')) {
+    let body: { turnstileToken?: unknown } = {};
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Request body must be an object.' }, { status: 400 });
+    }
+    const guard = await guardPackAction({
+      userId,
+      token: typeof body.turnstileToken === 'string' ? body.turnstileToken : null,
+      ip: clientIpFromHeaders(request.headers),
+    });
+    if (!guard.allowed) {
       return NextResponse.json(
-        { error: 'The card catalogue is empty. Run `npm run db:seed` first.' },
+        { error: guard.message, code: guard.code },
+        { status: guard.status },
+      );
+    }
+    const vault = getPack('encyclopedic-vault');
+    const draw = await openPackFromDefinition(
+      { ...vault, id: 'pro-daily', name: 'Daily PRO Pack', cardCount: PACK_SIZE },
+      randomUUID(),
+    );
+    // Never consume the daily entitlement for a short/failed opening.
+    if (draw.source !== 'database' || draw.cards.length !== PACK_SIZE) {
+      return NextResponse.json(
+        { error: 'The daily pack is temporarily unavailable. Please try again later.' },
         { status: 503 },
       );
     }
-
-    // Flatten the three openings, keeping first-seen order, capped at 15 -
-    // then reveal ascending, like every other pack. Variants ride along
-    // from their source openings (rolled at open time), not re-rolled.
-    const seen = new Set<string>();
-    const picked: DisplayCard[] = [];
-    const deliveredRarities: PackOpening['deliveredRarities'] = [];
-    const pickedVariants: PackOpening['variants'] = [];
-    for (const opening of openings) {
-      opening.cards.forEach((card, index) => {
-        if (picked.length >= PACK_SIZE || seen.has(card.id)) return;
-        seen.add(card.id);
-        picked.push(card);
-        deliveredRarities.push(opening.deliveredRarities[index] ?? card.rarity);
-        pickedVariants.push(opening.variants[index] ?? { isFullArt: false, isShiny: false });
-      });
-    }
-    const order = picked.map((_, index) => index);
-    order.sort((a, b) => {
-      const byTier =
-        RARITY_TIERS.indexOf(deliveredRarities[a] as RarityTier) -
-        RARITY_TIERS.indexOf(deliveredRarities[b] as RarityTier);
-      return byTier !== 0 ? byTier : a - b;
-    });
-    const ordered = {
-      cards: order.map((index) => picked[index] as DisplayCard),
-      tiers: order.map((index) => deliveredRarities[index] as RarityTier),
-      variants: order.map((index) => pickedVariants[index] as PackOpening['variants'][number]),
-    };
-    const copyPlan = planPackCopies(userId, ordered.cards, ordered.variants);
+    const copyPlan = planPackCopies(userId, draw.cards, draw.variants);
     const result = await prisma.$transaction(async (tx) => {
       const claimed = await tx.user.updateMany({
         where: {
           id: userId,
+          subscriptionTier: 'PRO',
+          AND: [
+            {
+              OR: [{ subscriptionExpiresAt: null }, { subscriptionExpiresAt: { gt: new Date() } }],
+            },
+          ],
           OR: [{ dailyProPackClaimedAt: null }, { dailyProPackClaimedAt: { lte: cutoff } }],
         },
         data: { dailyProPackClaimedAt: new Date() },
@@ -149,24 +143,13 @@ export async function POST() {
       );
     }
 
-    const seed = `pro-daily-${Date.now().toString(36)}`;
-    const opening: PackOpening = {
-      pack: vault,
-      seed,
-      cards: copyPlan.cards,
-      deliveredRarities: ordered.tiers,
-      requestedRarities: [...ordered.tiers],
-      variants: ordered.variants,
-      downgraded: false,
-      source: 'database',
-      notice: null,
-    };
+    const opening: PackOpening = { ...draw, cards: copyPlan.cards };
 
     return NextResponse.json(
       {
         opening,
         granted: result.grantedCount,
-        duplicates: ordered.cards.length - result.grantedCount,
+        duplicates: 0,
         nextClaimAt: new Date(Date.now() + PRO_DAILY_WINDOW_MS).toISOString(),
       },
       { status: 201 },
