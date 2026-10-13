@@ -37,10 +37,15 @@ export function BoosterReveal({ opening, onDone }: BoosterRevealProps) {
 
   if (total === 0) {
     return (
-      <div className="panel p-8 text-center">
+      <div className="panel flex flex-col items-center gap-4 p-8 text-center">
         <p className="text-sm text-slate-400">
           {opening.notice ?? 'No cards came out of this pack.'}
         </p>
+        {onDone ? (
+          <button type="button" onClick={onDone} className="btn-ghost">
+            Back to packs
+          </button>
+        ) : null}
       </div>
     );
   }

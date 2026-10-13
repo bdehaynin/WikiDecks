@@ -25,7 +25,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
@@ -39,7 +39,6 @@ import {
   startBackgroundMusic,
   stopBackgroundMusic,
 } from '@/lib/audio';
-import { useSoundEnabled } from '@/lib/settings';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
@@ -72,7 +71,6 @@ export function PackOpeningExperience({
   // design there is no hide at the end of the window - the browser persists
   // each face, so blanking the body after 1.2 s would fight the layout.
   const [excerptOn, setExcerptOn] = useState(true);
-  const [soundOn, setSound] = useSoundEnabled();
   const { isPro } = usePlayer();
   // Server slots when signed in, device-local picks for guests.
   const { mat, room, selectMat, selectRoom } = useStageCosmetics();
@@ -163,13 +161,6 @@ export function PackOpeningExperience({
   function next() {
     if (active >= total - 1) finish();
     else step(1);
-  }
-
-  function toggleSound() {
-    const next = !soundOn;
-    setSound(next);
-    if (!next) stopBackgroundMusic();
-    else startBackgroundMusic();
   }
 
   return (
@@ -366,24 +357,6 @@ export function PackOpeningExperience({
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>
           </nav>
-
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={toggleSound}
-              aria-pressed={soundOn}
-              aria-label={soundOn ? 'Mute opening sounds' : 'Unmute opening sounds'}
-              title={soundOn ? 'Mute sounds' : 'Unmute sounds'}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface-sunken px-2.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
-            >
-              {soundOn ? (
-                <Volume2 className="h-4 w-4" aria-hidden />
-              ) : (
-                <VolumeX className="h-4 w-4" aria-hidden />
-              )}
-              Sound
-            </button>
-          </div>
         </div>
       ) : null}
 

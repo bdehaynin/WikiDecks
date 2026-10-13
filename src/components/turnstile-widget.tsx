@@ -3,8 +3,9 @@
 /**
  * components/turnstile-widget.tsx
  * ---------------------------------------------------------------------------
- * Cloudflare Turnstile challenge box, shared by pack purchases and
- * registration.
+ * Cloudflare Turnstile verification, shared by pack purchases and
+ * registration. Managed checks stay invisible unless a visitor needs to
+ * interact with them.
  *
  * The parent owns the token lifecycle: `onVerify` receives the issued token
  * (or null when it expires / errors), and bumping `resetSignal` resets the
@@ -20,6 +21,11 @@ import { useEffect, useRef } from 'react';
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 
 export const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY ?? '';
+
+// Cloudflare's official always-pass test key deliberately renders a visible
+// “For testing only” badge. It is used in Preview, where verification is a
+// no-op, so keep that test-only badge out of the interface.
+const isTurnstileTestKey = TURNSTILE_SITE_KEY === '1x00000000000000000000AA';
 
 /** False in local development (no site key): the server bypasses verification. */
 export const isTurnstileConfigured = TURNSTILE_SITE_KEY.length > 0;
@@ -48,13 +54,15 @@ export function TurnstileWidget({
   if (!isTurnstileConfigured) return null;
 
   return (
-    <Turnstile
-      ref={ref}
-      siteKey={TURNSTILE_SITE_KEY}
-      options={{ theme: 'dark' }}
-      onSuccess={(token) => onVerify(token)}
-      onExpire={() => onVerify(null)}
-      onError={() => onVerify(null)}
-    />
+    <div hidden={isTurnstileTestKey}>
+      <Turnstile
+        ref={ref}
+        siteKey={TURNSTILE_SITE_KEY}
+        options={{ theme: 'dark', appearance: 'interaction-only' }}
+        onSuccess={(token) => onVerify(token)}
+        onExpire={() => onVerify(null)}
+        onError={() => onVerify(null)}
+      />
+    </div>
   );
 }

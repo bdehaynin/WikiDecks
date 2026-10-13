@@ -35,14 +35,18 @@ import {
 import type { PackOpening } from '@/lib/packs';
 import { PRO_PRICE_USD_MONTHLY, TIER_LIMITS } from '@/lib/pro';
 import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS, formatCents } from '@/lib/products';
-import { formatCountdownShort, formatNumber } from '@/lib/format';
+import { formatCountdownShort } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 
-export function StandardBoostersPanel() {
+export function StandardBoostersPanel({
+  onOpeningChange,
+}: {
+  onOpeningChange?: (opening: boolean) => void;
+}) {
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
 
@@ -104,13 +108,13 @@ export function StandardBoostersPanel() {
     try {
       const result = await openStandardBooster(turnstileToken);
       setOpening(result.opening);
+      onOpeningChange?.(true);
       setStock({
         boosters: result.boosters,
         cap: stock?.cap ?? 10,
         nextRefillAt: result.nextRefillAt,
       });
       await refreshPlayer();
-      notify(`Standard booster opened: ${formatNumber(result.granted)} new cards.`, 'success');
     } catch (cause) {
       const message = errorMessage(cause, 'Could not open the booster.');
       setError(message);
@@ -137,6 +141,19 @@ export function StandardBoostersPanel() {
     } finally {
       setIsRecharging(false);
     }
+  }
+
+  if (opening) {
+    return (
+      <BoosterReveal
+        opening={opening}
+        onDone={() => {
+          setOpening(null);
+          onOpeningChange?.(false);
+          void refreshPlayer();
+        }}
+      />
+    );
   }
 
   return (
@@ -215,16 +232,6 @@ export function StandardBoostersPanel() {
         >
           {error}
         </p>
-      ) : null}
-
-      {opening ? (
-        <BoosterReveal
-          opening={opening}
-          onDone={() => {
-            setOpening(null);
-            void refreshPlayer();
-          }}
-        />
       ) : null}
     </section>
   );

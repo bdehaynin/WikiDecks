@@ -49,18 +49,18 @@ import { WikicoinIcon } from './wikicoin-icon';
 
 interface PackPurchasePanelProps {
   pack: PackDefinition;
+  onOpeningChange?: (opening: boolean) => void;
 }
 
 /** Which failure the player is looking at, so the UI can react differently. */
 type Failure = { kind: 'coins' | 'auth' | 'catalogue' | 'unknown'; message: string };
 
-export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
+export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelProps) {
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
   const { notify } = useToast();
 
   const [opening, setOpening] = useState<PackOpening | null>(null);
-  const [lastPurchase, setLastPurchase] = useState<PurchaseResult | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [isBuying, setIsBuying] = useState(false);
   // Single-use bot token, issued by the widget. Fresh challenge per attempt:
@@ -82,8 +82,8 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
 
       // Trust the server's figure, not our own arithmetic.
       setCoins(result.coinsRemaining);
-      setLastPurchase(result);
       setOpening(toOpening(pack, result));
+      onOpeningChange?.(true);
     } catch (error) {
       // Branch on the HTTP status so the player's next action is clear:
       // 402 means they need coins, 401 means their session is gone, and 503
@@ -105,7 +105,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
       // next attempt instead of replaying a spent token.
       setTurnstileSignal((signal) => signal + 1);
     }
-  }, [pack, setCoins, notify, turnstileToken]);
+  }, [pack, setCoins, notify, turnstileToken, onOpeningChange]);
 
   // ---------------------------------------------------------------- signed out
   if (status === 'loading') {
@@ -144,43 +144,13 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
   // ------------------------------------------------------------------- result
   if (opening) {
     return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-slate-400">
-            Spent{' '}
-            <span className="font-mono tabular-nums text-white">
-              {formatWikicoins(lastPurchase?.cost ?? pack.cost)}
-            </span>
-            {lastPurchase && lastPurchase.refundedCoins > 0 ? (
-              <>
-                {' '}
-                · refunded{' '}
-                <span className="font-mono tabular-nums text-amber-300">
-                  {formatNumber(lastPurchase.refundedCoins)}
-                </span>{' '}
-                for duplicates you already owned
-              </>
-            ) : null}
-          </p>
-
-          <button
-            type="button"
-            onClick={() => void buy()}
-            disabled={isBuying || !botCheckPassed}
-            className="btn-ghost"
-            title={`Costs ${formatWikicoins(pack.cost)}`}
-          >
-            <PackageOpen className={cn('h-4 w-4', isBuying && 'animate-pulse')} aria-hidden />
-            {isBuying ? 'Opening…' : `Buy another (${formatNumber(pack.cost)})`}
-          </button>
-        </div>
-
-        {isTurnstileConfigured ? (
-          <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
-        ) : null}
-
-        <BoosterReveal opening={opening} onDone={() => setOpening(null)} />
-      </div>
+      <BoosterReveal
+        opening={opening}
+        onDone={() => {
+          setOpening(null);
+          onOpeningChange?.(false);
+        }}
+      />
     );
   }
 
@@ -219,7 +189,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
           <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
           {!botCheckPassed && !isBuying ? (
             <p className="mt-1 text-xs text-slate-500">
-              Complete the challenge above to unlock the buy button.
+              Verifying your browser before opening the pack…
             </p>
           ) : null}
         </div>

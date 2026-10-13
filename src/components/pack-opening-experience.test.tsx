@@ -159,6 +159,9 @@ describe('PackOpeningExperience', () => {
     expect(screen.getByRole('button', { name: 'Card 2 of 2' }).getAttribute('aria-current')).toBe(
       null,
     );
+    expect(
+      screen.queryByRole('button', { name: /mute opening sounds|unmute opening sounds/i }),
+    ).toBeNull();
   });
 
   it('disables previous on the first card and steps with arrows', async () => {

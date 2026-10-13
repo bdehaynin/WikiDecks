@@ -32,11 +32,13 @@ import { WikicoinIcon } from './wikicoin-icon';
 export function ThemedPacksPanel({
   themes,
   featuredSlug = null,
+  onOpeningChange,
 }: {
   /** Themes this panel sells. Empty hides the panel entirely. */
   themes: readonly ThemedPack[];
   /** Slug getting the rotating-spotlight badge, if any. */
   featuredSlug?: string | null;
+  onOpeningChange?: (opening: boolean) => void;
 }) {
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
@@ -82,7 +84,7 @@ export function ThemedPacksPanel({
             ? `${formatWikicoins(result.refundedCoins)} refunded for duplicates you already owned.`
             : null,
       });
-      notify(`${theme.name} opened - every card belongs to the collection.`, 'success');
+      onOpeningChange?.(true);
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
@@ -106,6 +108,18 @@ export function ThemedPacksPanel({
         <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
+    );
+  }
+
+  if (opening) {
+    return (
+      <BoosterReveal
+        opening={opening}
+        onDone={() => {
+          setOpening(null);
+          onOpeningChange?.(false);
+        }}
+      />
     );
   }
 
@@ -187,8 +201,6 @@ export function ThemedPacksPanel({
           {error}
         </p>
       ) : null}
-
-      {opening ? <BoosterReveal opening={opening} onDone={() => setOpening(null)} /> : null}
     </div>
   );
 }

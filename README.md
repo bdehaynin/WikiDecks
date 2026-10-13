@@ -1089,16 +1089,24 @@ depend on — a bad value fails the build fast rather than at 3 a.m.
 ### 3. Stripe webhooks
 
 ```bash
-# One-time: forward production events to the app
-stripe listen --forward-to https://YOUR-APP/api/stripe/webhook
-# Or in the dashboard: Developers > Webhooks > Add endpoint, listening for
-# `checkout.session.completed` (+ subscription lifecycle events for PRO).
+# Local testing only: use the signing secret printed by this listener.
+stripe listen --forward-to localhost:3000/api/stripe/webhook
 ```
 
-The handler is signature-verified and idempotent (unique `stripeSessionId`
-/ price-grant records make retries no-ops). After pointing the endpoint at
-production, buy a coin bundle with a test clock or `4242…` card in live-test
-mode and confirm the coins land before announcing.
+For hosted deployments, register a persistent Stripe webhook endpoint at
+`https://wiki-decks.com/api/stripe/webhook`. Subscribe to
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`customer.subscription.created`, `customer.subscription.updated`,
+`customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`.
+Use API version `2026-09-30.endive`, matching the installed SDK. Store that
+endpoint's signing secret as `STRIPE_WEBHOOK_SECRET` in Vercel and redeploy.
+
+The handler verifies signatures and makes purchase retries idempotent with
+unique `stripeSessionId` records. Test with Stripe test-mode keys and test
+cards in an isolated test database; test cards do not work in live mode.
+Before accepting real payments, switch the API key, price ID, and webhook
+signing secret together to their live-account equivalents. Confirm delivery
+and entitlements after a successful checkout, including a replay and renewal.
 
 ### 4. Vercel project settings
 

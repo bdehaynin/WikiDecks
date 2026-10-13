@@ -249,21 +249,33 @@ export function PackShowcase({
     selections.findIndex((entry) => entry.id === `pack:${initialPackId}`),
   );
   const [index, setIndex] = useState(initialIndex);
+  const [isOpening, setIsOpening] = useState(false);
   const current = selections[index % selections.length]!;
+  const selectPack = (nextIndex: number) => {
+    setIsOpening(false);
+    setIndex(nextIndex);
+  };
 
   return (
-    <div className="space-y-4 md:space-y-6">
-      <PackCarousel items={selections} index={index} onIndex={setIndex} />
+    <div className={isOpening ? '' : 'space-y-4 md:space-y-6'}>
+      {isOpening ? null : <PackCarousel items={selections} index={index} onIndex={selectPack} />}
 
       {/* ------------------------------------------------------ Central stage */}
-      <section aria-label={`${current.name} stage`} className="space-y-3 md:space-y-4">
-        <PackStageArt title={current.name} subtitle={current.meta} />
+      <section
+        aria-label={`${current.name} stage`}
+        className={isOpening ? '' : 'space-y-3 md:space-y-4'}
+      >
+        {isOpening ? null : <PackStageArt title={current.name} subtitle={current.meta} />}
         {current.kind === 'free' ? (
-          <StandardBoostersPanel key="free" />
+          <StandardBoostersPanel key="free" onOpeningChange={setIsOpening} />
         ) : current.kind === 'paid' ? (
-          <PackPurchasePanel key={current.id} pack={current.pack} />
+          <PackPurchasePanel key={current.id} pack={current.pack} onOpeningChange={setIsOpening} />
         ) : current.kind === 'themed' ? (
-          <ThemedPacksPanel key={current.id} themes={[current.theme]} />
+          <ThemedPacksPanel
+            key={current.id}
+            themes={[current.theme]}
+            onOpeningChange={setIsOpening}
+          />
         ) : (
           <section
             aria-label="WikiDecks PRO"
