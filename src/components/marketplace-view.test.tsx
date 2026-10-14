@@ -57,6 +57,7 @@ vi.mock('@/lib/api-client', () => {
     buyoutAuction: vi.fn(),
     cancelAuction: vi.fn(),
     createAuction: vi.fn(),
+    getAverageSalePrice: vi.fn().mockResolvedValue({ cardId: 'card-1', count: 0, average: 0 }),
     getCollection: vi.fn(),
     getMarketHistory: vi.fn(),
     getMyBids: vi.fn(),
@@ -299,8 +300,8 @@ describe('MarketplaceView bid sections', () => {
   });
 });
 
-describe('MarketplaceView visual listing picker', () => {
-  it('picks the listed copy from card faces instead of a dropdown', async () => {
+describe('MarketplaceView auction listing dialog', () => {
+  it('previews the selected card and lets the player choose an exact copy', async () => {
     mockedCollection.mockResolvedValue({
       cards: [collectionCard('copy-a', 'Ada Lovelace'), collectionCard('copy-b', 'Grace Hopper')],
     } as never);
@@ -308,21 +309,16 @@ describe('MarketplaceView visual listing picker', () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
     fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
-    await screen.findByText(/card \(2 available\)/i);
+    await screen.findByText(/choose a card \(2 available\)/i);
 
-    // Faces, not option rows: no card dropdown remains.
-    expect(screen.getByRole('button', { name: 'Ada Lovelace' })).toBeTruthy();
-    expect(screen.queryByRole('option', { name: /ada lovelace/i })).toBeNull();
-    expect(screen.queryByRole('option', { name: /grace hopper/i })).toBeNull();
+    expect(screen.getByText('Ada Lovelace', { selector: 'p' })).toBeTruthy();
+    const picker = screen.getByLabelText(/choose a card/i) as HTMLSelectElement;
+    expect(picker.value).toBe('copy-a');
+    expect(screen.getByRole('option', { name: /grace hopper/i })).toBeTruthy();
 
-    // The first copy comes preselected; switching faces swaps the listing.
-    expect(screen.getByRole('button', { name: 'Ada Lovelace' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Grace Hopper' }));
-    expect(screen.getByRole('button', { name: 'Grace Hopper' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
+    // The first copy comes preselected; switching the selector swaps the listing.
+    fireEvent.change(picker, { target: { value: 'copy-b' } });
+    expect(picker.value).toBe('copy-b');
 
     fireEvent.click(screen.getByRole('button', { name: /start auction/i }));
     await act(async () => {});

@@ -336,7 +336,7 @@ export function CardDetailsModal({
         role="dialog"
         aria-modal="true"
         aria-label={`Details for ${card.displayTitle}`}
-        className="panel grid max-h-[90vh] w-full max-w-3xl gap-5 overflow-y-auto p-5 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+        className="panel grid max-h-[92vh] w-full max-w-5xl gap-4 overflow-y-auto p-4 sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
         onClick={(event) => event.stopPropagation()}
       >
         {/* -------------------------------------------------- Left: preview */}
@@ -344,7 +344,10 @@ export function CardDetailsModal({
           <WikiCard
             card={{
               ...card,
-              extract: excerpt ?? card.extract,
+              // The physical card keeps its compact summary. The inspector
+              // below carries the longer article lead, matching the two
+              // distinct reading densities in the reference UI.
+              extract: undefined,
               userCardId: owner?.userCardId ?? card.userCardId,
               isFavorite: favorite,
             }}
@@ -354,12 +357,12 @@ export function CardDetailsModal({
               onChanged();
             }}
             interactive={false}
-            size="lg"
+            size="md"
           />
         </div>
 
         {/* ------------------------------------------------- Right: details */}
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4 md:max-h-[calc(92vh-2.5rem)] md:overflow-y-auto md:pr-1">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="truncate text-lg font-bold text-white">{card.displayTitle}</h2>
@@ -410,8 +413,22 @@ export function CardDetailsModal({
 
           {tab === 'details' ? (
             <>
+              <section
+                aria-label="Article text"
+                className="rounded-xl border border-surface-border bg-surface-sunken p-3.5"
+              >
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  From the article
+                </p>
+                <p className="text-sm leading-relaxed text-slate-300">
+                  {excerpt?.trim() ||
+                    card.snippet ||
+                    'Open the Wikipedia article to learn more about this card.'}
+                </p>
+              </section>
+
               {/* Stats grid */}
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <dl className="grid grid-cols-2 gap-2">
                 <StatTile
                   label="Attack"
                   value={String(card.atk)}
