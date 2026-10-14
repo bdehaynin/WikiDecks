@@ -455,13 +455,6 @@ export function MarketplaceView() {
               </div>
             </div>
 
-            <RarityFilters
-              selected={new Set(rarity ? [rarity] : [])}
-              onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
-              onClear={() => setRarity(null)}
-              label="Filter by rarity"
-            />
-
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <select
                 value={sort}
@@ -476,6 +469,14 @@ export function MarketplaceView() {
                 <option value="lowest">Lowest bid</option>
                 <option value="highest">Highest bid</option>
               </select>
+            </div>
+            <div className="w-full min-w-0">
+              <RarityFilters
+                selected={new Set(rarity ? [rarity] : [])}
+                onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+                onClear={() => setRarity(null)}
+                label="Filter by rarity"
+              />
             </div>
           </div>
 
