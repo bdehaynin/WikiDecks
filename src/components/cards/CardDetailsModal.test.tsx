@@ -33,6 +33,11 @@ vi.mock('@/lib/api-client', () => {
     ApiError,
     dustCard: vi.fn(),
     getAuctionBids: vi.fn(),
+    saveTagColor: vi.fn(async (name: string, color: string) => ({
+      name: name.toLowerCase(),
+      color,
+    })),
+    getOwnedCardCount: vi.fn(async () => ({ count: 2 })),
     getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
     getMarketHistory: vi.fn(),
     setCardTags: vi.fn(),
@@ -80,6 +85,7 @@ import {
   getCardSummary,
   getMarketHistory,
   setCardTags,
+  saveTagColor,
   createAuction,
   getCardTags,
 } from '@/lib/api-client';
@@ -193,7 +199,12 @@ describe('CardDetailsModal details', () => {
       />,
     );
     expect(screen.getByRole('dialog', { name: /ada lovelace/i })).toBeDefined();
-    expect(screen.getByText(/R · Rare/)).toBeDefined();
+    expect(screen.getByText('Rare')).toBeDefined();
+    expect(screen.queryByText(/R · Rare/)).toBeNull();
+    expect(screen.getByLabelText('Article metrics').className).not.toContain('grid');
+    const articleLink = screen.getByRole('link', { name: /view article on wikipedia/i });
+    expect(articleLink.className).toContain('text-emerald-400');
+    expect(screen.queryByText('Add to wishlist')).toBeNull();
     // ATK/DEF render twice: once on the card face, once in the stat grid.
     expect(screen.getAllByText('80')).toHaveLength(2); // ATK
     expect(screen.getAllByText('127')).toHaveLength(2); // DEF
@@ -364,7 +375,43 @@ describe('CardDetailsModal market tab', () => {
 // Wishlist
 // ---------------------------------------------------------------------------
 
+it('saves the chosen tag color before adding the tag to the owned copy', async () => {
+  vi.mocked(setCardTags).mockResolvedValue({ userCardId: 'copy-1', tags: ['Tournament'] });
+  render(
+    <CardDetailsModal
+      card={testCard()}
+      owner={{ ...OWNER, tags: [] }}
+      isPro={false}
+      onClose={() => {}}
+      onChanged={() => {}}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'Tournament' } });
+  expect(screen.getByLabelText('New tag color').getAttribute('type')).toBe('color');
+  fireEvent.change(screen.getByLabelText('New tag color'), { target: { value: '#123abc' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create tag' }));
+  await waitFor(() => expect(saveTagColor).toHaveBeenCalledWith('Tournament', '#123abc'));
+  await waitFor(() => expect(setCardTags).toHaveBeenCalledWith('copy-1', ['Tournament']));
+  expect(vi.mocked(saveTagColor).mock.invocationCallOrder.at(-1)).toBeLessThan(
+    vi.mocked(setCardTags).mock.invocationCallOrder.at(-1)!,
+  );
+});
+
 describe('CardDetailsModal wishlist', () => {
+  it('uses a transparent corner star instead of a second wishlist button', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    const star = screen.getByRole('button', { name: /add to wishlist/i });
+    expect(star.className).not.toMatch(/bg-|backdrop-blur/);
+    expect(screen.queryByText('Add to wishlist')).toBeNull();
+  });
   it('toggles and persists across mounts, with a notify preference', () => {
     const first = render(
       <CardDetailsModal
@@ -443,7 +490,7 @@ describe('CardDetailsModal owner actions', () => {
     await screen.findByRole('button', { name: 'Remove tag Keep' });
     expect(getCardTags).toHaveBeenCalledWith('fresh-pull');
     fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'Science' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create tag' }));
     await waitFor(() =>
       expect(setCardTags).toHaveBeenCalledWith('fresh-pull', ['Keep', 'Science']),
     );
@@ -463,7 +510,7 @@ describe('CardDetailsModal owner actions', () => {
       />,
     );
     fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'Keep' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create tag' }));
     await waitFor(() => expect(setCardTags).toHaveBeenCalledWith('copy-1', ['Science', 'Keep']));
     await screen.findByRole('button', { name: 'Remove tag Keep' });
     fireEvent.click(screen.getByRole('button', { name: 'Remove tag Science' }));
@@ -486,7 +533,7 @@ describe('CardDetailsModal owner actions', () => {
       />,
     );
     fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'Keep' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create tag' }));
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Connection lost');
     expect(screen.getByRole('button', { name: 'Remove tag Science' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Remove tag Keep' })).toBeNull();

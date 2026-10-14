@@ -54,6 +54,7 @@ enum AuctionStatus {
 
 /// A player.
 model User {
+  tagColors UserTagColor[]
   id                    String              @id @default(cuid())
   username              String              @unique
   email                 String              @unique
@@ -1046,4 +1047,14 @@ model UserCosmetic {
   @@unique([userId, cosmeticId])
   @@index([userId])
   @@map("user_cosmetics")
+}
+
+/// Account-wide tag colors; existing UserCard.tags remain plain labels for filtering.
+model UserTagColor {
+  userId String
+  name String
+  color String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, name])
+  @@map("user_tag_colors")
 }

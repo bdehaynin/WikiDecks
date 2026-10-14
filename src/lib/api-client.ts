@@ -2317,3 +2317,20 @@ export function getPublicInventory(
     note: string;
   }>(`/api/users/inventory?${params.toString()}`);
 }
+
+export function getTagColors(): Promise<{ colors: Record<string, string> }> {
+  return request('/api/collection/tag-colors');
+}
+export function saveTagColor(
+  name: string,
+  color: string,
+): Promise<{ name: string; color: string }> {
+  return request('/api/collection/tag-colors', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, color }),
+  });
+}
+export function getOwnedCardCount(cardId: string): Promise<{ count: number }> {
+  return request('/api/cards/owned-count?id=' + encodeURIComponent(cardId));
+}

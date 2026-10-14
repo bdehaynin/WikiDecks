@@ -91,7 +91,8 @@ export function ProCheckout() {
   return (
     <div className="space-y-8">
       <p className="text-sm text-slate-400">
-        Prices are shown in USD. Stripe confirms your total at checkout.
+        Reference prices are in USD. Stripe offers local-currency payment at checkout where
+        supported. The local quote includes its conversion fee; you can choose USD instead.
       </p>
       {error ? (
         <p

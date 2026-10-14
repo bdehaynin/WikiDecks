@@ -10,5 +10,6 @@
       "path": "/api/cron/guild-monthly-reset",
       "schedule": "0 0 1 * *"
     }
-  ]
+  ],
+  "buildCommand": "npm run db:deploy && npm run build"
 }

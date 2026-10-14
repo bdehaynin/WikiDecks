@@ -24,6 +24,8 @@
  * is debounced so typing does not fire a request per keystroke.
  */
 
+import { useTagColors } from './tag-color-provider';
+import { tagColorStyle } from '@/lib/tag-colors';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
@@ -70,6 +72,7 @@ const PAGE_LIMIT = 60;
 
 export function CollectionView() {
   const { data: session, status } = useSession();
+  const { colors: tagColors } = useTagColors();
   const { coins, setCoins } = usePlayer();
 
   const [search, setSearch] = useState('');
@@ -614,6 +617,7 @@ export function CollectionView() {
                     {card.tags.map((entry) => (
                       <span
                         key={entry}
+                        style={tagColorStyle(entry, tagColors)}
                         className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
                       >
                         #{stripTagHashes(entry)}

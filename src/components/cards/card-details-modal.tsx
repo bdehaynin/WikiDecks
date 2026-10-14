@@ -34,11 +34,9 @@ import {
   BellOff,
   ChartColumn,
   Crown,
-  ExternalLink,
-  Eye,
   Gavel,
-  Gauge,
-  Heart,
+  Star,
+  ArrowRight,
   Loader2,
   Lock,
   Recycle,
@@ -53,6 +51,7 @@ import {
   errorMessage,
   getAuctionBids,
   getCardSummary,
+  getOwnedCardCount,
   getWishlistStatus,
   updateWishlistNotifications,
   getMarketHistory,
@@ -80,7 +79,10 @@ import {
   type WishlistEntry,
 } from '@/lib/card-details';
 import type { DisplayCard } from '@/lib/card-types';
-import { RARITY_CODES } from '@/lib/scoring';
+import { RARITY_CHIP } from '@/lib/rarity-styles';
+import { cardSummary } from '@/lib/card-summary';
+import { useTagColors } from '../tag-color-provider';
+import { tagColor, tagColorStyle } from '@/lib/tag-colors';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { TIER_LIMITS } from '@/lib/pro';
@@ -148,6 +150,25 @@ export function CardDetailsModal({
     if (!listingCard && listingWasOpen.current) sellButton.current?.focus();
     listingWasOpen.current = Boolean(listingCard);
   }, [listingCard]);
+  const { colors: tagColors, saveColor } = useTagColors();
+  const tagCreateLock = useRef(false);
+  const [colorPending, setColorPending] = useState(false);
+  const [newTagColor, setNewTagColor] = useState<string | null>(null);
+  const viewerId = session?.user?.id;
+  const [ownedCount, setOwnedCount] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setOwnedCount(null);
+    if (!viewerId) return;
+    void getOwnedCardCount(card.id)
+      .then((result) => {
+        if (!cancelled) setOwnedCount(result.count);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [card.id, viewerId]);
   const [tags, setTags] = useState<string[]>(owner?.tags ?? []);
   const [newTag, setNewTag] = useState('');
   const [tagPending, setTagPending] = useState(false);
@@ -160,6 +181,7 @@ export function CardDetailsModal({
     let cancelled = false;
     setTags(owner?.tags ?? []);
     setNewTag('');
+    setNewTagColor(null);
     setTagError(null);
     setTagReadFailed(false);
     setTagLoading(false);
@@ -374,7 +396,7 @@ export function CardDetailsModal({
   const qScore = qScoreFromDef(card.def);
 
   async function saveTags(next: string[]) {
-    if (!tagCopyId || tagPending || tagLoading || tagReadFailed) return;
+    if (!tagCopyId || tagPending || colorPending || tagLoading || tagReadFailed) return;
     const parsed = parseTagList(next);
     if (!parsed.ok) {
       setTagError(
@@ -409,7 +431,7 @@ export function CardDetailsModal({
           role="dialog"
           aria-modal="true"
           aria-label={`Details for ${card.displayTitle}`}
-          className="panel grid max-h-[92vh] w-full max-w-5xl gap-4 overflow-y-auto p-4 sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
+          className="panel relative grid max-h-[92vh] w-full max-w-4xl gap-4 overflow-y-auto p-4 sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
           onClick={(event) => event.stopPropagation()}
         >
           {/* -------------------------------------------------- Left: preview */}
@@ -426,6 +448,21 @@ export function CardDetailsModal({
                 onFavoriteChange?.(value);
                 onChanged();
               }}
+              action={
+                owner || card.userCardId ? undefined : packOpening ? null : (
+                  <button
+                    type="button"
+                    onClick={() => void toggleWish()}
+                    disabled={wishPending}
+                    aria-pressed={wished}
+                    aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
+                    title={wished ? 'Remove from wishlist' : 'Add to wishlist'}
+                    className="flex h-9 w-9 items-center justify-center text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] transition-transform hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+                  >
+                    <Star className="h-7 w-7" fill={wished ? 'currentColor' : 'none'} aria-hidden />
+                  </button>
+                )
+              }
               interactive={false}
               size="lg"
             />
@@ -435,52 +472,56 @@ export function CardDetailsModal({
           <div className="flex min-w-0 flex-col gap-4 md:max-h-[calc(92vh-2.5rem)] md:overflow-y-auto md:pr-1">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="truncate text-lg font-bold text-white">{card.displayTitle}</h2>
-                {card.snippet ? (
-                  <p className="mt-0.5 line-clamp-2 text-xs text-slate-400">{card.snippet}</p>
-                ) : null}
-                <p className="mt-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-inset ring-slate-400">
-                    {RARITY_CODES[card.rarity]} · {card.rarityLabel}
-                  </span>
-                </p>
+                <h2 className="truncate text-xl font-bold text-white">{card.displayTitle}</h2>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close details"
-                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
+                className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100 md:static"
               >
                 <X className="h-4 w-4" aria-hidden />
               </button>
             </div>
 
-            {/* Segmented control */}
-            <div
-              className="flex gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
-              role="tablist"
-              aria-label="Card panels"
-            >
-              <PanelTab
-                active={tab === 'details'}
-                onClick={() => setTab('details')}
-                label="Details"
-              />
-              <PanelTab
-                active={tab === 'market'}
-                onClick={() => setTab('market')}
-                label={
-                  <>
-                    Market{' '}
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
-                      <Crown className="h-2.5 w-2.5" aria-hidden />
-                      Pro
-                    </span>
-                  </>
-                }
-              />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={cn(
+                  'rounded-md px-2 py-0.5 text-sm font-semibold',
+                  RARITY_CHIP[card.rarity],
+                )}
+              >
+                {card.rarityLabel}
+              </span>
+              {/* Segmented control */}
+              <div
+                className="inline-flex gap-1 rounded-lg bg-surface-sunken p-0.5 ring-1 ring-surface-border"
+                role="tablist"
+                aria-label="Card panels"
+              >
+                <PanelTab
+                  active={tab === 'details'}
+                  onClick={() => setTab('details')}
+                  label="Details"
+                />
+                <PanelTab
+                  active={tab === 'market'}
+                  onClick={() => setTab('market')}
+                  label={
+                    <>
+                      Market{' '}
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                        <Crown className="h-2.5 w-2.5" aria-hidden />
+                        Pro
+                      </span>
+                    </>
+                  }
+                />
+              </div>
             </div>
-
+            <p className="text-base leading-relaxed text-slate-300">
+              {cardSummary(card.snippet, card.extract)}
+            </p>
             {tab === 'details' ? (
               <>
                 {tagCopyId ? (
@@ -494,9 +535,22 @@ export function CardDetailsModal({
                     <form
                       onSubmit={(event) => {
                         event.preventDefault();
-                        if (newTag.trim()) void saveTags([...tags, newTag]);
+                        if (!newTag.trim() || tagCreateLock.current) return;
+                        tagCreateLock.current = true;
+                        setColorPending(true);
+                        void (async () => {
+                          try {
+                            if (newTagColor) await saveColor(newTag, newTagColor);
+                            await saveTags([...tags, newTag]);
+                          } catch {
+                            setTagError('Could not save the tag color. Please try again.');
+                          } finally {
+                            tagCreateLock.current = false;
+                            setColorPending(false);
+                          }
+                        })();
                       }}
-                      className="flex gap-2"
+                      className="space-y-2"
                     >
                       <input
                         id="card-new-tag"
@@ -506,32 +560,59 @@ export function CardDetailsModal({
                         maxLength={TAG_MAX_LENGTH}
                         disabled={
                           tagPending ||
+                          colorPending ||
                           tagLoading ||
                           tagReadFailed ||
                           tags.length >= MAX_TAGS_PER_CARD
                         }
-                        className="min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        className="w-full min-w-0 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
                       />
-                      <button
-                        type="submit"
-                        disabled={
-                          tagPending ||
-                          tagLoading ||
-                          tagReadFailed ||
-                          !newTag.trim() ||
-                          tags.length >= MAX_TAGS_PER_CARD
-                        }
-                        className="btn-ghost"
-                      >
-                        Add
-                      </button>
+                      {newTag.trim() ? (
+                        <div className="flex items-center gap-2 rounded-xl border border-surface-border bg-emerald-500/5 px-3 py-1">
+                          <button
+                            type="submit"
+                            disabled={
+                              tagPending ||
+                              colorPending ||
+                              tagLoading ||
+                              tagReadFailed ||
+                              !newTag.trim() ||
+                              tags.length >= MAX_TAGS_PER_CARD
+                            }
+                            aria-label="Create tag"
+                            className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-300"
+                          >
+                            Create{' '}
+                            <span
+                              className="truncate rounded-full border px-2 py-0.5 text-xs"
+                              style={tagColorStyle(newTag, {
+                                ...tagColors,
+                                ...(newTagColor
+                                  ? { [newTag.toLowerCase().trim()]: newTagColor }
+                                  : {}),
+                              })}
+                            >
+                              {newTag.trim() || 'tag'}
+                            </span>
+                          </button>
+                          <input
+                            type="color"
+                            aria-label="New tag color"
+                            value={newTagColor ?? tagColor(newTag, tagColors)}
+                            onChange={(event) => setNewTagColor(event.target.value)}
+                            disabled={tagPending || colorPending || tagLoading || tagReadFailed}
+                            className="h-11 w-11 shrink-0 cursor-pointer rounded-lg border border-surface-border bg-transparent p-1"
+                          />{' '}
+                        </div>
+                      ) : null}
                     </form>
                     <div className="flex flex-wrap gap-1.5">
                       {tags.map((tag) => (
                         <button
                           key={tag}
+                          style={tagColorStyle(tag, tagColors)}
                           type="button"
-                          disabled={tagPending}
+                          disabled={tagPending || colorPending}
                           onClick={() => void saveTags(tags.filter((value) => value !== tag))}
                           aria-label={`Remove tag ${tag}`}
                           className="inline-flex items-center gap-1 rounded-full border border-surface-border px-2.5 py-1 text-xs text-slate-300 hover:border-red-400/50 hover:text-red-200"
@@ -552,31 +633,34 @@ export function CardDetailsModal({
                 <dl className="grid grid-cols-2 gap-2">
                   <StatTile
                     label="Attack"
-                    value={String(card.atk)}
+                    value={formatNumber(card.atk)}
                     icon={
-                      <Swords className="h-4 w-4 text-red-400" aria-hidden fill="currentColor" />
+                      <Swords className="h-6 w-6 text-red-500" aria-hidden fill="currentColor" />
                     }
                   />
                   <StatTile
                     label="Defense"
-                    value={String(card.def)}
+                    value={formatNumber(card.def)}
                     icon={
-                      <Shield className="h-4 w-4 text-blue-400" aria-hidden fill="currentColor" />
+                      <Shield className="h-6 w-6 text-blue-500" aria-hidden fill="currentColor" />
                     }
-                  />
-                  <StatTile
-                    label="Q-Score"
-                    value={String(qScore)}
-                    hint="editorial quality"
-                    icon={<Gauge className="h-4 w-4 text-violet-400" aria-hidden />}
-                  />
-                  <StatTile
-                    label="Views (30d)"
-                    value={formatNumber(card.pageviews)}
-                    icon={<Eye className="h-4 w-4 text-slate-400" aria-hidden />}
                   />
                 </dl>
 
+                <dl className="space-y-1 text-sm text-slate-500" aria-label="Article metrics">
+                  <div className="flex gap-1">
+                    <dt>Q-Score:</dt>
+                    <dd>{qScore}</dd>
+                  </div>
+                  <div className="flex gap-1">
+                    <dt>Copies owned:</dt>
+                    <dd>{ownedCount ?? '—'}</dd>
+                  </div>
+                  <div className="flex gap-1">
+                    <dt>Views (30d):</dt>
+                    <dd>{formatNumber(card.pageviews)}</dd>
+                  </div>
+                </dl>
                 {/* A freshly acquired card should be listed, not wished for. */}
                 {packOpening ? (
                   <button
@@ -591,46 +675,37 @@ export function CardDetailsModal({
                     <Gavel className="h-4 w-4" aria-hidden />
                     List on the market
                   </button>
-                ) : (
-                  <div className="space-y-2 rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
-                    <button
-                      type="button"
-                      onClick={() => void toggleWish()}
+                ) : wished && wishEntry ? (
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-400">
+                    <input
+                      type="checkbox"
+                      checked={wishEntry.notify}
                       disabled={wishPending}
-                      aria-pressed={wished}
-                      className={cn('btn-ghost w-full', wished && 'text-rose-300')}
-                    >
-                      <Heart
-                        className="h-4 w-4"
-                        aria-hidden
-                        fill={wished ? 'currentColor' : 'none'}
-                      />
-                      {wished ? 'Remove from wishlist' : 'Add to wishlist'}
-                    </button>
-                    {wished && wishEntry ? (
-                      <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-400">
-                        <input
-                          type="checkbox"
-                          checked={wishEntry.notify}
-                          disabled={wishPending}
-                          onChange={(event) => void changeWishNotifications(event.target.checked)}
-                          className="h-4 w-4 rounded border-surface-border bg-surface-raised text-blue-500"
-                        />
-                        <span className="inline-flex items-center gap-1">
-                          {wishEntry.notify ? (
-                            <Bell className="h-3.5 w-3.5" aria-hidden />
-                          ) : (
-                            <BellOff className="h-3.5 w-3.5" aria-hidden />
-                          )}
-                          Notify me about this card
-                        </span>
-                      </label>
-                    ) : null}
-                  </div>
-                )}
+                      onChange={(event) => void changeWishNotifications(event.target.checked)}
+                      className="h-4 w-4 rounded border-surface-border bg-surface-raised text-blue-500"
+                    />
+                    <span className="inline-flex items-center gap-1">
+                      {wishEntry.notify ? (
+                        <Bell className="h-3.5 w-3.5" aria-hidden />
+                      ) : (
+                        <BellOff className="h-3.5 w-3.5" aria-hidden />
+                      )}
+                      Notify me about this card
+                    </span>
+                  </label>
+                ) : null}
 
                 {/* Attribution + external link */}
                 <div className="space-y-1.5 text-xs text-slate-500">
+                  <a
+                    href={card.pageUrl || articleUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-base font-medium text-emerald-400 hover:text-emerald-300"
+                  >
+                    View article on Wikipedia
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </a>
                   <p>{attributionText()}</p>
                   {artwork ? (
                     <div className="space-y-1">
@@ -665,15 +740,6 @@ export function CardDetailsModal({
                       Retry loading tags
                     </button>
                   ) : null}
-                  <a
-                    href={card.pageUrl || articleUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-blue-400 hover:text-blue-300"
-                  >
-                    View article on Wikipedia
-                    <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                  </a>
                 </div>
 
                 {/* Owner actions */}
@@ -879,7 +945,7 @@ function PanelTab({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        'flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+        'flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
         active ? 'bg-surface-raised text-white shadow' : 'text-slate-400 hover:text-slate-200',
       )}
     >
@@ -900,13 +966,18 @@ function StatTile({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl bg-surface-sunken p-2.5 text-center ring-1 ring-surface-border">
-      <dt className="flex items-center justify-center gap-1 text-[11px] font-medium uppercase tracking-wider text-slate-500">
+    <div className="flex flex-col-reverse items-center rounded-2xl bg-surface-sunken px-4 py-4 ring-1 ring-surface-border">
+      <dt className="mt-1 text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
+      <dd
+        className={cn(
+          'flex items-center gap-2 font-mono text-2xl font-bold tabular-nums',
+          label === 'Attack' ? 'text-red-500' : 'text-blue-500',
+        )}
+      >
         {icon}
-        {label}
-      </dt>
-      <dd className="mt-1 font-mono text-base font-bold tabular-nums text-white">{value}</dd>
-      {hint ? <dd className="text-[10px] text-slate-600">{hint}</dd> : null}
+        {value}
+      </dd>
+      {hint ? <dd className="text-xs text-slate-500">{hint}</dd> : null}
     </div>
   );
 }

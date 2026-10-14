@@ -10,6 +10,7 @@ import { ToastProvider } from '@/components/toast-provider';
 
 import { APP_NAME, APP_SHORT_TAGLINE, APP_TAGLINE } from '@/lib/brand';
 
+import { TagColorProvider } from '@/components/tag-color-provider';
 import './globals.css';
 
 const DISPLAY_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? APP_NAME;
@@ -77,7 +78,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <ThemeProvider>
                 <PresenceBeacon />
                 <ServiceWorkerRegister />
-                <AppShell>{children}</AppShell>
+                <TagColorProvider>
+                  <AppShell>{children}</AppShell>
+                </TagColorProvider>
               </ThemeProvider>
             </ToastProvider>
           </PlayerProvider>

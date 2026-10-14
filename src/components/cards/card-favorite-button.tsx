@@ -58,14 +58,14 @@ export function CardFavoriteButton({
         aria-label={`${favorite ? 'Unfavorite' : 'Favorite'} ${title}`}
         title={favorite ? 'Remove favorite' : 'Mark as favorite'}
         className={cn(
-          'flex h-8 w-8 items-center justify-center rounded-lg bg-black/65 shadow-sm ring-1 ring-white/30 backdrop-blur-sm transition-colors hover:bg-black/85',
-          favorite ? 'text-amber-300' : 'text-white/85',
+          'flex h-8 w-8 items-center justify-center rounded-full drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] transition-transform hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300',
+          favorite ? 'text-amber-300' : 'text-amber-200',
         )}
       >
         {pending ? (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
         ) : (
-          <Star className="h-4 w-4" aria-hidden fill={favorite ? 'currentColor' : 'none'} />
+          <Star className="h-7 w-7" aria-hidden fill={favorite ? 'currentColor' : 'none'} />
         )}
       </button>
       {error ? (
