@@ -15,10 +15,11 @@
  * marker would forbid. It still only ever runs server-side (routes import
  * it; no client component may).
  *
- * Out of scope on purpose: pack opening draws from stored rows (minting
- * mid-purchase would break rarity economy and auditability), and the
- * collection/crafting pickers grid *owned* copies (an unowned discovery
- * belongs in the catalogue, not the binder).
+ * Pack openings use this resolver for bounded Wikipedia discoveries. A new
+ * article joins the indexed catalogue before a pack transaction and keeps its
+ * natural rarity; pack code never changes its rarity to fit a requested slot.
+ * The collection/crafting pickers still grid *owned* copies (an unowned
+ * discovery belongs in the catalogue, not the binder).
  */
 
 import { resolveCardImage } from '@/lib/artwork-overrides';

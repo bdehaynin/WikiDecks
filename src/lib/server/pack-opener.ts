@@ -5,15 +5,9 @@
  *
  * ## Determinism and trust
  *
- * The seed is the only thing shared with the client, and every draw is
- * reproducible from it (`lib/packs.ts`). That is what stops a "reveal my
- * cards" endpoint from being re-rolled for free by refreshing the page.
- *
- * The flip side is that a seed is *not* proof of anything. When a pack is
- * actually purchased, the server must re-derive the cards from its own seed
- * record rather than trusting seed values sent by the browser. That purchase
- * path is not built yet (see README > Known gaps); this module is the piece
- * that path will call.
+ * Rarity rolls and variants use a server-minted seed. Pack openings can add a
+ * random Wikipedia discovery to the index before dealing; the granted card
+ * ids are persisted by each route and are the source of truth for that draw.
  *
  * ## Rarity relaxation
  *
@@ -21,7 +15,9 @@
  * stocked on a healthy catalogue. A rolled tier can still come up empty
  * (scarce low tiers, thin catalogues): stockless rolled tiers top up from
  * Wikipedia first (`ensurePackStock`: bounded, natural-rarity matches only,
- * persisted as ordinary rows), and whatever stays empty walks *down* the
+ * persisted as ordinary rows). A normally stocked pack also tries one fresh
+ * article from Wikipedia when its natural rarity matches a rolled slot.
+ * Whatever stays empty walks *down* the
  * ladder toward Common and records what was actually delivered
  * (`downgraded`). Walking down only keeps the advertised pack odds honest:
  * players never receive a rarer card than they paid odds for. When even
@@ -52,7 +48,7 @@ import {
 
 import { getPackDrawPool, type DisplayCard } from './cards';
 import { finalizePackLineup } from '@/lib/packs/generation';
-import { ensurePackStock } from './pack-resolver';
+import { ensurePackStock, mintPackDiscoveryCard } from './pack-resolver';
 
 export type { PackOpening } from '@/lib/packs';
 
@@ -138,7 +134,14 @@ async function dealWithTopUps(
   catalogue: { source: PackOpening['source']; notice: string | null },
 ): Promise<PackOpening> {
   const { minted } = await ensurePackStock(requestedRarities, countStock(cards));
-  return dealFromRarities(pack, seed, requestedRarities, [...cards, ...minted], random, catalogue);
+  const pool = [...cards, ...minted];
+  const discoveryCard =
+    minted.find((card) => requestedRarities.includes(card.rarity)) ??
+    (await mintPackDiscoveryCard(requestedRarities, new Set(pool.map((card) => card.wikiTitle))));
+  if (discoveryCard && !pool.some((card) => card.id === discoveryCard.id)) {
+    pool.push(discoveryCard);
+  }
+  return dealFromRarities(pack, seed, requestedRarities, pool, random, catalogue, discoveryCard);
 }
 
 /**
@@ -212,14 +215,23 @@ function dealFromRarities(
   everyCard: DisplayCard[],
   random: () => number,
   catalogue: { source: PackOpening['source']; notice: string | null },
+  discoveryCard?: DisplayCard | null,
 ): PackOpening {
   const buckets = bucketByRarity(everyCard);
   const used = new Set<string>();
   const cards: DisplayCard[] = [];
   const deliveredRarities: RarityTier[] = [];
+  let discoveryUsed = false;
 
   for (const desired of requestedRarities) {
-    const drawn = drawCard(desired, buckets, used, random);
+    // Reserve one matching rolled tier for a freshly discovered article.
+    // Because its natural rarity must equal the rolled rarity, discovery
+    // cannot alter advertised odds or upgrade a card behind the scenes.
+    const drawn =
+      !discoveryUsed && discoveryCard?.rarity === desired
+        ? { card: discoveryCard, tier: desired }
+        : drawCard(desired, buckets, used, random);
+    if (drawn?.card.id === discoveryCard?.id) discoveryUsed = true;
     // An unfillable slot is skipped, not fatal: later requests still deal,
     // and the `downgraded` flag below records the shortfall honestly.
     if (!drawn) continue;

@@ -45,7 +45,7 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { createRandom, hashSeed, PACKS, rollPackRarities, type PackDefinition } from '@/lib/packs';
-import { ensurePackStock } from '@/lib/server/pack-resolver';
+import { ensurePackStock, mintPackDiscoveryCard } from '@/lib/server/pack-resolver';
 import type { CardVariant } from '@/lib/cards/variants';
 import { finalizePackLineup } from '@/lib/packs/generation';
 import {
@@ -153,21 +153,40 @@ export async function POST(request: Request) {
   //    makes a rigged (client-chosen) seed impossible.
   const seed = randomUUID();
 
-  // 4b. Top up stockless tiers BEFORE the money transaction (network I/O
-  //     must never hold one open). Minted cards persist as ordinary upserted
-  //     rows and join the draw pool below; the requested tiers roll
-  //     identically inside the transaction (same seed, pure rolls), so the
-  //     deterministic audit is preserved. Tiers that stay empty after the
-  //     bounded lottery fall through to the walk-down draw unchanged.
+  // 4b. Fill stockless tiers and attempt one natural-rarity Wikipedia
+  //     discovery BEFORE the money transaction (network I/O must never hold
+  //     one open). These cards persist as ordinary rows and can only fill
+  //     slots whose requested rarity matches. The purchase record stores the
+  //     granted card ids alongside the seeded rarity rolls.
   const stockByTier = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
     RarityTier,
     number
   >;
   for (const card of catalogue) stockByTier[card.rarity] += 1;
-  const { minted } = await ensurePackStock(
-    rollPackRarities(pack, createRandom(hashSeed(`${pack.id}:${seed}`))),
-    stockByTier,
-  );
+  const requested = rollPackRarities(pack, createRandom(hashSeed(`${pack.id}:${seed}`)));
+  const { minted } = await ensurePackStock(requested, stockByTier);
+  const poolTitles = new Set(catalogue.map((card) => card.wikiTitle));
+  for (const card of minted) poolTitles.add(card.wikiTitle);
+  const discovery =
+    minted.find((card) => requested.includes(card.rarity)) ??
+    (await mintPackDiscoveryCard(requested, poolTitles));
+  const discoveryRow: CatalogueCard | undefined = discovery
+    ? {
+        id: discovery.id,
+        wikiTitle: discovery.wikiTitle,
+        displayTitle: discovery.displayTitle,
+        snippet: discovery.snippet,
+        isSensitive: discovery.isSensitive,
+        imageUrl: discovery.imageUrl,
+        customImageUrl: null,
+        pageUrl: discovery.pageUrl,
+        rarity: discovery.rarity,
+        atk: discovery.atk,
+        def: discovery.def,
+        pageviews: discovery.pageviews,
+        categories: discovery.categories,
+      }
+    : undefined;
   const fullCatalogue: CatalogueCard[] = [
     ...catalogue,
     ...minted.map((card) => ({
@@ -185,6 +204,7 @@ export async function POST(request: Request) {
       pageviews: card.pageviews,
       categories: card.categories,
     })),
+    ...(discoveryRow && !minted.some((card) => card.id === discoveryRow.id) ? [discoveryRow] : []),
   ];
 
   try {
@@ -217,7 +237,7 @@ export async function POST(request: Request) {
         deliveredRarities,
         requestedRarities,
         variants,
-      } = drawPack(pack, seed, fullCatalogue);
+      } = drawPack(pack, seed, fullCatalogue, discoveryRow);
 
       if (drawn.length === 0) {
         // Defensive: unreachable given the catalogue check above, but refund
@@ -338,6 +358,7 @@ function drawPack(
   pack: PackDefinition,
   seed: string,
   catalogue: readonly CatalogueCard[],
+  discoveryCard?: CatalogueCard,
 ): {
   cards: CatalogueCard[];
   deliveredRarities: RarityTier[];
@@ -359,12 +380,21 @@ function drawPack(
   const cards: CatalogueCard[] = [];
   const deliveredRarities: RarityTier[] = [];
 
+  let discoveryUsed = false;
   for (const desired of requestedRarities) {
     // Walk *down* the ladder only: a player must never receive a rarer card
     // than the odds they paid for.
     let picked: CatalogueCard | undefined;
+    if (!discoveryUsed && discoveryCard?.rarity === desired) {
+      picked = discoveryCard;
+      discoveryUsed = true;
+    }
 
-    for (let i = RARITY_TIERS.indexOf(desired); i < RARITY_TIERS.length; i += 1) {
+    for (
+      let i = picked ? RARITY_TIERS.length : RARITY_TIERS.indexOf(desired);
+      i < RARITY_TIERS.length;
+      i += 1
+    ) {
       const tier = RARITY_TIERS[i] as RarityTier;
       const candidates = (buckets.get(tier) ?? []).filter((card) => !used.has(card.id));
       if (candidates.length === 0) continue;

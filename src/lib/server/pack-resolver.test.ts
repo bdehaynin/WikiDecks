@@ -17,6 +17,7 @@ import { fetchRandomTitles } from '@/lib/wikipedia';
 import { getOrCreateWikiCard } from './wiki-card-resolver';
 import {
   ensurePackStock,
+  mintPackDiscoveryCard,
   MAX_MINTS_PER_OPENING,
   mintCardForTier,
   planPackTopUps,
@@ -119,6 +120,47 @@ describe('mintCardForTier', () => {
 
     mockedTitles.mockRejectedValue(new Error('upstream down'));
     expect(await mintCardForTier('RARE', new Set())).toBeNull();
+  });
+});
+
+describe('mintPackDiscoveryCard', () => {
+  it('keeps a random article only when its natural tier was rolled', async () => {
+    mockedTitles.mockResolvedValue(['Jazz', 'Ada Lovelace']);
+    mockedResolve
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        card: resolvedCard('Jazz', 'COMMON'),
+        created: true,
+      })
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        card: resolvedCard('Ada Lovelace', 'RARE'),
+        created: true,
+      });
+
+    const card = await mintPackDiscoveryCard(['RARE'], new Set());
+
+    expect(card?.wikiTitle).toBe('Ada Lovelace');
+    expect(card?.rarity).toBe('RARE');
+  });
+
+  it('skips articles already sampled and does not force an off-tier rarity', async () => {
+    mockedTitles.mockResolvedValue(['Jazz', 'Ada Lovelace']);
+    mockedResolve
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        card: resolvedCard('Jazz', 'COMMON'),
+        created: true,
+      })
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        card: resolvedCard('Ada Lovelace', 'RARE'),
+        created: true,
+      });
+
+    const card = await mintPackDiscoveryCard(['LEGENDARY'], new Set(['Jazz']));
+
+    expect(card).toBeNull();
   });
 });
 

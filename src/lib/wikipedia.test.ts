@@ -294,6 +294,7 @@ describe('fetchRandomTitles', () => {
       const target = String(url);
       expect(target).toContain('list=random');
       expect(target).toContain('rnnamespace=0');
+      expect(target).toContain('rnfilterredir=nonredirects');
       return jsonResponse({
         query: { random: [{ title: 'Jazz' }, { title: '' }, { title: 'Ada' }] },
       });
@@ -302,6 +303,18 @@ describe('fetchRandomTitles', () => {
 
     await expect(fetchRandomTitles(3)).resolves.toEqual(['Jazz', 'Ada']);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches a fresh random batch for each call instead of caching one batch', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ query: { random: [{ title: 'First page' }] } }))
+      .mockResolvedValueOnce(jsonResponse({ query: { random: [{ title: 'Second page' }] } }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(fetchRandomTitles(1)).resolves.toEqual(['First page']);
+    await expect(fetchRandomTitles(1)).resolves.toEqual(['Second page']);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('degrades to an empty list when the feed is bare', async () => {

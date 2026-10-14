@@ -32,6 +32,8 @@ import { getOrCreateWikiCard } from './wiki-card-resolver';
 
 /** Random-title candidates examined per missing slot. */
 export const MAX_MINT_CANDIDATES = 5;
+/** Bound the extra discovery lookup on a normally stocked opening. */
+export const MAX_PACK_DISCOVERY_CANDIDATES = 2;
 /** Minted slots per opening (bounds upstream latency). */
 export const MAX_MINTS_PER_OPENING = 3;
 
@@ -107,6 +109,39 @@ export async function mintCardForTier(
     // Audit trail needs no log line: the minted row persists as an ordinary
     // upserted Card (fresh `defAt`) and the purchase record names every
     // granted card id, minted or not.
+    return toPackDisplayCard(result.card);
+  }
+  return null;
+}
+
+/**
+ * Discover one fresh article for an opening, when its natural rarity matches
+ * a rolled slot. The rarity is never changed to fit the pack; a miss simply
+ * falls back to the indexed catalogue. This keeps the pack odds intact while
+ * letting ordinary openings steadily add eligible English Wikipedia pages.
+ */
+export async function mintPackDiscoveryCard(
+  requested: readonly RarityTier[],
+  alreadyInPool: ReadonlySet<string>,
+): Promise<DisplayCard | null> {
+  if (requested.length === 0) return null;
+
+  let titles: string[];
+  try {
+    titles = await fetchRandomTitles(MAX_PACK_DISCOVERY_CANDIDATES);
+  } catch {
+    return null;
+  }
+
+  for (const title of titles) {
+    let result;
+    try {
+      result = await getOrCreateWikiCard(title);
+    } catch {
+      continue;
+    }
+    if (result.kind !== 'ok' || alreadyInPool.has(result.card.wikiTitle)) continue;
+    if (!requested.includes(result.card.rarity)) continue;
     return toPackDisplayCard(result.card);
   }
   return null;

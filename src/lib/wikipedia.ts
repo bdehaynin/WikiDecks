@@ -361,9 +361,16 @@ async function requestJson(url: string, attempt: number): Promise<unknown> {
  * retrying three times just wastes the caller's latency. It fails fast with
  * a message that names the offending endpoint.
  */
-async function fetchJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
-  const cached = cacheGet<T>(url);
-  if (cached !== undefined) return cached;
+async function fetchJson<T>(
+  url: string,
+  schema: z.ZodType<T>,
+  options: { cache?: boolean } = {},
+): Promise<T> {
+  const cacheEnabled = options.cache ?? true;
+  if (cacheEnabled) {
+    const cached = cacheGet<T>(url);
+    if (cached !== undefined) return cached;
+  }
 
   try {
     const raw = await schedule(() => requestJson(url, 0));
@@ -375,11 +382,11 @@ async function fetchJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
         { cause: parsed.error },
       );
     }
-    cacheSet(url, parsed.data);
+    if (cacheEnabled) cacheSet(url, parsed.data);
     return parsed.data;
   } catch (error) {
     if (error instanceof WikipediaNotFoundError) {
-      cacheSet(url, null, NEGATIVE_CACHE_TTL_MS);
+      if (cacheEnabled) cacheSet(url, null, NEGATIVE_CACHE_TTL_MS);
     }
     throw error;
   }
@@ -404,6 +411,7 @@ function prettifyIssues(error: z.ZodError): string {
 export async function fetchMediaWikiJson<T>(
   params: Record<string, string>,
   schema: z.ZodType<T>,
+  options: { cache?: boolean } = {},
 ): Promise<T> {
   const query = new URLSearchParams({
     action: 'query',
@@ -411,7 +419,7 @@ export async function fetchMediaWikiJson<T>(
     formatversion: '2',
     ...params,
   });
-  return fetchJson(`${config.wikipediaOrigin}/w/api.php?${query.toString()}`, schema);
+  return fetchJson(`${config.wikipediaOrigin}/w/api.php?${query.toString()}`, schema, options);
 }
 
 // ---------------------------------------------------------------------------
@@ -1496,10 +1504,10 @@ export async function searchWikipediaTitles(
 /**
  * Random main-namespace titles (`list=random`).
  *
- * Candidate feed for pack top-ups: when a rarity bucket is empty locally,
- * random articles are resolved through the card pipeline until one lands
- * naturally in the missing tier. Capped - this is a bounded lottery, not
- * a trawl.
+ * Fresh candidate feed for pack discoveries. Unlike article metadata, a
+ * random-title response must not use the six-hour response cache: replaying
+ * that one random batch made pack discoveries repeat for the lifetime of a
+ * server process.
  */
 export async function fetchRandomTitles(count = 5): Promise<string[]> {
   const capped = Math.min(Math.max(Math.floor(count), 1), 10);
@@ -1507,8 +1515,9 @@ export async function fetchRandomTitles(count = 5): Promise<string[]> {
     query: z.object({ random: z.array(z.object({ title: z.string() })).optional() }).optional(),
   });
   const response = await fetchMediaWikiJson(
-    { list: 'random', rnnamespace: '0', rnlimit: String(capped) },
+    { list: 'random', rnnamespace: '0', rnlimit: String(capped), rnfilterredir: 'nonredirects' },
     schema,
+    { cache: false },
   );
   return (response.query?.random ?? [])
     .map((entry) => entry.title)

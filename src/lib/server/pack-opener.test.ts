@@ -15,15 +15,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { rarityRank, type RarityTier } from '@/lib/scoring';
 import type { DisplayCard } from '@/lib/server/cards';
 import { getPackDrawPool } from '@/lib/server/cards';
-import { ensurePackStock } from '@/lib/server/pack-resolver';
+import { ensurePackStock, mintPackDiscoveryCard } from '@/lib/server/pack-resolver';
 import { STANDARD_BOOSTER_DEFINITION, STANDARD_BOOSTER_CARD_COUNT } from '@/lib/packs';
 import { openStandardBooster } from './pack-opener';
 
 vi.mock('@/lib/server/cards', () => ({ getPackDrawPool: vi.fn() }));
-vi.mock('@/lib/server/pack-resolver', () => ({ ensurePackStock: vi.fn() }));
+vi.mock('@/lib/server/pack-resolver', () => ({
+  ensurePackStock: vi.fn(),
+  mintPackDiscoveryCard: vi.fn(),
+}));
 
 const mockedPool = vi.mocked(getPackDrawPool);
 const mockedTopUp = vi.mocked(ensurePackStock);
+const mockedDiscovery = vi.mocked(mintPackDiscoveryCard);
 
 function poolCard(id: string, rarity: RarityTier): DisplayCard {
   return {
@@ -69,6 +73,7 @@ function honorsRequests(requested: RarityTier[], delivered: RarityTier[]): boole
 beforeEach(() => {
   vi.clearAllMocks();
   mockedTopUp.mockResolvedValue({ minted: [] } as never);
+  mockedDiscovery.mockResolvedValue(null);
 });
 
 describe('openStandardBooster dealing', () => {
@@ -146,5 +151,31 @@ describe('openStandardBooster dealing', () => {
     const opening = await openStandardBooster('empty-catalogue');
     expect(opening.cards).toHaveLength(0);
     expect(opening.notice).toMatch(/empty/i);
+  });
+
+  it('guarantees one fresh article when its natural rarity matches a rolled slot', async () => {
+    mockedPool.mockResolvedValue(
+      catalogue(
+        poolOf([
+          ['COMMON', 30],
+          ['PC', 12],
+          ['RARE', 8],
+          ['SUPER_RARE', 4],
+          ['ULTRA_RARE', 2],
+          ['LEGENDARY', 2],
+        ]),
+      ),
+    );
+    mockedDiscovery.mockImplementation(async (requested) => {
+      const matchingRarity = requested[0];
+      return matchingRarity ? poolCard('fresh-wikipedia-article', matchingRarity) : null;
+    });
+
+    const opening = await openStandardBooster('fresh-article');
+
+    const discoveryIndex = opening.cards.findIndex((card) => card.id === 'fresh-wikipedia-article');
+    expect(opening.cards.filter((card) => card.id === 'fresh-wikipedia-article')).toHaveLength(1);
+    expect(opening.deliveredRarities[discoveryIndex]).toBe(opening.cards[discoveryIndex]?.rarity);
+    expect(opening.cards).toHaveLength(STANDARD_BOOSTER_CARD_COUNT);
   });
 });
