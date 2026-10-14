@@ -345,7 +345,7 @@ export function AuctionListingModal({
                   step={1}
                   value={startingBid}
                   onChange={(event) => setStartingBid(event.target.value)}
-                  className="w-28 bg-transparent py-2.5 text-center text-lg font-semibold tabular-nums text-white focus:outline-none"
+                  className="w-28 bg-transparent py-2.5 text-center text-lg font-semibold tabular-nums text-white [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
               </div>
               <button
@@ -409,7 +409,7 @@ export function AuctionListingModal({
                   value={buyout}
                   placeholder="Leave empty for auction only"
                   onChange={(event) => setBuyout(event.target.value)}
-                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 placeholder:font-sans placeholder:text-xs placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 [appearance:textfield] placeholder:font-sans placeholder:text-xs placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   You receive 95% of the final price; the remaining 5% is the market fee.
