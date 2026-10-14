@@ -814,6 +814,18 @@ export function claimAchievement(code: string): Promise<{
   });
 }
 
+/** Claim every earned, unclaimed achievement in one request. */
+export function claimAllAchievements(): Promise<{
+  claimed: string[];
+  totalWB: number;
+  coins: number;
+}> {
+  return request<{ claimed: string[]; totalWB: number; coins: number }>(
+    '/api/achievements/claim-all',
+    { method: 'POST' },
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Account
 // ---------------------------------------------------------------------------

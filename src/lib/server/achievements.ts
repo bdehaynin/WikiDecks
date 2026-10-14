@@ -312,6 +312,63 @@ export async function getAchievementProgress(
   return { entries: checkAchievements(snapshot) };
 }
 
+export type ClaimAllResult =
+  { kind: 'ok'; claimed: string[]; totalWB: number; coins: number } | { kind: 'not_found' };
+
+/**
+ * Claim every earned, unclaimed achievement in one atomic transaction.
+ *
+ * Thresholds are re-evaluated server-side (never trusted from the client).
+ * Per-row unique violations are skipped inside the transaction so a racing
+ * single-claim simply shrinks the batch instead of failing it; only
+ * successfully inserted unlocks contribute to the coin credit.
+ */
+export async function claimAllAchievements(userId: string): Promise<ClaimAllResult> {
+  const snapshot = await collectSnapshot(userId);
+  if (!snapshot) return { kind: 'not_found' } as const;
+
+  const pending = checkAchievements(snapshot).filter(
+    (entry) => entry.unlocked && !entry.claimed && entry.rewardWB > 0,
+  );
+  if (pending.length === 0) {
+    return { kind: 'ok', claimed: [], totalWB: 0, coins: snapshot.coins } as const;
+  }
+
+  const defs = pending
+    .map((entry) => achievementByCode(entry.code))
+    .filter((def): def is AchievementDefinition => def !== null && def.rewardWB > 0);
+
+  const result = await prisma.$transaction(async (tx) => {
+    const claimed: string[] = [];
+    let totalWB = 0;
+    for (const def of defs) {
+      const row = await tx.achievement.upsert({
+        where: { code: def.code },
+        create: { code: def.code, name: def.name, description: def.description },
+        update: { name: def.name, description: def.description },
+        select: { id: true },
+      });
+      try {
+        await tx.userAchievement.create({ data: { userId, achievementId: row.id } });
+        claimed.push(def.code);
+        totalWB += def.rewardWB;
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('Unique constraint')) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    const updated = await tx.user.update({
+      where: { id: userId },
+      data: { coins: { increment: totalWB } },
+      select: { coins: true },
+    });
+    return { claimed, totalWB, coins: updated.coins };
+  });
+  return { kind: 'ok', ...result } as const;
+}
+
 export type ClaimResult =
   | { kind: 'ok'; code: string; rewardWB: number; coins: number }
   | { kind: 'unknown_code' }

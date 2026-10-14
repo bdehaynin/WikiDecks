@@ -20,6 +20,7 @@ import { Award, Loader2, Lock, LogIn, Trophy } from 'lucide-react';
 import {
   ApiError,
   claimAchievement,
+  claimAllAchievements,
   errorMessage,
   getAchievementProgress,
   type AchievementEntry,
@@ -40,6 +41,7 @@ export function AchievementsView() {
   const [entries, setEntries] = useState<AchievementEntry[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [claiming, setClaiming] = useState<string | null>(null);
+  const [isClaimingAll, setIsClaimingAll] = useState(false);
 
   const isSignedIn = Boolean(session?.user);
 
@@ -81,9 +83,14 @@ export function AchievementsView() {
   }, [entries]);
 
   const claimableCount = entries?.filter((entry) => entry.unlocked && !entry.claimed).length ?? 0;
+  const claimableTotalWB =
+    entries?.reduce(
+      (sum, entry) => sum + (entry.unlocked && !entry.claimed ? entry.rewardWB : 0),
+      0,
+    ) ?? 0;
 
   async function claim(code: string) {
-    if (claiming) return;
+    if (claiming || isClaimingAll) return;
     setClaiming(code);
     try {
       const result = await claimAchievement(code);
@@ -102,6 +109,34 @@ export function AchievementsView() {
       notify(message);
     } finally {
       setClaiming(null);
+    }
+  }
+
+  async function claimAll() {
+    if (claiming || isClaimingAll || claimableCount === 0) return;
+    setIsClaimingAll(true);
+    try {
+      const result = await claimAllAchievements();
+      setCoins(result.coins);
+      if (result.claimed.length > 0) {
+        const claimedSet = new Set(result.claimed);
+        setEntries(
+          (current) =>
+            current?.map((entry) =>
+              claimedSet.has(entry.code) ? { ...entry, claimed: true } : entry,
+            ) ?? null,
+        );
+        notify(
+          `+${formatWikicoins(result.totalWB)} claimed across ${result.claimed.length} achievement${result.claimed.length === 1 ? '' : 's'}.`,
+          'success',
+        );
+      } else {
+        await load();
+      }
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not claim the rewards.'));
+    } finally {
+      setIsClaimingAll(false);
     }
   }
 
@@ -135,12 +170,24 @@ export function AchievementsView() {
   return (
     <div className="space-y-6">
       {claimableCount > 0 ? (
-        <p
-          role="status"
-          className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-200"
-        >
-          {claimableCount} reward{claimableCount === 1 ? '' : 's'} ready to claim.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5">
+          <p role="status" className="text-sm text-amber-200">
+            {claimableCount} reward{claimableCount === 1 ? '' : 's'} ready to claim.
+          </p>
+          <button
+            type="button"
+            onClick={() => void claimAll()}
+            disabled={isClaimingAll || claiming !== null}
+            className="btn-primary"
+          >
+            {isClaimingAll ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <WikicoinIcon />
+            )}
+            {isClaimingAll ? 'Claiming…' : `Claim all +${formatWikicoins(claimableTotalWB)}`}
+          </button>
+        </div>
       ) : null}
 
       {groups.map((group) => {
