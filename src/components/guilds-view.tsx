@@ -110,7 +110,7 @@ export function GuildsView() {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to join a guild</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Guild membership, chat and achievements live on your account.
+            Join a guild to chat and play with other collectors.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -216,8 +216,8 @@ function GuildBrowser({
 
   return (
     <div className="space-y-4">
-      <div className="panel flex flex-wrap items-center gap-3 p-4">
-        <div className="relative min-w-[14rem] flex-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
           <Search
             className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
             aria-hidden
@@ -228,12 +228,12 @@ function GuildBrowser({
             onChange={(event) => onSearch(event.target.value)}
             placeholder="Search guilds…"
             aria-label="Search guilds"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-3 pl-9 pr-4 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
-        <button type="button" onClick={onCreate} className="btn-primary ml-auto">
+        <button type="button" onClick={onCreate} className="btn-primary w-full shrink-0 sm:w-auto">
           <Plus className="h-4 w-4" aria-hidden />
-          Found a guild
+          Create a guild
         </button>
       </div>
 
@@ -317,13 +317,13 @@ function GuildBrowser({
           title={search ? 'No guilds match that search' : 'No guilds yet'}
           description={
             search
-              ? 'Try a different name - or found the guild yourself.'
-              : 'Found the first guild and plant your flag at the top of the board.'
+              ? 'Try another name or create a guild.'
+              : 'Create a guild to invite friends and play together.'
           }
           action={
             <button type="button" onClick={onCreate} className="btn-primary mt-1">
               <Plus className="h-4 w-4" aria-hidden />
-              Found a guild
+              Create a guild
             </button>
           }
         />
@@ -393,15 +393,15 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Found a guild"
+        aria-label="Create a guild"
         className="panel w-full max-w-md space-y-4 p-5"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-white">Found a guild</h2>
+            <h2 className="text-base font-semibold text-white">Create a guild</h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Founding costs {formatNumber(GUILD_CREATE_COST)} wikicoins.
+              Creating a guild costs {formatNumber(GUILD_CREATE_COST)} WikiCoins.
             </p>
           </div>
           <button
@@ -673,9 +673,7 @@ function GuildDashboard({ guild, onChanged }: { guild: MyGuild; onChanged: () =>
           <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
           Guild achievements
         </h3>
-        <p className="text-sm text-slate-500">
-          Collective guild achievements live here. Rally your roster - the first season starts soon.
-        </p>
+        <p className="text-sm text-slate-500">Guild achievements are not available yet.</p>
       </section>
     </div>
   );

@@ -18,10 +18,6 @@ export default function AuctionsPage() {
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-white">Auction House</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Bid on fellow players&apos; listings with wikicoins, buy out cards instantly, or auction
-          your own cards to the highest bidder.
-        </p>
       </header>
 
       <MarketplaceView />

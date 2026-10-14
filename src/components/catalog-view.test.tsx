@@ -137,7 +137,7 @@ describe('CatalogView discovery', () => {
       created: true,
     });
     render(<CatalogView />);
-    expect(await screen.findByText('Beyond the catalogue')).toBeTruthy();
+    expect(await screen.findByText('Discover cards')).toBeTruthy();
 
     fireEvent.click(await screen.findByRole('button', { name: /discover this wikipedia card/i }));
     expect(mockedDiscover).toHaveBeenCalledWith('Ada Lovelace');

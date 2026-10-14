@@ -429,7 +429,7 @@ function TopCoins() {
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-slate-300 ring-1 ring-surface-border"
-      title="Wikicoin balance"
+      title="WikiCoin balance"
     >
       <WikicoinIcon />
       {isLoading && coins === null ? (
@@ -439,7 +439,7 @@ function TopCoins() {
           {coins === null ? '-' : formatNumber(coins)}
         </span>
       )}
-      <span className="sr-only">wikicoins</span>
+      <span className="sr-only">WikiCoins</span>
     </span>
   );
 }

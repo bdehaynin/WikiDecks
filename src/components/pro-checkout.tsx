@@ -90,6 +90,9 @@ export function ProCheckout() {
 
   return (
     <div className="space-y-8">
+      <p className="text-sm text-slate-400">
+        Prices are shown in USD. Stripe confirms your total at checkout.
+      </p>
       {error ? (
         <p
           role="alert"
@@ -157,10 +160,10 @@ export function ProCheckout() {
       {/* ---------------------------------------------------- Wikicoin bundles */}
       <section aria-labelledby="coin-bundles">
         <h2 id="coin-bundles" className="mb-3 text-lg font-semibold text-white">
-          Buy wikicoins
+          Buy WikiCoins
         </h2>{' '}
         <p className="mb-4 text-sm text-slate-400">
-          One-time purchases. Wikicoins land when Stripe confirms payment - usually within seconds
+          One-time purchases. WikiCoins land when Stripe confirms payment - usually within seconds
           of checkout completing.
         </p>
         <ul className="grid gap-4 md:grid-cols-3">
@@ -187,7 +190,7 @@ export function ProCheckout() {
                   className="btn-primary mt-4 w-full"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {busy ? 'Starting checkout…' : `Buy for ${formatCents(bundle.priceCents)}`}
+                  {busy ? 'Starting checkout…' : `Buy for ${formatCents(bundle.priceCents)} USD`}
                 </button>
               </li>
             );
@@ -201,7 +204,7 @@ export function ProCheckout() {
           Instant booster recharge
         </h2>
         <p className="mb-4 text-sm text-slate-400">
-          One-time purchase. Packs land in your stockpile when Stripe confirms payment.
+          One-time purchase. Packs are added after payment is confirmed.
         </p>
         <div className="panel flex flex-col p-5 sm:flex-row sm:items-center sm:gap-6">
           <div className="flex-1">
@@ -229,7 +232,7 @@ export function ProCheckout() {
             )}
             {pending === 'packs'
               ? 'Starting checkout…'
-              : `Recharge for ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
+              : `Recharge for ${formatCents(PACK_RECHARGE_PRICE_CENTS)} USD`}
           </button>
         </div>
       </section>

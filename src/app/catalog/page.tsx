@@ -16,9 +16,6 @@ export default function CatalogPage() {
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-white">Catalog</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          The global encyclopedia - every card WikiDecks knows how to mint.
-        </p>
       </header>
 
       <CatalogView />

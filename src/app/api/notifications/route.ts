@@ -154,7 +154,7 @@ export async function GET() {
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
         title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
-        detail: `Standing bid ${bid.auction.currentBid} - your ${bid.amount} wikicoins were refunded automatically.`,
+        detail: `Standing bid ${bid.auction.currentBid} - your ${bid.amount} WikiCoins were refunded automatically.`,
         href: '/auctions',
         createdAt: bid.auction.updatedAt.toISOString(),
       });
@@ -210,7 +210,7 @@ export async function GET() {
         id: `wishlist:${lot.id}`,
         kind: 'wishlist',
         title: `Wanted card on auction: ${lot.userCard.card.displayTitle}`,
-        detail: `Standing bid ${standing} wikicoins - your wishlist wants it.`,
+        detail: `Current bid: ${standing} WikiCoins.`,
         href: '/auctions',
         createdAt: lot.createdAt.toISOString(),
       });
@@ -221,7 +221,7 @@ export async function GET() {
         id: `sale:${sale.id}`,
         kind: 'sale',
         title: `${sale.userCard.card.displayTitle} sold`,
-        detail: `${sale.currentBid.toLocaleString()} wikicoins were added to your balance.`,
+        detail: `${sale.currentBid.toLocaleString()} WikiCoins were added to your balance.`,
         href: '/auctions',
         createdAt: sale.updatedAt.toISOString(),
       });

@@ -61,6 +61,7 @@ export async function POST(request: Request) {
       const appUrl = getAppUrl(request.url);
       const session = await stripe.checkout.sessions.create({
         mode: 'payment',
+        adaptive_pricing: { enabled: true },
         customer: customerId,
         line_items: [
           {
@@ -92,7 +93,7 @@ export async function POST(request: Request) {
           upgradeUrl: '/pro',
         });
       case 'insufficient':
-        return fail('Not enough wikicoins for that cosmetic.', 402, { required: result.required });
+        return fail('Not enough WikiCoins for that cosmetic.', 402, { required: result.required });
       case 'unpriced':
         return fail('That cosmetic is not for sale.', 400);
       case 'payments_unavailable':

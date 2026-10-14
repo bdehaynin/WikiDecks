@@ -90,6 +90,20 @@ describe('persistent PRO checkout generations', () => {
     });
   });
 
+  it('enables local currency for new subscriptions without changing frozen retry parameters', async () => {
+    await getOrCreateProCheckout(input);
+    expect(createSession.mock.calls[0]![0]).toMatchObject({ adaptive_pricing: { enabled: true } });
+    // Simulate an older, not-yet-created generation from before Adaptive Pricing.
+    const frozen = { ...(attempt!.parameters as Record<string, unknown>) };
+    delete frozen.adaptive_pricing;
+    attempt!.parameters = frozen;
+    attempt!.stripeSessionId = null;
+    createSession.mockClear();
+    await getOrCreateProCheckout(input);
+    expect(createSession.mock.calls[0]![0]).toEqual(frozen);
+    expect(createSession.mock.calls[0]![0]).not.toHaveProperty('adaptive_pricing');
+  });
+
   it('reuses an open session across a changed origin deployment', async () => {
     await getOrCreateProCheckout(input);
     createSession.mockClear();

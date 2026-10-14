@@ -193,7 +193,7 @@ export function TradeProposalModal({
       return;
     }
     if (overBalance) {
-      setFeedback('You cannot cover that wikicoin stake with your balance.');
+      setFeedback('You cannot cover that WikiCoin stake with your balance.');
       return;
     }
     setIsSubmitting(true);
@@ -358,7 +358,7 @@ export function TradeProposalModal({
                 className="inline-flex items-center gap-1.5 text-xs text-slate-400"
               >
                 <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
-                {tab === 'mine' ? 'Add wikicoins' : 'Request wikicoins'}
+                {tab === 'mine' ? 'Add WikiCoins' : 'Request WikiCoins'}
               </label>
               <input
                 id={tab === 'mine' ? 'trade-my-coins' : 'trade-their-coins'}

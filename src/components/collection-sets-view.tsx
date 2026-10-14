@@ -192,7 +192,7 @@ export function CollectionSetsView() {
       <EmptyState
         icon={<Layers className="h-9 w-9 text-slate-600" aria-hidden />}
         title="No sets yet"
-        description="Sets appear once cards carry a primary category. Re-run the seed to backfill."
+        description="No collection sets are available yet."
       />
     );
   }

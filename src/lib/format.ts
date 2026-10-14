@@ -29,8 +29,8 @@ export function formatNumber(value: number): string {
 }
 
 /** `1` -> `wikicoin`, anything else -> `wikicoins`. */
-export function wikicoinLabel(value: number): 'wikicoin' | 'wikicoins' {
-  return value === 1 ? 'wikicoin' : 'wikicoins';
+export function wikicoinLabel(value: number): 'WikiCoin' | 'WikiCoins' {
+  return value === 1 ? 'WikiCoin' : 'WikiCoins';
 }
 
 /** `1234` -> `1,234 wikicoins` (singular only for exactly 1). */

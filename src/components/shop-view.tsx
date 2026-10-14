@@ -42,7 +42,7 @@ function previewClasses(item: CosmeticStoreItem): string {
 
 function priceLabel(item: CosmeticStoreItem): string {
   if ((item.priceCoins ?? 0) > 0) return formatWikicoins(item.priceCoins ?? 0);
-  if ((item.priceCents ?? 0) > 0) return formatCents(item.priceCents ?? 0);
+  if ((item.priceCents ?? 0) > 0) return `${formatCents(item.priceCents ?? 0)} USD`;
   return 'Free';
 }
 

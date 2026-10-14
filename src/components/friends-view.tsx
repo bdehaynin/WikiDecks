@@ -383,7 +383,7 @@ export function FriendsView() {
                       className="btn-ghost !px-3 !py-1.5 text-xs"
                       title={`Message ${friend.username}`}
                     >
-                      Whisper
+                      Message
                     </Link>
                     <button
                       type="button"
@@ -399,7 +399,7 @@ export function FriendsView() {
               </ul>
             ) : (
               <p className="py-4 text-center text-sm text-slate-500">
-                No friends yet - look one up above. A reverse request accepts instantly.
+                Search for a player above to send a friend request.
               </p>
             )}
             {nextCursors.friends ? (

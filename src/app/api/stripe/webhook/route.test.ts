@@ -138,41 +138,50 @@ describe('Stripe webhook', () => {
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
-  it('credits a paid recharge atomically and records it before changing the balance', async () => {
-    const create = vi.fn().mockResolvedValue({});
-    const execute = vi.fn().mockResolvedValue(1);
-    mocks.transaction.mockImplementation((run) =>
-      run({ packRecharge: { create }, $executeRaw: execute }),
-    );
-    mocks.constructEvent.mockReturnValue({
-      type: 'checkout.session.async_payment_succeeded',
-      data: {
-        object: {
-          id: 'cs_recharge',
-          payment_status: 'paid',
-          metadata: { kind: 'packs', userId: 'user_test', packs: '99999' },
-          amount_total: 199,
+  it.each(['cad', 'aud', 'gbp'])(
+    'credits a localized %s recharge using the USD integration amount',
+    async (presentmentCurrency) => {
+      const create = vi.fn().mockResolvedValue({});
+      const execute = vi.fn().mockResolvedValue(1);
+      mocks.transaction.mockImplementation((run) =>
+        run({ packRecharge: { create }, $executeRaw: execute }),
+      );
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.async_payment_succeeded',
+        data: {
+          object: {
+            id: 'cs_recharge',
+            presentment_details: {
+              presentment_amount: 300,
+              presentment_currency: presentmentCurrency,
+            },
+            payment_status: 'paid',
+            metadata: { kind: 'packs', userId: 'user_test', packs: '99999' },
+            amount_total: 199,
+            currency: 'usd',
+          },
+        },
+      });
+
+      expect((await POST(request())).status).toBe(200);
+      expect(create).toHaveBeenCalledWith({
+        data: {
+          userId: 'user_test',
+          stripeSessionId: 'cs_recharge',
+          packs: 10,
+          amountCents: 199,
           currency: 'usd',
         },
-      },
-    });
-
-    expect((await POST(request())).status).toBe(200);
-    expect(create).toHaveBeenCalledWith({
-      data: {
-        userId: 'user_test',
-        stripeSessionId: 'cs_recharge',
-        packs: 10,
-        amountCents: 199,
-        currency: 'usd',
-      },
-    });
-    const [query, cap, packs, userId] = execute.mock.calls[0]!;
-    expect(query.join('?')).toContain('"freeBoosters" + ?');
-    expect(query.join('?')).toContain('LEAST(');
-    expect([cap, packs, userId]).toEqual([10, 10, 'user_test']);
-    expect(create.mock.invocationCallOrder[0]!).toBeLessThan(execute.mock.invocationCallOrder[0]!);
-  });
+      });
+      const [query, cap, packs, userId] = execute.mock.calls[0]!;
+      expect(query.join('?')).toContain('"freeBoosters" + ?');
+      expect(query.join('?')).toContain('LEAST(');
+      expect([cap, packs, userId]).toEqual([10, 10, 'user_test']);
+      expect(create.mock.invocationCallOrder[0]!).toBeLessThan(
+        execute.mock.invocationCallOrder[0]!,
+      );
+    },
+  );
 
   it.each(['coins', 'packs'])(
     'acknowledges duplicate %s deliveries by Prisma code without granting twice',

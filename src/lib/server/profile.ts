@@ -64,9 +64,14 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       collection: {
         select: {
           id: true,
+          isFullArt: true,
+          isShiny: true,
           card: {
             select: {
               id: true,
+              snippet: true,
+              pageviews: true,
+              pageUrl: true,
               displayTitle: true,
               imageUrl: true,
               customImageUrl: true,

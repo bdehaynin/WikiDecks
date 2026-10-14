@@ -30,11 +30,11 @@ import {
   showcaseThemeById,
   type ShowcaseTheme,
 } from '@/lib/showcase';
-import { formatNumber, formatWikicoins } from '@/lib/format';
+import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
-import { RarityBadge } from './rarity-badge';
-import type { RarityTier } from '@/lib/scoring';
+import { WikiCard } from './wiki-card';
+import { RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { useToast } from './toast-provider';
 
 /** Background for the frame: custom asset wins, gradient otherwise. */
@@ -72,7 +72,7 @@ export function ProfileShowcaseComponent({
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
             <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
-            Card Showcase
+            Card showcase
           </h3>
           {!showcase.customized ? (
             <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-white/10">
@@ -89,54 +89,30 @@ export function ProfileShowcaseComponent({
                 onClick={onEdit}
                 className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/20"
               >
-                Edit Showcase
+                Edit showcase
               </button>
             ) : null}
           </span>
         </div>
 
         {filled.length === 0 && !isSelf ? (
-          <p className="py-6 text-center text-sm text-slate-400">
-            No cards featured yet - the frame fills as the binder grows.
-          </p>
+          <p className="py-6 text-center text-sm text-slate-400">No featured cards yet.</p>
         ) : (
           <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {filled.map((card) => (
-              <li
-                key={card.userCardId}
-                className="overflow-hidden rounded-xl bg-black/40 ring-1 ring-white/10"
-              >
-                {card.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- Wikipedia/Commons artwork URL
-                  <img
-                    src={card.imageUrl}
-                    alt=""
-                    loading="lazy"
-                    className="aspect-square w-full object-cover object-center"
-                  />
-                ) : (
-                  <span
-                    aria-hidden
-                    className="flex aspect-square w-full items-center justify-center bg-white/5 text-2xl font-bold uppercase text-slate-500"
-                  >
-                    {card.displayTitle.charAt(0)}
-                  </span>
-                )}
-                <span className="block truncate px-2.5 pt-2 text-sm font-medium text-slate-100">
-                  {card.displayTitle}
-                </span>
-                <span className="flex items-center justify-between px-2.5 pb-1 pt-1">
-                  <RarityBadge
-                    rarity={card.rarity as RarityTier}
-                    className="!px-2 !py-px !text-[10px]"
-                  />
-                  <span className="font-mono text-[11px] tabular-nums text-amber-300">
-                    {formatNumber(card.power)}
-                  </span>
-                </span>
-                <span className="block px-2.5 pb-2 font-mono text-[11px] tabular-nums text-slate-400">
-                  {card.atk} ATK · {card.def} DEF
-                </span>
+              <li key={card.userCardId} className="min-w-0">
+                <WikiCard
+                  card={{
+                    ...card,
+                    rarity: card.rarity as RarityTier,
+                    raritySlug: RARITY_SLUGS[card.rarity as RarityTier],
+                    categories: [],
+                    isFavorite: false,
+                    acquiredAt: null,
+                    degraded: [],
+                  }}
+                  action={null}
+                />
               </li>
             ))}
             {Array.from({ length: emptyCount }, (_, i) => (
@@ -262,7 +238,7 @@ export function ProfileShowcaseEditModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 pb-1 pt-4">
-          <h2 className="text-base font-bold text-white">Edit Showcase</h2>
+          <h2 className="text-base font-bold text-white">Edit showcase</h2>
           <button
             type="button"
             onClick={onClose}
@@ -281,7 +257,8 @@ export function ProfileShowcaseEditModal({
             </p>
             {picks.length === 0 ? (
               <p className="rounded-lg bg-surface-sunken px-3 py-3 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-                No picks yet - tap a card below to frame it. Empty frames show your strongest.
+                Select cards below to feature them. If none are selected, your strongest cards
+                appear.
               </p>
             ) : (
               <ul className="flex flex-wrap gap-2">
@@ -292,16 +269,6 @@ export function ProfileShowcaseEditModal({
                       key={id}
                       className="flex items-center gap-2 rounded-lg bg-surface-sunken py-1 pl-1 pr-2 ring-1 ring-surface-border"
                     >
-                      {copy?.imageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- Wikipedia/Commons artwork URL
-                        <img
-                          src={copy.imageUrl}
-                          alt=""
-                          width={28}
-                          height={28}
-                          className="h-7 w-7 rounded-md object-cover"
-                        />
-                      ) : null}
                       <span className="max-w-32 truncate text-xs text-slate-200">
                         {copy?.displayTitle ?? '…'}
                       </span>
@@ -385,49 +352,39 @@ export function ProfileShowcaseEditModal({
               </div>
             ) : filtered.length === 0 ? (
               <p className="rounded-lg bg-surface-sunken px-3 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-                No cards match - open a pack to grow the binder.
+                No matching cards. Try another search.
               </p>
             ) : (
-              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {filtered.map((card) => {
                   const selected = picked.has(card.userCardId);
                   const disabled = !selected && full;
                   return (
                     <li key={card.userCardId}>
-                      <button
-                        type="button"
-                        onClick={() => addPick(card.userCardId)}
-                        disabled={disabled}
-                        aria-pressed={selected}
-                        title={card.displayTitle}
-                        className={cn(
-                          'block w-full overflow-hidden rounded-xl ring-1 transition-transform',
+                      <WikiCard
+                        card={card}
+                        action={null}
+                        onSelect={
+                          disabled
+                            ? undefined
+                            : () =>
+                                selected ? removePick(card.userCardId) : addPick(card.userCardId)
+                        }
+                        selectLabel={
                           selected
-                            ? 'ring-2 ring-emerald-400'
-                            : 'ring-white/10 hover:scale-[1.02] hover:ring-white/25',
-                          disabled && 'cursor-not-allowed opacity-40 hover:scale-100',
+                            ? `Remove ${card.displayTitle} from showcase`
+                            : `Feature ${card.displayTitle}`
+                        }
+                        className={cn(
+                          selected && 'ring-2 ring-emerald-400',
+                          disabled && 'opacity-40',
                         )}
-                      >
-                        {card.imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- Wikipedia/Commons artwork URL
-                          <img
-                            src={card.imageUrl}
-                            alt=""
-                            loading="lazy"
-                            className="aspect-square w-full object-cover object-center"
-                          />
-                        ) : (
-                          <span
-                            aria-hidden
-                            className="flex aspect-square w-full items-center justify-center bg-white/5 text-xl font-bold uppercase text-slate-600"
-                          >
-                            {card.displayTitle.charAt(0)}
-                          </span>
-                        )}
-                        <span className="block truncate bg-surface-sunken px-2 py-1 text-[11px] text-slate-200">
-                          {card.displayTitle}
+                      />
+                      {selected ? (
+                        <span className="mt-1 block text-center text-xs text-emerald-300">
+                          Selected
                         </span>
-                      </button>
+                      ) : null}
                     </li>
                   );
                 })}

@@ -158,7 +158,7 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     1,
   ),
   // ----------------------------------------------------------------- Wealth
-  def('WEALTH_3000', 'Treasury', 'Hold 3,000 wikicoins at once.', 'wealth', 150, 3000),
+  def('WEALTH_3000', 'Treasury', 'Hold 3,000 WikiCoins at once.', 'wealth', 150, 3000),
   // ------------------------------------------------------------------ Guild
   def(
     'GUILD_FOUNDER',

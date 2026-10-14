@@ -35,7 +35,7 @@ export async function POST(request: Request) {
 
   const amount = typeof body.amount === 'number' ? body.amount : Number.NaN;
   if (!Number.isInteger(amount) || amount < 1) {
-    return fail('amount must be a positive whole number of wikicoins.', 400);
+    return fail('amount must be a positive whole number of WikiCoins.', 400);
   }
 
   try {
@@ -48,9 +48,9 @@ export async function POST(request: Request) {
           code: 'NOT_IN_GUILD',
         });
       case 'bad_amount':
-        return fail('amount must be a positive whole number of wikicoins.', 400);
+        return fail('amount must be a positive whole number of WikiCoins.', 400);
       case 'insufficient':
-        return fail('You do not have that many wikicoins.', 402, { code: 'INSUFFICIENT_FUNDS' });
+        return fail('You do not have that many WikiCoins.', 402, { code: 'INSUFFICIENT_FUNDS' });
       case 'ok':
         return NextResponse.json(
           {

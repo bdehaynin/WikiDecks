@@ -149,7 +149,7 @@ describe('WikiCard artwork viewport', () => {
     const extract = screen.getByText('Pioneer of computing.');
     // No ResizeObserver in jsdom: single-line default earns three lines.
     expect(extract.className).toMatch(/line-clamp-3/);
-    expect(extract.className).toMatch(/min-h-\[2\.5rem\]/);
+    expect(extract.className).toMatch(/min-h-0/);
   });
 
   it('squeezes the body to two lines when the title wraps', () => {

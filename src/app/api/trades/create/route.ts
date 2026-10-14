@@ -56,7 +56,7 @@ export async function POST(request: Request) {
       case 'NOTE_TOO_LONG':
         return fail('Notes must be 280 characters or fewer.', 400);
       case 'BAD_COINS':
-        return fail('Coin stakes must be whole non-negative wikicoins.', 400);
+        return fail('Coin stakes must be whole non-negative WikiCoins.', 400);
     }
   }
 
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
           userCardId: result.userCardId,
         });
       case 'insufficient_funds':
-        return fail('You cannot cover the wikicoin stake on your side.', 409, {
+        return fail('You cannot cover the WikiCoin stake on your side.', 409, {
           code: 'INSUFFICIENT_FUNDS',
         });
       case 'ok':

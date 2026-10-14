@@ -18,9 +18,6 @@ export default function GuildsPage() {
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-white">Guilds</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Team up, share the chat room, and climb the guild board together.
-        </p>
       </header>
 
       <GuildsView />

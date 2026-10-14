@@ -95,7 +95,7 @@ export function ThemedPacksPanel({
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? `Not enough wikicoins - a ${theme.name} pack costs ${formatWikicoins(theme.cost)}.`
+          ? `Not enough WikiCoins - a ${theme.name} pack costs ${formatWikicoins(theme.cost)}.`
           : cause instanceof ApiError && cause.status === 409
             ? errorMessage(cause, 'That collection is too small to pack yet.')
             : errorMessage(cause, 'Could not open the themed pack.');
@@ -171,7 +171,7 @@ export function ThemedPacksPanel({
       <div className="panel flex flex-wrap items-center gap-3 p-4">
         <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
           Every card is guaranteed to belong to <span className="text-slate-300">{theme.name}</span>
-          . Targeting costs extra - random boosters give more rarity per wikicoin.
+          . Targeting costs extra - random boosters give more rarity per WikiCoin.
         </p>
         {!isSignedIn ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
@@ -183,7 +183,7 @@ export function ThemedPacksPanel({
             type="button"
             onClick={() => void buy()}
             disabled={isBuying || !canAfford}
-            title={!canAfford ? 'Not enough wikicoins' : undefined}
+            title={!canAfford ? 'Not enough WikiCoins' : undefined}
             className="btn-primary"
           >
             {isBuying ? (

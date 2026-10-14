@@ -155,7 +155,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       </h1>
       <p className="mt-1 text-sm text-slate-400">
         {isRegister
-          ? 'New accounts start with 10 booster packs. Earn wikicoins through play.'
+          ? 'New accounts start with 10 booster packs. Earn WikiCoins through play.'
           : 'Collect cards generated from English Wikipedia.'}
       </p>
 

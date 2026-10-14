@@ -4,7 +4,7 @@ import { ProfileView } from '@/components/profile-view';
 
 export const metadata: Metadata = {
   title: 'Profile',
-  description: 'Dex level, lifetime stats, strongest cards and completion on WikiDecks.',
+  description: 'View your collection, featured cards and game statistics.',
 };
 
 /**
@@ -24,9 +24,6 @@ export default async function ProfilePage({
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-white">Profile</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          {userId ? 'A fellow collector, on the record.' : 'Your journey, on the record.'}
-        </p>
       </header>
 
       <ProfileView userId={userId} />

@@ -63,7 +63,7 @@ export async function POST(request: Request) {
       case 'not_owned':
         return fail('You can only feature cards you own.', 403);
       case 'insufficient_funds':
-        return fail(`That theme costs ${result.required} wikicoins.`, 402, {
+        return fail(`That theme costs ${result.required} WikiCoins.`, 402, {
           required: result.required,
           balance: result.balance,
         });

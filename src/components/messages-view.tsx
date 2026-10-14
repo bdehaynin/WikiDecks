@@ -93,7 +93,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <MessageCircle className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to whisper</h2>
+          <h2 className="text-lg font-semibold text-white">Sign in to send messages</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Direct messages are for friends, on your account.
           </p>
@@ -182,7 +182,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       ) : (
         <div className="panel flex h-64 flex-col items-center justify-center gap-2 text-center">
           <MessageCircle className="h-9 w-9 text-slate-600" aria-hidden />
-          <p className="text-sm text-slate-400">Pick a conversation to start whispering.</p>
+          <p className="text-sm text-slate-400">Pick a conversation to start messaging.</p>
         </div>
       )}
     </div>
@@ -283,7 +283,7 @@ function Conversation({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           maxLength={1000}
-          placeholder={`Whisper to ${username}…`}
+          placeholder={`Message ${username}…`}
           aria-label="Message text"
           className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />

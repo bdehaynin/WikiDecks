@@ -132,10 +132,13 @@ export function CatalogView() {
               </dd>
             </div>
           ))}
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs font-medium text-slate-400">Total</dt>
+            <dd className="font-mono text-sm font-bold tabular-nums text-white">
+              {formatNumber(catalogueCount)}
+            </dd>
+          </div>
         </dl>
-        <p className="mt-3 text-xs text-slate-400">
-          {formatNumber(catalogueCount)} cards in the catalog
-        </p>
       </section>
 
       <div className="panel space-y-4 p-4">
@@ -254,8 +257,8 @@ export function CatalogView() {
         <>
           <EmptyState
             icon={<BookOpen className="h-9 w-9 text-slate-600" aria-hidden />}
-            title="Nothing in the catalogue matches"
-            description="Try a different search term or widen the rarity filter - or mint it below."
+            title="No matching cards"
+            description="Try another search or change your filters."
           />
           <DiscoveryList
             suggestions={suggestions}
@@ -266,7 +269,7 @@ export function CatalogView() {
       ) : (
         <EmptyState
           icon={<BookOpen className="h-9 w-9 text-slate-600" aria-hidden />}
-          title="Nothing in the catalogue matches"
+          title="No matching cards"
           description="Try a different search term or widen the rarity filter."
         />
       )}
@@ -303,7 +306,7 @@ function DiscoveryList({
     <section className="panel space-y-2 p-4" aria-label="Wikipedia discoveries">
       <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
         <Sparkles className="h-4 w-4 text-amber-400" aria-hidden />
-        Beyond the catalogue
+        Discover cards
       </h3>
       <ul className="space-y-2">
         {suggestions.map((suggestion) => {
@@ -334,7 +337,7 @@ function DiscoveryList({
                 ) : (
                   <Sparkles className="h-3.5 w-3.5" aria-hidden />
                 )}
-                {busy ? 'Minting…' : 'Discover this Wikipedia card'}
+                {busy ? 'Adding card…' : 'Discover this Wikipedia card'}
               </button>
             </li>
           );

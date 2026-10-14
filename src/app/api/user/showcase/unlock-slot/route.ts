@@ -34,7 +34,7 @@ export async function POST() {
       case 'maxed':
         return fail(`Your showcase is already at ${result.max} slots.`, 409, { max: result.max });
       case 'insufficient_funds':
-        return fail(`An extra slot costs ${result.required} wikicoins.`, 402, {
+        return fail(`An extra slot costs ${result.required} WikiCoins.`, 402, {
           required: result.required,
           balance: result.balance,
         });

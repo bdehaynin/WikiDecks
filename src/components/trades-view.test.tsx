@@ -96,7 +96,7 @@ describe('TradesView incoming offers', () => {
     expect(screen.getByRole('button', { name: /counter-offer/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^reject$/i })).toBeTruthy();
     expect(screen.getByRole('link', { name: /message/i })).toBeTruthy();
-    expect(screen.getByText(/\+50 wikicoins/)).toBeTruthy();
+    expect(screen.getByText(/\+50 WikiCoins/)).toBeTruthy();
   });
 
   it('accepts through the respond endpoint', async () => {

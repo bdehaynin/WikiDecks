@@ -29,6 +29,12 @@ import {
 } from '../showcase';
 
 export interface ShowcaseCardView {
+  id: string;
+  wikiTitle: string;
+  snippet: string;
+  pageviews: number;
+  pageUrl: string;
+  variant: { isFullArt: boolean; isShiny: boolean };
   userCardId: string;
   displayTitle: string;
   imageUrl: string | null;
@@ -54,7 +60,13 @@ export interface ShowcaseView {
 
 interface ShowcaseCopy {
   id: string;
+  isFullArt: boolean;
+  isShiny: boolean;
   card: {
+    id: string;
+    snippet: string;
+    pageviews: number;
+    pageUrl: string | null;
     displayTitle: string;
     imageUrl: string | null;
     customImageUrl: string | null;
@@ -73,6 +85,13 @@ function toCardView(row: ShowcaseCopy, power: number): ShowcaseCardView {
     imageUrl: row.card.imageUrl,
   });
   return {
+    id: row.card.id,
+    wikiTitle: row.card.wikiTitle,
+    snippet: row.card.snippet,
+    pageviews: row.card.pageviews,
+    pageUrl:
+      row.card.pageUrl ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(row.card.wikiTitle)}`,
+    variant: { isFullArt: row.isFullArt, isShiny: row.isShiny },
     userCardId: row.id,
     displayTitle: row.card.displayTitle,
     imageUrl: art.url,
@@ -200,8 +219,15 @@ export async function updateShowcase(
     where: { userId },
     select: {
       id: true,
+      isFullArt: true,
+      isShiny: true,
       card: {
         select: {
+          id: true,
+          snippet: true,
+          pageviews: true,
+          pageUrl: true,
+          isSensitive: true,
           displayTitle: true,
           imageUrl: true,
           customImageUrl: true,
@@ -267,8 +293,15 @@ export async function unlockShowcaseSlot(userId: string): Promise<UnlockSlotResu
     where: { userId },
     select: {
       id: true,
+      isFullArt: true,
+      isShiny: true,
       card: {
         select: {
+          id: true,
+          snippet: true,
+          pageviews: true,
+          pageUrl: true,
+          isSensitive: true,
           displayTitle: true,
           imageUrl: true,
           customImageUrl: true,

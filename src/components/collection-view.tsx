@@ -352,7 +352,7 @@ export function CollectionView() {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to see your collection</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Your collection, wikicoins and trading history live on your account.
+            Sign in to view your collection.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -408,7 +408,7 @@ export function CollectionView() {
             <span className="font-mono tabular-nums text-white">
               {coins === null ? '-' : formatNumber(coins)}
             </span>
-            <span className="text-xs text-slate-500">wikicoins</span>
+            <span className="text-xs text-slate-500">WikiCoins</span>
           </span>
         </div>
       </div>
@@ -777,7 +777,7 @@ export function CollectionView() {
             </div>
             <p className="text-sm leading-6 text-slate-400">
               This permanently removes {selectedIds.size} selected card{' '}
-              {selectedIds.size === 1 ? 'copy' : 'copies'} and credits 1 wikicoin for each.
+              {selectedIds.size === 1 ? 'copy' : 'copies'} and credits 1 WikiCoin for each.
               Favorites and cards locked in an auction, trade, or battle are protected.
             </p>
             <div className="flex justify-end gap-2">
@@ -857,7 +857,7 @@ function CollectionEmptyState({
     <EmptyState
       icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
       title="Your collection is empty"
-      description="Open your first booster pack. Every card is a real English Wikipedia article, measured for rarity, attack and defense."
+      description="Open a pack to start your collection."
     />
   );
 }

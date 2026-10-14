@@ -515,7 +515,7 @@ export function MarketplaceView() {
             <EmptyState
               icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
               title="No auctions right now"
-              description="Be the first to list a card - every auction starts below."
+              description="There are no active auctions. List a card to start one."
             />
           )}
         </>
@@ -804,7 +804,7 @@ function MyListingsPanel({
           </h2>
           <p className="text-xs text-slate-500">
             {showingSales
-              ? 'Completed sales and the wikicoins credited to your balance.'
+              ? 'Completed sales and the WikiCoins credited to your balance.'
               : 'When a listing ends, it settles automatically and proceeds go straight to your balance.'}
           </p>
         </div>
@@ -865,7 +865,7 @@ function MyListingsPanel({
         <EmptyState
           icon={<Store className="h-9 w-9 text-slate-600" aria-hidden />}
           title="No active listings"
-          description="List a card and it will appear here until the clock runs out or you cancel it."
+          description="Your active listings appear here."
         />
       )}
     </div>
@@ -904,7 +904,7 @@ function LiveBidsSection({
       <EmptyState
         icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
         title="No live bids"
-        description="Find a listing on the Market tab to enter escrow."
+        description="Place a bid on the Market tab to see it here."
       />
     );
   }
@@ -1160,9 +1160,9 @@ function BidModal({
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? 'Not enough wikicoins for the buyout price.'
+          ? 'Not enough WikiCoins for the buyout price.'
           : cause instanceof ApiError && cause.status === 410
-            ? 'That auction just ended. Your wikicoins were not moved.'
+            ? 'That auction just ended. Your WikiCoins were not moved.'
             : errorMessage(cause, 'Could not complete the buyout.');
       setFeedback({ kind: 'error', text: message });
       notify(message);
@@ -1211,16 +1211,16 @@ function BidModal({
       } else {
         setFeedback({
           kind: 'success',
-          text: `Bid of ${formatWikicoins(result.amount)} placed - you are the highest bidder. Wikicoins are held in escrow until someone outbids you.${result.extended ? ' Closing extended by a minute (anti-sniping).' : ''}`,
+          text: `Bid of ${formatWikicoins(result.amount)} placed - you are the highest bidder. WikiCoins are held in escrow until someone outbids you.${result.extended ? ' Closing extended by a minute (anti-sniping).' : ''}`,
         });
         notify(`Bid of ${formatWikicoins(result.amount)} placed.`, 'success');
       }
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? 'Not enough wikicoins for that bid. Lower the amount or buy more wikicoins.'
+          ? 'Not enough WikiCoins for that bid. Lower the amount or buy more WikiCoins.'
           : cause instanceof ApiError && cause.status === 410
-            ? 'That auction just ended. Your wikicoins were not moved.'
+            ? 'That auction just ended. Your WikiCoins were not moved.'
             : errorMessage(cause, 'Could not place the bid.');
       setFeedback({ kind: 'error', text: message });
       notify(message);
@@ -1305,14 +1305,14 @@ function BidModal({
           ) : (
             <WikicoinIcon />
           )}
-          {isSubmitting ? 'Placing bid…' : `Bid ${amount || minimum} wikicoins`}
+          {isSubmitting ? 'Placing bid…' : `Bid ${amount || minimum} WikiCoins`}
         </button>
       </form>
 
       {auction.buyoutPrice !== null ? (
         <div className="space-y-2 rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-slate-400">…or skip the bidding war</span>
+            <span className="text-slate-400">Buy it now</span>
             <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-amber-300">
               <WikicoinIcon />
               {formatNumber(auction.buyoutPrice)}
@@ -1362,9 +1362,7 @@ function PriceHistoryBlock({ history }: { history: PriceHistory | null }) {
   }
   if (history.points.length === 0) {
     return (
-      <p className="text-center text-xs text-slate-500">
-        No recorded sales for this card yet - your bid would set the market.
-      </p>
+      <p className="text-center text-xs text-slate-500">No completed sales for this card yet.</p>
     );
   }
   const max = Math.max(...history.points.map((point) => point.price));

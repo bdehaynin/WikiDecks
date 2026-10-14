@@ -26,11 +26,11 @@ vi.mock('@/lib/stripe', async (importOriginal) => {
 
 import { POST } from './route';
 
-function request() {
+function request(kind: 'packs' | 'coins' = 'packs') {
   return new Request('https://wiki-decks.com/api/stripe/checkout', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ kind: 'packs' }),
+    body: JSON.stringify({ kind, bundleId: 'coins-1000' }),
   });
 }
 
@@ -51,6 +51,17 @@ beforeEach(() => {
 });
 
 describe('Stripe checkout customer identity', () => {
+  it.each(['packs', 'coins'] as const)(
+    'enables local currency for %s while retaining the authoritative USD price',
+    async (kind) => {
+      expect((await POST(request(kind))).status).toBe(201);
+      const parameters = mocks.createCheckout.mock.calls[0]![0];
+      expect(parameters.adaptive_pricing).toEqual({ enabled: true });
+      expect(parameters.line_items[0].price_data.currency).toBe('usd');
+      expect(parameters.line_items[0].price_data.unit_amount).toBe(kind === 'packs' ? 199 : 249);
+      expect(parameters).not.toHaveProperty('payment_method_types');
+    },
+  );
   it('uses the same Stripe idempotency key when concurrent first checkouts create a customer', async () => {
     const results = await Promise.all([POST(request()), POST(request())]);
     expect(results.map((response) => response.status)).toEqual([201, 201]);

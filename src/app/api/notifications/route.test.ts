@@ -136,7 +136,7 @@ describe('GET /api/notifications', () => {
     const item = body.notifications.find((entry) => entry.id === 'wishlist:a-wish');
     expect(item?.kind).toBe('wishlist');
     expect(item?.href).toBe('/auctions');
-    expect(item?.detail).toContain('120 wikicoins');
+    expect(item?.detail).toContain('120 WikiCoins');
   });
 
   it('notifies sellers when a completed auction has credited their balance', async () => {
@@ -157,7 +157,7 @@ describe('GET /api/notifications', () => {
       expect.objectContaining({
         id: 'sale:sale-1',
         title: 'Sale card sold',
-        detail: expect.stringContaining('245 wikicoins'),
+        detail: expect.stringContaining('245 WikiCoins'),
       }),
     );
   });

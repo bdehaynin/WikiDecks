@@ -290,7 +290,7 @@ export async function POST(request: Request) {
     });
 
     if (result.kind === 'insufficient') {
-      return fail('You do not have enough wikicoins for that pack.', 402, { required: pack.cost });
+      return fail('You do not have enough WikiCoins for that pack.', 402, { required: pack.cost });
     }
 
     if (result.kind === 'empty') {

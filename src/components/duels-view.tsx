@@ -251,7 +251,7 @@ export function DuelsView() {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to duel</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
-            Field a 3-card deck against the bot deck or challenge other players.
+            Choose three cards to battle a bot or another player.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -485,7 +485,7 @@ function SetupStage(props: {
           {opponentTab === 'bot' ? (
             <p className="text-xs text-slate-500">
               The house fields a random 3-card deck from the catalogue. No stakes for anyone else;
-              rewards are minted.
+              rewards are awarded.
             </p>
           ) : (
             <div className="space-y-2">
@@ -517,7 +517,8 @@ function SetupStage(props: {
                 </p>
               ) : (
                 <p className="text-xs text-slate-500">
-                  Your rival fields their 3 strongest owned cards, shown face-up before the quiz.
+                  Your opponent uses their three strongest cards. You can review them before the
+                  quiz.
                 </p>
               )}
             </div>

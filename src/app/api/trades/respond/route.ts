@@ -72,7 +72,7 @@ export async function POST(request: Request) {
           userCardId: result.userCardId,
         });
       case 'insufficient_funds':
-        return fail('One side can no longer cover the wikicoin stake.', 409, {
+        return fail('One side can no longer cover the WikiCoin stake.', 409, {
           code: 'INSUFFICIENT_FUNDS',
         });
       case 'ok':

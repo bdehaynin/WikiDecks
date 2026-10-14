@@ -14,12 +14,13 @@ import { POST } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/cosmetics', () => ({ buyCosmetic: vi.fn() }));
+const checkoutMocks = vi.hoisted(() => ({ create: vi.fn(), user: vi.fn() }));
 vi.mock('@/lib/stripe', () => ({
   getAppUrl: () => 'http://localhost:3000',
-  getStripe: () => ({}),
+  getStripe: () => ({ checkout: { sessions: { create: checkoutMocks.create } } }),
   STRIPE_CURRENCY: 'usd',
 }));
-vi.mock('@/lib/prisma', () => ({ prisma: {} }));
+vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique: checkoutMocks.user } } }));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
 const mockedBuy = vi.mocked(buyCosmetic);
@@ -60,6 +61,30 @@ describe('POST /api/cosmetics/buy', () => {
     expect(await res.json()).toEqual({ cosmeticId: 'mat-neon-cyberpunk', coinsRemaining: 500 });
     // Prices come from the catalogue row: the route passes ids only.
     expect(mockedBuy.mock.calls[0]?.[1]).toBe('mat-neon-cyberpunk');
+  });
+
+  it('enables Adaptive Pricing for cosmetic checkout without changing the USD price', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    checkoutMocks.user.mockResolvedValue({ stripeCustomerId: 'cus_existing' });
+    checkoutMocks.create.mockResolvedValue({
+      id: 'cs_cosmetic',
+      url: 'https://stripe.test/session',
+    });
+    mockedBuy.mockImplementation(async (_user, _id, checkout) => ({
+      kind: 'stripe',
+      ...(await checkout({ id: 'mat', name: 'Mat', priceCents: 499 })),
+    }));
+    expect((await POST(post({ cosmeticId: 'mat' }))).status).toBe(201);
+    expect(checkoutMocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        adaptive_pricing: { enabled: true },
+        line_items: [
+          expect.objectContaining({
+            price_data: expect.objectContaining({ currency: 'usd', unit_amount: 499 }),
+          }),
+        ],
+      }),
+    );
   });
 
   it('hands real-money items to Stripe at 201', async () => {

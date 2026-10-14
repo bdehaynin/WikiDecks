@@ -125,9 +125,9 @@ describe('PackCarousel', () => {
 
 describe('PackStageArt', () => {
   it('names the pack above the graphic with its card-count tag', () => {
-    render(<PackStageArt title="Frontier Pack" subtitle="5 cards · 750 wikicoins" />);
+    render(<PackStageArt title="Frontier Pack" subtitle="5 cards · 750 WikiCoins" />);
     expect(screen.getByText('Frontier Pack')).toBeTruthy();
-    expect(screen.getByText('5 cards · 750 wikicoins')).toBeTruthy();
+    expect(screen.getByText('5 cards · 750 WikiCoins')).toBeTruthy();
   });
 
   it('hides the caption only when asked', () => {

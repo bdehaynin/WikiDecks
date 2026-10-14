@@ -54,7 +54,7 @@ describe('sanitizeOAuthUsername', () => {
 });
 
 describe('ensureOAuthUser signup grant', () => {
-  it('starts fresh OAuth accounts at zero wikicoins with a full 10-pack pile', async () => {
+  it('starts fresh OAuth accounts at zero WikiCoins with a full 10-pack pile', async () => {
     mockedFind.mockResolvedValue(null);
     mockedCreate.mockResolvedValue({
       id: 'u-1',

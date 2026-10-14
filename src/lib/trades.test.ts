@@ -104,7 +104,7 @@ describe('parseTradeProposal', () => {
     ).toEqual({ ok: false, reason: 'NOTE_TOO_LONG' });
   });
 
-  it('defaults coin stakes to zero and parses whole wikicoins', () => {
+  it('defaults coin stakes to zero and parses whole WikiCoins', () => {
     const base = { receiverId: RECEIVER, senderCardIds: ['a'], receiverCardIds: ['b'] };
     expect(parseTradeProposal(base)).toEqual({
       ok: true,

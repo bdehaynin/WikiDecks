@@ -28,7 +28,7 @@ import Link from 'next/link';
 import { Loader2, LogIn, PackageOpen, TriangleAlert } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 
-import { getPack, type PackDefinition, type PackOpening } from '@/lib/packs';
+import { type PackDefinition, type PackOpening } from '@/lib/packs';
 import {
   ApiError,
   errorMessage,
@@ -121,8 +121,7 @@ export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelPr
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to open packs</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
-            Packs cost coins, and coins live on your account. New accounts start with 1,000 - enough
-            for a {getPack('frontier-pack').name}.
+            Create an account to open free packs and save your cards.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -178,7 +177,7 @@ export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelPr
         className="btn-primary mt-5 w-full sm:w-auto"
       >
         {isBuying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <WikicoinIcon />}
-        {isBuying ? 'Minting cards…' : `Buy for ${formatWikicoins(pack.cost)}`}
+        {isBuying ? 'Opening pack…' : `Buy for ${formatWikicoins(pack.cost)}`}
       </button>
 
       {/*

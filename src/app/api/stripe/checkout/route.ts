@@ -135,6 +135,7 @@ export async function POST(request: Request) {
       const session = await stripe.checkout.sessions.create({
         integration_identifier: getCheckoutIntegrationIdentifier(),
         mode: 'payment',
+        adaptive_pricing: { enabled: true },
         customer: customerId,
         line_items: [
           {
@@ -164,6 +165,7 @@ export async function POST(request: Request) {
       const session = await stripe.checkout.sessions.create({
         integration_identifier: getCheckoutIntegrationIdentifier(),
         mode: 'payment',
+        adaptive_pricing: { enabled: true },
         customer: customerId,
         line_items: [
           {

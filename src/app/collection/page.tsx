@@ -21,9 +21,6 @@ export default function CollectionPage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">Collection</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Every card you own, generated from a real English Wikipedia article.
-          </p>
         </div>
         <Link href="/collection/sets" className="btn-ghost">
           Category sets & rewards

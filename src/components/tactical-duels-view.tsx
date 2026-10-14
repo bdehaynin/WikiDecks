@@ -298,7 +298,7 @@ function DuelInbox({
           </ul>
         )}
         <p className="text-[11px] text-slate-600">
-          Pick 3 unlocked cards above, then accept - the accepter strikes first.
+          Choose three available cards, then accept. You attack first.
         </p>
         <DeckPicker
           cards={cards}
@@ -498,7 +498,7 @@ function DuelBoard({
       notify(
         result.turn.over
           ? result.turn.winnerId === userId
-            ? `Duel over - victory! +${formatWikicoins(myCoins)} minted.`
+            ? `Duel over - victory! +${formatWikicoins(myCoins)} earned.`
             : result.turn.winnerId === null
               ? `Duel over - draw. +${formatWikicoins(myCoins)} each.`
               : 'Duel over - defeat.'
@@ -538,10 +538,10 @@ function DuelBoard({
         >
           <Trophy className="mr-1.5 inline h-4 w-4" aria-hidden />
           {view.winnerId === null
-            ? 'Draw - both sides take the draw purse.'
+            ? 'Draw. Both players receive the draw reward.'
             : view.winnerId === userId
-              ? 'Victory! Wikicoins minted.'
-              : 'Defeat. The winner takes the purse.'}
+              ? 'Victory! WikiCoins earned.'
+              : 'Defeat. The other player receives the winning reward.'}
         </p>
       ) : null}
 

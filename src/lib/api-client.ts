@@ -1412,7 +1412,7 @@ export function listGuilds(q = ''): Promise<{ guilds: GuildListEntry[] }> {
   return request<{ guilds: GuildListEntry[] }>(`/api/guilds${qs}`);
 }
 
-/** Found a guild; the caller becomes LEADER (costs 2,500 coins). */
+/** Create a guild; the caller becomes LEADER (costs 2,500 coins). */
 export function createGuild(input: {
   name: string;
   tag: string;
@@ -1886,6 +1886,12 @@ export function sendHeartbeat(): Promise<{ ok: boolean }> {
 // ---------------------------------------------------------------------------
 
 export interface ShowcaseCardView {
+  id: string;
+  wikiTitle: string;
+  snippet: string;
+  pageviews: number;
+  pageUrl: string;
+  variant: { isFullArt: boolean; isShiny: boolean };
   userCardId: string;
   displayTitle: string;
   imageUrl: string | null;

@@ -400,7 +400,7 @@ export function WikiCard({
           ) : bodyText ? (
             <p
               className={cn(
-                'mt-0.5 min-h-[2.5rem] px-0.5 text-center text-[11px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]',
+                'mt-0.5 min-h-0 overflow-hidden px-0.5 text-center text-[11px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]',
                 titleTall ? 'line-clamp-2' : 'line-clamp-3',
               )}
             >

@@ -173,7 +173,7 @@ export function SettingsView() {
             value={account ? new Date(account.memberSince).toLocaleDateString() : '-'}
           />
           <ProfileTile
-            label="Wikicoins"
+            label="WikiCoins"
             value={coins === null ? '-' : formatNumber(coins)}
             icon={<WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />}
           />
@@ -206,14 +206,13 @@ export function SettingsView() {
       </section>
 
       {/* --------------------------------------------------------- Wikicoin store */}
-      <section className="panel space-y-3 p-4" aria-label="Wikicoin store">
+      <section className="panel space-y-3 p-4" aria-label="WikiCoin store">
         <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
           <WikicoinIcon />
-          Wikicoin store
+          WikiCoin store
         </h2>
         <p className="text-xs text-slate-500">
-          Instant wikicoin top-ups, charged once through Stripe. Wikicoins are the coin balance -
-          achievements, trades and auctions all settle in them.
+          Buy WikiCoins for packs and auctions. Prices are shown in USD.
         </p>
         <ul className="grid gap-3 sm:grid-cols-2">
           {COIN_BUNDLES.filter((bundle) =>
@@ -228,7 +227,7 @@ export function SettingsView() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white">{bundle.label}</p>
                   <p className="font-mono text-sm tabular-nums text-amber-300">
-                    {formatWikicoins(bundle.coins)} · {formatCents(bundle.priceCents)}
+                    {formatWikicoins(bundle.coins)} · {formatCents(bundle.priceCents)} USD
                   </p>
                 </div>
                 <button
@@ -294,9 +293,7 @@ export function SettingsView() {
           Appearance
         </h2>
         <ThemeSelector />
-        <p className="text-xs text-slate-500">
-          Saved on this device. Light brightens the app chrome; card artwork never changes.
-        </p>
+        <p className="text-xs text-slate-500">Choose a theme for this device.</p>
       </section>
 
       <section className="panel space-y-3 p-4" aria-label="Session">

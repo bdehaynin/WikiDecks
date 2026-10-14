@@ -5,7 +5,7 @@
  *
  * Body: `{ "name": "...", "tag": "ABC", "description": "…"?, "iconUrl": "…"?, "emblemConfig"?, "accessType"? }`.
  *
- * Founding costs 2,500 coins, debited atomically with creation. One guild
+ * Creating a guild costs 2,500 coins, debited atomically with creation. One guild
  * per user: callers already in a guild get 409. Names and tags are globally
  * unique (409 when taken). The founder earns GUILD_FOUNDER + GUILD_MEMBER.
  */
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       case 'tag_taken':
         return fail('That tag is taken.', 409, { code: 'TAG_TAKEN' });
       case 'insufficient':
-        return fail(`Founding a guild costs ${result.required} wikicoins.`, 402, {
+        return fail(`Founding a guild costs ${result.required} WikiCoins.`, 402, {
           code: 'INSUFFICIENT_FUNDS',
           required: result.required,
         });

@@ -71,10 +71,10 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           Membership
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-white">
-          Wikicoins and WikiDecks PRO
+          WikiCoins and WikiDecks PRO
         </h1>
         <p className="mx-auto mt-1 max-w-xl text-sm text-slate-400">
-          Top up wikicoins for packs and auctions, or go PRO for{' '}
+          Top up WikiCoins for packs and auctions, or go PRO for{' '}
           <span className="font-mono tabular-nums text-white">
             {formatCents(Math.round(PRO_PRICE_USD_MONTHLY * 100))} USD/month
           </span>{' '}

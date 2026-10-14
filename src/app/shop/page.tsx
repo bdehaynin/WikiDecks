@@ -5,7 +5,7 @@ import { ShopView } from '@/components/shop-view';
 export const metadata: Metadata = {
   title: 'Cosmetics Shop',
   description:
-    'Preview, buy and equip pack-opening play mats and room backgrounds with wikicoins or Stripe.',
+    'Preview, buy and equip pack-opening play mats and room backgrounds with WikiCoins or Stripe.',
 };
 
 /**
@@ -21,9 +21,6 @@ export default function ShopPage({
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-white">Cosmetics Shop</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Dress the reveal stage. Purchases apply instantly; Stripe buys land on webhook receipt.
-        </p>
       </header>
 
       <ShopSuccess searchParams={searchParams} />

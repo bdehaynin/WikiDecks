@@ -46,7 +46,7 @@ export async function POST(request: Request) {
         : NaN;
   if (!auctionId) return fail('auctionId is required.', 400);
   if (!Number.isInteger(amount) || amount < 1) {
-    return fail('amount must be a positive integer wikicoin value.', 400);
+    return fail('amount must be a positive integer WikiCoin value.', 400);
   }
   if (maxBid !== undefined && (!Number.isInteger(maxBid) || maxBid < amount)) {
     return fail('maxBid must be a whole number at or above your bid.', 400);
@@ -60,11 +60,11 @@ export async function POST(request: Request) {
         return fail(
           result.reason === 'BAD_MAX_BID'
             ? 'maxBid must be a whole number at or above your bid.'
-            : 'amount must be a positive integer wikicoin value.',
+            : 'amount must be a positive integer WikiCoin value.',
           400,
         );
       case 'invalid':
-        return fail('amount must be a positive integer wikicoin value.', 400);
+        return fail('amount must be a positive integer WikiCoin value.', 400);
       case 'not_found':
         return fail('Auction not found.', 404);
       case 'not_active':
@@ -76,12 +76,12 @@ export async function POST(request: Request) {
       case 'own_auction':
         return fail('You cannot bid on your own listing.', 403);
       case 'too_low':
-        return fail(`That bid is too low. The minimum is ${result.minimum} wikicoins.`, 409, {
+        return fail(`That bid is too low. The minimum is ${result.minimum} WikiCoins.`, 409, {
           code: 'BID_TOO_LOW',
           minimum: result.minimum,
         });
       case 'insufficient':
-        return fail('You do not have enough wikicoins for that bid.', 402, {
+        return fail('You do not have enough WikiCoins for that bid.', 402, {
           code: 'INSUFFICIENT_FUNDS',
           minimum: result.minimum,
         });

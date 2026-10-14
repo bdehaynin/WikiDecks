@@ -18,9 +18,9 @@ describe('formatNumber', () => {
 
 describe('formatWikicoins', () => {
   it('uses the singular only for exactly one', () => {
-    expect(formatWikicoins(1)).toBe('1 wikicoin');
-    expect(formatWikicoins(0)).toBe('0 wikicoins');
-    expect(formatWikicoins(1234)).toBe('1,234 wikicoins');
+    expect(formatWikicoins(1)).toBe('1 WikiCoin');
+    expect(formatWikicoins(0)).toBe('0 WikiCoins');
+    expect(formatWikicoins(1234)).toBe('1,234 WikiCoins');
   });
 });
 

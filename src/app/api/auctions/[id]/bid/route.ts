@@ -73,7 +73,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             code: 'NO_BUYOUT',
           });
         case 'insufficient':
-          return fail('You do not have enough wikicoins for the buyout price.', 402, {
+          return fail('You do not have enough WikiCoins for the buyout price.', 402, {
             code: 'INSUFFICIENT_FUNDS',
           });
         case 'contested':
@@ -138,12 +138,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       case 'own_auction':
         return fail('You cannot bid on your own listing.', 403);
       case 'too_low':
-        return fail(`That bid is too low. The minimum is ${result.minimum} wikicoins.`, 409, {
+        return fail(`That bid is too low. The minimum is ${result.minimum} WikiCoins.`, 409, {
           code: 'BID_TOO_LOW',
           minimum: result.minimum,
         });
       case 'insufficient':
-        return fail('You do not have enough wikicoins for that bid.', 402, {
+        return fail('You do not have enough WikiCoins for that bid.', 402, {
           code: 'INSUFFICIENT_FUNDS',
           minimum: result.minimum,
         });

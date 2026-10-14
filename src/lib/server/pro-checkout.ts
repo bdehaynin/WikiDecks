@@ -61,6 +61,7 @@ export async function getOrCreateProCheckout({
     const parameters: Stripe.Checkout.SessionCreateParams = {
       integration_identifier: `wikidecks_pro_${suffix}`,
       mode: 'subscription',
+      adaptive_pricing: { enabled: true },
       customer: customerId,
       line_items: [{ price: priceId, quantity: 1 }],
       metadata: { userId, kind: 'pro', checkoutGeneration: generation },
