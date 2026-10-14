@@ -464,10 +464,11 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
 
 /**
  * Neutral puzzle-piece fallback shared by both card faces when Wikipedia
- * has no artwork for the article. Standard printings keep the grey
- * placeholder; full-art printings pass their `rarity` so the face renders
- * the tier's own background asset instead - the dark overlay (plus the
- * full-art scrim above it) keeps the glyph and title readable.
+ * has no artwork for the article. Standard printings render a transparent
+ * grey wash so the tier backplate shows through; full-art printings pass
+ * their `rarity` so the face renders the tier's own background asset
+ * instead - the dark overlay (plus the full-art scrim above it) keeps the
+ * glyph and title readable.
  */
 export function ArtworkFallback({ label, rarity }: { label: string; rarity?: RarityTier }) {
   if (rarity !== undefined) {
@@ -496,9 +497,14 @@ export function ArtworkFallback({ label, rarity }: { label: string; rarity?: Rar
     <div
       aria-label={`No artwork available for ${label}`}
       role="img"
-      className="flex h-full items-center justify-center bg-gradient-to-br from-slate-200 via-slate-100 to-slate-300"
+      data-testid="artwork-fallback"
+      className="flex h-full items-center justify-center bg-slate-500/20"
     >
-      <Puzzle className="h-14 w-14 text-slate-400" strokeWidth={1.5} aria-hidden />
+      <Puzzle
+        className="h-14 w-14 text-white/80 [filter:drop-shadow(0_1px_6px_rgba(0,0,0,0.8))]"
+        strokeWidth={1.5}
+        aria-hidden
+      />
     </div>
   );
 }
