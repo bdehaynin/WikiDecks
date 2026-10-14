@@ -46,7 +46,7 @@ import {
   getCollection,
   errorMessage,
   ApiError,
-  dustCard,
+  manageCollection,
   previewCommonDiscard,
   discardCommonCards,
   type CommonDiscardPreview,
@@ -68,10 +68,11 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { TradeUpPanel } from './trade-up-panel';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
+import { CollectionOrganizer } from './collection-organizer';
 import { groupCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
-const PAGE_LIMIT = 60;
+const PAGE_LIMIT = 50;
 
 export function CollectionView() {
   const { data: session, status } = useSession();
@@ -79,12 +80,12 @@ export function CollectionView() {
   const { coins, setCoins } = usePlayer();
 
   const [search, setSearch] = useState('');
+  const [pageIndex, setPageIndex] = useState(0);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const debouncedSearch = useDebouncedValue(search);
   // Inclusive-OR tier filter: an empty set means "all rarities".
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
-  const [sortBy, setSortBy] = useState<'rarity' | 'name' | 'favorites' | 'date-added'>(
-    'date-added',
-  );
+  const [sortBy, setSortBy] = useState<'rarity' | 'name' | 'favorites' | 'date-added'>('rarity');
   const [multiSelect, setMultiSelect] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -109,14 +110,14 @@ export function CollectionView() {
   const requestId = useRef(0);
 
   const load = useCallback(
-    async (nextOffset = 0, append = false) => {
+    async (nextOffset = 0) => {
       if (!isSignedIn) {
         setData(null);
         return;
       }
 
       const id = ++requestId.current;
-      if (!append) setSelectedIds(new Set());
+      setSelectedIds(new Set());
       setIsLoading(true);
       setError(null);
 
@@ -124,9 +125,10 @@ export function CollectionView() {
         const payload = await getCollection({
           q: debouncedSearch,
           rarities: [...rarities],
-          favoritesOnly: sortBy === 'favorites',
-          sort: sortBy === 'favorites' ? 'date-added' : sortBy,
-          tag,
+          sort: sortBy,
+          tag: tag === '__UNTAGGED__' ? null : tag,
+          untagged: tag === '__UNTAGGED__',
+          stats: nextOffset === 0,
           category: collection,
           limit: PAGE_LIMIT,
           offset: nextOffset,
@@ -134,11 +136,10 @@ export function CollectionView() {
 
         if (id !== requestId.current) return; // a newer request won
 
-        // Appended pages merge into the loaded copies (stacks regroup below);
-        // balance and tag facets ride the latest response either way.
-        setData((current) =>
-          append && current ? { ...payload, cards: [...current.cards, ...payload.cards] } : payload,
-        );
+        // Each page replaces the grid; retain summary statistics on later pages.
+        setData((current) => ({ ...payload, stats: payload.stats ?? current?.stats }));
+        setPageIndex(Math.floor(nextOffset / PAGE_LIMIT));
+        setSessionExpired(false);
         // Keep the navbar balance in step with what the server just reported.
         setCoins(payload.coins);
       } catch (cause) {
@@ -146,6 +147,7 @@ export function CollectionView() {
         // A lapsed session is a normal state, not an error banner.
         if (cause instanceof ApiError && cause.status === 401) {
           setData(null);
+          setSessionExpired(true);
           return;
         }
         setError(errorMessage(cause, 'Could not load your collection.'));
@@ -161,9 +163,17 @@ export function CollectionView() {
   }, [load]);
 
   // Keep the tag filter valid: a retag can orphan the selected value.
-  const userTags = data?.userTags ?? [];
+  const userTags = [
+    ...new Set([...(data?.userTags ?? []), ...(data?.stats?.tagOptions.map((t) => t.name) ?? [])]),
+  ];
   useEffect(() => {
-    if (tag !== null && !userTags.includes(tag)) setTag(null);
+    if (
+      tag !== null &&
+      tag !== '__UNTAGGED__' &&
+      !userTags.includes(tag) &&
+      !data?.stats?.tagOptions.some((t) => t.name === tag)
+    )
+      setTag(null);
     // Runs only when the tag list itself changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userTags]);
@@ -183,7 +193,7 @@ export function CollectionView() {
   const clearFilters = useCallback(() => {
     setSearch('');
     setRarities(new Set());
-    setSortBy('date-added');
+    setSortBy('rarity');
     setTag(null);
     setCollection(null);
   }, []);
@@ -205,7 +215,17 @@ export function CollectionView() {
         ? {
             ...current,
             cards: current.cards.map((entry) =>
-              entry.userCardId === card.userCardId ? { ...entry, isFavorite: next } : entry,
+              entry.userCardId === card.userCardId
+                ? {
+                    ...entry,
+                    isFavorite: next,
+                    lockReason: next
+                      ? 'Favorite'
+                      : entry.lockReason === 'Favorite'
+                        ? null
+                        : entry.lockReason,
+                  }
+                : entry,
             ),
           }
         : current,
@@ -238,13 +258,10 @@ export function CollectionView() {
     if (selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
-      // Keep concurrent writes bounded while applying the same idempotent
-      // favorite endpoint used by the single-card control.
-      for (let i = 0; i < selected.length; i += 8) {
-        await Promise.all(
-          selected.slice(i, i + 8).map((card) => setFavorite(card.userCardId, isFavorite)),
-        );
-      }
+      await manageCollection({
+        action: isFavorite ? 'favorite' : 'unfavorite',
+        ids: selected.map((c) => c.userCardId),
+      });
       notify(
         `${selected.length} card${selected.length === 1 ? '' : 's'} ${isFavorite ? 'added to' : 'removed from'} favorites.`,
         'success',
@@ -265,21 +282,13 @@ export function CollectionView() {
     if (!normalized || selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
-      for (let i = 0; i < selected.length; i += 8) {
-        await Promise.all(
-          selected.slice(i, i + 8).map((card) => {
-            const tags =
-              mode === 'add'
-                ? [...card.tags, normalized]
-                : card.tags.filter(
-                    (tag) => tag.toLocaleLowerCase() !== normalized.toLocaleLowerCase(),
-                  );
-            return setCardTags(card.userCardId, tags);
-          }),
-        );
-      }
+      const result = await manageCollection({
+        action: mode === 'add' ? 'add-tag' : 'remove-tag',
+        ids: selected.map((c) => c.userCardId),
+        tag: normalized,
+      });
       notify(
-        `Updated tags on ${selected.length} selected card${selected.length === 1 ? '' : 's'}.`,
+        `Updated ${result.updated} copies; skipped ${result.skipped} unchanged or full tag sets.`,
         'success',
       );
       setBulkTagMode(null);
@@ -343,27 +352,14 @@ export function CollectionView() {
     if (selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
-      let discarded = 0;
-      for (let i = 0; i < selected.length; i += 6) {
-        const results = await Promise.all(
-          selected.slice(i, i + 6).map((card) =>
-            dustCard(card.userCardId).then(
-              () => true,
-              () => false,
-            ),
-          ),
-        );
-        discarded += results.filter(Boolean).length;
-      }
-      if (discarded > 0) {
-        const balance = await getCollection({ limit: 1 });
-        setCoins(balance.coins);
-      }
+      const result = await manageCollection({
+        action: 'discard',
+        ids: selected.map((c) => c.userCardId),
+      });
+      setCoins(result.coins);
       notify(
-        discarded === selected.length
-          ? `Discarded ${discarded} card${discarded === 1 ? '' : 's'}.`
-          : `Discarded ${discarded} of ${selected.length}. Locked cards and any copy that failed to update were kept.`,
-        discarded > 0 ? 'success' : undefined,
+        `Discarded ${result.updated} copies for ${result.coinsCredited} WikiCoins; skipped ${result.skipped} locked or unavailable copies.`,
+        'success',
       );
       setSelectedIds(new Set());
       setConfirmBulkDust(false);
@@ -501,29 +497,28 @@ export function CollectionView() {
             </div>
           </div>
 
-          {userTags.length > 0 ? (
-            <div>
-              <label
-                htmlFor="collection-tag"
-                className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
-              >
-                Tag
-              </label>
-              <select
-                id="collection-tag"
-                value={tag ?? ''}
-                onChange={(event) => setTag(event.target.value || null)}
-                className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="">All tags</option>
-                {userTags.map((entry) => (
-                  <option key={entry} value={entry}>
-                    #{stripTagHashes(entry)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
+          <div>
+            <label
+              htmlFor="collection-tag"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+            >
+              Tag
+            </label>
+            <select
+              id="collection-tag"
+              value={tag ?? ''}
+              onChange={(event) => setTag(event.target.value || null)}
+              className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              <option value="">All tags</option>
+              <option value="__UNTAGGED__">Untagged</option>
+              {userTags.map((entry) => (
+                <option key={entry} value={entry}>
+                  #{stripTagHashes(entry)}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div>
             <label
@@ -593,6 +588,13 @@ export function CollectionView() {
         </p>
       ) : null}
 
+      {sessionExpired ? (
+        <p role="alert" className="text-sm text-amber-300">
+          Your session expired.{' '}
+          <Link href="/login?callbackUrl=/collection">Sign in again to view your collection.</Link>
+        </p>
+      ) : null}
+      <CollectionOrganizer stats={data?.stats} onChanged={() => void load()} />
       {/* --------------------------------------------------------------- Grid */}
       {isLoading && cards.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
@@ -613,6 +615,9 @@ export function CollectionView() {
               const card = stack.representative;
               return (
                 <li key={stack.key} className="relative">
+                  {card.lockReason ? (
+                    <p className="mb-1 text-xs text-amber-300">Locked · {card.lockReason}</p>
+                  ) : null}
                   <WikiCard
                     card={card}
                     onSelect={() => (multiSelect ? toggleStackSelection(stack) : setDetails(card))}
@@ -663,13 +668,13 @@ export function CollectionView() {
                       )
                     }
                   />
-                  {stack.copies.length > 1 ? (
+                  {(card.ownedCopyCount ?? stack.copies.length) > 1 ? (
                     <span
-                      aria-label={`${stack.copies.length} copies`}
-                      title={`${stack.copies.length} copies - variants stack separately`}
+                      aria-label={`${card.ownedCopyCount ?? stack.copies.length} copies`}
+                      title={`${card.ownedCopyCount ?? stack.copies.length} copies in your collection`}
                       className="absolute bottom-14 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
                     >
-                      ×{stack.copies.length}
+                      +{(card.ownedCopyCount ?? stack.copies.length) - 1}
                     </span>
                   ) : null}
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">
@@ -702,19 +707,25 @@ export function CollectionView() {
             {formatNumber(stackCopies)} {stackCopies === 1 ? 'copy' : 'copies'}) of{' '}
             {formatNumber(ownedCount)} collected.
           </p>
-          {cards.length < filteredCount ? (
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={() => void load(cards.length, true)}
-                disabled={isLoading}
-                className="btn-ghost"
-              >
-                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                Show more ({formatNumber(filteredCount - cards.length)} remaining)
-              </button>
-            </div>
-          ) : null}
+          <nav aria-label="Collection pages" className="flex items-center justify-center gap-3">
+            <button
+              className="btn-ghost"
+              disabled={isLoading || pageIndex === 0}
+              onClick={() => void load((pageIndex - 1) * PAGE_LIMIT)}
+            >
+              Previous
+            </button>
+            <span className="text-sm text-slate-400">
+              Page {pageIndex + 1} / {Math.max(1, Math.ceil(filteredCount / PAGE_LIMIT))}
+            </span>
+            <button
+              className="btn-ghost"
+              disabled={isLoading || (pageIndex + 1) * PAGE_LIMIT >= filteredCount}
+              onClick={() => void load((pageIndex + 1) * PAGE_LIMIT)}
+            >
+              Next
+            </button>
+          </nav>
 
           {multiSelect ? (
             <div className="fixed inset-x-3 bottom-4 z-30 mx-auto flex max-w-4xl flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2">
@@ -724,10 +735,18 @@ export function CollectionView() {
               <button
                 type="button"
                 className="btn-ghost"
-                onClick={() => setSelectedIds(new Set(cards.map((card) => card.userCardId)))}
+                onClick={() =>
+                  setSelectedIds(
+                    cards.every((c) => selectedIds.has(c.userCardId))
+                      ? new Set()
+                      : new Set(cards.map((c) => c.userCardId)),
+                  )
+                }
                 disabled={cards.length === 0}
               >
-                Select all on page
+                {cards.every((c) => selectedIds.has(c.userCardId))
+                  ? 'Deselect page'
+                  : 'Select all on page'}
               </button>
               <button
                 type="button"
@@ -957,6 +976,7 @@ export function CollectionView() {
             inAuction: details.inAuction,
             isFavorite: details.isFavorite,
             tags: details.tags,
+            lockReason: details.lockReason,
           }}
           isPro={data?.isPro ?? false}
           notify={notify}

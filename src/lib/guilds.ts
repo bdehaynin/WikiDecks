@@ -20,7 +20,7 @@
 
 import { computePower, type RarityTier } from './scoring';
 
-export const GUILD_ROLES = ['LEADER', 'OFFICER', 'MEMBER'] as const;
+export const GUILD_ROLES = ['LEADER', 'MEMBER'] as const;
 
 export type GuildRole = (typeof GUILD_ROLES)[number];
 
@@ -34,8 +34,8 @@ export const GUILD_NAME_MAX_LENGTH = 30;
 /** Guild tag: 3-4 uppercase alphanumerics (`ABC`, `WK12`). */
 export const GUILD_TAG_PATTERN = /^[A-Z0-9]{3,4}$/;
 
-/** Coins charged to found a guild (atomic with creation). */
-export const GUILD_CREATE_COST = 2500;
+/** Founding is free; retained as an API compatibility constant. */
+export const GUILD_CREATE_COST = 0;
 
 /** Roster ceiling, enforced by the join guard. */
 export const GUILD_MAX_MEMBERS = 20;
@@ -53,19 +53,19 @@ export const WISHLIST_PER_MEMBER = 1;
 
 /**
  * Leaderboard points per gifted card, by rarity. Rarer gifts move the
- * monthly board more - generosity scales with sacrifice.
+ * weekly board more - generosity scales with sacrifice.
  */
 export const GIFT_POINTS_BY_RARITY: Record<RarityTier, number> = {
-  COMMON: 5,
-  PC: 8,
-  RARE: 12,
-  SUPER_RARE: 20,
-  ULTRA_RARE: 35,
-  LEGENDARY: 60,
+  COMMON: 100,
+  PC: 200,
+  RARE: 300,
+  SUPER_RARE: 500,
+  ULTRA_RARE: 1000,
+  LEGENDARY: 2000,
 };
 
 export function giftPointsForRarity(rarity: RarityTier): number {
-  return GIFT_POINTS_BY_RARITY[rarity] ?? 5;
+  return GIFT_POINTS_BY_RARITY[rarity] ?? 100;
 }
 
 /** Monthly points: duels/battles pay participation and victory. */
@@ -76,10 +76,10 @@ export const BATTLE_VICTORY_POINTS = 15;
 export const MONTHLY_PAYOUTS = [5000, 3000, 1000] as const;
 
 /** Maximum guild description length (a tagline, not a charter). */
-export const GUILD_DESCRIPTION_MAX_LENGTH = 280;
+export const GUILD_DESCRIPTION_MAX_LENGTH = 200;
 
 /** Maximum chat message length. */
-export const GUILD_MESSAGE_MAX_LENGTH = 500;
+export const GUILD_MESSAGE_MAX_LENGTH = 1000;
 
 /** Score bounty per duel won, in the same units as card power. */
 export const DUEL_WIN_SCORE_POINTS = 250;
@@ -107,7 +107,7 @@ export type GuildInputError =
  * Parse and normalise a create-guild body.
  *
  * Names are trimmed and must be 3-30 chars; descriptions are optional
- * taglines capped at 280 chars; icon URLs must be http(s) so a
+ * taglines capped at 200 chars; icon URLs must be http(s) so a
  * `javascript:` avatar can never be stored. Tags normalise to uppercase
  * and must be 3-4 alphanumerics; access defaults to OPEN; emblems must be
  * plain JSON objects when present.
@@ -181,7 +181,7 @@ export function parseGuildInput(body: {
 export type MessageInputError =
   { ok: false; reason: 'CONTENT_REQUIRED' } | { ok: false; reason: 'CONTENT_TOO_LONG' };
 
-/** Parse and normalise a chat message: trimmed, 1-500 chars. */
+/** Parse and normalise a chat message: trimmed, 1-1000 chars. */
 export function parseMessageInput(body: {
   content?: unknown;
 }): { ok: true; content: string } | MessageInputError {
@@ -351,3 +351,19 @@ export function monthlyPayouts(
   }
   return payouts;
 }
+
+/** Monday 00:00 UTC, inclusive; end is the next Monday, exclusive. */
+export function guildWeek(now = Date.now()) {
+  const date = new Date(now);
+  const start =
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) -
+    ((date.getUTCDay() + 6) % 7) * 86_400_000;
+  return {
+    key: new Date(start).toISOString().slice(0, 10),
+    start: new Date(start),
+    end: new Date(start + 7 * 86_400_000),
+    resetInMs: start + 7 * 86_400_000 - now,
+  };
+}
+export const WEEKLY_GUILD_REWARDS = [100, 50, 25] as const;
+export const GUILD_WIN_POINTS = 500;

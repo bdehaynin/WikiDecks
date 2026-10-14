@@ -30,9 +30,9 @@ export async function POST(request: Request) {
     return fail('You must be signed in to gift a card.', 401);
   }
 
-  let body: { userCardId?: unknown };
+  let body: { userCardId?: unknown; wishlistId?: unknown };
   try {
-    body = (await request.json()) as { userCardId?: unknown };
+    body = (await request.json()) as { userCardId?: unknown; wishlistId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -41,7 +41,12 @@ export async function POST(request: Request) {
   if (!userCardId) return fail('userCardId is required.', 400);
 
   try {
-    const result = await giftWishlistCard(userId, userCardId);
+    const result = await giftWishlistCard(
+      userId,
+      userCardId,
+      Date.now(),
+      typeof body.wishlistId === 'string' ? body.wishlistId : undefined,
+    );
     switch (result.kind) {
       case 'not_member':
         return fail('Join a guild to gift cards to members.', 403, { code: 'NOT_IN_GUILD' });

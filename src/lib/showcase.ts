@@ -1,24 +1,10 @@
-/**
- * lib/showcase.ts
- * ---------------------------------------------------------------------------
- * Customizable profile card showcase: pure catalogue and validation.
- *
- * Slots are display positions (5 base, up to 10 via 1,000-coin unlocks).
- * Featured entries are `UserCard` ids - copies, not articles, so shiny and
- * full-art treatments show in the frame; a traded or dusted copy simply
- * drops out on read (ownership is re-validated, never trusted from
- * storage). Themes are static keys (`default_slate` and friends) prepared
- * for custom PNG/WebP assets: `assetUrl` wins over the gradient classes
- * when set, so art can land without a code change.
- *
- * No I/O, no database - everything here is unit-testable in isolation.
- */
+/** Named four-slot galleries, unlocked by collection size. Pure validation helpers. */
 
 /** Base display slots every profile starts with. */
-export const SHOWCASE_BASE_SLOTS = 5;
-/** Hard ceiling after coin unlocks. */
-export const SHOWCASE_MAX_SLOTS = 10;
-/** Flat price per extra slot, in coins. */
+export const SHOWCASE_BASE_SLOTS = 4;
+/** Ten galleries of four positions each. */
+export const SHOWCASE_MAX_SLOTS = 40;
+/** Legacy price constant; slots now unlock automatically without a charge. */
 export const SHOWCASE_SLOT_COST = 1000;
 /** Theme key assigned to every account. */
 export const SHOWCASE_DEFAULT_THEME = 'default_slate';
@@ -106,14 +92,10 @@ export function showcaseThemeById(themeId: string): ShowcaseTheme | null {
   return SHOWCASE_THEMES.find((theme) => theme.id === themeId) ?? null;
 }
 
-/**
- * Price to unlock the *next* slot from `slots`, or null when the showcase
- * is already at the ceiling. Flat pricing: every extra slot costs the same.
- */
+/** Compatibility helper: gallery capacity has no coin unlock price. */
 export function showcaseUnlockCost(slots: number): number | null {
-  if (!Number.isInteger(slots) || slots >= SHOWCASE_MAX_SLOTS) return null;
-  if (slots < 0) return SHOWCASE_SLOT_COST;
-  return SHOWCASE_SLOT_COST;
+  void slots;
+  return null;
 }
 
 export type ShowcaseUpdateError = 'EMPTY_BODY' | 'BAD_CARDS' | 'DUPLICATE_CARDS' | 'BAD_THEME';
@@ -189,4 +171,34 @@ export function showcaseDisplayIds(input: {
     return id;
   });
   return { ids: picks, customized: picks.some(Boolean) };
+}
+
+export const SHOWCASE_MAX_GALLERIES = 10;
+export const SHOWCASE_SLOTS_PER_GALLERY = 4;
+export const SHOWCASE_GALLERY_NAME_MAX_LENGTH = 40;
+export function galleryCountForCards(cards: number): number {
+  return Math.min(10, Math.max(1, Math.ceil(Math.max(0, cards) / 5000)));
+}
+export interface ShowcaseSnapshot {
+  copyId: string;
+  atk: number;
+  def: number;
+  rarity: string;
+  isShiny: boolean;
+  isFullArt: boolean;
+  pinnedAt: string;
+}
+export function readShowcaseSnapshots(value: unknown): Record<string, ShowcaseSnapshot> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      ([, v]) =>
+        v &&
+        typeof v === 'object' &&
+        typeof v.copyId === 'string' &&
+        typeof v.atk === 'number' &&
+        typeof v.def === 'number' &&
+        typeof v.rarity === 'string',
+    ),
+  );
 }

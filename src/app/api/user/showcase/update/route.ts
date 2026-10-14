@@ -57,9 +57,13 @@ export async function POST(request: Request) {
       case 'not_found':
         return fail('Account no longer exists.', 401);
       case 'too_many':
-        return fail(`That showcase holds ${result.max} cards. Unlock more slots first.`, 400, {
-          max: result.max,
-        });
+        return fail(
+          `That showcase holds ${result.max} cards. Grow your collection to unlock another gallery.`,
+          400,
+          {
+            max: result.max,
+          },
+        );
       case 'not_owned':
         return fail('You can only feature cards you own.', 403);
       case 'insufficient_funds':

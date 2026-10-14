@@ -1,0 +1,616 @@
+'use client';
+
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import {
+  getGuildHome,
+  manageGuild,
+  getCatalogue,
+  setGuildWishlist,
+  giftWishlistCard,
+  joinGuild,
+  leaveGuild,
+  errorMessage,
+  type GuildHome,
+  type MyGuild,
+  type PurchasedCard,
+} from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { ModalShell } from './modal-shell';
+
+const CONTROL =
+  'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-white';
+const TABS = ['home', 'chat', 'members', 'leaderboard'] as const;
+type Tab = (typeof TABS)[number];
+
+export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
+  const [data, setData] = useState<GuildHome | null>(null);
+  const [link, setLink] = useState<{ guildId: string; name: string } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setData(await getGuildHome());
+    } catch (e) {
+      setError(errorMessage(e, 'Could not load invitations.'));
+    }
+  }, []);
+  useVisiblePolling(load, 30_000);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('invite'))
+      setLink({ guildId: params.get('invite')!, name: params.get('name') || 'this guild' });
+  }, []);
+  async function respond(guildId: string, accept: boolean) {
+    setBusy(true);
+    setError('');
+    try {
+      if (accept) await joinGuild(guildId);
+      else await manageGuild({ action: 'decline', guildId });
+      setLink(null);
+      window.history.replaceState(null, '', '/guilds');
+      await load();
+      if (accept) onChanged();
+    } catch (e) {
+      setError(errorMessage(e, 'Could not respond to the invitation.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const invitations =
+    data?.invitations.map((i) => ({ guildId: i.guildId, name: i.guild.name })) ?? [];
+  if (link && !invitations.some((i) => i.guildId === link.guildId)) invitations.unshift(link);
+  return (
+    <div className="space-y-3">
+      {error ? (
+        <p role="alert" className="text-sm text-red-300">
+          {error}
+        </p>
+      ) : null}
+      {invitations.map((i) => (
+        <section key={i.guildId} className="panel flex flex-wrap items-center gap-3 p-4">
+          <p className="flex-1 text-sm text-white">
+            You have been invited to join <strong>{i.name}</strong>.
+          </p>
+          <button
+            className="btn-primary"
+            disabled={busy}
+            onClick={() => void respond(i.guildId, true)}
+          >
+            Accept
+          </button>
+          <button
+            className="btn-ghost"
+            disabled={busy}
+            onClick={() => void respond(i.guildId, false)}
+          >
+            Decline
+          </button>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function GuildHubDashboard({
+  guild,
+  onChanged,
+  chat,
+}: {
+  guild: MyGuild;
+  onChanged: () => void;
+  chat: ReactNode;
+}) {
+  const selfId = useSession().data?.user?.id;
+  const [data, setData] = useState<GuildHome | null>(null);
+  const [tab, setTab] = useState<Tab>('home');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | null>(null);
+  const [name, setName] = useState(guild.name);
+  const [description, setDescription] = useState(guild.description ?? '');
+  const [copied, setCopied] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const next = await getGuildHome();
+      setData(next);
+      if (!next.home) onChanged();
+    } catch (e) {
+      setError(errorMessage(e, 'Could not refresh the guild.'));
+    }
+  }, [onChanged]);
+  useVisiblePolling(load, 15_000);
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get('tab');
+    if (TABS.includes(value as Tab)) setTab(value as Tab);
+  }, []);
+  async function act(input: Record<string, unknown>) {
+    setBusy(true);
+    setError('');
+    try {
+      await manageGuild(input);
+      await load();
+      onChanged();
+      setModal(null);
+    } catch (e) {
+      setError(errorMessage(e, 'Could not update the guild.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function donate(copyId: string, wishlistId: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await giftWishlistCard(copyId, wishlistId);
+      await load();
+    } catch (e) {
+      setError(errorMessage(e, 'Could not give the card.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function leave() {
+    if (
+      !window.confirm(
+        guild.memberCount === 1
+          ? 'Leaving will dissolve this guild. Continue?'
+          : 'Leave the guild?',
+      )
+    )
+      return;
+    setBusy(true);
+    setError('');
+    try {
+      await leaveGuild();
+      onChanged();
+    } catch (e) {
+      setError(errorMessage(e, 'Could not leave the guild.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function selectTab(next: Tab) {
+    setTab(next);
+    window.history.replaceState(null, '', `/guilds?tab=${next}`);
+  }
+  const home = data?.home;
+  const score = data?.board.entries.find((e) => e.guildId === guild.id);
+  const reset = data ? Math.max(0, new Date(data.board.weekEnd).getTime() - Date.now()) : 0;
+  const mine = (kind: string) => home?.mine.find((m) => m.kind === kind)?._sum.points ?? 0;
+  return (
+    <div className="space-y-4">
+      <header className="panel space-y-3 p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="flex-1 text-xl font-bold text-white">{guild.name}</h2>
+          {guild.role === 'LEADER' ? (
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                setName(guild.name);
+                setDescription(guild.description ?? '');
+                setModal('edit');
+              }}
+            >
+              Edit guild
+            </button>
+          ) : null}
+          <button className="btn-primary" onClick={() => setModal('invite')}>
+            Invite friends
+          </button>
+        </div>
+        <p className="text-sm text-slate-400">
+          {guild.description || 'Collect, compete and share cards together.'}
+        </p>
+        <p className="text-xs text-slate-500">
+          {guild.memberCount} members · {guild.role === 'LEADER' ? 'You are the leader' : 'Member'}
+        </p>
+        <nav aria-label="Guild sections" className="flex gap-2 overflow-x-auto">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              onClick={() => selectTab(t)}
+              aria-current={tab === t ? 'page' : undefined}
+              className={tab === t ? 'btn-primary' : 'btn-ghost'}
+            >
+              {t === 'members'
+                ? `Members (${guild.memberCount})`
+                : t.charAt(0).toUpperCase() + t.slice(1)}
+            </button>
+          ))}
+        </nav>
+      </header>
+      {error ? (
+        <p role="alert" className="text-sm text-red-300">
+          {error}
+        </p>
+      ) : null}
+      {!data ? (
+        <p role="status" className="text-slate-400">
+          Loading guild activity…
+        </p>
+      ) : null}
+      {tab === 'home' ? (
+        <>
+          <section className="panel space-y-3 p-5" aria-label="This week">
+            <div className="flex justify-between gap-3">
+              <h3 className="font-semibold text-white">
+                This week · {formatNumber(score?.score ?? 0)} points
+              </h3>
+              <span className="text-xs text-slate-400">
+                Reset in {Math.floor(reset / 86_400_000)}d {Math.floor(reset / 3_600_000) % 24}h
+              </span>
+            </div>
+            <table className="w-full text-left text-sm text-slate-300">
+              <thead>
+                <tr>
+                  <th>Activity</th>
+                  <th>Guild</th>
+                  <th>You</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Player wins (500 points)</td>
+                  <td>{(score?.battles ?? 0) * 500}</td>
+                  <td>{mine('BATTLE')}</td>
+                </tr>
+                <tr>
+                  <td>Auction proceeds</td>
+                  <td>{score?.auctions ?? 0}</td>
+                  <td>{mine('AUCTION')}</td>
+                </tr>
+                <tr>
+                  <td>Gift influence</td>
+                  <td>{score?.influence ?? 0}</td>
+                  <td>{mine('GIFT')}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="text-xs text-slate-400">
+              {score?.gifts ?? 0} gifts this week · {formatNumber(home?.lifetimeInfluence ?? 0)}{' '}
+              lifetime influence
+            </p>
+            <p className="text-xs text-emerald-300">
+              {home?.donors.map((d) => `${d.username}: ${d.points}`).join(' · ')}
+            </p>
+          </section>
+          <section className="panel space-y-3 p-5" aria-label="Guild wishlist">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-white">Wishlist</h3>
+              <button className="btn-primary" onClick={() => setModal('wishlist')}>
+                Set my request
+              </button>
+            </div>
+            <p className="text-xs text-slate-400">
+              One request at a time. Receive one gift per UTC day. Green borders mean you have a
+              spare to give.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {home?.wishlist.map((w) => (
+                <article
+                  key={w.id}
+                  className={`space-y-2 rounded-xl border p-3 ${w.copyId ? 'border-emerald-400 bg-emerald-400/5' : 'border-surface-border'}`}
+                >
+                  <p className="text-xs text-slate-400">
+                    {w.userId === selfId ? 'My request' : w.username}
+                    {w.receivedToday ? ' · received today' : ''}
+                  </p>
+                  <Link
+                    href={`/catalog?q=${encodeURIComponent(w.title)}`}
+                    className="font-medium text-white"
+                  >
+                    {w.title}
+                  </Link>
+                  <p className="text-xs text-slate-400">
+                    {w.rarity} · ATK {w.atk} · DEF {w.def}
+                  </p>
+                  {w.userId === selfId ? (
+                    <button
+                      className="btn-ghost"
+                      disabled={busy}
+                      onClick={() => void act({ action: 'clear-wishlist' })}
+                    >
+                      Remove request
+                    </button>
+                  ) : (
+                    <button
+                      className="btn-primary"
+                      disabled={busy || !w.copyId}
+                      onClick={() => w.copyId && void donate(w.copyId, w.id)}
+                    >
+                      Give a spare
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+            {!home?.wishlist.length ? (
+              <p className="text-sm text-slate-500">No requests yet.</p>
+            ) : null}
+          </section>
+          <section className="panel space-y-3 p-5">
+            <h3 className="font-semibold text-white">Recent activity</h3>
+            {home?.activity.map((a) => (
+              <p key={a.id} className="text-sm text-slate-400">
+                <strong className="text-slate-200">{a.author.username}</strong> {a.content}{' '}
+                <time className="text-xs" dateTime={String(a.createdAt)}>
+                  {new Date(a.createdAt).toLocaleString()}
+                </time>
+              </p>
+            ))}
+            {!home?.activity.length ? (
+              <p className="text-sm text-slate-500">No activity yet.</p>
+            ) : null}
+          </section>
+        </>
+      ) : null}
+      {tab === 'chat' ? chat : null}
+      {tab === 'members' ? (
+        <section className="panel space-y-4 p-5" aria-label="Member roster">
+          {guild.roster.map((m) => (
+            <div
+              key={m.userId}
+              className="flex flex-wrap items-center gap-2 border-b border-surface-border pb-3"
+            >
+              <div className="flex-1">
+                <Link
+                  href={`/profile?userId=${encodeURIComponent(m.userId)}`}
+                  className="font-medium text-white"
+                >
+                  {m.username}
+                </Link>
+                <p className="text-xs text-slate-500">
+                  {m.role} · Joined {new Date(m.joinedAt).toLocaleDateString()}
+                </p>
+              </div>
+              {m.userId !== selfId ? (
+                <>
+                  <Link
+                    href={`/messages?with=${encodeURIComponent(m.userId)}`}
+                    className="btn-ghost"
+                  >
+                    Message
+                  </Link>
+                  <Link href="/friends" className="btn-ghost">
+                    Friends
+                  </Link>
+                  {guild.role === 'LEADER' ? (
+                    <>
+                      <button
+                        className="btn-ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          if (window.confirm(`Make ${m.username} the leader?`))
+                            void act({ action: 'transfer', userId: m.userId });
+                        }}
+                      >
+                        Transfer leadership
+                      </button>
+                      <button
+                        className="btn-ghost text-red-300"
+                        disabled={busy}
+                        onClick={() => {
+                          if (window.confirm(`Kick ${m.username} from the guild?`))
+                            void act({ action: 'kick', userId: m.userId });
+                        }}
+                      >
+                        Kick
+                      </button>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          ))}
+          {guild.role === 'LEADER' && guild.memberCount > 1 ? (
+            <p className="text-xs text-amber-300">
+              Transfer leadership to a member before leaving.
+            </p>
+          ) : null}
+          <button
+            className="btn-ghost text-red-300"
+            disabled={busy || (guild.role === 'LEADER' && guild.memberCount > 1)}
+            onClick={() => void leave()}
+          >
+            Leave guild
+          </button>
+        </section>
+      ) : null}
+      {tab === 'leaderboard' ? (
+        <section className="panel space-y-4 p-5">
+          <h3 className="font-semibold text-white">Weekly guild leaderboard</h3>
+          <details className="text-sm text-slate-400">
+            <summary className="cursor-pointer">How it works</summary>
+            <p className="mt-2">
+              Resets Monday at 00:00 UTC. Each player win earns 500 points, auction proceeds earn 1
+              point per coin, and gifts earn influence: C 100 · PC 200 · R 300 · SR 500 · UR 1,000 ·
+              L 2,000. The top three guilds receive 100 / 50 / 25 WikiCoins per member on Monday.
+              Collection power does not contribute.
+            </p>
+          </details>
+          <ol className="space-y-3">
+            {data?.board.entries.map((e, index) => (
+              <li
+                key={e.guildId}
+                className={`flex justify-between gap-3 rounded-lg p-3 ${e.guildId === guild.id ? 'bg-blue-500/10 text-blue-200' : 'text-slate-300'}`}
+              >
+                <span>
+                  {index + 1}. {e.name}
+                </span>
+                <strong>{formatNumber(e.score)} pts</strong>
+              </li>
+            ))}
+          </ol>
+          {!data?.board.entries.length ? (
+            <p className="text-sm text-slate-500">No guild has scored this week yet.</p>
+          ) : null}
+        </section>
+      ) : null}
+      {modal === 'edit' ? (
+        <ModalShell title="Edit guild" onClose={() => setModal(null)}>
+          {error ? (
+            <p role="alert" className="text-sm text-red-300">
+              {error}
+            </p>
+          ) : null}
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act({ action: 'edit', name, description });
+            }}
+          >
+            <label className="block text-sm text-slate-300">
+              Name
+              <input
+                className={CONTROL}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                minLength={3}
+                maxLength={30}
+                required
+              />
+            </label>
+            <label className="block text-sm text-slate-300">
+              Description
+              <textarea
+                className={CONTROL}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={200}
+              />
+            </label>
+            <button className="btn-primary" disabled={busy}>
+              Save
+            </button>
+          </form>
+        </ModalShell>
+      ) : null}
+      {modal === 'invite' ? (
+        <ModalShell title="Invite friends" onClose={() => setModal(null)}>
+          {error ? (
+            <p role="alert" className="text-sm text-red-300">
+              {error}
+            </p>
+          ) : null}
+          <div className="space-y-3">
+            <button
+              className="btn-primary"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    `${window.location.origin}/guilds?invite=${encodeURIComponent(guild.id)}&name=${encodeURIComponent(guild.name)}`,
+                  );
+                  setCopied(true);
+                } catch {
+                  setError('Could not copy the invitation link.');
+                }
+              }}
+            >
+              {copied ? 'Link copied' : 'Copy invite link'}
+            </button>
+            {home?.friends.map((f) => (
+              <div key={f.id} className="flex items-center justify-between text-sm text-white">
+                <span>{f.username}</span>
+                <button
+                  className="btn-ghost"
+                  disabled={busy}
+                  onClick={() => void act({ action: 'invite', userId: f.id })}
+                >
+                  Invite
+                </button>
+              </div>
+            ))}
+            {!home?.friends.length ? (
+              <p className="text-sm text-slate-400">
+                No friends to invite.{' '}
+                <Link href="/friends" className="text-blue-300">
+                  Add friends
+                </Link>{' '}
+                first.
+              </p>
+            ) : null}
+          </div>
+        </ModalShell>
+      ) : null}
+      {modal === 'wishlist' ? (
+        <GuildRequestPicker
+          onClose={() => setModal(null)}
+          onSaved={() => {
+            setModal(null);
+            void load();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [search, setSearch] = useState('');
+  const q = useDebouncedValue(search);
+  const [cards, setCards] = useState<PurchasedCard[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    void getCatalogue({ q, limit: 30 })
+      .then((r) => {
+        if (active) setCards(r.cards);
+      })
+      .catch((e) => {
+        if (active) setError(errorMessage(e, 'Could not search the catalogue.'));
+      });
+    return () => {
+      active = false;
+    };
+  }, [q]);
+  async function select(id: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await setGuildWishlist(id);
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e, 'Could not save the request.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <ModalShell title="Request a card" onClose={onClose}>
+      <div className="space-y-3">
+        <input
+          className={CONTROL}
+          aria-label="Search cards to request"
+          placeholder="Search the catalogue…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        {error ? (
+          <p role="alert" className="text-sm text-red-300">
+            {error}
+          </p>
+        ) : null}
+        <div className="max-h-80 space-y-2 overflow-y-auto">
+          {cards.map((c) => (
+            <button
+              key={c.id}
+              className="flex w-full justify-between rounded-lg bg-surface-raised p-3 text-left text-sm text-white"
+              disabled={busy}
+              onClick={() => void select(c.id)}
+            >
+              <span>{c.displayTitle}</span>
+              <span className="text-slate-400">{c.rarity}</span>
+            </button>
+          ))}
+        </div>
+        {!cards.length ? <p className="text-sm text-slate-400">No matching cards.</p> : null}
+      </div>
+    </ModalShell>
+  );
+}

@@ -21,6 +21,7 @@
  * are never stranded by the deploy.
  */
 
+import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -307,6 +308,8 @@ async function resolveMatchDuel(
       },
     });
 
+    if (winnerUserId && duel.opponentId !== BOT_ID)
+      await recordGuildActivity(tx, winnerUserId, `duel:${duel.id}`, 'BATTLE', 500);
     const coins = await mintMatchRewards(tx, duel, match.winner, rewards);
     return coins;
   });
@@ -423,6 +426,8 @@ async function resolveLegacyDuel(duel: DuelRow, rawAnswers: unknown) {
         winnerId: winnerUserId,
       },
     });
+    if (winnerUserId && duel.opponentId !== BOT_ID)
+      await recordGuildActivity(tx, winnerUserId, `duel:${duel.id}`, 'BATTLE', 500);
     return mintMatchRewards(tx, duel, resolution.winner, rewards);
   });
 

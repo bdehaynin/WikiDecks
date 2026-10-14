@@ -1,0 +1,187 @@
+import 'server-only';
+import { Prisma } from '@/generated/prisma/client';
+import { prisma } from '@/lib/prisma';
+import { normalizeTag, MAX_TAGS_PER_CARD } from '@/lib/tags';
+import { validTagColor } from '@/lib/tag-colors';
+import { isTransactionConflict } from './transaction-errors';
+import { lockUserCardRows } from './battle-copy-lock';
+
+export async function collectionStats(userId: string) {
+  const [summary] = await prisma.$queryRaw<
+    Array<{ total: number; totalUnique: number }>
+  >(Prisma.sql`
+    SELECT COUNT(*)::int AS total, COUNT(DISTINCT "cardId")::int AS "totalUnique"
+    FROM user_cards WHERE "userId" = ${userId}
+  `);
+  const [rarities, tags] = await Promise.all([
+    prisma.$queryRaw<Array<{ rarity: string; count: number }>>(Prisma.sql`
+      SELECT c.rarity::text, COUNT(*)::int AS count FROM user_cards uc JOIN cards c ON c.id = uc."cardId"
+      WHERE uc."userId" = ${userId} GROUP BY c.rarity
+    `),
+    prisma.$queryRaw<Array<{ name: string; color: string; cardCount: number }>>(Prisma.sql`
+      WITH usage AS (
+        SELECT lower(tag) AS key, min(tag) AS name, COUNT(DISTINCT uc.id)::int AS count
+        FROM user_cards uc CROSS JOIN LATERAL unnest(uc.tags) tag
+        WHERE uc."userId" = ${userId} GROUP BY lower(tag)
+      ) SELECT COALESCE(t.label, usage.name, t.name) AS name, COALESCE(t.color, '#60a5fa') AS color,
+        COALESCE(usage.count, 0)::int AS "cardCount"
+      FROM (SELECT * FROM user_tag_colors WHERE "userId" = ${userId}) t
+      FULL JOIN usage ON t.name = usage.key ORDER BY "cardCount" DESC, name
+    `),
+  ]);
+  return {
+    total: summary?.total ?? 0,
+    totalUnique: summary?.totalUnique ?? 0,
+    rarityCounts: Object.fromEntries(rarities.map((r) => [r.rarity, r.count])),
+    tagOptions: tags,
+  };
+}
+
+/** Batch lock labels share the same lifecycle rules as sale/trade/discard guards. */
+export async function collectionLocks(tx: Prisma.TransactionClient, ids: string[]) {
+  if (!ids.length) return [];
+  return tx.$queryRaw<Array<{ userCardId: string; reason: string }>>(Prisma.sql`
+    SELECT "userCardId", 'Auction'::text AS reason FROM auctions WHERE status = 'ACTIVE' AND "userCardId" IN (${Prisma.join(ids)})
+    UNION SELECT tc."userCardId", 'Pending trade' FROM trade_cards tc JOIN trades t ON t.id = tc."tradeId"
+      WHERE t.status = 'PENDING' AND tc."userCardId" IN (${Prisma.join(ids)})
+    UNION SELECT copy, 'Active battle' FROM tactical_duels d, LATERAL unnest(d."challengerDeck" || d."opponentDeck") copy
+      WHERE d.status = 'ACTIVE' AND copy IN (${Prisma.join(ids)})
+    UNION SELECT rm."userCardId", 'Battle room' FROM room_members rm JOIN battle_rooms r ON r.id = rm."roomId"
+      WHERE (r.status = 'ACTIVE' OR (r.status = 'LOBBY' AND rm.ready)) AND rm."userCardId" IN (${Prisma.join(ids)})
+    UNION SELECT copy, 'Active battle' FROM wiki_battles b, LATERAL unnest(b."cardIds") copy
+      WHERE b.status IN ('active', 'deck_selection') AND b."expiresAt" > CURRENT_TIMESTAMP AND copy IN (${Prisma.join(ids)})
+    UNION SELECT copy, 'Group battle' FROM wiki_parties p, LATERAL unnest(p."cardIds") copy
+      WHERE p.status IN ('lobby', 'question', 'reveal') AND p."expiresAt" > CURRENT_TIMESTAMP AND copy IN (${Prisma.join(ids)})
+  `);
+}
+
+export async function bulkCollectionAction(
+  userId: string,
+  ids: string[],
+  action: string,
+  tag?: string,
+) {
+  return collectionTransaction(async (tx) => {
+    await lockUserCardRows(tx, ids);
+    const copies = await tx.userCard.findMany({
+      where: { userId, id: { in: ids } },
+      select: { id: true, tags: true, inAuction: true, isFavorite: true },
+    });
+    let updated = 0;
+    if (action === 'discard') {
+      const locked = new Set(
+        (
+          await collectionLocks(
+            tx,
+            copies.map((c) => c.id),
+          )
+        ).map((c) => c.userCardId),
+      );
+      const eligible = copies.filter((c) => !c.isFavorite && !c.inAuction && !locked.has(c.id));
+      const removed = await tx.userCard.deleteMany({
+        where: {
+          userId,
+          id: { in: eligible.map((c) => c.id) },
+          isFavorite: false,
+          inAuction: false,
+        },
+      });
+      updated = removed.count;
+      if (updated)
+        await tx.user.update({ where: { id: userId }, data: { coins: { increment: updated } } });
+    } else if (action === 'favorite' || action === 'unfavorite') {
+      const result = await tx.userCard.updateMany({
+        where: { userId, id: { in: copies.map((c) => c.id) } },
+        data: { isFavorite: action === 'favorite' },
+      });
+      updated = result.count;
+    } else {
+      const name = normalizeTag(tag);
+      if (!name) throw new Error('Choose a tag of at most 48 characters.');
+      for (const copy of copies) {
+        const existing = copy.tags.some((t) => t.toLowerCase() === name.toLowerCase());
+        if (action === 'add-tag' && (existing || copy.tags.length >= MAX_TAGS_PER_CARD)) continue;
+        if (action === 'remove-tag' && !existing) continue;
+        const tags =
+          action === 'add-tag'
+            ? [...copy.tags, name]
+            : copy.tags.filter((t) => t.toLowerCase() !== name.toLowerCase());
+        await tx.userCard.update({ where: { id: copy.id }, data: { tags } });
+        updated++;
+      }
+    }
+    const owner = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { coins: true },
+    });
+    return {
+      updated,
+      skipped: ids.length - updated,
+      coinsCredited: action === 'discard' ? updated : 0,
+      coins: owner.coins,
+    };
+  });
+}
+
+export class TagActionError extends Error {}
+export async function manageCollectionTag(
+  userId: string,
+  action: string,
+  rawName: unknown,
+  rawNext: unknown,
+  color: unknown,
+) {
+  const name = normalizeTag(rawName),
+    next = normalizeTag(rawNext);
+  if (!name || (action === 'rename' && !next))
+    throw new TagActionError('Use a tag name of 1–48 characters.');
+  if ((action === 'create' || action === 'color') && !validTagColor(color))
+    throw new TagActionError('Use a valid #rrggbb color.');
+  return collectionTransaction(async (tx) => {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`);
+    const key = name.toLowerCase(),
+      nextKey = next?.toLowerCase();
+    if (action === 'create' || (action === 'rename' && nextKey !== key)) {
+      const existing = await tx.$queryRaw<Array<{ found: boolean }>>(Prisma.sql`
+        SELECT true AS found FROM user_tag_colors WHERE "userId" = ${userId} AND name = ${nextKey ?? key}
+        UNION SELECT true FROM user_cards WHERE "userId" = ${userId} AND EXISTS (SELECT 1 FROM unnest(tags) t WHERE lower(t) = ${nextKey ?? key}) LIMIT 1
+      `);
+      if (existing.length) throw new TagActionError('A tag with that name already exists.');
+    }
+    if (action === 'create' || action === 'color') {
+      await tx.userTagColor.upsert({
+        where: { userId_name: { userId, name: key } },
+        create: { userId, name: key, label: name, color: String(color).toLowerCase() },
+        update: { label: name, color: String(color).toLowerCase() },
+      });
+    } else {
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE user_cards SET tags = ARRAY(SELECT DISTINCT CASE WHEN lower(t) = ${key} THEN ${action === 'delete' ? null : next} ELSE t END
+          FROM unnest(tags) t WHERE ${action !== 'delete'} OR lower(t) <> ${key})
+        WHERE "userId" = ${userId} AND EXISTS (SELECT 1 FROM unnest(tags) t WHERE lower(t) = ${key})
+      `);
+      if (action === 'rename') {
+        const old = await tx.userTagColor.findUnique({
+          where: { userId_name: { userId, name: key } },
+        });
+        await tx.userTagColor.deleteMany({ where: { userId, name: key } });
+        await tx.userTagColor.create({
+          data: { userId, name: nextKey!, label: next!, color: old?.color ?? '#60a5fa' },
+        });
+      } else await tx.userTagColor.deleteMany({ where: { userId, name: key } });
+    }
+    return { ok: true };
+  });
+}
+
+async function collectionTransaction<T>(
+  run: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await prisma.$transaction(run, { timeout: 30_000 });
+    } catch (error) {
+      if (attempt >= 2 || !isTransactionConflict(error)) throw error;
+    }
+  }
+}

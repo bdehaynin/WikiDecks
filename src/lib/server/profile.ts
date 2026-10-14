@@ -1,22 +1,14 @@
-/**
- * lib/server/profile.ts
- * ---------------------------------------------------------------------------
- * Profile assembly: level, lifetime stats, showcase cards and catalogue
- * completion.
- *
- * Experience equals the leaderboard score (collection power + duel bounty),
- * so the level on a profile always agrees with the rank on the board. Stats
- * that need no formula (duels played, auctions won, trades completed) come
- * from row counts; the top-5 showcase is scored in JS because card power
- * has no SQL equivalent.
- */
+/** Profile assembly: database-aggregated stats and experience, plus owned pinned copies. */
 
 import 'server-only';
 
+import { collectionStats } from './collection-tools';
 import type { AvatarCardView } from '@/lib/avatar';
-import { experienceFor, levelForXp } from '@/lib/levels';
+import { Prisma } from '@/generated/prisma/client';
+import { RARITY_POWER_BONUS } from '@/lib/scoring';
+import { DUEL_WIN_SCORE_POINTS } from '@/lib/guilds';
+import { levelForXp } from '@/lib/levels';
 import { prisma } from '@/lib/prisma';
-import { countDistinctOwnedCards } from '@/lib/profile-completion';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { resolveShowcase, type ShowcaseCardView, type ShowcaseView } from './showcase';
 
@@ -38,6 +30,10 @@ export interface PlayerProfile {
     avatar: string | null;
     avatarCard: AvatarCardView | null;
   };
+  joinedAt: string;
+  lastSeenAt: string | null;
+  public: boolean;
+  collectionStats: Awaited<ReturnType<typeof collectionStats>>;
   level: number;
   levelProgress: { current: number; needed: number };
   experience: number;
@@ -58,32 +54,14 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       avatarFocalY: true,
       avatarCard: { select: avatarCardSelect },
       showcaseSlots: true,
+      showcaseSnapshots: true,
+      showcaseGalleryNames: true,
+      profilePublic: true,
+      createdAt: true,
+      lastSeenAt: true,
       showcaseCards: true,
       showcaseTheme: true,
       showcaseThemes: true,
-      collection: {
-        select: {
-          id: true,
-          isFullArt: true,
-          isShiny: true,
-          card: {
-            select: {
-              id: true,
-              snippet: true,
-              pageviews: true,
-              pageUrl: true,
-              displayTitle: true,
-              imageUrl: true,
-              customImageUrl: true,
-              wikiTitle: true,
-              rarity: true,
-              atk: true,
-              def: true,
-              isSensitive: true,
-            },
-          },
-        },
-      },
       _count: { select: { collection: true, duelsWon: true } },
     },
   });
@@ -100,24 +78,63 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     prisma.card.count(),
   ]);
 
-  const experience = experienceFor(
-    user.collection.map((row) => row.card),
-    user._count.duelsWon,
-  );
+  const [stats, totals, copies] = await Promise.all([
+    collectionStats(userId),
+    prisma.$queryRaw<Array<{ power: bigint }>>(Prisma.sql`
+      SELECT COALESCE(SUM(c.atk + c.def + CASE c.rarity::text
+        WHEN 'COMMON' THEN ${RARITY_POWER_BONUS.COMMON} WHEN 'PC' THEN ${RARITY_POWER_BONUS.PC}
+        WHEN 'RARE' THEN ${RARITY_POWER_BONUS.RARE} WHEN 'SUPER_RARE' THEN ${RARITY_POWER_BONUS.SUPER_RARE}
+        WHEN 'ULTRA_RARE' THEN ${RARITY_POWER_BONUS.ULTRA_RARE} WHEN 'LEGENDARY' THEN ${RARITY_POWER_BONUS.LEGENDARY}
+        ELSE 0 END), 0)::bigint AS power
+      FROM user_cards uc JOIN cards c ON c.id = uc."cardId" WHERE uc."userId" = ${userId}
+    `),
+    prisma.userCard.findMany({
+      where: { userId, id: { in: user.showcaseCards.filter(Boolean) } },
+      select: {
+        id: true,
+        isFullArt: true,
+        isShiny: true,
+        card: {
+          select: {
+            id: true,
+            wikiTitle: true,
+            displayTitle: true,
+            snippet: true,
+            pageviews: true,
+            pageUrl: true,
+            imageUrl: true,
+            customImageUrl: true,
+            rarity: true,
+            atk: true,
+            def: true,
+            isSensitive: true,
+          },
+        },
+      },
+    }),
+  ]);
+  const experience = Number(totals[0]?.power ?? 0) + user._count.duelsWon * DUEL_WIN_SCORE_POINTS;
   const { level, current, needed } = levelForXp(experience);
-  const uniqueCardsOwned = countDistinctOwnedCards(user.collection.map((row) => row.card.id));
+  const uniqueCardsOwned = stats.totalUnique;
 
   // Showcase uses only explicitly selected copies, in their stored slots.
   const showcase = resolveShowcase({
     storedIds: user.showcaseCards,
     slots: user.showcaseSlots,
+    totalCards: user._count.collection,
+    snapshots: user.showcaseSnapshots,
+    galleryNames: user.showcaseGalleryNames,
     themeId: user.showcaseTheme,
     themeIds: user.showcaseThemes,
-    copies: user.collection,
+    copies,
   });
 
   return {
     profile: {
+      joinedAt: user.createdAt.toISOString(),
+      lastSeenAt: user.lastSeenAt?.toISOString() ?? null,
+      public: user.profilePublic,
+      collectionStats: stats,
       user: {
         id: user.id,
         username: user.username,

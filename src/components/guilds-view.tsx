@@ -17,20 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import {
-  ArrowLeftRight,
-  Crown,
-  Loader2,
-  LogIn,
-  LogOut,
-  Plus,
-  Search,
-  Send,
-  Shield,
-  Trophy,
-  Users,
-  X,
-} from 'lucide-react';
+import { Loader2, LogIn, Plus, Search, Send, Users, X } from 'lucide-react';
 
 import {
   ApiError,
@@ -39,7 +26,6 @@ import {
   getGuildMessages,
   getMyGuild,
   joinGuild,
-  leaveGuild,
   listGuilds,
   postGuildMessage,
   type GuildChatMessage,
@@ -50,11 +36,10 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
-import { GUILD_CREATE_COST } from '@/lib/guilds';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
-import { TradeProposalModal } from './trade-proposal-modal';
+import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { useToast } from './toast-provider';
 
 const CHAT_POLL_MS = 5_000;
@@ -69,6 +54,10 @@ export function GuildsView() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
   const [showCreate, setShowCreate] = useState(false);
+  const [returnUrl, setReturnUrl] = useState('/guilds');
+  useEffect(() => {
+    setReturnUrl(`/guilds${window.location.search}`);
+  }, []);
 
   const isSignedIn = Boolean(session?.user);
 
@@ -89,10 +78,7 @@ export function GuildsView() {
     }
   }, [debouncedSearch]);
 
-  useEffect(() => {
-    setIsLoading(true);
-    void refresh();
-  }, [refresh]);
+  useVisiblePolling(refresh, 15_000, status === 'authenticated');
 
   if (status === 'loading') {
     return (
@@ -114,11 +100,17 @@ export function GuildsView() {
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
-          <Link href="/login?callbackUrl=/guilds" className="btn-primary">
+          <Link
+            href={`/login?callbackUrl=${encodeURIComponent(returnUrl)}`}
+            className="btn-primary"
+          >
             <LogIn className="h-4 w-4" aria-hidden />
             Sign in
           </Link>
-          <Link href="/register" className="btn-ghost">
+          <Link
+            href={`/register?callbackUrl=${encodeURIComponent(returnUrl)}`}
+            className="btn-ghost"
+          >
             Create an account
           </Link>
         </div>
@@ -143,24 +135,25 @@ export function GuildsView() {
           <span className="sr-only">Loading guilds</span>
         </div>
       ) : myGuild ? (
-        <GuildDashboard
+        <GuildHubDashboard
           guild={myGuild}
-          onChanged={() => {
-            setIsLoading(true);
-            void refresh();
-          }}
+          onChanged={refresh}
+          chat={<GuildChat guildId={myGuild.id} />}
         />
       ) : (
-        <GuildBrowser
-          directory={directory}
-          search={search}
-          onSearch={setSearch}
-          onCreate={() => setShowCreate(true)}
-          onJoined={() => {
-            setIsLoading(true);
-            void refresh();
-          }}
-        />
+        <>
+          <GuildInvitations onChanged={refresh} />
+          <GuildBrowser
+            directory={directory}
+            search={search}
+            onSearch={setSearch}
+            onCreate={() => setShowCreate(true)}
+            onJoined={() => {
+              setIsLoading(true);
+              void refresh();
+            }}
+          />
+        </>
       )}
 
       {showCreate ? (
@@ -282,9 +275,9 @@ function GuildBrowser({
                   </dd>
                 </div>
                 <div className="ml-auto">
-                  <dt className="sr-only">Score</dt>
+                  <dt className="sr-only">Weekly score</dt>
                   <dd className="font-mono tabular-nums text-amber-300">
-                    {formatNumber(guild.score)}
+                    {formatNumber(guild.score)} pts / week
                   </dd>
                 </div>
               </dl>
@@ -401,7 +394,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
           <div>
             <h2 className="text-base font-semibold text-white">Create a guild</h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Creating a guild costs {formatNumber(GUILD_CREATE_COST)} WikiCoins.
+              Create a guild for free and invite your friends.
             </p>
           </div>
           <button
@@ -436,7 +429,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               htmlFor="guild-tag"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
             >
-              Guild tag (3-4 letters or digits)
+              Guild tag (optional, 3-4 letters or digits)
             </label>
             <input
               id="guild-tag"
@@ -453,13 +446,13 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               htmlFor="guild-description"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
             >
-              Tagline (optional, 280 characters)
+              Description (optional, 200 characters)
             </label>
             <textarea
               id="guild-description"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              maxLength={280}
+              maxLength={200}
               rows={3}
               placeholder="What does your guild stand for?"
               className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -490,194 +483,6 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
 // ---------------------------------------------------------------------------
 // Dashboard (members)
 // ---------------------------------------------------------------------------
-
-function GuildDashboard({ guild, onChanged }: { guild: MyGuild; onChanged: () => void }) {
-  const [isLeaving, setIsLeaving] = useState(false);
-  const [leaveError, setLeaveError] = useState<string | null>(null);
-  const [confirmingLeave, setConfirmingLeave] = useState(false);
-  const [tradeTarget, setTradeTarget] = useState<{ id: string; username: string } | null>(null);
-  const { notify } = useToast();
-  const { data: session } = useSession();
-  const selfId = session?.user?.id ?? null;
-
-  async function leave() {
-    setIsLeaving(true);
-    setLeaveError(null);
-    try {
-      await leaveGuild();
-      notify('You left the guild.', 'success');
-      onChanged();
-    } catch (cause) {
-      const message = errorMessage(cause, 'Could not leave the guild.');
-      setLeaveError(message);
-      notify(message);
-    } finally {
-      setIsLeaving(false);
-      setConfirmingLeave(false);
-    }
-  }
-
-  return (
-    <div className="space-y-6">
-      {/* ---------------------------------------------------------- Header */}
-      <div className="panel flex flex-wrap items-center gap-4 p-4">
-        <GuildBadge name={guild.name} iconUrl={guild.iconUrl} />
-        <div className="min-w-0 flex-1">
-          <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold text-white">
-            {guild.name}
-            {guild.role === 'LEADER' ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
-                <Crown className="h-3 w-3" aria-hidden />
-                Leader
-              </span>
-            ) : null}
-          </h2>
-          {guild.description ? (
-            <p className="mt-0.5 text-sm text-slate-400">{guild.description}</p>
-          ) : null}
-        </div>
-        <dl className="flex gap-5 text-sm">
-          <div className="text-center">
-            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Score</dt>
-            <dd className="font-mono text-lg font-semibold tabular-nums text-amber-300">
-              {formatNumber(guild.score)}
-            </dd>
-          </div>
-          <div className="text-center">
-            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Members</dt>
-            <dd className="font-mono text-lg font-semibold tabular-nums text-white">
-              {formatNumber(guild.memberCount)}
-            </dd>
-          </div>
-          <div className="text-center">
-            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Cards</dt>
-            <dd className="font-mono text-lg font-semibold tabular-nums text-white">
-              {formatNumber(guild.cardCount)}
-            </dd>
-          </div>
-        </dl>
-        {confirmingLeave ? (
-          <div className="flex w-full flex-wrap items-center gap-2 rounded-lg bg-red-500/10 px-3 py-2 ring-1 ring-inset ring-red-500/30">
-            <p className="flex-1 text-xs text-red-200">
-              {guild.role === 'LEADER' && guild.memberCount > 1
-                ? 'Leadership will pass to the member who joined first. Leave the guild?'
-                : guild.memberCount === 1
-                  ? 'You are the last member. Leaving will disband this guild.'
-                  : 'Leave the guild?'}
-            </p>
-            <button
-              type="button"
-              onClick={() => void leave()}
-              disabled={isLeaving}
-              className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500"
-            >
-              {isLeaving ? 'Leaving…' : 'Confirm'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmingLeave(false)}
-              className="btn-ghost text-xs"
-            >
-              Stay
-            </button>
-          </div>
-        ) : (
-          <button type="button" onClick={() => setConfirmingLeave(true)} className="btn-ghost">
-            <LogOut className="h-4 w-4" aria-hidden />
-            Leave guild
-          </button>
-        )}
-      </div>
-
-      {leaveError ? (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
-        >
-          {leaveError}
-        </p>
-      ) : null}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* ---------------------------------------------------------- Members */}
-        <section className="panel space-y-3 p-4" aria-label="Member roster">
-          <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-            <Shield className="h-4 w-4 text-blue-400" aria-hidden />
-            Members
-          </h3>
-          <ul className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border">
-            {guild.roster.map((member) => (
-              <li key={member.userId} className="flex items-center gap-3 px-3 py-2">
-                <span
-                  aria-hidden
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600/30 text-xs font-semibold uppercase text-blue-200 ring-1 ring-blue-500/40"
-                >
-                  {member.username.charAt(0)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-1.5 truncate text-sm text-slate-200">
-                    {member.username}
-                    {member.role !== 'MEMBER' ? (
-                      <span
-                        className={cn(
-                          'rounded-full px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider ring-1 ring-inset',
-                          member.role === 'LEADER'
-                            ? 'bg-amber-400/10 text-amber-300 ring-amber-400/30'
-                            : 'bg-slate-400/10 text-slate-300 ring-slate-400/30',
-                        )}
-                      >
-                        {member.role}
-                      </span>
-                    ) : null}
-                  </p>
-                  <p className="text-[11px] tabular-nums text-slate-500">
-                    {formatNumber(member.cardCount)} cards · {formatNumber(member.duelsWon)} duels
-                    won
-                  </p>
-                </div>
-                <span className="shrink-0 font-mono text-sm tabular-nums text-amber-300">
-                  {formatNumber(member.score)}
-                </span>
-                {selfId !== null && member.userId !== selfId ? (
-                  <button
-                    type="button"
-                    onClick={() => setTradeTarget({ id: member.userId, username: member.username })}
-                    title={`Propose a trade to ${member.username}`}
-                    aria-label={`Propose a trade to ${member.username}`}
-                    className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-surface-raised hover:text-blue-300"
-                  >
-                    <ArrowLeftRight className="h-4 w-4" aria-hidden />
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {/* ------------------------------------------------------------ Chat */}
-        <GuildChat guildId={guild.id} />
-      </div>
-
-      {tradeTarget ? (
-        <TradeProposalModal
-          receiverId={tradeTarget.id}
-          receiverUsername={tradeTarget.username}
-          onClose={() => setTradeTarget(null)}
-          onCreated={() => setTradeTarget(null)}
-        />
-      ) : null}
-
-      {/* ----------------------------------------- Guild achievements */}
-      <section className="panel space-y-2 p-4" aria-label="Guild achievements">
-        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-          <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
-          Guild achievements
-        </h3>
-        <p className="text-sm text-slate-500">Guild achievements are not available yet.</p>
-      </section>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Chat room
@@ -717,7 +522,9 @@ function GuildChat({ guildId }: { guildId: string }) {
       const result = await postGuildMessage(guildId, content);
       setDraft('');
       // Append locally for instant feedback, then reconcile on next poll.
-      setMessages((current) => [...current, result.message]);
+      setMessages((current) =>
+        current.some((m) => m.id === result.message.id) ? current : [...current, result.message],
+      );
     } catch (cause) {
       const message = errorMessage(cause, 'Could not send the message.');
       setFeedback(message);
@@ -737,8 +544,15 @@ function GuildChat({ guildId }: { guildId: string }) {
         aria-label="Recent messages"
       >
         {messages.length > 0 ? (
-          messages.map((message) => (
+          messages.map((message, index) => (
             <div key={message.id} className="text-sm">
+              {index === 0 ||
+              new Date(messages[index - 1]!.createdAt).toDateString() !==
+                new Date(message.createdAt).toDateString() ? (
+                <p className="my-3 text-center text-xs text-slate-500">
+                  {new Date(message.createdAt).toLocaleDateString()}
+                </p>
+              ) : null}
               <span className="font-medium text-blue-300">{message.author.username}</span>{' '}
               <span className="text-[11px] tabular-nums text-slate-600">
                 {new Date(message.createdAt).toLocaleTimeString([], {
@@ -746,7 +560,7 @@ function GuildChat({ guildId }: { guildId: string }) {
                   minute: '2-digit',
                 })}
               </span>
-              <p className="break-words text-slate-200">{message.content}</p>
+              <p className="whitespace-pre-wrap break-words text-slate-200">{message.content}</p>
             </div>
           ))
         ) : (
@@ -765,11 +579,17 @@ function GuildChat({ guildId }: { guildId: string }) {
       ) : null}
 
       <form onSubmit={send} className="flex gap-2">
-        <input
-          type="text"
+        <textarea
+          rows={2}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          maxLength={500}
+          maxLength={1000}
           placeholder="Message your guild…"
           aria-label="Message your guild"
           className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"

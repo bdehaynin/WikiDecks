@@ -10,8 +10,9 @@
  * listings cannot overshoot the tier cap beyond the race window.
  */
 
-import { prisma } from '@/lib/prisma';
+import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
+import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
@@ -499,6 +500,14 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
       where: { id: auction.sellerId },
       data: { coins: { increment: outcome.price } },
     });
+    await recordGuildActivity(
+      tx,
+      auction.sellerId,
+      `auction:${auction.id}`,
+      'AUCTION',
+      outcome.price,
+      now,
+    );
     await tx.marketSale.create({
       data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
     });
@@ -643,6 +652,13 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
         where: { id: auction.sellerId },
         data: { coins: { increment: sellerReceives } },
       });
+      await recordGuildActivity(
+        tx,
+        auction.sellerId,
+        `auction:${auction.id}`,
+        'AUCTION',
+        sellerReceives,
+      );
       await tx.marketSale.create({
         data: { cardId: auction.userCard.cardId, price, soldAt: new Date() },
       });

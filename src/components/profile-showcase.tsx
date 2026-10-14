@@ -15,11 +15,10 @@
  */
 
 import { useState } from 'react';
-import { Lock, Plus, Trophy, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 
 import type { ProfileShowcaseView } from '@/lib/api-client';
 import {
-  SHOWCASE_SLOT_COST,
   SHOWCASE_THEMES,
   defaultShowcaseTheme,
   showcaseThemeById,
@@ -42,10 +41,10 @@ export function showcaseFrameStyle(theme: ShowcaseTheme): React.CSSProperties {
 export function ProfileShowcaseComponent({
   showcase,
   isSelf,
-  isUnlocking,
   onEdit,
-  onUnlock,
   onPickSlot,
+  onRemoveSlot,
+  onRename,
 }: {
   showcase: ProfileShowcaseView;
   isSelf: boolean;
@@ -53,103 +52,150 @@ export function ProfileShowcaseComponent({
   onEdit: () => void;
   onUnlock: () => void;
   onPickSlot?: (slot: number) => void;
+  onRemoveSlot?: (slot: number) => void;
+  onRename?: (index: number, name: string) => Promise<void>;
 }) {
   const theme = showcaseThemeById(showcase.theme) ?? defaultShowcaseTheme();
-  const filled = showcase.cards.slice(0, showcase.slots);
-  const slots = Array.from({ length: showcase.slots }, (_, index) =>
-    filled.find((card, cardIndex) => (card.slotIndex ?? cardIndex) === index),
-  );
-  const lockedCount = Math.max(0, showcase.maxSlots - showcase.slots);
-
+  const [editing, setEditing] = useState<number | null>(null);
+  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
+  const galleries =
+    showcase.galleries ??
+    Array.from({ length: Math.ceil(showcase.slots / 4) }, (_, index) => ({
+      index,
+      name: `Gallery ${index + 1}`,
+    }));
   return (
     <section className="panel overflow-hidden p-0" aria-label="Card showcase">
       <div
-        className={cn('bg-gradient-to-br p-4', theme.frameClass)}
+        className={cn('space-y-5 bg-gradient-to-br p-4', theme.frameClass)}
         style={showcaseFrameStyle(theme)}
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-            <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
-            Card showcase
-          </h3>
-          <span className="ml-auto flex items-center gap-2">
-            <span className="font-mono text-[11px] tabular-nums text-slate-400">
-              {filled.length}/{showcase.slots} featured
-            </span>
-            {isSelf ? (
-              <button
-                type="button"
-                onClick={onEdit}
-                className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/20"
-              >
-                Appearance
-              </button>
-            ) : null}
-          </span>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-semibold text-white">Card showcase</h3>
+          {isSelf ? (
+            <button className="btn-ghost" onClick={onEdit}>
+              Appearance
+            </button>
+          ) : null}
         </div>
-
-        {filled.length === 0 && !isSelf ? (
-          <p className="py-6 text-center text-sm text-slate-400">No featured cards yet.</p>
-        ) : (
-          <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {slots.map((card, index) => (
-              <li key={index} className="min-w-0">
-                {card ? (
-                  <WikiCard
-                    card={{
-                      ...card,
-                      rarity: card.rarity as RarityTier,
-                      raritySlug: RARITY_SLUGS[card.rarity as RarityTier],
-                      categories: [],
-                      isFavorite: false,
-                      acquiredAt: null,
-                      degraded: [],
-                    }}
-                    action={null}
-                    onSelect={isSelf && onPickSlot ? () => onPickSlot(index) : undefined}
-                    selectLabel={`Change showcase slot ${index + 1}`}
+        <p className="text-xs text-slate-400">
+          Stats and printing are saved when a card is pinned. One four-card gallery per 5,000
+          collected cards, up to ten galleries.
+        </p>
+        {galleries.map((gallery) => (
+          <div key={gallery.index} className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {editing === gallery.index ? (
+                <form
+                  className="flex gap-2"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    if (!onRename || saving) return;
+                    setSaving(true);
+                    try {
+                      await onRename(gallery.index, name);
+                      setEditing(null);
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                >
+                  <input
+                    aria-label="Gallery name"
+                    maxLength={40}
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="rounded-lg bg-surface-sunken px-3 py-2 text-sm text-white"
                   />
-                ) : isSelf ? (
-                  <button
-                    type="button"
-                    className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 p-3 text-slate-400 transition hover:border-emerald-400 hover:text-emerald-300"
-                    onClick={() => (onPickSlot ? onPickSlot(index) : onEdit())}
-                    aria-label={`Choose card for showcase slot ${index + 1}`}
-                  >
-                    <Plus className="h-6 w-6" aria-hidden />
-                    <span className="text-sm">Choose a card</span>
+                  <button className="btn-primary" disabled={saving}>
+                    Save name
                   </button>
-                ) : (
-                  <div className="flex aspect-[5/7] items-center justify-center rounded-2xl border border-dashed border-white/10 text-sm text-slate-500">
-                    Empty slot
-                  </div>
-                )}
-              </li>
-            ))}
-            {Array.from({ length: lockedCount }, (_, i) => (
-              <li
-                key={`locked-${i}`}
-                className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl bg-black/30 px-3 py-6 text-center ring-1 ring-white/5"
-              >
-                <Lock className="h-4 w-4 text-slate-600" aria-hidden />
-                {isSelf ? (
-                  <button
-                    type="button"
-                    onClick={onUnlock}
-                    disabled={isUnlocking}
-                    className="text-xs font-semibold text-amber-300 transition-colors hover:text-amber-200 disabled:opacity-50"
-                  >
-                    {isUnlocking
-                      ? 'Unlocking…'
-                      : `+ Unlock Slot (${formatWikicoins(SHOWCASE_SLOT_COST)})`}
+                  <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>
+                    Cancel
                   </button>
-                ) : (
-                  <span className="text-xs text-slate-600">Locked slot</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                </form>
+              ) : (
+                <>
+                  <h4 className="font-medium text-white">{gallery.name}</h4>
+                  {isSelf && onRename ? (
+                    <button
+                      className="btn-ghost"
+                      onClick={() => {
+                        setName(gallery.name);
+                        setEditing(gallery.index);
+                      }}
+                    >
+                      Rename
+                    </button>
+                  ) : null}
+                </>
+              )}
+            </div>
+            <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {Array.from(
+                { length: Math.min(4, showcase.slots - gallery.index * 4) },
+                (_, offset) => {
+                  const index = gallery.index * 4 + offset;
+                  const card = showcase.cards.find((c, i) => (c.slotIndex ?? i) === index);
+                  return (
+                    <li key={index} className="relative min-w-0">
+                      {card ? (
+                        <>
+                          <WikiCard
+                            card={{
+                              ...card,
+                              rarity: card.rarity as RarityTier,
+                              raritySlug: RARITY_SLUGS[card.rarity as RarityTier],
+                              categories: [],
+                              isFavorite: false,
+                              acquiredAt: null,
+                              degraded: [],
+                            }}
+                            action={null}
+                            onSelect={isSelf && onPickSlot ? () => onPickSlot(index) : undefined}
+                            selectLabel={`Change showcase slot ${index + 1}`}
+                          />
+                          {isSelf && onRemoveSlot ? (
+                            <button
+                              className="absolute right-2 top-2 z-10 rounded-full bg-black/80 p-2 text-white"
+                              aria-label={`Remove showcase slot ${index + 1}`}
+                              onClick={() => onRemoveSlot(index)}
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          ) : null}
+                        </>
+                      ) : isSelf ? (
+                        <button
+                          className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 text-slate-400 hover:border-emerald-400 hover:text-emerald-300"
+                          onClick={() => (onPickSlot ? onPickSlot(index) : onEdit())}
+                          aria-label={`Choose card for showcase slot ${index + 1}`}
+                        >
+                          <Plus className="h-6 w-6" />
+                          <span>Choose a card</span>
+                        </button>
+                      ) : (
+                        <div className="flex aspect-[5/7] items-center justify-center rounded-2xl border border-dashed border-white/10 text-sm text-slate-500">
+                          Empty slot
+                        </div>
+                      )}
+                    </li>
+                  );
+                },
+              )}
+            </ul>
+          </div>
+        ))}
+        {!showcase.cards.length && !isSelf ? (
+          <p className="text-sm text-slate-400">No featured cards yet.</p>
+        ) : null}
+        {isSelf && galleries.length < 10 ? (
+          <p className="text-xs text-slate-400">
+            Next gallery unlocks at {(galleries.length * 5000 + 1).toLocaleString()} cards.
+          </p>
+        ) : null}
       </div>
     </section>
   );

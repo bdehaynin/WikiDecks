@@ -15,22 +15,27 @@ export function TagColorProvider({ children }: { children: React.ReactNode }) {
   }>({ userId: undefined, colors: {} });
   const revisions = useRef(0);
   useEffect(() => {
-    const revision = revisions.current;
     let cancelled = false;
     if (!userId) return;
-    void getTagColors()
-      .then((result) => {
-        if (!cancelled)
-          setState((prev) => ({
-            userId,
-            colors: {
-              ...result.colors,
-              ...(revisions.current !== revision && prev.userId === userId ? prev.colors : {}),
-            },
-          }));
-      })
-      .catch(() => {});
+    const load = () => {
+      const revision = revisions.current;
+      void getTagColors()
+        .then((result) => {
+          if (!cancelled)
+            setState((prev) => ({
+              userId,
+              colors: {
+                ...result.colors,
+                ...(revisions.current !== revision && prev.userId === userId ? prev.colors : {}),
+              },
+            }));
+        })
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener('wikidecks:tags-changed', load);
     return () => {
+      window.removeEventListener('wikidecks:tags-changed', load);
       cancelled = true;
     };
   }, [userId]);

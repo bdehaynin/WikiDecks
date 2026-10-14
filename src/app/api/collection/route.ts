@@ -24,6 +24,7 @@
  *   offset=<n>           skip the first N matches of the same filter (paging)
  */
 
+import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -45,7 +46,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const MAX_LIMIT = 500;
-const DEFAULT_LIMIT = 60;
+const DEFAULT_LIMIT = 50;
 
 export async function GET(request: Request) {
   const userId = await getCurrentUserId();
@@ -57,10 +58,13 @@ export async function GET(request: Request) {
   const search = searchParams.get('q')?.trim() ?? '';
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
   const tag = searchParams.get('tag')?.trim() ?? '';
+  const untagged = searchParams.get('untagged') === '1';
   const category = searchParams.get('category')?.trim() ?? '';
   const requestedSort = searchParams.get('sort');
   const sort =
-    requestedSort === 'name' || requestedSort === 'rarity' ? requestedSort : 'date-added';
+    requestedSort === 'name' || requestedSort === 'rarity' || requestedSort === 'favorites'
+      ? requestedSort
+      : 'date-added';
 
   // Inclusive-OR rarity filter: `rarities=RARE,SUPER_RARE` matches either.
   // The legacy single `rarity=` param still works and merges in.
@@ -92,7 +96,7 @@ export async function GET(request: Request) {
   const where = {
     userId,
     ...(favoritesOnly ? { isFavorite: true } : {}),
-    ...(tag ? { tags: { has: tag } } : {}),
+    ...(untagged ? { tags: { isEmpty: true } } : tag ? { tags: { has: tag } } : {}),
     ...(Object.keys(cardFilter).length > 0 ? { card: cardFilter } : {}),
     ...(search
       ? {
@@ -134,11 +138,13 @@ export async function GET(request: Request) {
       where,
       include: { card: { select: CARD_FACE_SELECT } },
       orderBy:
-        sort === 'name'
-          ? [{ card: { displayTitle: 'asc' } }, { id: 'asc' }]
-          : sort === 'rarity'
-            ? [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }]
-            : [{ acquiredAt: 'desc' }, { id: 'desc' }],
+        sort === 'favorites'
+          ? [{ isFavorite: 'desc' }, { acquiredAt: 'desc' }, { id: 'desc' }]
+          : sort === 'name'
+            ? [{ card: { displayTitle: 'asc' } }, { id: 'asc' }]
+            : sort === 'rarity'
+              ? [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }]
+              : [{ acquiredAt: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: limit,
     });
@@ -172,7 +178,19 @@ export async function GET(request: Request) {
       .map((facet) => facet.value)
       .sort((a, b) => a.localeCompare(b));
 
+    const counts = rows.length
+      ? await prisma.$queryRaw<Array<{ cardId: string; count: number }>>(Prisma.sql`
+      SELECT "cardId", COUNT(*)::int AS count FROM user_cards WHERE "userId" = ${userId}
+      AND "cardId" IN (${Prisma.join([...new Set(rows.map((r) => r.cardId))])}) GROUP BY "cardId"
+    `)
+      : [];
+    const locks = await collectionLocks(
+      prisma,
+      rows.map((r) => r.id),
+    );
+    const stats = searchParams.get('stats') === '1' ? await collectionStats(userId) : undefined;
     return NextResponse.json({
+      ...(stats ? { stats } : {}),
       cards: rows.map((row) => {
         const card = row.card;
         const art = resolveCardImage({
@@ -186,6 +204,7 @@ export async function GET(request: Request) {
           // identifies the article; this identifies the player's owned copy,
           // which is what auction listings reference.
           userCardId: row.id,
+          ownedCopyCount: counts.find((c) => c.cardId === card.id)?.count ?? 1,
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
@@ -204,6 +223,11 @@ export async function GET(request: Request) {
           isFavorite: row.isFavorite,
           // Escrow lock: the sell modal hides copies already on the block.
           inAuction: row.inAuction,
+          lockReason: row.isFavorite
+            ? 'Favorite'
+            : row.inAuction
+              ? 'Auction'
+              : (locks.find((l) => l.userCardId === row.id)?.reason ?? null),
           // Pull treatment of this copy (rolled at open time).
           variant: { isFullArt: row.isFullArt, isShiny: row.isShiny },
           tags: row.tags,

@@ -54,7 +54,7 @@ enum AuctionStatus {
 
 /// A player.
 model User {
-  tagColors UserTagColor[]
+  tagColors             UserTagColor[]
   id                    String              @id @default(cuid())
   username              String              @unique
   usernameChangedAt     DateTime?
@@ -63,6 +63,7 @@ model User {
   /// Coin balance. Integer on purpose: the game economy has no fractional
   /// units, and `Int` keeps values trivially serialisable across the
   /// server/client boundary (unlike `Decimal`).
+  guildScoringDisabled  Boolean             @default(false)
   coins                 Int                 @default(0)
   avatar                String?
   /// Profile picture sourced from an owned card (`Card.id`, the article —
@@ -74,12 +75,12 @@ model User {
   /// Rendered as CSS `object-position: X% Y%` inside the circular viewport.
   avatarFocalX          Int                 @default(50)
   avatarFocalY          Int                 @default(50)
-  /// Customizable card showcase: unlocked display slots (5 base, up to 10
-  /// via coin unlocks — see `lib/showcase.ts`), ordered `UserCard` ids
-  /// (at most `showcaseSlots`, ownership re-validated on read), the active
-  /// background theme key (default `'default_slate'`, catalogue in
-  /// `lib/showcase.ts`) and unlocked theme keys.
-  showcaseSlots         Int                 @default(5)
+  /// Named four-slot galleries: snapshots freeze stats; capacity comes from collection size.
+  /// Legacy slot/card fields remain readable for old clients and migrated pins.
+  profilePublic         Boolean             @default(true)
+  showcaseSnapshots     Json?
+  showcaseGalleryNames  String[]            @default([])
+  showcaseSlots         Int                 @default(4)
   showcaseCards         String[]            @default([])
   showcaseTheme         String              @default("default_slate")
   showcaseThemes        String[]            @default(["default_slate"])
@@ -637,10 +638,12 @@ model Guild {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  leader   User            @relation("GuildLeader", fields: [leaderId], references: [id], onDelete: Cascade)
-  members  GuildMember[]
-  messages GuildMessage[]
-  wishlist GuildWishlist[]
+  leader      User              @relation("GuildLeader", fields: [leaderId], references: [id], onDelete: Cascade)
+  members     GuildMember[]
+  messages    GuildMessage[]
+  wishlist    GuildWishlist[]
+  activities  GuildActivity[]
+  invitations GuildInvitation[]
 
   @@map("guilds")
 }
@@ -865,6 +868,8 @@ model CategorySetStat {
 /// `turnUserId` whose move it is, and `currentQuiz` / `currentAttack` hold
 /// the open turn's keyed quiz plus the attacking copy — answers grade
 /// against the stored key, never client state.
+/// Reference-style duels. State contains immutable decks, keyed quizzes and
+/// server-graded turn history; public responses strip keys and article text.
 model WebPushSubscription {
   id        String   @id @default(cuid())
   userId    String
@@ -898,6 +903,8 @@ model WikiBattle {
   @@map("wiki_battles")
 }
 
+/// Timed simultaneous quizzes. creatorId remains fixed when hosting changes,
+/// so leaving a lobby cannot reset a player's daily creation quota.
 model WikiParty {
   id        String   @id @default(cuid())
   code      String   @unique
@@ -920,6 +927,7 @@ model WikiParty {
   @@map("wiki_parties")
 }
 
+/// Legacy tactical matches remain resumable through /duels.
 model TacticalDuel {
   id              String    @id @default(cuid())
   challengerId    String
@@ -1119,10 +1127,52 @@ model UserCosmetic {
 
 /// Account-wide tag colors; existing UserCard.tags remain plain labels for filtering.
 model UserTagColor {
+  label  String?
   userId String
-  name String
-  color String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name   String
+  color  String
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@id([userId, name])
   @@map("user_tag_colors")
+}
+
+/// Immutable, idempotent guild scoring event. Guild ownership is pinned at earning time.
+model GuildActivity {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  sourceKey String   @unique
+  kind      String
+  points    Int
+  createdAt DateTime @default(now())
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt, guildId])
+  @@index([guildId, userId, createdAt])
+  @@map("guild_activities")
+}
+
+model GuildInvitation {
+  id        String   @id @default(cuid())
+  guildId   String
+  inviterId String
+  inviteeId String
+  createdAt DateTime @default(now())
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, inviteeId])
+  @@index([inviteeId])
+  @@map("guild_invitations")
+}
+
+/// Recipient quota survives leaving/rejoining or changing guilds.
+model GuildGiftReceipt {
+  id        String   @id @default(cuid())
+  userId    String
+  day       String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, day])
+  @@map("guild_gift_receipts")
 }

@@ -80,7 +80,7 @@ export async function POST(request: Request) {
   if (!parsed.ok) {
     return fail(
       parsed.reason === 'CONTENT_TOO_LONG'
-        ? 'Messages must be 500 characters or fewer.'
+        ? 'Messages must be 1000 characters or fewer.'
         : 'Message content is required.',
       400,
     );

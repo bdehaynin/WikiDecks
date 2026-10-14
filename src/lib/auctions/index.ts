@@ -263,11 +263,13 @@ export function parseListingInput(body: {
 
   const durationHours =
     typeof body.durationHours === 'number'
-      ? Math.floor(body.durationHours)
+      ? body.durationHours === 1 / 6 || body.durationHours === 0.5
+        ? body.durationHours
+        : Math.floor(body.durationHours)
       : AUCTION_DEFAULT_DURATION_HOURS;
   if (
-    !Number.isInteger(durationHours) ||
-    durationHours < 1 ||
+    !Number.isFinite(durationHours) ||
+    durationHours < 1 / 6 ||
     durationHours > AUCTION_MAX_DURATION_HOURS
   ) {
     return { ok: false, reason: 'BAD_DURATION' };

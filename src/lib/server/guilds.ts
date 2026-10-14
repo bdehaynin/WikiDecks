@@ -14,6 +14,8 @@
 
 import 'server-only';
 
+import { weeklyGuildContributions } from './guild-weekly';
+import { recordGuildActivity } from './guild-activity';
 import { ACHIEVEMENTS } from '@/lib/achievements';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import {
@@ -24,10 +26,8 @@ import {
   giftPointsForRarity,
   GUILD_CREATE_COST,
   GUILD_MAX_MEMBERS,
-  DUEL_WIN_SCORE_POINTS,
-  guildScore,
+  guildWeek,
   monthlyPayouts,
-  nextLeaderAfterLeave,
   playerScore,
   previousSeasonKey,
   rankPlayers,
@@ -37,7 +37,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
 import type { AvatarCardView } from '@/lib/avatar';
-import { RARITY_LABELS, RARITY_POWER_BONUS, type RarityTier } from '@/lib/scoring';
+import { RARITY_LABELS } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 
@@ -167,6 +167,7 @@ export async function createGuild(userId: string, input: GuildInput): Promise<Cr
       },
       select: { id: true, name: true, tag: true },
     });
+    await tx.guildInvitation.deleteMany({ where: { inviteeId: userId } });
     return { kind: 'ok', guild } as const;
   });
 
@@ -198,7 +199,13 @@ export async function joinGuild(userId: string, guildId: string): Promise<JoinGu
       select: { id: true, name: true, accessType: true, maxMembers: true },
     });
     if (!guild) return { kind: 'not_found' } as const;
-    if (guild.accessType !== 'OPEN') return { kind: 'not_open' } as const;
+    if (
+      guild.accessType !== 'OPEN' &&
+      !(await tx.guildInvitation.findUnique({
+        where: { guildId_inviteeId: { guildId, inviteeId: userId } },
+      }))
+    )
+      return { kind: 'not_open' } as const;
 
     const memberCount = await tx.guildMember.count({ where: { guildId } });
     if (memberCount >= guild.maxMembers)
@@ -207,6 +214,10 @@ export async function joinGuild(userId: string, guildId: string): Promise<JoinGu
     await tx.guildMember.create({
       data: { guildId, userId, role: 'MEMBER' },
     });
+    await tx.guildMessage.create({
+      data: { guildId, authorId: userId, content: 'Joined the guild. Say hello!' },
+    });
+    await tx.guildInvitation.deleteMany({ where: { inviteeId: userId } });
     return { kind: 'ok', guild, memberCount: memberCount + 1 } as const;
   });
 
@@ -231,7 +242,9 @@ export async function joinGuild(userId: string, guildId: string): Promise<JoinGu
 }
 
 export type LeaveGuildResult =
-  { kind: 'ok'; guildDeleted: boolean; newLeaderId: string | null } | { kind: 'not_in_guild' };
+  | { kind: 'ok'; guildDeleted: boolean; newLeaderId: string | null }
+  | { kind: 'not_in_guild' }
+  | { kind: 'transfer_required' };
 
 export async function leaveGuild(userId: string): Promise<LeaveGuildResult> {
   return guildTransaction(async (tx) => {
@@ -240,10 +253,6 @@ export async function leaveGuild(userId: string): Promise<LeaveGuildResult> {
       select: { guildId: true, role: true },
     });
     if (!membership) return { kind: 'not_in_guild' } as const;
-
-    // Wishlist rows belong to the user/guild, not to the membership row, so
-    // deleting membership alone leaves an old want visible to guildmates.
-    await tx.guildWishlist.deleteMany({ where: { userId, guildId: membership.guildId } });
 
     const guild = await tx.guild.findUnique({
       where: { id: membership.guildId },
@@ -270,25 +279,11 @@ export async function leaveGuild(userId: string): Promise<LeaveGuildResult> {
       return { kind: 'ok', guildDeleted: true, newLeaderId: null } as const;
     }
 
-    if (isLeader) {
-      // Command passes to the longest-standing remaining member so the
-      // guild is never leaderless while it has members.
-      const successor = nextLeaderAfterLeave(others);
-      if (successor === null) {
-        await tx.guild.delete({ where: { id: guild.id } });
-        return { kind: 'ok', guildDeleted: true, newLeaderId: null } as const;
-      }
-      await tx.guildMember.delete({ where: { userId } });
-      await tx.guild.update({
-        where: { id: guild.id },
-        data: { leaderId: successor },
-      });
-      await tx.guildMember.update({
-        where: { userId: successor },
-        data: { role: 'LEADER' },
-      });
-      return { kind: 'ok', guildDeleted: false, newLeaderId: successor } as const;
-    }
+    if (isLeader) return { kind: 'transfer_required' } as const;
+
+    // Wishlist rows belong to the user/guild, not to the membership row, so
+    // deleting membership alone leaves an old want visible to guildmates.
+    await tx.guildWishlist.deleteMany({ where: { userId, guildId: membership.guildId } });
 
     await tx.guildMember.delete({ where: { userId } });
     return { kind: 'ok', guildDeleted: false, newLeaderId: null } as const;
@@ -332,58 +327,29 @@ interface RankedGuildRow {
 
 /** Aggregate guild scores in Postgres so global rankings do not depend on a recent-guild window. */
 async function queryRankedGuilds(search: string, take: number): Promise<RankedGuildRow[]> {
-  const rarityBonus = (rarity: string): number => RARITY_POWER_BONUS[rarity as RarityTier] ?? 0;
+  const week = guildWeek();
   return prisma.$queryRaw<RankedGuildRow[]>`
-    WITH member_scores AS (
-      SELECT
-        gm."guildId",
-        gm."userId",
-        COUNT(uc.id)::bigint AS card_count,
-        COALESCE(SUM(c.atk + c.def + CASE c.rarity::text
-          WHEN 'COMMON' THEN ${rarityBonus('COMMON')}
-          WHEN 'PC' THEN ${rarityBonus('PC')}
-          WHEN 'RARE' THEN ${rarityBonus('RARE')}
-          WHEN 'SUPER_RARE' THEN ${rarityBonus('SUPER_RARE')}
-          WHEN 'ULTRA_RARE' THEN ${rarityBonus('ULTRA_RARE')}
-          WHEN 'LEGENDARY' THEN ${rarityBonus('LEGENDARY')}
-          ELSE 0
-        END), 0)::bigint AS collection_score
-      FROM guild_members gm
-      LEFT JOIN user_cards uc ON uc."userId" = gm."userId"
-      LEFT JOIN cards c ON c.id = uc."cardId"
-      GROUP BY gm."guildId", gm."userId"
-    ),
-    member_totals AS (
-      SELECT
-        ms."guildId",
-        ms."userId",
-        ms.card_count,
-        ms.collection_score + COUNT(d.id) * ${DUEL_WIN_SCORE_POINTS} AS total_score
-      FROM member_scores ms
-      LEFT JOIN duels d ON d."winnerId" = ms."userId"
-      GROUP BY ms."guildId", ms."userId", ms.card_count, ms.collection_score
-    ),
-    guild_totals AS (
-      SELECT
-        g.id,
-        COUNT(gm."userId")::bigint AS member_count,
-        COALESCE(SUM(mt.card_count), 0)::bigint AS card_count,
-        COALESCE(SUM(mt.total_score), 0)::bigint AS score
-      FROM guilds g
-      LEFT JOIN guild_members gm ON gm."guildId" = g.id
-      LEFT JOIN member_totals mt ON mt."guildId" = gm."guildId" AND mt."userId" = gm."userId"
-      GROUP BY g.id
+    WITH roster AS (
+      SELECT gm."guildId", COUNT(DISTINCT gm."userId")::bigint AS member_count,
+        COUNT(uc.id)::bigint AS card_count
+      FROM guild_members gm LEFT JOIN user_cards uc ON uc."userId" = gm."userId"
+      GROUP BY gm."guildId"
+    ), weekly AS (
+      SELECT a."guildId", SUM(a.points)::bigint AS score
+      FROM guild_activities a JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
+      WHERE a."createdAt" >= ${week.start} AND a."createdAt" < ${week.end}
+      GROUP BY a."guildId"
+    ), guild_totals AS (
+      SELECT g.id, COALESCE(r.member_count, 0)::bigint AS member_count,
+        COALESCE(r.card_count, 0)::bigint AS card_count, COALESCE(w.score, 0)::bigint AS score
+      FROM guilds g LEFT JOIN roster r ON r."guildId" = g.id LEFT JOIN weekly w ON w."guildId" = g.id
     )
-    SELECT
-      g.id, g.name, g.tag, g.description, g."iconUrl", g."monthlyPoints", g."coinsVault",
+    SELECT g.id, g.name, g.tag, g.description, g."iconUrl", g."monthlyPoints", g."coinsVault",
       g."maxMembers", leader.username AS leader, gt.member_count AS "memberCount",
       gt.card_count AS "cardCount", gt.score, g."createdAt"
-    FROM guild_totals gt
-    JOIN guilds g ON g.id = gt.id
-    JOIN users leader ON leader.id = g."leaderId"
+    FROM guild_totals gt JOIN guilds g ON g.id = gt.id JOIN users leader ON leader.id = g."leaderId"
     WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
-    ORDER BY gt.score DESC, gt.member_count DESC, g.name ASC
-    LIMIT ${take}
+    ORDER BY gt.score DESC, g.id ASC LIMIT ${take}
   `;
 }
 
@@ -450,7 +416,6 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
               id: true,
               username: true,
               _count: { select: { collection: true, duelsWon: true } },
-              collection: { select: { card: { select: { atk: true, def: true, rarity: true } } } },
             },
           },
         },
@@ -460,6 +425,7 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
   });
   if (!guild) return { guild: null };
 
+  const weekly = await weeklyGuildContributions(guild.id);
   const roster: GuildRosterEntry[] = guild.members.map((entry) => ({
     userId: entry.user.id,
     username: entry.user.username,
@@ -467,10 +433,9 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
     joinedAt: entry.joinedAt.toISOString(),
     cardCount: entry.user._count.collection,
     duelsWon: entry.user._count.duelsWon,
-    score: playerScore(
-      entry.user.collection.map((copy) => copy.card),
-      entry.user._count.duelsWon,
-    ),
+    score: weekly
+      .filter((w) => w.userId === entry.user.id)
+      .reduce((total, w) => total + w._sum.points, 0),
   }));
 
   return {
@@ -483,7 +448,7 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
       role: membership.role,
       memberCount: roster.length,
       cardCount: roster.reduce((sum, entry) => sum + entry.cardCount, 0),
-      score: guildScore(roster.map((entry) => entry.score)),
+      score: weekly.reduce((total, w) => total + w._sum.points, 0),
       roster,
     },
   };
@@ -546,7 +511,7 @@ export type WishlistResult =
  * setting a new target replaces the old one rather than stacking.
  */
 export async function setWishlist(userId: string, cardId: string): Promise<WishlistResult> {
-  return prisma.$transaction(async (tx) => {
+  return guildTransaction(async (tx) => {
     const membership = await tx.guildMember.findUnique({
       where: { userId },
       select: { guildId: true },
@@ -599,6 +564,7 @@ export async function giftWishlistCard(
   giverId: string,
   userCardId: string,
   now: number = Date.now(),
+  wishlistId?: string,
 ): Promise<GiftResult> {
   // Serialize the daily receipt count, spare-copy count and transfer. A
   // concurrent gift must re-read after the first one commits.
@@ -643,7 +609,12 @@ export async function giftWishlistCard(
 
     // Somebody in this guild must want exactly this article.
     const want = await tx.guildWishlist.findFirst({
-      where: { guildId: giverMembership.guildId, cardId: copy.card.id },
+      where: {
+        guildId: giverMembership.guildId,
+        cardId: copy.card.id,
+        userId: { not: giverId },
+        ...(wishlistId ? { id: wishlistId } : {}),
+      },
       select: { userId: true },
     });
     if (!want) return { kind: 'not_wanted' } as const;
@@ -651,7 +622,12 @@ export async function giftWishlistCard(
 
     const receiver = await tx.guildMember.findUnique({
       where: { userId: want.userId },
-      select: { guildId: true, cardsReceivedToday: true, lastGiftDay: true },
+      select: {
+        guildId: true,
+        cardsReceivedToday: true,
+        lastGiftDay: true,
+        user: { select: { username: true } },
+      },
     });
     if (!receiver || receiver.guildId !== giverMembership.guildId) {
       return { kind: 'no_wishlist' } as const;
@@ -659,7 +635,14 @@ export async function giftWishlistCard(
 
     const today = giftDayKey(now);
     const received = receiver.lastGiftDay === today ? receiver.cardsReceivedToday : 0;
-    if (received >= GIFT_DAILY_CAP) return { kind: 'capped' } as const;
+    if (
+      received >= GIFT_DAILY_CAP ||
+      (await tx.guildGiftReceipt.findUnique({
+        where: { userId_day: { userId: want.userId, day: today } },
+      }))
+    )
+      return { kind: 'capped' } as const;
+    const receipt = await tx.guildGiftReceipt.create({ data: { userId: want.userId, day: today } });
 
     const points = giftPointsForRarity(copy.card.rarity);
 
@@ -671,13 +654,14 @@ export async function giftWishlistCard(
         lastGiftDay: today,
       },
     });
-    await tx.guildMember.update({
-      where: { userId: giverId },
-      data: { monthlyPointsContributed: { increment: points } },
-    });
-    await tx.guild.update({
-      where: { id: giverMembership.guildId },
-      data: { monthlyPoints: { increment: points } },
+
+    await recordGuildActivity(tx, giverId, `gift:${receipt.id}`, 'GIFT', points, new Date(now));
+    await tx.guildMessage.create({
+      data: {
+        guildId: giverMembership.guildId,
+        authorId: giverId,
+        content: `Gave “${copy.card.displayTitle}” to ${receiver.user.username} (+${points} influence).`,
+      },
     });
 
     return {
@@ -962,11 +946,18 @@ export async function postGuildMessage(
   guildId: string,
   content: string,
 ): Promise<PostMessageResult> {
-  if (!(await isMember(userId, guildId))) return { kind: 'not_in_guild' };
-  const row = await prisma.guildMessage.create({
-    data: { guildId, authorId: userId, content },
-    include: { author: { select: { id: true, username: true } } },
+  const row = await guildTransaction(async (tx) => {
+    const member = await tx.guildMember.findUnique({
+      where: { userId },
+      select: { guildId: true },
+    });
+    if (member?.guildId !== guildId) return null;
+    return tx.guildMessage.create({
+      data: { guildId, authorId: userId, content },
+      include: { author: { select: { id: true, username: true } } },
+    });
   });
+  if (!row) return { kind: 'not_in_guild' };
   await awardAchievements([userId], ['GUILD_VOICE']);
   return {
     kind: 'ok',

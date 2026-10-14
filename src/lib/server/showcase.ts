@@ -1,28 +1,16 @@
-/**
- * lib/server/showcase.ts
- * ---------------------------------------------------------------------------
- * Customizable profile showcase: resolution plus the two coin writes.
- *
- * Reads frame whatever the stored `showcaseCards` name - each id must still
- * resolve to a copy the profile owner holds, so a traded or dusted copy
- * leaves its slot empty instead of rendering a stranger's card. Only explicit
- * user picks are displayed; empty slots are never filled automatically.
- *
- * Writes own their transactions. Slot unlocks and theme purchases spend
- * coins with the guarded `updateMany({ coins: { gte } })` pattern, so a
- * double-click can never overdraw - the second write sees the smaller
- * balance and fails closed.
- */
+/** Owned-copy showcases with frozen stats, collection-based galleries and atomic theme purchases. */
 
 import 'server-only';
 
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { prisma } from '@/lib/prisma';
+import type { Prisma } from '@/generated/prisma/client';
 import {
   SHOWCASE_DEFAULT_THEME,
   SHOWCASE_MAX_SLOTS,
-  SHOWCASE_SLOT_COST,
+  galleryCountForCards,
+  readShowcaseSnapshots,
   showcaseDisplayIds,
   showcaseThemeById,
 } from '../showcase';
@@ -56,6 +44,8 @@ export interface ShowcaseView {
   cards: ShowcaseCardView[];
   /** Whether the frame contains any user-selected cards. */
   customized: boolean;
+  galleries?: Array<{ index: number; name: string }>;
+  totalCards?: number;
 }
 
 interface ShowcaseCopy {
@@ -111,11 +101,15 @@ export function resolveShowcase(input: {
   themeId: string;
   themeIds: readonly string[];
   copies: ShowcaseCopy[];
+  totalCards?: number;
+  galleryNames?: string[];
+  snapshots?: unknown;
 }): ShowcaseView {
-  const slots = Math.min(
-    Math.max(Number.isInteger(input.slots) ? input.slots : 5, 0),
-    SHOWCASE_MAX_SLOTS,
-  );
+  const slots =
+    input.totalCards === undefined
+      ? Math.min(Math.max(input.slots, 0), SHOWCASE_MAX_SLOTS)
+      : galleryCountForCards(input.totalCards) * 4;
+  const snapshots = readShowcaseSnapshots(input.snapshots);
   const scored = input.copies.map((row) => ({
     row,
     power: computePower(row.card.atk, row.card.def, row.card.rarity),
@@ -126,7 +120,20 @@ export function resolveShowcase(input: {
   const cards = display.ids
     .map((id, slotIndex) => {
       const card = byId.get(id);
-      return card ? { ...card, slotIndex } : undefined;
+      if (!card) return undefined;
+      const snapshot = snapshots[String(slotIndex)];
+      if (!snapshot || snapshot.copyId !== id) return { ...card, slotIndex };
+      const rarity = snapshot.rarity as RarityTier;
+      return {
+        ...card,
+        slotIndex,
+        atk: snapshot.atk,
+        def: snapshot.def,
+        rarity,
+        rarityLabel: RARITY_LABELS[rarity],
+        power: computePower(snapshot.atk, snapshot.def, rarity),
+        variant: { isShiny: snapshot.isShiny, isFullArt: snapshot.isFullArt },
+      };
     })
     .filter((card) => card !== undefined);
 
@@ -140,7 +147,12 @@ export function resolveShowcase(input: {
     theme,
     ownedThemes: [...owned],
     cards,
-    customized: display.customized,
+    customized: cards.length > 0,
+    totalCards: input.totalCards ?? input.copies.length,
+    galleries: Array.from({ length: Math.ceil(slots / 4) }, (_, index) => ({
+      index,
+      name: input.galleryNames?.[index] || `Gallery ${index + 1}`,
+    })),
   };
 }
 
@@ -163,97 +175,116 @@ export async function updateShowcase(
   cardIds: string[] | undefined,
   themeId: string | undefined,
 ): Promise<UpdateShowcaseResult> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      id: true,
-      coins: true,
-      showcaseSlots: true,
-      showcaseCards: true,
-      showcaseTheme: true,
-      showcaseThemes: true,
-    },
-  });
-  if (!user) return { kind: 'not_found' };
-
-  const slots = Math.min(Math.max(user.showcaseSlots, 0), SHOWCASE_MAX_SLOTS);
-  const nextCards = cardIds ?? user.showcaseCards;
-  if (nextCards.length > slots) return { kind: 'too_many', max: slots };
-  const chosenIds = nextCards.filter(Boolean);
-  if (chosenIds.length > 0) {
-    const owned = await prisma.userCard.count({
-      where: { userId, id: { in: chosenIds } },
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: {
+        coins: true,
+        showcaseCards: true,
+        showcaseSnapshots: true,
+        showcaseTheme: true,
+        showcaseThemes: true,
+        showcaseGalleryNames: true,
+      },
     });
-    if (owned !== chosenIds.length) return { kind: 'not_owned' };
-  }
-
-  const theme =
-    showcaseThemeById(themeId ?? user.showcaseTheme) ?? showcaseThemeById(SHOWCASE_DEFAULT_THEME)!;
-  const ownedThemes = new Set(user.showcaseThemes.filter((id) => showcaseThemeById(id) !== null));
-  ownedThemes.add(SHOWCASE_DEFAULT_THEME);
-
-  let purchasedTheme: string | null = null;
-  let coins = user.coins;
-  if (!ownedThemes.has(theme.id)) {
-    if (theme.priceCoins > 0) {
-      const spent = await prisma.user.updateMany({
-        where: { id: userId, coins: { gte: theme.priceCoins } },
-        data: { coins: { decrement: theme.priceCoins } },
-      });
-      if (spent.count === 0) {
-        return { kind: 'insufficient_funds', required: theme.priceCoins, balance: user.coins };
-      }
-      coins -= theme.priceCoins;
-    }
-    ownedThemes.add(theme.id);
-    purchasedTheme = theme.id;
-  }
-
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      showcaseCards: nextCards,
-      showcaseTheme: theme.id,
-      showcaseThemes: [...ownedThemes],
-    },
-  });
-
-  const copies = await prisma.userCard.findMany({
-    where: { userId, id: { in: nextCards.filter(Boolean) } },
-    select: {
-      id: true,
-      isFullArt: true,
-      isShiny: true,
-      card: {
-        select: {
-          id: true,
-          snippet: true,
-          pageviews: true,
-          pageUrl: true,
-          isSensitive: true,
-          displayTitle: true,
-          imageUrl: true,
-          customImageUrl: true,
-          wikiTitle: true,
-          rarity: true,
-          atk: true,
-          def: true,
+    if (!user) return { kind: 'not_found' } as const;
+    const totalCards = await tx.userCard.count({ where: { userId } });
+    const slots = galleryCountForCards(totalCards) * 4;
+    if (cardIds && cardIds.length > slots) return { kind: 'too_many', max: slots } as const;
+    const requestedCards =
+      cardIds === undefined
+        ? user.showcaseCards
+        : [
+            ...Array.from({ length: slots }, (_, i) => cardIds[i] ?? ''),
+            ...user.showcaseCards.slice(slots),
+          ];
+    const seen = new Set<string>();
+    const nextCards = requestedCards.map((id) => {
+      if (!id || seen.has(id)) return '';
+      seen.add(id);
+      return id;
+    });
+    const copies = await tx.userCard.findMany({
+      where: { userId, id: { in: nextCards.filter(Boolean) } },
+      include: {
+        card: {
+          select: {
+            id: true,
+            wikiTitle: true,
+            displayTitle: true,
+            snippet: true,
+            pageviews: true,
+            pageUrl: true,
+            imageUrl: true,
+            customImageUrl: true,
+            rarity: true,
+            atk: true,
+            def: true,
+            isSensitive: true,
+          },
         },
       },
-    },
+    });
+    if (cardIds && cardIds.filter(Boolean).some((id) => !copies.some((c) => c.id === id)))
+      return { kind: 'not_owned' } as const;
+    const theme =
+      showcaseThemeById(themeId ?? user.showcaseTheme) ??
+      showcaseThemeById(SHOWCASE_DEFAULT_THEME)!;
+    const ownedThemes = new Set(user.showcaseThemes);
+    ownedThemes.add(SHOWCASE_DEFAULT_THEME);
+    let purchasedTheme: string | null = null;
+    let coins = user.coins;
+    if (!ownedThemes.has(theme.id)) {
+      if (coins < theme.priceCoins)
+        return { kind: 'insufficient_funds', required: theme.priceCoins, balance: coins } as const;
+      coins -= theme.priceCoins;
+      purchasedTheme = theme.id;
+      ownedThemes.add(theme.id);
+    }
+    const snapshots = readShowcaseSnapshots(user.showcaseSnapshots);
+    const nextSnapshots: ReturnType<typeof readShowcaseSnapshots> = {};
+    nextCards.forEach((id, position) => {
+      const copy = copies.find((c) => c.id === id);
+      if (!copy) return;
+      const previous = Object.values(snapshots).find((v) => v.copyId === id);
+      nextSnapshots[String(position)] = previous ?? {
+        copyId: id,
+        atk: copy.card.atk,
+        def: copy.card.def,
+        rarity: copy.card.rarity,
+        isShiny: copy.isShiny,
+        isFullArt: copy.isFullArt,
+        pinnedAt: new Date().toISOString(),
+      };
+    });
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        showcaseCards: nextCards,
+        showcaseSlots: slots,
+        showcaseSnapshots: nextSnapshots as unknown as Prisma.InputJsonValue,
+        showcaseTheme: theme.id,
+        showcaseThemes: [...ownedThemes],
+        ...(purchasedTheme ? { coins: { decrement: theme.priceCoins } } : {}),
+      },
+    });
+    return {
+      kind: 'ok',
+      coins,
+      purchasedTheme,
+      showcase: resolveShowcase({
+        storedIds: nextCards,
+        slots,
+        totalCards,
+        galleryNames: user.showcaseGalleryNames,
+        snapshots: nextSnapshots,
+        themeId: theme.id,
+        themeIds: [...ownedThemes],
+        copies,
+      }),
+    } as const;
   });
-  return {
-    kind: 'ok',
-    showcase: resolveShowcase({
-      storedIds: nextCards,
-      slots,
-      themeId: theme.id,
-      themeIds: [...ownedThemes],
-      copies: copies as ShowcaseCopy[],
-    }),
-    coins,
-    purchasedTheme,
-  };
 }
 
 export type UnlockSlotResult =
@@ -262,70 +293,40 @@ export type UnlockSlotResult =
   | { kind: 'maxed'; max: number }
   | { kind: 'insufficient_funds'; required: number; balance: number };
 
-/** Unlock one extra display slot for a flat 1,000 coins (max 10). */
+/** Compatibility endpoint: refresh automatically earned capacity without spending coins. */
 export async function unlockShowcaseSlot(userId: string): Promise<UnlockSlotResult> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      coins: true,
-      showcaseSlots: true,
-      showcaseCards: true,
-      showcaseTheme: true,
-      showcaseThemes: true,
-    },
-  });
-  if (!user) return { kind: 'not_found' };
-  if (user.showcaseSlots >= SHOWCASE_MAX_SLOTS) {
-    return { kind: 'maxed', max: SHOWCASE_MAX_SLOTS };
-  }
-
-  const spent = await prisma.user.updateMany({
-    where: { id: userId, coins: { gte: SHOWCASE_SLOT_COST } },
-    data: { coins: { decrement: SHOWCASE_SLOT_COST } },
-  });
-  if (spent.count === 0) {
-    return { kind: 'insufficient_funds', required: SHOWCASE_SLOT_COST, balance: user.coins };
-  }
-  const slots = user.showcaseSlots + 1;
-  await prisma.user.update({
-    where: { id: userId },
-    data: { showcaseSlots: slots },
-  });
-
-  const copies = await prisma.userCard.findMany({
-    where: { userId },
-    select: {
-      id: true,
-      isFullArt: true,
-      isShiny: true,
-      card: {
-        select: {
-          id: true,
-          snippet: true,
-          pageviews: true,
-          pageUrl: true,
-          isSensitive: true,
-          displayTitle: true,
-          imageUrl: true,
-          customImageUrl: true,
-          wikiTitle: true,
-          rarity: true,
-          atk: true,
-          def: true,
-        },
-      },
-    },
-  });
+  const result = await updateShowcase(userId, undefined, undefined);
+  if (result.kind !== 'ok') return { kind: 'not_found' };
   return {
     kind: 'ok',
-    showcase: resolveShowcase({
-      storedIds: user.showcaseCards,
-      slots,
-      themeId: user.showcaseTheme,
-      themeIds: user.showcaseThemes,
-      copies: copies as ShowcaseCopy[],
-    }),
-    slots,
-    coins: user.coins - SHOWCASE_SLOT_COST,
+    showcase: result.showcase,
+    slots: result.showcase.slots,
+    coins: result.coins,
   };
+}
+
+export async function renameShowcaseGallery(userId: string, index: number, name: string) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { showcaseGalleryNames: true },
+    });
+    const count = await tx.userCard.count({ where: { userId } });
+    if (
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= galleryCountForCards(count) ||
+      !name.trim() ||
+      name.trim().length > 40
+    )
+      return { ok: false };
+    const names = Array.from(
+      { length: Math.max(index + 1, user.showcaseGalleryNames.length) },
+      (_, i) => user.showcaseGalleryNames[i] || `Gallery ${i + 1}`,
+    );
+    names[index] = name.trim();
+    await tx.user.update({ where: { id: userId }, data: { showcaseGalleryNames: names } });
+    return { ok: true };
+  });
 }

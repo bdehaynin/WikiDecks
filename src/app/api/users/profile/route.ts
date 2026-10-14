@@ -8,6 +8,8 @@
  * server regardless - the builder simply never selects them.
  */
 
+import { getCurrentUserId } from '@/lib/auth/session';
+import { canViewProfile } from '@/lib/server/profile-access';
 import { NextResponse } from 'next/server';
 
 import { getPlayerProfile } from '@/lib/server/profile';
@@ -22,6 +24,11 @@ export async function GET(request: Request) {
   }
 
   try {
+    if (!(await canViewProfile(userId, await getCurrentUserId())))
+      return NextResponse.json(
+        { error: 'This profile is visible to friends only, or is unavailable.' },
+        { status: 403 },
+      );
     const { profile } = await getPlayerProfile(userId);
     if (!profile) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });

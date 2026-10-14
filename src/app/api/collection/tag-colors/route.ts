@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   }
   if (!body || !normalizeTag(body.name) || !validTagColor(body.color))
     return NextResponse.json(
-      { error: 'Use a tag of up to 24 characters and a valid color.' },
+      { error: 'Use a tag of up to 48 characters and a valid color.' },
       { status: 400 },
     );
   const name = tagColorKey(body.name),

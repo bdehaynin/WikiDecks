@@ -23,7 +23,7 @@ import { ModalShell } from './modal-shell';
 import { useToast } from './toast-provider';
 import { usePlayer } from './player-provider';
 
-const DURATION_OPTIONS = [1, 3, 6, 12, 24, 48, 72, 168] as const;
+const DURATION_OPTIONS = [1 / 6, 0.5, 1, 3, 6, 12] as const;
 const EMPTY_LISTED: ReadonlySet<string> = new Set();
 
 // ---------------------------------------------------------------------------
@@ -50,9 +50,9 @@ export function AuctionListingModal({
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
   const [isLoadingCards, setIsLoadingCards] = useState(true);
   const [selectedId, setSelectedId] = useState('');
-  const [startingBid, setStartingBid] = useState('50');
+  const [startingBid, setStartingBid] = useState('10');
   const [buyout, setBuyout] = useState('');
-  const [durationHours, setDurationHours] = useState<number>(72);
+  const [durationHours, setDurationHours] = useState<number>(1);
   const [averageSale, setAverageSale] = useState<{ average: number; count: number } | null>(null);
   const [averageLoading, setAverageLoading] = useState(false);
   const [averageFailed, setAverageFailed] = useState(false);
@@ -380,7 +380,7 @@ export function AuctionListingModal({
                       : 'border-surface-border text-slate-400 hover:border-slate-500 hover:text-white',
                   )}
                 >
-                  {hours >= 24 ? `${hours / 24} day${hours > 24 ? 's' : ''}` : `${hours}h`}
+                  {hours < 1 ? `${Math.round(hours * 60)} min` : `${hours} h`}
                 </button>
               ))}
             </div>

@@ -10,6 +10,7 @@
  * unique (409 when taken). The founder earns GUILD_FOUNDER + GUILD_MEMBER.
  */
 
+import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -36,7 +37,12 @@ export async function POST(request: Request) {
     return fail('Request body must be valid JSON.', 400);
   }
 
-  const parsed = parseGuildInput(body);
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    return fail('A JSON object is required.', 400);
+  const parsed = parseGuildInput({
+    ...body,
+    tag: body.tag || randomBytes(2).toString('hex').toUpperCase(),
+  });
   if (!parsed.ok) {
     switch (parsed.reason) {
       case 'NAME_REQUIRED':
@@ -46,7 +52,7 @@ export async function POST(request: Request) {
       case 'NAME_TOO_LONG':
         return fail('Guild names must be 30 characters or fewer.', 400);
       case 'DESCRIPTION_TOO_LONG':
-        return fail('Descriptions must be 280 characters or fewer.', 400);
+        return fail('Descriptions must be 200 characters or fewer.', 400);
       case 'BAD_ICON_URL':
         return fail('iconUrl must be an http(s) URL.', 400);
       case 'BAD_TAG':

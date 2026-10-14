@@ -24,6 +24,11 @@ export async function POST() {
 
   try {
     const result = await leaveGuild(userId);
+    if (result.kind === 'transfer_required')
+      return NextResponse.json(
+        { error: 'Transfer leadership before leaving the guild.' },
+        { status: 409 },
+      );
     if (result.kind === 'not_in_guild') {
       return NextResponse.json({ error: 'You are not in a guild.' }, { status: 404 });
     }

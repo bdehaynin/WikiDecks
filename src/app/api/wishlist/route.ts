@@ -5,6 +5,8 @@
  * Wishlist tab. Card data only; the viewer needs no session.
  */
 
+import { getCurrentUserId } from '@/lib/auth/session';
+import { canViewProfile } from '@/lib/server/profile-access';
 import { NextResponse } from 'next/server';
 
 import { listWishlist } from '@/lib/server/wishlist';
@@ -20,6 +22,11 @@ export async function GET(request: Request) {
   }
 
   try {
+    if (!(await canViewProfile(userId, await getCurrentUserId())))
+      return NextResponse.json(
+        { error: 'This profile is visible to friends only, or is unavailable.' },
+        { status: 403 },
+      );
     const result = await listWishlist(userId);
     if (!result.user) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });

@@ -157,7 +157,7 @@ export function LeaderboardView() {
       <section className="panel space-y-3 p-4" aria-label="Top guilds">
         <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
           <Users className="h-4 w-4 text-blue-400" aria-hidden />
-          Top guilds
+          Top guilds this week
         </h2>
         {guilds.length > 0 ? (
           <ol className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border">

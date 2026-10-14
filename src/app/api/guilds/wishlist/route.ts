@@ -54,3 +54,16 @@ export async function POST(request: Request) {
     return fail('Could not showcase that want.', 500);
   }
 }
+
+export const PUT = POST;
+
+export async function DELETE() {
+  const userId = await getCurrentUserId();
+  if (!userId) return fail('Sign in to remove your request.', 401);
+  try {
+    const { manageGuild } = await import('@/lib/server/guild-hub');
+    return NextResponse.json(await manageGuild(userId, { action: 'clear-wishlist' }));
+  } catch {
+    return fail('Could not remove your request.', 500);
+  }
+}

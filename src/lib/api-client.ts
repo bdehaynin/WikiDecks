@@ -16,6 +16,7 @@ import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
+import type { guildHub } from './server/guild-hub';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -52,6 +53,7 @@ export interface PurchaseResult {
 }
 
 export interface CollectionResponse {
+  stats?: CollectionStats;
   cards: CollectionCard[];
   totalCount: number;
   /** Copies matching the active filters, distinct from the complete binder size. */
@@ -77,6 +79,8 @@ export interface CollectionResponse {
  * keep accepting these rows unchanged.
  */
 export interface CollectionCard extends DisplayCard {
+  lockReason?: string | null;
+  ownedCopyCount?: number;
   userCardId: string;
   tags: string[];
   /** True while the copy backs an ACTIVE auction (escrow lock). */
@@ -87,15 +91,17 @@ export interface CollectionCard extends DisplayCard {
 
 export interface CollectionQuery {
   q?: string;
+  stats?: boolean;
   /** Single-tier filter (legacy); merged with `rarities` server-side. */
   rarity?: RarityTier | null;
   /** Inclusive-OR tier filter. */
   rarities?: RarityTier[];
   favoritesOnly?: boolean;
   tag?: string | null;
+  untagged?: boolean;
   /** Exact collection (VTE set) match on the card's `primaryCategory`. */
   category?: string | null;
-  sort?: 'rarity' | 'name' | 'date-added';
+  sort?: 'rarity' | 'name' | 'date-added' | 'favorites';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -192,11 +198,13 @@ async function request<T>(input: string, init?: RequestInit): Promise<T> {
  */
 export function getCollection(query: CollectionQuery = {}): Promise<CollectionResponse> {
   const params = new URLSearchParams();
+  if (query.stats) params.set('stats', '1');
 
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','));
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
+  if (query.untagged) params.set('untagged', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   if (query.category?.trim()) params.set('category', query.category.trim());
   if (query.sort) params.set('sort', query.sort);
@@ -1430,7 +1438,7 @@ export function listGuilds(q = ''): Promise<{ guilds: GuildListEntry[] }> {
   return request<{ guilds: GuildListEntry[] }>(`/api/guilds${qs}`);
 }
 
-/** Create a guild; the caller becomes LEADER (costs 2,500 coins). */
+/** Create a guild; the caller becomes LEADER (free). */
 export function createGuild(input: {
   name: string;
   tag: string;
@@ -1455,7 +1463,7 @@ export function joinGuild(guildId: string): Promise<{ guild: { id: string; name:
   });
 }
 
-/** Leave the current guild (leadership passes or the guild disbands). */
+/** Leave the current guild (leaders transfer first, or dissolve when alone). */
 export function leaveGuild(): Promise<{ guildDeleted: boolean; newLeaderId: string | null }> {
   return request<{ guildDeleted: boolean; newLeaderId: string | null }>('/api/guilds/leave', {
     method: 'POST',
@@ -1519,7 +1527,10 @@ export function setGuildWishlist(
 }
 
 /** Gift a spare copy to a guildmate hunting that article. */
-export function giftWishlistCard(userCardId: string): Promise<{
+export function giftWishlistCard(
+  userCardId: string,
+  wishlistId?: string,
+): Promise<{
   userCardId: string;
   cardId: string;
   displayTitle: string;
@@ -1529,7 +1540,7 @@ export function giftWishlistCard(userCardId: string): Promise<{
   return request('/api/guilds/wishlist/gift', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userCardId }),
+    body: JSON.stringify({ userCardId, wishlistId }),
   });
 }
 
@@ -1923,6 +1934,8 @@ export interface ShowcaseCardView {
 }
 
 export interface ProfileShowcaseView {
+  galleries?: Array<{ index: number; name: string }>;
+  totalCards?: number;
   slots: number;
   maxSlots: number;
   /** Active background theme key. */
@@ -1935,6 +1948,10 @@ export interface ProfileShowcaseView {
 }
 
 export interface PlayerProfileView {
+  joinedAt?: string;
+  lastSeenAt?: string | null;
+  public?: boolean;
+  collectionStats?: CollectionStats;
   user: {
     id: string;
     username: string;
@@ -2374,4 +2391,55 @@ export function discardCommonCards(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ before: preview.before, count: preview.count }),
   });
+}
+
+export type GuildHome = Awaited<ReturnType<typeof guildHub>>;
+export function getGuildHome(): Promise<GuildHome> {
+  return request('/api/guilds/home');
+}
+export function manageGuild(input: Record<string, unknown>): Promise<{ ok: true }> {
+  return request('/api/guilds/home', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+export interface CollectionStats {
+  total: number;
+  totalUnique: number;
+  rarityCounts: Record<string, number>;
+  tagOptions: Array<{ name: string; color: string; cardCount: number }>;
+}
+export function getCollectionStats(): Promise<CollectionStats> {
+  return request('/api/collection/stats');
+}
+export function manageCollection(
+  input: Record<string, unknown>,
+): Promise<{ updated: number; skipped: number; coins: number; coinsCredited: number }> {
+  return request('/api/collection/manage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+export function setProfileVisibility(isPublic: boolean): Promise<{ public: boolean }> {
+  return request('/api/profile/visibility', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ public: isPublic }),
+  });
+}
+export function renameGallery(index: number, name: string): Promise<{ ok: boolean }> {
+  return request('/api/user/showcase/gallery', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ index, name }),
+  });
+}
+
+export function getFriendsWithCard(
+  cardId: string,
+): Promise<{ friends: Array<{ userId: string; username: string; userCardId: string }> }> {
+  return request(`/api/cards/friends?cardId=${encodeURIComponent(cardId)}`);
 }

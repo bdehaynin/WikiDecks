@@ -15,6 +15,8 @@
  * it whenever the filters change).
  */
 
+import { getCurrentUserId } from '@/lib/auth/session';
+import { canViewProfile } from '@/lib/server/profile-access';
 import { NextResponse } from 'next/server';
 
 import { getPublicInventory } from '@/lib/server/trades';
@@ -38,6 +40,11 @@ export async function GET(request: Request) {
   const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
 
   try {
+    if (!(await canViewProfile(userId, await getCurrentUserId())))
+      return NextResponse.json(
+        { error: 'This profile is visible to friends only, or is unavailable.' },
+        { status: 403 },
+      );
     const result = await getPublicInventory(userId, {
       ...(q ? { q } : {}),
       ...(tag ? { tag } : {}),

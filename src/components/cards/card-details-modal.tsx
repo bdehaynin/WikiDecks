@@ -88,11 +88,13 @@ import { cn } from '@/lib/cn';
 import { TIER_LIMITS } from '@/lib/pro';
 import { MAX_TAGS_PER_CARD, TAG_MAX_LENGTH, parseTagList } from '@/lib/tags';
 
+import { CardOwnerFriends } from '../card-owner-friends';
 import { WikiCard } from '../wiki-card';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
 
 export interface CardDetailsOwner {
+  lockReason?: string | null;
   /** The owned-copy id dust/sell act on. */
   userCardId: string;
   /** True while the copy backs an ACTIVE auction (escrow lock). */
@@ -745,9 +747,16 @@ export function CardDetailsModal({
                 {/* Owner actions */}
                 {owner ? (
                   <div className="flex flex-wrap gap-2 border-t border-surface-border pt-3">
-                    {owner.inAuction ? (
+                    {confirmingDust ? (
+                      <p className="w-full text-xs text-amber-300">
+                        Discard one copy? You own {ownedCount ?? '…'}. This permanently removes the
+                        copy and credits one WikiCoin.
+                      </p>
+                    ) : null}
+                    {owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite') ? (
                       <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500">
-                        Cancel this card’s auction before discarding it.
+                        Locked by {owner.lockReason || 'Auction'}. Complete or cancel it before
+                        moving this copy.
                       </p>
                     ) : favorited ? (
                       <>
@@ -828,6 +837,16 @@ export function CardDetailsModal({
               />
             )}
 
+            {tab === 'details' && session?.user ? (
+              <CardOwnerFriends
+                cardId={card.id}
+                disabled={
+                  favorited ||
+                  !!owner?.inAuction ||
+                  (!!owner?.lockReason && owner.lockReason !== 'Favorite')
+                }
+              />
+            ) : null}
             {feedback ? (
               <p role="status" className="text-xs text-slate-400">
                 {feedback}

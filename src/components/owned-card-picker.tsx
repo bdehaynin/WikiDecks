@@ -18,6 +18,7 @@ export function OwnedCardPicker({
   onClose,
   onSelect,
   onClear,
+  clearLabel = 'Clear this slot',
   busy = false,
   forSale = false,
   excludedIds = EMPTY_IDS,
@@ -27,6 +28,7 @@ export function OwnedCardPicker({
   onClose: () => void;
   onSelect: (card: CollectionCard) => void;
   onClear?: () => void;
+  clearLabel?: string;
   busy?: boolean;
   forSale?: boolean;
   excludedIds?: ReadonlySet<string>;
@@ -239,7 +241,7 @@ export function OwnedCardPicker({
       </div>
       {onClear ? (
         <button className="btn-ghost self-start" disabled={busy} onClick={onClear}>
-          Clear this slot
+          {clearLabel}
         </button>
       ) : null}
       {busy ? (

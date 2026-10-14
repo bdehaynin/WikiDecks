@@ -27,12 +27,12 @@ import {
 
 import {
   errorMessage,
-  getCollection,
   getMyProfile,
   getPublicProfile,
   removeUserAvatar,
   setUserAvatar,
-  unlockShowcaseSlot,
+  renameGallery,
+  setProfileVisibility,
   updateShowcase,
   type PlayerProfileView,
 } from '@/lib/api-client';
@@ -47,11 +47,7 @@ import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import { OwnedCardPicker } from './owned-card-picker';
-import {
-  ProfileAvatarCropModal,
-  ProfileAvatarPickerModal,
-  type AvatarPickerCard,
-} from './profile-avatar-picker';
+import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
 
 /** Refresh the navbar photo after a pick (the session JWT predates it). */
 export function notifyAvatarChanged(): void {
@@ -72,8 +68,6 @@ export function ProfileView({ userId }: { userId: string | null }) {
   // Card-photo flow: picker (unique owned articles + search) then crop
   // (focal sliders over the circular viewport). Self view only.
   const [photoView, setPhotoView] = useState<'picker' | 'crop' | null>(null);
-  const [pickerCards, setPickerCards] = useState<AvatarPickerCard[]>([]);
-  const [pickerLoading, setPickerLoading] = useState(false);
   const [cropCard, setCropCard] = useState<AvatarPickerCard | null>(null);
   const [focalX, setFocalX] = useState(50);
   const [focalY, setFocalY] = useState(50);
@@ -85,12 +79,12 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const [showcaseSlot, setShowcaseSlot] = useState<number | null>(null);
   const [showcaseEditing, setShowcaseEditing] = useState(false);
   const [isSavingShowcase, setIsSavingShowcase] = useState(false);
-  const [isUnlocking, setIsUnlocking] = useState(false);
+
   // Public profiles split into tabs; the self view keeps its single scroll.
   const [profileTab, setProfileTab] = useState<'showcase' | 'collection' | 'wishlist'>('showcase');
   const { setCoins } = usePlayer();
 
-  const isSelf = !userId;
+  const isSelf = !userId || userId === session?.user?.id;
 
   const load = useCallback(async () => {
     setError(null);
@@ -113,32 +107,8 @@ export function ProfileView({ userId }: { userId: string | null }) {
     void load();
   }, [status, session?.user, userId, load]);
 
-  /** Open the picker and grid every unique owned article (up to 500). */
-  async function openPhotoPicker() {
+  function openPhotoPicker() {
     setPhotoView('picker');
-    setPickerLoading(true);
-    try {
-      const collection = await getCollection({ limit: 500 });
-      const seen = new Map<string, AvatarPickerCard>();
-      for (const card of collection.cards) {
-        if (seen.has(card.id)) continue;
-        seen.set(card.id, {
-          cardId: card.id,
-          displayTitle: card.displayTitle,
-          snippet: card.snippet,
-          imageUrl: card.imageUrl,
-          rarity: card.rarity,
-          atk: card.atk,
-          def: card.def,
-        });
-      }
-      setPickerCards([...seen.values()]);
-    } catch (cause) {
-      notify(errorMessage(cause, 'Could not load your collection.'));
-      setPhotoView(null);
-    } finally {
-      setPickerLoading(false);
-    }
   }
 
   /** Move to framing, seeding the sliders from the saved photo when re-framing. */
@@ -212,22 +182,6 @@ export function ProfileView({ userId }: { userId: string | null }) {
       notify(errorMessage(cause, 'Could not save your showcase.'));
     } finally {
       setIsSavingShowcase(false);
-    }
-  }
-
-  /** Widen the frame by one slot for 1,000 wikicoins. */
-  async function unlockSlot() {
-    if (isUnlocking) return;
-    setIsUnlocking(true);
-    try {
-      const result = await unlockShowcaseSlot();
-      setCoins(result.coins);
-      notify(`Slot ${result.slots} unlocked.`, 'success');
-      await load();
-    } catch (cause) {
-      notify(errorMessage(cause, 'Could not unlock a showcase slot.'));
-    } finally {
-      setIsUnlocking(false);
     }
   }
 
@@ -305,6 +259,32 @@ export function ProfileView({ userId }: { userId: string | null }) {
           <p className="font-mono text-xs tabular-nums text-slate-400">
             Level {profile.level} · {formatNumber(profile.experience)} XP
           </p>
+          <p className="mt-1 text-xs text-slate-400">
+            {formatNumber(profile.stats.cards)} cards
+            {profile.joinedAt
+              ? ` · Joined ${new Date(profile.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
+              : ''}
+            {profile.lastSeenAt && Date.now() - new Date(profile.lastSeenAt).getTime() < 300_000
+              ? ' · Online recently'
+              : ''}
+          </p>
+          {isSelf ? (
+            <label className="mt-2 flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={profile.public !== false}
+                onChange={async (e) => {
+                  try {
+                    await setProfileVisibility(e.target.checked);
+                    await load();
+                  } catch (cause) {
+                    notify(errorMessage(cause, 'Could not change visibility.'));
+                  }
+                }}
+              />
+              {profile.public === false ? 'Friends only' : 'Visible to everyone'}
+            </label>
+          ) : null}
           <div
             className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-surface-sunken"
             role="img"
@@ -367,6 +347,47 @@ export function ProfileView({ userId }: { userId: string | null }) {
 
       {(isSelf || profileTab === 'showcase') && (
         <>
+          <section className="panel space-y-3 p-4" aria-label="Collection story">
+            <h3 className="font-semibold text-white">
+              {isSelf ? 'Your collection story' : 'Collection story'}
+            </h3>
+            <p className="text-sm text-slate-400">
+              {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)}{' '}
+              unique cards ·{' '}
+              {formatNumber(
+                Math.max(
+                  0,
+                  profile.stats.cards -
+                    (profile.collectionStats?.totalUnique ?? profile.completion.owned),
+                ),
+              )}{' '}
+              extra copies
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {profile.collectionStats?.tagOptions
+                .filter((t) => t.cardCount > 0)
+                .slice(0, 8)
+                .map((t) => (
+                  <span
+                    key={t.name}
+                    className="rounded-full border px-3 py-1 text-xs"
+                    style={{ color: t.color, borderColor: t.color }}
+                  >
+                    {t.name} ×{t.cardCount}
+                  </span>
+                ))}
+            </div>
+            {isSelf ? (
+              <div className="flex gap-3">
+                <Link href="/collection" className="btn-ghost">
+                  My collection
+                </Link>
+                <Link href="/friends" className="btn-ghost">
+                  My friends
+                </Link>
+              </div>
+            ) : null}
+          </section>
           {/* -------------------------------------------------------------- Stats */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <StatTile
@@ -400,12 +421,28 @@ export function ProfileView({ userId }: { userId: string | null }) {
           <ProfileShowcaseComponent
             showcase={profile.showcase}
             isSelf={isSelf}
-            isUnlocking={isUnlocking}
+            isUnlocking={false}
             onPickSlot={(slot) => {
               if (!isSavingShowcase) setShowcaseSlot(slot);
             }}
             onEdit={() => setShowcaseEditing(true)}
-            onUnlock={() => void unlockSlot()}
+            onUnlock={() => {}}
+            onRemoveSlot={(slot) => {
+              const picks = Array.from({ length: profile.showcase.slots }, () => '');
+              profile.showcase.cards.forEach((c, i) => {
+                picks[c.slotIndex ?? i] = c.userCardId;
+              });
+              picks[slot] = '';
+              void saveShowcase(picks, profile.showcase.theme);
+            }}
+            onRename={async (index, name) => {
+              try {
+                await renameGallery(index, name);
+                await load();
+              } catch (e) {
+                notify(errorMessage(e, 'Could not rename the gallery.'));
+              }
+            }}
           />
 
           {/* --------------------------------------------------------- Completion */}
@@ -446,14 +483,22 @@ export function ProfileView({ userId }: { userId: string | null }) {
 
       {/* ----------------------------------------------------- Photo modals */}
       {isSelf && photoView === 'picker' ? (
-        <ProfileAvatarPickerModal
-          cards={pickerCards}
-          isLoading={pickerLoading}
-          hasCurrentPhoto={profile.user.avatarCard !== null}
-          onPick={pickPhotoCard}
-          onRemove={() => void removePhoto()}
-          isRemoving={isRemoving}
+        <OwnedCardPicker
+          clearLabel="Remove profile photo"
           onClose={() => setPhotoView(null)}
+          busy={isRemoving}
+          onSelect={(card) =>
+            pickPhotoCard({
+              cardId: card.id,
+              displayTitle: card.displayTitle,
+              snippet: card.snippet,
+              imageUrl: card.imageUrl,
+              rarity: card.rarity,
+              atk: card.atk,
+              def: card.def,
+            })
+          }
+          onClear={profile.user.avatarCard ? () => void removePhoto() : undefined}
         />
       ) : null}
       {isSelf && photoView === 'crop' && cropCard ? (

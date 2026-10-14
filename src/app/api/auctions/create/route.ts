@@ -52,7 +52,10 @@ export async function POST(request: Request) {
       case 'BAD_BUYOUT':
         return fail('buyoutPrice must be an integer above the starting bid.', 400);
       case 'BAD_DURATION':
-        return fail(`durationHours must be between 1 and ${AUCTION_MAX_DURATION_HOURS}.`, 400);
+        return fail(
+          `durationHours must be at least 1/6 (10 minutes) and at most ${AUCTION_MAX_DURATION_HOURS}.`,
+          400,
+        );
     }
   }
 
