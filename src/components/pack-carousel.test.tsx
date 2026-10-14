@@ -58,6 +58,13 @@ describe('PackCarousel', () => {
     expect(onIndex).toHaveBeenCalledWith(1);
   });
 
+  it('opens the currently centered booster when it is clicked again', () => {
+    const onOpen = vi.fn();
+    render(<PackCarousel items={ITEMS} index={1} onIndex={vi.fn()} onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole('radio', { name: /starter folio/i }));
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
   it('moves between pack types with the keyboard arrow keys', () => {
     const onIndex = renderCarousel(0);
     fireEvent.keyDown(screen.getByRole('radio', { name: /free booster/i }), {

@@ -45,8 +45,10 @@ import { BoosterReveal } from './booster-reveal';
 
 export function StandardBoostersPanel({
   onOpeningChange,
+  openRequest,
 }: {
   onOpeningChange?: (opening: boolean) => void;
+  openRequest?: number;
 }) {
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
@@ -60,6 +62,7 @@ export function StandardBoostersPanel({
   const [isRecharging, setIsRecharging] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const lastLoadRef = useRef(0);
+  const handledOpenRequest = useRef(openRequest ?? 0);
 
   const load = useCallback(async () => {
     lastLoadRef.current = Date.now();
@@ -100,7 +103,7 @@ export function StandardBoostersPanel({
   // FREE players (unknown/absent tier reads as FREE, never hide the upsell).
   const isPro = stock?.refillMinutes === TIER_LIMITS.PRO.freePackCooldownMs / 60_000;
 
-  async function open() {
+  const open = useCallback(async () => {
     if (!canOpen) return;
     setIsOpening(true);
     setError(null);
@@ -121,7 +124,22 @@ export function StandardBoostersPanel({
     } finally {
       setIsOpening(false);
     }
-  }
+  }, [
+    canOpen,
+    onOpeningChange,
+    requestTurnstileToken,
+    setStock,
+    refreshPlayer,
+    notify,
+    stock?.cap,
+  ]);
+
+  useEffect(() => {
+    if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
+    if (isLoading) return;
+    handledOpenRequest.current = openRequest;
+    void open();
+  }, [openRequest, isLoading, open]);
 
   /** Stripe recharge: 10 stockpiled packs now (see `lib/products.ts`). */
   async function recharge() {

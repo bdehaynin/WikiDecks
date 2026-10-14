@@ -16,6 +16,8 @@
  */
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
 import {
   Atom,
   BookOpen,
@@ -34,6 +36,7 @@ import type { PackDefinition } from '@/lib/packs';
 import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { usePlayer } from './player-provider';
 
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { PackPurchasePanel } from './pack-purchase-panel';
@@ -195,10 +198,12 @@ export function PackCarousel({
   items,
   index,
   onIndex,
+  onOpen,
 }: {
   items: readonly CarouselItem[];
   index: number;
   onIndex: (next: number) => void;
+  onOpen?: () => void;
 }) {
   const gesture = useRef<{ x: number; y: number } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -254,7 +259,9 @@ export function PackCarousel({
                   aria-hidden={!visible || undefined}
                   tabIndex={active ? 0 : -1}
                   onClick={() => {
-                    if (Date.now() >= suppressClickUntil.current) onIndex(i);
+                    if (Date.now() < suppressClickUntil.current) return;
+                    if (active) onOpen?.();
+                    else onIndex(i);
                   }}
                   onKeyDown={(event) => {
                     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -351,6 +358,8 @@ export function PackShowcase({
   featured: ThemedPack;
   initialPackId: string | null;
 }) {
+  const { coins } = usePlayer();
+  const { status: sessionStatus } = useSession();
   const selections: StageSelection[] = [
     { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards · stockpiles to 10' },
     ...packs.map((pack) => ({
@@ -392,16 +401,44 @@ export function PackShowcase({
   );
   const [index, setIndex] = useState(initialIndex);
   const [isOpening, setIsOpening] = useState(false);
+  const [openRequest, setOpenRequest] = useState(0);
+  const [confirmingPack, setConfirmingPack] = useState<StageSelection | null>(null);
   const current = selections[index % selections.length]!;
   const selectPack = (nextIndex: number) => {
     setIsOpening(false);
     setIndex(nextIndex);
   };
+  const requestOpen = (selection: StageSelection) => {
+    if (selection.kind === 'paid' || selection.kind === 'themed') {
+      setConfirmingPack(selection);
+      return;
+    }
+    setOpenRequest((request) => request + 1);
+  };
+  const confirmOpen = () => {
+    if (!confirmingPack) return;
+    setConfirmingPack(null);
+    setOpenRequest((request) => request + 1);
+  };
+  const price =
+    confirmingPack?.kind === 'paid'
+      ? confirmingPack.pack.cost
+      : confirmingPack?.kind === 'themed'
+        ? confirmingPack.theme.cost
+        : 0;
+  const canAfford = coins !== null && coins >= price;
 
   return (
     <TurnstileChallengeProvider>
       <div className={isOpening ? '' : 'space-y-4 md:space-y-6'}>
-        {isOpening ? null : <PackCarousel items={selections} index={index} onIndex={selectPack} />}
+        {isOpening ? null : (
+          <PackCarousel
+            items={selections}
+            index={index}
+            onIndex={selectPack}
+            onOpen={() => requestOpen(current)}
+          />
+        )}
 
         {/* ------------------------------------------------------ Central stage */}
         <section
@@ -409,23 +446,86 @@ export function PackShowcase({
           className={isOpening ? '' : 'space-y-3 md:space-y-4'}
         >
           {current.kind === 'free' ? (
-            <StandardBoostersPanel key="free" onOpeningChange={setIsOpening} />
+            <StandardBoostersPanel
+              key="free"
+              onOpeningChange={setIsOpening}
+              openRequest={openRequest}
+            />
           ) : current.kind === 'paid' ? (
             <PackPurchasePanel
               key={current.id}
               pack={current.pack}
               onOpeningChange={setIsOpening}
+              openRequest={openRequest}
+              onRequestOpen={() => requestOpen(current)}
             />
           ) : current.kind === 'themed' ? (
             <ThemedPacksPanel
               key={current.id}
               themes={[current.theme]}
               onOpeningChange={setIsOpening}
+              openRequest={openRequest}
+              onRequestOpen={() => requestOpen(current)}
             />
           ) : (
-            <ProDailyPackPanel onOpeningChange={setIsOpening} />
+            <ProDailyPackPanel onOpeningChange={setIsOpening} openRequest={openRequest} />
           )}
         </section>
+        {confirmingPack ? (
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setConfirmingPack(null);
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="pack-purchase-confirm-title"
+              className="w-full max-w-md rounded-2xl border border-white/15 bg-surface-raised p-6 shadow-2xl"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setConfirmingPack(null);
+              }}
+            >
+              <h2 id="pack-purchase-confirm-title" className="text-lg font-bold text-white">
+                Confirm pack purchase
+              </h2>
+              <p className="mt-2 text-sm text-slate-300">
+                Open <span className="font-semibold text-white">{confirmingPack.name}</span> for{' '}
+                <span className="font-semibold text-amber-300">{formatWikicoins(price)}</span>?
+              </p>
+              <p className="mt-2 text-xs text-slate-400">
+                {sessionStatus === 'unauthenticated'
+                  ? 'Sign in to view your WikiCoins balance.'
+                  : `Your balance: ${coins === null ? 'checking…' : formatWikicoins(coins)}`}
+              </p>
+              {coins !== null && !canAfford ? (
+                <p role="alert" className="mt-3 text-sm text-amber-300">
+                  You need {formatWikicoins(price - coins)} more to open this pack.
+                </p>
+              ) : null}
+              <div className="mt-6 flex justify-end gap-3">
+                <button type="button" onClick={() => setConfirmingPack(null)} className="btn-ghost">
+                  Cancel
+                </button>
+                {sessionStatus === 'unauthenticated' ? (
+                  <Link href="/login?callbackUrl=/pack" className="btn-primary">
+                    Sign in to open
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={confirmOpen}
+                    disabled={!canAfford || coins === null || sessionStatus === 'loading'}
+                    className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Open for {formatWikicoins(price)}
+                  </button>
+                )}
+              </div>
+            </section>
+          </div>
+        ) : null}
       </div>
     </TurnstileChallengeProvider>
   );

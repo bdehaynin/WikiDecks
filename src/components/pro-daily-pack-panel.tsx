@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Crown, Loader2, PackageOpen } from 'lucide-react';
 import {
   ApiError,
@@ -18,12 +18,15 @@ import { useTurnstileChallenge } from './turnstile-widget';
 
 export function ProDailyPackPanel({
   onOpeningChange,
+  openRequest,
 }: {
   onOpeningChange?: (opening: boolean) => void;
+  openRequest?: number;
 }) {
   const { isPro, isLoading } = usePlayer();
   const { requestTurnstileToken } = useTurnstileChallenge();
   const inFlight = useRef(false);
+  const handledOpenRequest = useRef(openRequest ?? 0);
   const [pending, setPending] = useState(false);
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +64,14 @@ export function ProDailyPackPanel({
     return () => clearTimeout(timer);
   }, [nextClaimAt]);
 
-  async function claim() {
+  const claim = useCallback(async () => {
+    if (
+      isLoading ||
+      !isPro ||
+      checkingClaim ||
+      Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > Date.now())
+    )
+      return;
     if (inFlight.current) return;
     inFlight.current = true;
     setPending(true);
@@ -80,7 +90,14 @@ export function ProDailyPackPanel({
       inFlight.current = false;
       setPending(false);
     }
-  }
+  }, [isLoading, isPro, checkingClaim, nextClaimAt, requestTurnstileToken, onOpeningChange]);
+
+  useEffect(() => {
+    if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
+    if (isLoading || checkingClaim) return;
+    handledOpenRequest.current = openRequest;
+    void claim();
+  }, [openRequest, isLoading, checkingClaim, claim]);
 
   if (opening)
     return (

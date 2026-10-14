@@ -13,7 +13,7 @@
  * and animates what comes back.
  */
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Loader2, LogIn, PackageOpen } from 'lucide-react';
 
@@ -39,12 +39,16 @@ export function ThemedPacksPanel({
   themes,
   featuredSlug = null,
   onOpeningChange,
+  openRequest,
+  onRequestOpen,
 }: {
   /** Themes this panel sells. Empty hides the panel entirely. */
   themes: readonly ThemedPack[];
   /** Slug getting the rotating-spotlight badge, if any. */
   featuredSlug?: string | null;
   onOpeningChange?: (opening: boolean) => void;
+  openRequest?: number;
+  onRequestOpen?: () => void;
 }) {
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
@@ -55,11 +59,12 @@ export function ThemedPacksPanel({
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBuying, setIsBuying] = useState(false);
+  const handledOpenRequest = useRef(openRequest ?? 0);
 
   const isSignedIn = Boolean(session?.user);
   const canAfford = theme !== null && coins !== null && coins >= theme.cost;
 
-  async function buy() {
+  const buy = useCallback(async () => {
     if (isBuying || !theme) return;
     setIsBuying(true);
     setError(null);
@@ -104,7 +109,14 @@ export function ThemedPacksPanel({
     } finally {
       setIsBuying(false);
     }
-  }
+  }, [isBuying, theme, requestTurnstileToken, setCoins, onOpeningChange, notify]);
+
+  useEffect(() => {
+    if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
+    if (status === 'loading') return;
+    handledOpenRequest.current = openRequest;
+    void buy();
+  }, [openRequest, status, buy]);
 
   if (themes.length === 0 || !theme) return null;
 
@@ -181,7 +193,7 @@ export function ThemedPacksPanel({
         ) : (
           <button
             type="button"
-            onClick={() => void buy()}
+            onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
             disabled={isBuying || !canAfford}
             title={!canAfford ? 'Not enough WikiCoins' : undefined}
             className="btn-primary"

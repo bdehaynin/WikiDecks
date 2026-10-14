@@ -23,7 +23,7 @@
  * case. Collapsing them into "something went wrong" would be useless.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, LogIn, PackageOpen, TriangleAlert } from 'lucide-react';
 import { useSession } from 'next-auth/react';
@@ -51,12 +51,19 @@ import { WikicoinIcon } from './wikicoin-icon';
 interface PackPurchasePanelProps {
   pack: PackDefinition;
   onOpeningChange?: (opening: boolean) => void;
+  openRequest?: number;
+  onRequestOpen?: () => void;
 }
 
 /** Which failure the player is looking at, so the UI can react differently. */
 type Failure = { kind: 'coins' | 'auth' | 'catalogue' | 'unknown'; message: string };
 
-export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelProps) {
+export function PackPurchasePanel({
+  pack,
+  onOpeningChange,
+  openRequest,
+  onRequestOpen,
+}: PackPurchasePanelProps) {
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
   const { notify } = useToast();
@@ -65,6 +72,7 @@ export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelPr
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [isBuying, setIsBuying] = useState(false);
+  const handledOpenRequest = useRef(openRequest ?? 0);
 
   const isSignedIn = Boolean(session?.user);
   const canAfford = coins !== null && coins >= pack.cost;
@@ -103,6 +111,13 @@ export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelPr
       setIsBuying(false);
     }
   }, [pack, setCoins, notify, requestTurnstileToken, onOpeningChange]);
+
+  useEffect(() => {
+    if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
+    if (status === 'loading') return;
+    handledOpenRequest.current = openRequest;
+    void buy();
+  }, [openRequest, status, buy]);
 
   // ---------------------------------------------------------------- signed out
   if (status === 'loading') {
@@ -172,7 +187,7 @@ export function PackPurchasePanel({ pack, onOpeningChange }: PackPurchasePanelPr
 
       <button
         type="button"
-        onClick={() => void buy()}
+        onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
         disabled={isBuying || coins === null || !canAfford}
         className="btn-primary mt-5 w-full sm:w-auto"
       >
