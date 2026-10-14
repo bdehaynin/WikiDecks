@@ -10,11 +10,10 @@ async function main() {
   let updated = 0;
   for (;;) {
     const cards = await prisma.card.findMany({
-      where: { statsVersion: { lt: STATS_VERSION } },
+      where: { statsVersion: { lt: STATS_VERSION }, ...(cursor ? { id: { gt: cursor } } : {}) },
       select: { id: true, wikiTitle: true, rarity: true },
       orderBy: { id: 'asc' },
       take: 20,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
     if (!cards.length) break;
     const metrics = await getArticleMetrics(
