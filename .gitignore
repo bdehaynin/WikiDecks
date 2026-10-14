@@ -72,3 +72,6 @@ skills-lock.json
 # Reverse-engineered from a third-party production site; not project source.
 /WIKIMASTERS_*.md
 /wikimasters_*.md
+
+# Private local handoff notes; do not commit.
+/CLAUDE_HANDOFF.md
