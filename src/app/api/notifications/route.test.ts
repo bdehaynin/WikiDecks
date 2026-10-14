@@ -18,6 +18,7 @@ vi.mock('@/lib/prisma', () => ({
     friendship: { findMany: vi.fn() },
     trade: { findMany: vi.fn() },
     tacticalDuel: { findMany: vi.fn() },
+    wikiBattle: { findMany: vi.fn() },
     roomInvite: { findMany: vi.fn() },
     auction: { findMany: vi.fn() },
   },
@@ -58,6 +59,7 @@ beforeEach(() => {
   mockedFriendships.mockResolvedValue([]);
   mockedTrades.mockResolvedValue([]);
   mockedChallenges.mockResolvedValue([]);
+  vi.mocked(prisma.wikiBattle.findMany).mockResolvedValue([]);
   mockedInvites.mockResolvedValue([]);
   mockedWishlistLots.mockResolvedValue([]);
 });

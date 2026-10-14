@@ -16,7 +16,13 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { parseUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from '@/lib/username';
+import {
+  parseUsername,
+  usernameBlocked,
+  nextUsernameChangeAt,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+} from '@/lib/username';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,6 +45,8 @@ export async function POST(request: Request) {
   }
 
   const parsed = parseUsername(body.username);
+  if (typeof body.username === 'string' && body.username.includes('@'))
+    return fail('The @ symbol is not allowed in a username.', 400);
   if (!parsed.ok) {
     switch (parsed.reason) {
       case 'EMPTY':
@@ -52,24 +60,47 @@ export async function POST(request: Request) {
         return fail('Usernames may only use letters, digits, _ and -.', 400);
     }
   }
+  if (usernameBlocked(parsed.username, process.env.USERNAME_BLOCKED_WORDS))
+    return fail('This username contains a word that is not allowed.', 400, {
+      code: 'USERNAME_BLOCKED',
+    });
 
   try {
-    const clash = await prisma.user.findFirst({
-      where: {
-        id: { not: userId },
-        username: { equals: parsed.username, mode: 'insensitive' },
-      },
-      select: { id: true },
-    });
-    if (clash) return fail('That username is taken.', 409, { code: 'USERNAME_TAKEN' });
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${userId} FOR UPDATE`;
+      const current = await tx.user.findUnique({
+        where: { id: userId },
+        select: { username: true, usernameChangedAt: true },
+      });
+      if (!current) return fail('Your session has expired. Sign in again.', 401);
+      if (current.username === parsed.username)
+        return NextResponse.json({ username: current.username });
+      const nextAt = nextUsernameChangeAt(current.usernameChangedAt);
+      if (nextAt && nextAt.getTime() > Date.now())
+        return fail(
+          `You can change your username once a week. Next change: ${nextAt.toISOString()}.`,
+          409,
+          { code: 'USERNAME_CHANGE_COOLDOWN', nextAllowedAt: nextAt.toISOString() },
+        );
+      const clash = await tx.user.findFirst({
+        where: {
+          id: { not: userId },
+          username: { equals: parsed.username, mode: 'insensitive' },
+        },
+        select: { id: true },
+      });
+      if (clash) return fail('That username is taken.', 409, { code: 'USERNAME_TAKEN' });
 
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data: { username: parsed.username },
-      select: { username: true },
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: { username: parsed.username, usernameChangedAt: new Date() },
+        select: { username: true },
+      });
+      return NextResponse.json({ username: user.username });
     });
-    return NextResponse.json({ username: user.username });
   } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002')
+      return fail('That username is taken.', 409, { code: 'USERNAME_TAKEN' });
     console.error('[user/profile/update] failed:', error);
     return fail('Could not save your username.', 500);
   }

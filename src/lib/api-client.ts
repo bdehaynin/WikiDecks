@@ -442,11 +442,16 @@ export function getAuctionBids(auctionId: string): Promise<{
 export function startCheckout(
   kind: 'coins' | 'packs' | 'pro',
   bundleId?: string,
+  returnTo?: '/settings',
 ): Promise<CheckoutResult> {
   return request<CheckoutResult>('/api/stripe/checkout', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(bundleId ? { kind, bundleId } : { kind }),
+    body: JSON.stringify({
+      kind,
+      ...(bundleId ? { bundleId } : {}),
+      ...(returnTo ? { returnTo } : {}),
+    }),
   });
 }
 
@@ -543,8 +548,8 @@ export function openThemedPack(
 }
 
 /** Open the Stripe Customer Portal. */
-export function openBillingPortal(): Promise<{ url: string }> {
-  return request<{ url: string }>('/api/stripe/portal');
+export function openBillingPortal(returnTo?: '/settings'): Promise<{ url: string }> {
+  return request<{ url: string }>(`/api/stripe/portal${returnTo ? '?returnTo=settings' : ''}`);
 }
 
 /** Claim the free pack (cooldown enforced server-side). */
@@ -831,6 +836,7 @@ export function claimAllAchievements(): Promise<{
 // ---------------------------------------------------------------------------
 
 export interface AccountInfo {
+  usernameChangedAt: string | null;
   username: string;
   email: string;
   memberSince: string;
@@ -2093,6 +2099,7 @@ export function removeUserAvatar(): Promise<{ avatar: null }> {
 
 export interface UserSettings {
   blurArtwork: boolean;
+  blockedWords: string[];
 }
 
 /** Account-backed preferences (blur switch follows the login). */
@@ -2101,7 +2108,10 @@ export function getUserSettings(): Promise<{ settings: UserSettings }> {
 }
 
 /** Persist the blur switch to the account (device mirror stays as fallback). */
-export function setUserSettings(input: { blurArtwork: boolean }): Promise<{
+export function setUserSettings(input: {
+  blurArtwork?: boolean;
+  blockedWords?: string[];
+}): Promise<{
   settings: UserSettings;
 }> {
   return request<{ settings: UserSettings }>('/api/user/settings', {

@@ -63,6 +63,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // does not exist on the server and the first paint must match it).
   useEffect(() => {
     setPreferenceState(readStored());
+    const sync = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY || event.key === null) setPreferenceState(readStored());
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
   }, []);
 
   useEffect(() => {

@@ -147,6 +147,21 @@ export async function GET() {
     }
 
     const notifications: NotificationItem[] = [];
+    const wikiChallenges = await prisma.wikiBattle.findMany({
+      where: { opponentId: userId, status: 'pending', expiresAt: { gt: new Date() } },
+      select: { id: true, createdAt: true, challenger: { select: { username: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    for (const challenge of wikiChallenges)
+      notifications.push({
+        id: 'battle:' + challenge.id,
+        kind: 'duel_challenge',
+        title: 'Battle challenge from ' + challenge.challenger.username,
+        detail: 'Accept the challenge, then choose your three-card deck.',
+        href: '/battle/' + challenge.id,
+        createdAt: challenge.createdAt.toISOString(),
+      });
 
     for (const bid of latestByAuction.values()) {
       if (bid.auction.highestBidderId === userId) continue;

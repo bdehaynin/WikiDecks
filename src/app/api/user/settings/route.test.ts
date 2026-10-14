@@ -41,7 +41,7 @@ describe('GET /api/user/settings', () => {
     mockedFind.mockResolvedValue({ blurArtwork: true } as never);
     const res = await GET();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ settings: { blurArtwork: true } });
+    expect(await res.json()).toEqual({ settings: { blurArtwork: true, blockedWords: [] } });
   });
 });
 
@@ -61,11 +61,11 @@ describe('POST /api/user/settings', () => {
     mockedUpdate.mockResolvedValue({ blurArtwork: true } as never);
     const res = await POST(post({ blurArtwork: true }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ settings: { blurArtwork: true } });
+    expect(await res.json()).toEqual({ settings: { blurArtwork: true, blockedWords: [] } });
     expect(mockedUpdate).toHaveBeenCalledWith({
       where: { id: 'u-1' },
       data: { blurArtwork: true },
-      select: { blurArtwork: true },
+      select: { blurArtwork: true, blockedWords: true },
     });
   });
 });

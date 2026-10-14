@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   try {
     const session = await stripe.billingPortal.sessions.create({
       customer: user.stripeCustomerId,
-      return_url: `${getAppUrl(request.url)}/pro`,
+      return_url: `${getAppUrl(request.url)}${new URL(request.url).searchParams.get('returnTo') === 'settings' ? '/settings' : '/pro'}`,
     });
     return NextResponse.json({ url: session.url });
   } catch (error) {

@@ -13,7 +13,11 @@ import { POST } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { user: { findFirst: vi.fn(), update: vi.fn() } },
+  prisma: {
+    $transaction: vi.fn(),
+    $queryRaw: vi.fn(async () => []),
+    user: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+  },
 }));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
@@ -31,6 +35,12 @@ function post(body: unknown): Request {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedUserId.mockResolvedValue(null);
+  vi.mocked(prisma.$transaction).mockImplementation((async (run: (tx: typeof prisma) => unknown) =>
+    run(prisma)) as never);
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({
+    username: 'Original',
+    usernameChangedAt: null,
+  } as never);
 });
 
 describe('POST /api/user/profile/update', () => {
@@ -42,7 +52,7 @@ describe('POST /api/user/profile/update', () => {
     mockedUserId.mockResolvedValue('u-1');
     expect((await POST(post({}))).status).toBe(400);
     expect((await POST(post({ username: 'ab' }))).status).toBe(400);
-    expect((await POST(post({ username: 'x'.repeat(21) }))).status).toBe(400);
+    expect((await POST(post({ username: 'x'.repeat(25) }))).status).toBe(400);
     expect((await POST(post({ username: 'Ada Lovelace' }))).status).toBe(400);
     expect(mockedClash).not.toHaveBeenCalled();
   });
@@ -64,8 +74,30 @@ describe('POST /api/user/profile/update', () => {
     expect(await res.json()).toEqual({ username: 'Ada' });
     expect(mockedUpdate).toHaveBeenCalledWith({
       where: { id: 'u-1' },
-      data: { username: 'Ada' },
+      data: { username: 'Ada', usernameChangedAt: expect.any(Date) },
       select: { username: true },
     });
+  });
+  it('enforces the weekly cooldown server-side and makes an unchanged name idempotent', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      username: 'Original',
+      usernameChangedAt: new Date(),
+    } as never);
+    const response = await POST(post({ username: 'NewName' }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: 'USERNAME_CHANGE_COOLDOWN',
+      nextAllowedAt: expect.any(String),
+    });
+    expect(mockedUpdate).not.toHaveBeenCalled();
+    expect((await POST(post({ username: 'Original' }))).status).toBe(200);
+    expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+  it('rejects impersonation names and @ before database writes', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    expect((await POST(post({ username: 'Support' }))).status).toBe(400);
+    expect((await POST(post({ username: 'foo@bar' }))).status).toBe(400);
+    expect(mockedUpdate).not.toHaveBeenCalled();
   });
 });

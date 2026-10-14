@@ -12,6 +12,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { sendWebPush } from '@/lib/server/web-push';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { placeBid } from '@/lib/auctions/engine';
@@ -94,6 +95,13 @@ export async function POST(request: Request) {
           },
         );
       case 'ok':
+        if (result.outbidBidderId)
+          await sendWebPush(result.outbidBidderId, {
+            title: 'You were outbid',
+            body: 'Your WikiCoins have been refunded. Open the marketplace to bid again.',
+            url: '/auctions',
+            tag: `outbid:${result.auctionId}:${result.amount}`,
+          });
         return NextResponse.json(
           {
             auctionId: result.auctionId,

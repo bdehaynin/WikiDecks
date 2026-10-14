@@ -15,12 +15,14 @@ export async function getOrCreateProCheckout({
   customerId,
   priceId,
   appUrl,
+  returnPath = '/pro',
 }: {
   stripe: Stripe;
   userId: string;
   customerId: string;
   priceId: string;
   appUrl: string;
+  returnPath?: '/pro' | '/settings';
 }): Promise<Result> {
   const price = await stripe.prices.retrieve(priceId);
   if (
@@ -66,8 +68,8 @@ export async function getOrCreateProCheckout({
       line_items: [{ price: priceId, quantity: 1 }],
       metadata: { userId, kind: 'pro', checkoutGeneration: generation },
       subscription_data: { metadata: { userId, kind: 'pro' } },
-      success_url: `${appUrl}/pro?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${appUrl}/pro?cancelled=1`,
+      success_url: `${appUrl}${returnPath}?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl}${returnPath}?cancelled=1`,
     };
     await prisma.proCheckoutAttempt.createMany({
       data: [{ userId, generation, parameters: parameters as unknown as Prisma.InputJsonValue }],

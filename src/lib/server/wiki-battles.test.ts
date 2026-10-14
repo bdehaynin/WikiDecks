@@ -1,0 +1,331 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { articleQuiz, type BattleCard, type BattleState, type PartyState } from '@/lib/wiki-battle';
+import { battleAction, challengeFriend, createParty, partyAction } from '@/lib/server/wiki-battles';
+import { prisma } from '@/lib/prisma';
+
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    $transaction: vi.fn(),
+    wikiParty: { findUnique: vi.fn() },
+    user: {
+      findMany: vi.fn(async () => []),
+      findUnique: vi.fn(async () => ({ blockedWords: [] })),
+    },
+  },
+}));
+
+const card: BattleCard = {
+  id: 'earth',
+  copyId: 'c1',
+  title: 'Earth',
+  image: null,
+  rarity: 'RARE',
+  atk: 4925,
+  def: 10000,
+  snippet:
+    'Earth is a terrestrial planet with extensive oceans and continents. Its atmosphere protects organisms from radiation. The surface supports diverse ecosystems.',
+};
+const fighter = (id: string) => ({
+  id,
+  username: id,
+  deck: [] as BattleCard[],
+  hp: 0,
+  maxHp: 0,
+  used: [] as string[],
+});
+const freshBattle = (): BattleState => ({
+  players: [fighter('a'), fighter('b')],
+  turnUserId: null,
+  quizzes: {},
+  pending: null,
+  history: [],
+  winnerId: null,
+  reason: null,
+});
+
+let battle: {
+  id: string;
+  challengerId: string;
+  opponentId: string;
+  status: string;
+  cardIds: string[];
+  state: BattleState;
+  expiresAt: Date;
+};
+let party: {
+  id: string;
+  code: string;
+  hostId: string;
+  status: string;
+  state: PartyState;
+  expiresAt: Date;
+};
+let tx: ReturnType<typeof fakeTx>;
+
+function fakeTx() {
+  return {
+    $queryRaw: vi.fn(async () => []),
+    friendship: { findFirst: vi.fn(async () => ({ id: 'friend' })) },
+    user: {
+      findMany: vi.fn(async () => []),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+        id: where.id,
+        username: where.id,
+        subscriptionTier: 'FREE',
+        subscriptionExpiresAt: null,
+      })),
+      update: vi.fn(),
+    },
+    wikiBattle: {
+      findUnique: vi.fn(async () => structuredClone(battle)),
+      count: vi.fn(async () => 0),
+      create: vi.fn(async () => ({ id: 'new' })),
+      update: vi.fn(async ({ data }: { data: Partial<typeof battle> }) => {
+        Object.assign(battle, data);
+        return battle;
+      }),
+      findMany: vi.fn(async () => (battle.status === 'completed' ? [battle] : [])),
+    },
+    wikiParty: {
+      findUnique: vi.fn(async () => structuredClone(party)),
+      count: vi.fn(async () => 0),
+      createMany: vi.fn(async () => ({ count: 1 })),
+      update: vi.fn(async ({ data }: { data: Partial<typeof party> }) => {
+        Object.assign(party, data);
+        return party;
+      }),
+    },
+    tacticalDuel: { findFirst: vi.fn(async () => null) },
+    roomMember: { findFirst: vi.fn(async () => null) },
+    auction: { findFirst: vi.fn(async () => null) },
+    userCard: {
+      findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+        where.id.in.map((id) => ({
+          id,
+          userId: id.startsWith('b') ? 'b' : 'a',
+          inAuction: false,
+          card: {
+            id,
+            displayTitle: card.title,
+            wikiTitle: card.title,
+            imageUrl: null,
+            customImageUrl: null,
+            rarity: card.rarity,
+            atk: card.atk,
+            def: card.def,
+            snippet: card.snippet,
+            extract: '',
+          },
+        })),
+      ),
+    },
+    card: { findMany: vi.fn(async () => []) },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  battle = {
+    id: 'match',
+    challengerId: 'a',
+    opponentId: 'b',
+    status: 'pending',
+    cardIds: [],
+    state: freshBattle(),
+    expiresAt: new Date(Date.now() + 3600000),
+  };
+  party = {
+    id: 'group',
+    code: 'ABC234',
+    hostId: 'a',
+    status: 'lobby',
+    expiresAt: new Date(Date.now() + 3600000),
+    state: {
+      players: [{ id: 'a', username: 'a', card: null, score: 0 }],
+      questions: [],
+      index: 0,
+      phase: 'lobby',
+      endsAt: null,
+      answers: {},
+      reveal: null,
+    },
+  };
+  tx = fakeTx();
+  vi.mocked(prisma.$transaction).mockImplementation(
+    async (callback) =>
+      (callback as unknown as (tx: ReturnType<typeof fakeTx>) => unknown)(tx) as never,
+  );
+  vi.mocked(prisma.wikiParty.findUnique).mockImplementation((async () =>
+    structuredClone(party)) as never);
+});
+
+describe('battle persistence and permissions', () => {
+  it('allows only accepted friends and serializes the daily quota by user', async () => {
+    await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
+    expect(tx.$queryRaw).toHaveBeenCalled();
+    expect(tx.wikiBattle.create.mock.calls[0]).toBeDefined();
+    tx.friendship.findFirst.mockResolvedValueOnce(null as never);
+    await expect(challengeFriend('a', 'b')).rejects.toMatchObject({ status: 403 });
+    tx.wikiBattle.count.mockResolvedValueOnce(3);
+    await expect(challengeFriend('a', 'b')).rejects.toMatchObject({ status: 429 });
+  });
+  it('requires membership and allows acceptance without a deck or quota charge', async () => {
+    await expect(battleAction('match', 'stranger', { action: 'read' })).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(battleAction('match', 'a', { action: 'accept' })).rejects.toThrow(
+      'invited player',
+    );
+    const view = await battleAction('match', 'b', { action: 'accept' });
+    expect(view.status).toBe('deck_selection');
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.wikiBattle.count).not.toHaveBeenCalled();
+  });
+  it('locks decks after acceptance, snapshots stats, and prepares quizzes only when both are ready', async () => {
+    battle.status = 'deck_selection';
+    await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    expect(battle.state.quizzes).toEqual({});
+    expect(battle.cardIds).toEqual(['a1', 'a2', 'a3']);
+    const view = await battleAction('match', 'b', {
+      action: 'submit_deck',
+      cardIds: ['b1', 'b2', 'b3'],
+    });
+    expect(view.status).toBe('active');
+    expect(view.players[0]!.hp).toBe(30000);
+    expect(Object.keys(battle.state.quizzes)).toHaveLength(6);
+    expect(['a', 'b']).toContain(view.turnUserId);
+    expect(JSON.stringify(view)).not.toContain('answerIndex');
+    await expect(
+      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
+    ).rejects.toThrow('already locked');
+  });
+  it('rejects duplicate decks, wrong ownership, and auctioned cards', async () => {
+    battle.status = 'deck_selection';
+    await expect(
+      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a1', 'a2'] }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['b1', 'b2', 'b3'] }),
+    ).rejects.toMatchObject({ status: 403 });
+    tx.auction.findFirst.mockResolvedValueOnce({ id: 'auction' } as never);
+    await expect(
+      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+  it('persists each answer, makes a retried choice immutable, and rejects attacker answers', async () => {
+    battle.status = 'active';
+    battle.state.players[0].deck = [card];
+    battle.state.players[1].hp = 10000;
+    battle.state.turnUserId = 'a';
+    battle.state.quizzes.c1 = articleQuiz(card, () => 0.5);
+    await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
+    const q = battle.state.quizzes.c1![0]!;
+    const answer = {
+      action: 'submit_single_answer' as const,
+      cardId: 'c1',
+      questionId: q.id,
+      answer: q.answerIndex,
+    };
+    await expect(battleAction('match', 'a', answer)).rejects.toThrow('defend');
+    const first = await battleAction('match', 'b', answer);
+    const second = await battleAction('match', 'b', { ...answer, answer: (q.answerIndex + 1) % 4 });
+    expect(second.pending!.answers).toEqual(first.pending!.answers);
+    expect(second.pending!.answers).toHaveLength(1);
+    expect(second.pending!.answers[0]!.correctOption).toBe(q.answerIndex);
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('settles a forfeit once, pays 50/10, and releases locked cards', async () => {
+    battle.status = 'deck_selection';
+    battle.cardIds = ['a1'];
+    const view = await battleAction('match', 'a', { action: 'forfeit' });
+    expect(view).toMatchObject({
+      status: 'completed',
+      winnerId: 'b',
+      reason: 'forfeit',
+      headToHead: [0, 1],
+    });
+    expect(tx.user.update.mock.calls).toEqual([
+      [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 10 } } }],
+      [{ where: { id: 'b' }, select: { id: true }, data: { coins: { increment: 50 } } }],
+    ]);
+    await expect(battleAction('match', 'a', { action: 'forfeit' })).rejects.toThrow(
+      'already ended',
+    );
+    await battleAction('match', 'b', { action: 'read' });
+    expect(tx.user.update).toHaveBeenCalledTimes(2);
+    expect(battle.cardIds).toEqual([]);
+  });
+  it('cancels expired matches without paying either player', async () => {
+    battle.expiresAt = new Date(0);
+    battle.status = 'active';
+    const view = await battleAction('match', 'a', { action: 'read' });
+    expect(view.status).toBe('cancelled');
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('group persistence and permissions', () => {
+  it('charges only group creation, never joining', async () => {
+    await createParty('a');
+    expect(tx.wikiParty.count).toHaveBeenCalledOnce();
+    await partyAction('ABC234', 'b', { action: 'join' });
+    expect(party.state.players).toHaveLength(2);
+    expect(tx.wikiParty.count).toHaveBeenCalledOnce();
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('checks host authority, minimum size, membership, and rarity', async () => {
+    await expect(partyAction('ABC234', 'a', { action: 'start' })).rejects.toThrow('three players');
+    await expect(
+      partyAction('ABC234', 'b', { action: 'propose', cardId: 'b1' }),
+    ).rejects.toMatchObject({ status: 403 });
+    await partyAction('ABC234', 'b', { action: 'join' });
+    await expect(partyAction('ABC234', 'b', { action: 'start' })).rejects.toMatchObject({
+      status: 403,
+    });
+    tx.userCard.findMany.mockResolvedValueOnce([
+      {
+        id: 'b1',
+        userId: 'b',
+        inAuction: false,
+        card: {
+          ...card,
+          displayTitle: 'Earth',
+          wikiTitle: 'Earth',
+          imageUrl: null,
+          customImageUrl: null,
+          rarity: 'COMMON',
+          extract: '',
+        },
+      },
+    ] as never);
+    await expect(partyAction('ABC234', 'b', { action: 'propose', cardId: 'b1' })).rejects.toThrow(
+      'Rare',
+    );
+  });
+  it('migrates hosting on lobby departure and releases the proposal', async () => {
+    await partyAction('ABC234', 'b', { action: 'join' });
+    await partyAction('ABC234', 'a', { action: 'leave' });
+    expect(party.hostId).toBe('b');
+    expect(party.state.players).toHaveLength(1);
+  });
+  it('rejects late answers and first-choice rewrites without minting group coins', async () => {
+    party.state.phase = 'question';
+    party.state.endsAt = Date.now() + 15000;
+    party.state.questions = [{ card, proposedBy: 'a', quiz: articleQuiz(card, () => 0.5)[0]! }];
+    await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 1 });
+    await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 2 });
+    expect(party.state.answers.a).toBe(1);
+    party.state.endsAt = Date.now() - 1;
+    await expect(
+      partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 2 }),
+    ).rejects.toThrow('closed');
+    await partyAction('ABC234', 'a', { action: 'read' });
+    expect(party.state.phase).toBe('reveal');
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('reads a live group without a transaction or write lock', async () => {
+    await partyAction('ABC234', 'a', { action: 'read' });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});

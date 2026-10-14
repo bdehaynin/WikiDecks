@@ -18,7 +18,7 @@ describe('parseUsername', () => {
       username: 'x'.repeat(USERNAME_MAX_LENGTH),
     });
     expect(USERNAME_MIN_LENGTH).toBe(3);
-    expect(USERNAME_MAX_LENGTH).toBe(20);
+    expect(USERNAME_MAX_LENGTH).toBe(24);
   });
 
   it('rejects empties', () => {

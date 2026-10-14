@@ -1,0 +1,375 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Bell, Download, EyeOff, Loader2, Moon, Sun, X } from 'lucide-react';
+import { ApiError, errorMessage, setUserSettings, updateUsername } from '@/lib/api-client';
+import { nextUsernameChangeAt, parseUsername, USERNAME_MAX_LENGTH } from '@/lib/username';
+import { parseBlockedWords } from '@/lib/content-preferences';
+import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
+import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
+import { OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
+import { useTheme } from '@/components/theme-provider';
+import { useToast } from '@/components/toast-provider';
+
+export function UsernameEditor({
+  current,
+  changedAt,
+  onRenamed,
+}: {
+  current: string;
+  changedAt?: string | null;
+  onRenamed: () => void;
+}) {
+  const [draft, setDraft] = useState(current);
+  const [availability, setAvailability] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [serverNextAt, setServerNextAt] = useState<string | null>(null);
+  const { notify } = useToast();
+  const nextAt = nextUsernameChangeAt(changedAt);
+  const deadline = serverNextAt ? new Date(serverNextAt) : nextAt;
+  const cooldown = deadline !== null && deadline.getTime() > Date.now();
+  const parsed = parseUsername(draft);
+  useEffect(() => {
+    setDraft(current);
+  }, [current]);
+  useEffect(() => {
+    setAvailability('');
+    setFeedback('');
+    if (draft.trim() === current || !parseUsername(draft).ok || draft.includes('@') || cooldown)
+      return;
+    const controller = new AbortController();
+    setAvailability('checking');
+    const timer = setTimeout(() => {
+      void fetch(`/api/auth/username-available?u=${encodeURIComponent(draft.trim())}&self=1`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      })
+        .then(async (response) => {
+          if (response.status === 401) throw new Error('Your session has expired. Sign in again.');
+          if (!response.ok) throw new Error('Could not check this username. Try again.');
+          const result = (await response.json()) as { state: string };
+          if (controller.signal.aborted) return;
+          setAvailability(result.state);
+        })
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted) {
+            setAvailability('error');
+            setFeedback(errorMessage(error, 'Could not check username.'));
+          }
+        });
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [draft, current, cooldown]);
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!parsed.ok || availability !== 'available' || saving || cooldown) return;
+    setSaving(true);
+    setFeedback('');
+    try {
+      const result = await updateUsername(parsed.username);
+      notify(`You are now ${result.username}.`, 'success');
+      onRenamed();
+    } catch (error) {
+      setFeedback(errorMessage(error, 'Could not save username.'));
+      if (error instanceof ApiError && error.body?.code === 'USERNAME_CHANGE_COOLDOWN') {
+        setServerNextAt(
+          (error.body as unknown as { nextAllowedAt?: string }).nextAllowedAt ?? null,
+        );
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+  const hint = draft.includes('@')
+    ? 'The @ symbol is not allowed here.'
+    : !parsed.ok
+      ? 'Use 3–24 letters, numbers, underscores or hyphens.'
+      : availability === 'taken'
+        ? 'That username is already taken.'
+        : availability === 'blocked'
+          ? 'This username contains a word that is not allowed.'
+          : availability === 'checking'
+            ? 'Checking availability…'
+            : availability === 'available'
+              ? 'Username available.'
+              : '';
+  return (
+    <form onSubmit={(e) => void save(e)} className="space-y-2">
+      <label htmlFor="account-username" className="block text-sm font-medium text-slate-200">
+        Username
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <input
+          id="account-username"
+          autoComplete="username"
+          value={draft}
+          maxLength={USERNAME_MAX_LENGTH}
+          disabled={saving || cooldown}
+          onChange={(e) => setDraft(e.target.value)}
+          aria-describedby="username-feedback"
+          className="min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-white"
+        />
+        <button
+          type="submit"
+          className="btn-primary"
+          disabled={saving || cooldown || availability !== 'available'}
+        >
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+      <p
+        id="username-feedback"
+        role={feedback ? 'alert' : 'status'}
+        className={`text-xs ${availability === 'available' && !feedback ? 'text-emerald-300' : 'text-slate-400'}`}
+      >
+        {feedback ||
+          (cooldown && deadline
+            ? `You can change your username again on ${deadline.toLocaleString()}.`
+            : hint || 'You can change your username once every seven days.')}
+      </p>
+    </form>
+  );
+}
+
+export function ContentPreferences() {
+  const [blur, setBlur] = useArtworkBlur();
+  const [words, setWords] = useBlockedWords();
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { notify } = useToast();
+  async function persist(next: { blurArtwork?: boolean; blockedWords?: string[] }) {
+    if (busy) return;
+    const previousBlur = blur;
+    const previousWords = words;
+    if (next.blurArtwork !== undefined) setBlur(next.blurArtwork);
+    if (next.blockedWords) setWords(next.blockedWords);
+    setBusy(true);
+    setError('');
+    try {
+      const result = await setUserSettings(next);
+      setBlur(result.settings.blurArtwork);
+      setWords(result.settings.blockedWords);
+      setDraft('');
+    } catch (cause) {
+      setBlur(previousBlur);
+      setWords(previousWords);
+      const message = errorMessage(cause, 'Could not save content preferences.');
+      setError(message);
+      notify(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function add(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      const next = parseBlockedWords([...words, draft]);
+      if (next.length === words.length) {
+        setError('That word is already blocked, or the input contains no words.');
+        return;
+      }
+      void persist({ blockedWords: next });
+    } catch (cause) {
+      setError(errorMessage(cause, 'Invalid blocked word.'));
+    }
+  }
+  return (
+    <section className="panel space-y-5 p-5 sm:p-6" aria-label="Sensitive content">
+      <h2 className="flex items-center gap-2 font-semibold text-white">
+        <EyeOff className="h-4 w-4 text-violet-300" aria-hidden />
+        Sensitive content
+      </h2>
+      <label className="flex cursor-pointer items-center justify-between gap-4">
+        <span className="text-sm text-slate-200">
+          {blur ? 'Sensitive images blurred' : 'Sensitive images visible'}
+          <span className="mt-1 block text-xs leading-relaxed text-slate-400">
+            Blur flagged card artwork and images matching your blocked words. Saved to your account.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Blur sensitive card artwork"
+          checked={blur}
+          disabled={busy}
+          onChange={(e) => void persist({ blurArtwork: e.target.checked })}
+          className="h-5 w-5 accent-blue-500"
+        />
+      </label>
+      <div className="border-t border-surface-border pt-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-medium text-slate-200">Blocked words</h3>
+          <span className="text-xs text-slate-500">{words.length}/200</span>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-slate-400">
+          Also blur cards whose title, categories or summary contains one of these words. Active
+          while sensitive-image blurring is enabled.
+        </p>
+        <form onSubmit={add} className="mt-3 flex gap-2">
+          <input
+            aria-label="Add a blocked word"
+            placeholder="Add a word…"
+            value={draft}
+            disabled={busy || words.length >= 200}
+            onChange={(e) => setDraft(e.target.value)}
+            className="min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-white"
+          />
+          <button
+            type="submit"
+            disabled={busy || !draft.trim() || words.length >= 200}
+            className="btn-primary"
+          >
+            Add
+          </button>
+        </form>
+        <ul className="mt-3 flex max-h-48 flex-wrap gap-2 overflow-y-auto">
+          {words.map((word) => (
+            <li
+              key={word}
+              className="flex items-center gap-1 rounded-full bg-blue-500/10 pl-3 text-xs text-blue-200"
+            >
+              <span>{word}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${word}`}
+                disabled={busy}
+                onClick={() => void persist({ blockedWords: words.filter((w) => w !== word) })}
+                className="rounded-full p-2 hover:bg-white/10"
+              >
+                <X className="h-3 w-3" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+        {!words.length ? <p className="mt-3 text-xs text-slate-500">No blocked words.</p> : null}
+      </div>
+      {error ? (
+        <p role="alert" className="text-xs text-red-300">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+export function NotificationSettings() {
+  const [state, setState] = useState<WebPushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    void getWebPushState()
+      .then((next) => {
+        if (current) setState(next);
+      })
+      .catch(() => {
+        if (current) setError('Could not load notification settings.');
+      });
+    return () => {
+      current = false;
+    };
+  }, []);
+  async function toggle() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (state === 'enabled') await disableWebPush();
+      else await enableWebPush();
+      setState(await getWebPushState());
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not update notifications.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (state === 'unsupported') return null;
+  return (
+    <section className="panel space-y-3 p-5 sm:p-6" aria-label="Notifications">
+      <h2 className="flex items-center gap-2 font-semibold text-white">
+        <Bell className="h-4 w-4 text-blue-300" aria-hidden />
+        Notifications
+      </h2>
+      {state === 'denied' ? (
+        <p className="text-sm text-slate-400">
+          Notifications are blocked. Allow them in your browser or device settings, then reload this
+          page.
+        </p>
+      ) : state === 'unconfigured' ? (
+        <p className="text-sm text-slate-400">
+          Push notifications are not configured for this deployment yet.
+        </p>
+      ) : (
+        <label className="flex items-center justify-between gap-3 text-sm text-slate-200">
+          <span>
+            Battle, guild and marketplace alerts
+            <span className="mt-1 block text-xs text-slate-400">
+              Receive notifications on this device, even when WikiDecks is closed.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Push notifications"
+            checked={state === 'enabled'}
+            disabled={busy || state === null}
+            onChange={() => void toggle()}
+            className="h-5 w-5 accent-blue-500"
+          />
+        </label>
+      )}
+      {state !== 'enabled' ? (
+        <button
+          type="button"
+          className="btn-ghost text-xs"
+          onClick={() => window.dispatchEvent(new Event(OPEN_INSTALL_PROMPT_EVENT))}
+        >
+          <Download className="h-4 w-4" aria-hidden />
+          Install WikiDecks
+        </button>
+      ) : null}
+      {busy ? (
+        <Loader2
+          className="h-4 w-4 animate-spin text-slate-400"
+          aria-label="Updating notifications"
+        />
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-xs text-red-300">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+export function AppearanceSwitch() {
+  const { preference, setPreference } = useTheme();
+  const dark = preference === 'dark';
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-slate-200">
+      <span className="inline-flex items-center gap-2">
+        {dark ? (
+          <Moon className="h-4 w-4 text-violet-300" aria-hidden />
+        ) : (
+          <Sun className="h-4 w-4 text-amber-300" aria-hidden />
+        )}
+        {dark ? 'Dark mode' : 'Light mode'}
+        <span className="text-xs text-slate-500">Saved on this device</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label="Dark mode"
+        checked={dark}
+        onChange={() => setPreference(dark ? 'light' : 'dark')}
+        className="h-5 w-5 accent-violet-500"
+      />
+    </label>
+  );
+}

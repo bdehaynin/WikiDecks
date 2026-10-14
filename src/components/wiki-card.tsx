@@ -9,7 +9,8 @@ import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
 import { hasHolographicBorder, STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
 import { HOLO_BORDER, rarityStyle } from '@/lib/rarity-styles';
-import { useArtworkBlur } from '@/lib/settings';
+import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
+import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { DisplayCard } from '@/lib/card-types';
 import { cardSummary } from '@/lib/card-summary';
 import { CardFavoriteButton } from './cards/card-favorite-button';
@@ -200,8 +201,17 @@ export function WikiCard({
   // it is off. The peek is a real button, so the selectable card's click
   // guard (`closest('button')`) keeps it from opening details.
   const [blurArtwork] = useArtworkBlur();
+  const [blockedWords] = useBlockedWords();
   const [revealed, setRevealed] = useState(false);
-  const sensitive = card.isSensitive === true;
+  const sensitive =
+    card.isSensitive === true ||
+    matchesBlockedWords(
+      blockedWords,
+      card.displayTitle,
+      card.snippet,
+      card.extract,
+      ...(card.categories ?? []),
+    );
   const blurred = blurArtwork && sensitive && !revealed;
   // Body copy: the article lead when the backend has loaded it, the
   // one-line summary until then (older rows predate the column).

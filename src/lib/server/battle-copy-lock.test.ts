@@ -71,4 +71,14 @@ describe('battle copy locks', () => {
       select: { id: true },
     });
   });
+  it('protects reference battle decks and group proposals, excluding the current match', async () => {
+    const tx = makeTx();
+    tx.$queryRaw.mockResolvedValueOnce([{ id: 'reference-match' }]);
+    await expect(hasBattleLockedCopy(tx, ['copy-a'], undefined, 'my-match')).resolves.toBe(true);
+    const query = tx.$queryRaw.mock.calls[0]![0] as { text: string; values: unknown[] };
+    expect(query.text).toContain('wiki_battles');
+    expect(query.text).toContain('wiki_parties');
+    expect(query.text).toContain('CURRENT_TIMESTAMP');
+    expect(query.values).toContain('my-match');
+  });
 });

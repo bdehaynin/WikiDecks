@@ -371,7 +371,7 @@ export function FriendsView() {
                       </span>
                     </Link>
                     <Link
-                      href={`/duels?rival=${encodeURIComponent(friend.username)}`}
+                      href={`/battle?friend=${encodeURIComponent(friend.username)}`}
                       className="btn-ghost !px-3 !py-1.5 text-xs"
                       title={`Challenge ${friend.username} to a duel`}
                     >

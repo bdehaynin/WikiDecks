@@ -11,6 +11,7 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 import { isTransactionConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
@@ -392,7 +393,29 @@ export async function settleDueAuctions(
   const settled: SettledAuction[] = [];
   for (const { id } of due) {
     const result = await settleOneAuction(id, now);
-    if (result) settled.push(result);
+    if (result) {
+      settled.push(result);
+      if (result.outcome === 'sold' && pushPublicKey()) {
+        const listing = await prisma.auction.findUnique({
+          where: { id },
+          select: { sellerId: true },
+        });
+        if (listing)
+          await sendWebPush(listing.sellerId, {
+            title: 'Your card sold',
+            body: `${result.price} WikiCoins were added to your balance.`,
+            url: '/auctions',
+            tag: `sold:${id}`,
+          });
+        if (result.winnerId)
+          await sendWebPush(result.winnerId, {
+            title: 'Auction won',
+            body: 'Your new card is now in your collection.',
+            url: '/collection',
+            tag: `won:${id}`,
+          });
+      }
+    }
   }
   return { settled };
 }

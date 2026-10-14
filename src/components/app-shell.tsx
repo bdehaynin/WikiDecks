@@ -23,6 +23,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
+import { detachWebPushBeforeSignOut } from '@/lib/web-push';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
@@ -70,7 +71,7 @@ const NAV_ITEMS = [
   { href: '/guilds', label: 'Guilds', icon: Users },
   { href: '/friends', label: 'Friends', icon: UserPlus },
   { href: '/messages', label: 'Messages', icon: MessageCircle },
-  { href: '/duels', label: 'Battle', icon: Swords },
+  { href: '/battle', label: 'Battle', icon: Swords },
   { href: '/achievements', label: 'Achievements', icon: Award },
   { href: '/leaderboard', label: 'Leaderboard', icon: Trophy },
   { href: '/settings', label: 'Settings', icon: Settings },
@@ -389,7 +390,9 @@ function SidebarBody({
               </span>
               <button
                 type="button"
-                onClick={() => void signOut({ callbackUrl: '/' })}
+                onClick={() =>
+                  void detachWebPushBeforeSignOut().then(() => signOut({ callbackUrl: '/' }))
+                }
                 title="Sign out"
                 aria-label="Sign out"
                 className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-slate-100"

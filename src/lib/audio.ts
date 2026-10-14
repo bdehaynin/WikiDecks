@@ -17,7 +17,27 @@
  * Original synthesized WAV assets live under `public/audio/`.
  */
 
-import { parseSoundPreference, SOUND_KEY } from './settings';
+import { parseSoundPreference, SOUND_KEY, SOUND_CHANGED_EVENT } from './settings';
+const activeSounds = new Set<HTMLAudioElement>();
+let listenersAttached = false;
+function attachMuteListener() {
+  if (listenersAttached || typeof window === 'undefined') return;
+  const sync = () => {
+    if (!isSoundEnabled()) stopAllSounds();
+  };
+  window.addEventListener(SOUND_CHANGED_EVENT, sync);
+  window.addEventListener('storage', sync);
+  listenersAttached = true;
+}
+export function stopAllSounds(): void {
+  for (const element of activeSounds) {
+    try {
+      element.pause();
+    } catch {}
+  }
+  activeSounds.clear();
+  stopBackgroundMusic();
+}
 
 /** Pack-only audio served from `public/audio/`; no navigation/button sounds. */
 export const AUDIO_PATHS = {
@@ -62,16 +82,25 @@ function audioElement(src: string, options?: { loop?: boolean; volume?: number }
  * blocked - never throws, so callers need no guards.
  */
 export async function playSound(name: SoundName, volume = 1): Promise<boolean> {
+  attachMuteListener();
   if (!isSoundEnabled()) {
     stopBackgroundMusic();
     return false;
   }
   const element = audioElement(AUDIO_PATHS[name], { volume });
   if (!element) return false;
+  activeSounds.add(element);
+  element.addEventListener?.('ended', () => activeSounds.delete(element), { once: true });
   try {
     await element.play();
+    if (!isSoundEnabled()) {
+      element.pause();
+      activeSounds.delete(element);
+      return false;
+    }
     return true;
   } catch {
+    activeSounds.delete(element);
     // Missing file or blocked autoplay: stay silent, keep the opening going.
     return false;
   }
@@ -79,17 +108,17 @@ export async function playSound(name: SoundName, volume = 1): Promise<boolean> {
 
 /** Foil tear when the booster opens. */
 export function playPackOpen(): Promise<boolean> {
-  return playSound('packOpen');
+  return playSound('packOpen', 0.5);
 }
 
 /** Standard card flip. */
 export function playCardFlip(): Promise<boolean> {
-  return playSound('cardFlip', 0.8);
+  return playSound('cardFlip', 0.35);
 }
 
 /** Dramatic sting for Legendary reveals. */
 export function playLegendaryReveal(): Promise<boolean> {
-  return playSound('legendaryReveal');
+  return playSound('legendaryReveal', 0.45);
 }
 
 let bgm: HTMLAudioElement | null = null;
@@ -100,6 +129,7 @@ let bgm: HTMLAudioElement | null = null;
  * block autoplay otherwise, which degrades to `false` here.
  */
 export function startBackgroundMusic(volume = 0.35): boolean {
+  attachMuteListener();
   if (!isSoundEnabled()) {
     stopBackgroundMusic();
     return false;

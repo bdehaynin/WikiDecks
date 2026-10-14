@@ -39,6 +39,7 @@ export async function GET() {
       where: { id: userId },
       select: {
         username: true,
+        usernameChangedAt: true,
         email: true,
         createdAt: true,
         subscriptionTier: true,
@@ -48,6 +49,7 @@ export async function GET() {
     if (!user) return fail('Account no longer exists.', 401);
     return NextResponse.json({
       username: user.username,
+      usernameChangedAt: user.usernameChangedAt?.toISOString() ?? null,
       email: user.email,
       memberSince: user.createdAt.toISOString(),
       tier: user.subscriptionTier,

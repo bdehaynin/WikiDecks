@@ -1,0 +1,23 @@
+import { z } from 'zod';
+import { battleHttp } from '@/lib/server/wiki-battle-http';
+import { battleHub, challengeFriend } from '@/lib/server/wiki-battles';
+import { sendWebPush } from '@/lib/server/web-push';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+export async function GET() {
+  return battleHttp(battleHub);
+}
+export async function POST(request: Request) {
+  return battleHttp(async (userId) => {
+    const body = z.object({ opponentId: z.string().min(1).max(128) }).parse(await request.json());
+    const result = await challengeFriend(userId, body.opponentId);
+    await sendWebPush(body.opponentId, {
+      title: 'Battle challenge',
+      body: 'A friend has challenged you. Accept, then choose your deck.',
+      url: `/battle/${result.id}`,
+      tag: `battle-invite:${result.id}`,
+    });
+    return result;
+  }, 201);
+}

@@ -47,6 +47,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 interface CheckoutBody {
+  returnTo?: unknown;
   kind?: unknown;
   bundleId?: unknown;
 }
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
   }
 
   const appUrl = getAppUrl(request.url);
+  const returnPath = body.returnTo === '/settings' ? '/settings' : '/pro';
 
   try {
     // Reuse the Stripe customer across purchases so the portal, invoices and
@@ -150,8 +152,8 @@ export async function POST(request: Request) {
         // Everything the webhook needs, from sources the client cannot forge:
         // amounts from the bundle table, identity from the session.
         metadata: { userId, kind: 'coins', bundleId: bundle.id, coins: String(bundle.coins) },
-        success_url: `${appUrl}/pro?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${appUrl}/pro?cancelled=1`,
+        success_url: `${appUrl}${returnPath}?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${appUrl}${returnPath}?cancelled=1`,
       });
 
       return NextResponse.json({ sessionId: session.id, url: session.url }, { status: 201 });
@@ -206,6 +208,7 @@ export async function POST(request: Request) {
       customerId,
       priceId: getProPriceId(),
       appUrl,
+      returnPath,
     });
     if (checkout.kind === 'active')
       return fail(

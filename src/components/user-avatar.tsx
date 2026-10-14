@@ -18,6 +18,8 @@ import { UserRound } from 'lucide-react';
 
 import { avatarObjectPosition, type AvatarCardView } from '@/lib/avatar';
 import { cn } from '@/lib/cn';
+import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
+import { matchesBlockedWords } from '@/lib/content-preferences';
 
 interface UserAvatarProps {
   username: string;
@@ -43,6 +45,18 @@ export function UserAvatar({
   textClassName,
 }: UserAvatarProps) {
   const cardUrl = avatarCard?.imageUrl ?? null;
+  const [blurArtwork] = useArtworkBlur();
+  const [words] = useBlockedWords();
+  const blurred =
+    blurArtwork &&
+    !!avatarCard &&
+    (avatarCard.isSensitive === true ||
+      matchesBlockedWords(
+        words,
+        avatarCard.displayTitle,
+        avatarCard.snippet,
+        ...(avatarCard.categories ?? []),
+      ));
   const url = cardUrl ?? src ?? null;
 
   if (url) {
@@ -62,7 +76,12 @@ export function UserAvatar({
               }
             : { width: size, height: size }
         }
-        className={cn('shrink-0 object-cover ring-1 ring-white/20', roundedClass, className)}
+        className={cn(
+          'shrink-0 object-cover ring-1 ring-white/20',
+          blurred && 'blur-[8px]',
+          roundedClass,
+          className,
+        )}
       />
     );
   }

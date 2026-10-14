@@ -3,15 +3,37 @@
  * ---------------------------------------------------------------------------
  * Display-name changes (settings page, OAuth and credentials users alike).
  *
- * Stricter than account creation on purpose: creation derives names from
- * emails and allows 24 chars, while a *chosen* name is capped at 20 so
- * profile tiles, duel banners and mentions never overflow. Uniqueness is
+ * Chosen names allow 3–24 characters, matching the reference settings flow.
+ * Account creation can still derive a default name. Uniqueness is
  * checked against the database in the route - this file only validates
  * shape, so it stays pure and unit-testable.
  */
 
 export const USERNAME_MIN_LENGTH = 3;
-export const USERNAME_MAX_LENGTH = 20;
+export const USERNAME_MAX_LENGTH = 24;
+export const USERNAME_CHANGE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function nextUsernameChangeAt(changedAt: Date | string | null | undefined): Date | null {
+  if (!changedAt) return null;
+  const time = new Date(changedAt).getTime();
+  return Number.isFinite(time) ? new Date(time + USERNAME_CHANGE_COOLDOWN_MS) : null;
+}
+
+export function usernameBlocked(username: string, extra = ''): boolean {
+  const normalized = username.toLowerCase().replace(/[_-]/g, '');
+  // Reserve identities that impersonate account/security staff; deployments can add terms.
+  return [
+    'admin',
+    'administrator',
+    'moderator',
+    'support',
+    'wikidecks',
+    ...extra
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  ].some((word) => normalized === word);
+}
 
 /** Letters, digits, `_` and `-` (same alphabet as OAuth derivation). */
 export const USERNAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
@@ -19,7 +41,7 @@ export const USERNAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
 export type UsernameError = 'EMPTY' | 'BAD_LENGTH' | 'BAD_CHARS';
 
 /**
- * Clean a candidate display name: trimmed, 3-20 chars, alphanumeric plus
+ * Clean a candidate display name: trimmed, 3-24 chars, alphanumeric plus
  * `_`/`-`. Returns the stored form on success.
  */
 export function parseUsername(

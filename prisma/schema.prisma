@@ -57,6 +57,8 @@ model User {
   tagColors UserTagColor[]
   id                    String              @id @default(cuid())
   username              String              @unique
+  usernameChangedAt     DateTime?
+  blockedWords          String[]            @default([])
   email                 String              @unique
   /// Coin balance. Integer on purpose: the game economy has no fractional
   /// units, and `Int` keeps values trivially serialisable across the
@@ -155,6 +157,10 @@ model User {
   duelsStarted         Duel[]                @relation("DuelChallenger")
   duelsWon             Duel[]                @relation("DuelWinner")
   tacticalStarted      TacticalDuel[]        @relation("TacticalChallenger")
+  wikiBattlesStarted   WikiBattle[]          @relation("WikiBattleChallenger")
+  wikiBattlesAgainst   WikiBattle[]          @relation("WikiBattleOpponent")
+  wikiPartiesHosted    WikiParty[]           @relation("WikiPartyHost")
+  wikiPartiesCreated   WikiParty[]           @relation("WikiPartyCreator")
   tacticalAgainst      TacticalDuel[]        @relation("TacticalOpponent")
   tacticalWon          TacticalDuel[]        @relation("TacticalWinner")
   hostedRooms          BattleRoom[]          @relation("BattleHost")
@@ -166,6 +172,7 @@ model User {
   friendshipsReceived  Friendship[]          @relation("FriendAddressee")
   messagesSent         DirectMessage[]       @relation("MessageSender")
   messagesReceived     DirectMessage[]       @relation("MessageReceiver")
+  webPushSubscriptions WebPushSubscription[]
 
   @@index([createdAt])
   @@map("users")
@@ -858,6 +865,61 @@ model CategorySetStat {
 /// `turnUserId` whose move it is, and `currentQuiz` / `currentAttack` hold
 /// the open turn's keyed quiz plus the attacking copy — answers grade
 /// against the stored key, never client state.
+model WebPushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("web_push_subscriptions")
+}
+
+model WikiBattle {
+  id           String   @id @default(cuid())
+  challengerId String
+  opponentId   String
+  status       String   @default("pending")
+  cardIds      String[] @default([])
+  state        Json
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+  updatedAt    DateTime @updatedAt
+  challenger   User     @relation("WikiBattleChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent     User     @relation("WikiBattleOpponent", fields: [opponentId], references: [id], onDelete: Cascade)
+
+  @@index([challengerId, createdAt])
+  @@index([opponentId, status])
+  @@index([cardIds], type: Gin)
+  @@map("wiki_battles")
+}
+
+model WikiParty {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  hostId    String
+  creatorId String
+  status    String   @default("lobby")
+  memberIds String[] @default([])
+  cardIds   String[] @default([])
+  state     Json
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+  host      User     @relation("WikiPartyHost", fields: [hostId], references: [id], onDelete: Cascade)
+  creator   User     @relation("WikiPartyCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([hostId, createdAt])
+  @@index([creatorId, createdAt])
+  @@index([memberIds], type: Gin)
+  @@index([cardIds], type: Gin)
+  @@map("wiki_parties")
+}
+
 model TacticalDuel {
   id              String    @id @default(cuid())
   challengerId    String

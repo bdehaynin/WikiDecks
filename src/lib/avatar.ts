@@ -90,6 +90,9 @@ export function parseAvatarInput(
  * legacy `avatar` URL, then to the username initial.
  */
 export interface AvatarCardView {
+  isSensitive?: boolean;
+  snippet?: string;
+  categories?: string[];
   cardId: string;
   displayTitle: string;
   imageUrl: string | null;
@@ -99,6 +102,9 @@ export interface AvatarCardView {
 
 /** Prisma select fragment for the photo's artwork (spread into user selects). */
 export const avatarCardSelect = {
+  isSensitive: true,
+  snippet: true,
+  categories: true,
   id: true,
   wikiTitle: true,
   displayTitle: true,
@@ -107,6 +113,9 @@ export const avatarCardSelect = {
 } as const;
 
 export interface AvatarCardRow {
+  isSensitive?: boolean;
+  snippet?: string;
+  categories?: string[];
   id: string;
   wikiTitle: string;
   displayTitle: string;
@@ -153,6 +162,13 @@ export function toAvatarCardView(input: {
     cardId: input.avatarCard.id,
     displayTitle: input.avatarCard.displayTitle,
     imageUrl: art.url,
+    ...(input.avatarCard.isSensitive === undefined
+      ? {}
+      : { isSensitive: input.avatarCard.isSensitive }),
+    ...(input.avatarCard.snippet === undefined ? {} : { snippet: input.avatarCard.snippet }),
+    ...(input.avatarCard.categories === undefined
+      ? {}
+      : { categories: input.avatarCard.categories }),
     focalX: clampAvatarFocal(input.avatarFocalX),
     focalY: clampAvatarFocal(input.avatarFocalY),
   };

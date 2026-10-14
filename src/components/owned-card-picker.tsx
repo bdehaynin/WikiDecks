@@ -21,6 +21,8 @@ export function OwnedCardPicker({
   busy = false,
   forSale = false,
   excludedIds = EMPTY_IDS,
+  battle = false,
+  rareOrHigher = false,
 }: {
   onClose: () => void;
   onSelect: (card: CollectionCard) => void;
@@ -28,6 +30,8 @@ export function OwnedCardPicker({
   busy?: boolean;
   forSale?: boolean;
   excludedIds?: ReadonlySet<string>;
+  battle?: boolean;
+  rareOrHigher?: boolean;
 }) {
   const [search, setSearch] = useState('');
   const query = useDebouncedValue(search);
@@ -53,6 +57,7 @@ export function OwnedCardPicker({
     void getCollection({
       q: query,
       rarity: rarity || null,
+      rarities: rareOrHigher ? ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] : undefined,
       favoritesOnly: filter === 'favorites',
       tag: filter.startsWith('tag:') ? filter.slice(4) : null,
       sort,
@@ -75,7 +80,7 @@ export function OwnedCardPicker({
     return () => {
       generation.current = id + 1;
     };
-  }, [query, rarity, filter, sort, retry]);
+  }, [query, rarity, filter, sort, retry, rareOrHigher]);
 
   async function loadMore() {
     if (loading) return;
@@ -86,6 +91,7 @@ export function OwnedCardPicker({
       const result = await getCollection({
         q: query,
         rarity: rarity || null,
+        rarities: rareOrHigher ? ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] : undefined,
         favoritesOnly: filter === 'favorites',
         tag: filter.startsWith('tag:') ? filter.slice(4) : null,
         sort,
@@ -108,7 +114,10 @@ export function OwnedCardPicker({
 
   const visible = cards.filter(
     (card) =>
-      !excludedIds.has(card.userCardId) && (!forSale || (!card.inAuction && !card.isFavorite)),
+      !excludedIds.has(card.userCardId) &&
+      (!battle || !card.inAuction) &&
+      (!rareOrHigher || ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'].includes(card.rarity)) &&
+      (!forSale || (!card.inAuction && !card.isFavorite)),
   );
   return (
     <ModalShell
@@ -134,11 +143,13 @@ export function OwnedCardPicker({
           onChange={(event) => setRarity(event.target.value as RarityTier | '')}
         >
           <option value="">All rarities</option>
-          {RARITY_TIERS.map((tier) => (
-            <option key={tier} value={tier}>
-              {RARITY_LABELS[tier]}
-            </option>
-          ))}
+          {RARITY_TIERS.filter((tier) => !rareOrHigher || !['COMMON', 'PC'].includes(tier)).map(
+            (tier) => (
+              <option key={tier} value={tier}>
+                {RARITY_LABELS[tier]}
+              </option>
+            ),
+          )}
         </select>
         <select
           className={`${CONTROL} min-w-0 max-w-full`}

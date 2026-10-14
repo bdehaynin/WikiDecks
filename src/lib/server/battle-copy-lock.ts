@@ -28,6 +28,7 @@ export async function hasBattleLockedCopy(
   tx: BattleCopyLockTx,
   userCardIds: readonly string[],
   excludeRoomId?: string,
+  excludeReferenceId = '',
 ): Promise<boolean> {
   const ids = [...new Set(userCardIds)];
   if (ids.length === 0) return false;
@@ -49,5 +50,18 @@ export async function hasBattleLockedCopy(
     },
     select: { id: true },
   });
-  return Boolean(roomSeat);
+  if (roomSeat) return true;
+  const reference = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT "id" FROM "wiki_battles"
+    WHERE "cardIds" && ARRAY[${Prisma.join(ids)}]::text[]
+      AND "status" IN ('deck_selection', 'active')
+      AND "expiresAt" > CURRENT_TIMESTAMP AND "id" <> ${excludeReferenceId}
+    UNION ALL
+    SELECT "id" FROM "wiki_parties"
+    WHERE "cardIds" && ARRAY[${Prisma.join(ids)}]::text[]
+      AND "status" IN ('lobby', 'question', 'reveal')
+      AND "expiresAt" > CURRENT_TIMESTAMP AND "id" <> ${excludeReferenceId}
+    LIMIT 1
+  `);
+  return reference.length > 0;
 }
