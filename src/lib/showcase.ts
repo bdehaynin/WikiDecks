@@ -145,13 +145,14 @@ export function parseShowcaseUpdate(
     if (!Array.isArray(record['cardIds'])) return { ok: false, reason: 'BAD_CARDS' };
     const ids: string[] = [];
     for (const entry of record['cardIds']) {
-      if (typeof entry !== 'string' || entry.trim() === '') {
+      if (typeof entry !== 'string' || (entry !== '' && entry.trim() === '')) {
         return { ok: false, reason: 'BAD_CARDS' };
       }
       ids.push(entry);
     }
     if (ids.length > SHOWCASE_MAX_SLOTS) return { ok: false, reason: 'BAD_CARDS' };
-    if (new Set(ids).size !== ids.length) return { ok: false, reason: 'DUPLICATE_CARDS' };
+    if (new Set(ids.filter(Boolean)).size !== ids.filter(Boolean).length)
+      return { ok: false, reason: 'DUPLICATE_CARDS' };
     input.cardIds = ids;
   }
 
@@ -168,16 +169,11 @@ export function parseShowcaseUpdate(
 export interface ShowcaseDisplay {
   /** Ordered `UserCard` ids to render. */
   ids: string[];
-  /** False when nothing was ever picked (the caller should show strongest). */
+  /** Whether at least one slot has a user-selected card. */
   customized: boolean;
 }
 
-/**
- * Which copies to frame: the stored picks (deduped, capped at the unlocked
- * slots) or - when nothing was ever picked - the strongest-first fallback
- * ids the caller passes in. Ownership filtering happens server-side at
- * render; this only decides *intent*.
- */
+/** Preserve explicit slot positions; no automatic card selection. */
 export function showcaseDisplayIds(input: {
   storedIds: readonly string[];
   slots: number;
@@ -187,13 +183,10 @@ export function showcaseDisplayIds(input: {
     ? Math.min(Math.max(input.slots, 0), SHOWCASE_MAX_SLOTS)
     : SHOWCASE_BASE_SLOTS;
   const seen = new Set<string>();
-  const picks: string[] = [];
-  for (const id of input.storedIds) {
-    if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
+  const picks = input.storedIds.slice(0, slots).map((id) => {
+    if (!id || seen.has(id)) return '';
     seen.add(id);
-    picks.push(id);
-    if (picks.length >= slots) break;
-  }
-  if (picks.length > 0) return { ids: picks, customized: true };
-  return { ids: input.strongestIds.slice(0, slots), customized: false };
+    return id;
+  });
+  return { ids: picks, customized: picks.some(Boolean) };
 }

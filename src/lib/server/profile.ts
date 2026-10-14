@@ -107,9 +107,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
   const { level, current, needed } = levelForXp(experience);
   const uniqueCardsOwned = countDistinctOwnedCards(user.collection.map((row) => row.card.id));
 
-  // Customizable showcase (stored picks, or the strongest fallback when
-  // nothing was ever picked). Power has no SQL equivalent, so the frame is
-  // still scored in JS from the same collection rows.
+  // Showcase uses only explicitly selected copies, in their stored slots.
   const showcase = resolveShowcase({
     storedIds: user.showcaseCards,
     slots: user.showcaseSlots,

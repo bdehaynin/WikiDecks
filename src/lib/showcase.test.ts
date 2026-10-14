@@ -75,7 +75,7 @@ describe('parseShowcaseUpdate', () => {
   it('rejects malformed pick lists', () => {
     expect(parseShowcaseUpdate(null)).toEqual({ ok: false, reason: 'EMPTY_BODY' });
     expect(parseShowcaseUpdate({ cardIds: 'a' })).toEqual({ ok: false, reason: 'BAD_CARDS' });
-    expect(parseShowcaseUpdate({ cardIds: ['a', ''] })).toEqual({
+    expect(parseShowcaseUpdate({ cardIds: ['a', '   '] })).toEqual({
       ok: false,
       reason: 'BAD_CARDS',
     });
@@ -111,17 +111,27 @@ describe('showcaseDisplayIds', () => {
     ).toEqual({ ids: ['a', 'b', 'c', 'd', 'e', 'f'].slice(0, 5), customized: true });
   });
 
-  it('falls back to strongest-first when nothing was ever picked', () => {
+  it('leaves the showcase empty when nothing was picked', () => {
     expect(showcaseDisplayIds({ storedIds: [], slots: 5, strongestIds: ['x', 'y', 'z'] })).toEqual({
-      ids: ['x', 'y', 'z'],
+      ids: [],
       customized: false,
     });
   });
 
   it('dedupes hostile stored lists', () => {
     expect(showcaseDisplayIds({ storedIds: ['a', 'a', 'b'], slots: 5, strongestIds: [] })).toEqual({
-      ids: ['a', 'b'],
+      ids: ['a', '', 'b'],
       customized: true,
     });
+  });
+});
+
+it('preserves explicitly empty slot positions', () => {
+  expect(
+    showcaseDisplayIds({ storedIds: ['', 'a', '', 'b'], slots: 5, strongestIds: ['x'] }),
+  ).toEqual({ ids: ['', 'a', '', 'b'], customized: true });
+  expect(parseShowcaseUpdate({ cardIds: ['', 'a', ''] })).toEqual({
+    ok: true,
+    input: { cardIds: ['', 'a', ''] },
   });
 });

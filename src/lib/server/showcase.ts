@@ -5,9 +5,8 @@
  *
  * Reads frame whatever the stored `showcaseCards` name - each id must still
  * resolve to a copy the profile owner holds, so a traded or dusted copy
- * drops out instead of rendering a stranger's card. An empty pick list is
- * not an empty frame: the strongest-first fallback fills it (flagged
- * `customized: false` so the UI can invite the player to pick).
+ * leaves its slot empty instead of rendering a stranger's card. Only explicit
+ * user picks are displayed; empty slots are never filled automatically.
  *
  * Writes own their transactions. Slot unlocks and theme purchases spend
  * coins with the guarded `updateMany({ coins: { gte } })` pattern, so a
@@ -36,6 +35,7 @@ export interface ShowcaseCardView {
   pageUrl: string;
   variant: { isFullArt: boolean; isShiny: boolean };
   userCardId: string;
+  slotIndex?: number;
   displayTitle: string;
   imageUrl: string | null;
   rarity: string;
@@ -54,7 +54,7 @@ export interface ShowcaseView {
   /** Unlocked theme keys. */
   ownedThemes: string[];
   cards: ShowcaseCardView[];
-  /** False when the frame shows the strongest fallback, not picks. */
+  /** Whether the frame contains any user-selected cards. */
   customized: boolean;
 }
 
@@ -104,7 +104,7 @@ function toCardView(row: ShowcaseCopy, power: number): ShowcaseCardView {
   };
 }
 
-/** Frame the stored picks (or the strongest fallback) from owned copies. */
+/** Frame explicit stored picks from owned copies, preserving their slot positions. */
 export function resolveShowcase(input: {
   storedIds: readonly string[];
   slots: number;
@@ -120,13 +120,15 @@ export function resolveShowcase(input: {
     row,
     power: computePower(row.card.atk, row.card.def, row.card.rarity),
   }));
-  const strongestIds = [...scored].sort((a, b) => b.power - a.power).map(({ row }) => row.id);
-  const display = showcaseDisplayIds({ storedIds: input.storedIds, slots, strongestIds });
+  const display = showcaseDisplayIds({ storedIds: input.storedIds, slots, strongestIds: [] });
 
   const byId = new Map(scored.map(({ row, power }) => [row.id, toCardView(row, power)]));
   const cards = display.ids
-    .map((id) => byId.get(id))
-    .filter((card): card is ShowcaseCardView => card !== undefined);
+    .map((id, slotIndex) => {
+      const card = byId.get(id);
+      return card ? { ...card, slotIndex } : undefined;
+    })
+    .filter((card) => card !== undefined);
 
   const theme = showcaseThemeById(input.themeId)?.id ?? SHOWCASE_DEFAULT_THEME;
   const owned = new Set(input.themeIds.filter((id) => showcaseThemeById(id) !== null));
@@ -177,11 +179,12 @@ export async function updateShowcase(
   const slots = Math.min(Math.max(user.showcaseSlots, 0), SHOWCASE_MAX_SLOTS);
   const nextCards = cardIds ?? user.showcaseCards;
   if (nextCards.length > slots) return { kind: 'too_many', max: slots };
-  if (nextCards.length > 0) {
+  const chosenIds = nextCards.filter(Boolean);
+  if (chosenIds.length > 0) {
     const owned = await prisma.userCard.count({
-      where: { userId, id: { in: nextCards } },
+      where: { userId, id: { in: chosenIds } },
     });
-    if (owned !== nextCards.length) return { kind: 'not_owned' };
+    if (owned !== chosenIds.length) return { kind: 'not_owned' };
   }
 
   const theme =
@@ -216,7 +219,7 @@ export async function updateShowcase(
   });
 
   const copies = await prisma.userCard.findMany({
-    where: { userId },
+    where: { userId, id: { in: nextCards.filter(Boolean) } },
     select: {
       id: true,
       isFullArt: true,

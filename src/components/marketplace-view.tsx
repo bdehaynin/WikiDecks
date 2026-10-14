@@ -71,6 +71,8 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { ModalShell } from './modal-shell';
 import { AuctionListingModal } from './auction-listing-modal';
+import { OwnedCardPicker } from './owned-card-picker';
+import type { CollectionCard } from '@/lib/api-client';
 import { EmptyState } from './empty-state';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
@@ -188,6 +190,7 @@ export function MarketplaceView() {
 
   const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
   const [details, setDetails] = useState<AuctionListing | null>(null);
+  const [createCard, setCreateCard] = useState<CollectionCard | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [tab, setTab] = useState<'market' | 'listings' | 'bids' | 'won' | 'history'>('market');
   const [listingView, setListingView] = useState<'active' | 'sales'>('active');
@@ -399,7 +402,10 @@ export function MarketplaceView() {
       <div className="flex justify-end">
         <button
           type="button"
-          onClick={() => setShowCreate(true)}
+          onClick={() => {
+            setCreateCard(null);
+            setShowCreate(true);
+          }}
           className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-5 text-sm font-bold text-emerald-950 shadow-[0_8px_24px_-12px_rgba(52,211,153,0.75)] transition hover:-translate-y-0.5 hover:from-emerald-300 hover:to-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
         >
           <Plus className="h-4 w-4" aria-hidden />
@@ -608,8 +614,18 @@ export function MarketplaceView() {
         />
       ) : null}
 
-      {showCreate ? (
+      {showCreate && !createCard ? (
+        <OwnedCardPicker
+          forSale
+          excludedIds={listedCopyIds}
+          onClose={() => setShowCreate(false)}
+          onSelect={(card) => setCreateCard(card)}
+        />
+      ) : null}
+      {showCreate && createCard ? (
         <AuctionListingModal
+          onChooseAnother={() => setCreateCard(null)}
+          initialCard={createCard}
           listedCopyIds={listedCopyIds}
           activeCount={myListings.length}
           maxActive={isPro ? TIER_LIMITS.PRO.maxActiveAuctions : TIER_LIMITS.FREE.maxActiveAuctions}

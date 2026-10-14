@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfileShowcaseComponent } from './profile-showcase';
 import type { ProfileShowcaseView } from '@/lib/api-client';
@@ -55,4 +55,27 @@ describe('profile showcase card presentation', () => {
     expect(await screen.findByTitle(/reveal this artwork/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /favorite/i })).toBeNull();
   });
+});
+
+it('opens the clicked empty slot and preserves a later occupied slot', () => {
+  const pick = vi.fn();
+  render(
+    <ProfileShowcaseComponent
+      showcase={{
+        ...showcase,
+        slots: 3,
+        maxSlots: 3,
+        cards: showcase.cards.map((card) => ({ ...card, slotIndex: 2 })),
+      }}
+      isSelf
+      isUnlocking={false}
+      onEdit={() => {}}
+      onUnlock={() => {}}
+      onPickSlot={pick}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Choose card for showcase slot 2' }));
+  expect(pick).toHaveBeenCalledWith(1);
+  expect(screen.getByRole('button', { name: 'Change showcase slot 3' })).toBeTruthy();
+  expect(screen.queryByText('Strongest cards')).toBeNull();
 });

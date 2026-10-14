@@ -46,6 +46,7 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
+import { OwnedCardPicker } from './owned-card-picker';
 import {
   ProfileAvatarCropModal,
   ProfileAvatarPickerModal,
@@ -81,6 +82,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
 
   // Showcase curation (self only): edit modal over the frame, coin unlocks
   // for extra slots. Public visitors see the same frame read-only.
+  const [showcaseSlot, setShowcaseSlot] = useState<number | null>(null);
   const [showcaseEditing, setShowcaseEditing] = useState(false);
   const [isSavingShowcase, setIsSavingShowcase] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
@@ -180,6 +182,16 @@ export function ProfileView({ userId }: { userId: string | null }) {
     }
   }
 
+  function pickShowcaseCard(userCardId: string) {
+    if (showcaseSlot === null || !profile || isSavingShowcase) return;
+    const picks = Array.from({ length: profile.showcase.slots }, () => '');
+    profile.showcase.cards.forEach((card, index) => {
+      if (card.userCardId !== userCardId) picks[card.slotIndex ?? index] = card.userCardId;
+    });
+    picks[showcaseSlot] = userCardId;
+    void saveShowcase(picks, profile.showcase.theme);
+  }
+
   /** Persist curated picks + theme (locked themes buy on save when affordable). */
   async function saveShowcase(cardIds: string[], themeId: string) {
     if (isSavingShowcase) return;
@@ -194,6 +206,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
         'success',
       );
       setShowcaseEditing(false);
+      setShowcaseSlot(null);
       await load();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not save your showcase.'));
@@ -388,6 +401,9 @@ export function ProfileView({ userId }: { userId: string | null }) {
             showcase={profile.showcase}
             isSelf={isSelf}
             isUnlocking={isUnlocking}
+            onPickSlot={(slot) => {
+              if (!isSavingShowcase) setShowcaseSlot(slot);
+            }}
             onEdit={() => setShowcaseEditing(true)}
             onUnlock={() => void unlockSlot()}
           />
@@ -452,6 +468,14 @@ export function ProfileView({ userId }: { userId: string | null }) {
           onBack={() => setPhotoView('picker')}
           onSave={() => void savePhoto()}
           onClose={() => setPhotoView(null)}
+        />
+      ) : null}
+      {isSelf && showcaseSlot !== null ? (
+        <OwnedCardPicker
+          busy={isSavingShowcase}
+          onClose={() => setShowcaseSlot(null)}
+          onSelect={(card) => pickShowcaseCard(card.userCardId)}
+          onClear={() => pickShowcaseCard('')}
         />
       ) : null}
       {isSelf && showcaseEditing ? (

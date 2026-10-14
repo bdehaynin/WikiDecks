@@ -1893,6 +1893,7 @@ export interface ShowcaseCardView {
   pageUrl: string;
   variant: { isFullArt: boolean; isShiny: boolean };
   userCardId: string;
+  slotIndex?: number;
   displayTitle: string;
   imageUrl: string | null;
   rarity: string;
@@ -1911,7 +1912,7 @@ export interface ProfileShowcaseView {
   /** Unlocked theme keys. */
   ownedThemes: string[];
   cards: ShowcaseCardView[];
-  /** False when the frame shows the strongest fallback, not picks. */
+  /** Whether the frame contains any user-selected cards. */
   customized: boolean;
 }
 

@@ -1,10 +1,21 @@
 import { expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/prisma', () => ({ prisma: {} }));
-import { resolveShowcase } from './showcase';
+const mocks = vi.hoisted(() => ({
+  user: vi.fn(),
+  count: vi.fn(),
+  copies: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    user: { findUnique: mocks.user, update: mocks.update },
+    userCard: { count: mocks.count, findMany: mocks.copies },
+  },
+}));
+import { resolveShowcase, updateShowcase } from './showcase';
 it('preserves sensitive flags and owned printing variants without loading full article text', () => {
-  const result = resolveShowcase({
-    storedIds: [],
+  const input: Parameters<typeof resolveShowcase>[0] = {
+    storedIds: ['', 'copy'],
     slots: 5,
     themeId: 'default',
     themeIds: [],
@@ -29,9 +40,12 @@ it('preserves sensitive flags and owned printing variants without loading full a
         },
       },
     ],
-  });
+  };
+  const result = resolveShowcase(input);
+  expect(resolveShowcase({ ...input, storedIds: [] }).cards).toEqual([]);
   expect(result.cards[0]).toMatchObject({
     id: 'card',
+    slotIndex: 1,
     userCardId: 'copy',
     snippet: 'Short summary',
     isSensitive: true,
@@ -39,4 +53,34 @@ it('preserves sensitive flags and owned printing variants without loading full a
     pageUrl: 'https://en.wikipedia.org/wiki/Example%20article',
   });
   expect(result.cards[0]).not.toHaveProperty('extract');
+});
+
+it('never auto-fills an empty showcase from owned copies', () => {
+  expect(
+    resolveShowcase({ storedIds: [], slots: 5, themeId: 'default', themeIds: [], copies: [] })
+      .cards,
+  ).toEqual([]);
+});
+
+it('persists an exact slot without treating empty slots as owned card IDs', async () => {
+  mocks.user.mockResolvedValue({
+    id: 'player',
+    coins: 100,
+    showcaseSlots: 5,
+    showcaseCards: [],
+    showcaseTheme: 'default_slate',
+    showcaseThemes: ['default_slate'],
+  });
+  mocks.count.mockResolvedValue(1);
+  mocks.copies.mockResolvedValue([]);
+  mocks.update.mockResolvedValue({});
+  expect((await updateShowcase('player', ['', 'copy', '', '', ''], 'default_slate')).kind).toBe(
+    'ok',
+  );
+  expect(mocks.count).toHaveBeenCalledWith({ where: { userId: 'player', id: { in: ['copy'] } } });
+  expect(mocks.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({ showcaseCards: ['', 'copy', '', '', ''] }),
+    }),
+  );
 });

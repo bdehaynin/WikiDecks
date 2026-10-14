@@ -309,16 +309,12 @@ describe('MarketplaceView auction listing dialog', () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
     fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
-    await screen.findByText(/choose a card \(2 available\)/i);
-
-    expect(screen.getByText('Ada Lovelace', { selector: 'p' })).toBeTruthy();
-    const picker = screen.getByLabelText(/choose a card/i) as HTMLSelectElement;
-    expect(picker.value).toBe('copy-a');
-    expect(screen.getByRole('option', { name: /grace hopper/i })).toBeTruthy();
-
-    // The first copy comes preselected; switching the selector swaps the listing.
-    fireEvent.change(picker, { target: { value: 'copy-b' } });
-    expect(picker.value).toBe('copy-b');
+    await screen.findByRole('dialog', { name: 'Choose a card' });
+    expect(screen.queryByRole('button', { name: /start auction/i })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose Grace Hopper' }));
+    await screen.findByRole('button', { name: /start auction/i });
+    expect(screen.queryByRole('dialog', { name: 'Choose a card' })).toBeNull();
+    expect(screen.getByText('Grace Hopper', { selector: 'p' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /start auction/i }));
     await act(async () => {});
@@ -337,7 +333,7 @@ describe('MarketplaceView auction listing dialog', () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
     fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
-    await screen.findByText(/nothing available to list/i);
+    await screen.findByText(/no matching cards/i);
     expect(screen.queryByRole('button', { name: /start auction/i })).toBeNull();
   });
 });

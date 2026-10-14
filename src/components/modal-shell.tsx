@@ -19,6 +19,7 @@ export function ModalShell({
   children,
   wide = false,
   sheet = false,
+  className,
 }: {
   title: string;
   onClose: () => void;
@@ -27,6 +28,7 @@ export function ModalShell({
   wide?: boolean;
   /** Bottom-sheet on mobile instead of a centered panel. */
   sheet?: boolean;
+  className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -105,6 +107,7 @@ export function ModalShell({
             ? 'flex flex-col overflow-hidden rounded-t-2xl bg-zinc-950 ring-1 ring-white/10 sm:rounded-2xl'
             : 'panel space-y-4 overflow-y-auto p-5',
           wide ? 'max-w-lg' : 'max-w-md',
+          className,
         )}
       >
         <div

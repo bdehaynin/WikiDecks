@@ -6,7 +6,7 @@
  * The customizable card showcase: a themed frame of unlockable slots.
  *
  * `ProfileShowcaseComponent` renders the frame (active theme background,
- * picked cards or the strongest fallback, locked slots with the unlock
+ * user-selected cards, locked slots with the unlock
  * action) on self and public profiles alike - only the owner sees the edit
  * and unlock buttons. `ProfileShowcaseEditModal` collects the curation: a
  * slot picker over the player's copies plus the theme picker (locked
@@ -14,15 +14,10 @@
  * the caller (`ProfileView`); these components only collect intent.
  */
 
-import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Lock, Plus, Search, Trophy, X } from 'lucide-react';
+import { useState } from 'react';
+import { Lock, Plus, Trophy, X } from 'lucide-react';
 
-import {
-  errorMessage,
-  getCollection,
-  type CollectionCard,
-  type ProfileShowcaseView,
-} from '@/lib/api-client';
+import type { ProfileShowcaseView } from '@/lib/api-client';
 import {
   SHOWCASE_SLOT_COST,
   SHOWCASE_THEMES,
@@ -35,7 +30,6 @@ import { cn } from '@/lib/cn';
 
 import { WikiCard } from './wiki-card';
 import { RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
-import { useToast } from './toast-provider';
 
 /** Background for the frame: custom asset wins, gradient otherwise. */
 export function showcaseFrameStyle(theme: ShowcaseTheme): React.CSSProperties {
@@ -51,16 +45,20 @@ export function ProfileShowcaseComponent({
   isUnlocking,
   onEdit,
   onUnlock,
+  onPickSlot,
 }: {
   showcase: ProfileShowcaseView;
   isSelf: boolean;
   isUnlocking: boolean;
   onEdit: () => void;
   onUnlock: () => void;
+  onPickSlot?: (slot: number) => void;
 }) {
   const theme = showcaseThemeById(showcase.theme) ?? defaultShowcaseTheme();
   const filled = showcase.cards.slice(0, showcase.slots);
-  const emptyCount = Math.max(0, showcase.slots - filled.length);
+  const slots = Array.from({ length: showcase.slots }, (_, index) =>
+    filled.find((card, cardIndex) => (card.slotIndex ?? cardIndex) === index),
+  );
   const lockedCount = Math.max(0, showcase.maxSlots - showcase.slots);
 
   return (
@@ -74,11 +72,6 @@ export function ProfileShowcaseComponent({
             <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
             Card showcase
           </h3>
-          {!showcase.customized ? (
-            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-white/10">
-              Strongest cards
-            </span>
-          ) : null}
           <span className="ml-auto flex items-center gap-2">
             <span className="font-mono text-[11px] tabular-nums text-slate-400">
               {filled.length}/{showcase.slots} featured
@@ -89,7 +82,7 @@ export function ProfileShowcaseComponent({
                 onClick={onEdit}
                 className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/20"
               >
-                Edit showcase
+                Appearance
               </button>
             ) : null}
           </span>
@@ -99,31 +92,38 @@ export function ProfileShowcaseComponent({
           <p className="py-6 text-center text-sm text-slate-400">No featured cards yet.</p>
         ) : (
           <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {filled.map((card) => (
-              <li key={card.userCardId} className="min-w-0">
-                <WikiCard
-                  card={{
-                    ...card,
-                    rarity: card.rarity as RarityTier,
-                    raritySlug: RARITY_SLUGS[card.rarity as RarityTier],
-                    categories: [],
-                    isFavorite: false,
-                    acquiredAt: null,
-                    degraded: [],
-                  }}
-                  action={null}
-                />
-              </li>
-            ))}
-            {Array.from({ length: emptyCount }, (_, i) => (
-              <li
-                key={`empty-${i}`}
-                className="flex min-h-40 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/15 bg-black/20 px-3 py-6 text-center"
-              >
-                <Plus className="h-4 w-4 text-slate-500" aria-hidden />
-                <span className="text-xs text-slate-500">
-                  {isSelf ? 'Empty slot - Edit to feature a card' : 'Empty slot'}
-                </span>
+            {slots.map((card, index) => (
+              <li key={index} className="min-w-0">
+                {card ? (
+                  <WikiCard
+                    card={{
+                      ...card,
+                      rarity: card.rarity as RarityTier,
+                      raritySlug: RARITY_SLUGS[card.rarity as RarityTier],
+                      categories: [],
+                      isFavorite: false,
+                      acquiredAt: null,
+                      degraded: [],
+                    }}
+                    action={null}
+                    onSelect={isSelf && onPickSlot ? () => onPickSlot(index) : undefined}
+                    selectLabel={`Change showcase slot ${index + 1}`}
+                  />
+                ) : isSelf ? (
+                  <button
+                    type="button"
+                    className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 p-3 text-slate-400 transition hover:border-emerald-400 hover:text-emerald-300"
+                    onClick={() => (onPickSlot ? onPickSlot(index) : onEdit())}
+                    aria-label={`Choose card for showcase slot ${index + 1}`}
+                  >
+                    <Plus className="h-6 w-6" aria-hidden />
+                    <span className="text-sm">Choose a card</span>
+                  </button>
+                ) : (
+                  <div className="flex aspect-[5/7] items-center justify-center rounded-2xl border border-dashed border-white/10 text-sm text-slate-500">
+                    Empty slot
+                  </div>
+                )}
               </li>
             ))}
             {Array.from({ length: lockedCount }, (_, i) => (
@@ -157,8 +157,7 @@ export function ProfileShowcaseComponent({
 
 /**
  * Curate the frame: pick copies into slots, then skin the background.
- * Clicking a collection card fills the first empty slot; the × on a framed
- * pick clears it. Locked themes show their price and are bought on save.
+ * Cards are chosen through the shared slot picker. Locked themes show their price and are bought on save.
  */
 export function ProfileShowcaseEditModal({
   showcase,
@@ -171,59 +170,13 @@ export function ProfileShowcaseEditModal({
   isSaving: boolean;
   onClose: () => void;
 }) {
-  const { notify } = useToast();
-  const [picks, setPicks] = useState<string[]>(() =>
-    showcase.cards.slice(0, showcase.slots).map((card) => card.userCardId),
-  );
   const [themeId, setThemeId] = useState(showcase.theme);
-  const [copies, setCopies] = useState<CollectionCard[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-    setIsLoading(true);
-    void getCollection({ limit: 500 })
-      .then((collection) => {
-        if (!cancelled) setCopies(collection.cards);
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) {
-          notify(errorMessage(cause, 'Could not load your collection.'));
-          onClose();
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [notify, onClose]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return copies;
-    return copies.filter(
-      (card) =>
-        card.displayTitle.toLowerCase().includes(q) || card.snippet.toLowerCase().includes(q),
-    );
-  }, [copies, query]);
-
-  const picked = new Set(picks);
-  const full = picks.length >= showcase.slots;
+  const picks = Array.from({ length: showcase.slots }, () => '');
+  showcase.cards.forEach((card, index) => {
+    picks[card.slotIndex ?? index] = card.userCardId;
+  });
   const theme = showcaseThemeById(themeId) ?? defaultShowcaseTheme();
-  const themeLocked = !showcase.ownedThemes.includes(theme.id);
-  const themeCost = themeLocked ? theme.priceCoins : 0;
-
-  function addPick(userCardId: string) {
-    if (picked.has(userCardId) || full) return;
-    setPicks((prev) => [...prev, userCardId]);
-  }
-
-  function removePick(userCardId: string) {
-    setPicks((prev) => prev.filter((id) => id !== userCardId));
-  }
+  const themeCost = showcase.ownedThemes.includes(theme.id) ? 0 : theme.priceCoins;
 
   return (
     <div
@@ -250,43 +203,6 @@ export function ProfileShowcaseEditModal({
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
-          {/* ------------------------------------------------ Slots */}
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Featured ({picks.length}/{showcase.slots})
-            </p>
-            {picks.length === 0 ? (
-              <p className="rounded-lg bg-surface-sunken px-3 py-3 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-                Select cards below to feature them. If none are selected, your strongest cards
-                appear.
-              </p>
-            ) : (
-              <ul className="flex flex-wrap gap-2">
-                {picks.map((id) => {
-                  const copy = copies.find((entry) => entry.userCardId === id);
-                  return (
-                    <li
-                      key={id}
-                      className="flex items-center gap-2 rounded-lg bg-surface-sunken py-1 pl-1 pr-2 ring-1 ring-surface-border"
-                    >
-                      <span className="max-w-32 truncate text-xs text-slate-200">
-                        {copy?.displayTitle ?? '…'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removePick(id)}
-                        aria-label={`Remove ${copy?.displayTitle ?? 'pick'}`}
-                        className="rounded p-0.5 text-slate-500 transition-colors hover:text-red-300"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
           {/* ------------------------------------------------ Themes */}
           <div>
             <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -324,72 +240,6 @@ export function ProfileShowcaseEditModal({
                 );
               })}
             </ul>
-          </div>
-
-          {/* ------------------------------------------------ Collection */}
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Your cards
-            </p>
-            <div className="relative mb-2">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-                aria-hidden
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search your collection..."
-                aria-label="Search your collection"
-                className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
-            </div>
-            {isLoading ? (
-              <div className="flex h-32 items-center justify-center" aria-busy="true">
-                <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-                <span className="sr-only">Loading collection</span>
-              </div>
-            ) : filtered.length === 0 ? (
-              <p className="rounded-lg bg-surface-sunken px-3 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-                No matching cards. Try another search.
-              </p>
-            ) : (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {filtered.map((card) => {
-                  const selected = picked.has(card.userCardId);
-                  const disabled = !selected && full;
-                  return (
-                    <li key={card.userCardId}>
-                      <WikiCard
-                        card={card}
-                        action={null}
-                        onSelect={
-                          disabled
-                            ? undefined
-                            : () =>
-                                selected ? removePick(card.userCardId) : addPick(card.userCardId)
-                        }
-                        selectLabel={
-                          selected
-                            ? `Remove ${card.displayTitle} from showcase`
-                            : `Feature ${card.displayTitle}`
-                        }
-                        className={cn(
-                          selected && 'ring-2 ring-emerald-400',
-                          disabled && 'opacity-40',
-                        )}
-                      />
-                      {selected ? (
-                        <span className="mt-1 block text-center text-xs text-emerald-300">
-                          Selected
-                        </span>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
           </div>
         </div>
 

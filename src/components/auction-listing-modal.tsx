@@ -37,6 +37,7 @@ export function AuctionListingModal({
   maxActive,
   onClose,
   onCreated,
+  onChooseAnother,
 }: {
   listedCopyIds?: ReadonlySet<string>;
   initialCard?: DisplayCard;
@@ -44,6 +45,7 @@ export function AuctionListingModal({
   maxActive?: number;
   onClose: () => void;
   onCreated: () => void;
+  onChooseAnother?: () => void;
 }) {
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
   const [isLoadingCards, setIsLoadingCards] = useState(true);
@@ -272,34 +274,45 @@ export function AuctionListingModal({
                   ) : null}
                 </div>
               </div>
-              <div>
-                <label
-                  id="listing-card-label"
-                  htmlFor="listing-card"
-                  className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              {onChooseAnother ? (
+                <button
+                  type="button"
+                  className="text-sm font-medium text-emerald-400 hover:text-emerald-300"
+                  onClick={onChooseAnother}
                 >
-                  Choose a card ({listable.length} available)
-                </label>
-                <select
-                  id="listing-card"
-                  value={selectedId}
-                  onChange={(event) => setSelectedId(event.target.value)}
-                  className="w-full rounded-lg border border-surface-border bg-surface-raised px-3 py-2.5 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                >
-                  {listable.map((card) => (
-                    <option key={card.userCardId} value={card.userCardId}>
-                      {card.displayTitle}
-                      {copyTagFor.get(card.userCardId)
-                        ? ` · ${copyTagFor.get(card.userCardId)}`
-                        : ''}{' '}
-                      · {card.rarityLabel}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-xs text-slate-500">
-                  Pick the exact copy you want to reserve for this auction.
-                </p>
-              </div>
+                  Choose another card
+                </button>
+              ) : null}
+              {!initialCard ? (
+                <div>
+                  <label
+                    id="listing-card-label"
+                    htmlFor="listing-card"
+                    className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                  >
+                    Choose a card ({listable.length} available)
+                  </label>
+                  <select
+                    id="listing-card"
+                    value={selectedId}
+                    onChange={(event) => setSelectedId(event.target.value)}
+                    className="w-full rounded-lg border border-surface-border bg-surface-raised px-3 py-2.5 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                  >
+                    {listable.map((card) => (
+                      <option key={card.userCardId} value={card.userCardId}>
+                        {card.displayTitle}
+                        {copyTagFor.get(card.userCardId)
+                          ? ` · ${copyTagFor.get(card.userCardId)}`
+                          : ''}{' '}
+                        · {card.rarityLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Pick the exact copy you want to reserve for this auction.
+                  </p>
+                </div>
+              ) : null}
             </div>
           </div>
 
