@@ -148,8 +148,8 @@ interface WikiCardProps {
   /**
    * Face density. `md` (default) is the grid face: lead-or-summary body in
    * two lines. `lg` is the detail face: when the card carries lead text it
-   * takes the body as a ten-line `text-[10px]` block that overflows
-   * silently (no expand control); without lead text it renders the `md`
+   * takes the body as a readable, scrollable article-text block;
+   * without lead text it renders the `md`
    * body. Faces carry no single category line, so there is nothing to
    * swap out - the one-liner slot doubles as the fallback.
    */
@@ -394,7 +394,7 @@ export function WikiCard({
             {card.displayTitle}
           </h3>
           {detailExcerpt ? (
-            <p className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-0.5 text-left text-[10px] leading-relaxed text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
+            <p className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-0.5 text-left text-xs leading-relaxed text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)] sm:text-sm">
               {detailExcerpt}
             </p>
           ) : bodyText ? (

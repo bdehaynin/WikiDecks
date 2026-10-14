@@ -612,6 +612,11 @@ export function setCardTags(
   });
 }
 
+/** Read player tags on one exact owned copy without searching the collection. */
+export function getCardTags(userCardId: string): Promise<{ userCardId: string; tags: string[] }> {
+  return request(`/api/collection/tags?userCardId=${encodeURIComponent(userCardId)}`);
+}
+
 /** List an owned copy for auction. */
 export function createAuction(input: {
   userCardId: string;

@@ -120,7 +120,7 @@ describe('WikiCard detail size', () => {
     render(<WikiCard card={testCard({ extract: lead })} size="lg" />);
     const body = screen.getByText(lead);
     expect(body.className).toMatch(/overflow-y-auto/);
-    expect(body.className).toMatch(/text-\[10px\]/);
+    expect(body.className).toMatch(/text-xs/);
   });
 
   it('falls back to the compact body on lg faces without lead text', () => {

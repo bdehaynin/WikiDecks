@@ -35,6 +35,11 @@ vi.mock('@/lib/api-client', () => {
     getAuctionBids: vi.fn(),
     getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
     getMarketHistory: vi.fn(),
+    setCardTags: vi.fn(),
+    getCardTags: vi.fn(async () => ({ userCardId: 'copy-1', tags: [] })),
+    getAverageSalePrice: vi.fn(async () => ({ cardId: 'card-1', average: 0, count: 0 })),
+    listAuctions: vi.fn(async () => ({ auctions: [] })),
+    createAuction: vi.fn(async () => ({})),
     wantWishlistCard: vi.fn(),
     unwantWishlistCard: vi.fn(),
     errorMessage: (cause: unknown, fallback: string) =>
@@ -69,7 +74,15 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-import { dustCard, getAuctionBids, getCardSummary, getMarketHistory } from '@/lib/api-client';
+import {
+  dustCard,
+  getAuctionBids,
+  getCardSummary,
+  getMarketHistory,
+  setCardTags,
+  createAuction,
+  getCardTags,
+} from '@/lib/api-client';
 
 const mockedDust = vi.mocked(dustCard);
 const mockedHistory = vi.mocked(getMarketHistory);
@@ -238,6 +251,10 @@ describe('CardDetailsModal lead excerpt', () => {
       />,
     );
     expect(screen.getByText('Augusta Ada King led early computing work.')).toBeTruthy();
+    expect(
+      within(screen.getByRole('article')).getByText('Augusta Ada King led early computing work.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/from the article/i)).toBeNull();
     expect(mockedSummary).not.toHaveBeenCalled();
   });
 
@@ -407,6 +424,101 @@ describe('CardDetailsModal wishlist', () => {
 // ---------------------------------------------------------------------------
 
 describe('CardDetailsModal owner actions', () => {
+  it('loads existing tags for a fresh pull before adding another tag', async () => {
+    vi.mocked(getCardTags).mockResolvedValueOnce({ userCardId: 'fresh-pull', tags: ['Keep'] });
+    vi.mocked(setCardTags).mockResolvedValueOnce({
+      userCardId: 'fresh-pull',
+      tags: ['Keep', 'Science'],
+    });
+    render(
+      <CardDetailsModal
+        card={testCard({ userCardId: 'fresh-pull' })}
+        owner={null}
+        packOpening
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    await screen.findByRole('button', { name: 'Remove tag Keep' });
+    expect(getCardTags).toHaveBeenCalledWith('fresh-pull');
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'Science' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() =>
+      expect(setCardTags).toHaveBeenCalledWith('fresh-pull', ['Keep', 'Science']),
+    );
+  });
+  it('adds and removes tags on the exact owned copy', async () => {
+    const changed = vi.fn();
+    vi.mocked(setCardTags)
+      .mockResolvedValueOnce({ userCardId: 'copy-1', tags: ['Science', 'Keep'] })
+      .mockResolvedValueOnce({ userCardId: 'copy-1', tags: ['Keep'] });
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={{ ...OWNER, tags: ['Science'] }}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={changed}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'Keep' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(setCardTags).toHaveBeenCalledWith('copy-1', ['Science', 'Keep']));
+    await screen.findByRole('button', { name: 'Remove tag Keep' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag Science' }));
+    await waitFor(() => expect(setCardTags).toHaveBeenLastCalledWith('copy-1', ['Keep']));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Remove tag Science' })).toBeNull(),
+    );
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves existing tags when saving fails', async () => {
+    vi.mocked(setCardTags).mockRejectedValueOnce(new Error('Connection lost'));
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={{ ...OWNER, tags: ['Science'] }}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'Keep' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Connection lost');
+    expect(screen.getByRole('button', { name: 'Remove tag Science' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove tag Keep' })).toBeNull();
+  });
+
+  it('lists the inspected owned copy in a contextual dialog without navigating', async () => {
+    const close = vi.fn();
+    const changed = vi.fn();
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={OWNER}
+        isPro={false}
+        onClose={close}
+        onChanged={changed}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /sell on auction house/i }));
+    await screen.findByRole('button', { name: 'Start auction' });
+    expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Start auction' }));
+    await waitFor(() =>
+      expect(createAuction).toHaveBeenCalledWith({
+        userCardId: 'copy-1',
+        startingBid: 50,
+        buyoutPrice: null,
+        durationHours: 72,
+      }),
+    );
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
   it('offers Sell and a two-step Dust that refreshes and closes', async () => {
     const onClose = vi.fn();
     const onChanged = vi.fn();
@@ -420,7 +532,7 @@ describe('CardDetailsModal owner actions', () => {
         onChanged={onChanged}
       />,
     );
-    expect(screen.getByRole('link', { name: /sell on auction house/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /sell on auction house/i })).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /recycle/i }));
     fireEvent.click(screen.getByRole('button', { name: /confirm recycle/i }));

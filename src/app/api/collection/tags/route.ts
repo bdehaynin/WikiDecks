@@ -23,6 +23,25 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
   return NextResponse.json({ error: message, ...extra }, { status });
 }
 
+/** Read tags on the exact owned copy, including freshly pulled cards. */
+export async function GET(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return fail('You must be signed in to read card tags.', 401);
+  const userCardId = new URL(request.url).searchParams.get('userCardId')?.trim();
+  if (!userCardId || userCardId.length > 200) return fail('A valid userCardId is required.', 400);
+  try {
+    const copy = await prisma.userCard.findFirst({
+      where: { id: userCardId, userId },
+      select: { id: true, tags: true },
+    });
+    if (!copy) return fail('Card copy not found.', 404);
+    return NextResponse.json({ userCardId: copy.id, tags: copy.tags });
+  } catch (error) {
+    console.error('[collection/tags] read failed:', error);
+    return fail('Could not load the tags.', 500);
+  }
+}
+
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {

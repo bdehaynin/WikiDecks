@@ -811,6 +811,7 @@ export function CollectionView() {
             userCardId: details.userCardId,
             inAuction: details.inAuction,
             isFavorite: details.isFavorite,
+            tags: details.tags,
           }}
           isPro={data?.isPro ?? false}
           notify={notify}
