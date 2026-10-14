@@ -201,6 +201,12 @@ model Card {
   /// credit it instead of linking back to the article's file page.
   isCustomArtwork Boolean  @default(false)
   rarity          Rarity   @default(COMMON)
+  /// Inputs for the versioned WikiMasters stat formula.
+  articleBytes    Int?
+  qScore          Float?
+  qualitySource   String?
+  revisionId      Int?
+  statsVersion    Int      @default(0)
   atk             Int      @default(10)
   def             Int      @default(10)
   /// 30-day pageview total at the time the card was generated.

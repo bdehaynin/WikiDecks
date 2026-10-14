@@ -29,7 +29,7 @@ describe('qScoreFromDef', () => {
   });
 
   it('recovers the midpoint quality', () => {
-    expect(qScoreFromDef((DEF_MIN + DEF_MAX) / 2)).toBe(50);
+    expect(qScoreFromDef((DEF_MIN + DEF_MAX) / 2)).toBe(31.5);
   });
 
   it('clamps out-of-range stats instead of emitting nonsense', () => {

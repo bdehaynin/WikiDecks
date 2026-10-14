@@ -24,6 +24,7 @@
  */
 
 import { z } from 'zod';
+import { getArticleQuality } from './article-quality';
 
 import {
   computeCardStats,
@@ -479,6 +480,7 @@ const actionQuerySchema = z.object({
             revisions: z
               .array(
                 z.object({
+                  revid: z.coerce.number().optional(),
                   timestamp: z.string().optional(),
                   size: z.coerce.number().optional(),
                   slots: z
@@ -826,6 +828,7 @@ export async function getPageviewSummary(
 // ---------------------------------------------------------------------------
 
 export interface ArticleMetrics {
+  revisionId?: number | null;
   /** Canonical title after normalisation *and* redirect resolution. */
   wikiTitle: string;
   /** Exactly what the caller asked for, before resolution. */
@@ -918,10 +921,7 @@ async function requestActionApi(
   titles: readonly string[],
   options: ActionRequestOptions,
 ): Promise<z.infer<typeof actionQuerySchema>> {
-  const props =
-    options.includeContent === false
-      ? 'info|categories|links|pageprops|pageimages'
-      : 'info|categories|links|pageprops|pageimages|revisions';
+  const props = 'info|categories|links|pageprops|pageimages|revisions';
 
   const params = new URLSearchParams({
     action: 'query',
@@ -938,13 +938,15 @@ async function requestActionApi(
     // is all it needs to find the `File:` page.
     piprop: 'name',
     // Namespace 0 only: these are the article-to-article wikilinks, which is
-    // what the DEF stat means by "internal links". Excludes categories/files.
+    // retained article-link metadata. Excludes categories/files.
     plnamespace: '0',
   });
 
   if (options.includeContent !== false) {
-    params.set('rvprop', 'content|size|timestamp');
+    params.set('rvprop', 'ids|content|size|timestamp');
     params.set('rvslots', 'main');
+  } else {
+    params.set('rvprop', 'ids|size|timestamp');
   }
 
   let url = `${config.wikipediaOrigin}/w/api.php?${params.toString()}`;
@@ -1030,9 +1032,9 @@ function toArticleMetrics(
     wikiTitle: page.title,
     requestedTitle,
     pageId: page.pageid ?? null,
-    // `length` is the authoritative page size in bytes and is cheaper than
-    // stringifying the wikitext ourselves.
-    sizeBytes: page.length ?? revision?.size ?? revision?.slots?.main?.size ?? 0,
+    // Prefer the size of the revision scored by LiftWing.
+    sizeBytes: revision?.size ?? revision?.slots?.main?.size ?? page.length ?? 0,
+    revisionId: revision?.revid ?? null,
     referenceCount: wikitext ? countReferences(wikitext) : 0,
     categoryCount: categories.length,
     internalLinkCount: links.length,
@@ -1164,6 +1166,9 @@ export function isPlausibleTitle(title: string): boolean {
 // ---------------------------------------------------------------------------
 
 export interface CardProfile {
+  qScore?: number;
+  qualitySource?: string;
+  revisionId?: number | null;
   /** Canonical Wikipedia title; also the natural unique key for a card. */
   wikiTitle: string;
   displayTitle: string;
@@ -1308,9 +1313,10 @@ async function composeCardProfile(
 
   const withSummary = options.withSummary ?? true;
 
-  const [summaryResult, pageviewResult] = await Promise.allSettled([
+  const [summaryResult, pageviewResult, qualityResult] = await Promise.allSettled([
     withSummary ? getArticleSummary(canonical) : Promise.reject(new Error('summary skipped')),
     getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate }),
+    getArticleQuality(metrics.revisionId),
   ]);
 
   let summary: ArticleSummary | null = null;
@@ -1342,7 +1348,11 @@ async function composeCardProfile(
     degraded.push('pageviews');
   }
 
+  const quality =
+    qualityResult.status === 'fulfilled' ? qualityResult.value : { qScore: 25, source: 'fallback' };
+  if (quality.source === 'fallback') degraded.push('quality');
   const stats = computeCardStats({
+    qScore: quality.qScore,
     sizeBytes: metrics.sizeBytes,
     referenceCount: metrics.referenceCount,
     categoryCount: metrics.categoryCount,
@@ -1365,6 +1375,9 @@ async function composeCardProfile(
     pageUrl: summary?.pageUrl ?? `https://en.wikipedia.org/wiki/${encodeTitlePath(canonical)}`,
     wikibaseItem: summary?.wikibaseItem ?? metrics.wikibaseItem,
 
+    qScore: quality.qScore,
+    qualitySource: quality.source,
+    revisionId: metrics.revisionId ?? null,
     atk: stats.atk,
     def: stats.def,
     rarity: stats.rarity,

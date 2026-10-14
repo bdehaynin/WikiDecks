@@ -1,22 +1,6 @@
-/**
- * lib/card-details.ts
- * ---------------------------------------------------------------------------
- * Pure helpers behind the card details modal.
- *
- * No I/O, no storage access: wishlist persistence lives in the modal (which
- * owns the `localStorage` boundary), dusting and market data live behind
- * routes. Everything here is a pure function of its inputs, so the modal's
- * contract is unit-testable without a DOM.
- *
- * ## Q-Score
- *
- * DEF is linear in editorial quality by construction
- * (`def = DEF_MIN + (DEF_MAX - DEF_MIN) * quality` in `lib/scoring.ts`), so
- * the quality percentage is recovered exactly by inverting it - not
- * estimated. Clamped to [0, 100] for display.
- */
+/** Pure helpers for card details. Q-score recovery inverts the concave DEF curve. */
 
-import { DEF_MAX, DEF_MIN } from './scoring';
+import { DEF_MAX } from './scoring';
 
 /** Coins granted for recycling (dusting) one owned copy. */
 export const DUST_COINS = 1;
@@ -33,14 +17,13 @@ export interface WishlistEntry {
 /**
  * Editorial-quality score (0-100) recovered from a card's DEF.
  *
- * Exact inverse of the DEF formula, so a max-DEF card scores 100 and a
+ * Approximate inverse of the rounded DEF formula, so a max-DEF card scores 100 and a
  * min-DEF card scores 0. Non-finite input degrades to 0, never NaN on a card.
  */
 export function qScoreFromDef(def: number): number {
   if (typeof def !== 'number' || !Number.isFinite(def)) return 0;
-  const span = DEF_MAX - DEF_MIN;
-  if (span <= 0) return 0;
-  return Math.min(100, Math.max(0, Math.round(((def - DEF_MIN) / span) * 100)));
+  const fraction = Math.min(1, Math.max(0, def / DEF_MAX));
+  return Math.round(10000 * fraction ** (1 / 0.6)) / 100;
 }
 
 /** Coins dusting yields. Flat by design: every copy recycles for 1 coin. */

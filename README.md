@@ -5,11 +5,11 @@ A collectible trading card game generated from English Wikipedia articles.
 Every card is a real article. Nothing about a card's stats is hand-authored —
 they are **measured** from live Wikimedia API data:
 
-| Stat    | Measured from                                          |
-| ------- | ------------------------------------------------------ |
-| Rarity  | Pageviews in the last 30 days                          |
-| **ATK** | Article length in bytes                                |
-| **DEF** | Sourcing and structure (references, categories, links) |
+| Stat    | Measured from                  |
+| ------- | ------------------------------ |
+| Rarity  | Pageviews in the last 30 days  |
+| **ATK** | Article length in bytes        |
+| **DEF** | Wikimedia articlequality model |
 
 A page read by millions of people is a Legendary card. A long, heavily-cited
 feature article hits hard and defends well. A two-paragraph stub is a Common
@@ -304,51 +304,31 @@ articles (global median in the low hundreds) fill Common/PC.
 
 ### ATK — article length
 
-```
-ATK = 20 + 60 × (log₁₀(bytes) − 3)      clamped to [10, 999]
-```
+`ATK = min(rarity cap, round(2000 × rarity multiplier × log10(revision bytes)))`
 
-From `prop=info`'s `length` field (the authoritative page size in bytes).
-
-| Article size | ATK |
-| ------------ | --- |
-| ~2 KB        | 38  |
-| ~10 KB       | 80  |
-| ~100 KB      | 140 |
-| ~400 KB      | 176 |
-
-The logarithm is what stops a 1 KB stub and a 400 KB feature from being 400×
-apart, which would make 99% of cards identical.
+| Rarity     | Multiplier | Cap              |
+| ---------- | ---------- | ---------------- |
+| Common     | 0.25       | No recovered cap |
+| Uncommon   | 0.4        | 4,000            |
+| Rare       | 0.6        | 6,000            |
+| Super Rare | 0.75       | 7,500            |
+| Ultra Rare | 0.9        | 9,000            |
+| Legendary  | 1          | 10,000           |
 
 ### DEF — editorial quality
 
-```
-quality = 0.50 × norm(references,    5 →  500)
-        + 0.25 × norm(categories,    2 →   60)
-        + 0.25 × norm(internal links, 10 → 1400)
+`DEF = round(10000 × (Q-score / 100)^0.6)`
 
-DEF = 5 + 245 × quality
-```
-
-Sources (all from the Action API): `<ref>` tags counted in the latest
-revision's wikitext, `Category:` assignments, and links to other
-main-namespace articles. References carry half the weight because sourcing is
-Wikipedia's core editorial standard — it is the best available proxy for "is
-this article trustworthy", which is exactly what DEF should mean.
-
-| Article quality    | DEF  |
-| ------------------ | ---- |
-| stub (~5 refs)     | ~10  |
-| decent (~100 refs) | ~60  |
-| strong (~300 refs) | ~180 |
-| exceptional (~800) | 250  |
-
-> **Note:** an earlier revision used a saturating logarithm
-> (`log₁₀(1+n) / log₁₀(1+cap)`). Measured against live data it was useless —
-> every notable article scored 0.85-1.0 and nearly every card came out at DEF
-> 235-250, because real articles sit in a narrow band relative to any
-> "reasonable" cap. The linear ranges above are anchored to observed extremes so
-> the full range is actually used.
+Q-score is stored on a 0–100 scale to two decimals. English Wikipedia's
+LiftWing articlequality model supplies `100 × (P(GA) + P(FA))` for the same
+revision used for article size. This follows the recommended blend in
+`WIKIMASTERS_STATS_FORMULA.md`; WikiMasters' exact upstream blend is unknown.
+Unavailable model scores use Q=25 (DEF=4,353 with the documented rounding).
+The source document's example 4,352 differs by one from its stated formula.
+Rarity thresholds are unchanged. Quality is fetched only at generation/refresh;
+card views read stored stats. Input snapshots and statsVersion=2 make refreshes
+auditable. Run `npm run cards:restat` to update legacy cards in the configured
+database without changing ownership, rarity, listings, or battle snapshots.
 
 **Power rating** (`ATK + DEF + rarity bonus`) is the headline number in the UI.
 The rarity bonus mirrors how real TCG grading works: a low-stat Legendary is

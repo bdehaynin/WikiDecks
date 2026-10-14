@@ -119,6 +119,7 @@ export function toDisplayCard(profile: CardProfile): DisplayCard {
     raritySlug: profile.raritySlug,
     atk: profile.atk,
     def: profile.def,
+    qScore: profile.qScore,
     power: profile.power,
     pageviews: profile.pageviews,
     categories: profile.categories,
@@ -141,6 +142,7 @@ function rowToDisplayCard(row: {
   rarity: RarityTier;
   atk: number;
   def: number;
+  qScore?: number | null;
   pageviews: number;
   categories: string[];
   pageUrl: string | null;
@@ -166,6 +168,7 @@ function rowToDisplayCard(row: {
     raritySlug: RARITY_SLUGS[row.rarity],
     atk: row.atk,
     def: row.def,
+    qScore: row.qScore,
     // Recomputed rather than read from a stored column, so power stays
     // consistent with `computeCardStats` if the rarity weights are re-tuned.
     power: computePower(row.atk, row.def, row.rarity),
@@ -485,6 +488,11 @@ export async function upsertCardFromProfile(profile: CardProfile) {
       customImageUrl: profile.customImageUrl,
       isCustomArtwork: profile.isCustomArtwork,
       rarity: profile.rarity,
+      articleBytes: profile.metrics?.sizeBytes,
+      qScore: profile.qScore ?? 25,
+      qualitySource: profile.qualitySource ?? 'fallback',
+      revisionId: profile.revisionId ?? null,
+      statsVersion: 2,
       atk: profile.atk,
       def: profile.def,
       pageviews: profile.pageviews,
@@ -502,6 +510,11 @@ export async function upsertCardFromProfile(profile: CardProfile) {
         ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
         : {}),
       rarity: profile.rarity,
+      articleBytes: profile.metrics?.sizeBytes,
+      qScore: profile.qScore ?? 25,
+      qualitySource: profile.qualitySource ?? 'fallback',
+      revisionId: profile.revisionId ?? null,
+      statsVersion: 2,
       atk: profile.atk,
       def: profile.def,
       pageviews: profile.pageviews,

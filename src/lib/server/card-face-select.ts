@@ -10,6 +10,7 @@ export const CARD_FACE_SELECT = {
   rarity: true,
   atk: true,
   def: true,
+  qScore: true,
   pageviews: true,
   categories: true,
   isSensitive: true,

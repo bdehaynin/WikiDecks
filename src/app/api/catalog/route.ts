@@ -152,6 +152,7 @@ export async function GET(request: Request) {
             raritySlug: RARITY_SLUGS[card.rarity],
             atk: card.atk,
             def: card.def,
+            qScore: card.qScore,
             power: computePower(card.atk, card.def, card.rarity),
             pageviews: card.pageviews,
             categories: card.categories,

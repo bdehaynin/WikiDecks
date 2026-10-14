@@ -393,7 +393,7 @@ export function CardDetailsModal({
   }
 
   const articleUrl = wikipediaArticleUrl(card.wikiTitle);
-  const qScore = qScoreFromDef(card.def);
+  const qScore = card.qScore ?? qScoreFromDef(card.def);
 
   async function saveTags(next: string[]) {
     if (!tagCopyId || tagPending || colorPending || tagLoading || tagReadFailed) return;

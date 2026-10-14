@@ -110,3 +110,13 @@ Recommended sequence:
 5. Show users a concise explanation: article length sets attack, article sourcing/integration sets defense, readership sets rarity. Avoid representing reference counts or category counts as a guarantee of factual accuracy.
 
 No stat implementation or persisted data was changed in this research. Existing scoring tests were run separately from battle tests; this does not constitute a live rebalance or production load test.
+
+## WikiMasters formulas applied — 2026-10-13
+
+- ATK now uses revision bytes, the six documented rarity multipliers, and the recovered rarity caps. Common remains uncapped because its cap is unknown.
+- DEF uses the rarity-independent concave curve, rounded to an integer. The stated formula yields 4,353 at Q=25; the source document's 4,352 example is not substituted for the formula.
+- English LiftWing GA+FA probabilities supply the recommended two-decimal quality approximation. The exact WikiMasters quality blend is still unknown; this implementation does not claim to have recovered it.
+- The model request and byte count use the same revision ID. Failed model inference uses Q=25 and records fallback provenance. Grid views never call LiftWing.
+- Cards store articleBytes, revisionId, qScore, qualitySource and statsVersion. Existing rarity thresholds, ownership, listings, coin rewards and in-progress battle snapshots are unchanged.
+- A versioned migration refreshes the 322 existing public catalogue titles from current revision inputs, with no quality fallbacks in the captured snapshot. It only updates legacy rows of matching title and rarity. The resumable cards:restat maintenance command covers other legacy rows without reseeding users.
+- Validation: full unit suite, same-revision API composition test, isolated Preview migration, typecheck, lint and optimized build. Release verification is recorded in the task response.

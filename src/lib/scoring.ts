@@ -1,27 +1,4 @@
-/**
- * lib/scoring.ts
- * ---------------------------------------------------------------------------
- * Pure, dependency-free stat math for wikidecks.
- *
- * This module is deliberately free of any I/O. It takes a bag of raw metrics
- * scraped from the Wikimedia APIs and turns it into ATK, DEF and a rarity
- * tier. Keeping it pure means the balance of the entire game can be retuned
- * (or unit-tested) without touching the network layer in `wikipedia.ts`.
- *
- * ## Why every formula uses a logarithm
- *
- * Wikipedia metrics are brutally heavy-tailed:
- *
- *   - article length spans ~500 B (stubs) to ~1.5 MB (encyclopedia entries)
- *   - 30-day pageviews span ~0 to ~50,000,000
- *   - a great article has ~300 references; a bad one has 0
- *
- * A linear mapping would make 99.9% of all cards statistically identical
- * (Common, ~0 ATK) with a handful of absurd outliers. Every curve here is
- * therefore linear in `log10`, which turns these distributions into something
- * roughly bell-shaped and makes each tier meaningfully populated.
- */
-
+/** Stat formulas documented in WIKIMASTERS_STATS_FORMULA.md. */
 import { rarityForPageviews, SPEC_RARITY_THRESHOLDS } from './cards/rarity';
 
 /** Rarity tiers, ordered from most to least common. Legendary is the ceiling. */
@@ -97,88 +74,26 @@ export function isRarityAtLeast(rarity: RarityTier, minimum: RarityTier): boolea
 // ATK - derived from article length
 // ---------------------------------------------------------------------------
 
-/** Hard bounds for a printed card stat. */
-export const ATK_MIN = 10;
-export const ATK_MAX = 999;
-
-/** ATK awarded to a 1 KiB article (`ATK_LOG_FLOOR`). */
-export const ATK_BASE = 20;
-
-/**
- * ATK gained per order of magnitude of article size. Every 10x more wikitext
- * is worth +60 ATK.
- *
- * Working examples for English Wikipedia:
- *   ~2 KB  (stub)          ->  38
- *   ~10 KB (solid article) ->  80
- *   ~100 KB (detailed)     -> 140
- *   ~400 KB (encyclopedic) -> 176
- */
-export const ATK_PER_DECADE = 60;
-
-/** Reference size for the log scale: `10 ** ATK_LOG_FLOOR` = 1 KiB. */
-export const ATK_LOG_FLOOR = 3;
-
-// ---------------------------------------------------------------------------
-// DEF - derived from editorial quality
-// ---------------------------------------------------------------------------
-
-export const DEF_MIN = 5;
-
-/**
- * Ceiling for DEF. Real articles reach it only at the extreme top of the
- * quality ranges below (hundreds of references, dozens of categories,
- * >1,000 outgoing links). Kept round so the number reads well on a card.
- */
-export const DEF_MAX = 250;
-
-/**
- * Realistic range for each DEF component, used to normalise it onto [0, 1].
- *
- * ## Why linear ranges and not a saturating log
- *
- * An earlier revision used `log10(1 + n) / log10(1 + cap)`. Measured against
- * live data it was useless: every notable article scored 0.85-1.0 and nearly
- * every card came out at DEF 235-250, because real articles sit in a narrow
- * band relative to any "reasonable" cap. The curve compressed precisely where
- * the interesting differences were.
- *
- * These bounds are instead anchored to the *observed* extremes of English
- * Wikipedia (measured with `npm run cards:preview`), so the full [0, 1] range
- * is actually used and DEF discriminates between cards:
- *
- *   stub        (~5 refs, 2 cats, 10 links)   -> DEF ~10
- *   decent      (~100 refs, 20 cats, 300)     -> DEF ~60
- *   strong      (~300 refs, 60 cats, 800)     -> DEF ~180
- *   exceptional (~800 refs, 100 cats, 1,400)  -> DEF 250
- */
-export const DEF_RANGES = {
-  /** `<ref>` count in the latest revision. */
-  reference: { min: 5, max: 500 },
-  /** Number of `Category:` assignments. */
-  category: { min: 2, max: 60 },
-  /**
-   * Links to other main-namespace articles.
-   *
-   * `max` sits just below the 1,500-link ceiling imposed by
-   * `MAX_CONTINUATION_ROUNDS` in `wikipedia.ts`, so any article that
-   * saturates pagination still saturates this range cleanly.
-   */
-  link: { min: 10, max: 1400 },
-} as const;
-
-/**
- * Weights applied to each quality component. They sum to 1.
- *
- * References dominate because sourcing is Wikipedia's core editorial value
- * proposition: it is the single best proxy for "is this article trustworthy",
- * which is exactly what a DEF stat should represent.
- */
-export const DEF_WEIGHTS = {
-  reference: 0.5,
-  category: 0.25,
-  link: 0.25,
-} as const;
+export const STATS_VERSION = 2;
+export const DEFAULT_Q_SCORE = 25;
+export const ATK_MULTIPLIERS: Record<RarityTier, number> = {
+  COMMON: 0.25,
+  PC: 0.4,
+  RARE: 0.6,
+  SUPER_RARE: 0.75,
+  ULTRA_RARE: 0.9,
+  LEGENDARY: 1,
+};
+/** Common has no recovered cap; do not invent one. */
+export const ATK_CAPS: Partial<Record<RarityTier, number>> = {
+  PC: 4000,
+  RARE: 6000,
+  SUPER_RARE: 7500,
+  ULTRA_RARE: 9000,
+  LEGENDARY: 10000,
+};
+export const DEF_MIN = 0;
+export const DEF_MAX = 10000;
 
 // ---------------------------------------------------------------------------
 // Rarity - derived from 30-day pageviews
@@ -223,6 +138,8 @@ export const RARITY_POWER_BONUS: Record<RarityTier, number> = {
 export interface WikipediaMetrics {
   /** Article wikitext length in bytes (MediaWiki `prop=info` -> `length`). */
   sizeBytes: number;
+  /** Stored model score, 0–100. Missing/unavailable quality uses 25. */
+  qScore?: number;
   /** Number of `<ref>` citations in the latest revision's wikitext. */
   referenceCount: number;
   /** Number of `Category:` assignments. */
@@ -245,13 +162,8 @@ export interface CardStats {
    * `npm run cards:preview` so balance changes are auditable.
    */
   breakdown: {
-    atk: { raw: number; beforeClamp: number; min: number; max: number };
-    def: {
-      quality: number;
-      reference: { count: number; score: number; weight: number };
-      category: { count: number; score: number; weight: number };
-      link: { count: number; score: number; weight: number };
-    };
+    atk: { raw: number; beforeClamp: number; min: number; max: number | null; multiplier: number };
+    def: { quality: number; qScore: number };
     rarity: { pageviews30d: number; threshold: number };
   };
 }
@@ -274,71 +186,22 @@ function sanitiseCount(value: number | undefined | null, fallback = 0): number {
   return value;
 }
 
-/**
- * Linearly map a raw count onto `[0, 1]` using an anchored realistic range.
- *
- * Straight interpolation (rather than a log curve) is deliberate: it makes the
- * DEF formula trivially explainable on a card - "your references are 30% of the
- * way from an unreferenced stub to a 500-reference feature article" - and,
- * critically, it actually spans the range that real articles occupy. See
- * `DEF_RANGES` for why the previous saturating logarithm was abandoned.
- */
-export function normalizeRange(
-  count: number,
-  range: { readonly min: number; readonly max: number },
-): number {
-  const value = sanitiseCount(count);
-  const span = range.max - range.min;
-  if (span <= 0) return 0;
-  return clamp((value - range.min) / span, 0, 1);
+/** Recovered ATK formula; invalid/zero sizes safely produce zero. */
+export function computeAtk(articleBytes: number, rarity: RarityTier): number {
+  const bytes = Math.max(1, sanitiseCount(articleBytes, 1));
+  const raw = Math.round(2000 * ATK_MULTIPLIERS[rarity] * Math.log10(bytes));
+  const cap = ATK_CAPS[rarity];
+  return cap === undefined ? raw : Math.min(raw, cap);
 }
-
-// ---------------------------------------------------------------------------
-// The three stat formulas
-// ---------------------------------------------------------------------------
-
-/**
- * ATK = f(article length).
- *
- *   atk = ATK_BASE + ATK_PER_DECADE * (log10(bytes) - ATK_LOG_FLOOR)
- *
- * Linear in log10, so every additional order of magnitude of content is worth
- * the same amount of ATK. Article length is used as the attack proxy because
- * a long article has, almost by definition, more material to "act" with.
- */
-export function computeAtk(sizeBytes: number): number {
-  const bytes = Math.max(1, sanitiseCount(sizeBytes, 1));
-  const beforeClamp = ATK_BASE + ATK_PER_DECADE * (Math.log10(bytes) - ATK_LOG_FLOOR);
-  return Math.round(clamp(beforeClamp, ATK_MIN, ATK_MAX));
+/** Recovered rarity-independent DEF curve. */
+export function computeDef(qScore: number): number {
+  if (!Number.isFinite(qScore) || qScore <= 0) return 0;
+  return Math.round(DEF_MAX * (Math.min(100, qScore) / 100) ** 0.6);
 }
-
-/**
- * DEF = f(editorial quality), a weighted blend of three normalised signals:
- *
- *   quality = 0.50 * norm(references, 5..500)
- *           + 0.25 * norm(categories, 2..60)
- *           + 0.25 * norm(internal links, 10..1400)
- *   def     = DEF_MIN + (DEF_MAX - DEF_MIN) * quality
- *
- * References are weighted highest because sourcing is the core of Wikipedia's
- * editorial standard. Categories reward topical breadth; internal links
- * reward integration into the encyclopedia's graph.
- */
-export function computeDef(
-  metrics: Pick<WikipediaMetrics, 'referenceCount' | 'categoryCount' | 'internalLinkCount'>,
-): { def: number; quality: number } {
-  const reference = normalizeRange(metrics.referenceCount, DEF_RANGES.reference);
-  const category = normalizeRange(metrics.categoryCount, DEF_RANGES.category);
-  const link = normalizeRange(metrics.internalLinkCount, DEF_RANGES.link);
-
-  const quality = clamp(
-    reference * DEF_WEIGHTS.reference + category * DEF_WEIGHTS.category + link * DEF_WEIGHTS.link,
-    0,
-    1,
-  );
-
-  const def = Math.round(DEF_MIN + (DEF_MAX - DEF_MIN) * quality);
-  return { def: clamp(def, DEF_MIN, DEF_MAX), quality };
+/** Recommended quality blend: English GA/FA correspond to French ba/adq. */
+export function computeQuality(pGood: number, pFeatured: number): number {
+  const probability = clamp(sanitiseCount(pGood) + sanitiseCount(pFeatured), 0, 1);
+  return Math.round(probability * 10000) / 100;
 }
 
 /**
@@ -365,46 +228,31 @@ export function computePower(atk: number, def: number, rarity: RarityTier): numb
  * complete, explained stat line.
  */
 export function computeCardStats(metrics: WikipediaMetrics): CardStats {
-  const atkResult = computeAtk(metrics.sizeBytes);
-  const atkBeforeClamp =
-    ATK_BASE + ATK_PER_DECADE * (Math.log10(Math.max(1, metrics.sizeBytes || 1)) - ATK_LOG_FLOOR);
-
-  const { def, quality } = computeDef(metrics);
-  const referenceScore = normalizeRange(metrics.referenceCount, DEF_RANGES.reference);
-  const categoryScore = normalizeRange(metrics.categoryCount, DEF_RANGES.category);
-  const linkScore = normalizeRange(metrics.internalLinkCount, DEF_RANGES.link);
   const { rarity, threshold } = computeRarity(metrics.pageviews30d);
-
+  const qScore =
+    typeof metrics.qScore === 'number' && Number.isFinite(metrics.qScore)
+      ? Math.round(clamp(metrics.qScore, 0, 100) * 100) / 100
+      : DEFAULT_Q_SCORE;
+  const atk = computeAtk(metrics.sizeBytes, rarity);
+  const def = computeDef(qScore);
   return {
-    atk: atkResult,
+    atk,
     def,
     rarity,
-    power: computePower(atkResult, def, rarity),
+    power: computePower(atk, def, rarity),
     breakdown: {
       atk: {
         raw: metrics.sizeBytes,
-        beforeClamp: Math.round(atkBeforeClamp),
-        min: ATK_MIN,
-        max: ATK_MAX,
+        beforeClamp: Math.round(
+          2000 *
+            ATK_MULTIPLIERS[rarity] *
+            Math.log10(Math.max(1, sanitiseCount(metrics.sizeBytes, 1))),
+        ),
+        min: 0,
+        max: ATK_CAPS[rarity] ?? null,
+        multiplier: ATK_MULTIPLIERS[rarity],
       },
-      def: {
-        quality: Number(quality.toFixed(4)),
-        reference: {
-          count: metrics.referenceCount,
-          score: Number(referenceScore.toFixed(4)),
-          weight: DEF_WEIGHTS.reference,
-        },
-        category: {
-          count: metrics.categoryCount,
-          score: Number(categoryScore.toFixed(4)),
-          weight: DEF_WEIGHTS.category,
-        },
-        link: {
-          count: metrics.internalLinkCount,
-          score: Number(linkScore.toFixed(4)),
-          weight: DEF_WEIGHTS.link,
-        },
-      },
+      def: { quality: qScore / 100, qScore },
       rarity: { pageviews30d: metrics.pageviews30d, threshold },
     },
   };

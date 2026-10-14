@@ -36,6 +36,7 @@ export interface DisplayCard {
   rarity: RarityTier;
   rarityLabel: string;
   raritySlug: string;
+  qScore?: number | null;
   atk: number;
   def: number;
   /** `atk + def + rarity bonus`; the headline number in the UI. */

@@ -209,8 +209,8 @@ describe('CardDetailsModal details', () => {
     expect(screen.getAllByText('80')).toHaveLength(2); // ATK
     expect(screen.getAllByText('127')).toHaveLength(2); // DEF
     expect(screen.getByText('12,400')).toBeDefined(); // views
-    // Q-Score: (127 - 5) / (250 - 5) = 49.8% → 50.
-    expect(screen.getByText('50')).toBeDefined();
+    // Legacy payload without a stored quality score uses the inverse curve.
+    expect(screen.getByText('0.07')).toBeDefined();
   });
 
   it('closes on Escape and on backdrop click', () => {

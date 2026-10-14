@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   fetchRandomTitles,
+  getCardProfile,
   getArticleSummary,
   getFilePageCategories,
   getImageFileCategories,
@@ -309,5 +310,61 @@ describe('fetchRandomTitles', () => {
       vi.fn(async () => jsonResponse({ batchcomplete: true })),
     );
     await expect(fetchRandomTitles(4)).resolves.toEqual([]);
+  });
+});
+
+describe('versioned card stats', () => {
+  it('uses revision bytes and the same revision quality prediction', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const target = String(url);
+        if (target.includes('/w/api.php')) {
+          expect(new URL(target).searchParams.get('rvprop')).toContain('ids');
+          return jsonResponse({
+            query: {
+              pages: [
+                {
+                  pageid: 421,
+                  title: 'Stat integration',
+                  ns: 0,
+                  length: 999999,
+                  revisions: [{ revid: 242, size: 10000, slots: { main: { content: 'Example' } } }],
+                },
+              ],
+            },
+          });
+        }
+        if (target.includes('articlequality:predict')) {
+          expect(JSON.parse(String(init?.body))).toEqual({ rev_id: 242 });
+          return jsonResponse({
+            enwiki: {
+              scores: { 242: { articlequality: { score: { probability: { GA: 0.2, FA: 0.3 } } } } },
+            },
+          });
+        }
+        if (target.includes('/pageviews/'))
+          return jsonResponse({
+            items: [{ article: 'Stat_integration', views: 10000, timestamp: '2026101100' }],
+          });
+        if (target.includes('/page/summary/'))
+          return jsonResponse(
+            summaryBody({
+              title: 'Stat integration',
+              thumbnail: { source: 'https://upload.wikimedia.org/example.jpg' },
+            }),
+          );
+        throw Error('Unexpected request ' + target);
+      }),
+    );
+    const profile = await getCardProfile('Stat integration');
+    expect(profile).toMatchObject({
+      atk: 4800,
+      def: 6598,
+      qScore: 50,
+      revisionId: 242,
+      qualitySource: 'enwiki-articlequality:GA+FA',
+    });
+    expect(profile.metrics.sizeBytes).toBe(10000);
   });
 });
