@@ -383,7 +383,7 @@ export function CardDetailsModal({
         cause instanceof ApiError && cause.status === 400
           ? FAVORITE_LOCK_MESSAGE
           : cause instanceof ApiError && cause.status === 409
-            ? 'That copy is locked (auction or trade) and cannot be discarded.'
+            ? 'This card is committed to an auction, trade, or battle and cannot be discarded.'
             : errorMessage(cause, 'Could not discard the card.');
       tell(message, 'error');
     } finally {
@@ -747,7 +747,7 @@ export function CardDetailsModal({
                   <div className="flex flex-wrap gap-2 border-t border-surface-border pt-3">
                     {owner.inAuction ? (
                       <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500">
-                        Listed on the Auction House - cancel the listing to discard it.
+                        Cancel this card’s auction before discarding it.
                       </p>
                     ) : favorited ? (
                       <>
@@ -841,7 +841,7 @@ export function CardDetailsModal({
                 className="flex items-center gap-2 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2.5 text-xs text-yellow-200"
               >
                 <Lock className="h-4 w-4 shrink-0" aria-hidden />
-                Starred card: locked. Remove it from favorites to sell, dust or trade it.
+                Remove this card from favorites before selling, discarding, or trading it.
               </p>
             ) : null}
 
@@ -895,7 +895,7 @@ function AuctionBidHistory({ auctionId }: { auctionId: string }) {
   return (
     <section aria-label="Bid history" className="border-t border-surface-border pt-3">
       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-        Historique des mises{bids === null ? '' : ` (${bids.length})`}
+        Bid history{bids === null ? '' : ` (${bids.length})`}
       </h3>
       {failed ? (
         <p className="mt-2 text-xs text-slate-500">Could not load the bid history.</p>
@@ -905,7 +905,7 @@ function AuctionBidHistory({ auctionId }: { auctionId: string }) {
           Loading bids…
         </p>
       ) : bids.length === 0 ? (
-        <p className="mt-2 text-xs text-slate-500">No bids yet - open the bidding.</p>
+        <p className="mt-2 text-xs text-slate-500">No bids yet.</p>
       ) : (
         <ul className="mt-2 space-y-1.5">
           {bids.map((bid) => (
@@ -998,10 +998,10 @@ function MarketPanel({
       <div className="space-y-2 rounded-xl bg-surface-sunken p-4 text-center ring-1 ring-surface-border">
         <p className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-200">
           <ChartColumn className="h-4 w-4 text-blue-400" aria-hidden />
-          Realised sale prices live here
+          Sale price history
         </p>
         <p className="text-xs text-slate-500">
-          Per-card price history, averages and trend charts are a WikiDecks PRO perk.
+          View completed sale prices, averages, and trends with WikiDecks PRO.
         </p>
         <Link href="/pro" className="btn-primary mt-1 inline-flex">
           <Crown className="h-4 w-4" aria-hidden />
@@ -1015,7 +1015,7 @@ function MarketPanel({
     return (
       <p className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-        Loading realised prices…
+        Loading sale prices…
       </p>
     );
   }
@@ -1023,7 +1023,7 @@ function MarketPanel({
   if (history.points.length === 0) {
     return (
       <p className="rounded-xl bg-surface-sunken px-4 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-        No recorded sales for {displayTitle} yet - a listing here would set the market.
+        No recorded sales for {displayTitle} yet.
       </p>
     );
   }

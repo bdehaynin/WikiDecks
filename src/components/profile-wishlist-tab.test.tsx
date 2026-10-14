@@ -94,11 +94,11 @@ describe('ProfileWishlistTab', () => {
     mockedList.mockResolvedValue({ user: { id: 'u-me', username: 'Me' }, cards: [] });
     render(<ProfileWishlistTab userId="u-me" isSelf />);
     await act(async () => {});
-    expect(screen.getByText(/heart any card/i)).toBeTruthy();
+    expect(screen.getByText(/use the star on an unowned card/i)).toBeTruthy();
     cleanup();
     mockedList.mockResolvedValue({ user: { id: 'u-pal', username: 'Pal' }, cards: [] });
     render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
     await act(async () => {});
-    expect(screen.getByText(/has not wished for any cards yet/i)).toBeTruthy();
+    expect(screen.getByText(/has not added any cards to their wishlist/i)).toBeTruthy();
   });
 });

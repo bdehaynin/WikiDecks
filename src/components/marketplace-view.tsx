@@ -754,13 +754,13 @@ function AuctionMeta({
             </button>
           ) : (
             <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500">
-              Your listing - settles when the clock runs out
+              Your listing — payment is credited automatically after it ends
             </p>
           )
         ) : (
           <button type="button" onClick={onBid} className="btn-primary flex-1">
             <Gavel className="h-4 w-4" aria-hidden />
-            {auction.buyoutPrice ? 'Bid / Buy' : hasBids ? 'Bid' : 'Place opening bid'}
+            {auction.buyoutPrice ? 'Bid or buy' : hasBids ? 'Bid' : 'Place opening bid'}
           </button>
         )}
       </div>
@@ -920,7 +920,7 @@ function LiveBidsSection({
     return (
       <EmptyState
         icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
-        title="No live bids"
+        title="No active bids"
         description="Place a bid on the Market tab to see it here."
       />
     );
@@ -955,7 +955,7 @@ function LiveBidsSection({
                 </p>
                 <button type="button" onClick={() => onOpenBid(bid)} className="btn-primary w-full">
                   <Gavel className="h-4 w-4" aria-hidden />
-                  {bid.buyoutPrice ? 'Bid / Buy' : 'Bid again'}
+                  {bid.buyoutPrice ? 'Bid or buy' : 'Bid again'}
                 </button>
               </div>
             </li>
@@ -994,7 +994,7 @@ function WonBidsSection({
       <EmptyState
         icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
         title="No auction wins yet"
-        description="Cards you win will show up here as soon as the auction closes."
+        description="Cards from auctions you win appear here."
       />
     );
   }
@@ -1042,7 +1042,7 @@ function BidHistorySection({
       <EmptyState
         icon={<Timer className="h-9 w-9 text-slate-600" aria-hidden />}
         title="No auction results yet"
-        description="Once an auction you bid on ends, its result and refund status will appear here."
+        description="Your completed auctions, results, and refunds appear here."
       />
     );
   }
@@ -1177,7 +1177,7 @@ function BidModal({
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? 'Not enough WikiCoins for the buyout price.'
+          ? 'You do not have enough WikiCoins for the instant-buy price.'
           : cause instanceof ApiError && cause.status === 410
             ? 'That auction just ended. Your WikiCoins were not moved.'
             : errorMessage(cause, 'Could not complete the buyout.');
@@ -1203,7 +1203,7 @@ function BidModal({
     if (max !== undefined && (!Number.isInteger(max) || max < bid)) {
       setFeedback({
         kind: 'error',
-        text: 'Max bid must be a whole number at or above your bid.',
+        text: 'Your maximum bid must be a whole number at least as high as your bid.',
       });
       return;
     }
@@ -1222,13 +1222,13 @@ function BidModal({
       };
       onBid(next);
       if (result.proxyDefended) {
-        const text = `Outbid on arrival - a standing proxy holds the lead. Your ${formatWikicoins(bid)} was refunded.`;
+        const text = `Another player’s automatic bid is higher. Your ${formatWikicoins(bid)} was refunded.`;
         setFeedback({ kind: 'error', text });
         notify(text);
       } else {
         setFeedback({
           kind: 'success',
-          text: `Bid of ${formatWikicoins(result.amount)} placed - you are the highest bidder. WikiCoins are held in escrow until someone outbids you.${result.extended ? ' Closing extended by a minute (anti-sniping).' : ''}`,
+          text: `Bid of ${formatWikicoins(result.amount)} placed - you are the highest bidder. WikiCoins are held in escrow until someone outbids you.${result.extended ? ' The auction was extended by one minute.' : ''}`,
         });
         notify(`Bid of ${formatWikicoins(result.amount)} placed.`, 'success');
       }
@@ -1286,7 +1286,7 @@ function BidModal({
             htmlFor="bid-max"
             className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
           >
-            Max bid (optional proxy)
+            Maximum bid (optional)
           </label>
           <input
             id="bid-max"
@@ -1299,7 +1299,7 @@ function BidModal({
             className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Auto-defends later bids up to this ceiling; you only ever pay the minimum to lead.
+            Automatically raises your bid, up to this limit, when another player bids.
           </p>
         </div>
 
@@ -1349,7 +1349,7 @@ function BidModal({
             {isBuyingOut ? 'Buying…' : `Buy now for ${formatWikicoins(auction.buyoutPrice)}`}
           </button>
           <p className="text-center text-[11px] text-slate-500">
-            Instant transfer - no waiting for the clock, no fee for you.
+            Receive this card immediately at the instant-buy price.
           </p>
         </div>
       ) : null}
@@ -1361,7 +1361,7 @@ function BidModal({
           <Link href="/pro" className="font-medium text-amber-300 hover:text-amber-200">
             PRO members
           </Link>{' '}
-          see this card&apos;s realised sale prices here before bidding.
+          see this card&apos;s completed sale prices here before bidding.
         </p>
       )}
     </ModalShell>
@@ -1373,7 +1373,7 @@ function PriceHistoryBlock({ history }: { history: PriceHistory | null }) {
     return (
       <p className="flex items-center justify-center gap-2 text-xs text-slate-500">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-        Loading realised prices…
+        Loading sale prices…
       </p>
     );
   }

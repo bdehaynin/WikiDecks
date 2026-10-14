@@ -78,8 +78,9 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
             </div>
 
             <p className="rounded-xl border border-surface-border bg-surface-sunken p-3 text-sm leading-relaxed text-slate-300">
-              Every card in a pack rolls independently. These percentages are the odds for one card;
-              rarity results are fixed when the pack is opened.
+              These are the base odds for each card before any guaranteed rarity is applied.
+              Standard boosters include at least one Rare or higher. Results are set when you open
+              the pack.
             </p>
 
             {tables.map((table) => (

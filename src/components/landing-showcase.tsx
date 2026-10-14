@@ -122,20 +122,20 @@ const FEATURES: readonly Feature[] = [
   {
     kind: 'duel',
     icon: Swords,
-    title: 'Duel your friends in battle',
-    description: 'A quiz drawn from your own cards. Attack scores, defense absorbs.',
+    title: 'Challenge other players',
+    description: 'Answer questions about your cards to win battles.',
   },
   {
     kind: 'trade',
     icon: ArrowLeftRight,
     title: 'Trade your duplicates',
-    description: 'Offer your duplicates for the cards you are missing, and negotiate live.',
+    description: 'Trade duplicates for cards you are missing.',
   },
   {
     kind: 'auction',
     icon: Gavel,
     title: 'Sell at auction',
-    description: 'List a card for auction, or snatch a bargain before the countdown ends.',
+    description: 'Sell your cards or bid on another player’s listing.',
   },
   {
     kind: 'guild',
@@ -153,7 +153,7 @@ const FEATURES: readonly Feature[] = [
     kind: 'leaderboard',
     icon: Trophy,
     title: 'Climb the leaderboard',
-    description: 'Unlock achievements, a global ranking, and regular contests.',
+    description: 'Compare collection power and duel wins with other players.',
   },
 ];
 
@@ -307,10 +307,10 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
             Do you have Cleopatra VII as a duplicate?
           </p>
           <p className="max-w-[85%] self-end rounded-xl rounded-br-sm bg-emerald-600/80 px-3 py-2 text-white">
-            Yes! Against your Marie Curie?
+            Yes! Would you trade your Marie Curie?
           </p>
           <p className="max-w-[85%] rounded-xl rounded-bl-sm bg-white/10 px-3 py-2 text-slate-200">
-            Deal done.
+            Deal!
           </p>
         </div>
       );

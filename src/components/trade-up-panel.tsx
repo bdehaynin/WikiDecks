@@ -286,7 +286,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
           ) : (
             <>
               Need {required - inputs.length} more unlocked {RARITY_LABELS[tier]} ({required} per
-              craft, copies on the auction block are excluded).
+              craft, cards committed to auctions, trades, or battles are excluded).
             </>
           )}
         </p>
@@ -313,7 +313,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
           className="btn-ghost"
           title={
             duplicateExtras.length === 0
-              ? 'No tradable duplicate sets at this rarity'
+              ? 'Not enough available duplicates at this rarity'
               : `Trade up ${duplicateExtras.length} duplicate copies`
           }
         >
@@ -326,12 +326,12 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
         </button>
         <button
           type="button"
-          onClick={() => void bulkCraft(nonFavorites, 'Non-favorites recycled')}
+          onClick={() => void bulkCraft(nonFavorites, 'Non-favorites traded up')}
           disabled={nonFavorites.length === 0 || isBulking || isCrafting}
           className="btn-ghost"
           title={
             nonFavorites.length === 0
-              ? 'No tradable non-favorites at this rarity'
+              ? 'Not enough available non-favorite cards at this rarity'
               : `Trade up ${nonFavorites.length} non-favorited copies`
           }
         >
@@ -340,7 +340,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
           ) : (
             <ArrowUpCircle className="h-4 w-4" aria-hidden />
           )}
-          Recycle non-favorites ({nonFavorites.length})
+          Trade up non-favorites ({nonFavorites.length})
         </button>
       </div>
 

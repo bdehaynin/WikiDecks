@@ -168,7 +168,7 @@ export function FriendsView() {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to see friends</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Friend requests, online status and duels live on your account.
+            Sign in to manage friends and requests.
           </p>
         </div>
         <Link href="/login?callbackUrl=/friends" className="btn-primary">
@@ -278,7 +278,7 @@ export function FriendsView() {
           {incoming.length > 0 ? (
             <section className="panel space-y-2 p-4" aria-label="Incoming requests">
               <h2 className="text-sm font-semibold text-white">
-                Requests for you ({incoming.length}
+                Friend requests ({incoming.length}
                 {nextCursors.incoming ? '+' : ''})
               </h2>
               <ul className="space-y-2">
@@ -415,7 +415,7 @@ export function FriendsView() {
           {outgoing.length > 0 ? (
             <section className="panel space-y-2 p-4" aria-label="Sent requests">
               <h2 className="text-sm font-semibold text-white">
-                Waiting on them ({outgoing.length}
+                Sent requests ({outgoing.length}
                 {nextCursors.outgoing ? '+' : ''})
               </h2>
               <ul className="space-y-2">
@@ -509,7 +509,7 @@ function ShareProfileButton({ userId }: { userId: string }) {
     try {
       const copied = await copyTextToClipboard(url);
       notify(
-        copied ? 'Link copied to clipboard!' : 'Copy failed - long-press the link instead.',
+        copied ? 'Profile link copied.' : 'Could not copy the link. Select and copy it manually.',
         copied ? 'success' : undefined,
       );
     } finally {

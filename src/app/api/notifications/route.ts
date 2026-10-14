@@ -154,7 +154,7 @@ export async function GET() {
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
         title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
-        detail: `Standing bid ${bid.auction.currentBid} - your ${bid.amount} WikiCoins were refunded automatically.`,
+        detail: `Current bid: ${bid.auction.currentBid} WikiCoins. Your ${bid.amount} WikiCoins were refunded automatically.`,
         href: '/auctions',
         createdAt: bid.auction.updatedAt.toISOString(),
       });
@@ -176,7 +176,7 @@ export async function GET() {
         id: `trade:${trade.id}`,
         kind: 'trade_offer',
         title: `Trade offer from ${trade.sender.username}`,
-        detail: `${trade._count.offeredCards} card${trade._count.offeredCards === 1 ? '' : 's'} on the table.`,
+        detail: `${trade._count.offeredCards} card${trade._count.offeredCards === 1 ? '' : 's'} in this offer.`,
         href: '/trades',
         createdAt: trade.createdAt.toISOString(),
       });
@@ -187,7 +187,7 @@ export async function GET() {
         id: `duel:${challenge.id}`,
         kind: 'duel_challenge',
         title: `Duel challenge from ${challenge.challenger.username}`,
-        detail: 'Field your 3-card deck to accept.',
+        detail: 'Choose three cards to accept this challenge.',
         href: '/duels',
         createdAt: challenge.createdAt.toISOString(),
       });
@@ -209,7 +209,7 @@ export async function GET() {
       notifications.push({
         id: `wishlist:${lot.id}`,
         kind: 'wishlist',
-        title: `Wanted card on auction: ${lot.userCard.card.displayTitle}`,
+        title: `Wishlist card listed: ${lot.userCard.card.displayTitle}`,
         detail: `Current bid: ${standing} WikiCoins.`,
         href: '/auctions',
         createdAt: lot.createdAt.toISOString(),
@@ -221,7 +221,7 @@ export async function GET() {
         id: `sale:${sale.id}`,
         kind: 'sale',
         title: `${sale.userCard.card.displayTitle} sold`,
-        detail: `${sale.currentBid.toLocaleString()} WikiCoins were added to your balance.`,
+        detail: `Sold for ${sale.currentBid.toLocaleString()} WikiCoins. Your proceeds were added to your balance.`,
         href: '/auctions',
         createdAt: sale.updatedAt.toISOString(),
       });

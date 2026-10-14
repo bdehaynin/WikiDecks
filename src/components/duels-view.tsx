@@ -127,7 +127,7 @@ export function DuelsView() {
       try {
         const found = await lookupPlayer(name);
         if (found.isSelf) {
-          setError('That is you - challenge someone else.');
+          setError('You cannot challenge yourself.');
           return;
         }
         setRival(found);
@@ -136,7 +136,7 @@ export function DuelsView() {
           setError(`No player found for "${name}". Check the spelling.`);
           return;
         }
-        const message = errorMessage(cause, 'Lookup failed.');
+        const message = errorMessage(cause, 'Could not find that player.');
         setError(message);
         notify(message);
       } finally {
@@ -167,7 +167,7 @@ export function DuelsView() {
           ? { type: 'player' as const, userId: rival.id }
           : null;
     if (!opponent) {
-      setError('Look up a rival first, or fight the bot deck.');
+      setError('Find a player first, or choose a bot opponent.');
       return;
     }
     setStarting(true);
@@ -208,8 +208,8 @@ export function DuelsView() {
           result.winner === 'challenger'
             ? `Victory! +${formatWikicoins(result.rewards?.challengerGranted ?? 0)}.`
             : result.winner === 'draw'
-              ? 'Draw. Both sides take the draw purse.'
-              : 'Defeat. Your deck fought bravely.',
+              ? 'Draw. Both players receive the draw reward.'
+              : 'You lost this duel.',
           result.winner === 'challenger' ? 'success' : 'info',
         );
         setStage({ name: 'result', match: stage.match, result });
@@ -386,7 +386,7 @@ function SetupStage(props: {
 
       <section aria-labelledby="pick-deck">
         <h2 id="pick-deck" className="mb-3 text-base font-semibold text-white">
-          1. Draft your 3-card deck
+          1. Choose three cards
         </h2>
         <DeckSlots deckIds={deckIds} collection={collection} />
         {collectionLoading ? (
@@ -497,8 +497,8 @@ function SetupStage(props: {
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') onLookup();
                   }}
-                  placeholder="Rival username…"
-                  aria-label="Rival username"
+                  placeholder="Player username…"
+                  aria-label="Player username"
                   className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 <button type="button" onClick={onLookup} disabled={lookingUp} className="btn-ghost">
@@ -636,8 +636,8 @@ function VersusStage({
 
       <p className="text-center text-xs text-slate-500">
         {match.isBot
-          ? 'House deck - each round’s quiz boosts that card’s attack by 20% per correct answer.'
-          : 'Rival deck - each round’s quiz boosts that card’s attack by 20% per correct answer.'}
+          ? 'Bot deck - each round’s quiz boosts that card’s attack by 20% per correct answer.'
+          : 'Opponent’s deck - each round’s quiz boosts that card’s attack by 20% per correct answer.'}
       </p>
 
       <div className="flex flex-wrap justify-center gap-2">
@@ -854,7 +854,7 @@ function QuizStage({
           {submitting
             ? 'Resolving…'
             : isLast
-              ? 'Submit answers & fight'
+              ? 'Submit answers'
               : `Next round (${roundIndex + 2}/${match.rounds.length})`}
         </button>
       </div>
@@ -903,9 +903,7 @@ function ResultStage({
           {won ? 'Victory!' : lost ? 'Defeat' : 'Draw'}
         </h2>
         {result.replayed ? (
-          <p className="text-xs text-slate-500">
-            This duel was already resolved - showing the stored outcome.
-          </p>
+          <p className="text-xs text-slate-500">This duel has ended. Here are the results.</p>
         ) : null}
 
         <p
@@ -986,7 +984,7 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
               <span className="min-w-0 flex-1 truncate text-slate-300">
                 {entry.challengerCard?.displayTitle ?? '?'}
                 <span className="text-slate-600"> vs </span>
-                {entry.isBot ? 'House deck' : entry.opponent}
+                {entry.isBot ? 'Bot deck' : entry.opponent}
                 {entry.opponentCard ? (
                   <span className="text-slate-500"> ({entry.opponentCard.displayTitle})</span>
                 ) : null}

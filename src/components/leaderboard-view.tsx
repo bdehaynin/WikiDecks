@@ -149,7 +149,7 @@ export function LeaderboardView() {
             })}
           </ol>
         ) : (
-          <EmptyBoard label="No players ranked yet - open a pack to join the board." />
+          <EmptyBoard label="No players ranked yet." />
         )}
       </section>
 
@@ -191,7 +191,7 @@ export function LeaderboardView() {
           </ol>
         ) : (
           <div className="space-y-2">
-            <EmptyBoard label="No guilds yet - found the first one." />
+            <EmptyBoard label="No guilds ranked yet." />
             <Link href="/guilds" className="btn-primary w-full">
               <Users className="h-4 w-4" aria-hidden />
               Browse guilds

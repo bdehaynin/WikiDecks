@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     const result = await giftWishlistCard(userId, userCardId);
     switch (result.kind) {
       case 'not_member':
-        return fail('Join a guild before gifting to its hub.', 403, { code: 'NOT_IN_GUILD' });
+        return fail('Join a guild to gift cards to members.', 403, { code: 'NOT_IN_GUILD' });
       case 'not_owned':
         return fail('You can only gift copies you own.', 403);
       case 'not_duplicate':
@@ -67,7 +67,9 @@ export async function POST(request: Request) {
       case 'no_wishlist':
         return fail('That wishlist want is gone.', 404);
       case 'not_wanted':
-        return fail('Nobody in your guild is hunting that card.', 404, { code: 'NOT_WANTED' });
+        return fail('No guild members have this card on their wishlist.', 404, {
+          code: 'NOT_WANTED',
+        });
       case 'self_gift':
         return fail('You cannot gift your own wishlist.', 400);
       case 'capped':

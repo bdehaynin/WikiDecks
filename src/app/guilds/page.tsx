@@ -4,8 +4,7 @@ import { GuildsView } from '@/components/guilds-view';
 
 export const metadata: Metadata = {
   title: 'Guilds',
-  description:
-    'Team up with other players, chat with your guild, and climb the guild board together.',
+  description: 'Create or join a guild on WikiDecks.',
 };
 
 /**

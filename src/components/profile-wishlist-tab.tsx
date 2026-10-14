@@ -89,11 +89,11 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
     return (
       <EmptyState
         icon={<Heart className="h-9 w-9 text-slate-600" aria-hidden />}
-        title="No wishes yet"
+        title="Wishlist is empty"
         description={
           isSelf
-            ? 'Heart any card to pin it here for traders to see.'
-            : `${username ?? 'This player'} has not wished for any cards yet.`
+            ? 'Use the star on an unowned card to add it to your wishlist.'
+            : `${username ?? 'This player'} has not added any cards to their wishlist.`
         }
       />
     );
@@ -103,7 +103,7 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
     <div className="space-y-3">
       <p className="text-xs text-slate-500">
         {cards.length} wanted card{cards.length === 1 ? '' : 's'}
-        {isSelf ? ' - traders visiting your profile see this list.' : null}
+        {isSelf ? ' — visible to players viewing your profile.' : null}
       </p>
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {cards.map((row) => (

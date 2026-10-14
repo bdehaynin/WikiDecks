@@ -109,7 +109,7 @@ export function ThemeSelector() {
         onPick={setPreference}
         icon={<Sun className="h-4 w-4" aria-hidden />}
         label="Light"
-        hint="Bright chrome, same cards"
+        hint="Light theme"
       />
       <ThemeOption
         value="dark"
@@ -117,7 +117,7 @@ export function ThemeSelector() {
         onPick={setPreference}
         icon={<Moon className="h-4 w-4" aria-hidden />}
         label="Dark"
-        hint="The WikiDecks look"
+        hint="Dark theme"
       />
     </div>
   );

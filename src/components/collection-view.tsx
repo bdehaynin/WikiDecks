@@ -213,7 +213,7 @@ export function CollectionView() {
     try {
       await setFavorite(card.userCardId, next);
     } catch (cause) {
-      const message = errorMessage(cause, 'Could not update the favourite.');
+      const message = errorMessage(cause, 'Could not update this favorite.');
       setError(message);
       notify(message);
       void load();
@@ -406,7 +406,7 @@ export function CollectionView() {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to see your collection</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Sign in to view your collection.
+            Your cards are saved to your account.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -495,7 +495,7 @@ export function CollectionView() {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Title or article text…"
+                placeholder="Search card names or summaries…"
                 className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>

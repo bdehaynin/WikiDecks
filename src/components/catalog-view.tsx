@@ -85,7 +85,7 @@ export function CatalogView() {
         setSuggestions(append ? [] : (result.suggestions ?? []));
       } catch (cause) {
         if (id !== requestId.current) return;
-        setError(errorMessage(cause, 'Could not load the catalogue.'));
+        setError(errorMessage(cause, 'Could not load the catalog.'));
       } finally {
         if (id === requestId.current) setIsLoading(false);
       }
@@ -153,7 +153,7 @@ export function CatalogView() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search title or summary…"
-              aria-label="Search the catalogue"
+              aria-label="Search the catalog"
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
@@ -215,7 +215,7 @@ export function CatalogView() {
       {isLoading && cards.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
           <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-          <span className="sr-only">Loading catalogue</span>
+          <span className="sr-only">Loading catalog</span>
         </div>
       ) : cards.length > 0 ? (
         <>

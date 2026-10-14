@@ -373,10 +373,10 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
         tag: tag.trim(),
         ...(description.trim() ? { description: description.trim() } : {}),
       });
-      notify('Guild founded. You are its leader.', 'success');
+      notify('Guild created. You are the leader.', 'success');
       onCreated();
     } catch (cause) {
-      const message = errorMessage(cause, 'Could not found the guild.');
+      const message = errorMessage(cause, 'Could not create the guild.');
       setFeedback(message);
       notify(message);
     } finally {
@@ -479,7 +479,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
             ) : (
               <Plus className="h-4 w-4" aria-hidden />
             )}
-            {isSubmitting ? 'Founding…' : 'Found guild'}
+            {isSubmitting ? 'Creating…' : 'Create guild'}
           </button>
         </form>
       </div>
@@ -560,9 +560,9 @@ function GuildDashboard({ guild, onChanged }: { guild: MyGuild; onChanged: () =>
           <div className="flex w-full flex-wrap items-center gap-2 rounded-lg bg-red-500/10 px-3 py-2 ring-1 ring-inset ring-red-500/30">
             <p className="flex-1 text-xs text-red-200">
               {guild.role === 'LEADER' && guild.memberCount > 1
-                ? 'Command passes to the longest-standing member. Leave anyway?'
+                ? 'Leadership will pass to the member who joined first. Leave the guild?'
                 : guild.memberCount === 1
-                  ? 'You are the last member - leaving disbands the guild. Leave anyway?'
+                  ? 'You are the last member. Leaving will disband this guild.'
                   : 'Leave the guild?'}
             </p>
             <button
@@ -599,11 +599,11 @@ function GuildDashboard({ guild, onChanged }: { guild: MyGuild; onChanged: () =>
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* ---------------------------------------------------------- Roster */}
+        {/* ---------------------------------------------------------- Members */}
         <section className="panel space-y-3 p-4" aria-label="Member roster">
           <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
             <Shield className="h-4 w-4 text-blue-400" aria-hidden />
-            Roster
+            Members
           </h3>
           <ul className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border">
             {guild.roster.map((member) => (
@@ -750,9 +750,7 @@ function GuildChat({ guildId }: { guildId: string }) {
             </div>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-slate-500">
-            No messages yet - say hello to your guild.
-          </p>
+          <p className="py-6 text-center text-xs text-slate-500">No messages yet.</p>
         )}
         <div ref={bottomRef} />
       </div>

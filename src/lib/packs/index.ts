@@ -69,7 +69,7 @@ export const PACKS: readonly PackDefinition[] = [
   {
     id: 'starter-folio',
     name: 'Starter Folio',
-    description: 'Cheap, mostly commons. The place every WikiDecks beginner begins.',
+    description: 'An affordable pack with mostly Common cards.',
     cardCount: 5,
     cost: 250,
     weights: {
@@ -85,7 +85,7 @@ export const PACKS: readonly PackDefinition[] = [
   {
     id: 'frontier-pack',
     name: 'Frontier Pack',
-    description: 'A real chance at the upper tiers. The workhorse booster.',
+    description: 'A pack with increased odds of higher rarities.',
     cardCount: 5,
     cost: 750,
     weights: {
@@ -101,7 +101,7 @@ export const PACKS: readonly PackDefinition[] = [
   {
     id: 'encyclopedic-vault',
     name: 'Encyclopedic Vault',
-    description: 'Seven cards, tilted hard towards Super Rare and above.',
+    description: 'Seven cards with increased odds of Super Rare or higher.',
     cardCount: 7,
     cost: 1500,
     weights: {
@@ -166,7 +166,7 @@ export const STANDARD_BOOSTER_GUARANTEED_MINIMUM: RarityTier = 'RARE';
 export const STANDARD_BOOSTER_DEFINITION: PackDefinition = {
   id: 'free-booster',
   name: 'Standard Booster',
-  description: 'On the house: 5 cards on official drop rates, minimum one Rare or better.',
+  description: 'Five cards, including at least one Rare or higher.',
   cardCount: STANDARD_BOOSTER_CARD_COUNT,
   cost: 0,
   weights: OFFICIAL_DROP_WEIGHTS,

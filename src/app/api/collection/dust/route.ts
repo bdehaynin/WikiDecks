@@ -27,7 +27,7 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
-    return fail('You must be signed in to recycle cards.', 401);
+    return fail('Sign in to discard cards.', 401);
   }
 
   let body: { userCardId?: unknown };
@@ -50,10 +50,10 @@ export async function POST(request: Request) {
       case 'locked':
         return fail(
           result.reason === 'IN_AUCTION'
-            ? 'That copy is on the auction block and cannot be recycled.'
+            ? 'This card is listed at auction and cannot be discarded.'
             : result.reason === 'IN_TRADE'
-              ? 'That copy is pinned in a pending trade and cannot be recycled.'
-              : 'That copy is fielded in a battle and cannot be recycled until the match ends.',
+              ? 'This card is included in a pending trade and cannot be discarded.'
+              : 'This card is in a battle and cannot be discarded until it ends.',
           409,
           { code: result.reason === 'IN_BATTLE' ? 'COPY_IN_BATTLE' : 'COPY_LOCKED' },
         );
@@ -69,6 +69,6 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     console.error('[collection/dust] failed:', error);
-    return fail('Could not recycle the card.', 500);
+    return fail('Could not discard the card.', 500);
   }
 }

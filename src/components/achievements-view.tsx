@@ -119,10 +119,9 @@ export function AchievementsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Trophy className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Earn WikiCoins for playing</h2>
+          <h2 className="text-lg font-semibold text-white">Sign in to view achievements</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            51 achievements across collecting, trading, battles, auctions and wealth - each pays
-            WikiCoins when claimed.
+            Complete achievements to earn WikiCoins.
           </p>
         </div>
         <Link href="/login?callbackUrl=/achievements" className="btn-primary">

@@ -4,8 +4,7 @@ import { AchievementsView } from '@/components/achievements-view';
 
 export const metadata: Metadata = {
   title: 'Achievements',
-  description:
-    'Earn WikiCoins across collecting, trading, battles, auctions and wealth - 51 achievements with progress bars and one-tap claims.',
+  description: 'Complete achievements and claim WikiCoin rewards.',
 };
 
 /**

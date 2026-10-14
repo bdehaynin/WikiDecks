@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     const result = await setWishlist(userId, cardId);
     switch (result.kind) {
       case 'not_member':
-        return fail('Join a guild before showcasing a want.', 403, { code: 'NOT_IN_GUILD' });
+        return fail('Join a guild to add a card to its wishlist.', 403, { code: 'NOT_IN_GUILD' });
       case 'unknown_card':
         return fail('That card does not exist.', 404);
       case 'ok':

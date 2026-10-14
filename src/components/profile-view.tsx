@@ -247,7 +247,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to see your profile</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Levels, stats and showcase cards live on your account.
+            Sign in to view your profile.
           </p>
         </div>
         <Link href="/login?callbackUrl=/profile" className="btn-primary">
@@ -342,7 +342,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
           {(
             [
               { id: 'showcase', label: 'Showcase' },
-              { id: 'collection', label: 'Full Collection' },
+              { id: 'collection', label: 'Collection' },
               { id: 'wishlist', label: 'Wishlist' },
             ] as const
           ).map((entry) => (
@@ -391,7 +391,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
             />
             <StatTile
               icon={<Repeat className="h-4 w-4 text-emerald-400" aria-hidden />}
-              label="Trades closed"
+              label="Trades completed"
               value={profile.stats.tradesCompleted}
             />
           </div>
@@ -423,7 +423,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
             </div>
             <p className="font-mono text-xs tabular-nums text-slate-400">
               {formatNumber(profile.completion.owned)} / {formatNumber(profile.completion.total)}{' '}
-              known cards
+              cards in the catalog
             </p>
           </section>
         </>

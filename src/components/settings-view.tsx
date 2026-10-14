@@ -119,7 +119,7 @@ export function SettingsView() {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to change settings</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Profile and appearance live on your account.
+            Sign in to manage your settings.
           </p>
         </div>
         <Link href="/login?callbackUrl=/settings" className="btn-primary">
@@ -145,7 +145,9 @@ export function SettingsView() {
         <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2.5 ring-1 ring-surface-border">
           <span className="text-sm text-slate-200">
             Sound effects
-            <span className="block text-xs text-slate-500">Pack openings and UI feedback.</span>
+            <span className="block text-xs text-slate-500">
+              Play sounds when opening packs and using controls.
+            </span>
           </span>
           <input
             type="checkbox"
@@ -192,7 +194,7 @@ export function SettingsView() {
         </h2>
         <ul className="grid gap-1.5 text-sm text-slate-300 sm:grid-cols-2">
           <li>Free pack every 3 minutes instead of 10</li>
-          <li>15-card premium pack, claimable daily</li>
+          <li>One 15-card PRO pack every 24 hours</li>
           <li>20 daily duels instead of 3</li>
           <li>10 active auction listings instead of 5</li>
           <li>Full 30-day market history and price charts</li>
@@ -261,9 +263,7 @@ export function SettingsView() {
           <NotificationToggle />
         </div>
         {!DISCORD_URL ? (
-          <p className="text-xs text-slate-500">
-            No community server linked on this deployment yet.
-          </p>
+          <p className="text-xs text-slate-500">The community Discord is not available yet.</p>
         ) : null}
       </section>
 
@@ -551,7 +551,7 @@ function CosmeticsSection() {
         </div>
       </div>
       <p className="text-xs text-slate-500">
-        Equipped instantly on every pack opening, saved on this device.
+        Selected backgrounds apply to pack openings on this device.
       </p>
     </section>
   );

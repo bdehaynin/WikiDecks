@@ -26,7 +26,7 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
-    return fail('You must be signed in to found a guild.', 401);
+    return fail('Sign in to create a guild.', 401);
   }
 
   let body: Record<string, unknown>;
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     const result = await createGuild(userId, parsed.input);
     switch (result.kind) {
       case 'already_in_guild':
-        return fail('You are already in a guild. Leave it before founding a new one.', 409, {
+        return fail('You are already in a guild. Leave it before creating another.', 409, {
           code: 'ALREADY_IN_GUILD',
         });
       case 'name_taken':
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       case 'tag_taken':
         return fail('That tag is taken.', 409, { code: 'TAG_TAKEN' });
       case 'insufficient':
-        return fail(`Founding a guild costs ${result.required} WikiCoins.`, 402, {
+        return fail(`Creating a guild costs ${result.required} WikiCoins.`, 402, {
           code: 'INSUFFICIENT_FUNDS',
           required: result.required,
         });

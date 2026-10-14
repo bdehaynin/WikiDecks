@@ -47,7 +47,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     try {
       setThreads((await listThreads()).threads);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load threads.'));
+      notify(errorMessage(cause, 'Could not load conversations.'));
     } finally {
       setIsLoading(false);
     }
@@ -95,7 +95,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         <div>
           <h2 className="text-lg font-semibold text-white">Sign in to send messages</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Direct messages are for friends, on your account.
+            Sign in to message your friends.
           </p>
         </div>
         <Link href="/login?callbackUrl=/messages" className="btn-primary">
@@ -182,7 +182,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       ) : (
         <div className="panel flex h-64 flex-col items-center justify-center gap-2 text-center">
           <MessageCircle className="h-9 w-9 text-slate-600" aria-hidden />
-          <p className="text-sm text-slate-400">Pick a conversation to start messaging.</p>
+          <p className="text-sm text-slate-400">Choose a conversation.</p>
         </div>
       )}
     </div>
@@ -272,7 +272,7 @@ function Conversation({
             </div>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-slate-500">No messages yet - say hello.</p>
+          <p className="py-6 text-center text-xs text-slate-500">No messages yet.</p>
         )}
         <div ref={bottomRef} />
       </div>

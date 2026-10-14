@@ -599,7 +599,7 @@ describe('CardDetailsModal owner actions', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
-    expect(screen.getByText(/cancel the listing to discard/i)).toBeDefined();
+    expect(screen.getByText(/cancel this card’s auction before discarding/i)).toBeDefined();
     expect(mockedDust).not.toHaveBeenCalled();
   });
 
@@ -613,7 +613,7 @@ describe('CardDetailsModal owner actions', () => {
         onChanged={() => {}}
       />,
     );
-    expect(screen.getByText(/starred card: locked/i)).toBeDefined();
+    expect(screen.getByText(/remove this card from favorites before selling/i)).toBeDefined();
     expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
     expect(mockedDust).not.toHaveBeenCalled();
@@ -637,7 +637,7 @@ describe('CardDetailsModal owner actions', () => {
 describe('CardDetailsModal bid history', () => {
   const mockedBids = vi.mocked(getAuctionBids);
 
-  it('lists bids newest-first with bidder, French timestamp and amount', async () => {
+  it('lists bids newest-first with bidder, English timestamp and amount', async () => {
     mockedBids.mockResolvedValue({
       auctionId: 'a-1',
       bids: [
@@ -667,7 +667,7 @@ describe('CardDetailsModal bid history', () => {
         onChanged={() => {}}
       />,
     );
-    expect(await screen.findByText(/historique des mises \(2\)/i)).toBeDefined();
+    expect(await screen.findByText(/bid history \(2\)/i)).toBeDefined();
     const rows = within(screen.getByRole('region', { name: /bid history/i })).getAllByRole(
       'listitem',
     );
@@ -688,7 +688,7 @@ describe('CardDetailsModal bid history', () => {
         onChanged={() => {}}
       />,
     );
-    expect(screen.queryByText(/historique des mises/i)).toBeNull();
+    expect(screen.queryByText(/bid history/i)).toBeNull();
     expect(mockedBids).not.toHaveBeenCalled();
 
     mockedBids.mockResolvedValue({ auctionId: 'a-9', bids: [] });

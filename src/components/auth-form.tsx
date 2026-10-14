@@ -212,7 +212,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           type="submit"
           disabled={pending || !botCheckPassed}
           className="btn-primary w-full"
-          title={botCheckPassed ? undefined : 'Complete the challenge above first'}
+          title={botCheckPassed ? undefined : 'Complete the security check to continue'}
         >
           {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
           {pending ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'}

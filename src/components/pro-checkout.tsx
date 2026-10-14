@@ -115,13 +115,15 @@ export function ProCheckout() {
             <span className="font-mono text-xl tabular-nums text-white">
               ${PRO_PRICE_USD_MONTHLY.toFixed(2)}
             </span>{' '}
-            <span className="text-slate-500">USD / month. Cancel anytime from the portal.</span>
+            <span className="text-slate-500">
+              USD per month. Cancel anytime in billing settings.
+            </span>
           </p>
         </div>
         <div className="px-6 py-5">
           <ul className="grid gap-2 text-sm text-slate-300 sm:grid-cols-2">
             <li>3-minute free-pack cooldown (vs 10 minutes)</li>
-            <li>Daily pack of 15 high-rarity cards</li>
+            <li>One 15-card PRO pack every 24 hours</li>
             <li>20 daily duels (vs 3)</li>
             <li>10 active auction listings (vs 5)</li>
             <li>Full market price history and charts</li>

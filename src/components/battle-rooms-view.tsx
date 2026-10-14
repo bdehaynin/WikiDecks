@@ -223,7 +223,7 @@ function JoinRoomCard({ onJoined }: { onJoined: (roomId: string) => void }) {
     setIsWorking(true);
     try {
       const result = await joinBattleRoom(code, copyId);
-      notify('Seat taken - toggle ready in the lobby.', 'success');
+      notify('You joined the lobby. Select Ready when you want to play.', 'success');
       setCode('');
       setCopyId('');
       onJoined(result.roomId);
@@ -282,7 +282,7 @@ function InvitesPanel({
   async function answer(inviteId: string, accept: boolean) {
     try {
       await answerRoomInvite(inviteId, accept, accept ? copyId || undefined : undefined);
-      notify(accept ? 'Seat taken.' : 'Invite declined.', 'success');
+      notify(accept ? 'You joined the lobby.' : 'Invite declined.', 'success');
       onChanged();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not answer the invite.'));
@@ -294,7 +294,7 @@ function InvitesPanel({
       <h3 className="text-xs font-medium uppercase tracking-wider text-slate-500">
         Invites ({invites.length})
       </h3>
-      <CopyPicker cards={cards} value={copyId} onPick={setCopyId} label="Card to field on accept" />
+      <CopyPicker cards={cards} value={copyId} onPick={setCopyId} label="Card to use" />
       <ul className="space-y-2">
         {invites.map((invite) => (
           <li
@@ -482,7 +482,7 @@ function RoomBoard({
             className="btn-ghost"
           >
             <Flag className="h-4 w-4" aria-hidden />
-            {me?.ready ? 'Unready' : 'Ready up'}
+            {me?.ready ? 'Unready' : 'Ready'}
           </button>
           {view.isHost ? (
             <>
@@ -547,7 +547,7 @@ function RoomBoard({
           </h3>
           {round.answered ? (
             <p className="text-center text-xs text-slate-400" aria-live="polite">
-              Locked in - waiting for the rest of the room…
+              Answer submitted. Waiting for the other players…
             </p>
           ) : (
             <>

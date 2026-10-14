@@ -78,7 +78,7 @@ describe('LandingFeatures', () => {
     for (const title of [
       'Open booster packs',
       'Complete your album',
-      'Duel your friends in battle',
+      'Challenge other players',
       'Trade your duplicates',
       'Sell at auction',
       'Join a guild',

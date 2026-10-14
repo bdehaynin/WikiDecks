@@ -4,8 +4,7 @@ import { MarketplaceView } from '@/components/marketplace-view';
 
 export const metadata: Metadata = {
   title: 'Auction House',
-  description:
-    'Bid on fellow players’ card auctions, buy listings out instantly, or auction your own cards to the highest bidder.',
+  description: 'Buy and sell WikiDecks cards at auction.',
 };
 
 /**

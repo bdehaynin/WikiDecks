@@ -191,7 +191,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           description={
             debouncedSearch || tag || collection
               ? 'No cards match those filters.'
-              : 'This binder is still empty.'
+              : 'This collection is empty.'
           }
         />
       )}

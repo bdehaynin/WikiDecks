@@ -150,7 +150,7 @@ describe('FriendsView share button', () => {
       expect(writeText).toHaveBeenCalledWith('http://localhost:3000/profile?userId=u-me');
     });
     await vi.waitFor(() => {
-      expect(mockedNotify).toHaveBeenCalledWith('Link copied to clipboard!', 'success');
+      expect(mockedNotify).toHaveBeenCalledWith('Profile link copied.', 'success');
     });
     vi.unstubAllGlobals();
   });

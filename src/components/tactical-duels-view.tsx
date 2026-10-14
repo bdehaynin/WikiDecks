@@ -184,9 +184,7 @@ function ChallengeForm({ onChallenged }: { onChallenged: (duelId: string) => voi
           })}
         </ul>
       ) : (
-        <p className="text-xs text-slate-500">
-          Your unlocked collection loads here for deck-picking.
-        </p>
+        <p className="text-xs text-slate-500">Choose three available cards for your team.</p>
       )}
     </section>
   );
@@ -220,13 +218,13 @@ function DuelInbox({
 
   async function accept(duelId: string) {
     if (deck.length !== 3 || acceptingId) {
-      notify('Pick 3 cards below first - you strike first as the accepter.');
+      notify('Choose three cards before accepting. You will attack first.');
       return;
     }
     setAcceptingId(duelId);
     try {
       await acceptTacticalDuel(duelId, deck);
-      notify('Duel accepted - your move first.', 'success');
+      notify('Challenge accepted. You attack first.', 'success');
       setDeck([]);
       onChanged();
       onOpen(duelId);
@@ -283,7 +281,7 @@ function DuelInbox({
                     disabled={acceptingId !== null}
                     className="btn-primary flex-1 !px-3 !py-1.5 text-xs"
                   >
-                    Accept + deck ({deck.length}/3)
+                    Accept with team ({deck.length}/3)
                   </button>
                   <button
                     type="button"
@@ -318,7 +316,7 @@ function DuelInbox({
           Outgoing ({inbox.outgoing.length})
         </h3>
         {inbox.outgoing.length === 0 ? (
-          <p className="text-xs text-slate-500">Nothing waiting.</p>
+          <p className="text-xs text-slate-500">No outgoing challenges.</p>
         ) : (
           <ul className="space-y-2">
             {inbox.outgoing.map((row) => (
@@ -347,7 +345,7 @@ function DuelInbox({
           Live ({inbox.active.length})
         </h3>
         {inbox.active.length === 0 ? (
-          <p className="text-xs text-slate-500">No duels running.</p>
+          <p className="text-xs text-slate-500">No active duels.</p>
         ) : (
           <ul className="space-y-2">
             {inbox.active.map((row) => (
@@ -501,7 +499,7 @@ function DuelBoard({
             ? `Duel over - victory! +${formatWikicoins(myCoins)} earned.`
             : result.turn.winnerId === null
               ? `Duel over - draw. +${formatWikicoins(myCoins)} each.`
-              : 'Duel over - defeat.'
+              : 'You lost this duel.'
           : `${result.turn.correct}/${openTurn.questionCount} right - ${result.turn.damage} damage dealt.`,
         result.turn.over ? 'info' : 'success',
       );
@@ -548,7 +546,7 @@ function DuelBoard({
       {view.status === 'ACTIVE' && !openTurn && !iAttacked ? (
         <div>
           <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
-            {myTurn ? 'Your attack - pick an unused card' : 'Waiting for their attack…'}
+            {myTurn ? 'Choose an unused card to attack' : 'Waiting for their attack…'}
           </h3>
           <ul className="grid gap-2 sm:grid-cols-3">
             {myDeck.map((card) => {
@@ -587,7 +585,7 @@ function DuelBoard({
           className="rounded-xl bg-surface-sunken px-4 py-3 text-center text-xs text-slate-400 ring-1 ring-surface-border"
           aria-live="polite"
         >
-          Attack issued - waiting for the defender&apos;s answers…
+          Waiting for your opponent’s answers…
         </p>
       ) : null}
 

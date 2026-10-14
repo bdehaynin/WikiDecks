@@ -231,7 +231,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                 </div>
                 {items.length === 0 ? (
                   <p className="px-5 py-8 text-center text-sm text-slate-400">
-                    All caught up - bids, requests and offers land here.
+                    No new notifications.
                   </p>
                 ) : (
                   <ul className="min-h-0 overflow-y-auto">

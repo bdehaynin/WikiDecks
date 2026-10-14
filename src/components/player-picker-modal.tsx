@@ -3,7 +3,7 @@
 /**
  * components/player-picker-modal.tsx
  * ---------------------------------------------------------------------------
- * "Who do you trade with?" - friends first, fuzzy search second.
+ * "Choose a player" - friends first, fuzzy search second.
  *
  * The roster loads on open so one click starts a trade with a friend;
  * typing (2+ chars) queries the player directory with a case-insensitive
@@ -119,7 +119,7 @@ export function PlayerPickerModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-white">Who do you trade with?</h2>
+          <h2 className="text-base font-semibold text-white">Choose a player</h2>
           <button
             type="button"
             onClick={onClose}
@@ -191,7 +191,7 @@ export function PlayerPickerModal({
               </ul>
             ) : (
               <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-                No friends yet - search a username above to trade with anyone.
+                Search for a player by username to send a trade offer.
               </p>
             )}
           </section>

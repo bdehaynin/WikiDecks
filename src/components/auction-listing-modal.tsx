@@ -161,14 +161,14 @@ export function AuctionListingModal({
       return;
     }
     if (!Number.isSafeInteger(bid) || bid < 1) {
-      setFeedback('The starting bid must be at least 1 coin.');
+      setFeedback('The starting price must be at least 1 WikiCoin.');
       return;
     }
     let buyoutPrice: number | null = null;
     if (showBuyout && buyout.trim() !== '') {
       const parsed = Number(buyout);
       if (!Number.isSafeInteger(parsed) || parsed <= bid) {
-        setFeedback('The buyout price must be above the starting bid (or left empty).');
+        setFeedback('The instant-buy price must be higher than the starting price, or left empty.');
         return;
       }
       buyoutPrice = parsed;
@@ -206,7 +206,8 @@ export function AuctionListingModal({
         <div className="space-y-3 py-4 text-center">
           <p className="text-sm text-slate-300">Nothing available to list.</p>
           <p className="text-xs text-slate-500">
-            Cards must be unfavorited and available to transfer before they can be listed.{' '}
+            Remove a card from favorites and make sure it is not committed to an auction, trade, or
+            battle.{' '}
             <Link href="/pack" className="text-blue-400 hover:text-blue-300">
               Open a pack
             </Link>{' '}
@@ -217,7 +218,7 @@ export function AuctionListingModal({
         <form onSubmit={submit} className="space-y-4">
           <div className="flex items-center justify-between gap-3 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2">
             <div>
-              <p className="font-semibold text-white">Put a card up for auction</p>
+              <p className="font-semibold text-white">List a card for auction</p>
               <p className="mt-0.5 text-xs text-slate-400">
                 Your card stays reserved until the auction ends.
               </p>

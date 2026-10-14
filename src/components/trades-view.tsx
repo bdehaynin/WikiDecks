@@ -186,12 +186,12 @@ export function TradesView() {
               ? 'No incoming requests'
               : tab === 'outgoing'
                 ? 'No sent offers'
-                : 'No settled trades yet'
+                : 'No trade history yet'
           }
           description={
             tab === 'history'
-              ? 'Accepted, rejected and cancelled trades land here.'
-              : 'Propose a swap from a username, or from a guildmate on the roster.'
+              ? 'Completed, declined, and cancelled offers appear here.'
+              : 'Choose New trade to send an offer.'
           }
           action={
             tab !== 'history' ? (
@@ -225,7 +225,7 @@ export function TradesView() {
           onClose={() => setProposeTarget(null)}
           onCreated={() => {
             setProposeTarget(null);
-            notify('Trade proposed - it is waiting on their board.', 'success');
+            notify('Trade offer sent.', 'success');
             setTab('outgoing');
             setIsLoading(true);
             void refresh();
@@ -240,7 +240,7 @@ export function TradesView() {
           onClose={() => setCounterTarget(null)}
           onCreated={() => {
             setCounterTarget(null);
-            notify('Counter-offer sent - it is waiting on their board.', 'success');
+            notify('Counter-offer sent.', 'success');
             setTab('outgoing');
             setIsLoading(true);
             void refresh();
@@ -314,7 +314,7 @@ function TradeCard({
     try {
       const result = await respondTrade(trade.id, action);
       if (action === 'ACCEPT') {
-        notify('Swap complete. The cards changed hands.', 'success');
+        notify('Trade completed.', 'success');
       }
       if (action === 'ACCEPT' && (result.invalidatedTrades > 0 || result.invalidatedAuctions > 0)) {
         setFeedback(
@@ -323,7 +323,7 @@ function TradeCard({
       }
       onChanged();
     } catch (cause) {
-      const message = errorMessage(cause, 'That did not go through. The trade may have changed.');
+      const message = errorMessage(cause, 'Could not update this trade. Refresh and try again.');
       setFeedback(message);
       notify(message);
     } finally {

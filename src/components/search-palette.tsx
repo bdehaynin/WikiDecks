@@ -283,7 +283,7 @@ export function SearchPalette() {
           ) : null
         ) : (
           <p className="px-4 py-6 text-center text-sm text-slate-500">
-            People, cards and collections - two or more characters.
+            Enter at least two characters to search.
           </p>
         )}
 
