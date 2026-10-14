@@ -98,7 +98,7 @@ export interface CardDetailsOwner {
   /** True while the copy backs an ACTIVE auction (escrow lock). */
   inAuction: boolean;
   /** True while the copy is starred: favorited copies are locked out of
-      every outbound move (sell, trade, gift, recycle). */
+      every outbound move (sell, trade, gift, discard). */
   isFavorite: boolean;
   tags?: string[];
 }
@@ -373,7 +373,7 @@ export function CardDetailsModal({
     try {
       const result = await dustCard(owner.userCardId);
       tell(
-        `Recycled for ${formatWikicoins(result.coinsCredited)}. Balance now ${formatWikicoins(result.coins)}.`,
+        `Discarded for ${formatWikicoins(result.coinsCredited)}. Balance now ${formatWikicoins(result.coins)}.`,
         'success',
       );
       onChanged();
@@ -383,8 +383,8 @@ export function CardDetailsModal({
         cause instanceof ApiError && cause.status === 400
           ? FAVORITE_LOCK_MESSAGE
           : cause instanceof ApiError && cause.status === 409
-            ? 'That copy is locked (auction or trade) and cannot be recycled.'
-            : errorMessage(cause, 'Could not recycle the card.');
+            ? 'That copy is locked (auction or trade) and cannot be discarded.'
+            : errorMessage(cause, 'Could not discard the card.');
       tell(message, 'error');
     } finally {
       setIsDusting(false);
@@ -747,7 +747,7 @@ export function CardDetailsModal({
                   <div className="flex flex-wrap gap-2 border-t border-surface-border pt-3">
                     {owner.inAuction ? (
                       <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500">
-                        Listed on the Auction House - cancel the listing to recycle it.
+                        Listed on the Auction House - cancel the listing to discard it.
                       </p>
                     ) : favorited ? (
                       <>
@@ -766,7 +766,7 @@ export function CardDetailsModal({
                             className="btn-ghost flex w-full cursor-not-allowed items-center justify-center opacity-50"
                           >
                             <Recycle className="h-4 w-4" aria-hidden />
-                            Recycle (+{dustValue()})
+                            Discard (+{dustValue()})
                           </span>
                         </span>
                       </>
@@ -800,18 +800,18 @@ export function CardDetailsModal({
                               <Recycle className="h-4 w-4" aria-hidden />
                             )}
                             {isDusting
-                              ? 'Recycling…'
-                              : `Confirm recycle for ${formatWikicoins(dustValue())}`}
+                              ? 'Discarding…'
+                              : `Confirm discard for ${formatWikicoins(dustValue())}`}
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={() => setConfirmingDust(true)}
                             className="btn-ghost flex-1"
-                            title={`Recycle this copy for ${formatWikicoins(dustValue())}`}
+                            title={`Discard this copy for ${formatWikicoins(dustValue())}`}
                           >
                             <Recycle className="h-4 w-4" aria-hidden />
-                            Recycle (+{dustValue()})
+                            Discard (+{dustValue()})
                           </button>
                         )}
                       </>

@@ -2334,3 +2334,21 @@ export function saveTagColor(
 export function getOwnedCardCount(cardId: string): Promise<{ count: number }> {
   return request('/api/cards/owned-count?id=' + encodeURIComponent(cardId));
 }
+
+export interface CommonDiscardPreview {
+  count: number;
+  coinsCredited: number;
+  before: string;
+}
+export function previewCommonDiscard(): Promise<CommonDiscardPreview> {
+  return request('/api/collection/discard-commons');
+}
+export function discardCommonCards(
+  preview: CommonDiscardPreview,
+): Promise<{ discarded: number; coinsCredited: number; coins: number }> {
+  return request('/api/collection/discard-commons', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ before: preview.before, count: preview.count }),
+  });
+}

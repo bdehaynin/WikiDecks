@@ -47,6 +47,9 @@ import {
   errorMessage,
   ApiError,
   dustCard,
+  previewCommonDiscard,
+  discardCommonCards,
+  type CommonDiscardPreview,
   setCardTags,
   setFavorite,
   type CollectionCard,
@@ -86,6 +89,9 @@ export function CollectionView() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkTagMode, setBulkTagMode] = useState<'add' | 'remove' | null>(null);
+  const [commonDiscard, setCommonDiscard] = useState<CommonDiscardPreview | null>(null);
+  const commonDialogRef = useRef<HTMLDivElement>(null);
+  const [commonBusy, setCommonBusy] = useState(false);
   const [confirmBulkDust, setConfirmBulkDust] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [collection, setCollection] = useState<string | null>(null);
@@ -287,12 +293,57 @@ export function CollectionView() {
     }
   }
 
+  async function reviewCommonDiscard() {
+    if (commonBusy) return;
+    setCommonBusy(true);
+    try {
+      setCommonDiscard(await previewCommonDiscard());
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not check eligible cards.'));
+    } finally {
+      setCommonBusy(false);
+    }
+  }
+  async function confirmCommonDiscard() {
+    if (!commonDiscard || commonBusy) return;
+    setCommonBusy(true);
+    try {
+      const result = await discardCommonCards(commonDiscard);
+      setCoins(result.coins);
+      setSelectedIds(new Set());
+      setCommonDiscard(null);
+      setDetails(null);
+      notify(
+        `Discarded ${result.discarded} card${result.discarded === 1 ? '' : 's'} for ${result.coinsCredited} WikiCoin${result.coinsCredited === 1 ? '' : 's'}.`,
+        'success',
+      );
+      void load();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not discard cards.'));
+      setCommonDiscard(null);
+      void load();
+    } finally {
+      setCommonBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!commonDiscard) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      previousFocus?.focus();
+      document.body.style.overflow = previous;
+    };
+  }, [commonDiscard]);
+
   async function applyBulkDust() {
     const selected = cards.filter((card) => selectedIds.has(card.userCardId));
     if (selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
-      let recycled = 0;
+      let discarded = 0;
       for (let i = 0; i < selected.length; i += 6) {
         const results = await Promise.all(
           selected.slice(i, i + 6).map((card) =>
@@ -302,23 +353,23 @@ export function CollectionView() {
             ),
           ),
         );
-        recycled += results.filter(Boolean).length;
+        discarded += results.filter(Boolean).length;
       }
-      if (recycled > 0) {
+      if (discarded > 0) {
         const balance = await getCollection({ limit: 1 });
         setCoins(balance.coins);
       }
       notify(
-        recycled === selected.length
-          ? `Recycled ${recycled} card${recycled === 1 ? '' : 's'}.`
-          : `Recycled ${recycled} of ${selected.length}. Locked cards and any copy that failed to update were kept.`,
-        recycled > 0 ? 'success' : undefined,
+        discarded === selected.length
+          ? `Discarded ${discarded} card${discarded === 1 ? '' : 's'}.`
+          : `Discarded ${discarded} of ${selected.length}. Locked cards and any copy that failed to update were kept.`,
+        discarded > 0 ? 'success' : undefined,
       );
       setSelectedIds(new Set());
       setConfirmBulkDust(false);
       void load();
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not recycle the selected cards.'));
+      notify(errorMessage(cause, 'Could not discard the selected cards.'));
       void load();
     } finally {
       setBulkBusy(false);
@@ -386,7 +437,15 @@ export function CollectionView() {
           )}
         </p>
 
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <button
+            type="button"
+            className="btn-ghost text-red-300"
+            disabled={commonBusy || bulkBusy || ownedCount === 0}
+            onClick={() => void reviewCommonDiscard()}
+          >
+            {commonBusy ? 'Checking cards…' : 'Discard non-favorite Commons'}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -711,7 +770,7 @@ export function CollectionView() {
                 onClick={() => setConfirmBulkDust(true)}
                 disabled={selectedIds.size === 0 || bulkBusy}
               >
-                Recycle selected
+                Discard selected
               </button>
               {bulkBusy ? (
                 <Loader2
@@ -755,6 +814,88 @@ export function CollectionView() {
         />
       ) : null}
 
+      {commonDiscard ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="presentation"
+          onClick={() => {
+            if (!commonBusy) setCommonDiscard(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            ref={commonDialogRef}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !commonBusy) setCommonDiscard(null);
+              if (event.key === 'Tab') {
+                const buttons =
+                  commonDialogRef.current?.querySelectorAll<HTMLButtonElement>(
+                    'button:not(:disabled)',
+                  );
+                if (!buttons?.length) {
+                  event.preventDefault();
+                  return;
+                }
+                const first = buttons[0];
+                const last = buttons[buttons.length - 1];
+                if (event.shiftKey && document.activeElement === first) {
+                  event.preventDefault();
+                  last?.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                  event.preventDefault();
+                  first?.focus();
+                }
+              }
+            }}
+            aria-labelledby="discard-common-title"
+            aria-describedby="discard-common-description"
+            className="panel w-full max-w-md space-y-4 p-5"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="discard-common-title" className="text-lg font-semibold text-white">
+              Discard non-favorite Common cards?
+            </h2>
+            <p id="discard-common-description" className="text-sm leading-6 text-slate-300">
+              {commonDiscard.count > 0 ? (
+                <>
+                  Permanently discard {formatNumber(commonDiscard.count)} Common card{' '}
+                  {commonDiscard.count === 1 ? 'copy' : 'copies'} from your entire collection for{' '}
+                  {formatNumber(commonDiscard.coinsCredited)}{' '}
+                  {commonDiscard.coinsCredited === 1 ? 'WikiCoin' : 'WikiCoins'} (1 per card). This
+                  includes duplicates and special variants, regardless of your current filters.
+                </>
+              ) : (
+                'You have no eligible Common cards to discard.'
+              )}
+            </p>
+            <p className="text-sm leading-6 text-slate-400">
+              Favorites and cards in auctions, pending trades, or active battles are kept. Cards in
+              ready battle lobbies are also kept.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                className="btn-ghost"
+                disabled={commonBusy}
+                onClick={() => setCommonDiscard(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-primary bg-red-600 hover:bg-red-500"
+                disabled={commonBusy || commonDiscard.count === 0}
+                onClick={() => void confirmCommonDiscard()}
+              >
+                {commonBusy ? 'Discarding…' : 'Discard cards'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {confirmBulkDust ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
@@ -764,12 +905,12 @@ export function CollectionView() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Recycle selected cards"
+            aria-label="Discard selected cards"
             className="panel w-full max-w-md space-y-4 p-5"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-white">Recycle selected cards?</h2>
+              <h2 className="text-base font-semibold text-white">Discard selected cards?</h2>
               <button
                 type="button"
                 onClick={() => setConfirmBulkDust(false)}
@@ -799,7 +940,7 @@ export function CollectionView() {
                 onClick={() => void applyBulkDust()}
                 disabled={bulkBusy}
               >
-                {bulkBusy ? 'Recycling…' : 'Recycle cards'}
+                {bulkBusy ? 'Discarding…' : 'Discard cards'}
               </button>
             </div>
           </div>

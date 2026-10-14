@@ -581,8 +581,8 @@ describe('CardDetailsModal owner actions', () => {
     );
     expect(screen.getByRole('button', { name: /sell on auction house/i })).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: /recycle/i }));
-    fireEvent.click(screen.getByRole('button', { name: /confirm recycle/i }));
+    fireEvent.click(screen.getByRole('button', { name: /discard/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm discard/i }));
     await waitFor(() => expect(mockedDust).toHaveBeenCalledWith('copy-1'));
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -598,12 +598,12 @@ describe('CardDetailsModal owner actions', () => {
         onChanged={() => {}}
       />,
     );
-    expect(screen.queryByRole('button', { name: /recycle/i })).toBeNull();
-    expect(screen.getByText(/cancel the listing to recycle/i)).toBeDefined();
+    expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
+    expect(screen.getByText(/cancel the listing to discard/i)).toBeDefined();
     expect(mockedDust).not.toHaveBeenCalled();
   });
 
-  it('pins the favorite banner and disables sell/recycle while starred', () => {
+  it('pins the favorite banner and disables sell/discard while starred', () => {
     render(
       <CardDetailsModal
         card={testCard()}
@@ -615,7 +615,7 @@ describe('CardDetailsModal owner actions', () => {
     );
     expect(screen.getByText(/starred card: locked/i)).toBeDefined();
     expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /recycle/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
     expect(mockedDust).not.toHaveBeenCalled();
   });
 
@@ -630,7 +630,7 @@ describe('CardDetailsModal owner actions', () => {
       />,
     );
     expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /recycle/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
   });
 });
 
