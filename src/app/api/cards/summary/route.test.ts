@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Route tests for the per-card lead-text read: id validation, the stored
  * extract verbatim, and 404s for unknown ids. No sensitivity recomputation
- * happens here by design (pinned by the shape: only `id` and `extract`).
+ * happens here by design.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,7 +43,7 @@ describe('GET /api/cards/summary', () => {
     expect(await res.json()).toEqual({ id: 'card-1', extract: 'Lead paragraph.' });
     expect(mockedFind).toHaveBeenCalledWith({
       where: { id: 'card-1' },
-      select: { id: true, extract: true },
+      select: { id: true, wikiTitle: true, extract: true },
     });
   });
 

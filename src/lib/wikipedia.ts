@@ -447,6 +447,39 @@ export async function getWikipediaArticleCount(): Promise<number> {
   return result.query.statistics.articles;
 }
 
+/**
+ * Fetch the plain-text lead for a card whose extract predates article-text
+ * storage. This is intentionally a single Action API request: unlike the
+ * artwork summary path, it does not fan out into image lookups.
+ */
+export async function getArticleExtract(title: string): Promise<string> {
+  const normalized = normalizeTitle(title);
+  if (!normalized) return '';
+
+  const result = await fetchMediaWikiJson(
+    {
+      titles: normalized,
+      prop: 'extracts',
+      exintro: '1',
+      explaintext: '1',
+      exsentences: '10',
+      redirects: '1',
+    },
+    z.object({
+      query: z.object({
+        pages: z.array(
+          z.object({
+            missing: z.union([z.boolean(), z.literal('')]).optional(),
+            extract: z.string().optional(),
+          }),
+        ),
+      }),
+    }),
+  );
+
+  return result.query.pages.find((page) => page.missing === undefined)?.extract?.trim() ?? '';
+}
+
 const summarySchema = z.object({
   type: z.string().optional(),
   title: z.string(),
