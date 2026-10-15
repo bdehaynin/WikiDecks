@@ -1,0 +1,305 @@
+/**
+ * lib/server/catalogue-maintenance.ts
+ * ---------------------------------------------------------------------------
+ * Self-heal for catalogue-derived database objects.
+ *
+ * `prisma db push` creates tables, columns and indexes but skips everything
+ * that lives only in migration SQL: plpgsql functions, triggers and data
+ * backfills. A pushed database therefore serves cards while reporting an
+ * empty catalogue to packs (`pack_draw_slots`/`pack_draw_counters` stay
+ * empty), blank collection sets (`category_set_stats` stays empty) and
+ * empty themed pools (`categoryKeys` stays `[]`) - and future card writes
+ * silently stop maintaining those rows without the triggers.
+ *
+ * `ensureCatalogueDerivedData` repairs exactly that, idempotently: cheap
+ * indexed probes first (a healthy database costs a few counts), then one
+ * advisory-locked transaction creating the routines and backfilling from
+ * `cards`. It never throws into callers - on any failure the read paths
+ * keep their existing empty-database behaviour. Call it from catalogue
+ * reads once the caller knows the database is up.
+ */
+
+import { prisma } from '@/lib/prisma';
+
+const MAINTENANCE_LOCK = 'wikidecks-catalogue-maintenance';
+
+const EXPECTED_CARD_TRIGGERS = [
+  'cards_pack_draw_slots_insert',
+  'cards_pack_draw_slots_update',
+  'cards_pack_draw_slots_delete',
+  'cards_normalize_category_keys',
+  'cards_category_set_stats_insert_delete',
+  'cards_category_set_stats_update',
+] as const;
+
+const PACK_SLOTS_FUNCTION = `
+CREATE OR REPLACE FUNCTION maintain_pack_draw_slots() RETURNS TRIGGER AS $$
+DECLARE
+  old_slot INTEGER;
+  old_last_slot INTEGER;
+  new_slot INTEGER;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    UPDATE "pack_draw_counters"
+    SET "nextSlot" = "nextSlot" + 1
+    WHERE "rarity" = NEW."rarity"
+    RETURNING "nextSlot" - 1 INTO new_slot;
+
+    IF new_slot IS NULL THEN
+      RAISE EXCEPTION 'Missing pack draw counter for rarity %', NEW."rarity";
+    END IF;
+
+    INSERT INTO "pack_draw_slots" ("rarity", "slot", "cardId")
+    VALUES (NEW."rarity", new_slot, NEW."id");
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' AND NEW."rarity" IS NOT DISTINCT FROM OLD."rarity" THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    PERFORM 1
+    FROM "pack_draw_counters"
+    WHERE "rarity" IN (OLD."rarity", NEW."rarity")
+    ORDER BY "rarity"
+    FOR UPDATE;
+  END IF;
+
+  IF TG_OP = 'DELETE' OR NEW."rarity" IS DISTINCT FROM OLD."rarity" THEN
+    SELECT "slot" INTO old_slot
+    FROM "pack_draw_slots"
+    WHERE "cardId" = OLD."id";
+
+    IF old_slot IS NULL THEN
+      RAISE EXCEPTION 'Missing pack draw slot for card %', OLD."id";
+    END IF;
+
+    DELETE FROM "pack_draw_slots" WHERE "cardId" = OLD."id";
+
+    UPDATE "pack_draw_counters"
+    SET "nextSlot" = "nextSlot" - 1
+    WHERE "rarity" = OLD."rarity" AND "nextSlot" > 0
+    RETURNING "nextSlot" INTO old_last_slot;
+
+    IF old_last_slot IS NULL THEN
+      RAISE EXCEPTION 'Missing pack draw counter for rarity %', OLD."rarity";
+    END IF;
+
+    IF old_slot < old_last_slot THEN
+      UPDATE "pack_draw_slots"
+      SET "slot" = old_slot
+      WHERE "rarity" = OLD."rarity" AND "slot" = old_last_slot;
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Missing final pack draw slot % for rarity %', old_last_slot, OLD."rarity";
+      END IF;
+    END IF;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    UPDATE "pack_draw_counters"
+    SET "nextSlot" = "nextSlot" + 1
+    WHERE "rarity" = NEW."rarity"
+    RETURNING "nextSlot" - 1 INTO new_slot;
+
+    IF new_slot IS NULL THEN
+      RAISE EXCEPTION 'Missing pack draw counter for rarity %', NEW."rarity";
+    END IF;
+
+    INSERT INTO "pack_draw_slots" ("rarity", "slot", "cardId")
+    VALUES (NEW."rarity", new_slot, NEW."id");
+    RETURN NEW;
+  END IF;
+
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
+`;
+
+const NORMALIZE_KEYS_FUNCTION = `
+CREATE OR REPLACE FUNCTION normalize_card_category_keys() RETURNS trigger AS $$
+BEGIN
+  NEW."categoryKeys" := ARRAY(
+    SELECT lower(btrim(category))
+    FROM unnest(COALESCE(NEW."categories", ARRAY[]::TEXT[])) AS values_table(category)
+    WHERE btrim(category) <> ''
+  );
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+`;
+
+const ADJUST_SET_STAT_FUNCTION = `
+CREATE OR REPLACE FUNCTION adjust_category_set_stat(p_category TEXT, p_rarity TEXT, p_delta INTEGER)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF p_category IS NULL OR p_delta = 0 THEN
+    RETURN;
+  END IF;
+
+  IF p_delta > 0 THEN
+    INSERT INTO category_set_stats (category, rarity, total)
+    VALUES (p_category, p_rarity, p_delta)
+    ON CONFLICT (category, rarity)
+    DO UPDATE SET total = category_set_stats.total + EXCLUDED.total;
+  ELSE
+    UPDATE category_set_stats
+    SET total = total + p_delta
+    WHERE category = p_category AND rarity = p_rarity AND total + p_delta >= 0;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'category set stat underflow for category %, rarity %', p_category, p_rarity;
+    END IF;
+
+    DELETE FROM category_set_stats
+    WHERE category = p_category AND rarity = p_rarity AND total = 0;
+  END IF;
+END;
+$$;
+`;
+
+const MAINTAIN_SET_STATS_FUNCTION = `
+CREATE OR REPLACE FUNCTION maintain_category_set_stats()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    PERFORM adjust_category_set_stat(NEW."primaryCategory", NEW.rarity::TEXT, 1);
+    RETURN NEW;
+  ELSIF TG_OP = 'DELETE' THEN
+    PERFORM adjust_category_set_stat(OLD."primaryCategory", OLD.rarity::TEXT, -1);
+    RETURN OLD;
+  ELSIF TG_OP = 'UPDATE' THEN
+    IF OLD."primaryCategory" IS DISTINCT FROM NEW."primaryCategory"
+       OR OLD.rarity IS DISTINCT FROM NEW.rarity THEN
+      PERFORM adjust_category_set_stat(OLD."primaryCategory", OLD.rarity::TEXT, -1);
+      PERFORM adjust_category_set_stat(NEW."primaryCategory", NEW.rarity::TEXT, 1);
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+`;
+
+async function createRoutines(execute: (sql: string) => Promise<unknown>): Promise<void> {
+  await execute(PACK_SLOTS_FUNCTION);
+  await execute(NORMALIZE_KEYS_FUNCTION);
+  await execute(ADJUST_SET_STAT_FUNCTION);
+  await execute(MAINTAIN_SET_STATS_FUNCTION);
+  await execute('DROP TRIGGER IF EXISTS "cards_pack_draw_slots_insert" ON "cards"');
+  await execute(
+    'CREATE TRIGGER "cards_pack_draw_slots_insert" AFTER INSERT ON "cards" FOR EACH ROW EXECUTE FUNCTION maintain_pack_draw_slots()',
+  );
+  await execute('DROP TRIGGER IF EXISTS "cards_pack_draw_slots_update" ON "cards"');
+  await execute(
+    'CREATE TRIGGER "cards_pack_draw_slots_update" BEFORE UPDATE OF "rarity" ON "cards" FOR EACH ROW EXECUTE FUNCTION maintain_pack_draw_slots()',
+  );
+  await execute('DROP TRIGGER IF EXISTS "cards_pack_draw_slots_delete" ON "cards"');
+  await execute(
+    'CREATE TRIGGER "cards_pack_draw_slots_delete" BEFORE DELETE ON "cards" FOR EACH ROW EXECUTE FUNCTION maintain_pack_draw_slots()',
+  );
+  await execute('DROP TRIGGER IF EXISTS "cards_normalize_category_keys" ON "cards"');
+  await execute(
+    'CREATE TRIGGER "cards_normalize_category_keys" BEFORE INSERT OR UPDATE OF "categories" ON "cards" FOR EACH ROW EXECUTE FUNCTION normalize_card_category_keys()',
+  );
+  await execute('DROP TRIGGER IF EXISTS cards_category_set_stats_insert_delete ON cards');
+  await execute(
+    'CREATE TRIGGER cards_category_set_stats_insert_delete AFTER INSERT OR DELETE ON cards FOR EACH ROW EXECUTE FUNCTION maintain_category_set_stats()',
+  );
+  await execute('DROP TRIGGER IF EXISTS cards_category_set_stats_update ON cards');
+  await execute(
+    'CREATE TRIGGER cards_category_set_stats_update AFTER UPDATE OF "primaryCategory", rarity ON cards FOR EACH ROW EXECUTE FUNCTION maintain_category_set_stats()',
+  );
+}
+
+/**
+ * Repair catalogue-derived rows and routines when a pushed (never migrated)
+ * database is missing them. Idempotent: a healthy database only pays a few
+ * indexed counts. Never throws - callers keep their existing behaviour on
+ * failure. Only call once the caller knows the database is reachable.
+ */
+export async function ensureCatalogueDerivedData(): Promise<void> {
+  try {
+    const [slotCount, cardCount, unkeyedCount, statCount, categorizedCount, triggers] =
+      await Promise.all([
+        prisma.packDrawSlot.count(),
+        prisma.card.count(),
+        prisma.card.count({ where: { categoryKeys: { isEmpty: true } } }),
+        prisma.categorySetStat.count(),
+        prisma.card.count({ where: { NOT: { primaryCategory: null } } }),
+        prisma.$queryRaw<Array<{ tgname: string }>>`
+          SELECT tgname FROM pg_trigger
+          WHERE NOT tgisinternal AND tgrelid = 'cards'::regclass
+        `,
+      ]);
+    const routinesOk = EXPECTED_CARD_TRIGGERS.every((name) =>
+      triggers.some((trigger) => trigger.tgname === name),
+    );
+    const needsSlots = cardCount > 0 && slotCount === 0;
+    const needsKeys = unkeyedCount > 0;
+    const needsStats = categorizedCount > 0 && statCount === 0;
+    if (routinesOk && !needsSlots && !needsKeys && !needsStats) return;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${MAINTENANCE_LOCK}))`;
+      await createRoutines((sql) => tx.$executeRawUnsafe(sql));
+      if (needsSlots) {
+        await tx.$executeRaw`
+          INSERT INTO "pack_draw_counters" ("rarity", "nextSlot")
+          SELECT rarity::"Rarity", 0
+          FROM unnest(enum_range(NULL::"Rarity")) AS rarity
+          ON CONFLICT DO NOTHING
+        `;
+        await tx.$executeRaw`
+          WITH ranked AS (
+            SELECT "id", "rarity", row_number() OVER (
+              PARTITION BY "rarity" ORDER BY "id"
+            ) - 1 AS slot
+            FROM "cards"
+          )
+          INSERT INTO "pack_draw_slots" ("rarity", "slot", "cardId")
+          SELECT "rarity", slot::INTEGER, "id" FROM ranked
+          ON CONFLICT DO NOTHING
+        `;
+        await tx.$executeRaw`
+          UPDATE "pack_draw_counters" counter
+          SET "nextSlot" = counts.total
+          FROM (
+            SELECT "rarity", count(*)::INTEGER AS total
+            FROM "cards"
+            GROUP BY "rarity"
+          ) counts
+          WHERE counter."rarity" = counts."rarity"
+        `;
+      }
+      if (needsKeys) {
+        await tx.$executeRaw`
+          UPDATE "cards" AS card
+          SET "categoryKeys" = ARRAY(
+            SELECT lower(btrim(category))
+            FROM unnest(COALESCE(card."categories", ARRAY[]::TEXT[])) AS values_table(category)
+            WHERE btrim(category) <> ''
+          )
+        `;
+      }
+      if (needsStats) {
+        await tx.$executeRaw`
+          INSERT INTO category_set_stats (category, rarity, total)
+          SELECT "primaryCategory", rarity, COUNT(*)::INTEGER
+          FROM cards
+          WHERE "primaryCategory" IS NOT NULL
+          GROUP BY "primaryCategory", rarity
+          ON CONFLICT DO NOTHING
+        `;
+      }
+    });
+  } catch (error) {
+    console.warn('[catalogue-maintenance] repair skipped:', error);
+  }
+}

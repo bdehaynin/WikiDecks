@@ -36,6 +36,7 @@ import type { CardCollection, DisplayCard } from '@/lib/card-types';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
+import { ensureCatalogueDerivedData } from './catalogue-maintenance';
 import { CARD_FACE_SELECT } from './card-face-select';
 import type { CardProfile } from '@/lib/wikipedia';
 import { getEnvironmentCardProfiles as getCardProfiles } from './environment-card-profiles';
@@ -316,6 +317,9 @@ export async function getPackDrawPool(options: {
     Math.max(1, Math.floor(options.maxCards)),
   );
   if (await isDatabaseAvailable()) {
+    // Pushed (never migrated) databases miss the slot/counter rows and the
+    // maintenance triggers: heal them before drawing.
+    await ensureCatalogueDerivedData();
     const counts = await prisma.$queryRaw<Array<{ rarity: RarityTier; count: number }>>`
       SELECT "rarity", "nextSlot" AS count
       FROM "pack_draw_counters"

@@ -15,6 +15,7 @@ import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { rarestInSet, setProgress, setReward } from '@/lib/collections';
 import { prisma } from '@/lib/prisma';
+import { ensureCatalogueDerivedData } from './catalogue-maintenance';
 import { isTransactionConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
 
@@ -87,6 +88,9 @@ function toSetCard(
  * percent descending, then name - the next payout is always on top.
  */
 export async function getCollectionSets(userId: string): Promise<{ sets: CollectionSetView[] }> {
+  // Pushed (never migrated) databases miss the set-stat rows and their
+  // triggers: heal them before reading.
+  await ensureCatalogueDerivedData();
   // Catalogue totals come from trigger-maintained category/rarity counters,
   // avoiding a full cards-table aggregate for every overview request. Owned
   // progress is derived only from this user's copies and counts distinct cards.

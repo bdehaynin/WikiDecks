@@ -27,6 +27,7 @@ import { planPackCopies } from '@/lib/server/pack-copies';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
+import { ensureCatalogueDerivedData } from '@/lib/server/catalogue-maintenance';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { finalizePackLineup } from '@/lib/packs/generation';
 import {
@@ -96,6 +97,9 @@ export async function POST(request: Request) {
   const seed = randomUUID();
 
   try {
+    // Pushed (never migrated) databases miss the category key backfill and
+    // its trigger: heal before drawing the themed pool.
+    await ensureCatalogueDerivedData();
     const categoryKeys = theme.categories.map(normaliseCategory);
     const matchedRows = await prisma.$queryRaw<ThemedCardRow[]>`
       SELECT
