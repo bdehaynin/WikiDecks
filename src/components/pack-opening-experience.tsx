@@ -42,6 +42,7 @@ import {
 } from '@/lib/audio';
 import { cn } from '@/lib/cn';
 import { useSoundEnabled } from '@/lib/settings';
+import { prefetchPackArtwork } from '@/lib/prefetch-pack-artwork';
 
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
@@ -72,6 +73,19 @@ export function PackOpeningExperience({
   onComplete: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>('sealed');
+  const [preparedOpening, setPreparedOpening] = useState<PackOpening | null>(null);
+  const imagesPending = opening.cards.some((card) => card.imageUrl) && preparedOpening !== opening;
+  useEffect(() => {
+    let cancelled = false;
+    const preload = prefetchPackArtwork(opening.cards);
+    void preload.ready.then(() => {
+      if (!cancelled && opening.cards.some((card) => card.imageUrl)) setPreparedOpening(opening);
+    });
+    return () => {
+      cancelled = true;
+      preload.dispose();
+    };
+  }, [opening]);
   // Browser position: which pull sits on top, which way it arrived, and
   // whether its details modal is open. A new opening is a new seed.
   const [active, setActive] = useState(0);
@@ -278,7 +292,7 @@ export function PackOpeningExperience({
         <AutoCutPack name={opening.pack.name} total={total} tearing={phase === 'tearing'} />
       ) : null}
 
-      {phase === 'peeking' ? (
+      {phase === 'peeking' || (phase === 'browser' && imagesPending) ? (
         <div className="relative flex flex-col items-center gap-4 px-4 py-8" aria-live="polite">
           {rarePull ? <SparkleBurst seed={opening.seed} /> : null}
           <div className="relative flex h-44 items-end justify-center" aria-hidden>
@@ -299,12 +313,14 @@ export function PackOpeningExperience({
             ))}
           </div>
           <p className="text-sm text-slate-300">
-            {total} cards sliding out of the {opening.pack.name}…
+            {phase === 'browser'
+              ? 'Preparing your cards…'
+              : `${total} cards sliding out of the ${opening.pack.name}…`}
           </p>
         </div>
       ) : null}
 
-      {phase === 'browser' ? (
+      {phase === 'browser' && !imagesPending ? (
         <div className="space-y-3 px-4 py-5">
           <div
             className={cn(

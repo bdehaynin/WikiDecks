@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
 import { hasHolographicBorder, STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
+import { CARD_ARTWORK_SIZES } from '@/lib/card-artwork';
 import { HOLO_BORDER, rarityStyle } from '@/lib/rarity-styles';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
@@ -308,7 +309,7 @@ export function WikiCard({
             src={card.imageUrl}
             alt={card.displayTitle}
             fill
-            sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 300px"
+            sizes={CARD_ARTWORK_SIZES}
             style={{ objectPosition: ARTWORK_POSITION }}
             className={cn(
               'object-cover transition-transform duration-300 group-hover:scale-105',

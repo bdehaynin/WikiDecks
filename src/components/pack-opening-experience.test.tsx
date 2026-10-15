@@ -10,15 +10,17 @@
  * no summary grid, so the stage fits a phone viewport with no scrolling.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as NextImageModule from 'next/image';
 
 import type { PackOpening } from '@/lib/packs';
 import { STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
 import { isLegendaryReveal, PackOpeningExperience } from './pack-opening-experience';
 
-vi.mock('next/image', () => ({
+vi.mock('next/image', async (importOriginal) => ({
+  ...(await importOriginal<typeof NextImageModule>()),
   default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt={alt} {...rest} />
@@ -191,6 +193,51 @@ afterEach(() => {
 });
 
 describe('PackOpeningExperience', () => {
+  it('loads every pull before revealing faces, including the later cards', async () => {
+    vi.useFakeTimers();
+    const loads: { src: string; onload: (() => void) | null; onerror: (() => void) | null }[] = [];
+    vi.stubGlobal(
+      'Image',
+      class {
+        src = '';
+        onload = null;
+        onerror = null;
+        constructor() {
+          loads.push(this);
+        }
+      },
+    );
+    try {
+      const opening = testOpening();
+      opening.cards = opening.cards.map((card) => ({
+        ...card,
+        imageUrl: `https://upload.wikimedia.org/${card.id}.jpg`,
+      }));
+      render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
+      const artwork = loads.filter((image) => image.src.includes('/_next/image'));
+      expect(artwork).toHaveLength(2);
+      expect(screen.queryByRole('navigation', { name: /pack cards/i })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2300);
+      });
+      expect(screen.getByText('Preparing your cards…')).toBeDefined();
+      await act(async () => {
+        artwork[0]!.onload?.();
+      });
+      expect(screen.queryByRole('navigation', { name: /pack cards/i })).toBeNull();
+      await act(async () => {
+        artwork[1]!.onload?.();
+      });
+      expect(screen.getByRole('navigation', { name: /pack cards/i })).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+      expect(loads.filter((image) => image.src.includes('/_next/image'))).toHaveLength(2);
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it('starts sealed with an auto-cutting pack and mat pickers', () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     expect(screen.getByRole('img', { name: /opening starter folio/i })).toBeDefined();
