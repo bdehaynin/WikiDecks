@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Loader2, Search } from 'lucide-react';
+import { Heart, Loader2, Search } from 'lucide-react';
 import type { DisplayCard } from '@/lib/card-types';
 import type {
   IndexedCatalogueArticle,
@@ -45,7 +45,7 @@ function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
   };
 }
 
-export function IndexedCatalogView({ onCreatedCards }: { onCreatedCards: () => void }) {
+export function IndexedCatalogView({ onWishlist }: { onWishlist: () => void }) {
   const { data: session } = useSession();
   const { isPro } = usePlayer();
   const [search, setSearch] = useState('');
@@ -133,8 +133,8 @@ export function IndexedCatalogView({ onCreatedCards }: { onCreatedCards: () => v
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-400">Browse every eligible article in the pack pool.</p>
-        <button className="btn-ghost" onClick={onCreatedCards}>
-          Created cards &amp; wishlist
+        <button className="btn-ghost" onClick={onWishlist}>
+          <Heart className="h-4 w-4" aria-hidden /> Wishlist
         </button>
       </div>
       <section className="panel space-y-3 p-4" aria-label="Full catalog statistics">

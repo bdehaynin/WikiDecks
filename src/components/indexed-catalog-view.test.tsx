@@ -54,7 +54,7 @@ it('hydrates a signed-in selection once and reuses the loaded card', async () =>
   auth.signedIn = true;
   vi.mocked(discoverCard).mockResolvedValue({ card: { id: 'created' } } as never);
   vi.mocked(toDisplayCard).mockReturnValue({ displayTitle: 'Dune (novel)' } as never);
-  render(<IndexedCatalogView onCreatedCards={vi.fn()} />);
+  render(<IndexedCatalogView onWishlist={vi.fn()} />);
   fireEvent.click(await screen.findByText('Dune (novel) DEF pending'));
   await waitFor(() => expect(discoverCard).toHaveBeenCalledWith('Dune (novel)'));
   fireEvent.click(await screen.findByText('Dune (novel)'));
@@ -66,7 +66,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 it('pages the full source catalog with its opaque cursor', async () => {
-  render(<IndexedCatalogView onCreatedCards={vi.fn()} />);
+  render(<IndexedCatalogView onWishlist={vi.fn()} />);
   expect(await screen.findByText('Dune (novel) DEF pending')).toBeTruthy();
   request.mockResolvedValueOnce(Response.json(result([row(2, 'Dune Messiah')])));
   fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
@@ -75,7 +75,7 @@ it('pages the full source catalog with its opaque cursor', async () => {
   expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
 });
 it('never writes a new card for a guest and provides an accessible article preview', async () => {
-  render(<IndexedCatalogView onCreatedCards={vi.fn()} />);
+  render(<IndexedCatalogView onWishlist={vi.fn()} />);
   fireEvent.click(await screen.findByText('Dune (novel) DEF pending'));
   expect(screen.getByRole('dialog', { name: 'Dune (novel)' })).toBeTruthy();
   expect(
@@ -86,7 +86,7 @@ it('never writes a new card for a guest and provides an accessible article previ
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 it('resets paging and chooses indexed name search after changing a title query', async () => {
-  render(<IndexedCatalogView onCreatedCards={vi.fn()} />);
+  render(<IndexedCatalogView onWishlist={vi.fn()} />);
   await screen.findByText('Dune (novel) DEF pending');
   request.mockImplementation(() => Promise.resolve(Response.json(result([row(3, 'Alpha')]))));
   fireEvent.change(screen.getByRole('combobox', { name: 'Sort full catalog' }), {

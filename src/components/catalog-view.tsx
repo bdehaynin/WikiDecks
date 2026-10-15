@@ -142,12 +142,25 @@ export function CatalogView() {
   }
 
   if (sourceIndex?.browseReady && !createdOnly)
-    return <IndexedCatalogView onCreatedCards={() => setCreatedOnly(true)} />;
+    return (
+      <IndexedCatalogView
+        onWishlist={() => {
+          setWishlistOnly(true);
+          setCreatedOnly(true);
+        }}
+      />
+    );
 
   return (
     <div className="space-y-6">
       {sourceIndex?.browseReady ? (
-        <button className="btn-ghost" onClick={() => setCreatedOnly(false)}>
+        <button
+          className="btn-ghost"
+          onClick={() => {
+            setWishlistOnly(false);
+            setCreatedOnly(false);
+          }}
+        >
           Browse all indexed articles
         </button>
       ) : null}
