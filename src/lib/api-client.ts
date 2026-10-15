@@ -2276,6 +2276,7 @@ export interface PublicInventoryQuery {
   tag?: string | null;
   /** Exact collection (VTE set) match on the card's `primaryCategory`. */
   category?: string | null;
+  sort?: 'rarity' | 'name' | 'date-added';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -2360,6 +2361,7 @@ export function getPublicInventory(
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   if (query.category?.trim()) params.set('category', query.category.trim());
+  if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
   return request<{

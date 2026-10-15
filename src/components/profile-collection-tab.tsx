@@ -44,6 +44,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
   const debouncedSearch = useDebouncedValue(search);
   const [tag, setTag] = useState<string | null>(null);
   const [collection, setCollection] = useState<string | null>(null);
+  const [sort, setSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
   const [details, setDetails] = useState<DisplayCard | null>(null);
 
   const load = useCallback(
@@ -55,6 +56,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           q: debouncedSearch,
           tag,
           category: collection,
+          sort,
           limit: PAGE_LIMIT,
           offset: nextOffset,
         });
@@ -68,7 +70,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
         setIsLoading(false);
       }
     },
-    [userId, debouncedSearch, tag, collection],
+    [userId, debouncedSearch, tag, collection, sort],
   );
 
   useEffect(() => {
@@ -92,6 +94,16 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
+        <select
+          value={sort}
+          onChange={(event) => setSort(event.target.value as typeof sort)}
+          aria-label="Sort profile collection"
+          className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        >
+          <option value="rarity">Rarity</option>
+          <option value="name">Name</option>
+          <option value="date-added">Date added</option>
+        </select>
         {userTags.length > 0 ? (
           <select
             value={tag ?? ''}

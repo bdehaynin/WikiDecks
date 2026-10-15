@@ -661,11 +661,14 @@ export interface PublicInventoryCard extends TradeCardView {
   tags: string[];
 }
 
+export type PublicInventorySort = 'rarity' | 'name' | 'date-added';
+
 export interface PublicInventoryQuery {
   q?: string;
   tag?: string | null;
   /** Exact collection (VTE set) match on the card's `primaryCategory`. */
   category?: string | null;
+  sort?: PublicInventorySort;
   limit?: number;
   offset?: number;
 }
@@ -685,6 +688,9 @@ export async function getPublicInventory(
   const search = query.q?.trim() ?? '';
   const tag = query.tag?.trim() ?? '';
   const category = query.category?.trim() ?? '';
+  // Preserve the inventory endpoint's established newest-first default for
+  // trade pickers; profile collection explicitly requests rarity sorting.
+  const sort = query.sort ?? 'date-added';
   const limit = Math.min(
     Math.max(Number.isInteger(query.limit) ? (query.limit as number) : INVENTORY_LIMIT, 1),
     INVENTORY_MAX_LIMIT,
@@ -749,7 +755,12 @@ export async function getPublicInventory(
           },
         },
       },
-      orderBy: { acquiredAt: 'desc' },
+      orderBy:
+        sort === 'name'
+          ? [{ card: { displayTitle: 'asc' } }, { id: 'asc' }]
+          : sort === 'date-added'
+            ? [{ acquiredAt: 'desc' }, { id: 'desc' }]
+            : [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: limit,
     }),

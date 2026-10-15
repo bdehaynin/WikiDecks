@@ -47,13 +47,16 @@ describe('GET /api/users/inventory', () => {
     expect((await GET(get('?userId=nope'))).status).toBe(404);
   });
 
-  it('forwards search, tag, collection and paging to the builder', async () => {
-    const res = await GET(get('?userId=u-1&q=ada&tag=fire&category=Physics&limit=60&offset=60'));
+  it('forwards search, tag, collection, sort and paging to the builder', async () => {
+    const res = await GET(
+      get('?userId=u-1&q=ada&tag=fire&category=Physics&sort=name&limit=60&offset=60'),
+    );
     expect(res.status).toBe(200);
     expect(mockedInventory).toHaveBeenCalledWith('u-1', {
       q: 'ada',
       tag: 'fire',
       category: 'Physics',
+      sort: 'name',
       limit: 60,
       offset: 60,
     });
@@ -64,6 +67,6 @@ describe('GET /api/users/inventory', () => {
 
   it('omits absent filters', async () => {
     await GET(get('?userId=u-1'));
-    expect(mockedInventory).toHaveBeenCalledWith('u-1', {});
+    expect(mockedInventory).toHaveBeenCalledWith('u-1', { sort: 'date-added' });
   });
 });
