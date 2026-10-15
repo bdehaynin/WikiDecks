@@ -2180,7 +2180,13 @@ export interface CatalogueResult {
 /** English Wikipedia's source library, independent of minted cards and filters. */
 export interface CatalogueSourceStats {
   articleCount: number | null;
-  index?: { eligibleArticles: number; countByRarity: Record<RarityTier, number>; windowStart: string; windowEnd: string };
+  index?: {
+    eligibleArticles: number;
+    countByRarity: Record<RarityTier, number>;
+    windowStart: string;
+    windowEnd: string;
+    browseReady?: boolean;
+  };
 }
 export function getCatalogueSourceStats(): Promise<CatalogueSourceStats> {
   return request<{ articleCount: number }>('/api/catalog/source-stats');

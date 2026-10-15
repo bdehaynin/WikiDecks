@@ -46,7 +46,6 @@ describe('middleware, signed out', () => {
     '/messages',
     '/friends',
     '/profile',
-    '/catalog',
     '/leaderboard',
     '/achievements',
     '/pro',
@@ -57,10 +56,13 @@ describe('middleware, signed out', () => {
     expect(locationOf(response)).toBe('http://localhost/');
   });
 
-  it.each(['/', '/login', '/register'])('lets signed-out visitors open %s', async (path) => {
-    const response = await middleware(request(path));
-    expect(locationOf(response)).toBe('');
-  });
+  it.each(['/', '/login', '/register', '/catalog', '/catalog/'])(
+    'lets signed-out visitors open %s',
+    async (path) => {
+      const response = await middleware(request(path));
+      expect(locationOf(response)).toBe('');
+    },
+  );
 });
 
 describe('middleware, signed in', () => {

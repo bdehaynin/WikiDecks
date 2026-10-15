@@ -37,6 +37,7 @@ import { usePlayer } from './player-provider';
 import { EmptyState } from './empty-state';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { RarityFilters } from './rarity-filters';
+import { IndexedCatalogView } from './indexed-catalog-view';
 
 const PAGE_LIMIT = 60;
 
@@ -61,6 +62,7 @@ export function CatalogView() {
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
   const [sort, setSort] = useState<CatalogueSort>('rarity');
   const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [createdOnly, setCreatedOnly] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,8 +141,16 @@ export function CatalogView() {
     }
   }
 
+  if (sourceIndex?.browseReady && !createdOnly)
+    return <IndexedCatalogView onCreatedCards={() => setCreatedOnly(true)} />;
+
   return (
     <div className="space-y-6">
+      {sourceIndex?.browseReady ? (
+        <button className="btn-ghost" onClick={() => setCreatedOnly(false)}>
+          Browse all indexed articles
+        </button>
+      ) : null}
       <section className="panel p-4" aria-label="Catalog statistics">
         {sourceArticleCount !== null || sourceIndex ? (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-surface-border pb-4">

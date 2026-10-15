@@ -5,6 +5,9 @@ import { getActiveSourceIndex } from '@/lib/server/catalogue-source-index';
 import { GET } from './route';
 
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock('@/lib/server/catalogue-browse', () => ({
+  isCatalogueBrowseReady: vi.fn().mockResolvedValue(false),
+}));
 vi.mock('@/lib/wikipedia', () => ({ getWikipediaArticleCount: vi.fn() }));
 vi.mock('@/lib/server/catalogue-source-index', () => ({
   getActiveSourceIndex: vi.fn().mockResolvedValue(null),

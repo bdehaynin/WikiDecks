@@ -196,7 +196,7 @@ model Card {
   /// for rows minted before this column existed (re-seed fills it).
   extract         String   @default("")
   /// Raw thumbnail from the Wikipedia Page Summary API. May be a non-free
-  /// fair-use image for fictional characters and pop culture â€” see
+  /// fair-use image for fictional characters and pop culture — see
   /// `customImageUrl` below, which takes precedence wherever it is set.
   imageUrl        String?
   /// Legal override for the Wikipedia thumbnail. Takes precedence over
@@ -1180,23 +1180,25 @@ model GuildGiftReceipt {
 
 /// Immutable source index; Preview calibration never writes Production cards.
 model CatalogueIndexSnapshot {
-  id               String                @id @db.VarChar(32)
-  status           String                @default("loading")
-  sourceMonth      String                @map("source_month") @db.VarChar(7)
-  articleDumpDate  String                @map("article_dump_date") @db.VarChar(8)
-  windowStart      DateTime              @map("window_start") @db.Date
-  windowEnd        DateTime              @map("window_end") @db.Date
-  eligibleArticles Int                   @map("eligible_articles")
-  chunkSize        Int                   @map("chunk_size")
-  countByRarity    Json                  @map("count_by_rarity")
+  id               String                   @id @db.VarChar(32)
+  status           String                   @default("loading")
+  sourceMonth      String                   @map("source_month") @db.VarChar(7)
+  articleDumpDate  String                   @map("article_dump_date") @db.VarChar(8)
+  windowStart      DateTime                 @map("window_start") @db.Date
+  windowEnd        DateTime                 @map("window_end") @db.Date
+  eligibleArticles Int                      @map("eligible_articles")
+  chunkSize        Int                      @map("chunk_size")
+  countByRarity    Json                     @map("count_by_rarity")
   thresholds       Json
-  sourcesMetadata  Json                  @map("sources_metadata")
-  contentSha256    String                @map("content_sha256") @db.Char(64)
-  compressedBytes  BigInt                @map("compressed_bytes")
-  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz
-  activatedAt      DateTime?             @map("activated_at") @db.Timestamptz
+  sourcesMetadata  Json                     @map("sources_metadata")
+  contentSha256    String                   @map("content_sha256") @db.Char(64)
+  compressedBytes  BigInt                   @map("compressed_bytes")
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  activatedAt      DateTime?                @map("activated_at") @db.Timestamptz
   chunks           CatalogueIndexChunk[]
   states           CatalogueIndexState[]
+  browse           CatalogueBrowseSnapshot?
+  previews         CatalogueArticlePreview[]
 
   @@map("catalogue_index_snapshots")
 }
@@ -1223,4 +1225,51 @@ model CatalogueIndexState {
   activeSnapshot   CatalogueIndexSnapshot? @relation(fields: [activeSnapshotId], references: [id])
 
   @@map("catalogue_index_state")
+}
+
+model CatalogueBrowseSnapshot {
+  snapshotId    String                 @id @map("snapshot_id") @db.VarChar(32)
+  status        String
+  contentSha256 String                 @map("content_sha256") @db.Char(64)
+  articleCount  Int                    @map("article_count")
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  snapshot      CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id])
+  chunks        CatalogueBrowseChunk[]
+
+  @@map("catalogue_browse_snapshots")
+}
+
+model CatalogueArticlePreview {
+  snapshotId     String @map("snapshot_id") @db.VarChar(32)
+  pageId         Int @map("page_id")
+  wikiTitle      String @map("wiki_title")
+  snippet        String
+  imageUrl       String? @map("image_url")
+  isSensitive    Boolean @map("is_sensitive")
+  artworkChecked Boolean @map("artwork_checked")
+  revisionId     BigInt? @map("revision_id")
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
+  snapshot       CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id])
+
+  @@id([snapshotId,pageId])
+  @@map("catalogue_article_previews")
+}
+
+model CatalogueBrowseChunk {
+  snapshotId String                  @map("snapshot_id") @db.VarChar(32)
+  sort       String
+  rarity     String                  @db.VarChar(20)
+  chunkIndex Int                     @map("chunk_index")
+  cardCount  Int                     @map("card_count")
+  firstKey   String                  @map("first_key")
+  lastKey    String                  @map("last_key")
+  rawBytes   Int                     @map("raw_bytes")
+  sha256     String                  @db.Char(64)
+  payload    Bytes
+  snapshot   CatalogueBrowseSnapshot @relation(fields: [snapshotId], references: [snapshotId])
+
+  @@id([snapshotId, sort, rarity, chunkIndex])
+  @@index([snapshotId, sort, rarity, firstKey], map: "catalogue_browse_first")
+  @@index([snapshotId, sort, rarity, lastKey], map: "catalogue_browse_last")
+  @@map("catalogue_browse_chunks")
 }

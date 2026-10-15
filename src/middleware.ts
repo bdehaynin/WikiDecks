@@ -42,7 +42,8 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (PUBLIC_PAGES.has(pathname)) return NextResponse.next();
+  // The catalog is a public marketing surface; it is also available while signed in.
+  if (PUBLIC_PAGES.has(pathname) || pathname === '/catalog') return NextResponse.next();
   return NextResponse.redirect(new URL('/', request.url));
 }
 

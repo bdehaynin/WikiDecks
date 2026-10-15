@@ -17,6 +17,7 @@ import { defineConfig } from 'vitest/config';
  * default node pool keeps running the pure-logic suites.
  */
 export default defineConfig({
+  test: { include: ['src/**/*.test.ts', 'src/**/*.test.tsx'] },
   plugins: [react()],
   resolve: {
     alias: {

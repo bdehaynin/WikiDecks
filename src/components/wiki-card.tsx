@@ -431,10 +431,14 @@ export function WikiCard({
             </span>
             <span
               className="inline-flex items-center gap-1 text-blue-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
-              title={`Defense ${card.def}`}
+              title={
+                card.indexedOnly
+                  ? 'Defense is measured when card details are loaded'
+                  : `Defense ${card.def}`
+              }
             >
               <Shield className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
-              {card.def}
+              {card.indexedOnly ? '—' : card.def}
             </span>
           </div>
         </div>

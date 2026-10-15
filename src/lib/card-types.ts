@@ -17,6 +17,8 @@ import type { RarityTier } from './scoring';
 import type { CardVariant } from './cards/variants';
 
 export interface DisplayCard {
+  /** Source entry has verified ATK/rarity but no measured DEF or full profile yet. */
+  indexedOnly?: boolean;
   /** Database id when available, otherwise the wiki title. */
   id: string;
   /** Exact owned-copy id when the viewer owns this card (including fresh pulls). */

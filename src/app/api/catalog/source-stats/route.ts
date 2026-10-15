@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 
 import { getWikipediaArticleCount } from '@/lib/wikipedia';
 import { getActiveSourceIndex } from '@/lib/server/catalogue-source-index';
+import { isCatalogueBrowseReady } from '@/lib/server/catalogue-browse';
 
 export const runtime = 'nodejs';
 
@@ -21,6 +22,7 @@ export async function GET() {
         {
           ...(await sourceStats().catch(() => ({ articleCount: null }))),
           index: {
+            browseReady: await isCatalogueBrowseReady(index.id),
             eligibleArticles: index.eligibleArticles,
             countByRarity: index.counts,
             windowStart: index.windowStart.toISOString().slice(0, 10),
