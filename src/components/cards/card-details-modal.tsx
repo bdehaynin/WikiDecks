@@ -43,6 +43,7 @@ import {
   Lock,
   Recycle,
   Shield,
+  Star,
   Swords,
   X,
 } from 'lucide-react';
@@ -53,6 +54,7 @@ import {
   errorMessage,
   getAuctionBids,
   getMarketHistory,
+  setFavorite as saveFavorite,
   unwantWishlistCard,
   wantWishlistCard,
   type AuctionBidView,
@@ -123,6 +125,8 @@ export function CardDetailsModal({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [confirmingDust, setConfirmingDust] = useState(false);
   const [isDusting, setIsDusting] = useState(false);
+  const [favorite, setFavoriteState] = useState(owner?.isFavorite ?? card.isFavorite);
+  const [favoritePending, setFavoritePending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const tell = useCallback(
@@ -188,11 +192,27 @@ export function CardDetailsModal({
     void (wanting ? wantWishlistCard(card.id) : unwantWishlistCard(card.id)).catch(() => {});
   }
 
+  async function toggleFavorite() {
+    if (!owner || favoritePending) return;
+    const next = !favorite;
+    setFavoriteState(next);
+    setFavoritePending(true);
+    try {
+      await saveFavorite(owner.userCardId, next);
+      onChanged();
+    } catch (cause) {
+      setFavoriteState(!next);
+      tell(errorMessage(cause, 'Could not update the favourite.'), 'error');
+    } finally {
+      setFavoritePending(false);
+    }
+  }
+
   const wished = isWishlisted(wishlist, card.id);
   const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
   // Favorite lock: the star (owner flag or card flag - same copy either
   // way) disables every outbound move and pins the banner below.
-  const favorited = owner !== null && (owner.isFavorite || card.isFavorite);
+  const favorited = owner !== null && favorite;
 
   async function dust() {
     if (!owner || isDusting) return;
@@ -237,22 +257,49 @@ export function CardDetailsModal({
       >
         {/* -------------------------------------------------- Left: preview */}
         <div className="min-w-0">
-          <WikiCard card={card} interactive={false} />
+          <WikiCard
+            card={{ ...card, isFavorite: favorite }}
+            interactive={false}
+            tilt
+            showFavoriteIndicator={false}
+          />
         </div>
 
         {/* ------------------------------------------------- Right: details */}
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="truncate text-lg font-bold text-white">{card.displayTitle}</h2>
-              {card.snippet ? (
-                <p className="mt-0.5 line-clamp-2 text-xs text-slate-400">{card.snippet}</p>
+            <div className="flex min-w-0 items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-lg font-bold text-white">{card.displayTitle}</h2>
+                {card.snippet ? (
+                  <p className="mt-0.5 line-clamp-2 text-xs text-slate-400">{card.snippet}</p>
+                ) : null}
+                <p className="mt-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-inset ring-slate-400">
+                    {RARITY_CODES[card.rarity]} · {card.rarityLabel}
+                  </span>
+                </p>
+              </div>
+              {owner ? (
+                <button
+                  type="button"
+                  onClick={() => void toggleFavorite()}
+                  disabled={favoritePending}
+                  aria-pressed={favorite}
+                  aria-label={
+                    favorite
+                      ? `Remove ${card.displayTitle} from favorites`
+                      : `Add ${card.displayTitle} to favorites`
+                  }
+                  title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+                  className={cn(
+                    'shrink-0 rounded-lg p-2 text-amber-300 transition-colors hover:text-amber-200 disabled:opacity-50',
+                    favorite && 'text-amber-400',
+                  )}
+                >
+                  <Star className="h-5 w-5" aria-hidden fill={favorite ? 'currentColor' : 'none'} />
+                </button>
               ) : null}
-              <p className="mt-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-inset ring-slate-400">
-                  {RARITY_CODES[card.rarity]} · {card.rarityLabel}
-                </span>
-              </p>
             </div>
             <button
               type="button"

@@ -33,6 +33,7 @@ vi.mock('@/lib/api-client', () => {
     dustCard: vi.fn(),
     getAuctionBids: vi.fn(),
     getMarketHistory: vi.fn(),
+    setFavorite: vi.fn(),
     wantWishlistCard: vi.fn(),
     unwantWishlistCard: vi.fn(),
     errorMessage: (cause: unknown, fallback: string) =>
@@ -67,10 +68,11 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-import { dustCard, getAuctionBids, getMarketHistory } from '@/lib/api-client';
+import { dustCard, getAuctionBids, getMarketHistory, setFavorite } from '@/lib/api-client';
 
 const mockedDust = vi.mocked(dustCard);
 const mockedHistory = vi.mocked(getMarketHistory);
+const mockedSetFavorite = vi.mocked(setFavorite);
 
 function testCard(overrides: Partial<DisplayCard> = {}): DisplayCard {
   return {
@@ -155,6 +157,42 @@ describe('CardDetailsModal details', () => {
     expect(screen.getByText('12,400')).toBeDefined(); // views
     // Q-Score: (127 - 5) / (250 - 5) = 49.8% → 50.
     expect(screen.getByText('50')).toBeDefined();
+  });
+
+  it('tilts the preview and places the favorite button in the details panel', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={OWNER}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+
+    const preview = screen.getByRole('article');
+    expect(preview.style.transform).toContain('perspective');
+    expect(within(preview).queryByRole('img', { name: /not favorited/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /add ada lovelace to favorites/i })).toBeDefined();
+  });
+
+  it('updates the owned copy favorite from the details panel', async () => {
+    mockedSetFavorite.mockResolvedValue({ userCardId: OWNER.userCardId, isFavorite: true });
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={OWNER}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /add ada lovelace to favorites/i }));
+    await waitFor(() => expect(mockedSetFavorite).toHaveBeenCalledWith('copy-1', true));
+    expect(
+      screen.getByRole('button', { name: /remove ada lovelace from favorites/i }),
+    ).toBeDefined();
   });
 
   it('closes on Escape and on backdrop click', () => {

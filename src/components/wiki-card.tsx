@@ -87,6 +87,10 @@ interface WikiCardProps {
   className?: string;
   /** Reveal animation, applied when a pack is opened. */
   revealDelayMs?: number;
+  /** Subtle 3D presentation tilt used only by the card details inspector. */
+  tilt?: boolean;
+  /** Hide the decorative star when favorite controls live outside the card. */
+  showFavoriteIndicator?: boolean;
   /**
    * Top-right corner action (e.g. the collection's favourite toggle).
    * Defaults to a static star reflecting `card.isFavorite`.
@@ -120,6 +124,8 @@ export function WikiCard({
   interactive = true,
   className,
   revealDelayMs,
+  tilt = false,
+  showFavoriteIndicator = true,
   action,
   onSelect,
   variant,
@@ -155,10 +161,11 @@ export function WikiCard({
 
   return (
     <article
-      style={
+      style={{
         // Stagger pack reveals by passing an increasing delay per card.
-        revealDelayMs !== undefined ? { animationDelay: `${revealDelayMs}ms` } : undefined
-      }
+        ...(revealDelayMs !== undefined ? { animationDelay: `${revealDelayMs}ms` } : {}),
+        ...(tilt ? { transform: 'perspective(1200px) rotateY(-3deg) rotateZ(-1deg)' } : {}),
+      }}
       onClick={
         selectable
           ? (event) => {
@@ -190,6 +197,7 @@ export function WikiCard({
         shiny && 'ring-2 ring-fuchsia-300/70',
         holo && HOLO_BORDER[card.rarity],
         interactive && 'transition-transform hover:-translate-y-1',
+        tilt && 'transition-transform duration-500',
         selectable &&
           'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
         revealDelayMs !== undefined && 'animate-reveal-card',
@@ -282,7 +290,9 @@ export function WikiCard({
             </span>
             <VariantBadges treatment={treatment} />
           </span>
-          {action ?? <CornerStar active={card.isFavorite} label={card.displayTitle} />}
+          {showFavoriteIndicator
+            ? (action ?? <CornerStar active={card.isFavorite} label={card.displayTitle} />)
+            : null}
         </div>
       </div>
 

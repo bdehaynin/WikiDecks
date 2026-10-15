@@ -70,15 +70,15 @@ const config: Config = {
       keyframes: {
         'reveal-card': {
           '0%': {
-            transform: 'rotateY(90deg) scale(0.9)',
+            transform: 'scale(0.9)',
             opacity: '0',
           },
           '60%': {
-            transform: 'rotateY(-8deg) scale(1.03)',
+            transform: 'scale(1.03)',
             opacity: '1',
           },
           '100%': {
-            transform: 'rotateY(0deg) scale(1)',
+            transform: 'scale(1)',
             opacity: '1',
           },
         },

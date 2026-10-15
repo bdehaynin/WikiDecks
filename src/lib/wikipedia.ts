@@ -465,6 +465,8 @@ const actionQuerySchema = z.object({
             thumbnail: z.object({ source: z.string() }).optional(),
             /** Bare filename of the page image, when one exists. */
             pageimage: z.string().optional(),
+            /** Files included in the rendered article, including template files. */
+            images: z.array(z.object({ ns: z.coerce.number(), title: z.string() })).optional(),
             categories: z
               .array(
                 z.object({
@@ -473,6 +475,9 @@ const actionQuerySchema = z.object({
                   hidden: z.coerce.number().optional(),
                 }),
               )
+              .optional(),
+            imageinfo: z
+              .array(z.object({ url: z.string().optional(), thumburl: z.string().optional() }))
               .optional(),
             links: z.array(z.object({ ns: z.coerce.number(), title: z.string() })).optional(),
             pageprops: z.record(z.string(), z.unknown()).optional(),
@@ -567,9 +572,10 @@ export interface ArticleSummary {
  *
  * When the summary carries no lead image (abstract topics like "Jazz" often
  * have none), the MediaWiki Action API (`prop=pageimages`) is queried for
- * the first body image instead of leaving the card artless - see
- * `getPageImageFallback`. A failed fallback degrades to `null`, never to an
- * exception: missing art must not fail card generation.
+ * the designated page image. If it has no result, a last fallback considers
+ * only image files both used by the article and explicitly named in its
+ * wikitext. This avoids guessing from unrelated files pulled in by templates.
+ * A failed fallback degrades to `null`, never to an exception.
  */
 export async function getArticleSummary(title: string): Promise<ArticleSummary> {
   const normalized = normalizeTitle(title);
@@ -581,7 +587,9 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
   let thumbnailUrl = data.thumbnail?.source ?? null;
   let imageUrl = data.originalimage?.source ?? data.thumbnail?.source ?? null;
   if (thumbnailUrl === null && imageUrl === null) {
-    const fallback = await getPageImageFallback(normalized);
+    const fallback =
+      (await getPageImageFallback(normalized)) ??
+      (await getArticleEmbeddedImageFallback(normalized));
     thumbnailUrl = fallback;
     imageUrl = fallback;
   }
@@ -622,6 +630,61 @@ export async function getPageImageFallback(title: string): Promise<string | null
     const page =
       data.query?.pages.find((entry) => entry.missing === undefined) ?? data.query?.pages[0];
     return page?.thumbnail?.source ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const NON_ILLUSTRATION_FILE_PATTERN =
+  /(?:^|[\s_-])(?:map|locator|flag|logo|icon|symbol|pictogram|stub|disambiguation|question[- ]mark|edit|audio|video)(?:[\s_.-]|$)/i;
+
+/**
+ * Find a fallback image that is explicitly attached to this article. The
+ * `images` property also includes files transcluded from templates, so a
+ * candidate must additionally be named in the article's own source. Generic
+ * maps and interface assets are excluded; when nothing qualifies, keep the
+ * card artless instead of choosing an uncertain image.
+ */
+export async function getArticleEmbeddedImageFallback(title: string): Promise<string | null> {
+  try {
+    const data = await fetchMediaWikiJson(
+      {
+        titles: normalizeTitle(title),
+        prop: 'images|revisions',
+        imlimit: 'max',
+        rvprop: 'content',
+        rvslots: 'main',
+      },
+      actionQuerySchema,
+    );
+    const page = data.query?.pages.find((entry) => entry.missing === undefined);
+    const source = page?.revisions?.[0]?.slots?.main?.content ?? '';
+    if (!source) return null;
+
+    const normalizedSource = source.replace(/_/g, ' ').toLocaleLowerCase('en');
+    const candidates = (page?.images ?? [])
+      .map((image) => image.title.replace(/^(?:File|Image):/i, ''))
+      .filter((fileName) => /\.(?:jpe?g|png|webp|gif|avif)$/i.test(fileName))
+      .filter((fileName) => !NON_ILLUSTRATION_FILE_PATTERN.test(fileName))
+      .filter((fileName) =>
+        normalizedSource.includes(fileName.replace(/_/g, ' ').toLocaleLowerCase('en')),
+      )
+      .slice(0, 20);
+    if (candidates.length === 0) return null;
+
+    const info = await fetchMediaWikiJson(
+      {
+        titles: candidates.map((fileName) => `File:${fileName}`).join('|'),
+        prop: 'imageinfo',
+        iiprop: 'url',
+        iiurlwidth: '1000',
+      },
+      actionQuerySchema,
+    );
+    const file = info.query?.pages.find(
+      (entry) => entry.missing === undefined && entry.imageinfo?.length,
+    );
+    return file?.imageinfo?.[0]?.thumburl ?? file?.imageinfo?.[0]?.url ?? null;
   } catch {
     return null;
   }

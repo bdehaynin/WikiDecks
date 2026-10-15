@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   fetchRandomTitles,
+  getArticleEmbeddedImageFallback,
   getArticleSummary,
   getFilePageCategories,
   getImageFileCategories,
@@ -118,6 +119,85 @@ describe('getArticleSummary', () => {
     const summary = await getArticleSummary('Imageless Fallback');
     expect(summary.imageUrl).toBeNull();
     expect(summary.thumbnailUrl).toBeNull();
+  });
+
+  it('uses an explicitly embedded article image when Wikimedia has no page image', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const target = String(url);
+        if (target.includes('/api/rest_v1/page/summary/')) return jsonResponse(summaryBody());
+        if (target.includes('prop=pageimages')) return jsonResponse(pageImagesBody(null));
+        if (target.includes('prop=images%7Crevisions')) {
+          return jsonResponse({
+            query: {
+              pages: [
+                {
+                  pageid: 123,
+                  title: 'Jazz Fallback',
+                  images: [{ ns: 6, title: 'File:Jazz performance.jpg' }],
+                  revisions: [
+                    { slots: { main: { content: '[[File:Jazz performance.jpg|thumb]]' } } },
+                  ],
+                },
+              ],
+            },
+          });
+        }
+        if (target.includes('prop=imageinfo')) {
+          return jsonResponse({
+            query: {
+              pages: [
+                {
+                  pageid: 456,
+                  title: 'File:Jazz performance.jpg',
+                  imageinfo: [
+                    {
+                      url: 'https://upload.wikimedia.org/jazz-performance.jpg',
+                      thumburl: 'https://upload.wikimedia.org/jazz-performance-1000.jpg',
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+        }
+        throw new Error(`unexpected fetch: ${target}`);
+      }),
+    );
+
+    const summary = await getArticleSummary('Jazz Embedded Fallback');
+    expect(summary.imageUrl).toBe('https://upload.wikimedia.org/jazz-performance-1000.jpg');
+    expect(summary.thumbnailUrl).toBe('https://upload.wikimedia.org/jazz-performance-1000.jpg');
+  });
+
+  it('rejects template-only maps and unrelated files as image fallbacks', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const target = String(url);
+        expect(target).toContain('prop=images%7Crevisions');
+        return jsonResponse({
+          query: {
+            pages: [
+              {
+                pageid: 123,
+                title: 'Article',
+                images: [
+                  { ns: 6, title: 'File:Location map.png' },
+                  { ns: 6, title: 'File:Template decoration.jpg' },
+                ],
+                revisions: [
+                  { slots: { main: { content: 'Article text with no file reference.' } } },
+                ],
+              },
+            ],
+          },
+        });
+      }),
+    );
+
+    await expect(getArticleEmbeddedImageFallback('Article')).resolves.toBeNull();
   });
 });
 
