@@ -16,7 +16,6 @@
  */
 
 import { useRef, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -39,6 +38,7 @@ import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 
+import { PackOpener3D } from './pack-opener-3d';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { PackPurchasePanel } from './pack-purchase-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
@@ -134,16 +134,13 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
 /** The Standard Booster uses its real validated art instead of a procedural cover. */
 function StandardBoosterCover() {
   return (
-    <div
-      aria-hidden
-      className="relative isolate aspect-[.64] w-full max-w-56 overflow-hidden rounded-xl border border-white/35 shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl"
-    >
-      <Image
-        src="/img/packs/standard-blue-front.png"
-        alt=""
-        fill
-        sizes="(max-width: 640px) 50vw, 224px"
-        className="object-cover"
+    <div aria-hidden className="relative isolate aspect-[.64] w-full max-w-56 overflow-hidden">
+      <PackOpener3D
+        frontSrc="/img/packs/standard-blue-front.png"
+        backSrc="/img/packs/standard-blue-back.png"
+        cardCount={5}
+        interactive={false}
+        className="h-full w-full"
       />
     </div>
   );

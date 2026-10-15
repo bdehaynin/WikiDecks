@@ -49,6 +49,12 @@ export interface PackOpener3DProps {
    * that doesn't need to be inspected from other angles).
    */
   gesture?: 'drag' | 'tap';
+  /**
+   * Set `false` for a purely decorative render — e.g. a selection-screen
+   * thumbnail — with no pointer handling at all (not even `gesture="tap"`'s
+   * click-to-open) and no button semantics. Defaults to `true`.
+   */
+  interactive?: boolean;
   /** Fired once per completed tear, after the strip has flung away. */
   onOpened?: () => void;
   /** Fired the first time the player starts dragging the tear gesture. */
@@ -70,6 +76,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     cardCount,
     holo,
     gesture: gestureMode = 'drag',
+    interactive = true,
     onOpened,
     onTearStart,
     onFail,
@@ -241,6 +248,14 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     }),
     [],
   );
+
+  if (!interactive) {
+    return (
+      <div ref={hostRef} aria-hidden className={cn('relative', className)}>
+        <canvas ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
+      </div>
+    );
+  }
 
   return (
     <div

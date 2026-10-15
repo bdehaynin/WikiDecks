@@ -66,6 +66,7 @@ import { PackOpener3D, type PackOpener3DHandle } from '@/components/pack-opener-
   cardCount={10} // only affects how puffy the pack looks
   holo // omit or pass false for a plain-foil variant
   gesture="drag" // or "tap": no rotation, a single click/tap plays the full tear
+  interactive // false for a purely decorative thumbnail — no pointer handling, no button semantics
   onTearStart={() => playPackOpen()}
   onOpened={() => showReveal()}
   onFail={() => /* WebGL unavailable or context lost: fall back to the flat CSS pack */}
@@ -111,6 +112,12 @@ plays the existing pack-open SFX while `onOpened` hands off to the normal
 and its auto-timer chain automatically, so this never hard-blocks opening a
 pack. To put another pack on the 3D opener too, extend the `is3DEligible`
 check in `PackOpeningExperience` and give `Pack3DStage` that pack's own art.
+
+The pack-selection carousel (`pack-carousel.tsx`'s `PackCover`) also special-cases
+the Standard Booster: instead of the procedural CSS cover every other pack gets,
+it renders the same `<PackOpener3D>` with `interactive={false}` as a static
+thumbnail, so the selection screen shows the identical puffy, crimped, holographic
+render the player is about to open — not a flat crop of the front art.
 
 ## Known gaps versus a production integration
 
