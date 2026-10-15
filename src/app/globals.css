@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -18,27 +19,31 @@
   }
 
   body {
-    @apply bg-surface text-slate-200 antialiased;
+    @apply bg-surface text-slate-100 antialiased;
     background-image:
-      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(59, 130, 246, 0.12), transparent),
-      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(168, 85, 247, 0.08), transparent);
+      radial-gradient(ellipse 70% 45% at 85% -10%, rgba(52, 211, 153, 0.1), transparent),
+      radial-gradient(ellipse 50% 40% at 0% 20%, rgba(198, 167, 242, 0.06), transparent);
     background-attachment: fixed;
+  }
+
+  h1, h2, h3 {
+    @apply font-display tracking-tight;
   }
 
   /* Keyboard focus must always be visible - this is a keyboard-navigable game. */
   :focus-visible {
-    @apply outline-none ring-2 ring-blue-400 ring-offset-2 ring-offset-surface;
+    @apply outline-none ring-2 ring-emerald-400 ring-offset-2 ring-offset-surface;
   }
 
   ::selection {
-    @apply bg-blue-500/30 text-white;
+    @apply bg-emerald-400/30 text-white;
   }
 }
 
 @layer components {
   /* Panel used for every raised block in the app. */
   .panel {
-    @apply rounded-xl border border-surface-border bg-surface-raised/70 shadow-card backdrop-blur-sm;
+    @apply rounded-2xl border border-surface-border bg-surface-raised/70 shadow-card backdrop-blur-sm;
   }
 
   .panel-header {
@@ -50,7 +55,7 @@
   }
 
   .btn-primary {
-    @apply btn bg-blue-600 text-white hover:bg-blue-500;
+    @apply btn bg-emerald-400 text-slate-900 hover:bg-emerald-300;
   }
 
   .btn-ghost {
@@ -59,6 +64,14 @@
 }
 
 @layer utilities {
+  /* "blue" is now 1a's emerald, which is too light for white text to sit on. */
+  html.dark .bg-blue-500,
+  html.dark .bg-blue-600,
+  html:not(.dark) .bg-blue-500,
+  html:not(.dark) .bg-blue-600 {
+    color: #0f172a;
+  }
+
   /* Horizontal scroll strip that still works without JS. */
   .scrollbar-none {
     scrollbar-width: none;
@@ -109,8 +122,8 @@
   html:not(.dark) body {
     @apply bg-slate-100 text-slate-800;
     background-image:
-      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(59, 130, 246, 0.1), transparent),
-      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(168, 85, 247, 0.07), transparent);
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(52, 211, 153, 0.1), transparent),
+      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(52, 211, 153, 0.07), transparent);
   }
 
   html:not(.dark) :focus-visible {
