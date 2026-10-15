@@ -390,7 +390,7 @@ export function WikiCard({
         data-testid="card-body"
         className={cn(
           fullArt
-            ? 'relative flex flex-1 flex-col bg-transparent'
+            ? 'relative z-30 flex flex-1 flex-col bg-transparent'
             : 'absolute inset-x-0 bottom-0 top-[45%] z-20 flex flex-col',
         )}
       >
