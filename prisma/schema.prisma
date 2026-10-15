@@ -196,7 +196,7 @@ model Card {
   /// for rows minted before this column existed (re-seed fills it).
   extract         String   @default("")
   /// Raw thumbnail from the Wikipedia Page Summary API. May be a non-free
-  /// fair-use image for fictional characters and pop culture — see
+  /// fair-use image for fictional characters and pop culture â€” see
   /// `customImageUrl` below, which takes precedence wherever it is set.
   imageUrl        String?
   /// Legal override for the Wikipedia thumbnail. Takes precedence over
@@ -1199,6 +1199,7 @@ model CatalogueIndexSnapshot {
   states           CatalogueIndexState[]
   browse           CatalogueBrowseSnapshot?
   previews         CatalogueArticlePreview[]
+  enrichmentState CatalogueEnrichmentState?
 
   @@map("catalogue_index_snapshots")
 }
@@ -1253,6 +1254,24 @@ model CatalogueArticlePreview {
 
   @@id([snapshotId,pageId])
   @@map("catalogue_article_previews")
+}
+
+model CatalogueEnrichmentState {
+  snapshotId String @id @map("snapshot_id") @db.VarChar(32)
+  tierPosition Int @default(0) @map("tier_position")
+  cursorKey String? @map("cursor_key")
+  status String @default("idle")
+  processed BigInt @default(0)
+  inserted BigInt @default(0)
+  unavailable BigInt @default(0)
+  dailyDate DateTime @default(dbgenerated("((now() AT TIME ZONE 'UTC'::text))::date")) @map("daily_date") @db.Date
+  dailyAttempted Int @default(0) @map("daily_attempted")
+  retryAt DateTime? @map("retry_at") @db.Timestamptz
+  lastError String? @map("last_error") @db.VarChar(300)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz
+  snapshot CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id])
+
+  @@map("catalogue_enrichment_state")
 }
 
 model CatalogueBrowseChunk {

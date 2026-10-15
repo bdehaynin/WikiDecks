@@ -13,7 +13,7 @@ import { fetchRandomTitles, getCardProfiles } from '@/lib/wikipedia';
 import { persistProfile } from './wiki-card-resolver';
 import { growCatalogue } from './catalogue-growth';
 
-vi.mock('@/lib/prisma', () => ({ prisma: { card: { findMany: vi.fn() } } }));
+vi.mock('@/lib/prisma', () => ({ prisma: { card: { findMany: vi.fn() }, $queryRaw: vi.fn() } }));
 vi.mock('@/lib/wikipedia', () => ({ fetchRandomTitles: vi.fn(), getCardProfiles: vi.fn() }));
 vi.mock('./wiki-card-resolver', () => ({ persistProfile: vi.fn() }));
 
@@ -29,6 +29,7 @@ function profile(wikiTitle: string) {
 beforeEach(() => {
   vi.resetAllMocks();
   mockedFindMany.mockResolvedValue([] as never);
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([{ bytes: 0 }]);
 });
 
 afterEach(() => {
@@ -36,6 +37,12 @@ afterEach(() => {
 });
 
 describe('growCatalogue', () => {
+  it('preserves gameplay storage and makes no Wikimedia call above the ceiling', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ bytes: 700 * 1024 ** 2 }]);
+    const result = await growCatalogue(50, 10000);
+    expect(result.created).toBe(0);
+    expect(mockedTitles).not.toHaveBeenCalled();
+  });
   it('skips titles already in the catalogue before fetching their metrics', async () => {
     mockedTitles.mockResolvedValueOnce(['Already Stored', 'Brand New']);
     mockedFindMany.mockResolvedValueOnce([{ wikiTitle: 'Already Stored' }] as never);

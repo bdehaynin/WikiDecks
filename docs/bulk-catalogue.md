@@ -104,7 +104,7 @@ npx tsx scripts/publish-catalogue-previews.ts --mode=publish --target=production
 npx tsx scripts/verify-catalogue-previews.ts --production --expected-host=VERIFIED_PRODUCTION_HOST
 ```
 
-These are operator-run scripts, not passive jobs or model calls. They consume
+These CLI tools are operator-run scripts, not model calls. They consume
 Wikimedia requests and normal database storage/compute, with no AI API tokens.
 Keep the source exports and checkpoints to resume later. Do not schedule
 unbounded parallel enrichment or automatically expand batches past storage limits.
@@ -120,3 +120,74 @@ browse publication passed the same read-only checks, including 1,200 distinct
 entries across a chunk boundary. Database verification and metadata publication
 reports are saved in the ignored `.cache/` directory; keep them with the source
 artifacts for operational handoff.
+
+## Automatic ongoing enrichment
+
+Production schedules `/api/cron/catalogue-enrich` once daily at 05:00 UTC through
+Vercel Cron. This replaces the previous scheduled random-card growth call; the
+authenticated manual growth endpoint remains available. Daily scheduling fits
+the current Hobby plan and runs on Vercel even when the operator's computer is off.
+The existing `CRON_SECRET` protects the endpoint; no new credentials or AI/model
+calls are needed. Normal Vercel and Neon usage still applies.
+
+The worker reads candidates directly from the verified browsing index, starting
+with the highest rarity and descending indexed ATK. It skips already-screened
+records and saves its tier/cursor in `catalogue_enrichment_state` in Neon. No local
+SQLite export, local checkpoint file or fresh random-title feed is required.
+Metadata and cursor advancement commit together. Missing/deleted articles advance
+the cursor without creating a fake preview. A new source snapshot gets a separate
+state row automatically.
+
+Safety limits:
+
+- At most **1,000 attempted articles per UTC day**, reserved before HTTP so failed
+  or interrupted requests also count. The actual number completed can be lower.
+- One direct PostgreSQL session advisory lock, shared with the bulk metadata CLI,
+  prevents overlapping workers. The session closes in `finally`; a five-minute
+  idle-session timeout releases locks left by a terminated function.
+- One Wikimedia request at a time, at least one second between request starts,
+  at most 120 HTTP attempts per tick, descriptive User-Agent and `maxlag=5`.
+  `Retry-After`, rate limiting and maxlag backoff are respected. Cooldowns too long
+  for the function are persisted instead of slept through. Errors preserve the
+  unfinished cursor and cause a cooldown of at least an hour.
+- 210-second worker deadline inside a 300-second function, with 30 seconds reserved
+  before starting an HTTP request. Persistent state allows later ticks to resume.
+- Pause before total physical size of all non-template databases plus a conservative
+  batch reservation reaches **700 MiB**, below the verified **1 GiB branch quota**.
+  Storage is checked before fetching and again before committing metadata. The
+  manual metadata and card-growth tools use the same storage ceiling. This limits
+  background growth; gameplay storage still needs monitoring as players join.
+- Retry at most 100 incomplete artwork screenings per run, only after 24 hours.
+  A screened article without usable source artwork is not repeatedly fetched.
+  Existing valid artwork and sensitivity flags survive incomplete re-screening.
+
+Set `CATALOGUE_ENRICHMENT_ENABLED=false` in Vercel Production to pause the worker.
+The 700 MiB threshold is deliberately conservative and is changed in code only
+after checking the account's actual storage allowance. No automatic plan upgrades
+or paid infrastructure provisioning are performed. A storage-paused worker checks
+again on later daily ticks and can resume when adequate headroom is available.
+
+Vercel logs include a JSON summary with status, attempts, new rows, unavailable
+articles, storage size and any cooldown. The durable state can also be inspected
+read-only in Neon:
+
+```sql
+SELECT snapshot_id,status,processed,inserted,unavailable,daily_date,daily_attempted,
+       retry_at,last_error,updated_at
+FROM catalogue_enrichment_state;
+```
+
+The same implementation can be smoke-tested on isolated Preview:
+
+```powershell
+npx tsx scripts/run-catalogue-enrichment-tick.ts --target=preview --expected-host=VERIFIED_PREVIEW_HOST --max-articles=20 --seconds=90
+```
+
+Two consecutive Preview ticks on October 15, 2026 added 20 distinct previews
+each. Read-back confirmed 40 processed/new records, quota usage 40 and a persisted
+Ultra Rare cursor. Tests cover quota/cooldown persistence, lock exclusion, atomic
+checkpointing, failure rollback, time/HTTP budgets and storage growth during HTTP.
+
+Policy references: [Vercel Cron management](https://vercel.com/docs/cron-jobs/manage-cron-jobs),
+[Wikimedia API etiquette](https://www.mediawiki.org/wiki/API:Etiquette),
+[Wikimedia rate limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits).

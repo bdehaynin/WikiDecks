@@ -11,7 +11,7 @@
       "schedule": "0 0 * * 1"
     },
     {
-      "path": "/api/cron/catalogue-grow",
+      "path": "/api/cron/catalogue-enrich",
       "schedule": "0 5 * * *"
     }
   ],

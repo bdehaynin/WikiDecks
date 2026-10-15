@@ -47,12 +47,16 @@ export class WikimediaBatchError extends Error {
     super(message);
   }
 }
+export class WikimediaBatchBudgetError extends WikimediaBatchError {}
 
 export function createWikimediaBatchClient(
   options: {
     fetcher?: typeof fetch;
     pause?: (ms: number) => Promise<void>;
     minDelayMs?: number;
+    /** Scheduled runs must yield before their serverless deadline or HTTP budget. */
+    deadline?: number;
+    maxRequests?: number;
     onRetry?: (event: { attempt: number; delayMs: number; status: number }) => void;
   } = {},
 ) {
@@ -60,11 +64,30 @@ export function createWikimediaBatchClient(
   const sleep = options.pause ?? pause;
   const minimum = options.minDelayMs ?? 1000;
   let lastRequest = 0;
+  let requests = 0;
+  function ensureBudget(delay = 0) {
+    if (
+      requests >= (options.maxRequests ?? Infinity) ||
+      Date.now() + delay + 30000 >= (options.deadline ?? Infinity)
+    )
+      throw new WikimediaBatchBudgetError('Metadata run reached its request/time budget.', 0);
+  }
+  async function backoff(delay: number, status: number) {
+    if (Date.now() + delay + 30000 >= (options.deadline ?? Infinity))
+      throw new WikimediaBatchError(
+        'Wikimedia backoff exceeds this run; resume later.',
+        status,
+        Date.now() + delay,
+      );
+    await sleep(delay);
+  }
   async function query(origin: string, parameters: Record<string, string>) {
     for (let attempt = 0; attempt < 5; attempt++) {
       const wait = minimum - (Date.now() - lastRequest);
+      ensureBudget(Math.max(0, wait));
       if (wait > 0) await sleep(wait);
       lastRequest = Date.now();
+      requests += 1;
       let response: Response;
       try {
         response = await fetcher(
@@ -84,7 +107,7 @@ export function createWikimediaBatchClient(
             'Wikimedia metadata connection failed; the batch was not committed.',
             0,
           );
-        await sleep(2000 * 2 ** attempt);
+        await backoff(2000 * 2 ** attempt, 0);
         continue;
       }
       const retry = response.headers.get('retry-after');
@@ -109,7 +132,7 @@ export function createWikimediaBatchClient(
             response.status,
             Date.now() + retryDelay,
           );
-        await sleep(retryDelay);
+        await backoff(retryDelay, response.status);
         continue;
       }
       if (!response.ok || data?.error)
@@ -180,6 +203,7 @@ export function createWikimediaBatchClient(
             cllimit: 'max',
           });
         } catch (error) {
+          if (error instanceof WikimediaBatchBudgetError) throw error;
           if (error instanceof WikimediaBatchError && error.retryAt) throw error;
           screened = false;
         }

@@ -23,6 +23,7 @@ import { prisma } from '@/lib/prisma';
 import { fetchRandomTitles } from '@/lib/wikipedia';
 import { getEnvironmentCardProfiles as getCardProfiles } from './environment-card-profiles';
 import { persistProfile } from './wiki-card-resolver';
+import { hasCatalogueStorageHeadroom } from './catalogue-storage';
 
 /** `list=random` hands back at most 10 titles per call (see `fetchRandomTitles`). */
 const RANDOM_TITLES_PER_FETCH = 10;
@@ -67,6 +68,10 @@ export async function growCatalogue(
   const seenThisRun = new Set<string>();
 
   while (created < targetNew && Date.now() - startedAt < budgetMs) {
+    const space = await prisma.$queryRaw<
+      { bytes: number }[]
+    >`SELECT SUM(pg_database_size(oid))::float8 AS bytes FROM pg_database WHERE NOT datistemplate`;
+    if (!hasCatalogueStorageHeadroom(Number(space[0]?.bytes), RANDOM_TITLES_PER_FETCH)) break;
     let titles: string[];
     try {
       titles = await fetchRandomTitles(RANDOM_TITLES_PER_FETCH);
