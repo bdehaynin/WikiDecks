@@ -14,10 +14,10 @@ export default function PackOpener3DDevPage() {
       <div className="max-w-md text-center">
         <h1 className="text-xl font-bold text-white">3D Pack Opener — Playground</h1>
         <p className="mt-2 text-sm text-slate-400">
-          Drag anywhere to rotate. Swipe along the top edge to tear it open. Placeholder art
-          lives at <code className="text-slate-300">public/img/pack-demo-front.svg</code> and{' '}
-          <code className="text-slate-300">pack-demo-back.svg</code> — swap those (or pass
-          different URLs) to re-skin.
+          Drag anywhere to rotate. Swipe along the top edge to tear it open. Placeholder art lives
+          at <code className="text-slate-300">public/img/pack-demo-front.svg</code> and{' '}
+          <code className="text-slate-300">pack-demo-back.svg</code> — swap those (or pass different
+          URLs) to re-skin.
         </p>
       </div>
       <PackOpener3DDemo />

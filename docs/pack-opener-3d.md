@@ -65,6 +65,7 @@ import { PackOpener3D, type PackOpener3DHandle } from '@/components/pack-opener-
   backSrc="/img/packs/standard-back.webp"
   cardCount={10} // only affects how puffy the pack looks
   holo // omit or pass false for a plain-foil variant
+  gesture="drag" // or "tap": no rotation, a single click/tap plays the full tear
   onTearStart={() => playPackOpen()}
   onOpened={() => showReveal()}
   onFail={() => /* WebGL unavailable or context lost: fall back to the flat CSS pack */}
@@ -92,6 +93,24 @@ placeholder art at `public/img/pack-demo-front.svg` / `-back.svg` (original artw
 made for this component, not Kosmora's) and a "Tear it open" button wired to the ref
 handle for a deterministic test of the tear/fling/spark sequence without needing a
 precise swipe gesture.
+
+## Production integration: the Standard Booster
+
+`pack-opening-experience.tsx` wires this in for exactly one pack:
+`STANDARD_BOOSTER_DEFINITION.id` (`'free-booster'`, displayed as "Standard
+Booster") — every other `PackDefinition` still gets the flat CSS `AutoCutPack`.
+When the opening's pack matches, the `sealed`/`tearing` stage renders
+`Pack3DStage` instead: a `gesture="tap"` `<PackOpener3D>` (no drag-to-rotate —
+a single click/tap plays the full tear) using the validated art at
+`public/img/packs/standard-blue-front.png` / `-back.png` (designed with
+Claude Design, not placeholder art). The component's own auto-cut timer chain
+is skipped for this pack — it waits for the tap instead — and `onTearStart`
+plays the existing pack-open SFX while `onOpened` hands off to the normal
+`peeking` → `browser` phases on the same cadence the CSS pack uses. `onFail`
+(WebGL unavailable, or `prefers-reduced-motion`) falls back to `AutoCutPack`
+and its auto-timer chain automatically, so this never hard-blocks opening a
+pack. To put another pack on the 3D opener too, extend the `is3DEligible`
+check in `PackOpeningExperience` and give `Pack3DStage` that pack's own art.
 
 ## Known gaps versus a production integration
 

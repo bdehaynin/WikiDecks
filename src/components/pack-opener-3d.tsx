@@ -4,7 +4,8 @@
  * components/pack-opener-3d.tsx
  * ---------------------------------------------------------------------------
  * Interactive 3D foil booster pack: drag to rotate, swipe along the top edge
- * to tear it open. Built around `PackEngine` (see lib/packs3d/engine.ts) —
+ * to tear it open (or, with `gesture="tap"`, a single click/tap plays the
+ * full tear). Built around `PackEngine` (see lib/packs3d/engine.ts) —
  * a procedurally-shaped mesh with a hand-rolled holographic-foil shader, not
  * an imported 3D model, so re-skinning it is just swapping `frontSrc` /
  * `backSrc` for your own card-back art.
@@ -41,6 +42,13 @@ export interface PackOpener3DProps {
   cardCount?: number;
   /** Disable the holographic shimmer for a plain-foil variant. */
   holo?: boolean;
+  /**
+   * `'drag'` (default): drag anywhere to rotate, swipe the top edge to tear.
+   * `'tap'`: no rotation — a single click/tap anywhere plays the full tear
+   * instantly, for a simpler "tap to open" flow (e.g. on a fixed pack art
+   * that doesn't need to be inspected from other angles).
+   */
+  gesture?: 'drag' | 'tap';
   /** Fired once per completed tear, after the strip has flung away. */
   onOpened?: () => void;
   /** Fired the first time the player starts dragging the tear gesture. */
@@ -61,6 +69,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     aspect,
     cardCount,
     holo,
+    gesture: gestureMode = 'drag',
     onOpened,
     onTearStart,
     onFail,
@@ -151,7 +160,13 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skinKey]);
 
+  function playTearOpen(dir: 1 | -1 = 1) {
+    callbacks.current.onTearStart?.();
+    engineRef.current?.setTear(1, dir, 1, true);
+  }
+
   function pointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (gestureMode === 'tap') return;
     const host = hostRef.current;
     const engine = engineRef.current;
     if (!host || !engine) return;
@@ -174,6 +189,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   }
 
   function pointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    if (gestureMode === 'tap') return;
     const host = hostRef.current;
     const engine = engineRef.current;
     const g = gesture.current;
@@ -194,6 +210,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   }
 
   function pointerUp() {
+    if (gestureMode === 'tap') return;
     const g = gesture.current;
     if (g.mode === 'rotate') {
       engineRef.current?.release();
@@ -204,13 +221,22 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     g.mode = null;
   }
 
+  const tapped = useRef(false);
+  function tapOpen() {
+    if (tapped.current) return;
+    tapped.current = true;
+    playTearOpen();
+  }
+  function tapKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    tapOpen();
+  }
+
   useImperativeHandle(
     ref,
     () => ({
-      tearOpen: (dir = 1) => {
-        callbacks.current.onTearStart?.();
-        engineRef.current?.setTear(1, dir, 1, true);
-      },
+      tearOpen: (dir = 1) => playTearOpen(dir),
       faceFront: () => engineRef.current?.faceFront(),
     }),
     [],
@@ -222,11 +248,17 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       role="button"
       tabIndex={0}
       aria-label="Open booster pack"
-      className={cn('relative touch-none select-none', className)}
-      onPointerDown={pointerDown}
-      onPointerMove={pointerMove}
-      onPointerUp={pointerUp}
-      onPointerCancel={pointerUp}
+      className={cn(
+        'relative touch-none select-none',
+        gestureMode === 'tap' && 'cursor-pointer',
+        className,
+      )}
+      onPointerDown={gestureMode === 'tap' ? undefined : pointerDown}
+      onPointerMove={gestureMode === 'tap' ? undefined : pointerMove}
+      onPointerUp={gestureMode === 'tap' ? undefined : pointerUp}
+      onPointerCancel={gestureMode === 'tap' ? undefined : pointerUp}
+      onClick={gestureMode === 'tap' ? tapOpen : undefined}
+      onKeyDown={gestureMode === 'tap' ? tapKeyDown : undefined}
     >
       <canvas ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
     </div>
