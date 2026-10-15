@@ -153,17 +153,38 @@ export function CatalogView() {
 
   return (
     <div className="space-y-6">
-      {sourceIndex?.browseReady ? (
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
+        {sourceIndex?.browseReady ? (
+          <button
+            className="btn-ghost"
+            onClick={() => {
+              setWishlistOnly(false);
+              setCreatedOnly(false);
+            }}
+          >
+            Browse all indexed articles
+          </button>
+        ) : (
+          <span />
+        )}
         <button
-          className="btn-ghost"
-          onClick={() => {
-            setWishlistOnly(false);
-            setCreatedOnly(false);
-          }}
+          type="button"
+          onClick={() => setWishlistOnly((value) => !value)}
+          disabled={!session?.user}
+          aria-pressed={wishlistOnly}
+          aria-label="Show wishlist only"
+          title={
+            session?.user ? 'Show cards on your wishlist' : 'Sign in to filter your wishlist'
+          }
+          className={cn(
+            'btn-ghost',
+            wishlistOnly && 'border-rose-400/50 bg-rose-400/10 text-rose-300',
+          )}
         >
-          Browse all indexed articles
+          <Heart className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />{' '}
+          Wishlist
         </button>
-      ) : null}
+      </div>
       <section className="panel p-4" aria-label="Catalog statistics">
         {sourceArticleCount !== null || sourceIndex ? (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-surface-border pb-4">
@@ -248,23 +269,6 @@ export function CatalogView() {
             <option value="def-desc">Defense: highest first</option>
             <option value="def-asc">Defense: lowest first</option>
           </select>
-          <button
-            type="button"
-            onClick={() => setWishlistOnly((value) => !value)}
-            disabled={!session?.user}
-            aria-pressed={wishlistOnly}
-            aria-label="Show wishlist only"
-            title={
-              session?.user ? 'Show cards on your wishlist' : 'Sign in to filter your wishlist'
-            }
-            className={cn(
-              'btn-ghost',
-              wishlistOnly && 'border-rose-400/50 bg-rose-400/10 text-rose-300',
-            )}
-          >
-            <Heart className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />{' '}
-            Wishlist
-          </button>
         </div>
         <RarityFilters
           selected={rarities}
