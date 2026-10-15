@@ -433,11 +433,13 @@ export function CardDetailsModal({
           role="dialog"
           aria-modal="true"
           aria-label={`Details for ${card.displayTitle}`}
-          className="panel relative grid max-h-[92vh] w-full max-w-4xl gap-4 overflow-y-auto p-4 sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
+          className="panel relative grid max-h-[92vh] w-full max-w-5xl gap-4 overflow-y-auto p-4 sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
           onClick={(event) => event.stopPropagation()}
         >
-          {/* -------------------------------------------------- Left: preview */}
-          <div className="mx-auto w-full min-w-0 max-w-[18rem] md:max-w-none">
+          {/* -------------------------------------------------- Left: preview.
+              Generous bleed around the card so tilt overshoot and spilling
+              starlight never trip the dialog scrollbar. */}
+          <div className="mx-auto w-full min-w-0 max-w-[20rem] p-3 md:max-w-none">
             <WikiCard
               card={{
                 ...card,
@@ -467,6 +469,7 @@ export function CardDetailsModal({
               }
               interactive={false}
               size="lg"
+              tilt
             />
           </div>
 

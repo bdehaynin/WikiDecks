@@ -213,6 +213,19 @@ describe('CardDetailsModal details', () => {
     expect(screen.getByText('0.07')).toBeDefined();
   });
 
+  it('enables the 3D tilt on the preview card', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={OWNER}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('card-glare')).toBeDefined();
+  });
+
   it('closes on Escape and on backdrop click', () => {
     const onClose = vi.fn();
     render(
@@ -764,7 +777,7 @@ describe('card variants', () => {
     expect(container.querySelector('.card-holo-foil-overlay')).not.toBeNull();
   });
 
-  it('renders the gold Legendary badge on the golden face', () => {
+  it('renders the gold Legendary badge on the gold-dressed face', () => {
     const { container } = render(
       <WikiCard
         card={{
@@ -774,9 +787,12 @@ describe('card variants', () => {
         }}
       />,
     );
-    // Gold badge, golden face.
+    // Gold badge, gold border frame (the article itself carries no background).
     expect(screen.getByTitle('Legendary').className).toContain('bg-[#7c5200]');
-    expect(container.querySelector('article')?.className).toContain('bg-[#ffdd94]');
+    expect(container.querySelector('article')?.getAttribute('style')).toBeNull();
+    expect(screen.getByTestId('legendary-border').getAttribute('style')).toContain(
+      'legendary-gold.png',
+    );
     // No variant badges leak onto a standard Legendary printing.
     expect(screen.queryByTestId('variant-full-art')).toBeNull();
     expect(screen.queryByTestId('variant-shiny')).toBeNull();
@@ -784,29 +800,36 @@ describe('card variants', () => {
 });
 
 describe('card backgrounds', () => {
-  it('paints the zoomed backplate under the face with a contrast scrim', () => {
+  it('veils the face with the tier motif under a contrast scrim', () => {
     render(<WikiCard card={{ ...testCard(), rarity: 'ULTRA_RARE', rarityLabel: 'Ultra Rare' }} />);
-    const backplate = screen.getByTestId('card-backplate');
-    expect(backplate.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.png');
-    expect(backplate.className).toMatch(/scale-\[1\.8\]/);
+    expect(screen.getByTestId('card-pattern').getAttribute('style')).toContain(
+      '/card-backgrounds/ultra_rare.png',
+    );
     expect(screen.getByTestId('card-body-scrim')).toBeDefined();
   });
 
-  it('maps every rarity to its own asset', () => {
+  it('maps every rarity border to its own asset (Legendary goes gold)', () => {
     const tiers = [
       ['COMMON', 'common.png'],
       ['PC', 'uncommon.png'],
       ['RARE', 'rare.png'],
       ['SUPER_RARE', 'super_rare.png'],
       ['ULTRA_RARE', 'ultra_rare.png'],
-      ['LEGENDARY', 'legendary.png'],
     ] as const;
     for (const [rarity, file] of tiers) {
-      const { unmount } = render(
+      const { container, unmount } = render(
         <WikiCard card={{ ...testCard(), rarity, rarityLabel: rarity }} />,
       );
-      expect(screen.getByTestId('card-backplate').getAttribute('style')).toContain(file);
+      expect(container.querySelector('article')?.getAttribute('style')).toContain(file);
       unmount();
     }
+    const legendary = render(
+      <WikiCard card={{ ...testCard(), rarity: 'LEGENDARY', rarityLabel: 'Legendary' }} />,
+    );
+    expect(legendary.container.querySelector('article')?.getAttribute('style')).toBeNull();
+    expect(screen.getByTestId('legendary-border').getAttribute('style')).toContain(
+      'legendary-gold.png',
+    );
+    legendary.unmount();
   });
 });

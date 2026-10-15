@@ -30,3 +30,19 @@ export const CARD_BACKGROUNDS: Record<RarityTier, string> = {
 export function cardBackgroundUrl(rarity: RarityTier): string {
   return CARD_BACKGROUNDS[rarity] ?? CARD_BACKGROUNDS.COMMON;
 }
+
+/**
+ * Border-band background per tier. Every tier reuses its face motif except
+ * Legendary, whose frame is the baked gold recast of the oil-slick marble
+ * (`legendary-gold.png`: same waves, warm metallic gold) - the frame is
+ * what carries rarity the hardest.
+ */
+export const CARD_BORDER_BACKGROUNDS: Record<RarityTier, string> = {
+  ...CARD_BACKGROUNDS,
+  LEGENDARY: '/card-backgrounds/legendary-gold.png',
+} as const;
+
+/** Border-band URL for a tier (falls back to Common for unknown input). */
+export function cardBorderBackgroundUrl(rarity: RarityTier): string {
+  return CARD_BORDER_BACKGROUNDS[rarity] ?? CARD_BORDER_BACKGROUNDS.COMMON;
+}
