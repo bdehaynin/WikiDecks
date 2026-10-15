@@ -28,6 +28,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
+import { STANDARD_BOOSTER_CARD_COUNT, STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { RARITY_LABELS, rarityRank } from '@/lib/scoring';
@@ -46,6 +47,15 @@ import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { PackQuickListModal } from './pack-quick-list-modal';
+import { PackOpener3D } from './pack-opener-3d';
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 /** True when a pull earns the dramatic treatment: Legendary is the ceiling. */
 export function isLegendaryReveal(rarity: RarityTier | undefined): boolean {
@@ -74,6 +84,15 @@ export function PackOpeningExperience({
   const { mat, room, selectMat, selectRoom } = useStageCosmetics();
   const completed = useRef(false);
 
+  // The Standard Booster gets the interactive 3D opener; every other pack
+  // keeps the flat CSS pack for now. Falls back automatically if WebGL is
+  // unavailable, or for players who asked for less motion.
+  const is3DEligible = opening.pack.id === STANDARD_BOOSTER_DEFINITION.id;
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => setReducedMotion(prefersReducedMotion()), []);
+  const use3D = is3DEligible && !webglFailed && !reducedMotion;
+
   const total = opening.cards.length;
   function cardAt(position: number): DisplayCard | undefined {
     const card = opening.cards[position];
@@ -95,18 +114,18 @@ export function PackOpeningExperience({
     setDetails(null);
     setListing(null);
     setFavorites({});
+    setWebglFailed(false);
     completed.current = false;
   }, [opening.seed, opening.cards]);
 
   // Hands-free opening chain: laser cut, foil tear, peek, stacked browser.
   // Timings zero out for reduced-motion players (instant cut). The tear
   // plays the pack-opening SFX; the ambient loop runs for the sequence.
+  // The 3D pack (`use3D`) skips this entirely — it waits for the player's
+  // tap instead of auto-cutting, and drives its own phase change below.
   useEffect(() => {
-    const reduced =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const pace = reduced ? 0 : 1;
+    if (use3D) return;
+    const pace = prefersReducedMotion() ? 0 : 1;
     const timers: ReturnType<typeof setTimeout>[] = [
       // Sealed (laser sweep) -> tearing.
       setTimeout(() => setPhase('tearing'), 750 * pace),
@@ -118,12 +137,36 @@ export function PackOpeningExperience({
     return () => {
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [opening.seed]);
+  }, [opening.seed, use3D]);
 
-  // Foil tear SFX lands exactly on the tearing phase.
+  // Foil tear SFX lands exactly on the tearing phase (non-3D path only —
+  // the 3D path plays it from `handle3DTearStart` instead, right on tap).
   useEffect(() => {
-    if (phase === 'tearing') void playPackOpen();
-  }, [phase, opening.seed]);
+    if (!use3D && phase === 'tearing') void playPackOpen();
+  }, [phase, opening.seed, use3D]);
+
+  // The 3D pack reports its own tear/open moments instead of a timer chain.
+  function handle3DTearStart() {
+    void playPackOpen();
+  }
+  function handle3DOpened() {
+    setPhase('peeking');
+  }
+  function handle3DFail() {
+    // WebGL unavailable or the context died mid-session: fall back to the
+    // flat CSS pack, which then resumes the normal auto-cut timer chain.
+    setWebglFailed(true);
+  }
+
+  // Once the 3D tear hands off to 'peeking', carry on to 'browser' on the
+  // same cadence the flat pack uses (the auto-timer chain above is skipped
+  // for `use3D`, so this is its one remaining step).
+  useEffect(() => {
+    if (!use3D || phase !== 'peeking') return;
+    const pace = prefersReducedMotion() ? 0 : 1;
+    const timer = setTimeout(() => setPhase('browser'), 900 * pace);
+    return () => clearTimeout(timer);
+  }, [use3D, phase, opening.seed]);
 
   const [soundEnabled] = useSoundEnabled();
   // Stop immediately on mute (including another tab), hidden pages or unmount.
@@ -223,7 +266,15 @@ export function PackOpeningExperience({
         </span>
       </div>
 
-      {phase === 'sealed' || phase === 'tearing' ? (
+      {use3D ? (
+        phase === 'sealed' ? (
+          <Pack3DStage
+            onTearStart={handle3DTearStart}
+            onOpened={handle3DOpened}
+            onFail={handle3DFail}
+          />
+        ) : null
+      ) : phase === 'sealed' || phase === 'tearing' ? (
         <AutoCutPack name={opening.pack.name} total={total} tearing={phase === 'tearing'} />
       ) : null}
 
@@ -465,6 +516,37 @@ function bestPullLabel(opening: PackOpening): string {
     if (!best || rarityRank(rarity) > rarityRank(best)) best = rarity;
   }
   return best ? RARITY_LABELS[best] : '-';
+}
+
+/**
+ * The interactive 3D Standard Booster: tap/click anywhere to tear it open
+ * (see `PackOpener3D` — no drag-to-rotate here, just the tear). Only the
+ * Standard Booster uses this; every other pack still gets `AutoCutPack`.
+ */
+function Pack3DStage({
+  onTearStart,
+  onOpened,
+  onFail,
+}: {
+  onTearStart: () => void;
+  onOpened: () => void;
+  onFail: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-4 py-6" aria-live="polite">
+      <PackOpener3D
+        frontSrc="/img/packs/standard-blue-front.png"
+        backSrc="/img/packs/standard-blue-back.png"
+        gesture="tap"
+        cardCount={STANDARD_BOOSTER_CARD_COUNT}
+        onTearStart={onTearStart}
+        onOpened={onOpened}
+        onFail={onFail}
+        className="h-[360px] w-56"
+      />
+      <p className="text-xs text-slate-400">Tap the pack to open it</p>
+    </div>
+  );
 }
 
 function AutoCutPack({ name, total, tearing }: { name: string; total: number; tearing: boolean }) {
