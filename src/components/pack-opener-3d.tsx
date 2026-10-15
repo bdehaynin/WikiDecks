@@ -59,6 +59,8 @@ export interface PackOpener3DProps {
   onOpened?: () => void;
   /** Fired the first time the player starts dragging the tear gesture. */
   onTearStart?: () => void;
+  /** Fired once the engine has finished loading textures and can render/tear. */
+  onReady?: () => void;
   /** Fired if WebGL isn't available or the context is lost — fall back to a flat image/CSS pack. */
   onFail?: (error: unknown) => void;
   className?: string;
@@ -79,6 +81,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     interactive = true,
     onOpened,
     onTearStart,
+    onReady,
     onFail,
     className,
   }: PackOpener3DProps,
@@ -95,8 +98,8 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     cut: number;
     torn: boolean;
   }>({ mode: null, startX: 0, startY: 0, dir: null, cut: 0, torn: false });
-  const callbacks = useRef({ onOpened, onTearStart, onFail });
-  callbacks.current = { onOpened, onTearStart, onFail };
+  const callbacks = useRef({ onOpened, onTearStart, onReady, onFail });
+  callbacks.current = { onOpened, onTearStart, onReady, onFail };
 
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -112,6 +115,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
         aspect,
         cardCount,
         holo,
+        onReady: () => callbacks.current.onReady?.(),
         onFail: (error) => callbacks.current.onFail?.(error),
         onTornComplete: () => callbacks.current.onOpened?.(),
       });
@@ -157,6 +161,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       aspect,
       cardCount,
       holo,
+      onReady: () => callbacks.current.onReady?.(),
       onFail: (error) => callbacks.current.onFail?.(error),
       onTornComplete: () => callbacks.current.onOpened?.(),
     });
