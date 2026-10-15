@@ -121,7 +121,10 @@ entries across a chunk boundary. Database verification and metadata publication
 reports are saved in the ignored `.cache/` directory; keep them with the source
 artifacts for operational handoff.
 
-## Automatic ongoing enrichment
+## Initial Vercel scheduling
+
+The following records the initial implementation. The separate worker below
+supersedes the daily Vercel schedule after its first successful GitHub run.
 
 Production schedules `/api/cron/catalogue-enrich` once daily at 05:00 UTC through
 Vercel Cron. This replaces the previous scheduled random-card growth call; the
@@ -191,3 +194,65 @@ checkpointing, failure rollback, time/HTTP budgets and storage growth during HTT
 Policy references: [Vercel Cron management](https://vercel.com/docs/cron-jobs/manage-cron-jobs),
 [Wikimedia API etiquette](https://www.mediawiki.org/wiki/API:Etiquette),
 [Wikimedia rate limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits).
+
+## Separate scheduled worker: 10,000 attempts per day
+
+`.github/workflows/catalogue-enrichment.yml` runs on a standard GitHub-hosted
+Ubuntu runner daily at **07:17 UTC**. Scheduling is best-effort and may be delayed.
+The website stays on Vercel Hobby. Once the GitHub smoke test passes, remove the
+Vercel catalog-enrichment cron entry; auction and guild jobs remain unchanged.
+
+The worker uses `scripts/run-catalogue-worker.ts` and the same verified source
+index, durable cursor, advisory lock, atomic metadata commits and sensitivity
+screening as the original job. The database constraint and code limit allow at
+most **10,000 attempted articles per UTC day** across all callers. Attempts are
+reserved before HTTP, including failures; completed entries can be fewer. The
+quota resets correctly even if a long job crosses UTC midnight. No AI calls are
+made and no operator computer needs to remain online.
+
+Only the available runtime and request _count_ are expanded: at most 55 minutes
+and 3,600 HTTP attempts in the standalone process, within a 60-minute Actions job.
+Request starts are still at least one second apart and remain serial. `maxlag`,
+Retry-After, short exponential backoff and the **700 MiB storage pause** remain.
+Cooldowns exceeding one minute are persisted and yield the run instead of holding
+a runner asleep. Database heartbeats before HTTP keep the session lock alive;
+losing that connection stops further Wikimedia requests. Orphaned sessions still
+expire after five idle minutes. Storage is checked before fetching and committing.
+
+The worker has its own SQL-created `wikidecks_catalogue_worker` role, with at most
+two database connections. It can SELECT the verified source/browse index and
+SELECT/INSERT/UPDATE only catalog previews and enrichment state. It cannot read
+users, update ownership or balances, change index activation, create tables or
+inherit Neon's administrator privileges. The migration creates it with NOLOGIN;
+its password is provisioned separately. Startup rejects owner credentials and
+unexpectedly broad worker privileges. No website Stripe/auth/owner credentials
+belong in GitHub.
+
+Two encrypted repository secrets supply the restricted pooled/direct URLs:
+`CATALOGUE_WORKER_DATABASE_URL` and `CATALOGUE_WORKER_DATABASE_URL_UNPOOLED`.
+Secrets are exposed only to the enrichment step, after dependency installation
+and Prisma client generation. The workflow uses pinned official action commits,
+a read-only GitHub token, no saved checkout credentials, no PR/push triggers,
+main-only execution, and concurrency control. It produces logs and a job summary,
+without uploaded artifacts or dependency caches.
+
+Set repository variable **`CATALOGUE_WORKER_ENABLED=false`** or disable the workflow
+to pause future runs. To stop an active run, cancel it in Actions; its last
+committed cursor is retained. Vercel's environment kill switch applies only to
+the retained manual Vercel endpoint, not to this separate process.
+
+The hard daily scheduled timeout accounts for at most 1,860 runner minutes in a
+31-day month, before any additional manual runs or other account workflows.
+GitHub's base allowance is 2,000 standard-runner minutes for private repositories.
+No billing plan or spending budget is changed automatically. Runtime/HTTP limits,
+GitHub availability, Wikimedia backoff and storage can reduce daily throughput.
+The storage ceiling remains 700 MiB until the Neon allowance is actually upgraded
+and the threshold is explicitly reviewed; it never automatically purchases capacity.
+
+The role and quota migration was tested on Preview, and the worker added 20 real
+previews using restricted credentials. A manual workflow dispatch with
+`max_articles=100` validates the actual hosted runner before the full daily target.
+
+References: [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions),
+[Actions secrets](https://docs.github.com/en/rest/actions/secrets),
+[Neon roles](https://neon.com/docs/manage/roles).

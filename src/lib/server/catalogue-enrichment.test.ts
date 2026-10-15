@@ -21,6 +21,35 @@ function client(responses: Response[]) {
   return { fetcher, pause, api: createWikimediaBatchClient({ fetcher, pause, minDelayMs: 0 }) };
 }
 describe('bulk catalog enrichment', () => {
+  it('yields long cooldowns even in the long-running worker', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(new Response('', { status: 429, headers: { 'Retry-After': '600' } }));
+    const pause = vi.fn(async () => {});
+    const api = createWikimediaBatchClient({
+      fetcher,
+      pause,
+      deadline: Date.now() + 3300000,
+      maxBackoffMs: 60000,
+    });
+    await expect(api.enrich([{ pageId: 1, wikiTitle: 'Example' }])).rejects.toMatchObject({
+      retryAt: expect.any(Number),
+    });
+    expect(pause).not.toHaveBeenCalled();
+  });
+  it('stops requests if the worker loses its database heartbeat', async () => {
+    const fetcher = vi.fn();
+    const api = createWikimediaBatchClient({
+      fetcher,
+      beforeRequest: async () => {
+        throw new Error('Connection lost');
+      },
+    });
+    await expect(api.enrich([{ pageId: 1, wikiTitle: 'Example' }])).rejects.toThrow(
+      'Connection lost',
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it('yields long Retry-After values instead of overrunning a scheduled function', async () => {
     const fetcher = vi
       .fn()

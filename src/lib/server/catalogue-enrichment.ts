@@ -57,6 +57,8 @@ export function createWikimediaBatchClient(
     /** Scheduled runs must yield before their serverless deadline or HTTP budget. */
     deadline?: number;
     maxRequests?: number;
+    maxBackoffMs?: number;
+    beforeRequest?: () => Promise<void>;
     onRetry?: (event: { attempt: number; delayMs: number; status: number }) => void;
   } = {},
 ) {
@@ -73,7 +75,10 @@ export function createWikimediaBatchClient(
       throw new WikimediaBatchBudgetError('Metadata run reached its request/time budget.', 0);
   }
   async function backoff(delay: number, status: number) {
-    if (Date.now() + delay + 30000 >= (options.deadline ?? Infinity))
+    if (
+      delay > (options.maxBackoffMs ?? Infinity) ||
+      Date.now() + delay + 30000 >= (options.deadline ?? Infinity)
+    )
       throw new WikimediaBatchError(
         'Wikimedia backoff exceeds this run; resume later.',
         status,
@@ -86,6 +91,8 @@ export function createWikimediaBatchClient(
       const wait = minimum - (Date.now() - lastRequest);
       ensureBudget(Math.max(0, wait));
       if (wait > 0) await sleep(wait);
+      await options.beforeRequest?.();
+      ensureBudget();
       lastRequest = Date.now();
       requests += 1;
       let response: Response;

@@ -1,0 +1,50 @@
+name: Daily catalog enrichment
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+    inputs:
+      max_articles:
+        description: 'Maximum articles this run (shared daily ceiling: 10000)'
+        required: false
+        default: '10000'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalogue-production-enrichment
+  cancel-in-progress: false
+
+jobs:
+  enrich:
+    if: github.ref == 'refs/heads/main' && github.repository == 'bdehaynin/WikiDecks' && vars.CATALOGUE_WORKER_ENABLED != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies without credentials
+        run: npm ci --ignore-scripts
+      - name: Generate database client without credentials
+        env:
+          DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
+        run: npx --no-install prisma generate
+      - name: Enrich public catalog metadata
+        env:
+          DATABASE_URL: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL_UNPOOLED }}
+          VERCEL_ENV: production
+          NEON_BRANCH: production
+          WIKIDECKS_SOURCE_INDEX_ENABLED: 'true'
+          WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST: ep-blue-firefly-b4basz32.c-6.us-east-2.aws.neon.tech
+          WIKIMEDIA_USER_AGENT: 'WikiDecks/1.0 (https://wiki-decks.com; scheduled catalog enrichment)'
+          MAX_ARTICLES: ${{ inputs.max_articles || '10000' }}
+        run: npx --no-install tsx scripts/run-catalogue-worker.ts --max-articles="$MAX_ARTICLES" --minutes=55

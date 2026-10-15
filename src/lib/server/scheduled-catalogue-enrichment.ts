@@ -12,7 +12,8 @@ import {
 } from './catalogue-enrichment';
 import { hasCatalogueStorageHeadroom } from './catalogue-storage';
 
-export const DAILY_ENRICHMENT_LIMIT = 1000;
+export const DAILY_ENRICHMENT_LIMIT = 10000;
+export const CATALOGUE_WORKER_ROLE = 'wikidecks_catalogue_worker';
 const tiers = [...RARITY_TIERS].reverse();
 interface Progress {
   tier_position: number;
@@ -43,6 +44,7 @@ export async function runScheduledCatalogueEnrichment(
   options: {
     budgetMs?: number;
     maxArticles?: number;
+    execution?: 'vercel' | 'external-worker';
     wikipedia?: Pick<ReturnType<typeof createWikimediaBatchClient>, 'enrich'>;
     client?: Client;
   } = {},
@@ -67,14 +69,16 @@ export async function runScheduledCatalogueEnrichment(
     ];
   if (!host) throw new Error('Enrichment requires an independently verified database host.');
   const connectionString = assertSourceIndexTarget(process.env, host, target);
-  const deadline = Date.now() + Math.min(210000, Math.max(0, options.budgetMs ?? 210000));
+  const external = options.execution === 'external-worker';
+  if (external && new URL(connectionString).username !== CATALOGUE_WORKER_ROLE)
+    throw new Error('The external worker requires its dedicated restricted database role.');
+  const maximumDuration = external ? 55 * 60000 : 210000;
+  const deadline =
+    Date.now() + Math.min(maximumDuration, Math.max(0, options.budgetMs ?? maximumDuration));
   const maximum = Math.min(
     DAILY_ENRICHMENT_LIMIT,
-    Math.max(1, Math.floor(options.maxArticles ?? DAILY_ENRICHMENT_LIMIT)),
+    Math.max(1, Math.floor(options.maxArticles ?? (external ? DAILY_ENRICHMENT_LIMIT : 1000))),
   );
-  const wikipedia =
-    options.wikipedia ??
-    createWikimediaBatchClient({ minDelayMs: 1000, deadline, maxRequests: 120 });
   const client =
     options.client ??
     new Client({
@@ -82,6 +86,20 @@ export async function runScheduledCatalogueEnrichment(
       application_name: 'wikidecks-scheduled-catalogue-enrichment',
       connectionTimeoutMillis: 15000,
       query_timeout: 15000,
+    });
+  const wikipedia =
+    options.wikipedia ??
+    createWikimediaBatchClient({
+      minDelayMs: 1000,
+      deadline,
+      maxRequests: external ? 3600 : 120,
+      maxBackoffMs: 60000,
+      // Keep the session lock alive during long batches. A dead connection stops HTTP.
+      beforeRequest: external
+        ? async () => {
+            await client.query('SELECT 1');
+          }
+        : undefined,
     });
   await client.connect();
   let locked = false;
@@ -118,9 +136,10 @@ export async function runScheduledCatalogueEnrichment(
   ) {
     await client.query('BEGIN');
     try {
-      // Activation cannot race this commit; network work happens outside the transaction.
+      // Writes are scoped to this immutable snapshot. The worker has SELECT-only
+      // access to activation state, so it cannot take FOR SHARE (requires UPDATE).
       const active = await client.query(
-        'SELECT active_snapshot_id FROM catalogue_index_state WHERE id=1 FOR SHARE',
+        'SELECT active_snapshot_id FROM catalogue_index_state WHERE id=1',
       );
       if (active.rows[0]?.active_snapshot_id !== index!.id)
         throw new Error('Source snapshot changed during enrichment.');
@@ -158,6 +177,23 @@ export async function runScheduledCatalogueEnrichment(
     await client.query("SET TIME ZONE 'UTC'");
     // An orphaned connection cannot retain the lock indefinitely after a hard timeout.
     await client.query("SET idle_session_timeout='300000'");
+    if (external) {
+      const privileges = await client.query(`SELECT current_user AS role,
+        pg_has_role(current_user,'neon_superuser','MEMBER') AS administrator,
+        has_table_privilege(current_user,'users','SELECT') AS reads_users,
+        has_table_privilege(current_user,'user_cards','UPDATE') AS updates_ownership,
+        has_schema_privilege(current_user,'public','CREATE') AS creates_tables`);
+      const access = privileges.rows[0];
+      if (
+        !access ||
+        access.role !== CATALOGUE_WORKER_ROLE ||
+        access.administrator ||
+        access.reads_users ||
+        access.updates_ownership ||
+        access.creates_tables
+      )
+        throw new Error('The external worker database role has unexpected privileges.');
+    }
     const lock = await client.query(
       'SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',
       [`wikidecks:catalogue-enrichment:${index.id}`],
@@ -191,7 +227,7 @@ export async function runScheduledCatalogueEnrichment(
     let repaired = 0;
     while (Date.now() + 30000 < deadline) {
       const daily = await client.query(
-        'SELECT daily_attempted FROM catalogue_enrichment_state WHERE snapshot_id=$1',
+        'SELECT CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END AS daily_attempted FROM catalogue_enrichment_state WHERE snapshot_id=$1',
         [index.id],
       );
       if (daily.rows[0].daily_attempted >= DAILY_ENRICHMENT_LIMIT)
@@ -247,7 +283,7 @@ export async function runScheduledCatalogueEnrichment(
       }
       // Reserve before HTTP, so crashes and failures also consume the daily quota.
       const quota = await client.query(
-        `UPDATE catalogue_enrichment_state SET daily_attempted=daily_attempted+$2,updated_at=NOW() WHERE snapshot_id=$1 AND daily_attempted+$2<=$3 RETURNING daily_attempted`,
+        `UPDATE catalogue_enrichment_state SET daily_attempted=(CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END)+$2,daily_date=CURRENT_DATE,updated_at=NOW() WHERE snapshot_id=$1 AND (CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END)+$2<=$3 RETURNING daily_attempted`,
         [index.id, candidates.length, DAILY_ENRICHMENT_LIMIT],
       );
       if (!quota.rowCount) return await pause('daily-limit');

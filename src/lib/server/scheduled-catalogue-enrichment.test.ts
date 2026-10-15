@@ -7,7 +7,11 @@ vi.mock('./source-index-import-guard', () => ({
 vi.mock('./catalogue-browse', () => ({ decodeBrowseChunk: vi.fn() }));
 import { getActiveSourceIndex } from './catalogue-source-index';
 import { decodeBrowseChunk } from './catalogue-browse';
-import { runScheduledCatalogueEnrichment } from './scheduled-catalogue-enrichment';
+import {
+  runScheduledCatalogueEnrichment,
+  DAILY_ENRICHMENT_LIMIT,
+} from './scheduled-catalogue-enrichment';
+import { assertSourceIndexTarget } from './source-index-import-guard';
 import { WikimediaBatchError, WikimediaBatchBudgetError } from './catalogue-enrichment';
 import { AUTOMATED_CATALOGUE_MAX_BYTES, hasCatalogueStorageHeadroom } from './catalogue-storage';
 
@@ -28,6 +32,7 @@ function run() {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(assertSourceIndexTarget).mockReturnValue('postgres://verified');
   vi.stubEnv('WIKIDECKS_EXPECTED_PREVIEW_DATABASE_HOST', 'verified');
   vi.stubEnv('VERCEL_ENV', 'preview');
   vi.stubEnv('CATALOGUE_ENRICHMENT_ENABLED', 'true');
@@ -64,13 +69,13 @@ beforeEach(() => {
         rows: [{ tier_position: 0, cursor_key: cursor, daily_attempted: daily, retry_at: retry }],
         rowCount: 1,
       };
-    if (sql.startsWith('SELECT daily_attempted'))
+    if (sql.startsWith('SELECT CASE WHEN daily_date'))
       return { rows: [{ daily_attempted: daily }], rowCount: 1 };
     if (sql.includes('pg_database_size')) return { rows: [{ bytes }], rowCount: 1 };
     if (sql.startsWith('SELECT * FROM catalogue_browse_chunks')) return { rows: [{}], rowCount: 1 };
     if (sql.startsWith('SELECT page_id FROM'))
       return { rows: known.map((page_id) => ({ page_id })), rowCount: known.length };
-    if (sql.startsWith('UPDATE catalogue_enrichment_state SET daily_attempted=daily_attempted+')) {
+    if (sql.includes('RETURNING daily_attempted')) {
       daily += Number(args[1]);
       return { rows: [{ daily_attempted: daily }], rowCount: 1 };
     }
@@ -105,8 +110,24 @@ it('honors persisted backoff and daily quotas across invocations', async () => {
   retry = new Date(Date.now() + 86400000);
   expect((await run()).status).toBe('backoff');
   retry = null;
-  daily = 1000;
+  daily = DAILY_ENRICHMENT_LIMIT;
   expect((await run()).status).toBe('daily-limit');
+  expect(enrich).not.toHaveBeenCalled();
+});
+it('requires dedicated credentials for the separate worker before connecting', async () => {
+  vi.mocked(assertSourceIndexTarget).mockReturnValue('postgres://neondb_owner@verified/neondb');
+  await expect(
+    runScheduledCatalogueEnrichment({ client, execution: 'external-worker' }),
+  ).rejects.toThrow('dedicated restricted');
+  expect(client.connect).not.toHaveBeenCalled();
+});
+it('rejects unexpectedly broad privileges even when the role name is correct', async () => {
+  vi.mocked(assertSourceIndexTarget).mockReturnValue(
+    'postgres://wikidecks_catalogue_worker@verified/neondb',
+  );
+  await expect(
+    runScheduledCatalogueEnrichment({ client, execution: 'external-worker' }),
+  ).rejects.toThrow('unexpected privileges');
   expect(enrich).not.toHaveBeenCalled();
 });
 it('reserves quota before HTTP and atomically commits metadata with its cursor', async () => {
