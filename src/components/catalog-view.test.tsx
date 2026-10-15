@@ -27,6 +27,7 @@ vi.mock('@/lib/api-client', () => ({
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
   getCatalogue: vi.fn(),
+  getCatalogueSourceStats: vi.fn(),
   getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
   discoverCard: vi.fn(),
   toDisplayCard: (card: Record<string, unknown>) => ({
@@ -37,7 +38,12 @@ vi.mock('@/lib/api-client', () => ({
   }),
 }));
 
-import { discoverCard, getCatalogue, type PurchasedCard } from '@/lib/api-client';
+import {
+  discoverCard,
+  getCatalogue,
+  getCatalogueSourceStats,
+  type PurchasedCard,
+} from '@/lib/api-client';
 
 const mockedCatalogue = vi.mocked(getCatalogue);
 const mockedDiscover = vi.mocked(discoverCard);
@@ -71,6 +77,7 @@ const EMPTY_BOARD = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getCatalogueSourceStats).mockResolvedValue({ articleCount: 7_123_456 });
   window.localStorage.clear();
 });
 
@@ -79,6 +86,58 @@ afterEach(() => {
 });
 
 describe('CatalogView paging', () => {
+  it('shows full indexed rarity populations without confusing them with minted totals', async () => {
+    vi.mocked(getCatalogueSourceStats).mockResolvedValue({
+      articleCount: 7_123_456,
+      index: {
+        eligibleArticles: 6_801_873,
+        windowStart: '2026-09-01',
+        windowEnd: '2026-09-30',
+        countByRarity: {
+          COMMON: 4_000_000,
+          PC: 1_000_000,
+          RARE: 700_000,
+          SUPER_RARE: 250_000,
+          ULTRA_RARE: 47_000,
+          LEGENDARY: 3000,
+        },
+      },
+    });
+    mockedCatalogue.mockResolvedValue({
+      ...EMPTY_BOARD,
+      catalogueCount: 2246,
+      countByRarity: { LEGENDARY: 8 },
+    });
+    render(<CatalogView />);
+    expect(await screen.findByText('3,000')).toBeTruthy();
+    expect(screen.getByText('6,801,873 eligible articles indexed by rarity.')).toBeTruthy();
+    expect(await screen.findByText('2,246')).toBeTruthy();
+    expect(
+      screen.getByText(/Source rarity counts use human pageviews from 2026-09-01/),
+    ).toBeTruthy();
+  });
+  it('distinguishes the full Wikipedia library from minted catalog cards', async () => {
+    mockedCatalogue.mockResolvedValue({ ...EMPTY_BOARD, catalogueCount: 2246 });
+    render(<CatalogView />);
+    expect(await screen.findByText('7,123,456')).toBeTruthy();
+    expect(screen.getByText('English Wikipedia articles to explore')).toBeTruthy();
+    expect(await screen.findByText('2,246')).toBeTruthy();
+    expect(screen.getByText('Cards in catalog')).toBeTruthy();
+  });
+
+  it('keeps browsing available when Wikipedia statistics fail', async () => {
+    vi.mocked(getCatalogueSourceStats).mockRejectedValue(new Error('Upstream unavailable'));
+    mockedCatalogue.mockResolvedValue({
+      ...EMPTY_BOARD,
+      cards: [catalogueCard('c-1', 'Ada Lovelace')],
+      totalCount: 1,
+      returnedCount: 1,
+    });
+    render(<CatalogView />);
+    expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
+    expect(screen.queryByText('English Wikipedia articles to explore')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
   it('offers more while cards remain and appends the next page', async () => {
     mockedCatalogue
       .mockResolvedValueOnce({

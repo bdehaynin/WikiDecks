@@ -6,8 +6,13 @@
  *
  * Rules that keep the economy honest:
  *
- * - Local stock always wins: minting only covers tiers with *zero* unused
- *   local cards, and a minted card whose natural rarity misses the target
+ * - Local stock always wins, but "stock" means a healthy pool, not a single
+ *   card: minting covers any requested tier below `MIN_STOCK_PER_TIER`, not
+ *   only tiers with zero unused local cards. A tier that stops minting the
+ *   moment it has one card never grows past that one card, and every later
+ *   pack re-deals the same few titles - the catalogue is meant to approach
+ *   the full span of English Wikipedia through ordinary play, not freeze at
+ *   the curated seed. A minted card whose natural rarity misses the target
  *   is discarded (never force-assigned - rarity stays readership-derived,
  *   so outcomes can never be forced all-Legendary).
  * - Bounded: at most `MAX_MINTS_PER_OPENING` slots mint per opening, each
@@ -26,20 +31,30 @@
  */
 
 import { RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { randomInt } from 'node:crypto';
 import type { DisplayCard } from '@/lib/card-types';
 import { fetchRandomTitles } from '@/lib/wikipedia';
 import { getOrCreateWikiCard } from './wiki-card-resolver';
+import { getActiveSourceIndex, sampleSourceIndexArticle } from './catalogue-source-index';
 
 /** Random-title candidates examined per missing slot. */
-export const MAX_MINT_CANDIDATES = 5;
+export const MAX_MINT_CANDIDATES = 8;
 /** Bound the extra discovery lookup on a normally stocked opening. */
-export const MAX_PACK_DISCOVERY_CANDIDATES = 2;
+export const MAX_PACK_DISCOVERY_CANDIDATES = 5;
 /** Minted slots per opening (bounds upstream latency). */
-export const MAX_MINTS_PER_OPENING = 3;
+export const MAX_MINTS_PER_OPENING = 5;
+/**
+ * Local cards a tier needs before top-ups stop targeting it. Set above the
+ * draw pool's per-tier sample size (`MAX_PACK_DRAW_CANDIDATES` in
+ * `server/cards.ts`, currently 15) so a "stocked" tier still deals real
+ * variety instead of the same handful of cards every time.
+ */
+export const MIN_STOCK_PER_TIER = 25;
 
 /**
- * Which requested tiers need minting: distinct tiers, ladder order, with
- * zero local stock. Tiers with stock - even a single card - draw locally.
+ * Which requested tiers need minting: distinct tiers, ladder order, below
+ * `MIN_STOCK_PER_TIER`. A tier at or above the floor already has enough
+ * local variety and draws locally without minting.
  */
 export function planPackTopUps(
   requested: readonly RarityTier[],
@@ -47,7 +62,7 @@ export function planPackTopUps(
 ): RarityTier[] {
   const missing = new Set<RarityTier>();
   for (const tier of requested) {
-    if ((stockByTier[tier] ?? 0) <= 0) missing.add(tier);
+    if ((stockByTier[tier] ?? 0) < MIN_STOCK_PER_TIER) missing.add(tier);
   }
   return RARITY_TIERS.filter((tier) => missing.has(tier));
 }
@@ -91,7 +106,16 @@ export async function mintCardForTier(
 ): Promise<DisplayCard | null> {
   let titles: string[];
   try {
-    titles = await fetchRandomTitles(MAX_MINT_CANDIDATES);
+    const source = await getActiveSourceIndex();
+    if (source) {
+      titles = [];
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const article = await sampleSourceIndexArticle(tier);
+        if (article && !usedWikiTitles.has(article.wikiTitle)) titles.push(article.wikiTitle);
+      }
+    } else {
+      titles = await fetchRandomTitles(MAX_MINT_CANDIDATES);
+    }
   } catch {
     return null;
   }
@@ -128,7 +152,17 @@ export async function mintPackDiscoveryCard(
 
   let titles: string[];
   try {
-    titles = await fetchRandomTitles(MAX_PACK_DISCOVERY_CANDIDATES);
+    const source = await getActiveSourceIndex();
+    if (source) {
+      titles = [];
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const tier = requested[randomInt(requested.length)]!;
+        const article = await sampleSourceIndexArticle(tier);
+        if (article && !alreadyInPool.has(article.wikiTitle)) titles.push(article.wikiTitle);
+      }
+    } else {
+      titles = await fetchRandomTitles(MAX_PACK_DISCOVERY_CANDIDATES);
+    }
   } catch {
     return null;
   }

@@ -41,7 +41,8 @@ import { CARD_POOL } from '../src/lib/card-pool';
 import { SEED_TITLES } from '../src/lib/seed-titles';
 import { isSensitiveArticle } from '../src/lib/sensitivity';
 import { prisma } from '../src/lib/prisma';
-import { getCardProfiles, getImageFileCategories, type CardProfile } from '../src/lib/wikipedia';
+import { getImageFileCategories, type CardProfile } from '../src/lib/wikipedia';
+import { getEnvironmentCardProfiles as getCardProfiles } from '../src/lib/server/environment-card-profiles';
 import { rarityRank } from '../src/lib/scoring';
 import { categoryPopularity, primaryCategoryFor } from '../src/lib/categories/popular';
 import { resolvePrimarySet } from '../src/lib/categories/navbox';
@@ -172,6 +173,7 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         qualitySource: profile.qualitySource ?? 'fallback',
         revisionId: profile.revisionId ?? null,
         statsVersion: 2,
+        statsSourceIndexId: profile.statsSourceIndexId ?? null,
         atk: profile.atk,
         def: profile.def,
         pageviews: profile.pageviews,
@@ -198,6 +200,7 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
         qualitySource: profile.qualitySource ?? 'fallback',
         revisionId: profile.revisionId ?? null,
         statsVersion: 2,
+        statsSourceIndexId: profile.statsSourceIndexId ?? null,
         atk: profile.atk,
         def: profile.def,
         pageviews: profile.pageviews,

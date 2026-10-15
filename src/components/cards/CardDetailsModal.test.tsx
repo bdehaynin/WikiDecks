@@ -554,13 +554,14 @@ describe('CardDetailsModal owner actions', () => {
     fireEvent.click(screen.getByRole('button', { name: /sell on auction house/i }));
     await screen.findByRole('button', { name: 'Start auction' });
     expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '10 min' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start auction' }));
     await waitFor(() =>
       expect(createAuction).toHaveBeenCalledWith({
         userCardId: 'copy-1',
-        startingBid: 50,
+        startingBid: 10,
         buyoutPrice: null,
-        durationHours: 72,
+        durationHours: 1 / 6,
       }),
     );
     expect(changed).toHaveBeenCalledTimes(1);
@@ -599,7 +600,7 @@ describe('CardDetailsModal owner actions', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
-    expect(screen.getByText(/cancel this card’s auction before discarding/i)).toBeDefined();
+    expect(screen.getByText(/locked by auction/i)).toBeDefined();
     expect(mockedDust).not.toHaveBeenCalled();
   });
 

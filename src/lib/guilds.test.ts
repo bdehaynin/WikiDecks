@@ -88,7 +88,7 @@ describe('parseGuildInput', () => {
   });
 
   it('caps descriptions at a tagline', () => {
-    expect(parseGuildInput({ name: 'ABC', description: 'x'.repeat(281) })).toEqual({
+    expect(parseGuildInput({ name: 'ABC', description: 'x'.repeat(201) })).toEqual({
       ok: false,
       reason: 'DESCRIPTION_TOO_LONG',
     });
@@ -148,13 +148,13 @@ describe('parseMessageInput', () => {
       ok: false,
       reason: 'CONTENT_REQUIRED',
     });
-    expect(parseMessageInput({ content: 'x'.repeat(501) })).toEqual({
+    expect(parseMessageInput({ content: 'x'.repeat(1001) })).toEqual({
       ok: false,
       reason: 'CONTENT_TOO_LONG',
     });
-    expect(parseMessageInput({ content: 'x'.repeat(500) })).toEqual({
+    expect(parseMessageInput({ content: 'x'.repeat(1000) })).toEqual({
       ok: true,
-      content: 'x'.repeat(500),
+      content: 'x'.repeat(1000),
     });
   });
 });
@@ -298,7 +298,7 @@ describe('giftPointsForRarity', () => {
       giftPointsForRarity('ULTRA_RARE'),
       giftPointsForRarity('LEGENDARY'),
     ] as const;
-    expect(ladder).toEqual([5, 8, 12, 20, 35, 60]);
+    expect(ladder).toEqual([100, 200, 300, 500, 1000, 2000]);
     for (let i = 1; i < ladder.length; i += 1) {
       expect(ladder[i]).toBeGreaterThan(ladder[i - 1] as number);
     }

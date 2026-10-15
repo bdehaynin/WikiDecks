@@ -215,6 +215,7 @@ model Card {
   qualitySource   String?
   revisionId      Int?
   statsVersion    Int      @default(0)
+  statsSourceIndexId String? @map("stats_source_index_id") @db.VarChar(32)
   atk             Int      @default(10)
   def             Int      @default(10)
   /// 30-day pageview total at the time the card was generated.
@@ -1175,4 +1176,51 @@ model GuildGiftReceipt {
 
   @@unique([userId, day])
   @@map("guild_gift_receipts")
+}
+
+/// Immutable source index; Preview calibration never writes Production cards.
+model CatalogueIndexSnapshot {
+  id               String                @id @db.VarChar(32)
+  status           String                @default("loading")
+  sourceMonth      String                @map("source_month") @db.VarChar(7)
+  articleDumpDate  String                @map("article_dump_date") @db.VarChar(8)
+  windowStart      DateTime              @map("window_start") @db.Date
+  windowEnd        DateTime              @map("window_end") @db.Date
+  eligibleArticles Int                   @map("eligible_articles")
+  chunkSize        Int                   @map("chunk_size")
+  countByRarity    Json                  @map("count_by_rarity")
+  thresholds       Json
+  sourcesMetadata  Json                  @map("sources_metadata")
+  contentSha256    String                @map("content_sha256") @db.Char(64)
+  compressedBytes  BigInt                @map("compressed_bytes")
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  activatedAt      DateTime?             @map("activated_at") @db.Timestamptz
+  chunks           CatalogueIndexChunk[]
+  states           CatalogueIndexState[]
+
+  @@map("catalogue_index_snapshots")
+}
+
+model CatalogueIndexChunk {
+  snapshotId String                 @map("snapshot_id") @db.VarChar(32)
+  rarity     String
+  chunkIndex Int                    @map("chunk_index")
+  cardCount  Int                    @map("card_count") @db.SmallInt
+  rawBytes   Int                    @map("raw_bytes")
+  sha256     String                 @db.Char(64)
+  payload    Bytes
+  snapshot   CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@id([snapshotId, rarity, chunkIndex])
+  @@map("catalogue_index_chunks")
+}
+
+model CatalogueIndexState {
+  id               Int                     @id @default(1)
+  branchKey        String                  @default("vercel-preview") @map("branch_key")
+  activeSnapshotId String?                 @map("active_snapshot_id") @db.VarChar(32)
+  updatedAt        DateTime                @default(now()) @map("updated_at") @db.Timestamptz
+  activeSnapshot   CatalogueIndexSnapshot? @relation(fields: [activeSnapshotId], references: [id])
+
+  @@map("catalogue_index_state")
 }

@@ -85,3 +85,41 @@ describe('discard confirmation', () => {
     expect(mocks.discard).not.toHaveBeenCalled();
   });
 });
+
+it('pages in groups of 50 and resets to the first page when filtering untagged cards', async () => {
+  mocks.load.mockImplementation(async (query: { offset: number }) => ({
+    cards: [
+      {
+        id: `card-${query.offset}`,
+        userCardId: `copy-${query.offset}`,
+        displayTitle: 'Earth',
+        variant: { isShiny: false, isFullArt: false },
+        tags: [],
+        inAuction: false,
+        isFavorite: false,
+      },
+    ],
+    totalCount: 101,
+    filteredCount: 101,
+    coins: 10,
+    userTags: [],
+    userCollections: [],
+  }));
+  render(<CollectionView />);
+  expect(await screen.findByText('Page 1 / 3')).toBeTruthy();
+  expect(mocks.load).toHaveBeenCalledWith(
+    expect.objectContaining({ limit: 50, offset: 0, sort: 'rarity' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(await screen.findByText('Page 2 / 3')).toBeTruthy();
+  expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50 }));
+  fireEvent.change(document.getElementById('collection-tag')!, {
+    target: { value: '__UNTAGGED__' },
+  });
+  await waitFor(() =>
+    expect(mocks.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({ untagged: true, offset: 0 }),
+    ),
+  );
+  expect(await screen.findByText('Page 1 / 3')).toBeTruthy();
+});

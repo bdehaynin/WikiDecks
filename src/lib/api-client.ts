@@ -2177,6 +2177,15 @@ export interface CatalogueResult {
   suggestions: WikipediaSuggestionView[];
 }
 
+/** English Wikipedia's source library, independent of minted cards and filters. */
+export interface CatalogueSourceStats {
+  articleCount: number | null;
+  index?: { eligibleArticles: number; countByRarity: Record<RarityTier, number>; windowStart: string; windowEnd: string };
+}
+export function getCatalogueSourceStats(): Promise<CatalogueSourceStats> {
+  return request<{ articleCount: number }>('/api/catalog/source-stats');
+}
+
 export function getCatalogue(query: CatalogueQuery = {}): Promise<CatalogueResult> {
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set('q', query.q.trim());

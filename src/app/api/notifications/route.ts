@@ -5,9 +5,7 @@
  *
  * Aggregates actionable events from systems that already record them:
  * outbid auctions, incoming friend requests, incoming pending trades,
- * tactical duel challenges and group-battle room invites. Guild invites
- * have no inbox in this engine (guilds join directly), so they are
- * deliberately absent - not silently empty.
+ * tactical duel challenges and group-battle room invites. Guild invitations link to the guild inbox.
  *
  * Read state is device-local (`lib/notifications.ts` compares `createdAt`
  * against a stored watermark): no table, no migration, and guests simply
@@ -31,7 +29,8 @@ export interface NotificationItem {
     | 'duel_challenge'
     | 'room_invite'
     | 'wishlist'
-    | 'sale';
+    | 'sale'
+    | 'guild_invite';
   title: string;
   detail: string;
   href: string;
@@ -45,100 +44,121 @@ export async function GET() {
   }
 
   try {
-    const [myBids, friendRequests, tradeOffers, challenges, invites, wishlistLots, recentSales] =
-      await Promise.all([
-        prisma.bid.findMany({
-          where: { bidderId: userId, auction: { status: 'ACTIVE' } },
-          select: {
-            amount: true,
-            createdAt: true,
-            auction: {
-              select: {
-                id: true,
-                currentBid: true,
-                highestBidderId: true,
-                expiresAt: true,
-                updatedAt: true,
-                userCard: { select: { card: { select: { displayTitle: true } } } },
-              },
+    const [
+      myBids,
+      friendRequests,
+      tradeOffers,
+      challenges,
+      invites,
+      wishlistLots,
+      recentSales,
+      wikiChallenges,
+      guildInvites,
+    ] = await Promise.all([
+      prisma.bid.findMany({
+        where: { bidderId: userId, auction: { status: 'ACTIVE' } },
+        select: {
+          amount: true,
+          createdAt: true,
+          auction: {
+            select: {
+              id: true,
+              currentBid: true,
+              highestBidderId: true,
+              expiresAt: true,
+              updatedAt: true,
+              userCard: { select: { card: { select: { displayTitle: true } } } },
             },
           },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-        }),
-        prisma.friendship.findMany({
-          where: { addresseeId: userId, status: 'PENDING' },
-          select: {
-            id: true,
-            createdAt: true,
-            requester: { select: { username: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      prisma.friendship.findMany({
+        where: { addresseeId: userId, status: 'PENDING' },
+        select: {
+          id: true,
+          createdAt: true,
+          requester: { select: { username: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      prisma.trade.findMany({
+        where: { receiverId: userId, status: 'PENDING' },
+        select: {
+          id: true,
+          createdAt: true,
+          sender: { select: { username: true } },
+          _count: { select: { offeredCards: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      prisma.tacticalDuel.findMany({
+        where: { opponentId: userId, status: 'CHALLENGED' },
+        select: {
+          id: true,
+          createdAt: true,
+          challenger: { select: { username: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      prisma.roomInvite.findMany({
+        where: { inviteeId: userId, status: 'PENDING' },
+        select: {
+          id: true,
+          createdAt: true,
+          inviter: { select: { username: true } },
+          room: { select: { code: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      // Wanted articles currently on the block (not my own listings).
+      prisma.auction.findMany({
+        where: {
+          status: 'ACTIVE',
+          sellerId: { not: userId },
+          userCard: {
+            card: { profileWantedBy: { some: { userId, notify: true } } },
           },
-          orderBy: { createdAt: 'desc' },
-          take: 20,
-        }),
-        prisma.trade.findMany({
-          where: { receiverId: userId, status: 'PENDING' },
-          select: {
-            id: true,
-            createdAt: true,
-            sender: { select: { username: true } },
-            _count: { select: { offeredCards: true } },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 20,
-        }),
-        prisma.tacticalDuel.findMany({
-          where: { opponentId: userId, status: 'CHALLENGED' },
-          select: {
-            id: true,
-            createdAt: true,
-            challenger: { select: { username: true } },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 20,
-        }),
-        prisma.roomInvite.findMany({
-          where: { inviteeId: userId, status: 'PENDING' },
-          select: {
-            id: true,
-            createdAt: true,
-            inviter: { select: { username: true } },
-            room: { select: { code: true } },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 20,
-        }),
-        // Wanted articles currently on the block (not my own listings).
-        prisma.auction.findMany({
-          where: {
-            status: 'ACTIVE',
-            sellerId: { not: userId },
-            userCard: {
-              card: { profileWantedBy: { some: { userId, notify: true } } },
-            },
-          },
-          select: {
-            id: true,
-            currentBid: true,
-            startingBid: true,
-            createdAt: true,
-            userCard: { select: { card: { select: { displayTitle: true } } } },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-        }),
-        prisma.auction.findMany({
-          where: { sellerId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
-          select: {
-            id: true,
-            currentBid: true,
-            updatedAt: true,
-            userCard: { select: { card: { select: { displayTitle: true } } } },
-          },
-          orderBy: { updatedAt: 'desc' },
-          take: 20,
-        }),
-      ]);
+        },
+        select: {
+          id: true,
+          currentBid: true,
+          startingBid: true,
+          createdAt: true,
+          userCard: { select: { card: { select: { displayTitle: true } } } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      prisma.auction.findMany({
+        where: { sellerId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
+        select: {
+          id: true,
+          currentBid: true,
+          updatedAt: true,
+          userCard: { select: { card: { select: { displayTitle: true } } } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 20,
+      }),
+      prisma.wikiBattle.findMany({
+        where: { opponentId: userId, status: 'pending', expiresAt: { gt: new Date() } },
+        select: { id: true, createdAt: true, challenger: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      prisma.guildInvitation.findMany({
+        where: { inviteeId: userId },
+        include: { guild: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+    ]);
 
     // Latest bid per auction wins; only auctions I no longer lead qualify.
     const latestByAuction = new Map<string, (typeof myBids)[number]>();
@@ -147,21 +167,25 @@ export async function GET() {
     }
 
     const notifications: NotificationItem[] = [];
-    const wikiChallenges = await prisma.wikiBattle.findMany({
-      where: { opponentId: userId, status: 'pending', expiresAt: { gt: new Date() } },
-      select: { id: true, createdAt: true, challenger: { select: { username: true } } },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    });
-    for (const challenge of wikiChallenges)
+    for (const invite of guildInvites)
       notifications.push({
-        id: 'battle:' + challenge.id,
+        id: `guild:${invite.id}`,
+        kind: 'guild_invite',
+        title: `Invitation to ${invite.guild.name}`,
+        detail: 'Join your friends in a guild.',
+        href: '/guilds',
+        createdAt: invite.createdAt.toISOString(),
+      });
+    for (const challenge of wikiChallenges) {
+      notifications.push({
+        id: `battle:${challenge.id}`,
         kind: 'duel_challenge',
-        title: 'Battle challenge from ' + challenge.challenger.username,
+        title: `Battle challenge from ${challenge.challenger.username}`,
         detail: 'Accept the challenge, then choose your three-card deck.',
-        href: '/battle/' + challenge.id,
+        href: `/battle/${challenge.id}`,
         createdAt: challenge.createdAt.toISOString(),
       });
+    }
 
     for (const bid of latestByAuction.values()) {
       if (bid.auction.highestBidderId === userId) continue;

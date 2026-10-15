@@ -43,6 +43,7 @@ const KIND_ICON = {
   trade_offer: Swords,
   duel_challenge: Zap,
   room_invite: Users,
+  guild_invite: Users,
   wishlist: Heart,
   sale: Coins,
 } as const;

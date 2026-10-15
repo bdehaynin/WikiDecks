@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPublicInventory } from '@/lib/server/trades';
 import { GET } from './route';
 
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn(async () => null) }));
+vi.mock('@/lib/server/profile-access', () => ({ canViewProfile: vi.fn(async () => true) }));
 vi.mock('@/lib/server/trades', () => ({ getPublicInventory: vi.fn() }));
 
 const mockedInventory = vi.mocked(getPublicInventory);

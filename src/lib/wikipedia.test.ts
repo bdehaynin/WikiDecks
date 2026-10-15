@@ -19,6 +19,7 @@ import {
   getImageFileCategories,
   getPageImageFallback,
   searchWikipediaTitles,
+  getWikipediaArticleCount,
 } from './wikipedia';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -57,8 +58,47 @@ function pageImagesBody(source: string | null) {
   };
 }
 
+function articleFilesBody(
+  titles: string[],
+  content = titles.map((title) => `[[${title}]]`).join('\n'),
+) {
+  return {
+    query: {
+      pages: [
+        {
+          images: titles.map((title) => ({ title })),
+          revisions: [{ slots: { main: { content } } }],
+        },
+      ],
+    },
+  };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('getWikipediaArticleCount', () => {
+  it('uses content articles rather than all pages', async () => {
+    const fetch = vi.fn(async (url: string | URL) => {
+      const params = new URL(String(url)).searchParams;
+      expect(params.get('meta')).toBe('siteinfo');
+      expect(params.get('siprop')).toBe('statistics');
+      return jsonResponse({ query: { statistics: { articles: 7_123_456, pages: 65_000_000 } } });
+    });
+    vi.stubGlobal('fetch', fetch);
+    expect(await getWikipediaArticleCount()).toBe(7_123_456);
+  });
+
+  it('rejects missing or invalid article counts instead of inventing a total', async () => {
+    for (const articles of [undefined, -1, 2.5, '7123456', 0]) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => jsonResponse({ query: { statistics: { articles } } })),
+      );
+      await expect(getWikipediaArticleCount()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+  });
 });
 
 describe('getArticleSummary', () => {
@@ -119,6 +159,170 @@ describe('getArticleSummary', () => {
     const summary = await getArticleSummary('Imageless Fallback');
     expect(summary.imageUrl).toBeNull();
     expect(summary.thumbnailUrl).toBeNull();
+  });
+
+  it('rejects UI chrome in lead and PageImages art, then selects a real article photo', async () => {
+    const fetch = vi.fn(async (url: string | URL) => {
+      const target = String(url);
+      if (target.includes('/page/summary/'))
+        return jsonResponse(
+          summaryBody({
+            thumbnail: { source: 'https://upload.wikimedia.org/Blue_pencil.svg' },
+          }),
+        );
+      const params = new URL(target).searchParams;
+      if (params.get('prop') === 'pageimages')
+        return jsonResponse(pageImagesBody('https://upload.wikimedia.org/Disambig_gray.svg'));
+      if (params.get('prop') === 'images|revisions') {
+        expect(params.get('imlimit')).toBe('50');
+        return jsonResponse(
+          articleFilesBody(
+            [
+              'File:OOjs_UI_icon_edit.svg',
+              'File:Flag_of_Canada.svg',
+              'File:Article_photo.jpg',
+              'File:Audio.ogg',
+              'File:Delphi Platon statue 1.jpg',
+            ],
+            '[[File:OOjs_UI_icon_edit.svg]] [[File:Flag_of_Canada.svg]] [[File:Article_photo.jpg]] [[File:Audio.ogg]] {{Educationist-stub}}',
+          ),
+        );
+      }
+      if (params.get('prop') === 'imageinfo') {
+        expect(params.get('iiurlwidth')).toBe('1000');
+        expect(params.get('titles')).toBe('File:Article_photo.jpg|File:Flag_of_Canada.svg');
+        // MediaWiki response order must not override our preference order.
+        return jsonResponse({
+          query: {
+            pages: [
+              {
+                title: 'File:Flag_of_Canada.svg',
+                imageinfo: [
+                  { mime: 'image/svg+xml', thumburl: 'https://upload.wikimedia.org/flag.svg.png' },
+                ],
+              },
+              {
+                title: 'File:Article_photo.jpg',
+                imageinfo: [
+                  {
+                    mime: 'image/jpeg',
+                    thumburl: 'https://upload.wikimedia.org/photo.jpg',
+                    width: 1600,
+                    height: 1000,
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      }
+      throw Error('Unexpected request ' + target);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const summary = await getArticleSummary('Third-level photo');
+    expect(summary.thumbnailUrl).toBe('https://upload.wikimedia.org/photo.jpg');
+    expect(summary.imageFileName).toBe('Article_photo.jpg');
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('bounds image-info candidates and rejects non-image, tiny and redirected chrome files', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const target = String(url);
+        if (target.includes('/page/summary/')) return jsonResponse(summaryBody());
+        const params = new URL(target).searchParams;
+        if (params.get('prop') === 'pageimages') return jsonResponse(pageImagesBody(null));
+        if (params.get('prop') === 'images|revisions')
+          return jsonResponse(
+            articleFilesBody(Array.from({ length: 30 }, (_, i) => `File:Candidate_${i}.png`)),
+          );
+        expect(params.get('titles')?.split('|')).toHaveLength(12);
+        return jsonResponse({
+          query: {
+            redirects: [{ from: 'File:Candidate_2.png', to: 'File:Blue_pencil.svg' }],
+            pages: [
+              {
+                title: 'File:Candidate_0.png',
+                imageinfo: [
+                  { mime: 'application/pdf', thumburl: 'https://upload.wikimedia.org/paper.png' },
+                ],
+              },
+              {
+                title: 'File:Candidate_1.png',
+                imageinfo: [
+                  {
+                    mime: 'image/png',
+                    thumburl: 'https://upload.wikimedia.org/tiny.png',
+                    width: 16,
+                    height: 16,
+                  },
+                ],
+              },
+              {
+                title: 'File:Blue_pencil.svg',
+                imageinfo: [
+                  {
+                    mime: 'image/svg+xml',
+                    thumburl: 'https://upload.wikimedia.org/Blue_pencil.svg',
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      }),
+    );
+    const summary = await getArticleSummary('No suitable third-level art');
+    expect(summary.imageUrl).toBeNull();
+    expect(summary.imageFileName).toBeNull();
+  });
+
+  it('falls back to a flag when no better image is usable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const target = String(url);
+        if (target.includes('/page/summary/')) return jsonResponse(summaryBody());
+        const params = new URL(target).searchParams;
+        if (params.get('prop') === 'pageimages') return jsonResponse(pageImagesBody(null));
+        if (params.get('prop') === 'images|revisions')
+          return jsonResponse(articleFilesBody(['File:Flag_of_Place.svg']));
+        return jsonResponse({
+          query: {
+            pages: [
+              {
+                title: 'File:Flag_of_Place.svg',
+                imageinfo: [
+                  {
+                    mime: 'image/svg+xml',
+                    thumburl: 'https://upload.wikimedia.org/flag-place.svg.png',
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      }),
+    );
+    expect((await getArticleSummary('Flag-only article')).imageFileName).toBe('Flag_of_Place.svg');
+  });
+
+  it('does not fail card summaries when the third-level lookup fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const target = String(url);
+        if (target.includes('/page/summary/')) return jsonResponse(summaryBody());
+        if (new URL(target).searchParams.get('prop') === 'pageimages')
+          return jsonResponse(pageImagesBody(null));
+        return jsonResponse({ error: 'Upstream unavailable' }, 400);
+      }),
+    );
+    await expect(getArticleSummary('Unavailable article files')).resolves.toMatchObject({
+      imageUrl: null,
+      imageFileName: null,
+    });
   });
 });
 
@@ -327,6 +531,114 @@ describe('fetchRandomTitles', () => {
 });
 
 describe('versioned card stats', () => {
+  it('carries the third-level filename into screening instead of the metrics filename', async () => {
+    const fetch = vi.fn(async (url: string | URL) => {
+      const target = String(url);
+      if (target.includes('commons.wikimedia.org')) {
+        expect(new URL(target).searchParams.get('titles')).toBe('File:Recovered portrait.jpg');
+        return jsonResponse({
+          query: {
+            pages: [
+              {
+                title: 'File:Recovered portrait.jpg',
+                categories: [{ ns: 14, title: 'Category:Nude photographs' }],
+              },
+            ],
+          },
+        });
+      }
+      if (target.includes('/page/summary/'))
+        return jsonResponse(summaryBody({ title: 'Recovered-art integration' }));
+      if (target.includes('articlequality:predict'))
+        return jsonResponse({
+          enwiki: {
+            scores: {
+              993368: { articlequality: { score: { probability: { GA: 0.2, FA: 0.3 } } } },
+            },
+          },
+        });
+      if (target.includes('/pageviews/'))
+        return jsonResponse({
+          items: [{ article: 'Recovered-art_integration', views: 100, timestamp: '2026101100' }],
+        });
+      const prop = new URL(target).searchParams.get('prop');
+      if (prop === 'pageimages') return jsonResponse(pageImagesBody(null));
+      if (prop === 'images|revisions')
+        return jsonResponse(articleFilesBody(['File:Recovered portrait.jpg']));
+      if (prop === 'imageinfo')
+        return jsonResponse({
+          query: {
+            pages: [
+              {
+                title: 'File:Recovered portrait.jpg',
+                imageinfo: [
+                  {
+                    mime: 'image/jpeg',
+                    thumburl:
+                      'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Recovered_portrait.jpg/1000px-Recovered_portrait.jpg',
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      return jsonResponse({
+        query: {
+          pages: [
+            {
+              pageid: 9843,
+              title: 'Recovered-art integration',
+              ns: 0,
+              length: 10000,
+              pageimage: 'Unrelated metrics filename.jpg',
+              revisions: [{ revid: 993368, size: 10000, slots: { main: { content: 'Example' } } }],
+            },
+          ],
+        },
+      });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const profile = await getCardProfile('Recovered-art integration');
+    expect(profile.pageImageFileName).toBe('Recovered portrait.jpg');
+    expect(await getImageFileCategories(profile)).toEqual(['Nude photographs']);
+  });
+
+  it('does not mark unknown traffic as Common under an active source-index policy', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const target = new URL(String(url));
+        if (target.pathname.includes('/w/api.php'))
+          return jsonResponse({
+            query: {
+              pages: [
+                {
+                  pageid: 987,
+                  title: target.searchParams.get('titles'),
+                  ns: 0,
+                  length: 10000,
+                  revisions: [{ revid: 989, size: 10000, slots: { main: { content: 'Example' } } }],
+                },
+              ],
+            },
+          });
+        return jsonResponse({ error: 'Unavailable metrics' }, 400);
+      }),
+    );
+    await expect(
+      getCardProfile('Unverified source-index traffic', {
+        withSummary: false,
+        sourceIndexSnapshotId: 'snapshot',
+      }),
+    ).rejects.toThrow('verified pageview');
+    await expect(
+      getCardProfile('Legacy unknown traffic', { withSummary: false }),
+    ).resolves.toMatchObject({
+      rarity: 'COMMON',
+      degraded: expect.arrayContaining(['pageviews']),
+    });
+  });
+
   it('uses revision bytes and the same revision quality prediction', async () => {
     vi.stubGlobal(
       'fetch',
@@ -379,5 +691,6 @@ describe('versioned card stats', () => {
       qualitySource: 'enwiki-articlequality:GA+FA',
     });
     expect(profile.metrics.sizeBytes).toBe(10000);
+    expect(profile.pageImageFileName).toBe('example.jpg');
   });
 });

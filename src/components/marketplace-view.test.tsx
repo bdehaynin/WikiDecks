@@ -320,9 +320,9 @@ describe('MarketplaceView auction listing dialog', () => {
     await act(async () => {});
     expect(mockedCreate).toHaveBeenCalledWith({
       userCardId: 'copy-b',
-      startingBid: 50,
+      startingBid: 10,
       buyoutPrice: null,
-      durationHours: 72,
+      durationHours: 1,
     });
     // Success closes the modal back to the board.
     expect(screen.queryByText(/card \(2 available\)/i)).toBeNull();

@@ -1,5 +1,5 @@
 /** Stat formulas documented in WIKIMASTERS_STATS_FORMULA.md. */
-import { rarityForPageviews, SPEC_RARITY_THRESHOLDS } from './cards/rarity';
+import { rarityForPageviews, SPEC_RARITY_THRESHOLDS, type RarityThreshold } from './cards/rarity';
 
 /** Rarity tiers, ordered from most to least common. Legendary is the ceiling. */
 export const RARITY_TIERS = [
@@ -28,11 +28,12 @@ export const RARITY_LABELS: Record<RarityTier, string> = {
 
 /**
  * Compact badge codes shown on auction cards and duel matchups.
- * `PC` keeps its historic code even though it displays as "Uncommon".
+ * `PC` is the DB tier name (inherited from the French "Peu Commun" original)
+ * but codes to `U`, matching its English label "Uncommon".
  */
 export const RARITY_CODES: Record<RarityTier, string> = {
   COMMON: 'C',
-  PC: 'PC',
+  PC: 'U',
   RARE: 'R',
   SUPER_RARE: 'SR',
   ULTRA_RARE: 'UR',
@@ -211,11 +212,11 @@ export function computeQuality(pGood: number, pFeatured: number): number {
  * Delegates so there is exactly one definition of the cutoffs. `LEGENDARY`
  * is the ceiling: no view count mints anything rarer.
  */
-export function computeRarity(pageviews30d: number): {
+export function computeRarity(pageviews30d: number, thresholds?: readonly RarityThreshold[]): {
   rarity: RarityTier;
   threshold: number;
 } {
-  return rarityForPageviews(pageviews30d);
+  return rarityForPageviews(pageviews30d, thresholds);
 }
 
 /** Combined power rating. */
@@ -227,8 +228,8 @@ export function computePower(atk: number, def: number, rarity: RarityTier): numb
  * The single entry point used by the rest of the app: turn raw metrics into a
  * complete, explained stat line.
  */
-export function computeCardStats(metrics: WikipediaMetrics): CardStats {
-  const { rarity, threshold } = computeRarity(metrics.pageviews30d);
+export function computeCardStats(metrics: WikipediaMetrics, thresholds?: readonly RarityThreshold[]): CardStats {
+  const { rarity, threshold } = computeRarity(metrics.pageviews30d, thresholds);
   const qScore =
     typeof metrics.qScore === 'number' && Number.isFinite(metrics.qScore)
       ? Math.round(clamp(metrics.qScore, 0, 100) * 100) / 100

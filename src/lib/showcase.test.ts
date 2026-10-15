@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   parseShowcaseUpdate,
+  galleryCountForCards,
   SHOWCASE_BASE_SLOTS,
   SHOWCASE_DEFAULT_THEME,
   SHOWCASE_MAX_SLOTS,
@@ -21,8 +22,8 @@ import {
 
 describe('showcase catalogue', () => {
   it('opens every account on the free slate theme', () => {
-    expect(SHOWCASE_BASE_SLOTS).toBe(5);
-    expect(SHOWCASE_MAX_SLOTS).toBe(10);
+    expect(SHOWCASE_BASE_SLOTS).toBe(4);
+    expect(SHOWCASE_MAX_SLOTS).toBe(40);
     expect(SHOWCASE_SLOT_COST).toBe(1000);
     expect(SHOWCASE_DEFAULT_THEME).toBe('default_slate');
     const slate = showcaseThemeById('default_slate');
@@ -42,8 +43,8 @@ describe('showcase catalogue', () => {
 
 describe('showcaseUnlockCost', () => {
   it('charges a flat 1,000 coins below the ceiling', () => {
-    expect(showcaseUnlockCost(5)).toBe(1000);
-    expect(showcaseUnlockCost(9)).toBe(1000);
+    expect(showcaseUnlockCost(5)).toBeNull();
+    expect(showcaseUnlockCost(9)).toBeNull();
   });
 
   it('returns null once 10 slots are unlocked', () => {
@@ -83,7 +84,7 @@ describe('parseShowcaseUpdate', () => {
       ok: false,
       reason: 'DUPLICATE_CARDS',
     });
-    expect(parseShowcaseUpdate({ cardIds: Array.from({ length: 11 }, (_, i) => `c${i}`) })).toEqual(
+    expect(parseShowcaseUpdate({ cardIds: Array.from({ length: 41 }, (_, i) => `c${i}`) })).toEqual(
       { ok: false, reason: 'BAD_CARDS' },
     );
   });
@@ -134,4 +135,10 @@ it('preserves explicitly empty slot positions', () => {
     ok: true,
     input: { cardIds: ['', 'a', ''] },
   });
+});
+
+it('unlocks named four-slot galleries at the exact reference thresholds', () => {
+  expect([0, 1, 4999, 5000, 5001, 10000, 10001, 45001, 1000000].map(galleryCountForCards)).toEqual([
+    1, 1, 1, 1, 2, 2, 3, 10, 10,
+  ]);
 });

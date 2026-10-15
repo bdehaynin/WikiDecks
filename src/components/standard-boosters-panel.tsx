@@ -34,8 +34,9 @@ import {
   type BoosterState,
 } from '@/lib/api-client';
 import type { PackOpening } from '@/lib/packs';
+import { usePrices } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY, TIER_LIMITS } from '@/lib/pro';
-import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS, formatCents } from '@/lib/products';
+import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS } from '@/lib/products';
 import { formatCountdownShort } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
@@ -50,6 +51,7 @@ export function StandardBoostersPanel({
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
 }) {
+  const { formatPrice } = usePrices();
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
@@ -194,7 +196,7 @@ export function StandardBoostersPanel({
                 href="/pro"
                 className="mt-3 inline-block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-amber-950 transition-transform hover:scale-[1.01]"
               >
-                Upgrade to PRO (${PRO_PRICE_USD_MONTHLY.toFixed(2)}/month)
+                Upgrade to PRO ({formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month)
               </Link>
             </div>
           )}
@@ -211,8 +213,8 @@ export function StandardBoostersPanel({
             {isRecharging
               ? 'Redirecting…'
               : isPro
-                ? `Restock ${PACK_RECHARGE_PACKS} packs - ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`
-                : `Or restock ${PACK_RECHARGE_PACKS} packs now for ${formatCents(PACK_RECHARGE_PRICE_CENTS)}`}
+                ? `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`
+                : `Or restock ${PACK_RECHARGE_PACKS} packs now for ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
           </button>
           <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
         </>

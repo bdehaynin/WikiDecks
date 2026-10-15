@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 
 import {
-  getCardProfile,
   IneligibleArticleError,
   isPlausibleTitle,
   normalizeTitle,
   WikipediaNotFoundError,
 } from '@/lib/wikipedia';
+import { getEnvironmentCardProfile as getCardProfile } from '@/lib/server/environment-card-profiles';
 
 export const runtime = 'nodejs';
 /** Card data is derived from live metrics, so never cache the response. */

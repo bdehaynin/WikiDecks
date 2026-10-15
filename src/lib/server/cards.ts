@@ -37,7 +37,8 @@ import { resolveCardImage } from '@/lib/artwork-overrides';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
 import { CARD_FACE_SELECT } from './card-face-select';
-import { getCardProfiles, type CardProfile } from '@/lib/wikipedia';
+import type { CardProfile } from '@/lib/wikipedia';
+import { getEnvironmentCardProfiles as getCardProfiles } from './environment-card-profiles';
 
 // ---------------------------------------------------------------------------
 // Types

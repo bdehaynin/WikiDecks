@@ -13,6 +13,7 @@ import { GET } from './route';
 import { POST as want } from './want/route';
 import { POST as unwant } from './unwant/route';
 
+vi.mock('@/lib/server/profile-access', () => ({ canViewProfile: vi.fn(async () => true) }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/wishlist', () => ({
   listWishlist: vi.fn(),

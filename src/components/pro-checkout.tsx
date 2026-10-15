@@ -8,9 +8,8 @@
  *
  * All money decisions happen server-side. This component only starts a
  * Checkout Session and redirects the browser to Stripe - card data never
- * touches our servers. Prices displayed come from the same `COIN_BUNDLES`
- * table the checkout route charges from, so the UI cannot advertise a price
- * the server will not honour.
+ * touches our servers. Display estimates derive from the same USD catalogue
+ * as the checkout route; Stripe supplies the final localized payment quote.
  */
 
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
@@ -19,7 +18,6 @@ import { AlertCircle, Crown, Loader2, PackageOpen, Settings2 } from 'lucide-reac
 
 import {
   COIN_BUNDLES,
-  formatCents,
   PACK_RECHARGE_BLURB,
   PACK_RECHARGE_LABEL,
   PACK_RECHARGE_PACKS,
@@ -27,6 +25,7 @@ import {
 } from '@/lib/products';
 import { errorMessage, openBillingPortal, startCheckout } from '@/lib/api-client';
 import { usePlayer } from './player-provider';
+import { CurrencySelector, usePrices } from './price-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 
 /**
@@ -45,6 +44,7 @@ function redirectToSession(url: string | null): void {
 }
 
 export function ProCheckout() {
+  const { formatPrice } = usePrices();
   const { isPro } = usePlayer();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,10 +90,7 @@ export function ProCheckout() {
 
   return (
     <div className="space-y-8">
-      <p className="text-sm text-slate-400">
-        Reference prices are in USD. Stripe offers local-currency payment at checkout where
-        supported. The local quote includes its conversion fee; you can choose USD instead.
-      </p>
+      <CurrencySelector />
       {error ? (
         <p
           role="alert"
@@ -113,11 +110,9 @@ export function ProCheckout() {
           </h2>
           <p className="mt-1 text-sm text-slate-400">
             <span className="font-mono text-xl tabular-nums text-white">
-              ${PRO_PRICE_USD_MONTHLY.toFixed(2)}
+              {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
             </span>{' '}
-            <span className="text-slate-500">
-              USD per month. Cancel anytime in billing settings.
-            </span>
+            <span className="text-slate-500">per month. Cancel anytime in billing settings.</span>
           </p>
         </div>
         <div className="px-6 py-5">
@@ -183,7 +178,7 @@ export function ProCheckout() {
                     {bundle.coins.toLocaleString('en-US')}
                   </span>
                   <span className="font-mono text-sm tabular-nums text-slate-400">
-                    {formatCents(bundle.priceCents)} USD
+                    {formatPrice(bundle.priceCents)}
                   </span>
                 </p>
                 <button
@@ -193,7 +188,7 @@ export function ProCheckout() {
                   className="btn-primary mt-4 w-full"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {busy ? 'Starting checkout…' : `Buy for ${formatCents(bundle.priceCents)} USD`}
+                  {busy ? 'Starting checkout…' : `Buy for ${formatPrice(bundle.priceCents)}`}
                 </button>
               </li>
             );
@@ -218,7 +213,7 @@ export function ProCheckout() {
                 {PACK_RECHARGE_PACKS} boosters
               </span>
               <span className="font-mono text-sm tabular-nums text-slate-400">
-                {formatCents(PACK_RECHARGE_PRICE_CENTS)} USD
+                {formatPrice(PACK_RECHARGE_PRICE_CENTS)}
               </span>
             </p>
           </div>
@@ -235,7 +230,7 @@ export function ProCheckout() {
             )}
             {pending === 'packs'
               ? 'Starting checkout…'
-              : `Recharge for ${formatCents(PACK_RECHARGE_PRICE_CENTS)} USD`}
+              : `Recharge for ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
           </button>
         </div>
       </section>

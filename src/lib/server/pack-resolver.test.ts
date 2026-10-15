@@ -19,6 +19,7 @@ import {
   ensurePackStock,
   mintPackDiscoveryCard,
   MAX_MINTS_PER_OPENING,
+  MIN_STOCK_PER_TIER,
   mintCardForTier,
   planPackTopUps,
 } from './pack-resolver';
@@ -71,15 +72,29 @@ beforeEach(() => {
 });
 
 describe('planPackTopUps', () => {
-  it('names each stockless requested tier once, in ladder order', () => {
+  it('names each under-stocked requested tier once, in ladder order', () => {
     expect(
-      planPackTopUps(['LEGENDARY', 'COMMON', 'LEGENDARY', 'RARE'], stock({ COMMON: 12, RARE: 4 })),
-    ).toEqual(['LEGENDARY']);
+      planPackTopUps(
+        ['LEGENDARY', 'COMMON', 'LEGENDARY', 'RARE'],
+        stock({ COMMON: MIN_STOCK_PER_TIER, RARE: 4 }),
+      ),
+    ).toEqual(['RARE', 'LEGENDARY']);
   });
 
-  it('plans nothing when every requested tier has stock', () => {
-    expect(planPackTopUps(['COMMON', 'RARE'], stock({ COMMON: 1, RARE: 1 }))).toEqual([]);
+  it('plans nothing when every requested tier is at or above the floor', () => {
+    expect(
+      planPackTopUps(
+        ['COMMON', 'RARE'],
+        stock({ COMMON: MIN_STOCK_PER_TIER, RARE: MIN_STOCK_PER_TIER }),
+      ),
+    ).toEqual([]);
     expect(planPackTopUps([], stock())).toEqual([]);
+  });
+
+  it('still mints a tier with some stock, just not enough of it', () => {
+    expect(planPackTopUps(['COMMON'], stock({ COMMON: MIN_STOCK_PER_TIER - 1 }))).toEqual([
+      'COMMON',
+    ]);
   });
 });
 
@@ -179,11 +194,14 @@ describe('ensurePackStock', () => {
     }));
     const { minted } = await ensurePackStock(['COMMON', 'RARE', 'LEGENDARY'], stock());
     expect(minted.map((card) => card.rarity)).toEqual(['COMMON', 'RARE', 'LEGENDARY']);
-    expect(mockedTitles).toHaveBeenCalledTimes(MAX_MINTS_PER_OPENING);
+    // Three requested tiers, all under the floor: one mint attempt each,
+    // comfortably inside the per-opening cap.
+    expect(mockedTitles).toHaveBeenCalledTimes(3);
+    expect(3).toBeLessThanOrEqual(MAX_MINTS_PER_OPENING);
   });
 
   it('returns nothing when the pool covers the request', async () => {
-    const { minted } = await ensurePackStock(['COMMON'], stock({ COMMON: 5 }));
+    const { minted } = await ensurePackStock(['COMMON'], stock({ COMMON: MIN_STOCK_PER_TIER }));
     expect(minted).toEqual([]);
     expect(mockedTitles).not.toHaveBeenCalled();
   });

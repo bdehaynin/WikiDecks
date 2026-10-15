@@ -1,0 +1,219 @@
+{
+  "publicApiChecks": [
+    {
+      "title": "Earth",
+      "indexedViews": 257307,
+      "apiViews": 257307,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "United States",
+      "indexedViews": 1520090,
+      "apiViews": 1520090,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "Albert Einstein",
+      "indexedViews": 292007,
+      "apiViews": 292007,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "Dune (novel)",
+      "indexedViews": 84173,
+      "apiViews": 84173,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "Tsunami",
+      "indexedViews": 30898,
+      "apiViews": 30898,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "Chess",
+      "indexedViews": 89571,
+      "apiViews": 89571,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "Cat",
+      "indexedViews": 361656,
+      "apiViews": 361656,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "Stonehenge",
+      "indexedViews": 85707,
+      "apiViews": 85707,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "London",
+      "indexedViews": 213726,
+      "apiViews": 213726,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "English language",
+      "indexedViews": 253203,
+      "apiViews": 253203,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "Laser",
+      "indexedViews": 25857,
+      "apiViews": 25857,
+      "difference": 0,
+      "passed": true
+    },
+    {
+      "title": "Vaccination",
+      "indexedViews": 4612,
+      "apiViews": 4612,
+      "difference": 0,
+      "passed": true
+    }
+  ],
+  "scope": "Neon vercel-preview only",
+  "chunks": {
+    "COMMON": 1198,
+    "PC": 308,
+    "RARE": 108,
+    "SUPER_RARE": 40,
+    "ULTRA_RARE": 8,
+    "LEGENDARY": 2
+  },
+  "calibratedStoredCards": 2246,
+  "snapshotId": "f5853495421d9dacd2dd7e37d542e1a9",
+  "databaseBytes": 156639232,
+  "policy": {
+    "version": "english-population-v1",
+    "thresholds": [
+      {
+        "rarity": "LEGENDARY",
+        "minPageviews": 100000
+      },
+      {
+        "rarity": "ULTRA_RARE",
+        "minPageviews": 24000
+      },
+      {
+        "rarity": "SUPER_RARE",
+        "minPageviews": 4600
+      },
+      {
+        "rarity": "RARE",
+        "minPageviews": 1100
+      },
+      {
+        "rarity": "PC",
+        "minPageviews": 200
+      },
+      {
+        "rarity": "COMMON",
+        "minPageviews": 0
+      }
+    ],
+    "counts": {
+      "LEGENDARY": 4235,
+      "ULTRA_RARE": 29121,
+      "SUPER_RARE": 162870,
+      "RARE": 439101,
+      "PC": 1261004,
+      "COMMON": 4905542
+    },
+    "eligibleArticles": 6801873,
+    "targets": [
+      {
+        "rarity": "LEGENDARY",
+        "share": 0.0006
+      },
+      {
+        "rarity": "ULTRA_RARE",
+        "share": 0.0049
+      },
+      {
+        "rarity": "SUPER_RARE",
+        "share": 0.0289
+      },
+      {
+        "rarity": "RARE",
+        "share": 0.0939
+      },
+      {
+        "rarity": "PC",
+        "share": 0.2819
+      }
+    ],
+    "sourcesIdentity": "58d9bc0d47e60ef8dec130ea5bff11eb6dff905a1d76172378751ef9db828a90",
+    "windowStart": "2026-09-01",
+    "windowEnd": "2026-09-30",
+    "legacyCounts": {
+      "LEGENDARY": 224,
+      "ULTRA_RARE": 1830,
+      "SUPER_RARE": 10517,
+      "RARE": 78727,
+      "PC": 589445,
+      "COMMON": 6121130
+    }
+  },
+  "productionUnchanged": true,
+  "sources": {
+    "version": 1,
+    "month": "2026-09",
+    "wikiDate": "20261001",
+    "sources": [
+      {
+        "name": "enwiki-20261001-page.sql.gz",
+        "url": "https://dumps.wikimedia.org/enwiki/20261001/enwiki-20261001-page.sql.gz",
+        "size": 2432679945,
+        "sha1": "08c19861e908c6f324ad091687ea19bff8d62bb4",
+        "kind": "pagetable",
+        "etag": "\"6ac70d9a-90ffc009\"",
+        "lastModified": "Thu, 08 Oct 2026 03:27:22 GMT",
+        "sha256": "4e76fc156a06ca2dc01636e93ce442c19ddd38214b4a2774aa8d3baf4592c7c1",
+        "publisherChecksumVerified": true
+      },
+      {
+        "name": "enwiki-20261001-page_props.sql.gz",
+        "url": "https://dumps.wikimedia.org/enwiki/20261001/enwiki-20261001-page_props.sql.gz",
+        "size": 483959463,
+        "sha1": "73a91d329979316700faf9c95f4eae088d411cb5",
+        "kind": "pagepropstable",
+        "etag": "\"6ac70df0-1cd8a2a7\"",
+        "lastModified": "Thu, 08 Oct 2026 03:28:48 GMT",
+        "sha256": "6c4c12728dc800917e6f855d5118fa92bb501326db97b6b8edbcb3c28c32ce39",
+        "publisherChecksumVerified": true
+      },
+      {
+        "name": "pageviews-202609-user.bz2",
+        "kind": "traffic",
+        "url": "https://dumps.wikimedia.org/other/pageview_complete/monthly/2026/2026-09/pageviews-202609-user.bz2",
+        "size": 6326820535,
+        "etag": "\"6abde814-1791b9eb7\"",
+        "lastModified": "Thu, 01 Oct 2026 04:56:52 GMT",
+        "sha256": "728738c88ee7bbb1465905b351d43502e280837097951196f85680d3624f3f25",
+        "publisherChecksumVerified": false
+      }
+    ]
+  },
+  "deployment": "Ready Preview deployed using authenticated Vercel CLI 64.1.0: https://wiki-decks-b9l6mxwyc-wiki-decks.vercel.app. Hosted source-stats API verified. Production deployment unchanged.",
+  "checkedAt": "2026-10-15T00:32:48.473Z",
+  "runtimeChecks": {
+    "sampledRanks": 18,
+    "hydratedRarities": 6,
+    "packDrawRarityMismatches": 0
+  },
+  "compressedBytes": 126494673
+}

@@ -18,9 +18,11 @@ import {
   discoverCard,
   errorMessage,
   getCatalogue,
+  getCatalogueSourceStats,
   toDisplayCard,
   type PurchasedCard,
   type CatalogueSort,
+  type CatalogueSourceStats,
   type WikipediaSuggestionView,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
@@ -47,6 +49,8 @@ export function CatalogView() {
   const [countByRarity, setCountByRarity] = useState<Record<string, number>>({});
   const [totalCount, setTotalCount] = useState(0);
   const [catalogueCount, setCatalogueCount] = useState(0);
+  const [sourceArticleCount, setSourceArticleCount] = useState<number | null>(null);
+  const [sourceIndex, setSourceIndex] = useState<CatalogueSourceStats['index']>();
   const [suggestions, setSuggestions] = useState<WikipediaSuggestionView[]>([]);
   const [discovering, setDiscovering] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -57,6 +61,23 @@ export function CatalogView() {
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
   const [sort, setSort] = useState<CatalogueSort>('rarity');
   const [wishlistOnly, setWishlistOnly] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getCatalogueSourceStats()
+      .then(({ articleCount, index }) => {
+        if (!cancelled) {
+          setSourceArticleCount(articleCount);
+          setSourceIndex(index);
+        }
+      })
+      .catch(() => {
+        // Source statistics are optional; catalog browsing remains available.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
@@ -121,6 +142,33 @@ export function CatalogView() {
   return (
     <div className="space-y-6">
       <section className="panel p-4" aria-label="Catalog statistics">
+        {sourceArticleCount !== null || sourceIndex ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-surface-border pb-4">
+            <div>
+              <p className="font-mono text-3xl font-bold tabular-nums tracking-tight text-white sm:text-4xl">
+                {formatNumber(sourceArticleCount ?? sourceIndex!.eligibleArticles)}
+              </p>
+              <p className="mt-1 text-sm text-slate-300">
+                {sourceArticleCount !== null
+                  ? 'English Wikipedia articles to explore'
+                  : 'Eligible Wikipedia articles indexed'}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {sourceIndex
+                  ? `${formatNumber(sourceIndex.eligibleArticles)} eligible articles indexed by rarity.`
+                  : 'Discover articles to add new cards to the catalog.'}
+              </p>
+            </div>
+            <a
+              href="https://en.wikipedia.org/wiki/Special:Statistics"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm text-emerald-400 transition-colors hover:text-emerald-300"
+            >
+              Wikipedia statistics <span aria-hidden>↗</span>
+            </a>
+          </div>
+        ) : null}
         <dl className="flex flex-wrap gap-x-5 gap-y-2">
           {RARITY_TIERS.map((tier) => (
             <div key={tier} className="flex items-baseline gap-1.5">
@@ -128,17 +176,23 @@ export function CatalogView() {
                 {RARITY_LABELS[tier]}
               </dt>
               <dd className="font-mono text-sm font-bold tabular-nums text-white">
-                {formatNumber(countByRarity[tier] ?? 0)}
+                {formatNumber(sourceIndex?.countByRarity[tier] ?? countByRarity[tier] ?? 0)}
               </dd>
             </div>
           ))}
           <div className="flex items-baseline gap-1.5">
-            <dt className="text-xs font-medium text-slate-400">Total</dt>
+            <dt className="text-xs font-medium text-slate-400">Cards in catalog</dt>
             <dd className="font-mono text-sm font-bold tabular-nums text-white">
               {formatNumber(catalogueCount)}
             </dd>
           </div>
         </dl>
+        {sourceIndex ? (
+          <p className="mt-3 text-xs text-slate-500">
+            Source rarity counts use human pageviews from {sourceIndex.windowStart} to{' '}
+            {sourceIndex.windowEnd}. Cards are created as articles are discovered.
+          </p>
+        ) : null}
       </section>
 
       <div className="panel space-y-4 p-4">

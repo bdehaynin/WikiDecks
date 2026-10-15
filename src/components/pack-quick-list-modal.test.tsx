@@ -44,7 +44,7 @@ describe('PackQuickListModal', () => {
         userCardId: 'exact-pull',
         startingBid: 120,
         buyoutPrice: null,
-        durationHours: 72,
+        durationHours: 1,
       }),
     );
     expect(getCollection).not.toHaveBeenCalled();

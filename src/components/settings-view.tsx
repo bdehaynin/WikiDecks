@@ -33,7 +33,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 
-import { COIN_BUNDLES, formatCents } from '@/lib/products';
+import { COIN_BUNDLES } from '@/lib/products';
 import {
   deleteAccount,
   errorMessage,
@@ -57,6 +57,7 @@ import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
+import { CurrencySelector, usePrices } from './price-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 
 /** Community invite, configured per deployment. Hidden when unset. */
@@ -65,7 +66,7 @@ const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
 const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
 
 export function SettingsView() {
-  const formatPrice = formatCents;
+  const { formatPrice } = usePrices();
   const { data: session, status, update } = useSession();
   const { coins, tier, isPro, refresh } = usePlayer();
   const { notify } = useToast();
@@ -276,6 +277,7 @@ export function SettingsView() {
           WikiCoin store
         </h2>
         <p className="text-xs text-slate-500">Buy WikiCoins for packs and auctions.</p>
+        <CurrencySelector />
         <ul className="grid gap-3 sm:grid-cols-2">
           {COIN_BUNDLES.filter((bundle) =>
             (WB_STORE_IDS as readonly string[]).includes(bundle.id),

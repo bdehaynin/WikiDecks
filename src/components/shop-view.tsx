@@ -26,7 +26,7 @@ import {
   getCosmetics,
   type CosmeticStoreItem,
 } from '@/lib/api-client';
-import { formatCents } from '@/lib/products';
+import { CurrencySelector, usePrices } from './price-provider';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -40,9 +40,9 @@ function previewClasses(item: CosmeticStoreItem): string {
   return backgroundById(item.id.replace(/^room-/, '')).backdrop;
 }
 
-function priceLabel(item: CosmeticStoreItem): string {
+function priceLabel(item: CosmeticStoreItem, formatPrice: (cents: number) => string): string {
   if ((item.priceCoins ?? 0) > 0) return formatWikicoins(item.priceCoins ?? 0);
-  if ((item.priceCents ?? 0) > 0) return `${formatCents(item.priceCents ?? 0)} USD`;
+  if ((item.priceCents ?? 0) > 0) return formatPrice(item.priceCents ?? 0);
   return 'Free';
 }
 
@@ -127,6 +127,7 @@ export function ShopView() {
 
   return (
     <div className="space-y-8">
+      <CurrencySelector />
       {!isSignedIn ? (
         <div className="panel flex flex-col items-center gap-3 px-6 py-8 text-center">
           <Store className="h-8 w-8 text-slate-600" aria-hidden />
@@ -183,6 +184,7 @@ function ShopSection({
   onBuy: (item: CosmeticStoreItem) => void;
   onEquip: (item: CosmeticStoreItem) => void;
 }) {
+  const { formatPrice } = usePrices();
   return (
     <section aria-label={title} className="space-y-3">
       <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">{title}</h2>
@@ -211,7 +213,7 @@ function ShopSection({
                   {item.description}
                 </p>
                 <p className="mt-1 font-mono text-sm tabular-nums text-amber-300">
-                  {priceLabel(item)}
+                  {priceLabel(item, formatPrice)}
                 </p>
                 <div className="mt-3 flex gap-2">
                   {equipped ? (
@@ -246,7 +248,7 @@ function ShopSection({
                           ) : (
                             <WikicoinIcon />
                           )}
-                          {busyBuy ? 'Working…' : `Buy · ${priceLabel(item)}`}
+                          {busyBuy ? 'Working…' : `Buy · ${priceLabel(item, formatPrice)}`}
                         </button>
                       )}
                     </>

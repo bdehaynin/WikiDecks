@@ -8,15 +8,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { runMonthlyReset } from '@/lib/server/guilds';
+import { settleGuildWeek } from '@/lib/server/guild-weekly';
 import { GET, POST } from './route';
 
-vi.mock('@/lib/server/guilds', () => ({ runMonthlyReset: vi.fn() }));
+vi.mock('@/lib/server/guild-weekly', () => ({ settleGuildWeek: vi.fn() }));
 
-const mockedReset = vi.mocked(runMonthlyReset);
+const mockedReset = vi.mocked(settleGuildWeek);
 
 const SETTLED = {
-  month: '2026-09',
+  week: '2026-10-05',
   payouts: [{ guildId: 'g-1', name: 'Lore Keepers', place: 1, coins: 5000 }],
   guildsZeroed: 4,
   alreadySettled: false,
@@ -61,12 +61,12 @@ describe('GET /api/cron/guild-monthly-reset', () => {
 
     const res = await GET(tick('GET', 's3cret'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(expect.objectContaining({ month: '2026-09' }));
+    expect(await res.json()).toEqual(expect.objectContaining({ week: '2026-10-05' }));
   });
 
   it('replays settled months instead of paying twice', async () => {
     vi.stubEnv('CRON_SECRET', 's3cret');
-    mockedReset.mockResolvedValue({ ...SETTLED, guildsZeroed: 0, alreadySettled: true });
+    mockedReset.mockResolvedValue({ ...SETTLED, alreadySettled: true });
     const body = (await (await GET(tick('GET', 's3cret'))).json()) as {
       alreadySettled: boolean;
     };

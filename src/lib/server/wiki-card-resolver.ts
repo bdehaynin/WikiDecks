@@ -28,7 +28,6 @@ import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/li
 import { isSensitiveArticle } from '@/lib/sensitivity';
 import { prisma } from '@/lib/prisma';
 import {
-  getCardProfile,
   getImageFileCategories,
   IneligibleArticleError,
   isPlausibleTitle,
@@ -37,6 +36,8 @@ import {
   WikipediaNotFoundError,
   type CardProfile,
 } from '@/lib/wikipedia';
+import { getEnvironmentCardProfile as getCardProfile } from './environment-card-profiles';
+import { getActiveSourceIndex } from './catalogue-source-index';
 
 /** A minted (or found) card in the shape card grids render. */
 export interface ResolvedWikiCard {
@@ -108,8 +109,14 @@ function toResolvedCard(row: {
   };
 }
 
-/** Persist a fresh profile with the same shape (and guards) as the seed. */
-async function persistProfile(profile: CardProfile) {
+/**
+ * Persist a fresh profile with the same shape (and guards) as the seed.
+ * Exported so bulk catalogue growth (`server/catalogue-growth.ts`) can
+ * reuse the sensitivity/category/quiz-warm pipeline instead of resolving
+ * one title at a time through `getOrCreateWikiCard`, which would repeat the
+ * metrics fetch `getCardProfiles` already batches.
+ */
+export async function persistProfile(profile: CardProfile) {
   // Article metadata judges the topic, the image's file-page categories
   // judge the picture actually shown: either source flags the card. The
   // file lookup degrades to [] on failure and never blocks the mint.
@@ -142,6 +149,7 @@ async function persistProfile(profile: CardProfile) {
       qualitySource: profile.qualitySource ?? 'fallback',
       revisionId: profile.revisionId ?? null,
       statsVersion: 2,
+      statsSourceIndexId: profile.statsSourceIndexId ?? null,
       atk: profile.atk,
       def: profile.def,
       pageviews: profile.pageviews,
@@ -166,6 +174,7 @@ async function persistProfile(profile: CardProfile) {
       qualitySource: profile.qualitySource ?? 'fallback',
       revisionId: profile.revisionId ?? null,
       statsVersion: 2,
+      statsSourceIndexId: profile.statsSourceIndexId ?? null,
       atk: profile.atk,
       def: profile.def,
       pageviews: profile.pageviews,
@@ -225,7 +234,10 @@ export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveW
   }
 
   const existing = await prisma.card.findUnique({ where: { wikiTitle: normalized } });
-  if (existing) return { kind: 'ok', card: toResolvedCard(existing), created: false };
+  const sourceIndex = await getActiveSourceIndex();
+  if (existing && (!sourceIndex || existing.statsSourceIndexId === sourceIndex.id)) {
+    return { kind: 'ok', card: toResolvedCard(existing), created: false };
+  }
 
   let profile: CardProfile | null = null;
   try {
@@ -253,8 +265,10 @@ export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveW
   // The canonical title may differ from the request (redirects): a second
   // lookup keeps aliases from minting duplicates of stored cards.
   const stored = await prisma.card.findUnique({ where: { wikiTitle: profile.wikiTitle } });
-  if (stored) return { kind: 'ok', card: toResolvedCard(stored), created: false };
+  if (stored && (!sourceIndex || stored.statsSourceIndexId === sourceIndex.id)) {
+    return { kind: 'ok', card: toResolvedCard(stored), created: false };
+  }
 
   const created = await persistProfile(profile);
-  return { kind: 'ok', card: toResolvedCard(created), created: true };
+  return { kind: 'ok', card: toResolvedCard(created), created: !stored };
 }

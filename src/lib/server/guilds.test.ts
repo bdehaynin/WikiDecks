@@ -41,6 +41,8 @@ const tx = {
     updateMany: mocks.guildUpdateMany,
   },
   guildWishlist: { deleteMany: mocks.clearWishlist },
+  guildMessage: { create: vi.fn() },
+  guildInvitation: { deleteMany: vi.fn(), findUnique: vi.fn() },
   guildSeason: { findUnique: mocks.season, create: mocks.seasonCreate },
 };
 
@@ -107,6 +109,17 @@ describe('guild membership concurrency', () => {
       where: { userId: 'player', guildId: 'guild' },
     });
     expect(mocks.remove).toHaveBeenCalledWith({ where: { userId: 'player' } });
+  });
+});
+
+describe('explicit leadership succession', () => {
+  it('requires transfer before a leader with remaining members can leave', async () => {
+    mocks.membership.mockResolvedValue({ guildId: 'guild', role: 'LEADER' });
+    mocks.guild.mockResolvedValue({ id: 'guild', leaderId: 'leader' });
+    mocks.roster.mockResolvedValue([{ userId: 'member', joinedAt: new Date() }]);
+    expect(await leaveGuild('leader')).toEqual({ kind: 'transfer_required' });
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.clearWishlist).not.toHaveBeenCalled();
   });
 });
 
@@ -238,8 +251,9 @@ describe('guild directory ranking', () => {
     const sql = [...template].join(' ');
     expect(sql).toContain('FROM guild_members gm');
     expect(sql).toContain('JOIN user_cards uc');
-    expect(sql).toContain('JOIN duels d');
-    expect(sql).toContain('ORDER BY gt.score DESC, gt.member_count DESC, g.name ASC');
+    expect(sql).toContain('FROM guild_activities a');
+    expect(sql).toContain('guildScoringDisabled');
+    expect(sql).toContain('ORDER BY gt.score DESC, g.id ASC');
     expect(parameters).toContain('Old');
     expect(parameters).toContain(100);
   });

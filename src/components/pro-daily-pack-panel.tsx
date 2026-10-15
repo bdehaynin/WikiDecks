@@ -10,6 +10,7 @@ import {
   errorMessage,
   withTurnstileStepUp,
 } from '@/lib/api-client';
+import { usePrices } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import type { PackOpening } from '@/lib/packs';
 import { BoosterReveal } from './booster-reveal';
@@ -23,6 +24,7 @@ export function ProDailyPackPanel({
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
 }) {
+  const { formatPrice } = usePrices();
   const { isPro, isLoading } = usePlayer();
   const { requestTurnstileToken } = useTurnstileChallenge();
   const inFlight = useRef(false);
@@ -154,7 +156,7 @@ export function ProDailyPackPanel({
         </button>
       ) : (
         <Link href="/pro" className="btn-primary mt-4 inline-flex">
-          Get PRO — ${PRO_PRICE_USD_MONTHLY.toFixed(2)} USD/month
+          Get PRO — {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
         </Link>
       )}
     </section>

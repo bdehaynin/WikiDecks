@@ -12,7 +12,8 @@
  *   npm run cards:preview -- --json             # machine-readable
  */
 
-import { getCardProfiles } from '../src/lib/wikipedia';
+import 'dotenv/config';
+import { getEnvironmentCardProfiles as getCardProfiles } from '../src/lib/server/environment-card-profiles';
 import type { CardProfile } from '../src/lib/wikipedia';
 import { formatBytes, formatCompact, formatNumber } from '../src/lib/format';
 

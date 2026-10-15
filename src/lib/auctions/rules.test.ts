@@ -381,3 +381,11 @@ describe('splitBuyout', () => {
     expect(splitBuyout(19)).toEqual({ price: 19, fee: 0, sellerReceives: 19 });
   });
 });
+
+it('accepts the 10-minute and 30-minute listing choices without rounding them to zero', () => {
+  for (const durationHours of [1 / 6, 0.5]) {
+    expect(parseListingInput({ userCardId: 'copy', startingBid: 10, durationHours })).toMatchObject(
+      { ok: true, input: { durationHours } },
+    );
+  }
+});

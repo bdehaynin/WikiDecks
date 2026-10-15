@@ -148,7 +148,7 @@ describe('computePower', () => {
     expect(RARITY_LABELS.LEGENDARY).toBe('Legendary');
     expect(RARITY_CODES).toEqual({
       COMMON: 'C',
-      PC: 'PC',
+      PC: 'U',
       RARE: 'R',
       SUPER_RARE: 'SR',
       ULTRA_RARE: 'UR',

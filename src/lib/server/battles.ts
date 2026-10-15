@@ -17,6 +17,7 @@
  * tier resolution - stay the authority on entitlements.
  */
 
+import { recordGuildActivity } from '@/lib/server/guild-activity';
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 
@@ -700,6 +701,8 @@ export async function answerTurn(
         where: { id: duel.opponentId },
         data: { coins: { increment: opponentCoins } },
       });
+
+      if (winnerId) await recordGuildActivity(tx, winnerId, `tactical:${duelId}`, 'BATTLE', 500);
 
       // Coins, guild points and the terminal status must commit together.
       // Otherwise an award failure after settlement cannot be retried safely.

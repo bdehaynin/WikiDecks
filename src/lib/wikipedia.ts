@@ -34,6 +34,13 @@ import {
   type RarityTier,
 } from './scoring';
 import { getArtworkOverride } from './artwork-overrides';
+import type { RarityThreshold } from './cards/rarity';
+import {
+  articleImageFileName,
+  articleImagePriority,
+  isArticleImage,
+  isArticleImageReferenced,
+} from './article-images';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -426,6 +433,20 @@ export async function fetchMediaWikiJson<T>(
 // Response schemas
 // ---------------------------------------------------------------------------
 
+/** Content articles only; the `pages` statistic also includes redirects and talk pages. */
+export async function getWikipediaArticleCount(): Promise<number> {
+  const result = await fetchMediaWikiJson(
+    { meta: 'siteinfo', siprop: 'statistics' },
+    z.object({
+      query: z.object({
+        statistics: z.object({ articles: z.number().int().positive().safe() }),
+      }),
+    }),
+    { cache: false },
+  );
+  return result.query.statistics.articles;
+}
+
 const summarySchema = z.object({
   type: z.string().optional(),
   title: z.string(),
@@ -564,6 +585,8 @@ export interface ArticleSummary {
   thumbnailUrl: string | null;
   /** Full-resolution lead image. */
   imageUrl: string | null;
+  /** Filename of the artwork actually selected, for file-category screening. */
+  imageFileName?: string | null;
   pageUrl: string;
   wikibaseItem: string | null;
   /** `standard` | `redirect` | `disambiguation` | ... as reported upstream. */
@@ -575,11 +598,8 @@ export interface ArticleSummary {
  *
  * Supplies the card's name plate, flavour text and artwork.
  *
- * When the summary carries no lead image (abstract topics like "Jazz" often
- * have none), the MediaWiki Action API (`prop=pageimages`) is queried for
- * the first body image instead of leaving the card artless - see
- * `getPageImageFallback`. A failed fallback degrades to `null`, never to an
- * exception: missing art must not fail card generation.
+ * Missing or excluded lead art falls back to PageImages, then a bounded
+ * selection of the article's files. Missing art never fails card generation.
  */
 export async function getArticleSummary(title: string): Promise<ArticleSummary> {
   const normalized = normalizeTitle(title);
@@ -588,12 +608,22 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
   const url = `${config.wikipediaOrigin}/api/rest_v1/page/summary/${encodeTitlePath(normalized)}`;
   const data = await fetchJson(url, summarySchema);
 
-  let thumbnailUrl = data.thumbnail?.source ?? null;
-  let imageUrl = data.originalimage?.source ?? data.thumbnail?.source ?? null;
+  let thumbnailUrl =
+    data.thumbnail?.source && isArticleImage(data.thumbnail.source) ? data.thumbnail.source : null;
+  let imageUrl =
+    data.originalimage?.source && isArticleImage(data.originalimage.source)
+      ? data.originalimage.source
+      : thumbnailUrl;
+  let imageFileName = thumbnailUrl
+    ? articleImageFileName(thumbnailUrl)
+    : imageUrl
+      ? articleImageFileName(imageUrl)
+      : null;
   if (thumbnailUrl === null && imageUrl === null) {
-    const fallback = await getPageImageFallback(normalized);
-    thumbnailUrl = fallback;
-    imageUrl = fallback;
+    const fallback = await getPageArtworkFallback(normalized);
+    thumbnailUrl = fallback?.url ?? null;
+    imageUrl = fallback?.url ?? null;
+    imageFileName = fallback?.fileName ?? null;
   }
 
   return {
@@ -603,6 +633,7 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
     extract: data.extract ?? '',
     thumbnailUrl,
     imageUrl,
+    imageFileName,
     pageUrl:
       data.content_urls?.desktop?.page ??
       `https://en.wikipedia.org/wiki/${encodeTitlePath(data.title)}`,
@@ -612,26 +643,165 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
 }
 
 /**
- * First body image for a title via the Action API (`prop=pageimages`).
+ * PageImages-selected image, then a usable article file when none is selected.
  *
  * Returns the 1000px thumbnail URL, or `null` when the article has no
  * suitable image - or when the lookup itself fails. Callers treat `null`
  * as "render the artless fallback", so this function never throws.
  */
 export async function getPageImageFallback(title: string): Promise<string | null> {
+  return (await getPageArtworkFallback(title))?.url ?? null;
+}
+
+interface ArticleArtwork {
+  url: string;
+  fileName: string;
+}
+
+async function getPageArtworkFallback(title: string): Promise<ArticleArtwork | null> {
   try {
     const data = await fetchMediaWikiJson(
       {
         titles: title,
         prop: 'pageimages',
-        piprop: 'thumbnail',
+        piprop: 'thumbnail|name',
         pithumbsize: '1000',
       },
       actionQuerySchema,
     );
     const page =
       data.query?.pages.find((entry) => entry.missing === undefined) ?? data.query?.pages[0];
-    return page?.thumbnail?.source ?? null;
+    const url = page?.thumbnail?.source;
+    const fileName = page?.pageimage ?? (url ? articleImageFileName(url) : null);
+    if (url && fileName && isArticleImage(fileName) && isArticleImage(url)) {
+      return { url, fileName };
+    }
+    if (!page || page.missing !== undefined) return null;
+  } catch {
+    // A failed lookup is not proof that no image exists. Avoid a second retry
+    // chain during an upstream outage; another import can try again later.
+    return null;
+  }
+  return getArticleFileArtwork(title);
+}
+
+/** At most 50 filenames and 12 image-info candidates; no unbounded pagination. */
+async function getArticleFileArtwork(title: string): Promise<ArticleArtwork | null> {
+  try {
+    const data = await fetchMediaWikiJson(
+      {
+        titles: title,
+        prop: 'images|revisions',
+        imlimit: '50',
+        rvprop: 'content',
+        rvslots: 'main',
+        redirects: '1',
+      },
+      z.object({
+        query: z
+          .object({
+            pages: z.array(
+              z.object({
+                images: z.array(z.object({ title: z.string() })).optional(),
+                revisions: z
+                  .array(
+                    z.object({
+                      slots: z
+                        .object({ main: z.object({ content: z.string().optional() }) })
+                        .optional(),
+                    }),
+                  )
+                  .optional(),
+              }),
+            ),
+          })
+          .optional(),
+      }),
+    );
+    const candidates = [
+      ...new Set(
+        (data.query?.pages ?? []).flatMap((page) =>
+          (page.images ?? [])
+            .filter((image) =>
+              isArticleImageReferenced(
+                image.title,
+                page.revisions?.[0]?.slots?.main?.content ?? '',
+              ),
+            )
+            .map((image) => image.title),
+        ),
+      ),
+    ]
+      .filter(isArticleImage)
+      .sort((a, b) => articleImagePriority(a) - articleImagePriority(b))
+      .slice(0, 12);
+    if (candidates.length === 0) return null;
+    const files = await fetchMediaWikiJson(
+      {
+        titles: candidates.join('|'),
+        prop: 'imageinfo',
+        iiprop: 'url|mime|size',
+        iiurlwidth: '1000',
+        redirects: '1',
+      },
+      z.object({
+        query: z
+          .object({
+            normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+            redirects: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+            pages: z.array(
+              z.object({
+                title: z.string(),
+                imageinfo: z
+                  .array(
+                    z.object({
+                      thumburl: z.string().optional(),
+                      url: z.string().optional(),
+                      mime: z.string(),
+                      width: z.number().optional(),
+                      height: z.number().optional(),
+                      thumberror: z.string().optional(),
+                    }),
+                  )
+                  .optional(),
+              }),
+            ),
+          })
+          .optional(),
+      }),
+    );
+    const query = files.query;
+    const aliases = new Map(
+      [...(query?.normalized ?? []), ...(query?.redirects ?? [])].map((alias) => [
+        alias.from,
+        alias.to,
+      ]),
+    );
+    for (const candidate of candidates) {
+      let canonical = candidate;
+      const seen = new Set<string>();
+      while (aliases.has(canonical) && !seen.has(canonical)) {
+        seen.add(canonical);
+        canonical = aliases.get(canonical) ?? canonical;
+      }
+      const page = query?.pages.find((entry) => entry.title === canonical);
+      const info = page?.imageinfo?.[0];
+      const url = info?.thumburl ?? info?.url;
+      if (
+        !page ||
+        !info ||
+        !url ||
+        !info.mime.startsWith('image/') ||
+        info.thumberror ||
+        (info.width !== undefined && info.width < 96) ||
+        (info.height !== undefined && info.height < 64) ||
+        !isArticleImage(page.title) ||
+        !isArticleImage(url)
+      )
+        continue;
+      return { url, fileName: page.title.replace(/^File:/i, '') };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -1174,6 +1344,7 @@ export function isPlausibleTitle(title: string): boolean {
 // ---------------------------------------------------------------------------
 
 export interface CardProfile {
+  statsSourceIndexId?: string | null;
   qScore?: number;
   qualitySource?: string;
   revisionId?: number | null;
@@ -1237,6 +1408,8 @@ export interface CardProfile {
 }
 
 export interface CardProfileOptions {
+  rarityThresholds?: readonly RarityThreshold[];
+  sourceIndexSnapshotId?: string;
   /** Fetch artwork/flavour text from the summary API. Default `true`. */
   withSummary?: boolean;
   /** Pageview window length in days. Default 30. */
@@ -1355,6 +1528,9 @@ async function composeCardProfile(
     // degraded; callers should re-pull these before trading it.
     degraded.push('pageviews');
   }
+  if (options.sourceIndexSnapshotId && degraded.includes('pageviews')) {
+    throw new Error('Source-index card hydration requires verified pageview metrics.');
+  }
 
   const quality =
     qualityResult.status === 'fulfilled' ? qualityResult.value : { qScore: 25, source: 'fallback' };
@@ -1366,9 +1542,10 @@ async function composeCardProfile(
     categoryCount: metrics.categoryCount,
     internalLinkCount: metrics.internalLinkCount,
     pageviews30d: pageviews,
-  });
+  }, options.rarityThresholds);
 
   return {
+    statsSourceIndexId: options.sourceIndexSnapshotId ?? null,
     wikiTitle: canonical,
     displayTitle: summary?.displayTitle ?? canonical,
     description: summary?.description ?? '',
@@ -1397,7 +1574,8 @@ async function composeCardProfile(
     pageviewWindow,
 
     categories: metrics.categories.slice(0, MAX_PERSISTED_CATEGORIES),
-    pageImageFileName: metrics.pageImageFileName,
+    // Screen the selected fallback file, which can differ from PageImages.
+    pageImageFileName: summary?.imageFileName ?? null,
     metrics: {
       sizeBytes: metrics.sizeBytes,
       referenceCount: metrics.referenceCount,

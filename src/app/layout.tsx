@@ -10,6 +10,7 @@ import { ToastProvider } from '@/components/toast-provider';
 
 import { APP_NAME, APP_SHORT_TAGLINE, APP_TAGLINE } from '@/lib/brand';
 
+import { PriceProvider } from '@/components/price-provider';
 import { TagColorProvider } from '@/components/tag-color-provider';
 import { AccountSettingsSync } from '@/components/account-settings-sync';
 import './globals.css';
@@ -81,7 +82,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <ServiceWorkerRegister />
                 <AccountSettingsSync />
                 <TagColorProvider>
-                  <AppShell>{children}</AppShell>
+                  <PriceProvider>
+                    <AppShell>{children}</AppShell>
+                  </PriceProvider>
                 </TagColorProvider>
               </ThemeProvider>
             </ToastProvider>

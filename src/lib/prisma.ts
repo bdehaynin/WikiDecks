@@ -32,6 +32,10 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 
 import { PrismaClient } from '@/generated/prisma/client';
+import {
+  assertPreviewSourceIndexTarget,
+  assertProductionSourceIndexTarget,
+} from '@/lib/server/source-index-import-guard';
 
 /** Cached on `globalThis` so hot-reloads reuse one connection pool. */
 const globalForPrisma = globalThis as unknown as {
@@ -47,6 +51,20 @@ const globalForPrisma = globalThis as unknown as {
 let instance: PrismaClient | undefined;
 
 function resolveClient(): PrismaClient {
+  const expectedPreviewHost = process.env.WIKIDECKS_EXPECTED_PREVIEW_DATABASE_HOST;
+  if (process.env.VERCEL_ENV === 'preview' && expectedPreviewHost) {
+    assertPreviewSourceIndexTarget(process.env, expectedPreviewHost);
+  }
+  const expectedProductionHost = process.env.WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST;
+  if (
+    process.env.VERCEL_ENV === 'production' &&
+    process.env.WIKIDECKS_SOURCE_INDEX_ENABLED === 'true'
+  ) {
+    if (!expectedProductionHost) {
+      throw new Error('Source index Production database host has not been independently verified.');
+    }
+    assertProductionSourceIndexTarget(process.env, expectedProductionHost);
+  }
   if (instance) return instance;
 
   // A previous hot-reload stashed the client on globalThis; reuse its pool.

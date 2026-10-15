@@ -44,7 +44,7 @@ it('persists a normalized color only in the authenticated user namespace', async
 it('rejects invalid CSS and unbounded names without writing', async () => {
   for (const body of [
     { name: 'tag', color: 'url(evil)' },
-    { name: 'x'.repeat(25), color: '#123456' },
+    { name: 'x'.repeat(49), color: '#123456' },
     null,
   ])
     expect((await POST(request(body))).status).toBe(400);

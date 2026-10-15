@@ -30,6 +30,7 @@ const config = [
       'node_modules/**',
       '.next/**',
       '.cache/**',
+      '.tmp-run/**',
       'out/**',
       'build/**',
       'dist/**',

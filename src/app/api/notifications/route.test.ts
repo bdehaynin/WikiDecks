@@ -20,6 +20,7 @@ vi.mock('@/lib/prisma', () => ({
     tacticalDuel: { findMany: vi.fn() },
     wikiBattle: { findMany: vi.fn() },
     roomInvite: { findMany: vi.fn() },
+    guildInvitation: { findMany: vi.fn() },
     auction: { findMany: vi.fn() },
   },
 }));
@@ -61,6 +62,7 @@ beforeEach(() => {
   mockedChallenges.mockResolvedValue([]);
   vi.mocked(prisma.wikiBattle.findMany).mockResolvedValue([]);
   mockedInvites.mockResolvedValue([]);
+  vi.mocked(prisma.guildInvitation.findMany).mockResolvedValue([]);
   mockedWishlistLots.mockResolvedValue([]);
 });
 
@@ -163,4 +165,19 @@ describe('GET /api/notifications', () => {
       }),
     );
   });
+});
+
+it('links incoming guild invitations to the guild inbox', async () => {
+  mockedUserId.mockResolvedValue('u-me');
+  vi.mocked(prisma.guildInvitation.findMany).mockResolvedValue([
+    { id: 'invite', guild: { name: 'Keepers' }, createdAt: new Date() },
+  ] as never);
+  const result = await (await GET()).json();
+  expect(result.notifications).toContainEqual(
+    expect.objectContaining({
+      kind: 'guild_invite',
+      href: '/guilds',
+      title: 'Invitation to Keepers',
+    }),
+  );
 });
