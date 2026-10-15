@@ -22,6 +22,7 @@ import {
   MIN_STOCK_PER_TIER,
   mintCardForTier,
   planPackTopUps,
+  restockPackCatalogue,
 } from './pack-resolver';
 
 vi.mock('@/lib/wikipedia', async (importOriginal) => ({
@@ -204,5 +205,24 @@ describe('ensurePackStock', () => {
     const { minted } = await ensurePackStock(['COMMON'], stock({ COMMON: MIN_STOCK_PER_TIER }));
     expect(minted).toEqual([]);
     expect(mockedTitles).not.toHaveBeenCalled();
+  });
+});
+
+describe('restockPackCatalogue', () => {
+  it('mints top-ups and a discovery without ever throwing', async () => {
+    mockedTitles.mockResolvedValue(['Jazz']);
+    mockedResolve.mockImplementation(async (title) => ({
+      kind: 'ok',
+      card: resolvedCard(String(title), 'COMMON'),
+      created: true,
+    }));
+    await restockPackCatalogue(['COMMON'], stock(), new Set(['Existing']));
+    // Top-up lottery plus the discovery attempt both draw titles.
+    expect(mockedTitles).toHaveBeenCalled();
+  });
+
+  it('stays silent when the pool already covers the request', async () => {
+    await restockPackCatalogue(['COMMON'], stock({ COMMON: MIN_STOCK_PER_TIER }), new Set());
+    expect(mockedTitles).toHaveBeenCalledTimes(1);
   });
 });

@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
-import { mintPackDiscoveryCard } from '@/lib/server/pack-resolver';
+import { mintPackDiscoveryCard, restockPackCatalogue } from '@/lib/server/pack-resolver';
 import { prisma } from '@/lib/prisma';
 import { POST } from './route';
 
@@ -28,11 +28,13 @@ vi.mock('@/lib/prisma', () => ({
 vi.mock('@/lib/server/pack-resolver', () => ({
   ensurePackStock: vi.fn().mockResolvedValue({ minted: [] }),
   mintPackDiscoveryCard: vi.fn().mockResolvedValue(null),
+  restockPackCatalogue: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
 const mockedPackGuard = vi.mocked(guardPackAction);
 const mockedDiscovery = vi.mocked(mintPackDiscoveryCard);
+const mockedRestock = vi.mocked(restockPackCatalogue);
 const mockedFindMany = vi.mocked(prisma.card.findMany);
 const mockedTransaction = vi.mocked(prisma.$transaction);
 
@@ -146,19 +148,6 @@ describe('POST /api/packs/purchase', () => {
   it('sells a pack at 201 with ascending slots, variants and no refund', async () => {
     mockedUserId.mockResolvedValue('u-1');
     mockedFindMany.mockResolvedValue(catalogue());
-    mockedDiscovery.mockImplementation(async (requested) => {
-      const rarity = requested[0];
-      if (!rarity) return null;
-      return {
-        ...catalogueCard('fresh-card', rarity, 'Fresh Wikipedia article'),
-        rarityLabel: rarity,
-        raritySlug: rarity.toLowerCase(),
-        power: 115,
-        isFavorite: false,
-        acquiredAt: null,
-        degraded: [],
-      } as never;
-    });
     const createMany = vi.fn().mockResolvedValue({ count: 5 });
     const purchaseCreate = vi
       .fn()
@@ -196,7 +185,9 @@ describe('POST /api/packs/purchase', () => {
     expect(body.refundedCoins).toBe(0);
     expect(body.coinsRemaining).toBe(750);
     expect(body.slots).toHaveLength(5);
-    expect(body.slots.some((slot) => slot.card?.id === 'fresh-card')).toBe(true);
+    // Local catalogue only: background restock covers future packs.
+    expect(body.slots.every((slot) => slot.card?.id !== 'fresh-card')).toBe(true);
+    await vi.waitFor(() => expect(mockedRestock).toHaveBeenCalled());
     // Ascending reveal: ranks never descend.
     const ranks = body.slots.map((slot) => RANK.indexOf(slot.rolledRarity));
     expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);

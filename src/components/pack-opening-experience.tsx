@@ -3,18 +3,19 @@
 /**
  * components/pack-opening-experience.tsx
  * ---------------------------------------------------------------------------
- * Stream-friendly pack opening: scissors cut → foil tear → peeking cards →
+ * Stream-friendly pack opening: scissors cut → foil tear → rising cards →
  * stacked card browser on a customizable mat.
  *
  * ## Flow
  *
- * `sealed`: the foil pack with a dotted seal line auto-cuts on a timer;
- * `tearing`: the top foil slice slides away while card tops peek out.
- * `peeking`: backs fan out of the sleeve. `browser`: all pulls face-up in
- * one stack - arrows and dots step through them (the final next concludes
- * the opening), and clicking the visible card opens its details modal.
- * No flip gestures, no tray, no summary grid: the stack IS the reveal, so
- * the sequence fits a phone viewport with no scrolling.
+ * `sealed`: the foil pack with a dotted seal line auto-cuts on a short
+ * timer (skippable). `tearing`: the top foil slice slides away (skippable).
+ * `peeking`: the pulled faces rise from below with a stagger, Pocket-style.
+ * `browser`: all pulls face-up in one stack - arrows and dots step through
+ * them (the final next concludes the opening), and clicking the visible
+ * card opens its details modal. No flip gestures, no tray, no summary
+ * grid: the stack IS the reveal, so the sequence fits a phone viewport
+ * with no scrolling.
  *
  * ## Data
  *
@@ -118,21 +119,23 @@ export function PackOpeningExperience({
     completed.current = false;
   }, [opening.seed, opening.cards]);
 
-  // Hands-free opening chain: laser cut, foil tear, peek, stacked browser.
-  // Timings zero out for reduced-motion players (instant cut). The tear
-  // plays the pack-opening SFX; the ambient loop runs for the sequence.
-  // The 3D pack (`use3D`) skips this entirely — it waits for the player's
-  // tap instead of auto-cutting, and drives its own phase change below.
+  // Hands-free opening chain: laser cut, foil tear, rising cards, stacked
+  // browser. Short on purpose (the mint already resolved before this
+  // mounts); every wait is skippable. Timings zero out for reduced-motion
+  // players (instant cut). The tear plays the pack-opening SFX; the ambient
+  // loop runs for the sequence. The 3D pack (`use3D`) skips this entirely —
+  // it waits for the player's tap instead of auto-cutting, and drives its
+  // own phase change below.
   useEffect(() => {
     if (use3D) return;
     const pace = prefersReducedMotion() ? 0 : 1;
     const timers: ReturnType<typeof setTimeout>[] = [
       // Sealed (laser sweep) -> tearing.
-      setTimeout(() => setPhase('tearing'), 750 * pace),
-      // Tearing (slice slides away) -> peeking.
-      setTimeout(() => setPhase('peeking'), (750 + 650) * pace),
-      // Peeking (cards slide out) -> stacked browser.
-      setTimeout(() => setPhase('browser'), (750 + 650 + 900) * pace),
+      setTimeout(() => setPhase('tearing'), 350 * pace),
+      // Tearing (slice slides away) -> rising cards.
+      setTimeout(() => setPhase('peeking'), (350 + 300) * pace),
+      // Rising cards land -> stacked browser.
+      setTimeout(() => setPhase('browser'), (350 + 300 + 650) * pace),
     ];
     return () => {
       for (const timer of timers) clearTimeout(timer);
@@ -158,13 +161,13 @@ export function PackOpeningExperience({
     setWebglFailed(true);
   }
 
-  // Once the 3D tear hands off to 'peeking', carry on to 'browser' on the
-  // same cadence the flat pack uses (the auto-timer chain above is skipped
-  // for `use3D`, so this is its one remaining step).
+  // Once the 3D tear hands off to 'peeking', carry on to 'browser' on a
+  // short beat (the auto-timer chain above is skipped for `use3D`, so this
+  // is its one remaining step).
   useEffect(() => {
     if (!use3D || phase !== 'peeking') return;
     const pace = prefersReducedMotion() ? 0 : 1;
-    const timer = setTimeout(() => setPhase('browser'), 900 * pace);
+    const timer = setTimeout(() => setPhase('browser'), 650 * pace);
     return () => clearTimeout(timer);
   }, [use3D, phase, opening.seed]);
 
@@ -275,32 +278,40 @@ export function PackOpeningExperience({
           />
         ) : null
       ) : phase === 'sealed' || phase === 'tearing' ? (
-        <AutoCutPack name={opening.pack.name} total={total} tearing={phase === 'tearing'} />
+        <AutoCutPack
+          name={opening.pack.name}
+          total={total}
+          tearing={phase === 'tearing'}
+          onSkip={() => setPhase('browser')}
+        />
       ) : null}
 
       {phase === 'peeking' ? (
         <div className="relative flex flex-col items-center gap-4 px-4 py-8" aria-live="polite">
           {rarePull ? <SparkleBurst seed={opening.seed} /> : null}
-          <div className="relative flex h-44 items-end justify-center" aria-hidden>
-            <div className="absolute bottom-0 h-28 w-64 rounded-t-2xl bg-gradient-to-b from-slate-300/40 to-slate-500/20 ring-1 ring-white/20" />
-            {opening.cards.slice(0, 5).map((card, index) => (
+          {/* Pocket-style rise: every pulled face glides up from below with
+              a stagger, then the stack takes over. Decorative duplicates of
+              the browser below (hidden from assistive tech, which hears the
+              announcement line instead). */}
+          <div aria-hidden className="flex items-end justify-center gap-1.5 sm:gap-2">
+            {opening.cards.map((card, index) => (
               <div
-                key={`${opening.seed}-peek-${card.id}-${index}`}
-                className="mx-[-1.25rem]"
-                style={{
-                  transform: `rotate(${(index - 2) * 9}deg) translateY(${Math.abs(index - 2) * 4}px)`,
-                }}
+                key={`${opening.seed}-rise-${card.id}-${index}`}
+                className="w-20 motion-safe:animate-rise-in motion-reduce:animate-none sm:w-24"
+                style={{ animationDelay: `${index * 110}ms` }}
               >
-                <div
-                  className="h-36 w-24 animate-peek-up rounded-lg bg-gradient-to-br from-blue-600 to-violet-700 ring-2 ring-white/30 motion-reduce:animate-none"
-                  style={{ animationDelay: `${index * 90}ms` }}
+                <WikiCard
+                  card={cardAt(index) ?? card}
+                  interactive={false}
+                  variant={opening.variants[index]}
                 />
               </div>
             ))}
           </div>
           <p className="text-sm text-slate-300">
-            {total} cards sliding out of the {opening.pack.name}…
+            {total} cards rising out of the {opening.pack.name}…
           </p>
+          <SkipToCards onSkip={() => setPhase('browser')} />
         </div>
       ) : null}
 
@@ -308,7 +319,7 @@ export function PackOpeningExperience({
         <div className="space-y-3 px-4 py-5">
           <div
             className={cn(
-              'relative mx-auto max-w-xl rounded-2xl border p-4',
+              'relative mx-auto max-w-3xl rounded-2xl border p-4 sm:p-6',
               mat.surface,
               mat.rail,
             )}
@@ -328,7 +339,7 @@ export function PackOpeningExperience({
             {/* Stacked deck: the active pull face-up on top, the next two
                 peeking from behind. Clicking it opens details - never a
                 flip. The key restarts the glide on every step. */}
-            <div className="relative mx-auto w-48 sm:w-52" aria-live="polite">
+            <div className="relative mx-auto w-64 sm:w-72" aria-live="polite">
               {active + 2 < total ? (
                 <div
                   aria-hidden
@@ -358,6 +369,7 @@ export function PackOpeningExperience({
                     onFavoriteChange={(value) => favoriteChanged(activeCard, value)}
                     interactive={false}
                     variant={opening.variants[active]}
+                    tilt
                   />
                 </div>
               ) : null}
@@ -549,7 +561,33 @@ function Pack3DStage({
   );
 }
 
-function AutoCutPack({ name, total, tearing }: { name: string; total: number; tearing: boolean }) {
+/**
+ * Plain-text escape hatch for every timed phase: one tap jumps straight to
+ * the stacked browser. Keeps the ceremony skippable without hiding it.
+ */
+function SkipToCards({ onSkip }: { onSkip: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onSkip}
+      className="text-xs text-slate-400 underline-offset-2 transition-colors hover:text-white hover:underline"
+    >
+      Skip to cards
+    </button>
+  );
+}
+
+function AutoCutPack({
+  name,
+  total,
+  tearing,
+  onSkip,
+}: {
+  name: string;
+  total: number;
+  tearing: boolean;
+  onSkip: () => void;
+}) {
   return (
     <div className="flex flex-col items-center gap-4 px-4 py-8" aria-live="polite">
       <div
@@ -586,6 +624,7 @@ function AutoCutPack({ name, total, tearing }: { name: string; total: number; te
       <p className="text-xs text-slate-400">
         {tearing ? 'Foil tearing…' : 'Laser cutting the seal…'}
       </p>
+      <SkipToCards onSkip={onSkip} />
     </div>
   );
 }

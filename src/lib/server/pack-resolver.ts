@@ -202,3 +202,24 @@ export async function ensurePackStock(
   }
   return { minted };
 }
+
+/**
+ * Background catalogue restock for pack openings.
+ *
+ * Openings deal from local stock only (walk-down/short-pack, both honest),
+ * so the response never waits on Wikipedia: top-ups and the fresh discovery
+ * mint here, persist as ordinary rows through `getOrCreateWikiCard`, and
+ * serve *future* packs. Never throws into the caller - a failed restock
+ * only slows catalogue growth. Callers fire-and-forget it (`void ... .catch`)
+ * after dealing.
+ */
+export async function restockPackCatalogue(
+  requested: readonly RarityTier[],
+  stockByTier: Record<RarityTier, number>,
+  poolTitles: ReadonlySet<string>,
+): Promise<void> {
+  const { minted } = await ensurePackStock(requested, stockByTier);
+  const titles = new Set(poolTitles);
+  for (const card of minted) titles.add(card.wikiTitle);
+  await mintPackDiscoveryCard(requested, titles);
+}

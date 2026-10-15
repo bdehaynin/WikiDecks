@@ -15,7 +15,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { rarityRank, type RarityTier } from '@/lib/scoring';
 import type { DisplayCard } from '@/lib/server/cards';
 import { getPackDrawPool } from '@/lib/server/cards';
-import { ensurePackStock, mintPackDiscoveryCard } from '@/lib/server/pack-resolver';
+import {
+  ensurePackStock,
+  mintPackDiscoveryCard,
+  restockPackCatalogue,
+} from '@/lib/server/pack-resolver';
 import { STANDARD_BOOSTER_DEFINITION, STANDARD_BOOSTER_CARD_COUNT } from '@/lib/packs';
 import { openStandardBooster } from './pack-opener';
 
@@ -23,11 +27,13 @@ vi.mock('@/lib/server/cards', () => ({ getPackDrawPool: vi.fn() }));
 vi.mock('@/lib/server/pack-resolver', () => ({
   ensurePackStock: vi.fn(),
   mintPackDiscoveryCard: vi.fn(),
+  restockPackCatalogue: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockedPool = vi.mocked(getPackDrawPool);
 const mockedTopUp = vi.mocked(ensurePackStock);
 const mockedDiscovery = vi.mocked(mintPackDiscoveryCard);
+const mockedRestock = vi.mocked(restockPackCatalogue);
 
 function poolCard(id: string, rarity: RarityTier): DisplayCard {
   return {
@@ -153,7 +159,7 @@ describe('openStandardBooster dealing', () => {
     expect(opening.notice).toMatch(/empty/i);
   });
 
-  it('guarantees one fresh article when its natural rarity matches a rolled slot', async () => {
+  it('restocks the catalogue in the background without delaying the deal', async () => {
     mockedPool.mockResolvedValue(
       catalogue(
         poolOf([
@@ -166,16 +172,12 @@ describe('openStandardBooster dealing', () => {
         ]),
       ),
     );
-    mockedDiscovery.mockImplementation(async (requested) => {
-      const matchingRarity = requested[0];
-      return matchingRarity ? poolCard('fresh-wikipedia-article', matchingRarity) : null;
-    });
 
     const opening = await openStandardBooster('fresh-article');
 
-    const discoveryIndex = opening.cards.findIndex((card) => card.id === 'fresh-wikipedia-article');
-    expect(opening.cards.filter((card) => card.id === 'fresh-wikipedia-article')).toHaveLength(1);
-    expect(opening.deliveredRarities[discoveryIndex]).toBe(opening.cards[discoveryIndex]?.rarity);
+    // The opening deals local stock only; the restock (top-ups plus the
+    // fresh discovery) runs detached for future packs.
     expect(opening.cards).toHaveLength(STANDARD_BOOSTER_CARD_COUNT);
+    await vi.waitFor(() => expect(mockedRestock).toHaveBeenCalled());
   });
 });
