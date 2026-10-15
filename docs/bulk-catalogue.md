@@ -199,8 +199,8 @@ Policy references: [Vercel Cron management](https://vercel.com/docs/cron-jobs/ma
 
 `.github/workflows/catalogue-enrichment.yml` runs on a standard GitHub-hosted
 Ubuntu runner daily at **07:17 UTC**. Scheduling is best-effort and may be delayed.
-The website stays on Vercel Hobby. Once the GitHub smoke test passes, remove the
-Vercel catalog-enrichment cron entry; auction and guild jobs remain unchanged.
+The website stays on Vercel Hobby. The Vercel catalog-enrichment cron entry has
+been removed after the successful GitHub smoke test; auction and guild jobs remain.
 
 The worker uses `scripts/run-catalogue-worker.ts` and the same verified source
 index, durable cursor, advisory lock, atomic metadata commits and sensitivity
@@ -250,8 +250,9 @@ The storage ceiling remains 700 MiB until the Neon allowance is actually upgrade
 and the threshold is explicitly reviewed; it never automatically purchases capacity.
 
 The role and quota migration was tested on Preview, and the worker added 20 real
-previews using restricted credentials. A manual workflow dispatch with
-`max_articles=100` validates the actual hosted runner before the full daily target.
+previews using restricted credentials. The hosted smoke test on October 15, 2026
+completed successfully with `max_articles=100`: 100 new previews, including 68 with
+images. [Run evidence](https://github.com/bdehaynin/WikiDecks/actions/runs/38764097720).
 
 References: [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions),
 [Actions secrets](https://docs.github.com/en/rest/actions/secrets),
