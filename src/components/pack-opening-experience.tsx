@@ -48,7 +48,7 @@ import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { PackQuickListModal } from './pack-quick-list-modal';
-import { PackOpener3D } from './pack-opener-3d';
+import { PackOpener3D, type PackOpener3DHandle } from './pack-opener-3d';
 
 function prefersReducedMotion(): boolean {
   return (
@@ -307,6 +307,7 @@ export function PackOpeningExperience({
       {use3D ? (
         phase === 'sealed' ? (
           <Pack3DStage
+            autoOpen={opening.pack.cost === 0}
             onTearStart={handle3DTearStart}
             onOpened={handle3DOpened}
             onFail={handle3DFail}
@@ -560,29 +561,43 @@ function bestPullLabel(opening: PackOpening): string {
  * The interactive 3D Standard Booster: tap/click anywhere to tear it open
  * (see `PackOpener3D` — no drag-to-rotate here, just the tear). Only the
  * Standard Booster uses this; every other pack still gets `AutoCutPack`.
+ *
+ * `autoOpen` (true for free packs) skips the tap gesture entirely: the
+ * player already chose to open this pack from the selection carousel, so
+ * it rips the moment the 3D engine finishes loading instead of waiting
+ * for a second click. Packs that cost WikiCoins or real money keep the
+ * tap step — the purchase confirmation already asked once, so the tear
+ * stays a deliberate, separate action.
  */
 function Pack3DStage({
+  autoOpen,
   onTearStart,
   onOpened,
   onFail,
 }: {
+  autoOpen: boolean;
   onTearStart: () => void;
   onOpened: () => void;
   onFail: () => void;
 }) {
+  const openerRef = useRef<PackOpener3DHandle>(null);
+
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-6" aria-live="polite">
       <PackOpener3D
+        ref={openerRef}
         frontSrc="/img/packs/standard-blue-front.png"
         backSrc="/img/packs/standard-blue-back.png"
         gesture="tap"
+        interactive={!autoOpen}
         cardCount={STANDARD_BOOSTER_CARD_COUNT}
+        onReady={autoOpen ? () => openerRef.current?.tearOpen() : undefined}
         onTearStart={onTearStart}
         onOpened={onOpened}
         onFail={onFail}
         className="h-[360px] w-56"
       />
-      <p className="text-xs text-slate-400">Tap the pack to open it</p>
+      {autoOpen ? null : <p className="text-xs text-slate-400">Tap the pack to open it</p>}
     </div>
   );
 }
