@@ -116,10 +116,11 @@ describe('WikiCard body copy', () => {
 describe('WikiCard detail size', () => {
   const lead = 'Augusta Ada King was an English mathematician and writer of engine notes.';
 
-  it('renders readable scrollable article text only on detail faces', () => {
+  it('fits article text inside detail faces without scrolling', () => {
     render(<WikiCard card={testCard({ extract: lead })} size="lg" />);
     const body = screen.getByText(lead);
-    expect(body.className).toMatch(/overflow-y-auto/);
+    expect(body.className).toMatch(/overflow-hidden/);
+    expect(body.className).not.toMatch(/overflow-y-auto|overflow-auto/);
     expect(body.className).toMatch(/text-xs/);
   });
 

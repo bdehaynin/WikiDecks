@@ -123,7 +123,7 @@ export const ARTWORK_POSITION = 'center 28%';
 
 interface WikiCardProps {
   card: DisplayCard;
-  /** Adds a hover-lift and scales the artwork. */
+  /** Adds a hover-lift to the card. */
   interactive?: boolean;
   className?: string;
   /** Reveal animation, applied when a pack is opened. */
@@ -150,7 +150,7 @@ interface WikiCardProps {
   /**
    * Face density. `md` (default) is the grid face: lead-or-summary body in
    * two lines. `lg` is the detail face: when the card carries lead text it
-   * takes the body as a readable, scrollable article-text block;
+   * fills the available body with article text, clipping overflow;
    * without lead text it renders the `md`
    * body. Faces carry no single category line, so there is nothing to
    * swap out - the one-liner slot doubles as the fallback.
@@ -312,7 +312,7 @@ export function WikiCard({
             sizes={CARD_ARTWORK_SIZES}
             style={{ objectPosition: ARTWORK_POSITION }}
             className={cn(
-              'object-cover transition-transform duration-300 group-hover:scale-105',
+              'object-cover',
               shiny && '[filter:invert(1)_hue-rotate(180deg)]',
               blurred && 'scale-110 blur-md',
             )}
@@ -405,7 +405,7 @@ export function WikiCard({
             {card.displayTitle}
           </h3>
           {detailExcerpt ? (
-            <p className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-0.5 text-left text-xs leading-relaxed text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)] sm:text-sm">
+            <p className="mt-1 min-h-0 flex-1 overflow-hidden px-0.5 text-left text-xs leading-relaxed text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)] sm:text-sm">
               {detailExcerpt}
             </p>
           ) : bodyText ? (
