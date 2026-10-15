@@ -14,6 +14,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PackOpening } from '@/lib/packs';
+import { STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
 import { isLegendaryReveal, PackOpeningExperience } from './pack-opening-experience';
 
@@ -21,6 +22,42 @@ vi.mock('next/image', () => ({
   default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt={alt} {...rest} />
+  ),
+}));
+
+// Everywhere except the dedicated 3D describe block below, these tests cover
+// generic opening-sequence behaviour (navigation, modals, sparkles...) and
+// deliberately use a non-3D pack id so they exercise the plain `AutoCutPack`
+// path without needing a real WebGL context in jsdom.
+vi.mock('./pack-opener-3d', () => ({
+  PackOpener3D: ({
+    onTearStart,
+    onOpened,
+    onFail,
+  }: {
+    onTearStart?: () => void;
+    onOpened?: () => void;
+    onFail?: (error: unknown) => void;
+  }) => (
+    <div>
+      <button
+        type="button"
+        aria-label="Open booster pack"
+        onClick={() => {
+          onTearStart?.();
+          onOpened?.();
+        }}
+      >
+        Tap to open (mock)
+      </button>
+      <button
+        type="button"
+        aria-label="Simulate WebGL failure"
+        onClick={() => onFail?.(new Error('no webgl'))}
+      >
+        fail
+      </button>
+    </div>
   ),
 }));
 
@@ -78,12 +115,14 @@ function testCard(id: string, title: string): DisplayCard {
   };
 }
 
+// A non-3D pack id: exercises the plain `AutoCutPack` sequence. See
+// `standardBoosterOpening` below for the Standard Booster (3D) path.
 function testOpening(): PackOpening {
   const cards = [testCard('c-1', 'Alpha'), testCard('c-2', 'Beta')];
   return {
     pack: {
-      id: 'free-booster',
-      name: 'Standard Booster',
+      id: 'starter-folio',
+      name: 'Starter Folio',
       description: 'Test pack.',
       cardCount: 2,
       cost: 0,
@@ -108,6 +147,20 @@ function testOpening(): PackOpening {
     downgraded: false,
     source: 'database',
     notice: null,
+  };
+}
+
+// The Standard Booster specifically: this is the one pack id that renders
+// the (mocked, above) 3D opener instead of `AutoCutPack`.
+function standardBoosterOpening(): PackOpening {
+  const base = testOpening();
+  return {
+    ...base,
+    pack: {
+      ...base.pack,
+      id: STANDARD_BOOSTER_DEFINITION.id,
+      name: STANDARD_BOOSTER_DEFINITION.name,
+    },
   };
 }
 
@@ -140,7 +193,7 @@ afterEach(() => {
 describe('PackOpeningExperience', () => {
   it('starts sealed with an auto-cutting pack and mat pickers', () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
-    expect(screen.getByRole('img', { name: /opening standard booster/i })).toBeDefined();
+    expect(screen.getByRole('img', { name: /opening starter folio/i })).toBeDefined();
     expect(screen.getByRole('group', { name: /play mat/i })).toBeDefined();
   });
 
@@ -278,6 +331,31 @@ describe('PackOpeningExperience', () => {
     expect(screen.queryByText('Beta lead paragraph.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /view details for beta/i }));
     expect(await screen.findByText('Beta lead paragraph.')).toBeTruthy();
+  });
+});
+
+describe('PackOpeningExperience — Standard Booster (3D)', () => {
+  it('renders the 3D opener instead of AutoCutPack, and waits for a tap', () => {
+    render(<PackOpeningExperience opening={standardBoosterOpening()} onComplete={() => {}} />);
+    expect(screen.getByRole('button', { name: /open booster pack/i })).toBeDefined();
+    expect(screen.queryByRole('img', { name: /opening standard booster/i })).toBeNull();
+  });
+
+  it('advances to the stacked browser once the tear completes, and plays the tear SFX on tap', async () => {
+    render(<PackOpeningExperience opening={standardBoosterOpening()} onComplete={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /open booster pack/i }));
+    expect(mockedPackOpen).toHaveBeenCalled();
+    expect(
+      await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 }),
+    ).toBeDefined();
+  });
+
+  it('falls back to AutoCutPack if the 3D opener reports a WebGL failure', async () => {
+    render(<PackOpeningExperience opening={standardBoosterOpening()} onComplete={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /simulate webgl failure/i }));
+    expect(
+      await screen.findByRole('img', { name: /opening standard booster/i }, { timeout: 5000 }),
+    ).toBeDefined();
   });
 });
 

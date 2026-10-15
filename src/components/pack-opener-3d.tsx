@@ -1,0 +1,266 @@
+'use client';
+
+/**
+ * components/pack-opener-3d.tsx
+ * ---------------------------------------------------------------------------
+ * Interactive 3D foil booster pack: drag to rotate, swipe along the top edge
+ * to tear it open (or, with `gesture="tap"`, a single click/tap plays the
+ * full tear). Built around `PackEngine` (see lib/packs3d/engine.ts) —
+ * a procedurally-shaped mesh with a hand-rolled holographic-foil shader, not
+ * an imported 3D model, so re-skinning it is just swapping `frontSrc` /
+ * `backSrc` for your own card-back art.
+ *
+ * This component only renders the sealed-pack scene and reports gestures; it
+ * has no opinion about what happens after the tear completes (coins, what
+ * cards came out, navigation...) — that stays with the caller, same as
+ * `PackOpeningExperience` keeps `BoosterReveal` presentational.
+ */
+
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+
+import { PackEngine, packCanvasStyle } from '@/lib/packs3d/engine';
+import { cn } from '@/lib/cn';
+
+/** Imperative controls, for a "skip the gesture" button or keyboard/test access. */
+export interface PackOpener3DHandle {
+  /** Plays the tear-and-fling animation programmatically, as if fully swiped. */
+  tearOpen: (dir?: 1 | -1) => void;
+  /** Snaps the pack back to face the viewer. */
+  faceFront: () => void;
+}
+
+export interface PackOpener3DProps {
+  /** Front-face artwork (foil pack illustration). Any image URL. */
+  frontSrc: string;
+  /** Back-face artwork. */
+  backSrc: string;
+  /** Optional greyscale wrinkle heightmap; a procedural default is used if omitted. */
+  crinkleSrc?: string;
+  /** Width-to-height ratio of the flattened pack. Defaults to a standard card ratio. */
+  aspect?: number;
+  /** How many cards are sealed inside — only affects how puffy the pack looks. */
+  cardCount?: number;
+  /** Disable the holographic shimmer for a plain-foil variant. */
+  holo?: boolean;
+  /**
+   * `'drag'` (default): drag anywhere to rotate, swipe the top edge to tear.
+   * `'tap'`: no rotation — a single click/tap anywhere plays the full tear
+   * instantly, for a simpler "tap to open" flow (e.g. on a fixed pack art
+   * that doesn't need to be inspected from other angles).
+   */
+  gesture?: 'drag' | 'tap';
+  /** Fired once per completed tear, after the strip has flung away. */
+  onOpened?: () => void;
+  /** Fired the first time the player starts dragging the tear gesture. */
+  onTearStart?: () => void;
+  /** Fired if WebGL isn't available or the context is lost — fall back to a flat image/CSS pack. */
+  onFail?: (error: unknown) => void;
+  className?: string;
+}
+
+const TEAR_BAND = 0.3; // top fraction of the element height that starts a tear gesture
+const TEAR_DISTANCE = 0.85; // fraction of element width for a full tear swipe
+
+export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(function PackOpener3D(
+  {
+    frontSrc,
+    backSrc,
+    crinkleSrc,
+    aspect,
+    cardCount,
+    holo,
+    gesture: gestureMode = 'drag',
+    onOpened,
+    onTearStart,
+    onFail,
+    className,
+  }: PackOpener3DProps,
+  ref,
+) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<PackEngine | null>(null);
+  const gesture = useRef<{
+    mode: 'rotate' | 'tear' | null;
+    startX: number;
+    startY: number;
+    dir: 1 | -1 | null;
+    cut: number;
+    torn: boolean;
+  }>({ mode: null, startX: 0, startY: 0, dir: null, cut: 0, torn: false });
+  const callbacks = useRef({ onOpened, onTearStart, onFail });
+  callbacks.current = { onOpened, onTearStart, onFail };
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    const canvas = canvasRef.current;
+    if (!host || !canvas) return;
+
+    let engine: PackEngine;
+    try {
+      engine = new PackEngine(canvas, {
+        frontSrc,
+        backSrc,
+        crinkleSrc,
+        aspect,
+        cardCount,
+        holo,
+        onFail: (error) => callbacks.current.onFail?.(error),
+        onTornComplete: () => callbacks.current.onOpened?.(),
+      });
+    } catch (error) {
+      callbacks.current.onFail?.(error);
+      return;
+    }
+    engineRef.current = engine;
+
+    const rect = host.getBoundingClientRect();
+    engine.resize(rect.width, rect.height);
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) engine.resize(entry.contentRect.width, entry.contentRect.height);
+    });
+    observer.observe(host);
+    engine.start();
+
+    return () => {
+      observer.disconnect();
+      engine.dispose();
+      engineRef.current = null;
+    };
+    // frontSrc/backSrc/etc intentionally re-create the engine on change —
+    // see the separate effect below for that case.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Re-skinning (new art) rebuilds the engine rather than trying to hot-swap textures.
+  const skinKey = `${frontSrc}|${backSrc}|${crinkleSrc ?? ''}|${aspect}|${cardCount}|${holo}`;
+  const lastSkinKey = useRef(skinKey);
+  useEffect(() => {
+    if (lastSkinKey.current === skinKey) return;
+    lastSkinKey.current = skinKey;
+    const host = hostRef.current;
+    const canvas = canvasRef.current;
+    const old = engineRef.current;
+    if (!host || !canvas || !old) return;
+    old.dispose();
+    const engine = new PackEngine(canvas, {
+      frontSrc,
+      backSrc,
+      crinkleSrc,
+      aspect,
+      cardCount,
+      holo,
+      onFail: (error) => callbacks.current.onFail?.(error),
+      onTornComplete: () => callbacks.current.onOpened?.(),
+    });
+    engineRef.current = engine;
+    const rect = host.getBoundingClientRect();
+    engine.resize(rect.width, rect.height);
+    engine.start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skinKey]);
+
+  function playTearOpen(dir: 1 | -1 = 1) {
+    callbacks.current.onTearStart?.();
+    engineRef.current?.setTear(1, dir, 1, true);
+  }
+
+  function pointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (gestureMode === 'tap') return;
+    const host = hostRef.current;
+    const engine = engineRef.current;
+    if (!host || !engine) return;
+    (event.target as Element).setPointerCapture(event.pointerId);
+    const rect = host.getBoundingClientRect();
+    const localY = (event.clientY - rect.top) / rect.height;
+    const g = gesture.current;
+    if (localY <= TEAR_BAND) {
+      g.mode = 'tear';
+      g.startX = event.clientX;
+      g.startY = event.clientY;
+      g.dir = null;
+      g.cut = 0;
+      g.torn = false;
+      callbacks.current.onTearStart?.();
+    } else {
+      g.mode = 'rotate';
+      engine.grab(event.clientX, event.clientY);
+    }
+  }
+
+  function pointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    if (gestureMode === 'tap') return;
+    const host = hostRef.current;
+    const engine = engineRef.current;
+    const g = gesture.current;
+    if (!host || !engine || !g.mode) return;
+    if (g.mode === 'rotate') {
+      engine.move(event.clientX, event.clientY);
+      return;
+    }
+    const rect = host.getBoundingClientRect();
+    const dx = event.clientX - g.startX;
+    if (g.dir === null && Math.abs(dx) > 4) g.dir = dx >= 0 ? 1 : -1;
+    const dir = g.dir ?? 1;
+    const progress = Math.min(1, Math.abs(dx) / (rect.width * TEAR_DISTANCE));
+    g.cut = progress;
+    const torn = progress >= 1;
+    g.torn = torn;
+    engine.setTear(progress, dir, progress, torn);
+  }
+
+  function pointerUp() {
+    if (gestureMode === 'tap') return;
+    const g = gesture.current;
+    if (g.mode === 'rotate') {
+      engineRef.current?.release();
+    } else if (g.mode === 'tear' && !g.torn) {
+      // Didn't reach the end of the swipe: let it snap back.
+      engineRef.current?.setTear(0, g.dir ?? 1, 0, false);
+    }
+    g.mode = null;
+  }
+
+  const tapped = useRef(false);
+  function tapOpen() {
+    if (tapped.current) return;
+    tapped.current = true;
+    playTearOpen();
+  }
+  function tapKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    tapOpen();
+  }
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      tearOpen: (dir = 1) => playTearOpen(dir),
+      faceFront: () => engineRef.current?.faceFront(),
+    }),
+    [],
+  );
+
+  return (
+    <div
+      ref={hostRef}
+      role="button"
+      tabIndex={0}
+      aria-label="Open booster pack"
+      className={cn(
+        'relative touch-none select-none',
+        gestureMode === 'tap' && 'cursor-pointer',
+        className,
+      )}
+      onPointerDown={gestureMode === 'tap' ? undefined : pointerDown}
+      onPointerMove={gestureMode === 'tap' ? undefined : pointerMove}
+      onPointerUp={gestureMode === 'tap' ? undefined : pointerUp}
+      onPointerCancel={gestureMode === 'tap' ? undefined : pointerUp}
+      onClick={gestureMode === 'tap' ? tapOpen : undefined}
+      onKeyDown={gestureMode === 'tap' ? tapKeyDown : undefined}
+    >
+      <canvas ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
+    </div>
+  );
+});
