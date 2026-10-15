@@ -51,7 +51,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0b1220',
+  themeColor: '#0c0d0c',
   // Edge-to-edge on notched phones: content extends under the notch and
   // home indicator, so the shell pads its bars with safe-area insets.
   // Pinch-zoom stays enabled on purpose (blocking it is an a11y problem).

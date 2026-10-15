@@ -51,21 +51,49 @@ const config: Config = {
           ]),
         ),
         surface: {
-          DEFAULT: '#0b1220',
-          raised: '#111c31',
-          sunken: '#070d18',
-          border: '#1e2d47',
+          DEFAULT: '#0c0d0c',
+          raised: '#131615',
+          sunken: '#090a09',
+          border: '#2e3431',
+        },
+        // Neutral scale re-tinted to the 1a ink palette (same keys => every
+        // text-slate-*/bg-slate-* usage across the app follows automatically).
+        slate: {
+          50: '#f6f8f7',
+          100: '#f2f4f3',
+          200: '#e1e5e3',
+          300: '#c3cac6',
+          400: '#9aa39e',
+          500: '#7c8680',
+          600: '#4f5753',
+          700: '#2e3431',
+          800: '#1b1f1d',
+          900: '#131615',
+          950: '#0c0d0c',
+        },
+        // "blue" was the brand accent; it becomes 1a's emerald.
+        blue: {
+          50: '#ecfdf5',
+          100: '#d1fae5',
+          200: '#a7f3d0',
+          300: '#6ee7b7',
+          400: '#34d399',
+          500: '#34d399',
+          600: '#34d399',
+          700: '#10b981',
+          800: '#047857',
+          900: '#064e3b',
+          950: '#022c22',
         },
       },
       fontFamily: {
-        // System stack only: pulling a webfont would make `next build`
-        // depend on network access to a font CDN.
-        sans: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
-        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        display: ['Outfit', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       boxShadow: {
-        card: '0 10px 30px -12px rgba(0, 0, 0, 0.75)',
-        'card-hover': '0 20px 50px -15px rgba(0, 0, 0, 0.85)',
+        card: '0 10px 30px -12px rgba(0, 0, 0, 0.8)',
+        'card-hover': '0 20px 50px -15px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(52, 211, 153, 0.2)',
       },
       keyframes: {
         'reveal-card': {

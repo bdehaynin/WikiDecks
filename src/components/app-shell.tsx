@@ -119,12 +119,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/10 bg-zinc-950 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-surface-border bg-surface lg:flex">
         {desktopLayout ? <SidebarBody onNavigate={() => undefined} /> : null}
       </aside>
 
       {/* Mobile top bar */}
-      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-white/10 bg-zinc-950/90 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md lg:hidden">
+      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-surface-border bg-surface/90 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md lg:hidden">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
@@ -154,7 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => setDrawerOpen(false)}
             aria-hidden
           />
-          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-white/10 bg-zinc-950">
+          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-surface-border bg-surface">
             <div className="flex items-center gap-2 px-4 pb-2 pt-4">
               <Logo />
               <NotificationBell />
@@ -221,7 +221,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-zinc-950/95 backdrop-blur-md lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-surface-border bg-surface/95 backdrop-blur-md lg:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="grid grid-cols-5">
@@ -277,11 +277,13 @@ function Logo() {
     <Link href="/" className="group flex items-center gap-2.5">
       <span
         aria-hidden
-        className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 font-bold text-white shadow-card"
+        className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-gradient-to-br from-emerald-400 to-emerald-300 font-display font-extrabold text-slate-900 shadow-[0_0_18px_rgba(52,211,153,.4)]"
       >
         W
       </span>
-      <span className="text-sm font-semibold text-white group-hover:text-blue-300">WikiDecks</span>
+      <span className="font-display text-lg font-bold tracking-tight text-white group-hover:text-emerald-300">
+        WikiDecks
+      </span>
     </Link>
   );
 }
@@ -347,8 +349,8 @@ function SidebarBody({
               className={cn(
                 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors',
                 isActive
-                  ? 'bg-white/10 font-medium text-white ring-1 ring-inset ring-white/10'
-                  : 'text-slate-400 hover:bg-white/5 hover:text-slate-100',
+                  ? 'bg-surface-raised font-medium text-emerald-400 ring-1 ring-inset ring-surface-border'
+                  : 'text-slate-500 hover:bg-white/5 hover:text-slate-100',
               )}
             >
               <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
@@ -405,7 +407,7 @@ function SidebarBody({
           <Link
             href="/login"
             onClick={onNavigate}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-400 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-emerald-300"
           >
             <LogIn className="h-4 w-4" aria-hidden />
             Sign in
