@@ -16,6 +16,7 @@
  */
 
 import { useRef, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -130,7 +131,27 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
   };
 }
 
+/** The Standard Booster uses its real validated art instead of a procedural cover. */
+function StandardBoosterCover() {
+  return (
+    <div
+      aria-hidden
+      className="relative isolate aspect-[.64] w-full max-w-56 overflow-hidden rounded-xl border border-white/35 shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl"
+    >
+      <Image
+        src="/img/packs/standard-blue-front.png"
+        alt=""
+        fill
+        sizes="(max-width: 640px) 50vw, 224px"
+        className="object-cover"
+      />
+    </div>
+  );
+}
+
 function PackCover({ item }: { item: CarouselItem }) {
+  if (item.id === 'free') return <StandardBoosterCover />;
+
   const style = coverStyle(item);
   const Icon = style.Icon;
 
