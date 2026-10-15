@@ -55,7 +55,7 @@ const nextConfig = {
   },
 
   env: {
-    NEXT_PUBLIC_APP_NAME: 'Wiki Masters: English',
+    NEXT_PUBLIC_APP_NAME: 'WikiDecks',
   },
 };
 

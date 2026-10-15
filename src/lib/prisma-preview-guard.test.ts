@@ -1,0 +1,66 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+const adapter = vi.hoisted(() => vi.fn(function () {}));
+vi.mock('@prisma/adapter-pg', () => ({ PrismaPg: adapter }));
+vi.mock('@/generated/prisma/client', () => ({
+  PrismaClient: class {
+    $disconnect = vi.fn(async () => {});
+  },
+}));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
+});
+async function configuredClient(environment: string, databaseHost: string) {
+  vi.resetModules();
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('VERCEL_ENV', environment);
+  vi.stubEnv('NEON_BRANCH', 'vercel-preview');
+  vi.stubEnv('WIKIDECKS_EXPECTED_PREVIEW_DATABASE_HOST', 'ep-preview.example.net');
+  vi.stubEnv('DATABASE_URL', `postgresql://test:fake@${databaseHost}/db`);
+  vi.stubEnv(
+    'DATABASE_URL_UNPOOLED',
+    `postgresql://test:fake@${databaseHost.replace('-pooler.', '.')}/db`,
+  );
+  return (await import('./prisma')).prisma;
+}
+async function configuredProductionSourceIndexClient(databaseHost: string) {
+  vi.resetModules();
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('NEON_BRANCH', 'production');
+  vi.stubEnv('WIKIDECKS_SOURCE_INDEX_ENABLED', 'true');
+  vi.stubEnv('WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST', 'ep-production.example.net');
+  vi.stubEnv('DATABASE_URL', `postgresql://test:fake@${databaseHost}/db`);
+  vi.stubEnv(
+    'DATABASE_URL_UNPOOLED',
+    `postgresql://test:fake@${databaseHost.replace('-pooler.', '.')}/db`,
+  );
+  return (await import('./prisma')).prisma;
+}
+describe('deployment Preview database guard', () => {
+  it('rejects a different endpoint before constructing a database adapter', async () => {
+    await expect(configuredClient('preview', 'ep-production.example.net')).rejects.toThrow(
+      'independently verified vercel-preview host',
+    );
+    expect(adapter).not.toHaveBeenCalled();
+  });
+  it('allows the independently verified Preview pooled/direct endpoint pair', async () => {
+    const client = await configuredClient('preview', 'ep-preview-pooler.example.net');
+    await client.$disconnect();
+    expect(adapter).toHaveBeenCalledOnce();
+  });
+  it('preserves existing Production client behavior', async () => {
+    const client = await configuredClient('production', 'ep-production.example.net');
+    await client.$disconnect();
+    expect(adapter).toHaveBeenCalledOnce();
+  });
+  it('guards the Production endpoint when the source index is enabled', async () => {
+    await expect(configuredProductionSourceIndexClient('ep-wrong.example.net')).rejects.toThrow(
+      'independently verified production host',
+    );
+    expect(adapter).not.toHaveBeenCalled();
+    const client = await configuredProductionSourceIndexClient('ep-production-pooler.example.net');
+    await client.$disconnect();
+    expect(adapter).toHaveBeenCalledOnce();
+  });
+});

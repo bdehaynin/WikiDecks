@@ -1,0 +1,254 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
+import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { ModalShell } from './modal-shell';
+import { WikiCard } from './wiki-card';
+
+const PAGE_SIZE = 60;
+const CONTROL =
+  'min-h-11 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400';
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+/** Shared, paginated inventory picker for showcase slots and auction listings. */
+export function OwnedCardPicker({
+  onClose,
+  onSelect,
+  onClear,
+  clearLabel = 'Clear this slot',
+  busy = false,
+  forSale = false,
+  excludedIds = EMPTY_IDS,
+  battle = false,
+  rareOrHigher = false,
+}: {
+  onClose: () => void;
+  onSelect: (card: CollectionCard) => void;
+  onClear?: () => void;
+  clearLabel?: string;
+  busy?: boolean;
+  forSale?: boolean;
+  excludedIds?: ReadonlySet<string>;
+  battle?: boolean;
+  rareOrHigher?: boolean;
+}) {
+  const [search, setSearch] = useState('');
+  const query = useDebouncedValue(search);
+  const [rarity, setRarity] = useState<RarityTier | ''>('');
+  const [filter, setFilter] = useState('');
+  const [sort, setSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
+  const [cards, setCards] = useState<CollectionCard[]>([]);
+  const [tags, setTags] = useState<string[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const id = ++generation.current;
+    setCards([]);
+    setOffset(0);
+    setHasMore(false);
+    setLoading(true);
+    setError(null);
+    void getCollection({
+      q: query,
+      rarity: rarity || null,
+      rarities: rareOrHigher ? ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] : undefined,
+      favoritesOnly: filter === 'favorites',
+      tag: filter.startsWith('tag:') ? filter.slice(4) : null,
+      sort,
+      limit: PAGE_SIZE,
+      offset: 0,
+    })
+      .then((result) => {
+        if (generation.current !== id) return;
+        setCards(result.cards);
+        setTags(result.userTags ?? []);
+        setOffset(result.cards.length);
+        setHasMore(result.cards.length < (result.filteredCount ?? result.totalCount));
+      })
+      .catch((cause) => {
+        if (generation.current === id) setError(errorMessage(cause, 'Could not load your cards.'));
+      })
+      .finally(() => {
+        if (generation.current === id) setLoading(false);
+      });
+    return () => {
+      generation.current = id + 1;
+    };
+  }, [query, rarity, filter, sort, retry, rareOrHigher]);
+
+  async function loadMore() {
+    if (loading) return;
+    const id = generation.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await getCollection({
+        q: query,
+        rarity: rarity || null,
+        rarities: rareOrHigher ? ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] : undefined,
+        favoritesOnly: filter === 'favorites',
+        tag: filter.startsWith('tag:') ? filter.slice(4) : null,
+        sort,
+        limit: PAGE_SIZE,
+        offset,
+      });
+      if (generation.current !== id) return;
+      setCards((current) => [...current, ...result.cards]);
+      setOffset(offset + result.cards.length);
+      setHasMore(
+        result.cards.length > 0 &&
+          offset + result.cards.length < (result.filteredCount ?? result.totalCount),
+      );
+    } catch (cause) {
+      if (generation.current === id) setError(errorMessage(cause, 'Could not load more cards.'));
+    } finally {
+      if (generation.current === id) setLoading(false);
+    }
+  }
+
+  const visible = cards.filter(
+    (card) =>
+      !excludedIds.has(card.userCardId) &&
+      (!battle || !card.inAuction) &&
+      (!rareOrHigher || ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'].includes(card.rarity)) &&
+      (!forSale || (!card.inAuction && !card.isFavorite)),
+  );
+  return (
+    <ModalShell
+      title="Choose a card"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      className="flex max-h-[92vh] max-w-7xl flex-col overflow-hidden"
+    >
+      <div className="flex flex-wrap gap-2">
+        <input
+          type="search"
+          aria-label="Search your cards"
+          placeholder="Search for a card…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          className={`${CONTROL} min-w-0 flex-[1_1_16rem]`}
+        />
+        <select
+          className={`${CONTROL} min-w-0 max-w-full`}
+          aria-label="Rarity"
+          value={rarity}
+          onChange={(event) => setRarity(event.target.value as RarityTier | '')}
+        >
+          <option value="">All rarities</option>
+          {RARITY_TIERS.filter((tier) => !rareOrHigher || !['COMMON', 'PC'].includes(tier)).map(
+            (tier) => (
+              <option key={tier} value={tier}>
+                {RARITY_LABELS[tier]}
+              </option>
+            ),
+          )}
+        </select>
+        <select
+          className={`${CONTROL} min-w-0 max-w-full`}
+          aria-label="Filter cards"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+        >
+          <option value="">All cards</option>
+          {!forSale ? <option value="favorites">Favorites</option> : null}
+          {tags.map((tag) => (
+            <option key={tag} value={'tag:' + tag}>
+              {tag}
+            </option>
+          ))}
+        </select>
+        <select
+          className={`${CONTROL} min-w-0 max-w-full`}
+          aria-label="Sort cards"
+          value={sort}
+          onChange={(event) => setSort(event.target.value as typeof sort)}
+        >
+          <option value="rarity">Rarity</option>
+          <option value="name">Name</option>
+          <option value="date-added">Recently added</option>
+        </select>
+      </div>
+      {forSale ? (
+        <p className="text-sm text-slate-400">
+          Favorites and cards already listed are hidden. Cards committed to trades or battles cannot
+          be listed.
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-red-300">
+          {error}{' '}
+          <button
+            className="underline"
+            onClick={() => {
+              if (cards.length) void loadMore();
+              else setRetry((n) => n + 1);
+            }}
+          >
+            Try again
+          </button>
+        </p>
+      ) : null}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
+        aria-busy={loading || busy}
+      >
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {visible.map((card) => (
+            <li key={card.userCardId} className="min-w-0">
+              <WikiCard
+                card={card}
+                action={null}
+                onSelect={busy ? undefined : () => onSelect(card)}
+                selectLabel={`Choose ${card.displayTitle}`}
+              />
+              {card.tags.length ? (
+                <p className="mt-1 truncate text-xs text-slate-400">{card.tags.join(' · ')}</p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        {!loading && !error && visible.length === 0 ? (
+          <p className="py-10 text-center text-sm text-slate-400">
+            No matching cards. Try another search or filter.
+          </p>
+        ) : null}
+        {loading ? (
+          <div className="flex justify-center p-6">
+            <Loader2 className="h-5 w-5 animate-spin" aria-label="Loading cards" />
+          </div>
+        ) : null}
+        {hasMore ? (
+          <div className="flex justify-center pt-4">
+            <button
+              className="btn-ghost"
+              disabled={loading || busy}
+              onClick={() => void loadMore()}
+            >
+              Load more cards
+            </button>
+          </div>
+        ) : null}
+      </div>
+      {onClear ? (
+        <button className="btn-ghost self-start" disabled={busy} onClick={onClear}>
+          {clearLabel}
+        </button>
+      ) : null}
+      {busy ? (
+        <p role="status" className="text-sm text-emerald-300">
+          Saving showcase…
+        </p>
+      ) : null}
+    </ModalShell>
+  );
+}

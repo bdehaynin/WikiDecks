@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  self: 'a',
+  user: vi.fn(),
+  rows: vi.fn(),
+  update: vi.fn(),
+  create: vi.fn(),
+  lock: vi.fn(),
+  transaction: vi.fn(),
+}));
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: async () => mocks.self }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: { user: { findUnique: mocks.user }, $transaction: mocks.transaction },
+}));
+
+import { POST } from './route';
+
+function request(otherId: string) {
+  return new Request('https://wiki-decks.com/api/friends/request', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ userId: otherId }),
+  });
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.self = 'a';
+  mocks.user.mockResolvedValue({ id: 'b', username: 'Other' });
+  mocks.rows.mockResolvedValue([]);
+  mocks.create.mockResolvedValue({ id: 'friendship' });
+  mocks.update.mockResolvedValue({ count: 1 });
+  mocks.transaction.mockImplementation((run) =>
+    run({
+      $executeRaw: mocks.lock,
+      friendship: { findMany: mocks.rows, create: mocks.create, updateMany: mocks.update },
+    }),
+  );
+});
+
+describe('friend request consent and pair serialization', () => {
+  it('makes the actual sender the requester when reviving a reverse rejected request', async () => {
+    mocks.rows.mockResolvedValue([
+      { id: 'old', requesterId: 'b', addresseeId: 'a', status: 'REJECTED' },
+    ]);
+    expect((await POST(request('b'))).status).toBe(200);
+    expect(mocks.update).toHaveBeenCalledWith({
+      where: { id: 'old', status: 'REJECTED' },
+      data: { status: 'PENDING', requesterId: 'a', addresseeId: 'b' },
+    });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it('locks both request directions with the same key before inspecting the relationship', async () => {
+    expect((await POST(request('b'))).status).toBe(201);
+    const firstKey = mocks.lock.mock.calls[0]![1];
+    expect(mocks.lock.mock.invocationCallOrder[0]!).toBeLessThan(
+      mocks.rows.mock.invocationCallOrder[0]!,
+    );
+    mocks.self = 'b';
+    mocks.rows.mockResolvedValue([
+      { id: 'friendship', requesterId: 'a', addresseeId: 'b', status: 'PENDING' },
+    ]);
+    expect((await POST(request('a'))).status).toBe(200);
+    expect(mocks.lock.mock.calls[1]![1]).toEqual(firstKey);
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.update).toHaveBeenCalledWith({
+      where: { id: 'friendship', status: 'PENDING' },
+      data: { status: 'ACCEPTED' },
+    });
+  });
+
+  it('does not let an outgoing request accept itself', async () => {
+    mocks.rows.mockResolvedValue([
+      { id: 'friendship', requesterId: 'a', addresseeId: 'b', status: 'PENDING' },
+    ]);
+    expect((await POST(request('b'))).status).toBe(409);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+});

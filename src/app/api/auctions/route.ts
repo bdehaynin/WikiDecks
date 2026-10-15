@@ -1,0 +1,263 @@
+/**
+ * app/api/auctions/route.ts
+ * ---------------------------------------------------------------------------
+ * `GET /api/auctions` - list ACTIVE auctions with card previews.
+ * `POST /api/auctions` - list an owned card copy for sale.
+ *
+ * Body: `{ "userCardId": "...", "startingBid": 100, "durationHours": 72 }`
+ * (`minBid` is accepted as an alias for `startingBid`, as is the spec name
+ * `startingPrice`). Both write paths delegate to `lib/auctions/engine.ts`.
+ *
+ * ## The cap is the PRO perk
+ *
+ * FREE players may hold 5 ACTIVE listings at once, PRO players 10
+ * (`TIER_LIMITS`). The count and the insert run in one transaction so a burst
+ * of concurrent requests cannot overshoot the cap by more than the race
+ * window - and the window is closed further by the per-copy check below.
+ *
+ * ## One live listing per copy
+ *
+ * The same `UserCard` cannot back two ACTIVE auctions: the copy check runs
+ * inside the same transaction as the insert. (A stricter DB-level guarantee
+ * would need a partial unique index, which Prisma cannot express - the
+ * application check plus disabled buttons client-side is the pragmatic
+ * substitute.)
+ */
+
+import { NextResponse } from 'next/server';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { FAVORITE_LOCK_CODE, FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
+import { prisma } from '@/lib/prisma';
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import { computePower, RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS } from '@/lib/scoring';
+import { createAuction } from '@/lib/auctions/engine';
+import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
+import { parseAuctionSort, parsePriceRange, sortAuctions, withinPriceRange } from '@/lib/market';
+import { TIER_LIMITS } from '@/lib/pro';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+function fail(message: string, status: number, extra?: Record<string, unknown>) {
+  return NextResponse.json({ error: message, ...extra }, { status });
+}
+
+const LIST_LIMIT = 60;
+/** Fetch window for JS-side sorting; sliced to `limit` after ordering. */
+const BOARD_FETCH_LIMIT = 100;
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const callerId = await getCurrentUserId().catch(() => null);
+
+  const mine = searchParams.get('mine') === '1';
+  const pastSales = searchParams.get('pastSales') === '1';
+  const rarityParam = searchParams.get('rarity');
+  const rarity = (RARITY_TIERS as readonly string[]).includes(rarityParam ?? '')
+    ? rarityParam
+    : null;
+  const sort = parseAuctionSort(searchParams.get('sort'));
+  const search = searchParams.get('q')?.trim() ?? '';
+  const priceRange = parsePriceRange({
+    minPrice: searchParams.get('minPrice'),
+    maxPrice: searchParams.get('maxPrice'),
+  });
+  const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
+  const limit = Math.min(
+    Math.max(Number.isFinite(limitParam) ? limitParam : LIST_LIMIT, 1),
+    LIST_LIMIT,
+  );
+  const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
+  const offset = Number.isFinite(offsetParam) && offsetParam > 0 ? Math.floor(offsetParam) : 0;
+
+  if (mine && !callerId) {
+    return fail('You must be signed in to view your listings.', 401);
+  }
+  if (pastSales && !mine) return fail('Past sales are only available to the listing owner.', 400);
+
+  try {
+    const cardFilter: {
+      rarity?: (typeof RARITY_TIERS)[number];
+      OR?: Array<Record<string, { contains: string; mode: 'insensitive' }>>;
+    } = {};
+    if (rarity) cardFilter.rarity = rarity as (typeof RARITY_TIERS)[number];
+    if (search) {
+      cardFilter.OR = [
+        { displayTitle: { contains: search, mode: 'insensitive' } },
+        { wikiTitle: { contains: search, mode: 'insensitive' } },
+        { snippet: { contains: search, mode: 'insensitive' } },
+        { primaryCategory: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    const rows = await prisma.auction.findMany({
+      where: {
+        status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
+        ...(mine && callerId ? { sellerId: callerId } : {}),
+        ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
+      },
+      include: {
+        userCard: { include: { card: true } },
+        seller: { select: { id: true, username: true } },
+        highestBidder: { select: { id: true, username: true } },
+        _count: { select: { bids: true } },
+      },
+      // Fetch wide, then filter + sort in JS: both the effective-price range
+      // and ordering have no Prisma equivalent (standing bid with reserve
+      // fallback). See lib/market. Boards past the fetch window sort
+      // approximately - fine at game scale.
+      take: BOARD_FETCH_LIMIT,
+    });
+
+    const visibleRows = rows.filter((row) => withinPriceRange(row, priceRange));
+    const ordered = pastSales
+      ? visibleRows
+          .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+          .slice(offset, offset + limit)
+      : sortAuctions(visibleRows, sort).slice(offset, offset + limit);
+
+    return NextResponse.json({
+      auctions: ordered.map((row) => {
+        const card = row.userCard.card;
+        const art = resolveCardImage({
+          wikiTitle: card.wikiTitle,
+          customImageUrl: card.customImageUrl,
+          imageUrl: card.imageUrl,
+        });
+        return {
+          id: row.id,
+          status: row.status,
+          userCardId: row.userCardId,
+          startingBid: row.startingBid,
+          buyoutPrice: row.buyoutPrice,
+          currentBid: row.currentBid,
+          highestBidderId: row.highestBidderId,
+          highestBidder: row.highestBidder,
+          expiresAt: row.expiresAt.toISOString(),
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+          bidsCount: row._count.bids,
+          seller: row.seller,
+          isSeller: callerId !== null && callerId === row.sellerId,
+          isHighestBidder: callerId !== null && callerId === row.highestBidderId,
+          card: {
+            id: card.id,
+            wikiTitle: card.wikiTitle,
+            displayTitle: card.displayTitle,
+            snippet: card.snippet,
+            extract: card.extract,
+            imageUrl: art.url,
+            rarity: card.rarity,
+            rarityLabel: RARITY_LABELS[card.rarity],
+            raritySlug: RARITY_SLUGS[card.rarity],
+            atk: card.atk,
+            def: card.def,
+            power: computePower(card.atk, card.def, card.rarity),
+            pageviews: card.pageviews,
+          },
+        };
+      }),
+    });
+  } catch (error) {
+    console.error('[auctions] list failed:', error);
+    return fail('Could not load auctions.', 500);
+  }
+}
+
+export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    return NextResponse.json(
+      { error: 'You must be signed in to list an auction.' },
+      { status: 401 },
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return fail('Request body must be valid JSON.', 400);
+  }
+
+  // Spec alias: `startingPrice` is the seller's reserve, same as
+  // `startingBid`. Normalise before the shared parser runs.
+  const normalised =
+    body.startingBid === undefined && body.minBid === undefined && body.startingPrice !== undefined
+      ? { ...body, startingBid: body.startingPrice }
+      : body;
+  const parsed = parseListingInput(normalised);
+  if (!parsed.ok) {
+    switch (parsed.reason) {
+      case 'USER_CARD_ID_REQUIRED':
+        return fail('userCardId is required.', 400);
+      case 'BAD_STARTING_BID':
+        return fail('startingBid must be an integer of at least 1 WikiCoin.', 400);
+      case 'BAD_BUYOUT':
+        return fail('buyoutPrice must be an integer above the starting bid.', 400);
+      case 'BAD_DURATION':
+        return fail(
+          `durationHours must be at least 1/6 (10 minutes) and at most ${AUCTION_MAX_DURATION_HOURS}.`,
+          400,
+        );
+    }
+  }
+
+  try {
+    const result = await createAuction({
+      sellerId: userId,
+      userCardId: parsed.input.userCardId,
+      startingPrice: parsed.input.startingBid,
+      buyoutPrice: parsed.input.buyoutPrice,
+      durationHours: parsed.input.durationHours,
+    });
+
+    switch (result.kind) {
+      case 'invalid':
+        // Unreachable: the shared parser above already accepted this body,
+        // and the engine validates the same rules. Kept so a future rule
+        // change on either side surfaces as a 400, not a 500.
+        return fail('Invalid listing parameters.', 400);
+      case 'not_found':
+        return fail('Card copy not found.', 404);
+      case 'not_owned':
+        // Same shape as not_found would be ideal for privacy, but the caller
+        // just named a copy id they presumably saw - 403 is clearer UX here.
+        return fail('You can only auction cards you own.', 403);
+      case 'favorited':
+        return fail(FAVORITE_LOCK_MESSAGE, 400, {
+          code: FAVORITE_LOCK_CODE,
+          userCardId: parsed.input.userCardId,
+        });
+      case 'battle_locked':
+        return fail('A card fielded in a battle cannot be auctioned until the match ends.', 409, {
+          code: 'COPY_IN_BATTLE',
+          userCardId: parsed.input.userCardId,
+        });
+      case 'already_listed':
+        return fail('That copy is already listed.', 409);
+      case 'capped':
+        return fail(
+          `Listing limit reached (${result.activeCount}/${result.cap} active). ` +
+            `PRO members get ${TIER_LIMITS.PRO.maxActiveAuctions} slots.`,
+          403,
+          { code: 'AUCTION_LIMIT', limit: result.cap, upgradeUrl: '/pro' },
+        );
+      case 'ok':
+        return NextResponse.json(
+          {
+            auction: {
+              ...result.auction,
+              expiresAt: result.auction.expiresAt.toISOString(),
+            },
+            activeLimit: result.cap,
+          },
+          { status: 201 },
+        );
+    }
+  } catch (error) {
+    console.error('[auctions] create failed:', error);
+    return fail('Could not create the auction.', 500);
+  }
+}

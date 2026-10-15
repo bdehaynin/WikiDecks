@@ -1,0 +1,102 @@
+/**
+ * app/api/market/history/route.ts
+ * ---------------------------------------------------------------------------
+ * `GET /api/market/history` - realised price history (PRO only).
+ *
+ * Query parameters:
+ *   cardId=<id>   per-card history; omit for the global recent-sales feed
+ *   limit=<n>     capped at 100, defaults to 30
+ *
+ * Reads `market_sales` rows written by auction settlement, newest first, with
+ * count / average / min / max aggregates so the marketplace chart can render
+ * without crunching points in the browser. Like the `detail` tier of
+ * `/api/market/stats`, the whole endpoint is a PRO perk: anonymous browsing
+ * tells you what is for sale, not what things sold for.
+ */
+
+import { NextResponse } from 'next/server';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import { isProTier } from '@/lib/pro';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const DEFAULT_LIMIT = 30;
+const MAX_LIMIT = 100;
+
+export async function GET(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    return NextResponse.json({ error: 'Sign in to view market history.' }, { status: 401 });
+  }
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { subscriptionTier: true, subscriptionExpiresAt: true },
+  });
+  if (!user || !isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
+    return NextResponse.json(
+      {
+        error: 'Market price history is a WikiDecks PRO perk.',
+        code: 'PRO_REQUIRED',
+        upgradeUrl: '/pro',
+      },
+      { status: 403 },
+    );
+  }
+
+  const { searchParams } = new URL(request.url);
+  const cardId = searchParams.get('cardId')?.trim() || null;
+  const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
+  const limit = Math.min(
+    Math.max(Number.isFinite(limitParam) ? limitParam : DEFAULT_LIMIT, 1),
+    MAX_LIMIT,
+  );
+
+  try {
+    if (cardId) {
+      const card = await prisma.card.findUnique({
+        where: { id: cardId },
+        select: { id: true, displayTitle: true, rarity: true },
+      });
+      if (!card) {
+        return NextResponse.json({ error: 'Card not found.' }, { status: 404 });
+      }
+    }
+
+    const sales = await prisma.marketSale.findMany({
+      where: cardId ? { cardId } : {},
+      select: {
+        price: true,
+        soldAt: true,
+        card: { select: { displayTitle: true, wikiTitle: true, rarity: true } },
+      },
+      orderBy: { soldAt: 'desc' },
+      take: limit,
+    });
+
+    const prices = sales.map((sale) => sale.price);
+    const sum = prices.reduce((a, b) => a + b, 0);
+
+    return NextResponse.json({
+      cardId,
+      stats: {
+        count: sales.length,
+        avgSold: sales.length > 0 ? Math.round(sum / sales.length) : 0,
+        minSold: sales.length > 0 ? Math.min(...prices) : 0,
+        maxSold: sales.length > 0 ? Math.max(...prices) : 0,
+      },
+      points: sales.map((sale) => ({
+        price: sale.price,
+        soldAt: sale.soldAt.toISOString(),
+        title: sale.card.displayTitle,
+        wikiTitle: sale.card.wikiTitle,
+        rarity: sale.card.rarity,
+      })),
+    });
+  } catch (error) {
+    console.error('[market/history] failed:', error);
+    return NextResponse.json({ error: 'Could not load price history.' }, { status: 500 });
+  }
+}

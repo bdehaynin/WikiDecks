@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+/**
+ * components/app-shell.test.tsx
+ * ---------------------------------------------------------------------------
+ * Mobile bottom navigation: signed-in players get a fixed thumb bar with
+ * Packs, Collection, Trade and Market links plus a More button reopening
+ * the drawer; the active destination is marked; guests see no bottom bar.
+ */
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AppShell } from './app-shell';
+
+let currentPath = '/pack';
+let sessionState: { status: string; data: unknown } = { status: 'loading', data: null };
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => currentPath,
+}));
+
+vi.mock('next-auth/react', () => ({
+  useSession: () => sessionState,
+  signOut: vi.fn(),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock('./player-provider', () => ({
+  usePlayer: () => ({ coins: 88, isLoading: false, isPro: false, refresh: vi.fn() }),
+}));
+
+vi.mock('./notification-bell', () => ({
+  NotificationBell: () => <button aria-label="Notifications">Bell</button>,
+}));
+vi.mock('./mobile-install-banner', () => ({ MobileInstallBanner: () => null }));
+vi.mock('./search-palette', () => ({
+  SearchPalette: () => null,
+  openSearchPalette: vi.fn(),
+}));
+vi.mock('./user-avatar', () => ({ UserAvatar: () => null }));
+vi.mock('./wikicoin-icon', () => ({ WikicoinIcon: () => null }));
+vi.mock('@/lib/api-client', () => ({
+  getUserAvatar: vi.fn(async () => ({ avatar: null })),
+  formatNumber: (n: number) => `${n}`,
+}));
+
+function shell() {
+  return render(
+    <AppShell>
+      <p>page body</p>
+    </AppShell>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  currentPath = '/pack';
+  sessionState = { status: 'authenticated', data: { user: { id: 'u-1', username: 'Me' } } };
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('AppShell bottom navigation', () => {
+  function bottomNav() {
+    return within(screen.getByRole('navigation', { name: /primary/i }));
+  }
+
+  it('shows four destination links plus More for signed-in players', () => {
+    shell();
+    const nav = screen.getByRole('navigation', { name: /primary/i });
+    expect(nav.className).toMatch(/fixed/);
+    expect(nav.className).toMatch(/lg:hidden/);
+    for (const label of ['Packs', 'Collection', 'Trade', 'Market']) {
+      expect(bottomNav().getByRole('link', { name: new RegExp(`^${label}$`) })).toBeTruthy();
+    }
+    expect(bottomNav().getByRole('button', { name: /more navigation/i })).toBeTruthy();
+  });
+
+  it('marks the active destination', () => {
+    currentPath = '/collection';
+    shell();
+    expect(
+      bottomNav()
+        .getByRole('link', { name: /^Collection$/ })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    expect(
+      bottomNav()
+        .getByRole('link', { name: /^Packs$/ })
+        .getAttribute('aria-current'),
+    ).toBeNull();
+  });
+
+  it('opens the drawer from More', () => {
+    shell();
+    expect(screen.queryByRole('dialog', { name: /navigation/i })).toBeNull();
+    fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
+    expect(screen.getByRole('dialog', { name: /navigation/i })).toBeTruthy();
+  });
+
+  it('mounts only one notification control with the mobile drawer open or closed', () => {
+    shell();
+    expect(screen.getAllByRole('button', { name: 'Notifications' })).toHaveLength(1);
+    fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
+    expect(screen.getAllByRole('button', { name: 'Notifications' })).toHaveLength(1);
+    expect(
+      within(screen.getByRole('dialog', { name: /navigation/i })).getAllByRole('link', {
+        name: 'WikiDecks',
+      }),
+    ).toHaveLength(1);
+  });
+
+  it('hides the bottom bar from guests', () => {
+    sessionState = { status: 'unauthenticated', data: null };
+    currentPath = '/login';
+    shell();
+    expect(screen.queryByRole('navigation', { name: /primary/i })).toBeNull();
+  });
+});

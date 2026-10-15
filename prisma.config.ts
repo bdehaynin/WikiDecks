@@ -24,6 +24,6 @@ export default defineConfig({
   datasource: {
     // `env()` fails fast with a clear message if DATABASE_URL is missing,
     // which is much better than an opaque connection error later on.
-    url: env('DATABASE_URL'),
+    url: process.env.DATABASE_URL_UNPOOLED || env('DATABASE_URL'),
   },
 });

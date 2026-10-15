@@ -29,6 +29,8 @@ const config = [
     ignores: [
       'node_modules/**',
       '.next/**',
+      '.cache/**',
+      '.tmp-run/**',
       'out/**',
       'build/**',
       'dist/**',
@@ -36,6 +38,8 @@ const config = [
       'next-env.d.ts',
       // Prisma-generated client: machine-written, not ours to lint.
       'src/generated/**',
+      // Local reference drop (upstream prototype), not part of this build.
+      'wikimasters-clone/**',
     ],
   },
 

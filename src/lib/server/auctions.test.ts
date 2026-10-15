@@ -1,0 +1,547 @@
+/**
+ * lib/server/auctions.test.ts
+ * ---------------------------------------------------------------------------
+ * Engine tests for auction concurrency guards: every terminal write is
+ * conditional, so a rival bid, buyout or settlement winning the race turns
+ * the loser into a retryable outcome instead of double-applying.
+ *
+ * The transaction bodies run against a fake tx (no live database); what
+ * this pins is the guard contract, not Prisma itself.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  buyoutAuction,
+  cancelListing,
+  createListing,
+  placeBid,
+  settleDueAuctions,
+  listMyBids,
+} from './auctions';
+
+vi.mock('@/lib/prisma', () => {
+  const tx = {
+    $queryRaw: vi.fn(),
+    tacticalDuel: { findFirst: vi.fn() },
+    roomMember: { findFirst: vi.fn() },
+    auction: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+      updateMany: vi.fn(),
+      update: vi.fn(),
+    },
+    user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
+    userCard: { update: vi.fn(), findUnique: vi.fn() },
+    bid: { create: vi.fn() },
+    trade: { updateMany: vi.fn() },
+    marketSale: { create: vi.fn() },
+  };
+  return {
+    prisma: { ...tx, $transaction: vi.fn((callback: (tx: unknown) => unknown) => callback(tx)) },
+  };
+});
+
+import { prisma } from '@/lib/prisma';
+
+it('includes instant purchases and lost bids once in settled history', async () => {
+  const base = {
+    startingBid: 100,
+    buyoutPrice: 200,
+    currentBid: 200,
+    expiresAt: new Date(),
+    updatedAt: new Date(),
+    seller: { id: 'seller', username: 'Seller' },
+    _count: { bids: 1 },
+    userCard: {
+      card: {
+        id: 'card',
+        wikiTitle: 'Article',
+        displayTitle: 'Article',
+        snippet: 'Summary',
+        imageUrl: null,
+        customImageUrl: null,
+        pageUrl: null,
+        rarity: 'COMMON',
+        atk: 10,
+        def: 10,
+        pageviews: 1,
+        categories: [],
+        isSensitive: false,
+      },
+    },
+  };
+  vi.mocked(prisma.auction.findMany)
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([
+      { ...base, id: 'instant', status: 'COMPLETED', highestBidderId: 'buyer', bids: [] },
+      {
+        ...base,
+        id: 'lost',
+        status: 'COMPLETED',
+        highestBidderId: 'rival',
+        bids: [{ amount: 100 }],
+      },
+    ] as never);
+  vi.mocked(prisma.auction.count)
+    .mockResolvedValueOnce(0)
+    .mockResolvedValueOnce(2)
+    .mockResolvedValueOnce(1);
+  const result = await listMyBids('buyer');
+  expect(
+    result.history.map((row) => ({ id: row.auctionId, winning: row.winning, amount: row.myBid })),
+  ).toEqual([
+    { id: 'instant', winning: true, amount: 200 },
+    { id: 'lost', winning: false, amount: 100 },
+  ]);
+  expect(result).toMatchObject({
+    activeCount: 0,
+    historyCount: 2,
+    wonCount: 1,
+    historyCursor: null,
+  });
+  expect(vi.mocked(prisma.auction.findMany).mock.calls[1]![0]).toMatchObject({
+    take: 25,
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    where: {
+      AND: [
+        {
+          OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }],
+        },
+        { status: { not: 'ACTIVE' } },
+      ],
+    },
+  });
+});
+
+it('returns a stable keyset cursor for the next bounded settled-history page', async () => {
+  const rows = Array.from({ length: 25 }, (_, index) => ({
+    id: `auction-${index}`,
+    status: 'COMPLETED',
+    startingBid: 100,
+    buyoutPrice: null,
+    currentBid: 100,
+    highestBidderId: 'buyer',
+    expiresAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date(`2026-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
+    seller: { id: 'seller', username: 'Seller' },
+    _count: { bids: 1 },
+    bids: [{ amount: 100 }],
+    userCard: {
+      card: {
+        id: 'card',
+        wikiTitle: 'Article',
+        displayTitle: 'Article',
+        snippet: 'Summary',
+        imageUrl: null,
+        customImageUrl: null,
+        pageUrl: null,
+        rarity: 'COMMON',
+        atk: 10,
+        def: 10,
+        pageviews: 1,
+        categories: [],
+        isSensitive: false,
+      },
+    },
+  }));
+  vi.mocked(prisma.auction.findMany)
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(rows as never);
+  vi.mocked(prisma.auction.count)
+    .mockResolvedValueOnce(0)
+    .mockResolvedValueOnce(25)
+    .mockResolvedValueOnce(25);
+
+  const result = await listMyBids('buyer');
+  expect(result.history).toHaveLength(24);
+  expect(result.historyCursor).toBeTruthy();
+  const cursor = Buffer.from(result.historyCursor!, 'base64url').toString('utf8');
+  expect(JSON.parse(cursor)).toMatchObject({ id: 'auction-23', date: expect.any(String) });
+});
+
+it('rejects malformed or oversized auction history cursors', async () => {
+  await expect(listMyBids('buyer', { history: 'bad cursor' })).rejects.toThrow(
+    'Invalid history cursor.',
+  );
+  await expect(listMyBids('buyer', { active: 'a'.repeat(257) })).rejects.toThrow(
+    'Invalid history cursor.',
+  );
+});
+
+it('bounds active bids and advances on a stable expiry cursor', async () => {
+  const rows = Array.from({ length: 25 }, (_, index) => ({
+    id: `active-${index}`,
+    status: 'ACTIVE',
+    startingBid: 100,
+    buyoutPrice: null,
+    currentBid: 100,
+    highestBidderId: 'buyer',
+    expiresAt: new Date(`2026-02-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    seller: { id: 'seller', username: 'Seller' },
+    _count: { bids: 1 },
+    bids: [{ amount: 100 }],
+    userCard: {
+      card: {
+        id: 'card',
+        wikiTitle: 'Article',
+        displayTitle: 'Article',
+        snippet: 'Summary',
+        imageUrl: null,
+        customImageUrl: null,
+        pageUrl: null,
+        rarity: 'COMMON',
+        atk: 10,
+        def: 10,
+        pageviews: 1,
+        categories: [],
+        isSensitive: false,
+      },
+    },
+  }));
+  vi.mocked(prisma.auction.findMany)
+    .mockResolvedValueOnce(rows as never)
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([]);
+  vi.mocked(prisma.auction.count)
+    .mockResolvedValueOnce(25)
+    .mockResolvedValueOnce(0)
+    .mockResolvedValueOnce(0);
+
+  const first = await listMyBids('buyer');
+  expect(first.active).toHaveLength(24);
+  expect(first.activeCount).toBe(25);
+  expect(first.activeCursor).toBeTruthy();
+  const cursor = Buffer.from(first.activeCursor!, 'base64url').toString('utf8');
+  expect(JSON.parse(cursor)).toMatchObject({ id: 'active-23', date: expect.any(String) });
+
+  vi.mocked(prisma.auction.count).mockResolvedValue(25);
+  await listMyBids('buyer', { active: first.activeCursor });
+  expect(vi.mocked(prisma.auction.findMany).mock.calls[2]![0]?.where).toMatchObject({
+    AND: [
+      {
+        AND: [
+          { OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }] },
+          { status: 'ACTIVE' },
+        ],
+      },
+      {
+        OR: [
+          { expiresAt: { gt: expect.any(Date) } },
+          { expiresAt: expect.any(Date), id: { lt: 'active-23' } },
+        ],
+      },
+    ],
+  });
+});
+
+const tx = prisma as unknown as {
+  auction: {
+    findUnique: ReturnType<typeof vi.fn>;
+    findMany: ReturnType<typeof vi.fn>;
+    findFirst: ReturnType<typeof vi.fn>;
+    count: ReturnType<typeof vi.fn>;
+    create: ReturnType<typeof vi.fn>;
+    updateMany: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+  };
+  user: {
+    updateMany: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    findUnique: ReturnType<typeof vi.fn>;
+  };
+  userCard: { update: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> };
+  bid: { create: ReturnType<typeof vi.fn> };
+  marketSale: { create: ReturnType<typeof vi.fn> };
+};
+
+function liveAuction() {
+  return {
+    id: 'a-1',
+    status: 'ACTIVE',
+    sellerId: 'u-seller',
+    startingBid: 100,
+    currentBid: 100,
+    highestBidderId: 'u-prev',
+    expiresAt: new Date(Date.now() + 3_600_000),
+    userCardId: 'copy-1',
+    userCard: { cardId: 'card-1' },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
+  vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue(null);
+  vi.mocked(prisma.roomMember.findFirst).mockResolvedValue(null);
+  tx.user.findUnique.mockResolvedValue({ coins: 1000 });
+});
+
+describe('createListing capacity races', () => {
+  it('refuses to escrow a copy fielded in an active duel', async () => {
+    vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue({ id: 'duel' } as never);
+    expect(
+      await createListing('seller', {
+        userCardId: 'copy-1',
+        startingBid: 100,
+        buyoutPrice: null,
+        durationHours: 24,
+      }),
+    ).toEqual({ kind: 'battle_locked' });
+    expect(tx.auction.create).not.toHaveBeenCalled();
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+  });
+
+  it('rechecks a rival listing after a serialization conflict instead of listing the same copy twice', async () => {
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce({ code: 'P2034' });
+    tx.userCard.findUnique.mockResolvedValue({ id: 'copy-1', userId: 'seller', isFavorite: false });
+    tx.auction.findFirst.mockResolvedValue({ id: 'rival-listing' });
+    expect(
+      await createListing('seller', {
+        userCardId: 'copy-1',
+        startingBid: 100,
+        buyoutPrice: null,
+        durationHours: 24,
+      }),
+    ).toEqual({ kind: 'already_listed' });
+    expect(prisma.$transaction).toHaveBeenLastCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable',
+    });
+    expect(tx.auction.create).not.toHaveBeenCalled();
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('placeBid race guard', () => {
+  it('claims the standing bid before moving escrow', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', amount: 150 });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 'a-1', status: 'ACTIVE', currentBid: 100 }),
+      }),
+    );
+    expect(tx.bid.create).toHaveBeenCalled();
+  });
+
+  it('reports outpaced when a rival moves the board first', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toEqual({ kind: 'outpaced' });
+    expect(tx.bid.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('placeBid proxy defense', () => {
+  function proxiedAuction() {
+    return {
+      ...liveAuction(),
+      proxyBidderId: 'u-proxy',
+      proxyCeiling: 300,
+    };
+  }
+
+  beforeEach(() => {
+    tx.auction.findUnique.mockResolvedValue(proxiedAuction());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    tx.user.findUnique.mockResolvedValue({ coins: 500 });
+  });
+
+  it('auto-defends a standing proxy at the new minimum', async () => {
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', defended: true });
+    // minNextBid(150) = max(151, ceil(150 * 1.05)) = 158.
+    expect(tx.auction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'a-1' },
+        data: expect.objectContaining({ currentBid: 158, highestBidderId: 'u-proxy' }),
+      }),
+    );
+    // Challenger refunded in full; both bids stay on the ledger.
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'u-me' }, data: { coins: { increment: 150 } } }),
+    );
+    expect(tx.bid.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('yields and clears the proxy when the ceiling falls short', async () => {
+    tx.auction.findUnique.mockResolvedValue({
+      ...proxiedAuction(),
+      proxyCeiling: 120,
+    });
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', defended: false });
+    expect(tx.auction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'a-1' },
+        data: { proxyBidderId: null, proxyCeiling: null },
+      }),
+    );
+  });
+
+  it('registers a ceiling above the paid amount', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    const result = await placeBid('a-1', 'u-me', 150, 400);
+    expect(result).toMatchObject({ kind: 'ok', defended: false });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ proxyBidderId: 'u-me', proxyCeiling: 400 }),
+      }),
+    );
+  });
+});
+
+describe('placeBid anti-sniping', () => {
+  beforeEach(() => {
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    tx.user.findUnique.mockResolvedValue({ coins: 500 });
+  });
+
+  it('extends the clock when bidding inside the snipe window', async () => {
+    tx.auction.findUnique.mockResolvedValue({
+      ...liveAuction(),
+      expiresAt: new Date(Date.now() + 5_000),
+    });
+    const before = Date.now();
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', extended: true });
+    const claim = tx.auction.updateMany.mock.calls[0]?.[0] as {
+      data: { expiresAt?: Date };
+    };
+    const extended = claim.data.expiresAt?.getTime() ?? 0;
+    expect(extended).toBeGreaterThanOrEqual(before + 60_000);
+    expect(extended).toBeLessThanOrEqual(Date.now() + 60_000);
+  });
+
+  it('leaves the clock alone outside the window', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', extended: false });
+    const claim = tx.auction.updateMany.mock.calls[0]?.[0] as {
+      data: { expiresAt?: Date };
+    };
+    expect(claim.data.expiresAt).toBeUndefined();
+  });
+});
+describe('buyoutAuction race guard', () => {
+  it('records the actual buyer and paid price while refunding previous escrow', async () => {
+    tx.auction.findUnique.mockResolvedValue(buyoutRow());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    vi.mocked(prisma.trade.updateMany).mockResolvedValue({ count: 0 });
+    tx.user.findUnique.mockResolvedValue({ coins: 500 });
+    expect(await buyoutAuction('a-1', 'u-me')).toMatchObject({ kind: 'ok', price: 500 });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: 'COMPLETED', highestBidderId: 'u-me', currentBid: 500 },
+      }),
+    );
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u-prev' },
+      data: { coins: { increment: 100 } },
+    });
+  });
+  function buyoutRow() {
+    return { ...liveAuction(), buyoutPrice: 500 };
+  }
+
+  it('contests a buyout that loses the stamp instead of double-spending', async () => {
+    tx.auction.findUnique.mockResolvedValue(buyoutRow());
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    const result = await buyoutAuction('a-1', 'u-me');
+    expect(result).toEqual({ kind: 'contested' });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          currentBid: 100,
+          highestBidderId: 'u-prev',
+          buyoutPrice: 500,
+        }),
+      }),
+    );
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+    expect(tx.marketSale.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('cancelListing race guard', () => {
+  it('backs off when a bid lands mid-cancel', async () => {
+    tx.auction.findUnique.mockResolvedValue({ ...liveAuction(), currentBid: 0 });
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    const result = await cancelListing('a-1', 'u-seller');
+    expect(result).toEqual({ kind: 'not_active' });
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('settleOneAuction race guard', () => {
+  function dueAuction() {
+    return {
+      ...liveAuction(),
+      expiresAt: new Date(Date.now() - 1_000),
+      currentBid: 150,
+      highestBidderId: 'u-winner',
+    };
+  }
+
+  it('retries an adapter commit conflict and observes a rival completed settlement', async () => {
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce({
+      name: 'DriverAdapterError',
+      cause: { kind: 'TransactionWriteConflict' },
+    });
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue({ ...dueAuction(), status: 'COMPLETED' });
+    expect((await settleDueAuctions(new Date())).settled).toEqual([]);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.marketSale.create).not.toHaveBeenCalled();
+  });
+
+  it('settles once and skips the re-run', async () => {
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue(dueAuction());
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    const first = await settleDueAuctions(new Date());
+    expect(first.settled).toHaveLength(1);
+    expect(first.settled[0]).toMatchObject({ auctionId: 'a-1', outcome: 'sold' });
+    expect(tx.userCard.update).toHaveBeenCalledTimes(1);
+
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    const second = await settleDueAuctions(new Date());
+    expect(second.settled).toHaveLength(0);
+    expect(tx.userCard.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not transfer or pay out a snapshot invalidated by a last-second bid', async () => {
+    const snapshot = dueAuction();
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue(snapshot);
+    tx.auction.updateMany.mockResolvedValue({ count: 0 });
+    expect((await settleDueAuctions(new Date())).settled).toEqual([]);
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          currentBid: 150,
+          highestBidderId: 'u-winner',
+          expiresAt: expect.objectContaining({ equals: snapshot.expiresAt }),
+        }),
+      }),
+    );
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.marketSale.create).not.toHaveBeenCalled();
+  });
+});

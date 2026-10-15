@@ -18,6 +18,7 @@
     "incremental": true,
     "forceConsistentCasingInFileNames": true,
     "plugins": [{ "name": "next" }],
+    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }
@@ -29,5 +30,17 @@
     ".next/types/**/*.ts",
     "src/generated/prisma/**/*.ts"
   ],
-  "exclude": ["node_modules", ".next"]
+  "exclude": [
+    "node_modules",
+    ".next",
+    // Machine-local tooling bootstraps, not part of the project. Without
+    // this, an environment-owned file can fail `npm run typecheck` for
+    // everyone (e.g. `neon.ts` importing an uninstalled package).
+    "neon.ts",
+    ".agents",
+    // Local reference drop (upstream prototype for visual comparison), not
+    // part of this project's build. Without this, its sources fail
+    // `npm run typecheck` for everyone.
+    "wikimasters-clone"
+  ]
 }

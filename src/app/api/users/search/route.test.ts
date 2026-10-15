@@ -1,0 +1,79 @@
+/**
+ * app/api/users/search/route.test.ts
+ * ---------------------------------------------------------------------------
+ * Route tests for player search: auth gating, query validation and the
+ * relationship mapping. Prisma is mocked - matching and level math live in
+ * the libraries they already cover.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import { GET } from './route';
+
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: { user: { findMany: vi.fn() }, friendship: { findMany: vi.fn() } },
+}));
+
+const mockedUserId = vi.mocked(getCurrentUserId);
+const mockedUsers = vi.mocked(prisma.user.findMany);
+const mockedRelations = vi.mocked(prisma.friendship.findMany);
+
+function userRow(id: string, username: string) {
+  return {
+    id,
+    username,
+    avatar: null,
+    collection: [],
+    duelsWon: [],
+    _count: { collection: 0 },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedUserId.mockResolvedValue(null);
+  mockedRelations.mockResolvedValue([]);
+});
+
+describe('GET /api/users/search', () => {
+  it('returns nothing for guests and short queries', async () => {
+    expect(
+      await (await GET(new Request('http://localhost/api/users/search?q=ada'))).json(),
+    ).toEqual({
+      players: [],
+    });
+
+    mockedUserId.mockResolvedValue('u-me');
+    const short = await GET(new Request('http://localhost/api/users/search?q=a'));
+    expect(await short.json()).toEqual({ players: [] });
+    expect(mockedUsers).not.toHaveBeenCalled();
+  });
+
+  it('maps relationships per match', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    mockedUsers.mockResolvedValue([
+      userRow('u-me', 'Me Myself'),
+      userRow('u-pal', 'Pal Onetwo'),
+      userRow('u-x', 'X Pending'),
+      // Fixtures carry the route's selection only; the mock is model-typed.
+    ] as never);
+    mockedRelations.mockResolvedValue([
+      { requesterId: 'u-x', addresseeId: 'u-me', status: 'PENDING' },
+    ] as never);
+
+    const res = await GET(new Request('http://localhost/api/users/search?q=zzz'));
+    const body = (await res.json()) as {
+      players: Array<{ id: string; username: string; level: number; relationship: string }>;
+    };
+    expect(body.players).toHaveLength(3);
+    expect(body.players.find((player) => player.id === 'u-me')?.relationship).toBe('self');
+    expect(body.players.find((player) => player.id === 'u-pal')?.relationship).toBe('none');
+    expect(body.players.find((player) => player.id === 'u-x')?.relationship).toBe('pending_in');
+    expect(body.players[0]).toEqual(
+      expect.objectContaining({ username: expect.any(String), level: expect.any(Number) }),
+    );
+  });
+});

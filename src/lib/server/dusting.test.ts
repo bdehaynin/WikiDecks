@@ -1,0 +1,53 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  queryRaw: vi.fn(),
+  tactical: vi.fn(),
+  room: vi.fn(),
+  copy: vi.fn(),
+  auction: vi.fn(),
+  trade: vi.fn(),
+  delete: vi.fn(),
+  update: vi.fn(),
+}));
+
+vi.mock('@/lib/prisma', () => {
+  const tx = {
+    $queryRaw: mocks.queryRaw,
+    tacticalDuel: { findFirst: mocks.tactical },
+    roomMember: { findFirst: mocks.room },
+    userCard: { findUnique: mocks.copy, delete: mocks.delete },
+    auction: { findFirst: mocks.auction },
+    tradeCard: { findFirst: mocks.trade },
+    user: { update: mocks.update },
+  };
+  return { prisma: { ...tx, $transaction: (run: (client: unknown) => unknown) => run(tx) } };
+});
+
+import { dustUserCard } from './dusting';
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.queryRaw.mockResolvedValue([]);
+  mocks.tactical.mockResolvedValue({ id: 'duel' });
+  mocks.room.mockResolvedValue(null);
+  mocks.copy.mockResolvedValue({
+    id: 'copy-1',
+    userId: 'player',
+    inAuction: false,
+    isFavorite: false,
+  });
+  mocks.auction.mockResolvedValue(null);
+  mocks.trade.mockResolvedValue(null);
+});
+
+describe('dustUserCard battle lock', () => {
+  it('does not delete or credit a copy fielded in an active battle', async () => {
+    expect(await dustUserCard('player', 'copy-1')).toEqual({
+      kind: 'locked',
+      reason: 'IN_BATTLE',
+    });
+    expect(mocks.delete).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+});

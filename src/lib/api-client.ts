@@ -1,0 +1,2460 @@
+/**
+ * lib/api-client.ts
+ * ---------------------------------------------------------------------------
+ * Typed browser-side access to the backend routes.
+ *
+ * Client components never hand-roll `fetch('/api/...')`. Routing every call
+ * through here means the response shapes are declared in exactly one place, so
+ * a change to a route's JSON and its consumer cannot drift apart silently.
+ *
+ * The response types are derived from `DisplayCard` rather than restated, so a
+ * change to the card shape propagates to every consumer at compile time.
+ */
+
+import type { DisplayCard } from './card-types';
+import type { CardVariant } from './cards/variants';
+import type { PackOpening } from './packs';
+import type { RarityTier } from './scoring';
+import type { AvatarCardView } from './avatar';
+import type { guildHub } from './server/guild-hub';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+/** A card as returned by the purchase route: no ownership metadata yet. */
+export type PurchasedCard = Omit<DisplayCard, 'isFavorite' | 'acquiredAt' | 'degraded'>;
+
+export interface PurchaseSlot {
+  slot: number;
+  /** Always false now: duplicates grant new instances (kept for shape stability). */
+  duplicate: boolean;
+  refundedCoins: number;
+  rolledRarity: RarityTier;
+  /** Pull treatment for this slot (shown on duplicates too). */
+  variant: CardVariant;
+  /** `null` for a duplicate slot; use `rolledRarity` to label it. */
+  card: PurchasedCard | null;
+}
+
+export interface PurchaseResult {
+  purchaseId: string;
+  packId: string;
+  packName: string;
+  seed: string;
+  purchasedAt: string;
+  cost: number;
+  refundedCoins: number;
+  coinsRemaining: number;
+  downgraded: boolean;
+  slots: PurchaseSlot[];
+  granted: number;
+  duplicates: number;
+}
+
+export interface CollectionResponse {
+  stats?: CollectionStats;
+  cards: CollectionCard[];
+  totalCount: number;
+  /** Copies matching the active filters, distinct from the complete binder size. */
+  filteredCount?: number;
+  returnedCount: number;
+  /** Distinct player tags across the whole collection, for the filter. */
+  userTags: string[];
+  /** Distinct collection sets the collection actually holds, for the filter. */
+  userCollections: string[];
+  coins: number;
+  username: string | null;
+  /** Subscription tier string ("FREE" / "PRO"). Display only, not authority. */
+  subscriptionTier: string;
+  /** Whether the subscription is currently live (tier + unexpired). */
+  isPro: boolean;
+}
+
+/**
+ * An inventory entry: the catalogue card plus the owned-copy id.
+ *
+ * `userCardId` is the `UserCard` row - the handle auction listings take.
+ * Structural (not extending `DisplayCard`) so existing `WikiCard` consumers
+ * keep accepting these rows unchanged.
+ */
+export interface CollectionCard extends DisplayCard {
+  lockReason?: string | null;
+  ownedCopyCount?: number;
+  userCardId: string;
+  tags: string[];
+  /** True while the copy backs an ACTIVE auction (escrow lock). */
+  inAuction: boolean;
+  /** Pull treatment of this copy (rolled at open time). */
+  variant: CardVariant;
+}
+
+export interface CollectionQuery {
+  q?: string;
+  stats?: boolean;
+  /** Single-tier filter (legacy); merged with `rarities` server-side. */
+  rarity?: RarityTier | null;
+  /** Inclusive-OR tier filter. */
+  rarities?: RarityTier[];
+  favoritesOnly?: boolean;
+  tag?: string | null;
+  untagged?: boolean;
+  /** Exact collection (VTE set) match on the card's `primaryCategory`. */
+  category?: string | null;
+  sort?: 'rarity' | 'name' | 'date-added' | 'favorites';
+  limit?: number;
+  /** Paging cursor: skip the first N matches (reset when filters change). */
+  offset?: number;
+}
+
+export interface ApiErrorBody {
+  error: string;
+  nextClaimAt?: string;
+  code?: string;
+  field?: string;
+  required?: number;
+  available?: string[];
+}
+
+/**
+ * Error carrying the HTTP status, so callers can branch on `401` (needs sign-in)
+ * and `402` (needs coins) rather than matching on prose.
+ */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body: ApiErrorBody | null;
+
+  constructor(status: number, message: string, body: ApiErrorBody | null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/** Try an ordinary action first; only request Turnstile after a step-up response. */
+export async function withTurnstileStepUp<T>(
+  action: (token?: string | null) => Promise<T>,
+  requestToken: () => Promise<string>,
+): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.body?.code !== 'TURNSTILE_REQUIRED') throw error;
+    return action(await requestToken());
+  }
+}
+
+/** Extract a readable message from any thrown value. */
+export function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error) return error.message;
+  return fallback;
+}
+
+async function request<T>(input: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(input, {
+      ...init,
+      // Never let a cached response show a stale balance or collection.
+      cache: 'no-store',
+      headers: { Accept: 'application/json', ...init?.headers },
+    });
+  } catch {
+    // Status 0 marks "the request never completed" (offline, DNS failure), as
+    // distinct from a server that answered with an error status.
+    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.', null);
+  }
+
+  // 204 and empty bodies are valid for some endpoints; fall back to `{}`.
+  const text = await response.text();
+  let payload: unknown = null;
+  if (text.length > 0) {
+    try {
+      payload = JSON.parse(text) as unknown;
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (!response.ok) {
+    const body = (payload ?? null) as ApiErrorBody | null;
+    throw new ApiError(response.status, body?.error ?? `Request failed (${response.status})`, body);
+  }
+
+  return (payload ?? {}) as T;
+}
+
+// ---------------------------------------------------------------------------
+// Routes
+// ---------------------------------------------------------------------------
+
+/**
+ * The signed-in player's inventory.
+ *
+ * `limit=1` is used as a cheap way to read just the coin balance, which is not
+ * carried in the session token and therefore has to be fetched separately.
+ */
+export function getCollection(query: CollectionQuery = {}): Promise<CollectionResponse> {
+  const params = new URLSearchParams();
+  if (query.stats) params.set('stats', '1');
+
+  if (query.q?.trim()) params.set('q', query.q.trim());
+  if (query.rarity) params.set('rarity', query.rarity);
+  if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','));
+  if (query.favoritesOnly) params.set('favoritesOnly', '1');
+  if (query.untagged) params.set('untagged', '1');
+  if (query.tag?.trim()) params.set('tag', query.tag.trim());
+  if (query.category?.trim()) params.set('category', query.category.trim());
+  if (query.sort) params.set('sort', query.sort);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset !== undefined) params.set('offset', String(query.offset));
+
+  const qs = params.toString();
+  return request<CollectionResponse>(`/api/collection${qs ? `?${qs}` : ''}`);
+}
+
+/**
+ * Buys a pack.
+ *
+ * The body deliberately carries only `packId` plus the single-use Turnstile
+ * token: the server mints the seed, and sending one would be silently
+ * ignored anyway.
+ */
+export function purchasePack(
+  packId: string,
+  turnstileToken?: string | null,
+): Promise<PurchaseResult> {
+  return request<PurchaseResult>('/api/packs/purchase', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(turnstileToken ? { packId, turnstileToken } : { packId }),
+  });
+}
+
+/** Adapt a purchased card to the shape `WikiCard` renders. */
+export function toDisplayCard(card: PurchasedCard): DisplayCard {
+  return {
+    ...card,
+    // A freshly minted card is neither a favourite nor from the catalogue
+    // fallback, so these three are known constants rather than guesses.
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+  };
+}
+
+function wikiPageUrl(wikiTitle: string): string {
+  return `https://en.wikipedia.org/wiki/${wikiTitle.replace(/ /g, '_')}`;
+}
+
+/** Adapt a public-inventory row to the shape `WikiCard` renders. */
+export function toDisplayCardFromInventory(row: PublicInventoryCard): DisplayCard {
+  const card = row.card;
+  return {
+    id: card.id,
+    wikiTitle: card.wikiTitle,
+    displayTitle: card.displayTitle,
+    snippet: card.snippet,
+    extract: card.extract,
+    imageUrl: card.imageUrl,
+    rarity: card.rarity as RarityTier,
+    rarityLabel: card.rarityLabel,
+    raritySlug: card.raritySlug,
+    atk: card.atk,
+    def: card.def,
+    power: card.power,
+    pageviews: card.pageviews,
+    categories: [],
+    pageUrl: wikiPageUrl(card.wikiTitle),
+    isFavorite: false,
+    acquiredAt: row.acquiredAt,
+    degraded: [],
+    isSensitive: card.isSensitive,
+  };
+}
+
+/** Adapt a wishlist row to the shape `WikiCard` renders. */
+export function toDisplayCardFromWishlist(row: WishlistCardView): DisplayCard {
+  return {
+    id: row.cardId,
+    wikiTitle: row.wikiTitle,
+    displayTitle: row.displayTitle,
+    snippet: row.snippet,
+    extract: row.extract,
+    imageUrl: row.imageUrl,
+    rarity: row.rarity as RarityTier,
+    rarityLabel: row.rarityLabel,
+    raritySlug: row.raritySlug,
+    atk: row.atk,
+    def: row.def,
+    power: row.power,
+    pageviews: row.pageviews,
+    categories: [],
+    pageUrl: row.pageUrl,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+    isSensitive: row.isSensitive,
+  };
+}
+
+/** Adapt an auction listing's card to the shape `WikiCard` renders. */
+export function toDisplayCardFromAuctionCard(card: AuctionListingCard): DisplayCard {
+  return {
+    ...card,
+    categories: [],
+    pageUrl: wikiPageUrl(card.wikiTitle),
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Payments, perks, auctions, market
+// ---------------------------------------------------------------------------
+
+export interface CheckoutResult {
+  sessionId: string;
+  url: string | null;
+  priceUsdMonthly?: number;
+}
+
+export interface FreePackResult {
+  opening: PackOpening;
+  granted: number;
+  duplicates: number;
+  tier: string;
+  cooldownMs: number;
+  nextClaimAt: string;
+}
+
+export interface ProDailyResult {
+  opening: PackOpening;
+  granted: number;
+  duplicates: number;
+  nextClaimAt: string;
+}
+
+export interface StandardBoosterResult {
+  opening: PackOpening;
+  granted: number;
+  duplicates: number;
+  boosters: number;
+  nextRefillAt: string;
+}
+
+export interface AuctionResult {
+  auction: {
+    id: string;
+    startingBid: number;
+    buyoutPrice: number | null;
+    expiresAt: string;
+    status: string;
+  };
+  activeLimit: number;
+}
+
+export interface AuctionListingCard {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  /** Article lead; absent on rows minted before the column existed. */
+  extract?: string;
+  imageUrl: string | null;
+  rarity: RarityTier;
+  rarityLabel: string;
+  raritySlug: string;
+  atk: number;
+  def: number;
+  power: number;
+  pageviews: number;
+}
+
+export interface AuctionListing {
+  id: string;
+  status: string;
+  userCardId: string;
+  startingBid: number;
+  /** Instant-buy price, or null for auction-only listings. */
+  buyoutPrice: number | null;
+  currentBid: number;
+  highestBidderId: string | null;
+  highestBidder: { id: string; username: string } | null;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt?: string;
+  bidsCount: number;
+  seller: { id: string; username: string };
+  isSeller: boolean;
+  isHighestBidder: boolean;
+  card: AuctionListingCard;
+}
+
+export interface BidResult {
+  auctionId: string;
+  amount: number;
+  coinsRemaining: number;
+  outbidBidderId: string | null;
+  /** True when the bid extended the clock via the anti-sniping rule. */
+  extended: boolean;
+  /** True when a standing proxy instantly answered this bid. */
+  proxyDefended: boolean;
+}
+
+export interface SettleResult {
+  settled: Array<{
+    auctionId: string;
+    outcome: 'sold' | 'expired';
+    price: number | null;
+    winnerId: string | null;
+  }>;
+  count: number;
+}
+
+export interface PriceHistory {
+  cardId: string | null;
+  stats: { count: number; avgSold: number; minSold: number; maxSold: number };
+  points: Array<{
+    price: number;
+    soldAt: string;
+    title: string;
+    wikiTitle: string;
+    rarity: string;
+  }>;
+}
+
+/** One escrowed bid, newest first. */
+export interface AuctionBidView {
+  id: string;
+  amount: number;
+  bidder: string;
+  bidderId: string;
+  createdAt: string;
+}
+
+/** Bid history for one listing. */
+export function getAuctionBids(auctionId: string): Promise<{
+  auctionId: string;
+  bids: AuctionBidView[];
+}> {
+  return request<{ auctionId: string; bids: AuctionBidView[] }>(
+    `/api/auctions/${encodeURIComponent(auctionId)}/bids`,
+  );
+}
+
+/** Start a Stripe Checkout Session for coins, pack recharges or PRO. */
+export function startCheckout(
+  kind: 'coins' | 'packs' | 'pro',
+  bundleId?: string,
+  returnTo?: '/settings',
+): Promise<CheckoutResult> {
+  return request<CheckoutResult>('/api/stripe/checkout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      kind,
+      ...(bundleId ? { bundleId } : {}),
+      ...(returnTo ? { returnTo } : {}),
+    }),
+  });
+}
+
+export interface TradeUpReward {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  /** Article lead; absent on rows minted before the column existed. */
+  extract?: string;
+  imageUrl: string | null;
+  pageUrl: string;
+  rarity: RarityTier;
+  rarityLabel: string;
+  raritySlug: string;
+  atk: number;
+  def: number;
+  power: number;
+  pageviews: number;
+  categories: string[];
+  variant: CardVariant;
+}
+
+export interface TradeUpResult {
+  reward: TradeUpReward;
+  consumedCount: number;
+  inheritedTag: string | null;
+}
+
+/**
+ * Fuse N copies of one rarity into 1 of the next (tier-priced: 4/6/10/15/25).
+ * Shared-tag inputs inherit
+ * their collection; mixed inputs draw from the global pool.
+ */
+export function tradeUpCraft(userCardIds: string[]): Promise<TradeUpResult> {
+  return request<TradeUpResult>('/api/crafting/trade-up', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardIds }),
+  });
+}
+
+export interface TradeUpBulkResult {
+  crafts: Array<{ reward: TradeUpReward; inheritedTag: string | null }>;
+  craftCount: number;
+  consumedCount: number;
+}
+
+/**
+ * Fuse same-tier groups in one batch transaction (each an exact multiple of
+ * the tier price). Every group must
+ * be rarity-uniform; a mixed group fails the whole batch with nothing
+ * consumed.
+ */
+export function tradeUpBulkCraft(userCardIds: string[]): Promise<TradeUpBulkResult> {
+  return request<TradeUpBulkResult>('/api/crafting/trade-up-bulk', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardIds }),
+  });
+}
+
+export interface ThemedSlot {
+  slot: number;
+  rarity: RarityTier;
+  variant: CardVariant;
+  card: PurchasedCard;
+}
+
+export interface ThemedPackResult {
+  purchaseId: string;
+  theme: string;
+  themeName: string;
+  cost: number;
+  refundedCoins: number;
+  coinsRemaining: number;
+  slots: ThemedSlot[];
+  purchasedAt: string;
+}
+
+/**
+ * Open a collection-themed booster: every card carries the theme's
+ * category. Premium coin price for targeted pulls.
+ */
+export function openThemedPack(
+  theme: string,
+  turnstileToken?: string | null,
+): Promise<ThemedPackResult> {
+  return request<ThemedPackResult>('/api/packs/open-themed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ theme, ...(turnstileToken ? { turnstileToken } : {}) }),
+  });
+}
+
+/** Open the Stripe Customer Portal. */
+export function openBillingPortal(returnTo?: '/settings'): Promise<{ url: string }> {
+  return request<{ url: string }>(`/api/stripe/portal${returnTo ? '?returnTo=settings' : ''}`);
+}
+
+/** Claim the free pack (cooldown enforced server-side). */
+export function claimFreePack(): Promise<FreePackResult> {
+  return request<FreePackResult>('/api/packs/free', { method: 'POST' });
+}
+
+/** Claim the daily PRO pack (PRO + 24h window enforced server-side). */
+export function getProDailyPackStatus(): Promise<{ nextClaimAt: string | null }> {
+  return request<{ nextClaimAt: string | null }>('/api/packs/pro-daily');
+}
+
+/** Claim the daily PRO pack (PRO + 24h window enforced server-side). */
+export function claimProDailyPack(turnstileToken?: string | null): Promise<ProDailyResult> {
+  return request<ProDailyResult>('/api/packs/pro-daily', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...(turnstileToken ? { turnstileToken } : {}) }),
+  });
+}
+
+/** Star or unstar an owned copy. */
+export function setFavorite(
+  userCardId: string,
+  isFavorite: boolean,
+): Promise<{
+  userCardId: string;
+  isFavorite: boolean;
+}> {
+  return request<{ userCardId: string; isFavorite: boolean }>('/api/collection/favorite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardId, isFavorite }),
+  });
+}
+
+export interface DustResult {
+  userCardId: string;
+  coinsCredited: number;
+  coins: number;
+}
+
+/**
+ * Recycle an owned copy for 1 coin. Locked copies (auction escrow, pending
+ * trades) are refused with 409 - the modal surfaces that before calling,
+ * this is the enforcement.
+ */
+export function dustCard(userCardId: string): Promise<DustResult> {
+  return request<DustResult>('/api/collection/dust', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardId }),
+  });
+}
+
+/** Replace the tag set on an owned copy (validated server-side). */
+export function setCardTags(
+  userCardId: string,
+  tags: string[],
+): Promise<{ userCardId: string; tags: string[] }> {
+  return request<{ userCardId: string; tags: string[] }>('/api/collection/tags', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardId, tags }),
+  });
+}
+
+/** Read player tags on one exact owned copy without searching the collection. */
+export function getCardTags(userCardId: string): Promise<{ userCardId: string; tags: string[] }> {
+  return request(`/api/collection/tags?userCardId=${encodeURIComponent(userCardId)}`);
+}
+
+/** List an owned copy for auction. */
+export function createAuction(input: {
+  userCardId: string;
+  startingBid: number;
+  /** Optional instant-buy price; must exceed the starting bid. */
+  buyoutPrice?: number | null;
+  durationHours?: number;
+}): Promise<AuctionResult> {
+  return request<AuctionResult>('/api/auctions/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Average realised price from completed market sales for one catalogue card. */
+export function getAverageSalePrice(
+  cardId: string,
+): Promise<{ cardId: string; count: number; average: number }> {
+  return request(`/api/market/average?cardId=${encodeURIComponent(cardId)}`);
+}
+
+export interface AuctionListQuery {
+  mine?: boolean;
+  pastSales?: boolean;
+  rarity?: RarityTier | null;
+  sort?: 'ending' | 'recent' | 'lowest' | 'highest';
+  q?: string;
+  limit?: number;
+}
+
+/** Active auction listings with card previews. */
+export function listAuctions(
+  query: AuctionListQuery = {},
+): Promise<{ auctions: AuctionListing[] }> {
+  const params = new URLSearchParams();
+  if (query.mine) params.set('mine', '1');
+  if (query.pastSales) params.set('pastSales', '1');
+  if (query.rarity) params.set('rarity', query.rarity);
+  if (query.sort) params.set('sort', query.sort);
+  if (query.q?.trim()) params.set('q', query.q.trim());
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return request<{ auctions: AuctionListing[] }>(`/api/auctions${qs ? `?${qs}` : ''}`);
+}
+
+/**
+ * Place an escrowed bid. Coins leave the balance immediately; the previous
+ * highest bidder is refunded in the same transaction. An optional `maxBid`
+ * registers a proxy ceiling that auto-defends later bids up to that amount.
+ */
+export function placeAuctionBid(
+  auctionId: string,
+  amount: number,
+  maxBid?: number,
+): Promise<BidResult> {
+  return request<BidResult>('/api/auctions/bid', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(
+      maxBid === undefined ? { auctionId, amount } : { auctionId, amount, maxBid },
+    ),
+  });
+}
+
+/** Settle expired auctions (one listing, or every due listing). */
+export function settleAuctions(auctionId?: string): Promise<SettleResult> {
+  return request<SettleResult>('/api/auctions/settle', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(auctionId ? { auctionId } : {}),
+  });
+}
+
+/** Withdraw an unbid listing. Fails with 409 once a bid exists. */
+export function cancelAuction(auctionId: string): Promise<{ auctionId: string; status: string }> {
+  return request<{ auctionId: string; status: string }>('/api/auctions/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ auctionId }),
+  });
+}
+
+export interface BuyoutResult {
+  auctionId: string;
+  price: number;
+  fee: number;
+  sellerReceives: number;
+  coinsRemaining: number;
+  invalidatedTrades: number;
+}
+
+/**
+ * Instantly buy a listing at its buyout price. The seller is credited minus
+ * the 5% burned marketplace fee; a standing bidder's escrow is refunded.
+ */
+export function buyoutAuction(auctionId: string): Promise<BuyoutResult> {
+  return request<BuyoutResult>(`/api/auctions/${auctionId}/bid`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ buyout: true }),
+  });
+}
+
+export interface MyBid {
+  auctionId: string;
+  status: string;
+  startingBid: number;
+  buyoutPrice: number | null;
+  currentBid: number;
+  highestBidderId: string | null;
+  expiresAt: string;
+  bidsCount: number;
+  /** My latest bid, or the final buyout price when I won without a bid. */
+  myBid: number | null;
+  /** True when I'm leading an active auction or won its completed sale. */
+  winning: boolean;
+  seller: { id: string; username: string };
+  card: {
+    id: string;
+    wikiTitle: string;
+    displayTitle: string;
+    snippet: string;
+    /** Article lead; absent on rows minted before the column existed. */
+    extract?: string;
+    imageUrl: string | null;
+    pageUrl: string | null;
+    rarity: string;
+    rarityLabel: string;
+    atk: number;
+    def: number;
+    power: number;
+    pageviews: number;
+    categories: string[];
+    isSensitive: boolean;
+  };
+}
+
+/**
+ * The bidder's dashboard: live auctions I have bid on plus settled ones I
+ * touched. Refunded, outbid attempts stay visible in `history`.
+ */
+export interface MyBidsResult {
+  active: MyBid[];
+  history: MyBid[];
+  activeCount: number;
+  historyCount: number;
+  wonCount: number;
+  activeCursor: string | null;
+  historyCursor: string | null;
+}
+
+export function getMyBids(
+  cursors: { active?: string | null; history?: string | null } = {},
+): Promise<MyBidsResult> {
+  const params = new URLSearchParams();
+  if (cursors.active) params.set('activeCursor', cursors.active);
+  if (cursors.history) params.set('historyCursor', cursors.history);
+  const query = params.size > 0 ? `?${params.toString()}` : '';
+  return request<MyBidsResult>(`/api/auctions/bids${query}`);
+}
+
+// ---------------------------------------------------------------------------
+// Achievements
+// ---------------------------------------------------------------------------
+
+export interface AchievementEntry {
+  code: string;
+  name: string;
+  description: string;
+  category: string;
+  rewardWB: number;
+  target: number | null;
+  progress: number;
+  percent: number;
+  unlocked: boolean;
+  claimed: boolean;
+}
+
+/** Catalogue with the caller's live progress. */
+export function getAchievementProgress(): Promise<{ entries: AchievementEntry[] }> {
+  return request<{ entries: AchievementEntry[] }>('/api/achievements');
+}
+
+/** Claim an earned achievement's WikiBidous. */
+export function claimAchievement(code: string): Promise<{
+  code: string;
+  rewardWB: number;
+  coins: number;
+}> {
+  return request<{ code: string; rewardWB: number; coins: number }>('/api/achievements/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+}
+
+/** Claim every earned, unclaimed achievement in one request. */
+export function claimAllAchievements(): Promise<{
+  claimed: string[];
+  totalWB: number;
+  coins: number;
+}> {
+  return request<{ claimed: string[]; totalWB: number; coins: number }>(
+    '/api/achievements/claim-all',
+    { method: 'POST' },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Account
+// ---------------------------------------------------------------------------
+
+export interface AccountInfo {
+  usernameChangedAt: string | null;
+  username: string;
+  email: string;
+  memberSince: string;
+  tier: string;
+  isPro: boolean;
+}
+
+/** Settings profile for the signed-in player. */
+export function getAccount(): Promise<AccountInfo> {
+  return request<AccountInfo>('/api/account');
+}
+
+/** Erase the account. Requires typing the exact username. */
+export function deleteAccount(username: string): Promise<{ deleted: boolean }> {
+  return request<{ deleted: boolean }>('/api/account', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: username }),
+  });
+}
+
+/** Realised price history. PRO only (403 otherwise). */
+export function getMarketHistory(cardId?: string, limit = 30): Promise<PriceHistory> {
+  const params = new URLSearchParams();
+  if (cardId) params.set('cardId', cardId);
+  params.set('limit', String(limit));
+  return request<PriceHistory>(`/api/market/history?${params.toString()}`);
+}
+
+export interface MarketStats {
+  summary: {
+    activeListings: number;
+    endingSoon: number;
+    countByRarity: Record<string, number>;
+    floorByRarity: Record<string, number | null>;
+  };
+  detail?: {
+    windowDays: number;
+    salesCount: number;
+    byRarity: Record<string, { count: number; avgSold: number; minSold: number; maxSold: number }>;
+    recentSales: Array<{
+      title: string;
+      wikiTitle: string;
+      rarity: string;
+      price: number;
+      soldAt: string;
+    }>;
+  };
+}
+
+/** Market overview; `detail: true` requires PRO (403 otherwise). */
+export function getMarketStats(detail = false): Promise<MarketStats> {
+  return request<MarketStats>(`/api/market/stats${detail ? '?detail=1' : ''}`);
+}
+
+// ---------------------------------------------------------------------------
+// Duels
+// ---------------------------------------------------------------------------
+
+export interface DuelCardView {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  atk: number;
+  def: number;
+  rarity: RarityTier;
+  rarityLabel: string;
+  imageUrl: string | null;
+  pageviews: number;
+}
+
+export interface DuelQuizQuestion {
+  id: string;
+  prompt: string;
+  options: [string, string, string];
+}
+
+export interface DuelAllowanceState {
+  used: number;
+  limit: number;
+  resetsAt: string;
+}
+
+export interface DuelMatchRound {
+  challenger: DuelCardView;
+  opponent: DuelCardView;
+  questionCount: number;
+  quiz: DuelQuizQuestion[];
+}
+
+export interface DuelMatchResult {
+  duelId: string;
+  rounds: DuelMatchRound[];
+  isBot: boolean;
+  allowance: DuelAllowanceState;
+}
+
+export type DuelWinnerLabel = 'challenger' | 'opponent' | 'draw';
+
+export interface DuelRoundResult {
+  challengerScore: number;
+  opponentScore: number;
+  challengerCorrect: number | null;
+  winner: DuelWinnerLabel;
+}
+
+export interface DuelSubmitResult {
+  duelId: string;
+  replayed: boolean;
+  challengerScore: number;
+  opponentScore: number;
+  challengerCorrect?: number;
+  winner: DuelWinnerLabel;
+  winnerId: string | null;
+  rounds: DuelRoundResult[];
+  rewards?: {
+    winnerCoins: number;
+    loserCoins: number;
+    challengerGranted: number;
+    opponentGranted: number;
+  };
+}
+
+export interface DuelHistoryRound {
+  challengerTitle: string;
+  opponentTitle: string;
+  challengerScore: number;
+  opponentScore: number;
+  challengerCorrect: number | null;
+}
+
+export interface DuelHistoryEntry {
+  id: string;
+  status: string;
+  isBot: boolean;
+  opponent: string;
+  challengerCard: { displayTitle: string; rarity: string; rarityLabel: string } | null;
+  opponentCard: { displayTitle: string; rarity: string; rarityLabel: string } | null;
+  challengerScore: number;
+  opponentScore: number;
+  winner: DuelWinnerLabel | null;
+  rounds: DuelHistoryRound[] | null;
+  createdAt: string;
+}
+
+/**
+ * Open a 3v3 duel. Send three ids - UserCard copy ids, or catalogue Card ids
+ * resolved through the owned copies (unique per player), so ownership is
+ * still proven server-side.
+ */
+export function startDuel(
+  challengerCardIds: [string, string, string],
+  opponent: { type: 'bot' } | { type: 'player'; userId: string },
+): Promise<DuelMatchResult> {
+  return request<DuelMatchResult>('/api/duels/match', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ challengerCardIds, opponent }),
+  });
+}
+
+/** Submit per-round quiz answers; resolves the match and mints rewards. */
+export function submitDuelAnswers(duelId: string, answers: number[][]): Promise<DuelSubmitResult> {
+  return request<DuelSubmitResult>('/api/duels/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ duelId, answers }),
+  });
+}
+
+/** Recent duels for the signed-in player. */
+export function getDuelHistory(limit = 20): Promise<{ duels: DuelHistoryEntry[] }> {
+  return request<{ duels: DuelHistoryEntry[] }>(`/api/duels/history?limit=${limit}`);
+}
+
+/** Player directory match with the caller's relationship to each row. */
+export function searchPlayers(q: string): Promise<{ players: PlayerSearchMatch[] }> {
+  return request<{ players: PlayerSearchMatch[] }>(`/api/users/search?q=${encodeURIComponent(q)}`);
+}
+
+export interface PlayerSearchMatch {
+  id: string;
+  username: string;
+  avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
+  level: number;
+  cards: number;
+  relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
+}
+
+/** Resolve a username to a player id for PvP challenges. */
+export function lookupPlayer(
+  username: string,
+): Promise<{ id: string; username: string; isSelf: boolean }> {
+  return request<{ id: string; username: string; isSelf: boolean }>(
+    `/api/users/lookup?username=${encodeURIComponent(username)}`,
+  );
+}
+
+/** Read-only view of today's duel allowance (no write, never consumes). */
+export function getDuelAllowance(): Promise<DuelAllowanceState & { pro: boolean }> {
+  return request<DuelAllowanceState & { pro: boolean }>('/api/duels/allowance');
+}
+
+// ---------------------------------------------------------------------------
+// Tactical duels + group battles
+// ---------------------------------------------------------------------------
+
+export interface BattleCardFace {
+  userCardId: string;
+  cardId: string;
+  displayTitle: string;
+  imageUrl: string | null;
+  rarity: string;
+  rarityLabel: string;
+  atk: number;
+  def: number;
+  power: number;
+}
+
+export interface BattleQuestion {
+  id: string;
+  prompt: string;
+  options: string[];
+}
+
+export interface TacticalTurn {
+  attackUserCardId: string;
+  attackCard: BattleCardFace;
+  defenderHp: number;
+  questions: BattleQuestion[];
+  questionCount: number;
+}
+
+export interface TacticalDuelView {
+  id: string;
+  status: string;
+  challenger: { id: string; username: string };
+  opponent: { id: string; username: string };
+  challengerHp: number;
+  opponentHp: number;
+  challengerMaxHp: number;
+  opponentMaxHp: number;
+  challengerDeck: BattleCardFace[];
+  opponentDeck: BattleCardFace[];
+  usedCards: string[];
+  turnUserId: string | null;
+  winnerId: string | null;
+  openTurn: TacticalTurn | null;
+  turnOpen: boolean;
+  resolvedAt: string | null;
+}
+
+/** Challenge another player with a 3-copy deck. */
+export function createTacticalDuel(
+  opponentId: string,
+  deckIds: string[],
+): Promise<{ duelId: string }> {
+  return request('/api/battles/duel/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ opponentId, deckIds }),
+  });
+}
+
+/** Accept a challenge, fielding your own deck (you strike first). */
+export function acceptTacticalDuel(
+  duelId: string,
+  deckIds: string[],
+): Promise<{ duelId: string; challengerHp: number; opponentHp: number; turnUserId: string }> {
+  return request('/api/battles/duel/accept', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ duelId, deckIds }),
+  });
+}
+
+/** Decline a challenge, or withdraw your own. */
+export function declineTacticalDuel(duelId: string): Promise<{ duelId: string; status: string }> {
+  return request('/api/battles/duel/decline', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ duelId }),
+  });
+}
+
+export function cancelTacticalDuel(duelId: string): Promise<{ duelId: string; status: string }> {
+  return request('/api/battles/duel/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ duelId }),
+  });
+}
+
+/** Field an unused deck card: issues its quiz for the defender. */
+export function playTacticalTurn(
+  duelId: string,
+  userCardId: string,
+): Promise<{ duelId: string; turn: TacticalTurn }> {
+  return request('/api/battles/duel/turn', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ duelId, userCardId }),
+  });
+}
+
+export interface AnsweredTacticalTurn {
+  correct: number;
+  wrong: number;
+  damage: number;
+  challengerHp: number;
+  opponentHp: number;
+  over: boolean;
+  winnerId: string | null;
+  winnerSide: 'challenger' | 'opponent' | 'draw' | null;
+  challengerCoins: number;
+  opponentCoins: number;
+}
+
+/** Answer the open turn as the defender. */
+export function answerTacticalTurn(
+  duelId: string,
+  answers: number[],
+  attackUserCardId: string,
+): Promise<{ duelId: string; turn: AnsweredTacticalTurn }> {
+  return request('/api/battles/duel/answer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ duelId, answers, attackUserCardId }),
+  });
+}
+
+/** One tactical duel for a participant. */
+export function getTacticalDuel(duelId: string): Promise<{ view: TacticalDuelView }> {
+  return request(`/api/battles/duel/${duelId}`);
+}
+
+/** Inbox (incoming/outgoing/active) for tactical duels. */
+export function listTacticalDuels(): Promise<{
+  incoming: Array<{
+    id: string;
+    status: string;
+    challenger: { id: string; username: string };
+    createdAt: string;
+  }>;
+  outgoing: Array<{
+    id: string;
+    status: string;
+    opponent: { id: string; username: string };
+    createdAt: string;
+  }>;
+  active: Array<{
+    id: string;
+    opponent: { id: string; username: string };
+    turnMine: boolean;
+    createdAt: string;
+  }>;
+}> {
+  return request('/api/battles/duels');
+}
+
+export interface RoomMemberView {
+  userId: string;
+  username: string;
+  ready: boolean;
+  score: number;
+  isHost: boolean;
+  card: BattleCardFace | null;
+}
+
+export interface RoomView {
+  id: string;
+  code: string;
+  status: string;
+  hostId: string;
+  isMember: boolean;
+  isHost: boolean;
+  members: RoomMemberView[];
+  round: {
+    index: number;
+    rounds: number;
+    attackCard: BattleCardFace | null;
+    questions: BattleQuestion[];
+    answered: boolean;
+    answersIn: number;
+    answersNeeded: number;
+  } | null;
+  leaderboard: Array<{
+    userId: string;
+    username: string;
+    score: number;
+    place: number;
+    payout: number | null;
+  }>;
+  myInvite: { id: string; status: string } | null;
+}
+
+/** Open a lobby, fielding one copy. Returns the join code. */
+export function createBattleRoom(userCardId: string): Promise<{ roomId: string; code: string }> {
+  return request('/api/battles/room/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardId }),
+  });
+}
+
+/** Take a lobby seat with one fielded copy. */
+export function joinBattleRoom(code: string, userCardId: string): Promise<{ roomId: string }> {
+  return request('/api/battles/room/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, userCardId }),
+  });
+}
+
+/** Toggle readiness, optionally swapping the fielded copy. */
+export function setRoomReady(
+  roomId: string,
+  ready: boolean,
+  userCardId?: string,
+): Promise<{ roomId: string; ready: boolean }> {
+  return request('/api/battles/room/ready', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(userCardId ? { roomId, ready, userCardId } : { roomId, ready }),
+  });
+}
+
+/** Launch a ready lobby (host only). */
+export function launchBattleRoom(roomId: string): Promise<{ roomId: string; rounds: number }> {
+  return request('/api/battles/room/launch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ roomId }),
+  });
+}
+
+/** Answer the live round. */
+export function answerBattleRound(
+  roomId: string,
+  answers: number[],
+  roundIndex: number,
+): Promise<{
+  roomId: string;
+  correct: number;
+  points: number;
+  score: number;
+  advanced: boolean;
+  completed: boolean;
+}> {
+  return request('/api/battles/room/answer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ roomId, answers, roundIndex }),
+  });
+}
+
+/** Invite a player to a lobby. */
+export function inviteToBattleRoom(
+  roomId: string,
+  inviteeId: string,
+): Promise<{ inviteId: string }> {
+  return request('/api/battles/room/invite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ roomId, inviteeId }),
+  });
+}
+
+/** Answer a room invite (accept fields a copy). */
+export function answerRoomInvite(
+  inviteId: string,
+  accept: boolean,
+  userCardId?: string,
+): Promise<{ roomId: string; status: string }> {
+  return request('/api/battles/room/invite/answer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(userCardId ? { inviteId, accept, userCardId } : { inviteId, accept }),
+  });
+}
+
+/** One room: lobby, live battle or final board. */
+export function getBattleRoom(roomId: string): Promise<{ view: RoomView }> {
+  return request(`/api/battles/room/${roomId}`);
+}
+
+/** My seats plus pending invites. */
+export function listBattleRooms(): Promise<{
+  mine: Array<{ id: string; code: string; status: string; members: number }>;
+  invites: Array<{ id: string; roomCode: string; inviter: string; status: string }>;
+}> {
+  return request('/api/battles/rooms');
+}
+
+/** Cancel a lobby (host only). */
+export function cancelBattleRoom(roomId: string): Promise<{ roomId: string; status: string }> {
+  return request('/api/battles/room/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ roomId }),
+  });
+}
+
+/** Public QCM preview for one card (no answer keys). */
+export function getBattleQuestions(cardId: string): Promise<{
+  cardId: string;
+  displayTitle: string;
+  rarity: string;
+  questions: BattleQuestion[];
+  questionCount: number;
+}> {
+  return request(`/api/battles/questions?cardId=${encodeURIComponent(cardId)}`);
+}
+
+// ---------------------------------------------------------------------------
+// Guilds, chat, achievements, leaderboards
+// ---------------------------------------------------------------------------
+
+export interface GuildListEntry {
+  id: string;
+  name: string;
+  tag?: string;
+  description: string | null;
+  iconUrl: string | null;
+  monthlyPoints?: number;
+  coinsVault?: number;
+  leader: string;
+  memberCount: number;
+  maxMembers: number;
+  cardCount: number;
+  score: number;
+  createdAt: string;
+}
+
+export interface GuildRosterEntry {
+  userId: string;
+  username: string;
+  role: string;
+  joinedAt: string;
+  cardCount: number;
+  duelsWon: number;
+  score: number;
+}
+
+export interface MyGuild {
+  id: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  leaderId: string;
+  role: string;
+  memberCount: number;
+  cardCount: number;
+  score: number;
+  roster: GuildRosterEntry[];
+}
+
+export interface GuildChatMessage {
+  id: string;
+  content: string;
+  createdAt: string;
+  author: { id: string; username: string };
+}
+
+export interface LeaderboardPlayer {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
+  cardCount: number;
+  duelsWon: number;
+  score: number;
+  achievements: string[];
+}
+
+export interface LeaderboardGuild {
+  guildId: string;
+  name: string;
+  memberCount: number;
+  cardCount: number;
+  score: number;
+}
+
+/** Public guild directory, ranked by member score. */
+export function listGuilds(q = ''): Promise<{ guilds: GuildListEntry[] }> {
+  const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+  return request<{ guilds: GuildListEntry[] }>(`/api/guilds${qs}`);
+}
+
+/** Create a guild; the caller becomes LEADER (free). */
+export function createGuild(input: {
+  name: string;
+  tag: string;
+  description?: string;
+  iconUrl?: string;
+  emblemConfig?: Record<string, unknown>;
+  accessType?: 'OPEN' | 'APPLY' | 'PRIVATE';
+}): Promise<{ guild: { id: string; name: string; tag: string } }> {
+  return request<{ guild: { id: string; name: string; tag: string } }>('/api/guilds/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Join a guild as MEMBER. */
+export function joinGuild(guildId: string): Promise<{ guild: { id: string; name: string } }> {
+  return request<{ guild: { id: string; name: string } }>('/api/guilds/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId }),
+  });
+}
+
+/** Leave the current guild (leaders transfer first, or dissolve when alone). */
+export function leaveGuild(): Promise<{ guildDeleted: boolean; newLeaderId: string | null }> {
+  return request<{ guildDeleted: boolean; newLeaderId: string | null }>('/api/guilds/leave', {
+    method: 'POST',
+  });
+}
+
+/** The caller's guild with its scored roster, or `{ guild: null }`. */
+export function getMyGuild(): Promise<{ guild: MyGuild | null }> {
+  return request<{ guild: MyGuild | null }>('/api/guilds/mine');
+}
+
+/** One guild's hub: roster, vault, monthly points and active wishlist wants. */
+export interface GuildWishlistEntry {
+  userId: string;
+  username: string;
+  cardId: string;
+  displayTitle: string;
+  rarity: string;
+  rarityLabel: string;
+  imageUrl: string | null;
+  updatedAt: string;
+}
+
+export interface GuildDetail {
+  id: string;
+  name: string;
+  tag: string;
+  description: string | null;
+  iconUrl: string | null;
+  emblemConfig: Record<string, unknown> | null;
+  accessType: string;
+  maxMembers: number;
+  memberCount: number;
+  monthlyPoints: number;
+  coinsVault: number;
+  leaderId: string;
+  myRole: string | null;
+  roster: Array<{
+    userId: string;
+    username: string;
+    role: string;
+    monthlyPointsContributed: number;
+  }>;
+  wishlist: GuildWishlistEntry[];
+}
+
+/** Inspect one guild by id (public; `myRole` resolves for members). */
+export function getGuild(guildId: string): Promise<{ guild: GuildDetail }> {
+  return request<{ guild: GuildDetail }>(`/api/guilds/${encodeURIComponent(guildId)}`);
+}
+
+/** Showcase the one card you are hunting (replaces the previous want). */
+export function setGuildWishlist(
+  cardId: string,
+): Promise<{ cardId: string; displayTitle: string }> {
+  return request<{ cardId: string; displayTitle: string }>('/api/guilds/wishlist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId }),
+  });
+}
+
+/** Gift a spare copy to a guildmate hunting that article. */
+export function giftWishlistCard(
+  userCardId: string,
+  wishlistId?: string,
+): Promise<{
+  userCardId: string;
+  cardId: string;
+  displayTitle: string;
+  points: number;
+  receiverId: string;
+}> {
+  return request('/api/guilds/wishlist/gift', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCardId, wishlistId }),
+  });
+}
+
+/** Deposit coins into your guild's common vault. */
+export function donateToVault(amount: number): Promise<{
+  guildId: string;
+  donated: number;
+  coins: number;
+  vault: number;
+}> {
+  return request('/api/guilds/vault/donate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount }),
+  });
+}
+
+/** Latest guild chat messages (members only). */
+export function getGuildMessages(
+  guildId: string,
+  before?: string,
+): Promise<{ messages: GuildChatMessage[] }> {
+  const params = new URLSearchParams({ guildId });
+  if (before) params.set('before', before);
+  return request<{ messages: GuildChatMessage[] }>(`/api/guilds/messages?${params.toString()}`);
+}
+
+/** Post a chat message (members only). */
+export function postGuildMessage(
+  guildId: string,
+  content: string,
+): Promise<{ message: GuildChatMessage }> {
+  return request<{ message: GuildChatMessage }>('/api/guilds/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId, content }),
+  });
+}
+
+/** Top players and top guilds. */
+export function getLeaderboard(): Promise<{
+  players: LeaderboardPlayer[];
+  guilds: LeaderboardGuild[];
+}> {
+  return request<{ players: LeaderboardPlayer[]; guilds: LeaderboardGuild[] }>('/api/leaderboard');
+}
+
+// ---------------------------------------------------------------------------
+// Category collections
+// ---------------------------------------------------------------------------
+
+export interface SetCardView {
+  cardId: string;
+  displayTitle: string;
+  imageUrl: string | null;
+  rarity: RarityTier;
+  rarityLabel: string;
+  atk: number;
+  def: number;
+  power: number;
+  owned: boolean;
+}
+
+export interface CollectionSetView {
+  category: string;
+  owned: number;
+  total: number;
+  percent: number;
+  complete: boolean;
+  reward: number;
+  claimed: boolean;
+  claimedAt: string | null;
+  rarities: RarityTier[];
+}
+
+/** Every category set with the caller's progress and claim state. */
+export function listCollectionSets(): Promise<{ sets: CollectionSetView[] }> {
+  return request<{ sets: CollectionSetView[] }>('/api/collections/sets');
+}
+
+export interface CollectionSetCardPage {
+  cards: SetCardView[];
+  nextCursor: string | null;
+}
+
+/** Load one bounded, filterable page of an expanded collection set. */
+export function listCollectionSetCards(input: {
+  category: string;
+  search?: string;
+  rarity?: RarityTier | null;
+  cursor?: string | null;
+}): Promise<CollectionSetCardPage> {
+  const params = new URLSearchParams({ category: input.category });
+  if (input.search) params.set('q', input.search);
+  if (input.rarity) params.set('rarity', input.rarity);
+  if (input.cursor) params.set('cursor', input.cursor);
+  return request<CollectionSetCardPage>(`/api/collections/sets/cards?${params}`);
+}
+
+/** Add a group of catalogue articles to the signed-in player's profile wishlist. */
+export function wantWishlistCards(cardIds: string[]): Promise<{ added: number }> {
+  return request<{ added: number }>('/api/wishlist/want/bulk', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardIds }),
+  });
+}
+
+/** Add every unowned card in a category to the wishlist without fetching IDs. */
+export function wantCollectionMissingCards(category: string): Promise<{ added: number }> {
+  return request<{ added: number }>('/api/wishlist/want/category', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category }),
+  });
+}
+
+/** Claim a completed set's coin reward (atomic with the claim record). */
+export function claimSetReward(category: string): Promise<{
+  category: string;
+  reward: number;
+  coins: number;
+}> {
+  return request<{ category: string; reward: number; coins: number }>('/api/collections/claims', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Standard boosters
+// ---------------------------------------------------------------------------
+
+export interface BoosterState {
+  boosters: number;
+  cap: number;
+  /** Minutes per pack on the caller's tier (10 FREE, 3 PRO). Absent on old cached reads. */
+  refillMinutes?: number;
+  nextRefillAt: string;
+}
+
+/** Read-only stockpile view (no spend). */
+export function getBoosters(): Promise<BoosterState> {
+  return request<BoosterState>('/api/packs/boosters');
+}
+
+/** Spend one stockpiled booster. Single-use Turnstile token required. */
+export function openStandardBooster(
+  turnstileToken?: string | null,
+): Promise<StandardBoosterResult> {
+  return request<StandardBoosterResult>('/api/packs/open-free', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(turnstileToken ? { turnstileToken } : {}),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Cosmetics store
+// ---------------------------------------------------------------------------
+
+export interface CosmeticStoreItem {
+  id: string;
+  type: string;
+  slot: 'mat' | 'room' | null;
+  name: string;
+  description: string;
+  cssClass: string;
+  priceCoins: number | null;
+  priceCents: number | null;
+  isProExclusive: boolean;
+  owned: boolean;
+}
+
+export interface CosmeticsStore {
+  items: CosmeticStoreItem[];
+  equipped: { matId: string | null; roomBgId: string | null };
+}
+
+/** Catalogue with ownership and equipped slots. */
+export function getCosmetics(): Promise<CosmeticsStore> {
+  return request<CosmeticsStore>('/api/cosmetics');
+}
+
+/** Buy with coins, or start a Stripe Checkout for real-money items. */
+export function buyCosmetic(cosmeticId: string): Promise<{
+  cosmeticId?: string;
+  coinsRemaining?: number;
+  sessionId?: string;
+  url?: string | null;
+}> {
+  return request('/api/cosmetics/buy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cosmeticId }),
+  });
+}
+
+/** Equip an owned cosmetic into a slot. */
+export function equipCosmetic(
+  slot: 'mat' | 'room',
+  cosmeticId: string,
+): Promise<{ slot: string; cosmeticId: string }> {
+  return request('/api/cosmetics/equip', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slot, cosmeticId }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+export interface FeedNotification {
+  id: string;
+  kind:
+    | 'outbid'
+    | 'friend_request'
+    | 'trade_offer'
+    | 'duel_challenge'
+    | 'room_invite'
+    | 'wishlist'
+    | 'sale';
+  title: string;
+  detail: string;
+  href: string;
+  createdAt: string;
+}
+
+/** Header bell feed: outbids, friend requests, incoming trades. */
+export function getNotifications(): Promise<{ notifications: FeedNotification[] }> {
+  return request<{ notifications: FeedNotification[] }>('/api/notifications');
+}
+
+// ---------------------------------------------------------------------------
+// Friends, messages, presence
+// ---------------------------------------------------------------------------
+
+export interface FriendView {
+  friendshipId: string;
+  userId: string;
+  username: string;
+  avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
+  lastSeenAt: string | null;
+  online: boolean;
+}
+
+export interface FriendRequestView {
+  friendshipId: string;
+  userId: string;
+  username: string;
+  avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
+  createdAt: string;
+}
+
+export interface DirectMessageView {
+  id: string;
+  content: string;
+  createdAt: string;
+  senderId: string;
+  isMine: boolean;
+}
+
+export interface MessageThreadView {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  /** Card photo with its saved frame (null when never set). */
+  avatarCard: AvatarCardView | null;
+  unread: number;
+  lastMessage: { content: string; createdAt: string; isMine: boolean };
+}
+
+/** Friends, incoming and outgoing requests. */
+export type FriendListKind = 'friends' | 'incoming' | 'outgoing';
+export type FriendListCursors = Partial<Record<FriendListKind, string>>;
+
+export function listFriends(cursors: FriendListCursors = {}): Promise<{
+  friends: FriendView[];
+  incoming: FriendRequestView[];
+  outgoing: FriendRequestView[];
+  nextCursors: Record<FriendListKind, string | null>;
+}> {
+  const params = new URLSearchParams();
+  for (const [kind, cursor] of Object.entries(cursors)) {
+    if (cursor) params.set(`${kind}Cursor`, cursor);
+  }
+  const query = params.toString();
+  return request<{
+    friends: FriendView[];
+    incoming: FriendRequestView[];
+    outgoing: FriendRequestView[];
+    nextCursors: Record<FriendListKind, string | null>;
+  }>(`/api/friends${query ? `?${query}` : ''}`);
+}
+
+/** Ask another player to be friends (reverse pending auto-accepts). */
+export function sendFriendRequest(
+  userId: string,
+): Promise<{ friendshipId: string; status: string; autoAccepted?: boolean }> {
+  return request<{ friendshipId: string; status: string; autoAccepted?: boolean }>(
+    '/api/friends/request',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId }),
+    },
+  );
+}
+
+/** Answer a pending request (addressee only). */
+export function respondFriendRequest(
+  friendshipId: string,
+  action: 'ACCEPT' | 'REJECT',
+): Promise<{ friendshipId: string; status: string }> {
+  return request<{ friendshipId: string; status: string }>('/api/friends/respond', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ friendshipId, action }),
+  });
+}
+
+/** End a friendship or withdraw a request (either side). */
+export function removeFriend(friendshipId: string): Promise<{ friendshipId: string }> {
+  return request<{ friendshipId: string }>('/api/friends/remove', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ friendshipId }),
+  });
+}
+
+/** One thread with a friend (marks their messages read). */
+export function getThread(
+  userId: string,
+  before?: string,
+): Promise<{ messages: DirectMessageView[] }> {
+  const params = new URLSearchParams({ with: userId });
+  if (before) params.set('before', before);
+  return request<{ messages: DirectMessageView[] }>(`/api/messages?${params.toString()}`);
+}
+
+/** Whisper to a friend (friends-only). */
+export function sendDirectMessage(
+  receiverId: string,
+  content: string,
+): Promise<{ message: DirectMessageView }> {
+  return request<{ message: DirectMessageView }>('/api/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ receiverId, content }),
+  });
+}
+
+/** Latest conversation per partner, newest first. */
+export function listThreads(): Promise<{ threads: MessageThreadView[] }> {
+  return request<{ threads: MessageThreadView[] }>('/api/messages/threads');
+}
+
+/** Stamp presence (drives friend online status). Fire-and-forget. */
+export function sendHeartbeat(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/presence/heartbeat', { method: 'POST' });
+}
+
+// ---------------------------------------------------------------------------
+// Profiles & catalogue
+// ---------------------------------------------------------------------------
+
+export interface ShowcaseCardView {
+  id: string;
+  wikiTitle: string;
+  snippet: string;
+  pageviews: number;
+  pageUrl: string;
+  variant: { isFullArt: boolean; isShiny: boolean };
+  userCardId: string;
+  slotIndex?: number;
+  displayTitle: string;
+  imageUrl: string | null;
+  rarity: string;
+  rarityLabel: string;
+  atk: number;
+  def: number;
+  power: number;
+  isSensitive: boolean;
+}
+
+export interface ProfileShowcaseView {
+  galleries?: Array<{ index: number; name: string }>;
+  totalCards?: number;
+  slots: number;
+  maxSlots: number;
+  /** Active background theme key. */
+  theme: string;
+  /** Unlocked theme keys. */
+  ownedThemes: string[];
+  cards: ShowcaseCardView[];
+  /** Whether the frame contains any user-selected cards. */
+  customized: boolean;
+}
+
+export interface PlayerProfileView {
+  joinedAt?: string;
+  lastSeenAt?: string | null;
+  public?: boolean;
+  collectionStats?: CollectionStats;
+  user: {
+    id: string;
+    username: string;
+    avatar: string | null;
+    /** Card photo with its saved frame (null when never set). */
+    avatarCard: AvatarCardView | null;
+  };
+  level: number;
+  levelProgress: { current: number; needed: number };
+  experience: number;
+  stats: {
+    cards: number;
+    duelsPlayed: number;
+    duelsWon: number;
+    auctionsWon: number;
+    tradesCompleted: number;
+  };
+  completion: { owned: number; total: number; percent: number };
+  showcase: ProfileShowcaseView;
+}
+
+/** The caller's showcase. */
+export function getMyProfile(): Promise<{ profile: PlayerProfileView }> {
+  return request<{ profile: PlayerProfileView }>('/api/profile');
+}
+
+/** Another player's public showcase. */
+export function getPublicProfile(userId: string): Promise<{ profile: PlayerProfileView }> {
+  return request<{ profile: PlayerProfileView }>(
+    `/api/users/profile?userId=${encodeURIComponent(userId)}`,
+  );
+}
+
+export interface WishlistCardView {
+  cardId: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  /** Article lead; absent on rows minted before the column existed. */
+  extract?: string;
+  imageUrl: string | null;
+  pageUrl: string;
+  rarity: RarityTier;
+  rarityLabel: string;
+  raritySlug: string;
+  atk: number;
+  def: number;
+  power: number;
+  pageviews: number;
+  isSensitive: boolean;
+  wantedAt: string;
+}
+
+/** Wanted articles for a profile's public Wishlist tab. */
+export function listWishlist(userId: string): Promise<{
+  user: { id: string; username: string };
+  cards: WishlistCardView[];
+}> {
+  return request<{ user: { id: string; username: string }; cards: WishlistCardView[] }>(
+    `/api/wishlist?userId=${encodeURIComponent(userId)}`,
+  );
+}
+
+/** Want an article on your public wishlist (idempotent). */
+export function wantWishlistCard(
+  cardId: string,
+): Promise<{ cardId: string; displayTitle: string }> {
+  return request<{ cardId: string; displayTitle: string }>('/api/wishlist/want', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId }),
+  });
+}
+
+/** Stop wanting an article. */
+export function unwantWishlistCard(cardId: string): Promise<{ cardId: string; removed: boolean }> {
+  return request<{ cardId: string; removed: boolean }>('/api/wishlist/unwant', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId }),
+  });
+}
+
+export function getWishlistStatus(cardId: string) {
+  return request<{ cardId: string; wished: boolean; notify: boolean }>(
+    `/api/wishlist/status?cardId=${encodeURIComponent(cardId)}`,
+  );
+}
+
+export function updateWishlistNotifications(cardId: string, notify: boolean) {
+  return request<{ cardId: string; notify: boolean }>('/api/wishlist/status', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId, notify }),
+  });
+}
+
+/**
+ * Fetch one card's article lead by catalogue id.
+ *
+ * The details modal calls this only when the card in hand carries no lead
+ * text (older rows, thin payloads): the common path already has `extract`
+ * in memory and never hits the network. Returns the stored lead verbatim -
+ * sensitivity is *not* recomputed here; the stored flag (resolved at
+ * seed/mint time against title, lead, categories and file data) stays the
+ * single render authority, so late text can never flip the blur decision.
+ */
+export function getCardSummary(cardId: string): Promise<{ id: string; extract: string }> {
+  return request<{ id: string; extract: string }>(
+    `/api/cards/summary?id=${encodeURIComponent(cardId)}`,
+  );
+}
+
+/** Store featured copies and/or the active theme (locked themes auto-buy when affordable). */
+export function updateShowcase(input: { cardIds?: string[]; themeId?: string }): Promise<{
+  showcase: ProfileShowcaseView;
+  coins: number;
+  purchasedTheme: string | null;
+}> {
+  return request('/api/user/showcase/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Unlock one extra showcase slot for 1,000 coins (max 10). */
+export function unlockShowcaseSlot(): Promise<{
+  showcase: ProfileShowcaseView;
+  slots: number;
+  coins: number;
+}> {
+  return request('/api/user/showcase/unlock-slot', { method: 'POST' });
+}
+
+/** The caller's card photo with its saved frame (null when never set). */
+export function getUserAvatar(): Promise<{ avatar: AvatarCardView | null }> {
+  return request<{ avatar: AvatarCardView | null }>('/api/user/avatar');
+}
+
+/** Feature an owned article as the profile photo (focal frame 0-100). */
+export function setUserAvatar(
+  cardId: string,
+  focalX: number,
+  focalY: number,
+): Promise<{ avatar: AvatarCardView }> {
+  return request<{ avatar: AvatarCardView }>('/api/user/avatar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId, focalX, focalY }),
+  });
+}
+
+/** Clear the card photo (falls back to the legacy avatar, then the initial). */
+export function removeUserAvatar(): Promise<{ avatar: null }> {
+  return request<{ avatar: null }>('/api/user/avatar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ removeAvatar: true }),
+  });
+}
+
+export interface UserSettings {
+  blurArtwork: boolean;
+  blockedWords: string[];
+}
+
+/** Account-backed preferences (blur switch follows the login). */
+export function getUserSettings(): Promise<{ settings: UserSettings }> {
+  return request<{ settings: UserSettings }>('/api/user/settings');
+}
+
+/** Persist the blur switch to the account (device mirror stays as fallback). */
+export function setUserSettings(input: {
+  blurArtwork?: boolean;
+  blockedWords?: string[];
+}): Promise<{
+  settings: UserSettings;
+}> {
+  return request<{ settings: UserSettings }>('/api/user/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Rename the caller's account (OAuth and credentials users alike). */
+export function updateUsername(username: string): Promise<{ username: string }> {
+  return request<{ username: string }>('/api/user/profile/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username }),
+  });
+}
+
+export type CatalogueSort =
+  'rarity' | 'name-asc' | 'name-desc' | 'atk-desc' | 'atk-asc' | 'def-desc' | 'def-asc';
+
+export interface CatalogueQuery {
+  q?: string;
+  rarity?: RarityTier | null;
+  rarities?: readonly RarityTier[];
+  sort?: CatalogueSort;
+  wishlistOnly?: boolean;
+  limit?: number;
+  /** Paging cursor: skip the first N matches (reset when filters change). */
+  offset?: number;
+}
+
+export interface WikipediaSuggestionView {
+  title: string;
+  description: string;
+  url: string;
+}
+
+/** Global encyclopedia of discoverable cards (public). */
+export interface CatalogueResult {
+  cards: PurchasedCard[];
+  totalCount: number;
+  returnedCount: number;
+  catalogueCount?: number;
+  countByRarity: Record<string, number>;
+  suggestions: WikipediaSuggestionView[];
+}
+
+/** English Wikipedia's source library, independent of minted cards and filters. */
+export interface CatalogueSourceStats {
+  articleCount: number | null;
+  index?: {
+    eligibleArticles: number;
+    countByRarity: Record<RarityTier, number>;
+    windowStart: string;
+    windowEnd: string;
+    browseReady?: boolean;
+  };
+}
+export function getCatalogueSourceStats(): Promise<CatalogueSourceStats> {
+  return request<{ articleCount: number }>('/api/catalog/source-stats');
+}
+
+export function getCatalogue(query: CatalogueQuery = {}): Promise<CatalogueResult> {
+  const params = new URLSearchParams();
+  if (query.q?.trim()) params.set('q', query.q.trim());
+  if (query.rarity) params.set('rarity', query.rarity);
+  if (query.rarities?.length) params.set('rarities', query.rarities.join(','));
+  if (query.sort) params.set('sort', query.sort);
+  if (query.wishlistOnly) params.set('wishlistOnly', '1');
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset !== undefined) params.set('offset', String(query.offset));
+  const qs = params.toString();
+  return request<CatalogueResult>(`/api/catalog${qs ? `?${qs}` : ''}`);
+}
+
+/** Mint any Wikipedia article as a playable card (signed in). */
+export function discoverCard(title: string): Promise<{
+  card: PurchasedCard;
+  created: boolean;
+}> {
+  return request<{ card: PurchasedCard; created: boolean }>('/api/cards/discover', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Direct trades
+// ---------------------------------------------------------------------------
+
+export interface TradeCardView {
+  userCardId: string;
+  side: 'SENDER' | 'RECEIVER';
+  card: {
+    id: string;
+    wikiTitle: string;
+    displayTitle: string;
+    snippet: string;
+    /** Article lead; absent on rows minted before the column existed. */
+    extract?: string;
+    imageUrl: string | null;
+    rarity: string;
+    rarityLabel: string;
+    raritySlug: string;
+    atk: number;
+    def: number;
+    power: number;
+    pageviews: number;
+    isSensitive: boolean;
+  };
+}
+
+export interface TradeView {
+  id: string;
+  status: string;
+  sender: { id: string; username: string };
+  receiver: { id: string; username: string };
+  senderNote: string | null;
+  receiverNote: string | null;
+  /** Wikicoins the sender adds on top of their cards. */
+  senderCoins: number;
+  /** Wikicoins the receiver adds on top of their cards. */
+  receiverCoins: number;
+  createdAt: string;
+  resolvedAt: string | null;
+  offeredCards: TradeCardView[];
+}
+
+export interface TradeBuckets {
+  incoming: TradeView[];
+  outgoing: TradeView[];
+  history: TradeView[];
+}
+
+export interface PublicInventoryCard extends TradeCardView {
+  acquiredAt: string | null;
+  /** Player tags on the copy (drives the profile tab filter). */
+  tags: string[];
+}
+
+export interface PublicInventoryQuery {
+  q?: string;
+  tag?: string | null;
+  /** Exact collection (VTE set) match on the card's `primaryCategory`. */
+  category?: string | null;
+  limit?: number;
+  /** Paging cursor: skip the first N matches (reset when filters change). */
+  offset?: number;
+}
+
+/** The caller's trades: incoming, outgoing and settled history. */
+export function listTrades(): Promise<TradeBuckets> {
+  return request<TradeBuckets>('/api/trades');
+}
+
+/** Propose a swap: your copies for specific copies of theirs, plus coin stakes. */
+export function createTrade(input: {
+  receiverId: string;
+  senderCardIds: string[];
+  receiverCardIds: string[];
+  senderNote?: string;
+  senderCoins?: number;
+  receiverCoins?: number;
+}): Promise<{ trade: { id: string } }> {
+  return request<{ trade: { id: string } }>('/api/trades/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Counter a pending proposal with swapped roles. Creates the new trade. */
+export function counterTrade(input: {
+  tradeId: string;
+  receiverId: string;
+  senderCardIds: string[];
+  receiverCardIds: string[];
+  senderNote?: string;
+  senderCoins?: number;
+  receiverCoins?: number;
+}): Promise<{ trade: { id: string } }> {
+  return request<{ trade: { id: string } }>('/api/trades/counter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+export type TradeRespondAction = 'ACCEPT' | 'REJECT' | 'CANCEL';
+
+/** Answer a proposal. ACCEPT runs the atomic swap. */
+export function respondTrade(
+  tradeId: string,
+  action: TradeRespondAction,
+): Promise<{
+  tradeId: string;
+  status: string;
+  invalidatedTrades: number;
+  invalidatedAuctions: number;
+}> {
+  return request<{
+    tradeId: string;
+    status: string;
+    invalidatedTrades: number;
+    invalidatedAuctions: number;
+  }>('/api/trades/respond', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tradeId, action }),
+  });
+}
+
+/** Another player's public inventory for the trade picker. */
+export function getPublicInventory(
+  userId: string,
+  query: PublicInventoryQuery = {},
+): Promise<{
+  user: { id: string; username: string };
+  cards: PublicInventoryCard[];
+  totalCount: number;
+  returnedCount: number;
+  userTags: string[];
+  userCollections: string[];
+  note: string;
+}> {
+  const params = new URLSearchParams({ userId });
+  if (query.q?.trim()) params.set('q', query.q.trim());
+  if (query.tag?.trim()) params.set('tag', query.tag.trim());
+  if (query.category?.trim()) params.set('category', query.category.trim());
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset !== undefined) params.set('offset', String(query.offset));
+  return request<{
+    user: { id: string; username: string };
+    cards: PublicInventoryCard[];
+    totalCount: number;
+    returnedCount: number;
+    userTags: string[];
+    userCollections: string[];
+    note: string;
+  }>(`/api/users/inventory?${params.toString()}`);
+}
+
+export function getTagColors(): Promise<{ colors: Record<string, string> }> {
+  return request('/api/collection/tag-colors');
+}
+export function saveTagColor(
+  name: string,
+  color: string,
+): Promise<{ name: string; color: string }> {
+  return request('/api/collection/tag-colors', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, color }),
+  });
+}
+export function getOwnedCardCount(cardId: string): Promise<{ count: number }> {
+  return request('/api/cards/owned-count?id=' + encodeURIComponent(cardId));
+}
+
+export interface CommonDiscardPreview {
+  count: number;
+  coinsCredited: number;
+  before: string;
+}
+export function previewCommonDiscard(): Promise<CommonDiscardPreview> {
+  return request('/api/collection/discard-commons');
+}
+export function discardCommonCards(
+  preview: CommonDiscardPreview,
+): Promise<{ discarded: number; coinsCredited: number; coins: number }> {
+  return request('/api/collection/discard-commons', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ before: preview.before, count: preview.count }),
+  });
+}
+
+export type GuildHome = Awaited<ReturnType<typeof guildHub>>;
+export function getGuildHome(): Promise<GuildHome> {
+  return request('/api/guilds/home');
+}
+export function manageGuild(input: Record<string, unknown>): Promise<{ ok: true }> {
+  return request('/api/guilds/home', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+export interface CollectionStats {
+  total: number;
+  totalUnique: number;
+  rarityCounts: Record<string, number>;
+  tagOptions: Array<{ name: string; color: string; cardCount: number }>;
+}
+export function getCollectionStats(): Promise<CollectionStats> {
+  return request('/api/collection/stats');
+}
+export function manageCollection(
+  input: Record<string, unknown>,
+): Promise<{ updated: number; skipped: number; coins: number; coinsCredited: number }> {
+  return request('/api/collection/manage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+export function setProfileVisibility(isPublic: boolean): Promise<{ public: boolean }> {
+  return request('/api/profile/visibility', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ public: isPublic }),
+  });
+}
+export function renameGallery(index: number, name: string): Promise<{ ok: boolean }> {
+  return request('/api/user/showcase/gallery', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ index, name }),
+  });
+}
+
+export function getFriendsWithCard(
+  cardId: string,
+): Promise<{ friends: Array<{ userId: string; username: string; userCardId: string }> }> {
+  return request(`/api/cards/friends?cardId=${encodeURIComponent(cardId)}`);
+}

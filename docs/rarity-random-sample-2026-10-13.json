@@ -1,0 +1,1371 @@
+{
+  "startDate": "2026-09-14",
+  "endDate": "2026-10-13",
+  "method": "MediaWiki generator=random, namespace 0, no redirects; exclude disambiguations and pages below 500 bytes",
+  "sampled": 200,
+  "eligible": 193,
+  "measured": 193,
+  "caveat": "Small random sample can assess common tiers; it cannot estimate rarest-tier population counts accurately.",
+  "counts": {
+    "COMMON": 172,
+    "PC": 17,
+    "RARE": 4,
+    "SUPER_RARE": 0,
+    "ULTRA_RARE": 0,
+    "LEGENDARY": 0
+  },
+  "errors": [],
+  "articles": [
+    {
+      "pageid": 27126,
+      "title": "Schleswig-Holstein",
+      "views": 27399,
+      "daysReturned": 30,
+      "rarity": "RARE"
+    },
+    {
+      "pageid": 41248,
+      "title": "Hydroxyl ion absorption",
+      "views": 85,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 119994,
+      "title": "Rome Township, Faribault County, Minnesota",
+      "views": 21,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 228661,
+      "title": "Practice Statement",
+      "views": 333,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 871906,
+      "title": "Plate reader",
+      "views": 373,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 879749,
+      "title": "Oyggjaframi (M-L)",
+      "views": 34,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 1002327,
+      "title": "Latin cross",
+      "views": 3699,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 1073750,
+      "title": "Jon Hensley",
+      "views": 2109,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 1110522,
+      "title": "Les Eyzies",
+      "views": 544,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 1202987,
+      "title": "Curetes (tribe)",
+      "views": 482,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 1558022,
+      "title": "National Christian Forensics and Communications Association",
+      "views": 169,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 1563010,
+      "title": "Harvard Graduate School of Design",
+      "views": 1295,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 1705774,
+      "title": "The Smiling, Proud Wanderer",
+      "views": 2542,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 1889077,
+      "title": "Digital Playground",
+      "views": 11034,
+      "daysReturned": 30,
+      "rarity": "RARE"
+    },
+    {
+      "pageid": 1910621,
+      "title": "Bajaga i Instruktori",
+      "views": 1020,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 2053847,
+      "title": "Sulphur Mountain Cosmic Ray Station",
+      "views": 199,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 2271204,
+      "title": "Cox's Bazar",
+      "views": 5822,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 2466640,
+      "title": "Mittag-Leffler's theorem",
+      "views": 1051,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 2971808,
+      "title": "Le Droit Humain",
+      "views": 1627,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 3084630,
+      "title": "Carsten Fischer",
+      "views": 67,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 3886195,
+      "title": "Tom Bailey (musician)",
+      "views": 11525,
+      "daysReturned": 30,
+      "rarity": "RARE"
+    },
+    {
+      "pageid": 4379591,
+      "title": "John Kasmin",
+      "views": 232,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 5257370,
+      "title": "Texas State Highway 70",
+      "views": 126,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 5468970,
+      "title": "Lexington Parkway station",
+      "views": 41,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 5799523,
+      "title": "Lalkuan",
+      "views": 660,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 5937636,
+      "title": "Star Wars: Dark Times",
+      "views": 248,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 6210597,
+      "title": "Daharki",
+      "views": 423,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 6466464,
+      "title": "Cobden Club",
+      "views": 195,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 6859682,
+      "title": "Bioparco di Roma",
+      "views": 375,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 7206328,
+      "title": "Mattie (name)",
+      "views": 200,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 7267168,
+      "title": "Cathie Ryan",
+      "views": 168,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 7268672,
+      "title": "José Manuel Marroquín",
+      "views": 380,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 8811987,
+      "title": "1867 in the United Kingdom",
+      "views": 135,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 8834264,
+      "title": "Randy Sharp",
+      "views": 191,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 8988662,
+      "title": "Network for Good",
+      "views": 213,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 8998631,
+      "title": "Henry of Montferrat",
+      "views": 53,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 9143553,
+      "title": "Yoel Aloni",
+      "views": 32,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 10384667,
+      "title": "Lupinus latifolius var. barbatus",
+      "views": 17,
+      "daysReturned": 24,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 10678866,
+      "title": "1953 Icelandic parliamentary election",
+      "views": 152,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 11282786,
+      "title": "List of Hundred Years' War battles",
+      "views": 1357,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 11488676,
+      "title": "Hamdard Pakistan",
+      "views": 485,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 12121487,
+      "title": "Vicente Enrique y Tarancón",
+      "views": 157,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 12141190,
+      "title": "Ciro Pessoa",
+      "views": 102,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 12336128,
+      "title": "1987 Stanley Cup Final",
+      "views": 957,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 12400769,
+      "title": "Ault–Weygandt Farm",
+      "views": 12,
+      "daysReturned": 23,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 12480204,
+      "title": "Amílton (footballer, born 1981)",
+      "views": 2,
+      "daysReturned": 19,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 12520991,
+      "title": "Stephens's kangaroo rat",
+      "views": 112,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 12549372,
+      "title": "Seram small tree-nymph",
+      "views": 16,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 12923417,
+      "title": "Turbinicarpus alonsoi",
+      "views": 42,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 13062802,
+      "title": "Zafer Kalaycıoğlu",
+      "views": 41,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 13687788,
+      "title": "Toda bracket",
+      "views": 492,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 14653104,
+      "title": "Amphipappus",
+      "views": 50,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 14656691,
+      "title": "BWI Airport station (Light RailLink)",
+      "views": 189,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 15516234,
+      "title": "Storia di un impiegato",
+      "views": 118,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 16253645,
+      "title": "Gary Strobel",
+      "views": 83,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 16806446,
+      "title": "Religion in Eritrea",
+      "views": 16771,
+      "daysReturned": 30,
+      "rarity": "RARE"
+    },
+    {
+      "pageid": 18564230,
+      "title": "Kamal Ziani",
+      "views": 41,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 18896584,
+      "title": "Adastocephalum",
+      "views": 18,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 19603024,
+      "title": "Ray Price discography",
+      "views": 879,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 20377278,
+      "title": "Mynydd Graig Goch",
+      "views": 69,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 20462827,
+      "title": "Great Big Mouth Records",
+      "views": 44,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 20683303,
+      "title": "Haren Das",
+      "views": 149,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 20889600,
+      "title": "Claxheugh",
+      "views": 57,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 21035225,
+      "title": "Edward Percy Moran",
+      "views": 148,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 21565615,
+      "title": "Odd Obsession",
+      "views": 641,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 21624260,
+      "title": "NIGELEC",
+      "views": 73,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 21741433,
+      "title": "Benjamin Douglas",
+      "views": 57,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 22169551,
+      "title": "National Register of Historic Places listings in Guilford County, North Carolina",
+      "views": 104,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 22187807,
+      "title": "Pseudozalissa",
+      "views": 8,
+      "daysReturned": 24,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 22211042,
+      "title": "Jeri Parish",
+      "views": 22,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 22429328,
+      "title": "Exodexia",
+      "views": 15,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 23615071,
+      "title": "Nam Cheong Estate",
+      "views": 64,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 24212476,
+      "title": "Olimi II of Tooro",
+      "views": 898,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 24219507,
+      "title": "Krzysztof Kopczyński",
+      "views": 15,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 24424035,
+      "title": "1874–75 Home Nations rugby union matches",
+      "views": 21,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 24486492,
+      "title": "Carbondale, Alberta",
+      "views": 62,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 24654063,
+      "title": "Lefranc",
+      "views": 40,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 25332259,
+      "title": "William George Wilson",
+      "views": 40,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 25381445,
+      "title": "Benno Teschke",
+      "views": 194,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 26216426,
+      "title": "Falling Down a Mountain",
+      "views": 199,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 27289838,
+      "title": "1897 college football season",
+      "views": 298,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 27740776,
+      "title": "James M. Sheldon",
+      "views": 62,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 27908342,
+      "title": "Hanoch Yelon",
+      "views": 28,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 27955811,
+      "title": "Hilgrove Turner",
+      "views": 19,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 28051560,
+      "title": "Wyoming Highway 450",
+      "views": 57,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 29100454,
+      "title": "Union Station (Davenport, Iowa)",
+      "views": 53,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 29605231,
+      "title": "Sorry, I'm a Lady",
+      "views": 307,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 29679121,
+      "title": "Bedoya (surname)",
+      "views": 42,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 31008025,
+      "title": "Upper Bear Creek, Colorado",
+      "views": 56,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 31484332,
+      "title": "Nothing but the Truth (Son Seals album)",
+      "views": 26,
+      "daysReturned": 25,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 33469794,
+      "title": "Astragalus limnocharis var. montii",
+      "views": 17,
+      "daysReturned": 24,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 33924634,
+      "title": "Big Trouble (Hazzard Hotrods album)",
+      "views": 31,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 34202511,
+      "title": "Orlaith Rafter",
+      "views": 56,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 35064817,
+      "title": "Goryō Station (Kagoshima)",
+      "views": 23,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 35299205,
+      "title": "Pyxidanthera",
+      "views": 26,
+      "daysReturned": 25,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 35335184,
+      "title": "Arthur Troop",
+      "views": 34,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 36182306,
+      "title": "Spain national under-15 football team",
+      "views": 756,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 37780302,
+      "title": "Citizinvestor",
+      "views": 47,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 39196159,
+      "title": "The Welsh Group",
+      "views": 52,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 39656146,
+      "title": "Pieter Hendrik van Cittert",
+      "views": 30,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 39752217,
+      "title": "Edward L. Cochran",
+      "views": 40,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 39992268,
+      "title": "Julio Arboleda Pombo",
+      "views": 104,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 40215010,
+      "title": "West Coast School",
+      "views": 65,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 40682427,
+      "title": "Abarghan, Sarab",
+      "views": 17,
+      "daysReturned": 24,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 41539747,
+      "title": "Party of Labour of Austria",
+      "views": 944,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 41656983,
+      "title": "Coffee Cat Mama",
+      "views": 114,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 41856536,
+      "title": "Brachistosternus ehrenbergii",
+      "views": 51,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 42190965,
+      "title": "2014 ICC World Cricket League Division Three",
+      "views": 120,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 42430697,
+      "title": "NorthMet Deposit",
+      "views": 30,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 42648684,
+      "title": "Ianusanta",
+      "views": 13,
+      "daysReturned": 21,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 43043670,
+      "title": "Longford Lecture",
+      "views": 36,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 43146704,
+      "title": "Haji Camp, Karachi",
+      "views": 43,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 43956058,
+      "title": "Frederick Slessor",
+      "views": 17,
+      "daysReturned": 27,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 44056330,
+      "title": "Timeline of violent events relating to the Syrian civil war spillover in Lebanon (2014–present)",
+      "views": 38,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 44211071,
+      "title": "Crematogaster africana",
+      "views": 9,
+      "daysReturned": 20,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 44585589,
+      "title": "Avicennite",
+      "views": 63,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 46380470,
+      "title": "Mike Gutmann",
+      "views": 19,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 46388090,
+      "title": "Kesler Manufacturing Co.–Cannon Mills Co. Plant No. 7 Historic District",
+      "views": 17,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 46434795,
+      "title": "Omori bank robbery",
+      "views": 71,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 46619377,
+      "title": "Summertime '06",
+      "views": 1933,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 46703690,
+      "title": "2015 MercedesCup",
+      "views": 41,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 47703224,
+      "title": "Hans Wilhelmsson Ahlmann",
+      "views": 48,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 48192613,
+      "title": "Neven Majstorović",
+      "views": 100,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 48493015,
+      "title": "Charles B. Dougherty",
+      "views": 22,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 48638411,
+      "title": "The Commoners' New Forest",
+      "views": 11,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 48790427,
+      "title": "1981 Furman Paladins football team",
+      "views": 35,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 49017346,
+      "title": "Greg Rook",
+      "views": 42,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 49050162,
+      "title": "Shunpūtei Shōta",
+      "views": 129,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 49055568,
+      "title": "Jimmy Sheehan",
+      "views": 7,
+      "daysReturned": 23,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 50174577,
+      "title": "Philipp Wolfrum",
+      "views": 33,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 50910963,
+      "title": "Adrien (1943 film)",
+      "views": 40,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 51101579,
+      "title": "Xiangyang Subdistrict, Chaoyang",
+      "views": 8,
+      "daysReturned": 20,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 51273136,
+      "title": "Canarana tuberculicollis",
+      "views": 6,
+      "daysReturned": 21,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 51448538,
+      "title": "Luke Del Rio",
+      "views": 1377,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 51504411,
+      "title": "Thinking environment",
+      "views": 72,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 51600812,
+      "title": "Jack Wells (rugby league)",
+      "views": 38,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 51688594,
+      "title": "Eretmocera albistriata",
+      "views": 12,
+      "daysReturned": 22,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 52269552,
+      "title": "Vulcano-class logistic support ship",
+      "views": 1586,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 53028297,
+      "title": "Education of Hawaiian Youths Abroad",
+      "views": 61,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 53514954,
+      "title": "Cavendish Avenue",
+      "views": 1169,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 54154423,
+      "title": "Cyrtopodium longibulbosum",
+      "views": 24,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 54586101,
+      "title": "Sri Venkateswara Ramnarain Ruia Government General Hospital",
+      "views": 188,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 55024666,
+      "title": "Crocodile (Black Mirror)",
+      "views": 5868,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 55206143,
+      "title": "Gedatolisib",
+      "views": 568,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 55264011,
+      "title": "Li Wei (speed skater)",
+      "views": 14,
+      "daysReturned": 24,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 55826757,
+      "title": "Rasha",
+      "views": 156,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 55901738,
+      "title": "2018 Dutch Darts Championship",
+      "views": 59,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 56946309,
+      "title": "Rugby sevens at the 2018 Commonwealth Games – Men's team rosters",
+      "views": 14,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 57142693,
+      "title": "Road signs in Kazakhstan",
+      "views": 530,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 57299248,
+      "title": "Panoquina evansi",
+      "views": 7,
+      "daysReturned": 24,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 57423289,
+      "title": "Usumutong",
+      "views": 24,
+      "daysReturned": 25,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 57499330,
+      "title": "Elsa Mahler",
+      "views": 15,
+      "daysReturned": 25,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 57697419,
+      "title": "Camp Ibis",
+      "views": 88,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 59362619,
+      "title": "Estadio 12 de Octubre",
+      "views": 17,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 59828095,
+      "title": "Roman Ostashchenko",
+      "views": 16,
+      "daysReturned": 25,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 60457281,
+      "title": "Boronia parviflora",
+      "views": 20,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 60473147,
+      "title": "HMS Southsea Castle",
+      "views": 12,
+      "daysReturned": 25,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 60600351,
+      "title": "Crabbes Creek",
+      "views": 72,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 60796729,
+      "title": "Răzvan Schiau",
+      "views": 16,
+      "daysReturned": 25,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 61234828,
+      "title": "Linton Park (artist)",
+      "views": 40,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 63166237,
+      "title": "List of programs distributed by American Public Television",
+      "views": 1453,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 63319307,
+      "title": "Partizán Bardejov (women)",
+      "views": 33,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 64166087,
+      "title": "Kitab al-Anwa'",
+      "views": 51,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 64367286,
+      "title": "Anna Slunga-Tallberg",
+      "views": 35,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 65615787,
+      "title": "Petegem-aan-de-Schelde",
+      "views": 27,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 66007450,
+      "title": "Hydnoceras",
+      "views": 61,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 66280293,
+      "title": "Roland de Pury",
+      "views": 43,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 66931808,
+      "title": "Johannes Põllupüü",
+      "views": 16,
+      "daysReturned": 23,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 67073222,
+      "title": "UK Defence Journal",
+      "views": 277,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 67618978,
+      "title": "2020 Cork Junior A Football Championship",
+      "views": 31,
+      "daysReturned": 24,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 67715196,
+      "title": "The Concordia Eagle",
+      "views": 10,
+      "daysReturned": 25,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 68419657,
+      "title": "Naoko Masuda",
+      "views": 11,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 68716245,
+      "title": "Moses Ogwal",
+      "views": 21,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 69321705,
+      "title": "Jillali Ferhati",
+      "views": 51,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 71119901,
+      "title": "Ken Gucker",
+      "views": 73,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 73163285,
+      "title": "American Elsewhere",
+      "views": 1035,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 73197639,
+      "title": "Alaca, İslahiye",
+      "views": 10,
+      "daysReturned": 22,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 73252792,
+      "title": "Once Upon a Time in Jamaligudda",
+      "views": 307,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 73965575,
+      "title": "Suryakant Lavande",
+      "views": 115,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 74337269,
+      "title": "Francis Miiro",
+      "views": 15,
+      "daysReturned": 26,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 74675734,
+      "title": "Awesome Peak",
+      "views": 30,
+      "daysReturned": 28,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 74757159,
+      "title": "United States women's national beach soccer team",
+      "views": 53,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 75661044,
+      "title": "Amy Benjamin",
+      "views": 100,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 75857037,
+      "title": "Wöchentliche Zeitung aus mancherley Orten",
+      "views": 30,
+      "daysReturned": 29,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 76302165,
+      "title": "East Indian (1918 ship)",
+      "views": 53,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 77710602,
+      "title": "Portrait of the Duke of Cumberland",
+      "views": 121,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 78032487,
+      "title": "Three Horizons",
+      "views": 1151,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "pageid": 78791211,
+      "title": "Paįstrys Eldership",
+      "views": 4,
+      "daysReturned": 22,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 79871911,
+      "title": "Vahliella globigera",
+      "views": 5,
+      "daysReturned": 25,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 80560667,
+      "title": "The Chronicles of the Holy Grail",
+      "views": 15,
+      "daysReturned": 22,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 81922801,
+      "title": "Adebowale Akinsanya",
+      "views": 27,
+      "daysReturned": 27,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 82524276,
+      "title": "2026 Newcastle lord mayoral by-election",
+      "views": 176,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    },
+    {
+      "pageid": 83545611,
+      "title": "ViaMobilidade Linhas 8 e 9",
+      "views": 61,
+      "daysReturned": 30,
+      "rarity": "COMMON"
+    }
+  ]
+}

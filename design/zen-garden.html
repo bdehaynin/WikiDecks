@@ -1,0 +1,762 @@
+<div id="wiki-zen" aria-label="WikiDecks, a calmer kind of collecting">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Nunito:wght@400;500;600;700;800&display=swap');
+    #wiki-zen {
+      --paper: light-dark(#f7f5eb, #202a28);
+      --surface: light-dark(#fffdf6, #293633);
+      --ink: light-dark(#233a36, #edf4e8);
+      --muted: light-dark(#64746b, #bdc9bd);
+      --line: light-dark(#e7e7d9, #46534c);
+      --sage: light-dark(#dce9d8, #40584d);
+      --leaf: light-dark(#567c63, #aad4b4);
+      --coral: light-dark(#e9917b, #f1a48f);
+      --lavender: light-dark(#c6bddf, #a89ace);
+      --gold: light-dark(#e6c879, #e2c87c);
+      --shadow: light-dark(#5d67401c, #0b171166);
+      font-family: 'Nunito', sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(
+          ellipse at 84% 12%,
+          color-mix(in srgb, var(--sage) 55%, transparent),
+          transparent 35%
+        ),
+        radial-gradient(
+          ellipse at 4% 42%,
+          color-mix(in srgb, var(--lavender) 27%, transparent),
+          transparent 28%
+        ),
+        var(--paper);
+      min-height: 100vh;
+      padding: 0 24px 36px;
+      overflow: hidden;
+    }
+    #wiki-zen * {
+      box-sizing: border-box;
+    }
+    #wiki-zen button,
+    #wiki-zen a {
+      font: inherit;
+      color: inherit;
+    }
+    #wiki-zen button {
+      cursor: pointer;
+    }
+    #wiki-zen .frame {
+      max-width: 1120px;
+      margin: auto;
+    }
+    #wiki-zen .topbar {
+      height: 82px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid color-mix(in srgb, var(--line) 74%, transparent);
+    }
+    #wiki-zen .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      font-weight: 900;
+      font-size: 21px;
+      letter-spacing: -0.6px;
+    }
+    #wiki-zen .brandmark {
+      width: 35px;
+      height: 35px;
+      display: grid;
+      place-items: center;
+      border-radius: 13px 13px 13px 5px;
+      background: var(--leaf);
+      color: light-dark(#f8fff5, #20372b);
+      font-family: 'DM Serif Display', serif;
+      font-size: 21px;
+      transform: rotate(-5deg);
+    }
+    #wiki-zen .nav {
+      display: flex;
+      align-items: center;
+      gap: 30px;
+    }
+    #wiki-zen .nav a {
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: none;
+      color: var(--muted);
+      transition: color 0.18s;
+    }
+    #wiki-zen .nav a:hover {
+      color: var(--ink);
+    }
+    #wiki-zen .profile {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    #wiki-zen .profile .leafcount {
+      border: 1px solid var(--line);
+      border-radius: 99px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 900;
+      background: color-mix(in srgb, var(--surface) 76%, transparent);
+    }
+    #wiki-zen .profile .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--coral);
+      color: light-dark(#512c29, #3f2420);
+      font-weight: 900;
+    }
+    #wiki-zen .hero {
+      display: grid;
+      grid-template-columns: 1fr 1.05fr;
+      align-items: center;
+      gap: 38px;
+      padding: 76px 0 68px;
+      min-height: 492px;
+    }
+    #wiki-zen .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--leaf);
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      font-size: 11px;
+      font-weight: 900;
+    }
+    #wiki-zen .eyebrow .sun {
+      color: var(--coral);
+      font-size: 17px;
+    }
+    #wiki-zen h1,
+    #wiki-zen h2,
+    #wiki-zen h3 {
+      font-family: 'DM Serif Display', serif;
+      font-weight: 400;
+    }
+    #wiki-zen h1 {
+      font-size: clamp(48px, 6vw, 75px);
+      line-height: 0.99;
+      letter-spacing: -1.8px;
+      margin: 20px 0 18px;
+      max-width: 520px;
+    }
+    #wiki-zen .hero h1 em {
+      font-style: normal;
+      color: var(--leaf);
+    }
+    #wiki-zen .intro {
+      font-size: 16px;
+      line-height: 1.8;
+      color: var(--muted);
+      max-width: 430px;
+      margin: 0 0 24px;
+    }
+    #wiki-zen .actions {
+      display: flex;
+      align-items: center;
+      gap: 17px;
+      flex-wrap: wrap;
+    }
+    #wiki-zen .button {
+      border: 0;
+      border-radius: 999px;
+      background: var(--leaf);
+      color: light-dark(#fff, #1d3225);
+      padding: 14px 23px;
+      font-weight: 900;
+      font-size: 13px;
+      box-shadow: 0 5px 0 color-mix(in srgb, var(--leaf) 72%, var(--ink));
+      text-decoration: none;
+      transition:
+        transform 0.16s,
+        box-shadow 0.16s;
+    }
+    #wiki-zen .button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 0 color-mix(in srgb, var(--leaf) 72%, var(--ink));
+    }
+    #wiki-zen .button.soft {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 4px 0 var(--line);
+      border: 1px solid var(--line);
+    }
+    #wiki-zen .daily-note {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-top: 25px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    #wiki-zen .daily-note b {
+      color: var(--ink);
+    }
+    #wiki-zen .daily-note .dots {
+      color: var(--coral);
+      letter-spacing: 2px;
+    }
+    #wiki-zen .garden {
+      height: 355px;
+      position: relative;
+      display: grid;
+      place-items: center;
+      isolation: isolate;
+    }
+    #wiki-zen .garden:before {
+      content: '';
+      position: absolute;
+      width: 330px;
+      height: 280px;
+      border-radius: 52% 48% 44% 56%/49% 42% 58% 51%;
+      background: linear-gradient(
+        140deg,
+        color-mix(in srgb, var(--sage) 80%, var(--surface)),
+        color-mix(in srgb, var(--lavender) 60%, var(--surface))
+      );
+      transform: rotate(-12deg);
+      z-index: -1;
+    }
+    #wiki-zen .garden:after {
+      content: '✳';
+      position: absolute;
+      right: 8%;
+      top: 6%;
+      font-size: 32px;
+      color: var(--coral);
+      transform: rotate(12deg);
+    }
+    #wiki-zen .vine {
+      position: absolute;
+      width: 230px;
+      height: 126px;
+      left: 4%;
+      bottom: 4%;
+      border-bottom: 2px solid color-mix(in srgb, var(--leaf) 76%, transparent);
+      border-radius: 0 0 50% 40%;
+      transform: rotate(-17deg);
+      opacity: 0.7;
+    }
+    #wiki-zen .vine:before,
+    #wiki-zen .vine:after {
+      content: '◡';
+      position: absolute;
+      font-family: serif;
+      color: var(--leaf);
+      font-size: 34px;
+    }
+    #wiki-zen .vine:before {
+      left: 29px;
+      bottom: 9px;
+      transform: rotate(-44deg);
+    }
+    #wiki-zen .vine:after {
+      left: 105px;
+      bottom: 18px;
+      transform: rotate(22deg);
+    }
+    #wiki-zen .floating {
+      position: absolute;
+      font-size: 25px;
+      color: var(--gold);
+    }
+    #wiki-zen .floating.one {
+      left: 10%;
+      top: 15%;
+      transform: rotate(-16deg);
+    }
+    #wiki-zen .floating.two {
+      right: 7%;
+      bottom: 15%;
+      font-size: 19px;
+      color: var(--leaf);
+    }
+    #wiki-zen .card {
+      position: absolute;
+      width: 185px;
+      height: 251px;
+      padding: 11px;
+      border-radius: 19px;
+      background: var(--surface);
+      box-shadow: 0 18px 38px var(--shadow);
+      border: 1px solid color-mix(in srgb, var(--surface) 60%, var(--line));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    #wiki-zen .card.saturn {
+      z-index: 2;
+      transform: translate(-64px, 3px) rotate(-9deg);
+    }
+    #wiki-zen .card.wave {
+      z-index: 3;
+      transform: translate(57px, -9px) rotate(8deg);
+    }
+    #wiki-zen .art {
+      height: 166px;
+      border-radius: 12px;
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+    #wiki-zen .saturn .art {
+      background:
+        radial-gradient(circle at 59% 35%, #f4e5a3 0 7%, transparent 7.5%),
+        radial-gradient(ellipse at 55% 51%, transparent 0 22%, #c787a7 23% 27%, transparent 28%),
+        radial-gradient(circle at 39% 42%, #fff3d2 0 1px, transparent 2px),
+        radial-gradient(circle at 67% 68%, #fff3d2 0 1px, transparent 2px),
+        linear-gradient(160deg, #9eb4a1, #766d9c 58%, #e0a28b);
+    }
+    #wiki-zen .saturn .art:after {
+      content: '';
+      position: absolute;
+      width: 112px;
+      height: 34px;
+      border: 7px solid #ead6a9;
+      border-radius: 50%;
+      transform: rotate(-25deg);
+      opacity: 0.92;
+    }
+    #wiki-zen .wave .art {
+      background:
+        radial-gradient(ellipse at 47% 92%, #597c86 0 25%, transparent 26%),
+        radial-gradient(ellipse at 47% 76%, #f2e6c7 0 31%, transparent 32%),
+        linear-gradient(160deg, #bdd5cf, #f0c5a3);
+    }
+    #wiki-zen .wave .art:before {
+      content: '〰';
+      font-size: 112px;
+      font-family: serif;
+      color: #47717b;
+      transform: rotate(-28deg);
+      position: absolute;
+      top: -15px;
+      text-shadow: 0 3px #f2e6c7;
+    }
+    #wiki-zen .art .tiny-star {
+      position: absolute;
+      z-index: 2;
+      color: #fff2cf;
+      right: 14px;
+      top: 12px;
+      font-size: 19px;
+    }
+    #wiki-zen .cardmeta {
+      padding: 2px 4px 3px;
+    }
+    #wiki-zen .cardmeta .type {
+      font-size: 9px;
+      color: var(--leaf);
+      font-weight: 900;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+    }
+    #wiki-zen .cardmeta strong {
+      display: block;
+      font-family: 'DM Serif Display', serif;
+      font-size: 20px;
+      font-weight: 400;
+      line-height: 1.1;
+      margin-top: 2px;
+    }
+    #wiki-zen .cardmeta small {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      margin-top: 5px;
+    }
+    #wiki-zen .sticker {
+      position: absolute;
+      z-index: 4;
+      right: 5%;
+      top: 17%;
+      padding: 9px 13px;
+      border-radius: 14px 14px 14px 3px;
+      background: var(--gold);
+      color: light-dark(#4a4025, #352d1c);
+      font-size: 10px;
+      font-weight: 900;
+      transform: rotate(7deg);
+      box-shadow: 0 5px 0 color-mix(in srgb, var(--gold) 72%, var(--ink));
+    }
+    #wiki-zen .week {
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      padding: 25px 0 27px;
+      display: grid;
+      grid-template-columns: 220px 1fr 1fr 1fr;
+      gap: 13px;
+      align-items: center;
+    }
+    #wiki-zen .weekhead {
+      padding-right: 18px;
+    }
+    #wiki-zen .weekhead .eyebrow {
+      font-size: 9px;
+    }
+    #wiki-zen .weekhead h2 {
+      font-size: 25px;
+      margin: 7px 0 0;
+    }
+    #wiki-zen .weekitem {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 10px;
+      border-radius: 15px;
+      transition: background 0.2s;
+    }
+    #wiki-zen .weekitem:hover {
+      background: color-mix(in srgb, var(--surface) 74%, transparent);
+    }
+    #wiki-zen .miniart {
+      width: 48px;
+      height: 52px;
+      flex: none;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-family: 'DM Serif Display', serif;
+      font-size: 22px;
+      color: #fff;
+    }
+    #wiki-zen .miniart.mint {
+      background: linear-gradient(145deg, #8eae99, #526f67);
+    }
+    #wiki-zen .miniart.peach {
+      background: linear-gradient(145deg, #edac8e, #a66067);
+    }
+    #wiki-zen .miniart.lilac {
+      background: linear-gradient(145deg, #b1a6d2, #777094);
+    }
+    #wiki-zen .weekitem b {
+      font-size: 12px;
+      display: block;
+    }
+    #wiki-zen .weekitem small {
+      font-size: 10px;
+      color: var(--muted);
+      display: block;
+      margin-top: 3px;
+    }
+    #wiki-zen .slowdown {
+      margin: 42px 0 0;
+      padding: 25px 29px;
+      background: color-mix(in srgb, var(--sage) 42%, var(--surface));
+      border-radius: 24px 24px 24px 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+    #wiki-zen .slowdown:after {
+      content: '✿';
+      position: absolute;
+      right: 31%;
+      font-size: 85px;
+      color: color-mix(in srgb, var(--leaf) 25%, transparent);
+      transform: rotate(-15deg);
+    }
+    #wiki-zen .slowdown h2 {
+      font-size: 27px;
+      margin: 0 0 4px;
+    }
+    #wiki-zen .slowdown p {
+      color: var(--muted);
+      font-size: 12px;
+      margin: 0;
+    }
+    #wiki-zen .slowdown .button {
+      position: relative;
+      z-index: 1;
+      white-space: nowrap;
+    }
+    #wiki-zen .footer {
+      max-width: 1120px;
+      margin: 21px auto 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    #wiki-zen .footer .mark {
+      color: var(--leaf);
+      font-weight: 900;
+    }
+    #wiki-zen .status {
+      min-height: 22px;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 12px;
+    }
+    #wiki-zen .status:empty {
+      display: none;
+    }
+    @media (max-width: 760px) {
+      #wiki-zen {
+        padding: 0 19px 25px;
+      }
+      #wiki-zen .topbar {
+        height: 69px !important;
+      }
+      #wiki-zen .nav {
+        gap: 14px !important;
+      }
+      #wiki-zen .nav a:nth-child(3) {
+        display: none;
+      }
+      #wiki-zen .hero {
+        grid-template-columns: 1fr !important;
+        gap: 0 !important;
+        padding: 51px 0 36px !important;
+        min-height: 0 !important;
+      }
+      #wiki-zen .hero-copy {
+        max-width: 600px;
+      }
+      #wiki-zen .hero h1 {
+        font-size: 40px !important;
+        line-height: 1.05 !important;
+      }
+      #wiki-zen .garden {
+        height: 300px !important;
+        margin-top: 5px;
+      }
+      #wiki-zen .garden:before {
+        width: 290px !important;
+        height: 240px !important;
+      }
+      #wiki-zen .card {
+        width: 164px !important;
+        height: 224px !important;
+      }
+      #wiki-zen .art {
+        height: 145px !important;
+      }
+      #wiki-zen .week {
+        grid-template-columns: 1fr 1fr !important;
+        gap: 7px !important;
+      }
+      #wiki-zen .weekhead {
+        grid-column: 1/-1;
+        padding: 0 0 5px !important;
+      }
+      #wiki-zen .weekitem {
+        padding: 8px 5px !important;
+      }
+      #wiki-zen .slowdown {
+        margin-top: 30px !important;
+        padding: 22px !important;
+      }
+      #wiki-zen .slowdown:after {
+        right: 40%;
+      }
+    }
+    @media (max-width: 440px) {
+      #wiki-zen {
+        padding: 0 16px 22px;
+      }
+      #wiki-zen .brand {
+        font-size: 18px !important;
+      }
+      #wiki-zen .nav {
+        display: none !important;
+      }
+      #wiki-zen .leafcount {
+        padding: 7px 9px !important;
+        font-size: 10px !important;
+      }
+      #wiki-zen .hero {
+        padding-top: 42px !important;
+      }
+      #wiki-zen .intro {
+        font-size: 14px !important;
+      }
+      #wiki-zen .garden {
+        height: 270px !important;
+      }
+      #wiki-zen .garden:before {
+        width: 250px !important;
+        height: 215px !important;
+      }
+      #wiki-zen .card {
+        width: 145px !important;
+        height: 208px !important;
+        padding: 9px !important;
+      }
+      #wiki-zen .art {
+        height: 132px !important;
+      }
+      #wiki-zen .card.saturn {
+        transform: translate(-48px, 1px) rotate(-9deg) !important;
+      }
+      #wiki-zen .card.wave {
+        transform: translate(45px, -7px) rotate(8deg) !important;
+      }
+      #wiki-zen .cardmeta strong {
+        font-size: 18px !important;
+      }
+      #wiki-zen .sticker {
+        right: 1% !important;
+        top: 12% !important;
+      }
+      #wiki-zen .week {
+        grid-template-columns: 1fr 1fr !important;
+      }
+      #wiki-zen .weekitem {
+        gap: 7px !important;
+      }
+      #wiki-zen .miniart {
+        width: 39px !important;
+        height: 43px !important;
+      }
+      #wiki-zen .weekitem b {
+        font-size: 11px !important;
+      }
+      #wiki-zen .weekitem small {
+        font-size: 9px !important;
+      }
+      #wiki-zen .slowdown {
+        align-items: flex-start;
+        flex-direction: column !important;
+      }
+      #wiki-zen .slowdown:after {
+        right: 12%;
+        top: 25px;
+      }
+      #wiki-zen .slowdown h2 {
+        font-size: 25px !important;
+      }
+      #wiki-zen .footer {
+        gap: 12px;
+      }
+      #wiki-zen .footer span:last-child {
+        max-width: 155px;
+        text-align: right;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #wiki-zen * {
+        scroll-behavior: auto !important;
+        transition: none !important;
+      }
+    }
+  </style>
+  <div class="frame">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="WikiDecks home"
+        ><span class="brandmark">W</span><span>WikiDecks</span></a
+      >
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#today">Discover</a><a href="#curiosities">My collection</a
+        ><a href="#slow">How it works</a>
+      </nav>
+      <div class="profile">
+        <span class="leafcount">✿ &nbsp; 12 discoveries</span
+        ><span class="avatar" aria-label="Your profile">A</span>
+      </div>
+    </header>
+    <main id="top">
+      <section class="hero" id="today" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="sun">✳</span> A little curiosity, every day</div>
+          <h1 id="hero-title">A little wonder<br />goes <em>a long way.</em></h1>
+          <p class="intro">
+            Collect the world's lovely little details. Meet a new place, idea, or masterpiece
+            whenever you feel like wandering.
+          </p>
+          <div class="actions">
+            <a class="button" href="#curiosities">Take a gentle wander&nbsp; ↗</a
+            ><a class="button soft" href="#slow">How it works</a>
+          </div>
+          <div class="daily-note">
+            <span class="dots">● ● ●</span
+            ><span><b>Five cards.</b> No rush, no pressure, just a tiny adventure.</span>
+          </div>
+        </div>
+        <div class="garden" aria-label="A preview of collected curiosity cards">
+          <span class="vine" aria-hidden="true"></span
+          ><span class="floating one" aria-hidden="true">✧</span
+          ><span class="floating two" aria-hidden="true">❋</span>
+          <article class="card saturn">
+            <div class="art" aria-hidden="true"><span class="tiny-star">✦</span></div>
+            <div class="cardmeta">
+              <span class="type">A little universe</span><strong>Saturn</strong
+              ><small>Sixth planet from the Sun</small>
+            </div>
+          </article>
+          <article class="card wave">
+            <div class="art" aria-hidden="true"><span class="tiny-star">✳</span></div>
+            <div class="cardmeta">
+              <span class="type">A little masterpiece</span><strong>The Great Wave</strong
+              ><small>Hokusai · Japan, c. 1831</small>
+            </div>
+          </article>
+          <span class="sticker">A lovely find ✿</span>
+        </div>
+      </section>
+      <section class="week" id="curiosities" aria-labelledby="week-title">
+        <div class="weekhead">
+          <div class="eyebrow"><span class="sun">✿</span> A few things to love</div>
+          <h2 id="week-title">Wander a little.</h2>
+        </div>
+        <a class="weekitem" href="#today"
+          ><span class="miniart mint" aria-hidden="true">⌁</span
+          ><span><b>Quiet wonders</b><small>Nature, near & far</small></span></a
+        >
+        <a class="weekitem" href="#today"
+          ><span class="miniart peach" aria-hidden="true">❋</span
+          ><span><b>Artful moments</b><small>Made to be remembered</small></span></a
+        >
+        <a class="weekitem" href="#today"
+          ><span class="miniart lilac" aria-hidden="true">✧</span
+          ><span><b>Curious corners</b><small>Follow a new thought</small></span></a
+        >
+      </section>
+      <section class="slowdown" id="slow" aria-labelledby="slow-title">
+        <div>
+          <h2 id="slow-title">Collect what makes you pause.</h2>
+          <p>A pocket-sized way to make the world's biggest encyclopedia feel personal.</p>
+          <div class="status" role="status" aria-live="polite"></div>
+        </div>
+        <button class="button" type="button" data-discover>
+          Open today's little surprise&nbsp; ✨
+        </button>
+      </section>
+    </main>
+  </div>
+  <footer class="footer">
+    <span><span class="mark">✿</span> WikiDecks · Made for the curious</span
+    ><span>Inspired by the wonderful world of Wikipedia</span>
+  </footer>
+  <script>
+    (() => {
+      const root = document.getElementById('wiki-zen');
+      const button = root.querySelector('[data-discover]');
+      const status = root.querySelector('.status');
+      const cards = [
+        ['Today’s card: Ginkgo', 'A tree that has watched the world change for millions of years.'],
+        ['Today’s card: The Moon', 'A familiar face with a new story every night.'],
+        ['Today’s card: The Great Wave', 'A small print with a wonderfully big life.'],
+      ];
+      let turn = 0;
+      button.addEventListener('click', () => {
+        const item = cards[turn % cards.length];
+        status.textContent = `${item[0]} — ${item[1]}`;
+        button.textContent = 'Another little surprise  ✨';
+        turn += 1;
+      });
+    })();
+  </script>
+</div>

@@ -1,0 +1,431 @@
+{
+  "endDate": "2026-10-13",
+  "startDate": "2026-09-14",
+  "agent": "user",
+  "access": "all-access",
+  "thresholds": [
+    {
+      "rarity": "LEGENDARY",
+      "minPageviews": 500000
+    },
+    {
+      "rarity": "ULTRA_RARE",
+      "minPageviews": 150000
+    },
+    {
+      "rarity": "SUPER_RARE",
+      "minPageviews": 50000
+    },
+    {
+      "rarity": "RARE",
+      "minPageviews": 10000
+    },
+    {
+      "rarity": "PC",
+      "minPageviews": 1000
+    },
+    {
+      "rarity": "COMMON",
+      "minPageviews": 0
+    }
+  ],
+  "caveats": [
+    "Top lists are capped at 1,000 entries and are not a random sample of all articles.",
+    "Monthly top lists and the rolling 30-day examples use different date windows.",
+    "Main-namespace top-list candidates have not been checked for disambiguation or other eligibility rules."
+  ],
+  "months": [
+    {
+      "month": "2026-09",
+      "source": "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/2026/09/all-days",
+      "returnedPages": 1000,
+      "minimumReturnedViews": 219972,
+      "cutoffs": [
+        {
+          "cutoff": 100000,
+          "candidatesAtOrAbove": 986,
+          "lowerBoundOnly": true
+        },
+        {
+          "cutoff": 150000,
+          "candidatesAtOrAbove": 986,
+          "lowerBoundOnly": true
+        },
+        {
+          "cutoff": 250000,
+          "candidatesAtOrAbove": 770,
+          "lowerBoundOnly": false
+        },
+        {
+          "cutoff": 500000,
+          "candidatesAtOrAbove": 229,
+          "lowerBoundOnly": false
+        },
+        {
+          "cutoff": 750000,
+          "candidatesAtOrAbove": 103,
+          "lowerBoundOnly": false
+        },
+        {
+          "cutoff": 1000000,
+          "candidatesAtOrAbove": 64,
+          "lowerBoundOnly": false
+        }
+      ],
+      "top": [
+        {
+          "article": "Lizzie_Borden",
+          "views": 8522591,
+          "rank": 4
+        },
+        {
+          "article": "Killing_of_the_Clancy_children",
+          "views": 7299647,
+          "rank": 5
+        },
+        {
+          "article": "Deaths_in_2026",
+          "views": 4107397,
+          "rank": 6
+        },
+        {
+          "article": ".xxx",
+          "views": 3187851,
+          "rank": 8
+        },
+        {
+          "article": "Christa_Pike",
+          "views": 3083436,
+          "rank": 9
+        },
+        {
+          "article": "Elizabeth_Holmes",
+          "views": 3004622,
+          "rank": 10
+        },
+        {
+          "article": "Hanuman_Ansh",
+          "views": 2950841,
+          "rank": 11
+        },
+        {
+          "article": "September_11_attacks",
+          "views": 2836197,
+          "rank": 12
+        },
+        {
+          "article": ".xyz",
+          "views": 2778113,
+          "rank": 13
+        },
+        {
+          "article": "Resident_Evil_(2026_film)",
+          "views": 2752126,
+          "rank": 14
+        }
+      ]
+    },
+    {
+      "month": "2026-08",
+      "source": "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/2026/08/all-days",
+      "returnedPages": 1000,
+      "minimumReturnedViews": 230220,
+      "cutoffs": [
+        {
+          "cutoff": 100000,
+          "candidatesAtOrAbove": 985,
+          "lowerBoundOnly": true
+        },
+        {
+          "cutoff": 150000,
+          "candidatesAtOrAbove": 985,
+          "lowerBoundOnly": true
+        },
+        {
+          "cutoff": 250000,
+          "candidatesAtOrAbove": 827,
+          "lowerBoundOnly": false
+        },
+        {
+          "cutoff": 500000,
+          "candidatesAtOrAbove": 219,
+          "lowerBoundOnly": false
+        },
+        {
+          "cutoff": 750000,
+          "candidatesAtOrAbove": 104,
+          "lowerBoundOnly": false
+        },
+        {
+          "cutoff": 1000000,
+          "candidatesAtOrAbove": 61,
+          "lowerBoundOnly": false
+        }
+      ],
+      "top": [
+        {
+          "article": "Hayden_Panettiere",
+          "views": 15252992,
+          "rank": 4
+        },
+        {
+          "article": "Dolly_Parton",
+          "views": 12589565,
+          "rank": 5
+        },
+        {
+          "article": "Spider-Man:_Brand_New_Day",
+          "views": 9774898,
+          "rank": 6
+        },
+        {
+          "article": "The_Odyssey_(2026_film)",
+          "views": 6074649,
+          "rank": 7
+        },
+        {
+          "article": "Tim_Curry",
+          "views": 5756761,
+          "rank": 8
+        },
+        {
+          "article": "Roblox",
+          "views": 5008138,
+          "rank": 9
+        },
+        {
+          "article": "Deaths_in_2026",
+          "views": 4432210,
+          "rank": 10
+        },
+        {
+          "article": "Toxic_(2026_film)",
+          "views": 4313848,
+          "rank": 11
+        },
+        {
+          "article": "Jason_Arday",
+          "views": 3702564,
+          "rank": 12
+        },
+        {
+          "article": ".xxx",
+          "views": 3404701,
+          "rank": 13
+        }
+      ]
+    },
+    {
+      "month": "2026-07",
+      "source": "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/2026/07/all-days",
+      "returnedPages": 1000,
+      "minimumReturnedViews": 251991,
+      "cutoffs": [
+        {
+          "cutoff": 100000,
+          "candidatesAtOrAbove": 987,
+          "lowerBoundOnly": true
+        },
+        {
+          "cutoff": 150000,
+          "candidatesAtOrAbove": 987,
+          "lowerBoundOnly": true
+        },
+        {
+          "cutoff": 250000,
+          "candidatesAtOrAbove": 987,
+          "lowerBoundOnly": true
+        },
+        {
+          "cutoff": 500000,
+          "candidatesAtOrAbove": 352,
+          "lowerBoundOnly": false
+        },
+        {
+          "cutoff": 750000,
+          "candidatesAtOrAbove": 200,
+          "lowerBoundOnly": false
+        },
+        {
+          "cutoff": 1000000,
+          "candidatesAtOrAbove": 129,
+          "lowerBoundOnly": false
+        }
+      ],
+      "top": [
+        {
+          "article": "The_Odyssey_(2026_film)",
+          "views": 13302151,
+          "rank": 4
+        },
+        {
+          "article": "2026_FIFA_World_Cup",
+          "views": 11342840,
+          "rank": 5
+        },
+        {
+          "article": "Erling_Haaland",
+          "views": 7668087,
+          "rank": 6
+        },
+        {
+          "article": "Lamine_Yamal",
+          "views": 6552406,
+          "rank": 7
+        },
+        {
+          "article": "Lionel_Messi",
+          "views": 5851709,
+          "rank": 8
+        },
+        {
+          "article": ".xyz",
+          "views": 5375912,
+          "rank": 9
+        },
+        {
+          "article": "Lindsey_Graham",
+          "views": 5021609,
+          "rank": 10
+        },
+        {
+          "article": "FIFA_World_Cup",
+          "views": 4671949,
+          "rank": 11
+        },
+        {
+          "article": "Jude_Bellingham",
+          "views": 4626016,
+          "rank": 12
+        },
+        {
+          "article": "List_of_FIFA_World_Cup_finals",
+          "views": 4433935,
+          "rank": 13
+        }
+      ]
+    }
+  ],
+  "articles": [
+    {
+      "title": "Taylor Swift",
+      "views": 599191,
+      "daysReturned": 30,
+      "rarity": "LEGENDARY"
+    },
+    {
+      "title": "Donald Trump",
+      "views": 1008970,
+      "daysReturned": 30,
+      "rarity": "LEGENDARY"
+    },
+    {
+      "title": "United States",
+      "views": 1505550,
+      "daysReturned": 30,
+      "rarity": "LEGENDARY"
+    },
+    {
+      "title": "World War II",
+      "views": 620684,
+      "daysReturned": 30,
+      "rarity": "LEGENDARY"
+    },
+    {
+      "title": "Albert Einstein",
+      "views": 294123,
+      "daysReturned": 30,
+      "rarity": "ULTRA_RARE"
+    },
+    {
+      "title": "Isaac Newton",
+      "views": 169890,
+      "daysReturned": 30,
+      "rarity": "ULTRA_RARE"
+    },
+    {
+      "title": "Leonardo da Vinci",
+      "views": 168793,
+      "daysReturned": 30,
+      "rarity": "ULTRA_RARE"
+    },
+    {
+      "title": "Black hole",
+      "views": 209161,
+      "daysReturned": 30,
+      "rarity": "ULTRA_RARE"
+    },
+    {
+      "title": "Cat",
+      "views": 373406,
+      "daysReturned": 30,
+      "rarity": "ULTRA_RARE"
+    },
+    {
+      "title": "Dog",
+      "views": 200993,
+      "daysReturned": 30,
+      "rarity": "ULTRA_RARE"
+    },
+    {
+      "title": "Dune (novel)",
+      "views": 81937,
+      "daysReturned": 30,
+      "rarity": "SUPER_RARE"
+    },
+    {
+      "title": "Pokémon",
+      "views": 114662,
+      "daysReturned": 30,
+      "rarity": "SUPER_RARE"
+    },
+    {
+      "title": "ChatGPT",
+      "views": 1709500,
+      "daysReturned": 30,
+      "rarity": "LEGENDARY"
+    },
+    {
+      "title": "Canada",
+      "views": 336253,
+      "daysReturned": 30,
+      "rarity": "ULTRA_RARE"
+    },
+    {
+      "title": "Python (programming language)",
+      "views": 141802,
+      "daysReturned": 30,
+      "rarity": "SUPER_RARE"
+    },
+    {
+      "title": "Antikythera mechanism",
+      "views": 65581,
+      "daysReturned": 30,
+      "rarity": "SUPER_RARE"
+    },
+    {
+      "title": "Racket (programming language)",
+      "views": 3260,
+      "daysReturned": 30,
+      "rarity": "PC"
+    },
+    {
+      "title": "Purple",
+      "views": 18849,
+      "daysReturned": 30,
+      "rarity": "RARE"
+    },
+    {
+      "title": "Battle of Hastings",
+      "views": 72652,
+      "daysReturned": 30,
+      "rarity": "SUPER_RARE"
+    },
+    {
+      "title": "Ada Lovelace",
+      "views": 118059,
+      "daysReturned": 30,
+      "rarity": "SUPER_RARE"
+    }
+  ]
+}

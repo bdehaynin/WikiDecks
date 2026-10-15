@@ -1,0 +1,324 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
+import { CircleHelp, Swords, Users } from 'lucide-react';
+import { battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
+import { listFriends, type FriendView } from '@/lib/api-client';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { ModalShell } from '@/components/modal-shell';
+import { BattleGate, LoadingBattle } from '@/components/wiki-battle-shared';
+import { useToast } from '@/components/toast-provider';
+
+export function WikiBattleHub({ friend = '' }: { friend?: string }) {
+  const { status, data: session } = useSession();
+  const router = useRouter();
+  const { notify } = useToast();
+  const [hub, setHub] = useState<BattleHub | null>(null);
+  const [modal, setModal] = useState<'friends' | 'group' | 'help' | null>(
+    friend ? 'friends' : null,
+  );
+  const [friends, setFriends] = useState<FriendView[]>([]);
+  const [search, setSearch] = useState(friend);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    try {
+      setHub(await battleRequest<BattleHub>('/api/battles'));
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load battles.');
+    }
+  }, []);
+  useVisiblePolling(load, 5000, status === 'authenticated');
+  useEffect(() => {
+    if (modal !== 'friends' || status !== 'authenticated') return;
+    let cancelled = false;
+    async function loadFriends() {
+      try {
+        let cursor: string | undefined;
+        const all: FriendView[] = [];
+        do {
+          const result = await listFriends(cursor ? { friends: cursor } : {});
+          all.push(...result.friends);
+          cursor = result.nextCursors.friends ?? undefined;
+        } while (cursor && !cancelled);
+        if (!cancelled) setFriends(all);
+      } catch {
+        if (!cancelled) notify('Could not load your friends.');
+      }
+    }
+    void loadFriends();
+    return () => {
+      cancelled = true;
+    };
+  }, [modal, notify, status]);
+
+  async function create(opponentId?: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (opponentId) {
+        const result = await battleRequest<{ id: string }>('/api/battles', { opponentId }, 'POST');
+        router.push(`/battle/${result.id}`);
+      } else {
+        const result = await battleRequest<{ code: string }>('/api/parties', {}, 'POST');
+        router.push(`/battle/group/${result.code}`);
+      }
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : 'Could not create battle.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const live = hub?.battles.filter((b) => !['completed', 'cancelled'].includes(b.status)) ?? [];
+  const history = hub?.battles.filter((b) => ['completed', 'cancelled'].includes(b.status)) ?? [];
+  function rows(battles: BattleHub['battles']) {
+    return battles.length ? (
+      <ul className="divide-y divide-surface-border">
+        {battles.map((b) => (
+          <li key={b.id}>
+            <Link
+              href={`/battle/${b.id}`}
+              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
+            >
+              <Swords className="h-4 w-4 text-slate-500" aria-hidden />
+              <span className="flex-1 font-medium text-white">vs {b.opponent}</span>
+              <time className="text-xs text-slate-500" dateTime={b.createdAt}>
+                {new Date(b.createdAt).toLocaleDateString()}
+              </time>
+              <span
+                className={`rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300') : 'bg-blue-500/15 text-blue-200'}`}
+              >
+                {b.status === 'pending'
+                  ? b.incoming
+                    ? 'Challenge received'
+                    : 'Awaiting acceptance'
+                  : b.status === 'deck_selection'
+                    ? 'Choose decks'
+                    : b.status === 'active'
+                      ? 'In progress'
+                      : b.status === 'completed'
+                        ? b.winnerId === session?.user?.id
+                          ? 'Victory'
+                          : 'Defeat'
+                        : 'Cancelled'}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="py-6 text-sm text-slate-500">No battles yet.</p>
+    );
+  }
+  return (
+    <BattleGate>
+      <div className="space-y-6">
+        <header className="flex flex-wrap items-center gap-3">
+          <h1 className="text-3xl font-bold text-white">Battle</h1>
+          <span className="rounded border border-blue-400/30 px-2 py-0.5 text-[10px] tracking-widest text-blue-300">
+            BETA
+          </span>
+          <button
+            type="button"
+            className="btn-ghost ml-auto text-sm"
+            onClick={() => setModal('help')}
+          >
+            <CircleHelp className="h-4 w-4" aria-hidden />
+            How it works
+          </button>
+        </header>
+        <div className="panel bg-gradient-to-br from-blue-500/10 to-transparent p-6">
+          <p className="mb-2 text-xs uppercase tracking-widest text-blue-300">
+            Knowledge is your defense
+          </p>
+          <h2 className="text-xl font-semibold text-white">
+            Your cards. Your knowledge. Your move.
+          </h2>
+          <p className="mt-2 max-w-xl text-sm text-slate-400">
+            Challenge a friend with three cards, or bring everyone together for a live Wikipedia
+            quiz.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" className="btn-primary" onClick={() => setModal('friends')}>
+              <Swords className="h-4 w-4" aria-hidden />
+              Challenge a friend
+            </button>
+            <button
+              type="button"
+              className="btn-ghost ring-1 ring-surface-border"
+              onClick={() => setModal('group')}
+            >
+              <Users className="h-4 w-4" aria-hidden />
+              Group battle
+            </button>
+          </div>
+          {hub ? (
+            <p className="mt-4 text-xs text-slate-500">
+              {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets at
+              midnight UTC
+            </p>
+          ) : null}
+        </div>
+        {error ? (
+          <p role="alert" className="text-red-300">
+            {error}{' '}
+            <button type="button" className="underline" onClick={() => void load()}>
+              Retry
+            </button>
+          </p>
+        ) : null}
+        {!hub && !error ? <LoadingBattle /> : null}
+        {hub ? (
+          <>
+            <section className="panel p-5">
+              <h2 className="text-lg font-semibold text-white">Live battles</h2>
+              {rows(live)}
+            </section>
+            {hub.parties.length ? (
+              <section className="panel p-5">
+                <h2 className="mb-3 font-semibold text-white">Your groups</h2>
+                <div className="flex flex-wrap gap-3">
+                  {hub.parties.map((p) => (
+                    <Link
+                      key={p.code}
+                      href={`/battle/group/${p.code}`}
+                      className="btn-ghost ring-1 ring-surface-border"
+                    >
+                      <span className="font-mono tracking-widest">{p.code}</span>
+                      <span className="text-xs text-slate-400">
+                        {p.players} players · {p.status}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            <section className="panel p-5">
+              <h2 className="text-lg font-semibold text-white">Battle history</h2>
+              {rows(history)}
+            </section>
+          </>
+        ) : null}
+        {modal === 'help' ? (
+          <ModalShell title="How battles work" onClose={() => setModal(null)}>
+            <ol className="list-decimal space-y-3 pl-5 text-sm text-slate-300">
+              <li>
+                Challenge an accepted friend. After acceptance, each player locks a deck of three
+                cards. Starting HP is the sum of their DEF.
+              </li>
+              <li>
+                Players alternate attacks. Pick an unused card; your opponent answers two or three
+                questions about its Wikipedia article. Each card attacks once.
+              </li>
+              <li>
+                Damage = ATK × wrong answers ÷ questions, rounded. A perfect defense blocks all
+                damage.
+              </li>
+              <li>
+                A knockout wins immediately. After six attacks, compare remaining HP percentage,
+                then raw HP. An exact tie goes to the last defender.
+              </li>
+              <li>
+                The winner earns 50 WikiCoins; the loser earns 10. Forfeiting awards the same
+                amounts. Unfinished challenges expire after 24 hours with no reward.
+              </li>
+              <li>
+                Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.
+                Correct answers earn 10 points, 20 if at most half are correct, or 30 if fewer than
+                10% are correct. Groups award rank and points.
+              </li>
+            </ol>
+          </ModalShell>
+        ) : null}
+        {modal === 'friends' ? (
+          <ModalShell title="Choose an opponent" onClose={() => !busy && setModal(null)}>
+            <p className="text-sm text-slate-400">
+              Select a friend to challenge. You choose your deck after acceptance.
+            </p>
+            <input
+              type="search"
+              aria-label="Search friends"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search friends…"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken p-3 text-white"
+            />
+            <ul className="max-h-80 space-y-2 overflow-y-auto">
+              {friends
+                .filter((f) => f.username.toLowerCase().includes(search.toLowerCase()))
+                .map((f) => (
+                  <li
+                    key={f.userId}
+                    className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken p-3"
+                  >
+                    <span className="text-white">{f.username}</span>
+                    <button
+                      type="button"
+                      disabled={busy || !hub || hub.challengeQuota.used >= hub.challengeQuota.limit}
+                      className="btn-primary text-xs"
+                      onClick={() => void create(f.userId)}
+                    >
+                      Challenge
+                    </button>
+                  </li>
+                ))}
+            </ul>
+            {!friends.length ? (
+              <p className="text-sm text-slate-400">
+                Your accepted friends appear here.{' '}
+                <Link className="text-blue-300 underline" href="/friends">
+                  Find friends
+                </Link>
+              </p>
+            ) : null}
+          </ModalShell>
+        ) : null}
+        {modal === 'group' ? (
+          <ModalShell title="Group battle" onClose={() => !busy && setModal(null)}>
+            <p className="text-sm text-slate-400">
+              3–300 players, all answering the same questions.
+            </p>
+            <button
+              type="button"
+              className="btn-primary w-full"
+              disabled={busy || !hub || hub.partyQuota.used >= hub.partyQuota.limit}
+              onClick={() => void create()}
+            >
+              Create a group
+            </button>
+            {hub ? (
+              <p className="text-center text-xs text-slate-500">
+                {hub.partyQuota.used}/{hub.partyQuota.limit} groups created today
+              </p>
+            ) : null}
+            <p className="text-center text-xs text-slate-500">OR JOIN WITH A CODE</p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (code.length === 6) router.push(`/battle/group/${code}`);
+              }}
+              className="flex gap-2"
+            >
+              <input
+                aria-label="Group code"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ''))}
+                placeholder="ABC234"
+                className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken p-3 font-mono tracking-[0.3em] text-white"
+              />
+              <button className="btn-primary" disabled={code.length !== 6}>
+                Join
+              </button>
+            </form>
+          </ModalShell>
+        ) : null}
+      </div>
+    </BattleGate>
+  );
+}

@@ -1,0 +1,21 @@
+import { randomUUID } from 'node:crypto';
+import { Prisma } from '@/generated/prisma/client';
+
+/** Called inside the economy transaction. Unique source keys make retries harmless. */
+export async function recordGuildActivity(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  sourceKey: string,
+  kind: 'BATTLE' | 'AUCTION' | 'GIFT',
+  points: number,
+  at = new Date(),
+) {
+  if (points <= 0) return;
+  await tx.$queryRaw(Prisma.sql`
+    INSERT INTO guild_activities (id, "guildId", "userId", "sourceKey", kind, points, "createdAt")
+    SELECT ${randomUUID()}, "guildId", "userId", ${sourceKey}, ${kind}, ${points}, ${at}
+    FROM guild_members WHERE "userId" = ${userId}
+      AND EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND NOT "guildScoringDisabled")
+    ON CONFLICT ("sourceKey") DO NOTHING RETURNING id
+  `);
+}

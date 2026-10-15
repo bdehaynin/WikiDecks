@@ -1,0 +1,338 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
+import { Copy, Crown, Trophy } from 'lucide-react';
+import { readParty, updateParty } from '@/lib/wiki-battle-client';
+import {
+  BattleCardFace,
+  BattleGate,
+  LoadingBattle,
+  QuizOptions,
+  useBattleResource,
+} from '@/components/wiki-battle-shared';
+import { OwnedCardPicker } from '@/components/owned-card-picker';
+import { useToast } from '@/components/toast-provider';
+import type { PartyView } from '@/lib/wiki-battle';
+
+export function WikiBattleParty({ code }: { code: string }) {
+  const { data: session, status } = useSession();
+  const { notify } = useToast();
+  const router = useRouter();
+  const [live, setLive] = useState(true);
+  const [picker, setPicker] = useState(false);
+  const read = useCallback(async () => {
+    const view = await readParty(code);
+    if (['finished', 'cancelled'].includes(view.phase)) setLive(false);
+    return view;
+  }, [code]);
+  const { view, busy, error, act, load } = useBattleResource(
+    read,
+    live,
+    status === 'authenticated',
+  );
+  const userId = session?.user?.id ?? '';
+  const me = view?.players.find((p) => p.id === userId);
+  const isHost = view?.hostId === userId;
+  const mutate = (input: Parameters<typeof updateParty>[1]) => act(() => updateParty(code, input));
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(code);
+      notify('Group code copied.', 'success');
+    } catch {
+      notify(`Group code: ${code}`);
+    }
+  }
+  return (
+    <BattleGate>
+      <div className="space-y-5">
+        <Link href="/battle" className="text-sm text-slate-400 hover:text-white">
+          ← Back to battles
+        </Link>
+        <header className="flex flex-wrap items-center gap-3">
+          <div className="flex-1">
+            <p className="text-xs uppercase tracking-widest text-blue-300">Group battle</p>
+            <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-white">
+              {code}
+            </h1>
+          </div>
+          <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
+            <Copy className="h-4 w-4" aria-hidden />
+            Copy code
+          </button>
+        </header>
+        {error ? (
+          <p role="alert" className="panel p-5 text-red-300">
+            {error}{' '}
+            <button type="button" className="underline" onClick={() => void load()}>
+              Retry
+            </button>
+          </p>
+        ) : null}
+        {!view && !error ? <LoadingBattle /> : null}
+        {view ? (
+          <>
+            {view.phase === 'lobby' ? (
+              <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
+                <section className="panel space-y-4 p-6">
+                  <div className="flex justify-between gap-3">
+                    <h2 className="text-xl font-semibold text-white">Waiting room</h2>
+                    <span className="text-sm text-slate-400">
+                      {view.players.length}/300 players
+                    </span>
+                  </div>
+                  <p className="text-sm text-slate-400">
+                    Share this code with your group. Each player can propose one Rare or higher
+                    card. Up to 15 cards are drawn, with catalogue cards filling any gaps.
+                  </p>
+                  {!me ? (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={busy || view.players.length >= 300}
+                      onClick={() => void mutate({ action: 'join' })}
+                    >
+                      Join group
+                    </button>
+                  ) : (
+                    <>
+                      <p className="text-xs text-blue-300">
+                        {view.players.filter((p) => p.card).length} cards proposed
+                      </p>
+                      <ul className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
+                        {view.players.map((p) => (
+                          <li
+                            className="flex items-center gap-2 rounded-xl bg-surface-sunken p-3"
+                            key={p.id}
+                          >
+                            {p.id === view.hostId ? (
+                              <Crown className="h-4 w-4 text-amber-300" aria-label="Host" />
+                            ) : null}
+                            <div className="min-w-0">
+                              <p className="truncate text-sm text-white">
+                                {p.username}
+                                {p.id === userId ? ' (you)' : ''}
+                              </p>
+                              <p className="truncate text-xs text-slate-500">
+                                {p.card?.title ?? 'No card proposed'}
+                              </p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                      {isHost ? (
+                        <button
+                          type="button"
+                          className="btn-primary w-full"
+                          disabled={busy || view.players.length < 3}
+                          onClick={() => void mutate({ action: 'start' })}
+                        >
+                          Start game
+                        </button>
+                      ) : (
+                        <p className="text-center text-sm text-slate-400">Waiting for the host…</p>
+                      )}
+                      {view.players.length < 3 ? (
+                        <p className="text-center text-xs text-slate-500">
+                          At least three players are needed to start.
+                        </p>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="btn-ghost w-full text-sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void act(async () => {
+                            const result = await updateParty(code, { action: 'leave' });
+                            router.push('/battle');
+                            return result;
+                          })
+                        }
+                      >
+                        Leave group
+                      </button>
+                    </>
+                  )}
+                </section>
+                {me ? (
+                  <aside className="panel space-y-4 p-5">
+                    <h2 className="font-semibold text-white">Your card</h2>
+                    {me.card ? (
+                      <BattleCardFace card={me.card} />
+                    ) : (
+                      <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-surface-border text-sm text-slate-500">
+                        Choose a topic for the group
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="btn-ghost w-full ring-1 ring-surface-border"
+                      onClick={() => setPicker(true)}
+                    >
+                      {me.card ? 'Change proposal' : 'Propose a card'}
+                    </button>
+                    <p className="text-xs text-slate-500">
+                      Rare or higher from your collection. Proposing a card is optional.
+                    </p>
+                  </aside>
+                ) : null}
+              </div>
+            ) : null}
+            {['question', 'reveal'].includes(view.phase) && !me ? (
+              <p className="panel p-8 text-slate-300">
+                This game has already started. Join a new group to play.
+              </p>
+            ) : null}
+            {view.question && me ? (
+              <PartyQuiz
+                view={view}
+                busy={busy}
+                onAnswer={(answer) => void mutate({ action: 'answer', index: view.index, answer })}
+              />
+            ) : null}
+            {view.phase === 'cancelled' ? (
+              <p role="status" className="panel p-8 text-center text-slate-400">
+                Group closed or expired.
+              </p>
+            ) : null}
+            {view.phase === 'finished' || (me && view.phase !== 'lobby') ? (
+              <section className="panel space-y-4 p-6">
+                <h2 className="flex items-center gap-2 text-xl font-semibold text-white">
+                  <Trophy className="h-5 w-5 text-amber-300" aria-hidden />
+                  {view.phase === 'finished' ? 'Final ranking' : 'Leaderboard'}
+                </h2>
+                <p className="text-sm text-slate-400">
+                  {view.players.length} players · {view.total} questions
+                </p>
+                {me ? (
+                  <p className="rounded-xl bg-blue-500/10 p-4 text-blue-200">
+                    Your place: #{view.ranking.find((p) => p.id === userId)?.rank} · {me.score}{' '}
+                    points
+                  </p>
+                ) : null}
+                <ol className="max-h-96 space-y-2 overflow-y-auto">
+                  {view.ranking.map((p) => (
+                    <li
+                      key={p.id}
+                      className={`flex items-center gap-3 rounded-lg p-3 ${p.id === userId ? 'bg-blue-500/10 text-white' : 'bg-surface-sunken text-slate-300'}`}
+                    >
+                      <span
+                        className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-300' : 'text-slate-500'}`}
+                      >
+                        #{p.rank}
+                      </span>
+                      <span className="flex-1 truncate">{p.username}</span>
+                      <span className="font-mono text-sm">{p.score} pts</span>
+                    </li>
+                  ))}
+                </ol>
+                {view.phase === 'finished' ? (
+                  <Link className="btn-primary" href="/battle">
+                    Back to battles
+                  </Link>
+                ) : null}
+              </section>
+            ) : null}
+            <details className="panel p-4 text-sm text-slate-400">
+              <summary className="cursor-pointer text-slate-200">How to score points</summary>
+              <p className="mt-3">
+                Everyone gets 15 seconds for the same question. Correct: 10 points. At most half
+                correct: 20 points. Fewer than 10% correct: 30 points. Wrong or unanswered: 0. Speed
+                and rarity do not affect your score. Groups award points and rank only.
+              </p>
+            </details>
+          </>
+        ) : null}
+        {picker ? (
+          <OwnedCardPicker
+            battle
+            rareOrHigher
+            busy={busy}
+            onClose={() => setPicker(false)}
+            onSelect={(card) => {
+              setPicker(false);
+              void mutate({ action: 'propose', cardId: card.userCardId });
+            }}
+          />
+        ) : null}
+      </div>
+    </BattleGate>
+  );
+}
+
+function PartyQuiz({
+  view,
+  busy,
+  onAnswer,
+}: {
+  view: PartyView;
+  busy: boolean;
+  onAnswer: (answer: number) => void;
+}) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const offset = view.serverTime - Date.now();
+    const tick = () =>
+      setSeconds(Math.max(0, Math.ceil(((view.endsAt ?? 0) - Date.now() - offset) / 1000)));
+    tick();
+    const timer = setInterval(tick, 200);
+    return () => clearInterval(timer);
+  }, [view.serverTime, view.endsAt]);
+  const question = view.question!;
+  const reveal = view.phase === 'reveal';
+  const correct = view.reveal?.correctOption;
+  return (
+    <section className="panel space-y-5 p-6">
+      <div className="flex items-start gap-4">
+        <div className="flex-1">
+          <p className="text-xs uppercase tracking-widest text-blue-300">
+            Question {view.index + 1}/{view.total}
+          </p>
+          <h2 className="mt-2 text-lg font-semibold text-white">{question.card.title}</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            {question.proposedBy ? `Proposed by ${question.proposedBy}` : 'From the catalogue'}
+          </p>
+        </div>
+        <div
+          role="timer"
+          aria-label={`${seconds} seconds remaining`}
+          className={`rounded-xl px-4 py-3 font-mono text-2xl font-bold ${seconds <= 5 && !reveal ? 'bg-red-500/15 text-red-300' : 'bg-blue-500/10 text-blue-300'}`}
+        >
+          {seconds}s
+        </div>
+      </div>
+      <p className="text-xl text-white">{question.quiz.prompt}</p>
+      <QuizOptions
+        options={question.quiz.options}
+        chosen={view.myAnswer}
+        correct={correct}
+        counts={view.reveal?.counts}
+        disabled={busy || reveal || view.myAnswer !== null || seconds === 0}
+        onAnswer={onAnswer}
+      />
+      {reveal ? (
+        <p
+          role="status"
+          className={view.myAnswer === correct ? 'text-emerald-300' : 'text-slate-400'}
+        >
+          {view.myAnswer === null
+            ? 'No answer'
+            : view.myAnswer === correct
+              ? `+${view.reveal?.points} points${(view.reveal?.points ?? 0) >= 30 ? ' — fewer than 10% got it!' : (view.reveal?.points ?? 0) >= 20 ? ' — at most half got it!' : ''}`
+              : 'Incorrect'}{' '}
+          · {view.index + 1 === view.total ? 'Final ranking' : 'Next question'} in {seconds}s
+        </p>
+      ) : (
+        <p role="status" className="text-sm text-slate-400">
+          {view.myAnswer !== null
+            ? 'Answer saved. Waiting for the reveal.'
+            : 'Choose one answer. Your first choice is final.'}{' '}
+          · {view.answersIn}/{view.players.length} answered
+        </p>
+      )}
+    </section>
+  );
+}

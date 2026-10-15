@@ -1,0 +1,221 @@
+'use client';
+
+/**
+ * components/themed-packs-panel.tsx
+ * ---------------------------------------------------------------------------
+ * The thematic shop: one themed booster per collection, premium-priced for
+ * targeted pulls.
+ *
+ * Each theme deals 5 cards that all carry its Wikipedia category, ascending
+ * by rarity with variants rolled per pull - the same reveal the random
+ * boosters use. Pricing, pool membership and the deal itself are server
+ * decisions (`POST /api/packs/open-themed`); this panel only picks the theme
+ * and animates what comes back.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
+import { Loader2, LogIn, PackageOpen } from 'lucide-react';
+
+import { type ThemedPack } from '@/lib/packs/themed';
+import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
+import {
+  ApiError,
+  errorMessage,
+  openThemedPack,
+  toDisplayCard,
+  withTurnstileStepUp,
+} from '@/lib/api-client';
+import { formatNumber, formatWikicoins } from '@/lib/format';
+import { cn } from '@/lib/cn';
+
+import { usePlayer } from './player-provider';
+import { useToast } from './toast-provider';
+import { useTurnstileChallenge } from './turnstile-widget';
+import { BoosterReveal } from './booster-reveal';
+import { WikicoinIcon } from './wikicoin-icon';
+
+export function ThemedPacksPanel({
+  themes,
+  featuredSlug = null,
+  onOpeningChange,
+  openRequest,
+  onRequestOpen,
+}: {
+  /** Themes this panel sells. Empty hides the panel entirely. */
+  themes: readonly ThemedPack[];
+  /** Slug getting the rotating-spotlight badge, if any. */
+  featuredSlug?: string | null;
+  onOpeningChange?: (opening: boolean) => void;
+  openRequest?: number;
+  onRequestOpen?: () => void;
+}) {
+  const { data: session, status } = useSession();
+  const { coins, setCoins } = usePlayer();
+  const { notify } = useToast();
+  const { requestTurnstileToken } = useTurnstileChallenge();
+
+  const [theme, setTheme] = useState<ThemedPack | null>(themes[0] ?? null);
+  const [opening, setOpening] = useState<PackOpening | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isBuying, setIsBuying] = useState(false);
+  const handledOpenRequest = useRef(openRequest ?? 0);
+
+  const isSignedIn = Boolean(session?.user);
+  const canAfford = theme !== null && coins !== null && coins >= theme.cost;
+
+  const buy = useCallback(async () => {
+    if (isBuying || !theme) return;
+    setIsBuying(true);
+    setError(null);
+    try {
+      const result = await withTurnstileStepUp(
+        (token) => openThemedPack(theme.slug, token),
+        requestTurnstileToken,
+      );
+      setCoins(result.coinsRemaining);
+      setOpening({
+        pack: {
+          id: `themed:${theme.slug}`,
+          name: theme.name,
+          description: theme.blurb,
+          cardCount: theme.cardCount,
+          cost: theme.cost,
+          weights: OFFICIAL_DROP_WEIGHTS,
+          accent: 'from-violet-500/20 to-violet-800/5 border-violet-500/40',
+        },
+        seed: result.purchaseId,
+        cards: result.slots.map((slot) => toDisplayCard(slot.card)),
+        deliveredRarities: result.slots.map((slot) => slot.rarity),
+        requestedRarities: result.slots.map((slot) => slot.rarity),
+        variants: result.slots.map((slot) => slot.variant),
+        downgraded: false,
+        source: 'database',
+        notice:
+          result.refundedCoins > 0
+            ? `${formatWikicoins(result.refundedCoins)} refunded for duplicates you already owned.`
+            : null,
+      });
+      onOpeningChange?.(true);
+    } catch (cause) {
+      const message =
+        cause instanceof ApiError && cause.status === 402
+          ? `Not enough WikiCoins - a ${theme.name} pack costs ${formatWikicoins(theme.cost)}.`
+          : cause instanceof ApiError && cause.status === 409
+            ? errorMessage(cause, 'That collection is too small to pack yet.')
+            : errorMessage(cause, 'Could not open the themed pack.');
+      setError(message);
+      notify(message);
+    } finally {
+      setIsBuying(false);
+    }
+  }, [isBuying, theme, requestTurnstileToken, setCoins, onOpeningChange, notify]);
+
+  useEffect(() => {
+    if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
+    if (status === 'loading') return;
+    handledOpenRequest.current = openRequest;
+    void buy();
+  }, [openRequest, status, buy]);
+
+  if (themes.length === 0 || !theme) return null;
+
+  if (status === 'loading') {
+    return (
+      <div className="panel flex h-40 items-center justify-center" aria-busy="true">
+        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <span className="sr-only">Checking your session</span>
+      </div>
+    );
+  }
+
+  if (opening) {
+    return (
+      <BoosterReveal
+        opening={opening}
+        onDone={() => {
+          setOpening(null);
+          onOpeningChange?.(false);
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {themes.map((pack) => {
+          const isActive = pack.slug === theme.slug;
+          const spotlight = featuredSlug === pack.slug;
+          return (
+            <button
+              key={pack.slug}
+              type="button"
+              onClick={() => setTheme(pack)}
+              aria-pressed={isActive}
+              className={cn(
+                'rounded-xl border p-4 text-left transition-colors',
+                isActive
+                  ? 'border-violet-500/50 bg-gradient-to-br from-violet-500/20 to-violet-800/5 ring-1 ring-white/20'
+                  : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
+              )}
+            >
+              <span
+                className={cn('text-sm font-semibold', isActive ? 'text-white' : 'text-slate-300')}
+              >
+                {pack.name}
+              </span>
+              {spotlight ? (
+                <span className="mt-1 inline-block rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                  Featured this week
+                </span>
+              ) : null}
+              <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
+              <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
+                <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
+                {formatWikicoins(pack.cost)} · {pack.cardCount} cards
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="panel flex flex-wrap items-center gap-3 p-4">
+        <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
+          Every card is guaranteed to belong to <span className="text-slate-300">{theme.name}</span>
+          . Targeting costs extra - random boosters give more rarity per WikiCoin.
+        </p>
+        {!isSignedIn ? (
+          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+            <LogIn className="h-3.5 w-3.5" aria-hidden />
+            Sign in to open packs
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
+            disabled={isBuying || !canAfford}
+            title={!canAfford ? 'Not enough WikiCoins' : undefined}
+            className="btn-primary"
+          >
+            {isBuying ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <PackageOpen className="h-4 w-4" aria-hidden />
+            )}
+            {isBuying ? 'Opening…' : `Open ${theme.name} (${formatNumber(theme.cost)})`}
+          </button>
+        )}
+      </div>
+
+      {error ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+        >
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

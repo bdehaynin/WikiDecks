@@ -6,7 +6,7 @@
  * ## Why the pool is a curated list rather than "any article"
  *
  * Rarity is *derived* from live pageviews, so the pool cannot pre-declare its
- * own tiers — the same article can drift between bands over time. The seeding
+ * own tiers - the same article can drift between bands over time. The seeding
  * script (`npm run db:seed`) fetches the pool, buckets the results by the
  * rarity actually computed, and stores those buckets in the `Card` table. The
  * pack opener then draws against stored cards; see `lib/server/pack-opener.ts`.

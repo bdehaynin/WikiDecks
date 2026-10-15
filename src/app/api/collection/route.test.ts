@@ -1,0 +1,151 @@
+/**
+ * app/api/collection/route.test.ts
+ * ---------------------------------------------------------------------------
+ * Route tests for the inclusive-OR rarity filter: single, multi and legacy
+ * params all land in the Prisma `in` clause, and unknown tiers are ignored
+ * rather than filtering everything out.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import { GET } from './route';
+
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    user: { findUnique: vi.fn() },
+    userCard: { findMany: vi.fn(), count: vi.fn() },
+    $queryRaw: vi.fn(),
+  },
+}));
+
+const mockedUserId = vi.mocked(getCurrentUserId);
+const mockedUser = vi.mocked(prisma.user.findUnique);
+const mockedCards = vi.mocked(prisma.userCard.findMany);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedUserId.mockResolvedValue('u-1');
+  mockedUser.mockResolvedValue({
+    coins: 0,
+    username: 'tester',
+    subscriptionTier: 'FREE',
+    subscriptionExpiresAt: null,
+    _count: { collection: 0 },
+    // The route only reads the whitelisted selection above.
+  } as never);
+  mockedCards.mockResolvedValue([]);
+  vi.mocked(prisma.userCard.count).mockResolvedValue(0);
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
+});
+
+describe('GET /api/collection rarity filter', () => {
+  it('separates matching copies from the total binder size for pagination', async () => {
+    mockedUser.mockResolvedValue({
+      coins: 0,
+      username: 'tester',
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+      _count: { collection: 23 },
+    } as never);
+    vi.mocked(prisma.userCard.count).mockResolvedValue(1);
+    const response = await GET(new Request('http://localhost/api/collection?favoritesOnly=1'));
+    expect(await response.json()).toMatchObject({ totalCount: 23, filteredCount: 1 });
+    expect(prisma.userCard.count).toHaveBeenCalledWith({
+      where: { userId: 'u-1', isFavorite: true },
+    });
+  });
+  it('requires sign-in', async () => {
+    mockedUserId.mockResolvedValue(null);
+    expect((await GET(new Request('http://localhost/api/collection'))).status).toBe(401);
+  });
+
+  it('passes multiple rarities as an inclusive OR', async () => {
+    await GET(new Request('http://localhost/api/collection?rarities=RARE,SUPER_RARE'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as {
+      card?: { rarity?: { in?: string[] } };
+    };
+    expect(where.card?.rarity).toEqual({ in: ['RARE', 'SUPER_RARE'] });
+  });
+
+  it('merges the legacy single rarity param', async () => {
+    await GET(new Request('http://localhost/api/collection?rarity=COMMON&rarities=PC,COMMON'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as {
+      card?: { rarity?: { in?: string[] } };
+    };
+    expect(where.card?.rarity).toEqual({ in: ['PC', 'COMMON'] });
+  });
+
+  it('ignores unknown tiers instead of emptying the collection', async () => {
+    await GET(new Request('http://localhost/api/collection?rarities=BOGUS'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as Record<string, unknown>;
+    expect(where).not.toHaveProperty('card');
+  });
+
+  it('pages with skip/take, defaulting the offset to zero', async () => {
+    await GET(new Request('http://localhost/api/collection?limit=60&offset=60'));
+    const first = mockedCards.mock.calls[0]?.[0] as { skip?: number; take?: number };
+    expect(first.skip).toBe(60);
+    expect(first.take).toBe(60);
+
+    // Facets are queried as a compact SQL distinct result, not as all copies.
+    await GET(new Request('http://localhost/api/collection'));
+    const second = mockedCards.mock.calls[1]?.[0] as { skip?: number; take?: number };
+    expect(second.skip).toBe(0);
+  });
+
+  it('sorts the owned collection by name or rarity while retaining date-added as the default', async () => {
+    await GET(new Request('http://localhost/api/collection?sort=name'));
+    expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
+      orderBy: [{ card: { displayTitle: 'asc' } }, { id: 'asc' }],
+    });
+    await GET(new Request('http://localhost/api/collection?sort=rarity'));
+    expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
+      orderBy: [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }],
+    });
+    await GET(new Request('http://localhost/api/collection'));
+    expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
+      orderBy: [{ acquiredAt: 'desc' }, { id: 'desc' }],
+    });
+  });
+
+  it('builds dropdown facets from only distinct tag and category values', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      { kind: 'tag', value: 'trade-bait' },
+      { kind: 'category', value: 'Physics' },
+    ] as never);
+    const res = await GET(new Request('http://localhost/api/collection'));
+    expect(await res.json()).toMatchObject({
+      userTags: ['trade-bait'],
+      userCollections: ['Physics'],
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('clamps hostile offsets to zero', async () => {
+    await GET(new Request('http://localhost/api/collection?offset=-40'));
+    const args = mockedCards.mock.calls[0]?.[0] as { skip?: number };
+    expect(args.skip).toBe(0);
+  });
+
+  it('filters by collection set and reports the held sets', async () => {
+    const res = await GET(new Request('http://localhost/api/collection?category=Physics'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as {
+      card?: { primaryCategory?: string };
+    };
+    expect(where.card?.primaryCategory).toBe('Physics');
+    const body = (await res.json()) as { userCollections: string[] };
+    expect(body.userCollections).toEqual([]);
+  });
+
+  it('matches collection names through the text search', async () => {
+    await GET(new Request('http://localhost/api/collection?q=Physics'));
+    const where = mockedCards.mock.calls[0]?.[0]?.where as {
+      OR?: Array<{ card?: Record<string, unknown> }>;
+    };
+    expect(where.OR?.some((clause) => clause.card && 'primaryCategory' in clause.card)).toBe(true);
+  });
+});

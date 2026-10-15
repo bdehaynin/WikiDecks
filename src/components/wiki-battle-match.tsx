@@ -1,0 +1,457 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import { Flag, Shield, Trophy } from 'lucide-react';
+import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
+import type { BattleView } from '@/lib/wiki-battle';
+import type { CollectionCard } from '@/lib/api-client';
+import {
+  BattleCardFace,
+  BattleGate,
+  LoadingBattle,
+  QuizOptions,
+  useBattleResource,
+} from '@/components/wiki-battle-shared';
+import { OwnedCardPicker } from '@/components/owned-card-picker';
+import { ModalShell } from '@/components/modal-shell';
+import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
+
+export function WikiBattleMatch({ id }: { id: string }) {
+  const { data: session, status } = useSession();
+  const [live, setLive] = useState(true);
+  const read = useCallback(async () => {
+    const view = await readBattle(id);
+    if (['completed', 'cancelled'].includes(view.status)) setLive(false);
+    return view;
+  }, [id]);
+  const { view, busy, error, act, load } = useBattleResource(
+    read,
+    live,
+    status === 'authenticated',
+  );
+  const [deck, setDeck] = useState<CollectionCard[]>([]);
+  const [picker, setPicker] = useState(false);
+  const [forfeit, setForfeit] = useState(false);
+  const userId = session?.user?.id ?? '';
+  useEffect(() => {
+    if (view?.status === 'completed') window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
+  }, [view?.status]);
+  const me = view?.players.find((p) => p.id === userId);
+  const other = view?.players.find((p) => p.id !== userId);
+  const mutate = (action: Parameters<typeof updateBattle>[1]) =>
+    act(() => updateBattle(id, action));
+  return (
+    <BattleGate>
+      <div className="space-y-5">
+        <Link href="/battle" className="text-sm text-slate-400 hover:text-white">
+          ← Back to battles
+        </Link>
+        {error ? (
+          <p role="alert" className="panel p-5 text-red-300">
+            {error}{' '}
+            <button type="button" onClick={() => void load()} className="underline">
+              Retry
+            </button>
+          </p>
+        ) : null}
+        {!view && !error ? <LoadingBattle /> : null}
+        {view && me && other ? (
+          <>
+            <header className="flex items-center gap-3">
+              <div className="flex-1">
+                <p className="text-xs uppercase tracking-widest text-blue-300">1v1 battle</p>
+                <h1 className="mt-1 text-2xl font-bold text-white">vs {other.username}</h1>
+              </div>
+              {['active', 'deck_selection'].includes(view.status) ? (
+                <button
+                  type="button"
+                  className="btn-ghost text-sm text-red-300"
+                  onClick={() => setForfeit(true)}
+                >
+                  <Flag className="h-4 w-4" aria-hidden />
+                  Forfeit
+                </button>
+              ) : null}
+            </header>
+            {view.status === 'pending' ? (
+              <section className="panel space-y-4 p-8 text-center">
+                <Shield className="mx-auto h-10 w-10 text-blue-300" aria-hidden />
+                <h2 className="text-xl font-semibold text-white">
+                  {view.players[1]!.id === userId
+                    ? `${other.username} challenges you to battle!`
+                    : `Challenge sent to ${other.username}`}
+                </h2>
+                <p className="text-sm text-slate-400">
+                  Choose your three-card decks after the challenge is accepted.
+                </p>
+                {view.players[1]!.id === userId ? (
+                  <div className="flex justify-center gap-3">
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={busy}
+                      onClick={() => void mutate({ action: 'accept' })}
+                    >
+                      Accept challenge
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      disabled={busy}
+                      onClick={() => void mutate({ action: 'decline' })}
+                    >
+                      Decline
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    disabled={busy}
+                    onClick={() => void mutate({ action: 'withdraw_invite' })}
+                  >
+                    Withdraw invitation
+                  </button>
+                )}
+              </section>
+            ) : null}
+            {view.status === 'deck_selection' ? (
+              <section className="panel space-y-4 p-6">
+                <h2 className="text-xl font-semibold text-white">Select your deck</h2>
+                <p className="text-sm text-slate-400">
+                  Choose three cards. Your starting HP is their combined DEF. Your deck cannot
+                  change once locked.
+                </p>
+                {me.deck.length ? (
+                  <p role="status" className="rounded-xl bg-emerald-500/10 p-4 text-emerald-300">
+                    Your deck is locked. Waiting for {other.username} to choose their cards…
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {deck.map((card) => (
+                        <div key={card.userCardId}>
+                          <BattleCardFace
+                            card={{
+                              copyId: card.userCardId,
+                              id: card.id,
+                              title: card.displayTitle,
+                              image: card.imageUrl,
+                              rarity: card.rarity,
+                              atk: card.atk,
+                              def: card.def,
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="btn-ghost mt-1 w-full text-xs"
+                            onClick={() =>
+                              setDeck((current) =>
+                                current.filter((c) => c.userCardId !== card.userCardId),
+                              )
+                            }
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+                      {deck.length < 3 ? (
+                        <button
+                          type="button"
+                          className="min-h-48 rounded-xl border border-dashed border-blue-400/40 bg-blue-500/5 text-blue-300 hover:bg-blue-500/10"
+                          onClick={() => setPicker(true)}
+                        >
+                          + Choose a card ({deck.length}/3)
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <p className="flex-1 text-sm text-slate-300">
+                        Starting HP:{' '}
+                        <strong className="text-white">
+                          {deck.reduce((sum, c) => sum + c.def, 0).toLocaleString()}
+                        </strong>
+                      </p>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={deck.length !== 3 || busy}
+                        onClick={() =>
+                          void mutate({
+                            action: 'submit_deck',
+                            cardIds: deck.map((c) => c.userCardId),
+                          })
+                        }
+                      >
+                        Lock deck
+                      </button>
+                    </div>
+                  </>
+                )}
+                <p className="text-xs text-slate-500">
+                  {other.deck.length
+                    ? 'Your opponent is ready.'
+                    : 'Your opponent is choosing their deck.'}
+                </p>
+              </section>
+            ) : null}
+            {['active', 'completed'].includes(view.status) ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {view.players.map((p) => (
+                    <section className="panel p-4" key={p.id}>
+                      <div className="mb-3 flex items-center justify-between gap-3">
+                        <span className="text-sm text-slate-300">
+                          {p.id === userId ? 'You' : p.username}
+                        </span>
+                        <span className="font-mono text-sm text-white">
+                          {p.hp.toLocaleString()} / {p.maxHp.toLocaleString()} HP
+                        </span>
+                      </div>
+                      <div
+                        role="progressbar"
+                        aria-label={`${p.username} HP`}
+                        aria-valuenow={p.hp}
+                        aria-valuemin={0}
+                        aria-valuemax={p.maxHp}
+                        className="h-2 overflow-hidden rounded-full bg-black/40"
+                      >
+                        <div
+                          className="h-full bg-emerald-400 transition-[width]"
+                          style={{ width: `${p.maxHp ? (p.hp / p.maxHp) * 100 : 0}%` }}
+                        />
+                      </div>
+                    </section>
+                  ))}
+                </div>
+                {view.status === 'completed' ? (
+                  <section className="panel space-y-4 bg-gradient-to-b from-amber-500/10 to-transparent p-8 text-center">
+                    <Trophy className="mx-auto h-12 w-12 text-amber-300" aria-hidden />
+                    <h2 className="text-3xl font-bold text-white">
+                      {view.winnerId === userId ? 'Victory!' : view.winnerId ? 'Defeat' : 'Draw'}
+                    </h2>
+                    <p className="text-sm text-slate-400">
+                      {view.reason === 'forfeit'
+                        ? 'Battle ended by forfeit.'
+                        : view.reason === 'ko'
+                          ? 'Knockout — no HP remaining.'
+                          : 'All cards played. Remaining HP percentage, raw HP, then the last defender decide the winner.'}
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {view.players.map((p, i) => (
+                        <div key={p.id} className="rounded-xl bg-surface-sunken p-4">
+                          <p className="font-semibold text-white">{p.username}</p>
+                          <p className="mt-1 text-amber-300">
+                            +{view.winnerId ? (p.id === view.winnerId ? 50 : 10) : 0} WikiCoins
+                          </p>
+                          <p className="mt-2 text-xs text-slate-400">
+                            {
+                              view.history.filter(
+                                (h) => h.defenderId === p.id && h.correct === h.total,
+                              ).length
+                            }{' '}
+                            perfect defenses · {view.headToHead[i]} head-to-head wins
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-slate-500">{view.history.length} turns played</p>
+                    <Link className="btn-primary" href="/battle">
+                      New battle
+                    </Link>
+                  </section>
+                ) : null}
+                {view.status === 'active' && !view.pending ? (
+                  <section className="panel space-y-4 p-5">
+                    <h2 className="font-semibold text-white">
+                      {view.turnUserId === userId
+                        ? 'Choose an unused card to attack'
+                        : `Waiting for ${other.username} to attack…`}
+                    </h2>
+                    <ul className="grid gap-3 sm:grid-cols-3">
+                      {me.deck.map((card) => (
+                        <li key={card.copyId}>
+                          <button
+                            type="button"
+                            className="w-full disabled:opacity-40"
+                            disabled={
+                              busy || view.turnUserId !== userId || me.used.includes(card.copyId)
+                            }
+                            onClick={() =>
+                              void mutate({ action: 'submit_attack', cardId: card.copyId })
+                            }
+                          >
+                            <BattleCardFace card={card} />
+                          </button>
+                          <p className="mt-2 text-center text-xs text-slate-500">
+                            {me.used.includes(card.copyId) ? 'Already used' : 'Available'}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+                {view.status === 'active' && view.pending ? (
+                  <DefenseQuiz
+                    key={view.pending.cardId}
+                    view={view}
+                    userId={userId}
+                    busy={busy}
+                    onAnswer={(questionId, answer) =>
+                      void mutate({
+                        action: 'submit_single_answer',
+                        cardId: view.pending!.cardId,
+                        questionId,
+                        answer,
+                      })
+                    }
+                  />
+                ) : null}
+                {view.history.length ? (
+                  <section className="panel p-5">
+                    <h2 className="mb-3 font-semibold text-white">Turn history</h2>
+                    <ol className="space-y-2 text-sm text-slate-400">
+                      {view.history.map((turn, i) => (
+                        <li
+                          key={i}
+                          className="flex flex-wrap gap-x-3 rounded-lg bg-surface-sunken p-3"
+                        >
+                          <span className="text-slate-500">{i + 1}.</span>
+                          <span className="flex-1 text-slate-200">
+                            {view.players.find((p) => p.id === turn.attackerId)?.username} ·{' '}
+                            {turn.card.title}
+                          </span>
+                          <span>
+                            {turn.correct}/{turn.total} defended
+                          </span>
+                          <strong className="font-mono text-red-300">
+                            −{turn.damage.toLocaleString()} HP
+                          </strong>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                ) : null}
+              </>
+            ) : null}
+            {view.status === 'cancelled' ? (
+              <p role="status" className="panel p-8 text-center text-slate-400">
+                Battle cancelled. No winner or rewards.
+              </p>
+            ) : null}
+            {!['completed', 'cancelled'].includes(view.status) ? (
+              <p className="text-xs text-slate-500">
+                Unfinished battles are cancelled without a winner 24 hours after the challenge.
+                Expires {new Date(view.expiresAt).toLocaleString()}.
+              </p>
+            ) : null}
+          </>
+        ) : null}
+        {picker ? (
+          <OwnedCardPicker
+            battle
+            excludedIds={new Set(deck.map((c) => c.userCardId))}
+            onClose={() => setPicker(false)}
+            onSelect={(card) => {
+              setDeck((current) => (current.length < 3 ? [...current, card] : current));
+              setPicker(false);
+            }}
+          />
+        ) : null}
+        {forfeit ? (
+          <ModalShell title="Forfeit this battle?" onClose={() => !busy && setForfeit(false)}>
+            <p className="text-sm text-slate-300">
+              Your opponent wins and receives 50 WikiCoins. You receive 10.
+            </p>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => {
+                void mutate({ action: 'forfeit' });
+                setForfeit(false);
+              }}
+            >
+              Confirm forfeit
+            </button>
+          </ModalShell>
+        ) : null}
+      </div>
+    </BattleGate>
+  );
+}
+
+function DefenseQuiz({
+  view,
+  userId,
+  busy,
+  onAnswer,
+}: {
+  view: BattleView;
+  userId: string;
+  busy: boolean;
+  onAnswer: (id: string, answer: number) => void;
+}) {
+  const pending = view.pending!;
+  const defending = pending.attackerId !== userId;
+  const [index, setIndex] = useState(pending.answers.length);
+  const shown = defending
+    ? Math.min(index, pending.questions.length - 1)
+    : Math.max(0, pending.answers.length - 1);
+  const question = pending.questions[shown]!;
+  const answered = pending.answers.find((a) => a.questionId === question.id);
+  const attacker = view.players.find((p) => p.id === pending.attackerId)!;
+  const defender = view.players.find((p) => p.id !== pending.attackerId)!;
+  const card = attacker.deck.find((c) => c.copyId === pending.cardId)!;
+  return (
+    <section className="panel space-y-5 p-6">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="flex-1">
+          <p className="text-xs uppercase tracking-widest text-blue-300">
+            {defending ? 'Your defense' : `Live: ${defender.username} is answering`}
+          </p>
+          <h2 className="mt-2 text-xl font-semibold text-white">{card.title}</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            Up to {card.atk.toLocaleString()} damage · answers save automatically
+          </p>
+        </div>
+        <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-300">
+          Question {shown + 1}/{pending.questions.length}
+        </span>
+      </div>
+      <p className="text-lg text-white">{question.prompt}</p>
+      <QuizOptions
+        options={question.options}
+        chosen={answered?.submitted ?? null}
+        correct={answered?.correctOption}
+        disabled={!defending || busy || !!answered}
+        onAnswer={(answer) => onAnswer(question.id, answer)}
+      />
+      {answered ? (
+        <p
+          role="status"
+          className={
+            answered.submitted === answered.correctOption ? 'text-emerald-300' : 'text-red-300'
+          }
+        >
+          {answered.submitted === answered.correctOption
+            ? 'Correct — attack blocked for this question.'
+            : 'Incorrect — this answer increases the damage.'}
+        </p>
+      ) : null}
+      {defending && answered && shown + 1 < pending.questions.length ? (
+        <button type="button" className="btn-primary" onClick={() => setIndex(shown + 1)}>
+          Next question
+        </button>
+      ) : null}
+      {!defending ? (
+        <p className="text-xs text-slate-500">
+          {pending.answers.length}/{pending.questions.length} answers recorded. The turn resolves
+          after the final answer.
+        </p>
+      ) : null}
+    </section>
+  );
+}

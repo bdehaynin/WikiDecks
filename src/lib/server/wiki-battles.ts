@@ -1,0 +1,707 @@
+import 'server-only';
+import { randomInt, randomUUID } from 'node:crypto';
+
+import type { Prisma } from '@/generated/prisma/client';
+import { prisma } from '@/lib/prisma';
+import { isProTier } from '@/lib/pro';
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import {
+  advanceParty,
+  articleQuiz,
+  BATTLE_EXPIRY_MS,
+  PARTY_MAX,
+  PARTY_MIN,
+  PARTY_QUESTIONS,
+  partyCode,
+  partyEligible,
+  publicBattle,
+  publicParty,
+  QUESTION_MS,
+  resolveDefense,
+  type BattleCard,
+  type BattleState,
+  type BattleView,
+  type Fighter,
+  type PartyState,
+  type PartyView,
+} from '@/lib/wiki-battle';
+import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
+import { matchesBlockedWords } from '@/lib/content-preferences';
+
+type Tx = Prisma.TransactionClient;
+const random = () => randomInt(0, 0x1000000) / 0x1000000;
+const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+const liveBattle = ['pending', 'deck_selection', 'active'];
+const terminalParty = ['finished', 'cancelled'];
+
+async function currentNames(
+  tx: Pick<Tx, 'user'>,
+  players: Array<{ id: string; username: string }>,
+) {
+  const names = await tx.user.findMany({
+    where: { id: { in: players.map((p) => p.id) } },
+    select: { id: true, username: true },
+  });
+  const byId = new Map(names.map((p) => [p.id, p.username]));
+  for (const player of players) player.username = byId.get(player.id) ?? player.username;
+}
+
+async function applyContentPreferences(
+  tx: Pick<Tx, 'user' | 'card'>,
+  viewerId: string,
+  cards: Array<Omit<BattleCard, 'snippet'>>,
+) {
+  const viewer = await tx.user.findUnique({
+    where: { id: viewerId },
+    select: { blockedWords: true },
+  });
+  const words = viewer?.blockedWords ?? [];
+  if (!words.length || !cards.length) return;
+  const metadata = await tx.card.findMany({
+    where: { id: { in: [...new Set(cards.map((c) => c.id))] } },
+    select: { id: true, snippet: true, displayTitle: true, categories: true },
+  });
+  const byId = new Map(metadata.map((card) => [card.id, card]));
+  for (const card of cards) {
+    const source = byId.get(card.id);
+    if (
+      source &&
+      matchesBlockedWords(words, source.displayTitle, source.snippet, ...source.categories)
+    )
+      card.isSensitive = true;
+  }
+}
+
+async function visibleParty(tx: Pick<Tx, 'user' | 'card'>, state: PartyState, viewerId: string) {
+  await currentNames(tx, state.players);
+  const view = publicParty(state, viewerId);
+  const cards = [view.question?.card, view.players.find((p) => p.id === viewerId)?.card].filter(
+    (card): card is NonNullable<typeof card> => !!card,
+  );
+  await applyContentPreferences(tx, viewerId, cards);
+  return view;
+}
+
+export class BattleError extends Error {
+  constructor(
+    message: string,
+    public status = 409,
+  ) {
+    super(message);
+  }
+}
+
+function requireRule(condition: unknown, message: string, status = 409): asserts condition {
+  if (!condition) throw new BattleError(message, status);
+}
+
+async function user(tx: Tx, id: string) {
+  const player = await tx.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      username: true,
+      subscriptionTier: true,
+      subscriptionExpiresAt: true,
+    },
+  });
+  requireRule(player, 'Player not found.', 404);
+  return player;
+}
+
+function quotaWindow(now: Date) {
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  return { start, resetsAt: new Date(start.getTime() + BATTLE_EXPIRY_MS).toISOString() };
+}
+
+async function quota(tx: Tx, id: string, kind: 'battle' | 'party', now = new Date()) {
+  const player = await user(tx, id);
+  const { start, resetsAt } = quotaWindow(now);
+  const pro = isProTier(player.subscriptionTier, player.subscriptionExpiresAt);
+  const used =
+    kind === 'battle'
+      ? await tx.wikiBattle.count({ where: { challengerId: id, createdAt: { gte: start } } })
+      : await tx.wikiParty.count({ where: { creatorId: id, createdAt: { gte: start } } });
+  return { used, limit: pro ? (kind === 'battle' ? 20 : 10) : 3, resetsAt };
+}
+
+const emptyFighter = (player: { id: string; username: string }): Fighter => ({
+  id: player.id,
+  username: player.username,
+  deck: [],
+  hp: 0,
+  maxHp: 0,
+  used: [],
+});
+
+export async function battleHub(userId: string) {
+  const now = new Date();
+  await prisma.wikiBattle.updateMany({
+    where: {
+      expiresAt: { lte: now },
+      status: { in: liveBattle },
+      OR: [{ challengerId: userId }, { opponentId: userId }],
+    },
+    data: { status: 'cancelled', cardIds: [] },
+  });
+  const [battles, parties, challengeQuota, partyQuota] = await Promise.all([
+    prisma.wikiBattle.findMany({
+      where: { OR: [{ challengerId: userId }, { opponentId: userId }] },
+      select: {
+        id: true,
+        status: true,
+        state: true,
+        createdAt: true,
+        challenger: { select: { id: true, username: true } },
+        opponent: { select: { id: true, username: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    }),
+    prisma.wikiParty.findMany({
+      where: { memberIds: { has: userId } },
+      select: { code: true, status: true, memberIds: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 20,
+    }),
+    prisma.$transaction((tx) => quota(tx, userId, 'battle')),
+    prisma.$transaction((tx) => quota(tx, userId, 'party')),
+  ]);
+  return {
+    battles: battles.map((b) => {
+      const state = b.state as unknown as BattleState;
+      return {
+        id: b.id,
+        status: b.status,
+        opponent: b.challenger.id === userId ? b.opponent.username : b.challenger.username,
+        incoming: state.players[1].id === userId,
+        winnerId: state.winnerId,
+        createdAt: b.createdAt.toISOString(),
+      };
+    }),
+    parties: parties.map((p) => ({ code: p.code, status: p.status, players: p.memberIds.length })),
+    challengeQuota,
+    partyQuota,
+  };
+}
+
+export async function challengeFriend(challengerId: string, opponentId: string) {
+  requireRule(challengerId !== opponentId, 'You cannot challenge yourself.', 400);
+  return prisma.$transaction(async (tx) => {
+    // One lock protects both independent daily creation quotas across requests.
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${challengerId} FOR UPDATE`;
+    const friendship = await tx.friendship.findFirst({
+      where: {
+        status: 'ACCEPTED',
+        OR: [
+          { requesterId: challengerId, addresseeId: opponentId },
+          { requesterId: opponentId, addresseeId: challengerId },
+        ],
+      },
+      select: { id: true },
+    });
+    requireRule(friendship, 'You can only challenge an accepted friend.', 403);
+    const allowance = await quota(tx, challengerId, 'battle');
+    requireRule(
+      allowance.used < allowance.limit,
+      'Daily challenge limit reached. Resets at midnight UTC.',
+      429,
+    );
+    const [challenger, opponent] = await Promise.all([
+      user(tx, challengerId),
+      user(tx, opponentId),
+    ]);
+    const state: BattleState = {
+      players: [emptyFighter(challenger), emptyFighter(opponent)],
+      turnUserId: null,
+      quizzes: {},
+      pending: null,
+      history: [],
+      winnerId: null,
+      reason: null,
+    };
+    const battle = await tx.wikiBattle.create({
+      data: {
+        challengerId,
+        opponentId,
+        state: json(state),
+        expiresAt: new Date(Date.now() + BATTLE_EXPIRY_MS),
+      },
+      select: { id: true },
+    });
+    return { id: battle.id };
+  });
+}
+
+const cardSelect = {
+  isSensitive: true,
+  categories: true,
+  id: true,
+  displayTitle: true,
+  wikiTitle: true,
+  imageUrl: true,
+  customImageUrl: true,
+  rarity: true,
+  atk: true,
+  def: true,
+  snippet: true,
+  extract: true,
+} as const;
+
+function cardFace(
+  card: {
+    id: string;
+    displayTitle: string;
+    wikiTitle: string;
+    imageUrl: string | null;
+    customImageUrl: string | null;
+    rarity: BattleCard['rarity'];
+    atk: number;
+    def: number;
+    snippet: string;
+    extract: string;
+    isSensitive?: boolean;
+    categories?: string[];
+  },
+  copyId: string,
+): BattleCard {
+  return {
+    isSensitive: card.isSensitive ?? false,
+    categories: card.categories ?? [],
+    copyId,
+    id: card.id,
+    title: card.displayTitle,
+    image: resolveCardImage(card).url,
+    rarity: card.rarity,
+    atk: card.atk,
+    def: card.def,
+    snippet: (card.extract || card.snippet).slice(0, 5000),
+  };
+}
+
+async function ownedCards(
+  tx: Tx,
+  userId: string,
+  ids: string[],
+  recordId: string,
+): Promise<BattleCard[]> {
+  await lockUserCardRows(tx, ids);
+  requireRule(
+    !(await hasBattleLockedCopy(tx, ids, undefined, recordId)),
+    'A selected card is already in another battle.',
+  );
+  const copies = await tx.userCard.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, userId: true, inAuction: true, card: { select: cardSelect } },
+  });
+  const auction = await tx.auction.findFirst({
+    where: { userCardId: { in: ids }, status: 'ACTIVE' },
+    select: { id: true },
+  });
+  requireRule(
+    !auction &&
+      copies.length === ids.length &&
+      copies.every((c) => c.userId === userId && !c.inAuction),
+    'Choose available cards from your own collection.',
+    403,
+  );
+  return ids.map((id) => {
+    const copy = copies.find((c) => c.id === id)!;
+    return cardFace(copy.card, id);
+  });
+}
+
+export type BattleAction =
+  | { action: 'read' | 'accept' | 'withdraw_invite' | 'decline' | 'forfeit' }
+  | { action: 'submit_deck'; cardIds: string[] }
+  | { action: 'submit_attack'; cardId: string }
+  | { action: 'submit_single_answer'; cardId: string; questionId: string; answer: number };
+
+export async function battleAction(
+  id: string,
+  viewerId: string,
+  input: BattleAction,
+): Promise<BattleView> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
+      const battle = await tx.wikiBattle.findUnique({ where: { id } });
+      requireRule(battle, 'Battle not found.', 404);
+      requireRule(
+        [battle.challengerId, battle.opponentId].includes(viewerId),
+        'This battle is private.',
+        403,
+      );
+      const state = battle.state as unknown as BattleState;
+      await currentNames(tx, state.players);
+      let status = battle.status;
+      let changed = false;
+      let pay = false;
+      if (battle.expiresAt.getTime() <= Date.now() && liveBattle.includes(status)) {
+        status = 'cancelled';
+        state.quizzes = {};
+        state.pending = null;
+        changed = true;
+      } else if (input.action !== 'read') {
+        const me = state.players.find((p) => p.id === viewerId)!;
+        const other = state.players.find((p) => p.id !== viewerId)!;
+        if (input.action === 'accept') {
+          requireRule(
+            status === 'pending' && viewerId === battle.opponentId,
+            'Only the invited player can accept a pending challenge.',
+          );
+          status = 'deck_selection';
+        } else if (input.action === 'withdraw_invite' || input.action === 'decline') {
+          requireRule(status === 'pending', 'The challenge is no longer pending.');
+          requireRule(
+            input.action === 'decline'
+              ? viewerId === battle.opponentId
+              : viewerId === battle.challengerId,
+            'You cannot cancel this invitation.',
+            403,
+          );
+          status = 'cancelled';
+        } else if (input.action === 'forfeit') {
+          requireRule(
+            ['deck_selection', 'active'].includes(status),
+            'This battle has already ended.',
+          );
+          state.winnerId = other.id;
+          state.reason = 'forfeit';
+          state.pending = null;
+          state.quizzes = {};
+          state.turnUserId = null;
+          status = 'completed';
+          pay = true;
+        } else if (input.action === 'submit_deck') {
+          requireRule(
+            status === 'deck_selection' && me.deck.length === 0,
+            'Your deck is already locked or selection is closed.',
+          );
+          requireRule(
+            input.cardIds.length === 3 && new Set(input.cardIds).size === 3,
+            'Choose exactly three distinct card copies.',
+            400,
+          );
+          const deck = await ownedCards(tx, viewerId, input.cardIds, id);
+          for (const card of deck) {
+            const quiz = articleQuiz(card, random);
+            requireRule(
+              quiz.length >= 2,
+              `“${card.title}” does not have enough article text for a quiz. Choose another card.`,
+            );
+          }
+          me.deck = deck;
+          me.maxHp = deck.reduce((sum, c) => sum + c.def, 0);
+          me.hp = me.maxHp;
+          requireRule(me.maxHp > 0, 'Your deck must have some defense.', 400);
+          if (other.deck.length === 3) {
+            for (const card of state.players.flatMap((p) => p.deck))
+              state.quizzes[card.copyId] = articleQuiz(card, random);
+            for (const card of state.players.flatMap((p) => p.deck)) card.snippet = '';
+            status = 'active';
+            state.turnUserId = state.players[randomInt(2)]!.id;
+          }
+        } else if (input.action === 'submit_attack') {
+          requireRule(
+            status === 'active' && state.turnUserId === viewerId && !state.pending,
+            'It is not your attack turn.',
+          );
+          requireRule(
+            me.deck.some((c) => c.copyId === input.cardId) && !me.used.includes(input.cardId),
+            'Choose an unused card in your deck.',
+          );
+          state.pending = { cardId: input.cardId, attackerId: viewerId, answers: [] };
+        } else if (input.action === 'submit_single_answer') {
+          const pending = state.pending;
+          requireRule(
+            status === 'active' && pending && pending.attackerId !== viewerId,
+            'There is no attack for you to defend.',
+          );
+          requireRule(pending.cardId === input.cardId, 'This attack has already ended.');
+          const quiz = state.quizzes[pending.cardId]!;
+          const existing = pending.answers.find((a) => a.questionId === input.questionId);
+          if (!existing) {
+            const q = quiz[pending.answers.length];
+            requireRule(q && q.id === input.questionId, 'Answer the current question.');
+            requireRule(
+              Number.isInteger(input.answer) &&
+                input.answer >= 0 &&
+                input.answer < q.options.length,
+              'Invalid answer.',
+              400,
+            );
+            pending.answers.push({
+              questionId: q.id,
+              submitted: input.answer,
+              correctOption: q.answerIndex,
+            });
+            if (resolveDefense(state)) {
+              status = 'completed';
+              pay = true;
+            }
+          }
+        }
+        changed = true;
+      }
+      if (pay) {
+        // The match row lock and balance updates make settlement exactly once.
+        for (const p of [...state.players].sort((a, b) => a.id.localeCompare(b.id))) {
+          await tx.user.update({
+            where: { id: p.id },
+            select: { id: true },
+            data: { coins: { increment: p.id === state.winnerId ? 50 : state.winnerId ? 10 : 0 } },
+          });
+        }
+      }
+      if (changed)
+        await tx.wikiBattle.update({
+          where: { id },
+          data: {
+            status,
+            state: json(state),
+            cardIds: ['deck_selection', 'active'].includes(status)
+              ? state.players.flatMap((p) => p.deck.map((c) => c.copyId))
+              : [],
+          },
+        });
+      const past =
+        status === 'completed'
+          ? await tx.wikiBattle.findMany({
+              where: {
+                status: 'completed',
+                OR: [
+                  { challengerId: battle.challengerId, opponentId: battle.opponentId },
+                  { challengerId: battle.opponentId, opponentId: battle.challengerId },
+                ],
+              },
+              select: { state: true },
+            })
+          : [];
+      const wins = state.players.map(
+        (p) => past.filter((row) => (row.state as unknown as BattleState).winnerId === p.id).length,
+      );
+      const publicState = publicBattle(state);
+      await applyContentPreferences(
+        tx,
+        viewerId,
+        publicState.players.flatMap((p) => p.deck),
+      );
+      return {
+        ...publicState,
+        id,
+        status,
+        expiresAt: battle.expiresAt.toISOString(),
+        headToHead: wins as [number, number],
+      };
+    },
+    { timeout: 15_000 },
+  );
+}
+
+export async function createParty(hostId: string) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${hostId} FOR UPDATE`;
+    const allowance = await quota(tx, hostId, 'party');
+    requireRule(
+      allowance.used < allowance.limit,
+      'Daily group limit reached. Resets at midnight UTC.',
+      429,
+    );
+    const host = await user(tx, hostId);
+    const state: PartyState = {
+      players: [{ id: host.id, username: host.username, card: null, score: 0 }],
+      questions: [],
+      index: 0,
+      phase: 'lobby',
+      endsAt: null,
+      answers: {},
+      reveal: null,
+    };
+    for (let i = 0; i < 8; i += 1) {
+      const code = partyCode(random);
+      const created = await tx.wikiParty.createMany({
+        data: {
+          id: randomUUID(),
+          code,
+          hostId,
+          creatorId: hostId,
+          memberIds: [hostId],
+          state: json(state),
+          expiresAt: new Date(Date.now() + BATTLE_EXPIRY_MS),
+        },
+        skipDuplicates: true,
+      });
+      if (created.count) return { code };
+    }
+    throw new BattleError('Could not reserve a group code. Please try again.', 503);
+  });
+}
+
+export type PartyAction =
+  | { action: 'read' | 'join' | 'leave' | 'start' }
+  | { action: 'propose'; cardId: string }
+  | { action: 'answer'; index: number; answer: number };
+
+export async function partyAction(
+  code: string,
+  viewerId: string,
+  input: PartyAction,
+): Promise<PartyView> {
+  // Most spectators/players only read. Do not queue 300 polls behind a row lock.
+  if (input.action === 'read') {
+    const party = await prisma.wikiParty.findUnique({ where: { code } });
+    requireRule(party, 'No group with that code.', 404);
+    const state = party.state as unknown as PartyState;
+    const now = Date.now();
+    const due = state.endsAt !== null && now >= state.endsAt;
+    const expired = now >= party.expiresAt.getTime() && !terminalParty.includes(state.phase);
+    if (!due && !expired)
+      return {
+        ...(await visibleParty(prisma, state, viewerId)),
+        code,
+        hostId: party.hostId,
+        serverTime: now,
+      };
+  }
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "wiki_parties" WHERE "code" = ${code} FOR UPDATE`;
+      const party = await tx.wikiParty.findUnique({ where: { code } });
+      requireRule(party, 'No group with that code.', 404);
+      const state = party.state as unknown as PartyState;
+      const now = Date.now();
+      let hostId = party.hostId;
+      let changed = advanceParty(state, now);
+      if (party.expiresAt.getTime() <= now && !terminalParty.includes(state.phase)) {
+        state.phase = 'cancelled';
+        state.endsAt = null;
+        changed = true;
+      }
+      const me = state.players.find((p) => p.id === viewerId);
+      if (input.action !== 'read') {
+        if (input.action === 'join') {
+          requireRule(state.phase === 'lobby', 'This group has already started.');
+          if (!me) {
+            requireRule(state.players.length < PARTY_MAX, 'This group is full (300 players).');
+            const player = await user(tx, viewerId);
+            state.players.push({ id: player.id, username: player.username, card: null, score: 0 });
+          }
+        } else {
+          requireRule(me, 'Join this group first.', 403);
+          if (input.action === 'leave') {
+            requireRule(state.phase === 'lobby', 'You can leave while the group is in the lobby.');
+            state.players = state.players.filter((p) => p.id !== viewerId);
+            if (state.players.length === 0) state.phase = 'cancelled';
+            else if (hostId === viewerId) hostId = state.players[0]!.id;
+          } else if (input.action === 'propose') {
+            requireRule(state.phase === 'lobby', 'Card proposals are closed.');
+            const [card] = await ownedCards(tx, viewerId, [input.cardId], party.id);
+            requireRule(card && partyEligible(card.rarity), 'Propose a Rare or higher card.');
+            requireRule(
+              articleQuiz(card, random).length > 0,
+              'This card needs article text for a quiz.',
+            );
+            // Lobby polls need metadata, not hundreds of full article extracts.
+            me.card = { ...card, snippet: '' };
+          } else if (input.action === 'start') {
+            requireRule(viewerId === hostId, 'Only the host can start.', 403);
+            requireRule(
+              state.phase === 'lobby' && state.players.length >= PARTY_MIN,
+              'At least three players are needed.',
+            );
+            const proposals: Array<{ card: BattleCard; proposedBy: string | null }> =
+              state.players.flatMap((p) =>
+                p.card ? [{ card: p.card, proposedBy: p.username }] : [],
+              );
+            for (let i = proposals.length - 1; i > 0; i -= 1) {
+              const j = randomInt(i + 1);
+              [proposals[i], proposals[j]] = [proposals[j]!, proposals[i]!];
+            }
+            const pool = proposals.slice(0, PARTY_QUESTIONS);
+            const proposedArticles = await tx.card.findMany({
+              where: { id: { in: pool.map((entry) => entry.card.id) } },
+              select: { id: true, snippet: true, extract: true },
+            });
+            for (const entry of pool) {
+              const article = proposedArticles.find((row) => row.id === entry.card.id);
+              entry.card = {
+                ...entry.card,
+                snippet: article ? (article.extract || article.snippet).slice(0, 5000) : '',
+              };
+            }
+            if (pool.length < PARTY_QUESTIONS) {
+              const catalogue = await tx.card.findMany({
+                where: {
+                  rarity: { in: ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] },
+                  snippet: { not: '' },
+                },
+                select: cardSelect,
+                take: 300,
+                orderBy: { id: 'asc' },
+              });
+              for (let i = catalogue.length - 1; i > 0; i -= 1) {
+                const j = randomInt(i + 1);
+                [catalogue[i], catalogue[j]] = [catalogue[j]!, catalogue[i]!];
+              }
+              const selected = new Set(pool.map((p) => p.card.id));
+              for (const card of catalogue) {
+                if (pool.length >= PARTY_QUESTIONS) break;
+                if (selected.has(card.id)) continue;
+                const face = cardFace(card, `catalogue:${card.id}`);
+                if (!articleQuiz(face, random).length) continue;
+                pool.push({ card: face, proposedBy: null });
+                selected.add(card.id);
+              }
+            }
+            state.questions = pool.flatMap((entry) => {
+              const quiz = articleQuiz(entry.card, random);
+              return quiz.length
+                ? [
+                    {
+                      ...entry,
+                      card: { ...entry.card, snippet: '' },
+                      quiz: quiz[randomInt(quiz.length)]!,
+                    },
+                  ]
+                : [];
+            });
+            requireRule(state.questions.length > 0, 'No cards available to generate questions.');
+            state.index = 0;
+            state.phase = 'question';
+            state.endsAt = now + QUESTION_MS;
+          } else if (input.action === 'answer') {
+            requireRule(
+              state.phase === 'question' && state.index === input.index,
+              'This question is closed.',
+            );
+            requireRule(
+              Number.isInteger(input.answer) && input.answer >= 0 && input.answer < 4,
+              'Invalid answer.',
+              400,
+            );
+            // First choice is final; a network retry cannot change it.
+            if (!(viewerId in state.answers)) state.answers[viewerId] = input.answer;
+          }
+        }
+        changed = true;
+      }
+      if (changed)
+        await tx.wikiParty.update({
+          where: { code },
+          data: {
+            hostId,
+            status: state.phase,
+            memberIds: state.players.map((p) => p.id),
+            cardIds: terminalParty.includes(state.phase)
+              ? []
+              : state.players.flatMap((p) => (p.card ? [p.card.copyId] : [])),
+            state: json(state),
+          },
+        });
+      return { ...(await visibleParty(tx, state, viewerId)), code, hostId, serverTime: now };
+    },
+    { timeout: 15_000 },
+  );
+}

@@ -1,0 +1,1380 @@
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+  #wd-directions .wd {
+    --paper: light-dark(#f7f7f0, #202522);
+    --ink: light-dark(#1f3027, #edf1e9);
+    --quiet: light-dark(#59675e, #adb9af);
+    --surface: light-dark(#fffef9, #2b322d);
+    --line: light-dark(#dce1d7, #454f47);
+    --accent: light-dark(#23533c, #9acbae);
+    --onaccent: light-dark(#fffef9, #18271e);
+    --soft: light-dark(#e7ecdf, #323e32);
+    --radius: 14px;
+    box-sizing: border-box;
+    min-height: 730px;
+    background: var(--paper);
+    color: var(--ink);
+    font:
+      14px/1.5 'DM Sans',
+      sans-serif;
+    overflow: hidden;
+  }
+  #wd-directions .wd * {
+    box-sizing: border-box;
+  }
+  #wd-directions .wd button,
+  #wd-directions .wd input {
+    font: inherit;
+  }
+  #wd-directions .wd button {
+    color: inherit;
+  }
+  #wd-directions .wd button:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 4px;
+  }
+  #wd-directions .wd h1,
+  #wd-directions .wd h2,
+  #wd-directions .wd p {
+    margin: 0;
+  }
+  #wd-directions .wd button {
+    border: 0;
+    background: none;
+  }
+  #wd-directions .wd .brand {
+    font-weight: 700;
+    font-size: 23px;
+    letter-spacing: -1.2px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    white-space: nowrap;
+  }
+  #wd-directions .brandmark {
+    width: 23px;
+    height: 27px;
+    border: 1.5px solid currentColor;
+    display: inline-block;
+    transform: rotate(-12deg);
+    border-radius: 4px;
+    box-shadow:
+      4px 2px 0 -1px var(--paper),
+      5px 2px 0 0 currentColor;
+  }
+  #wd-directions .wd nav {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  #wd-directions .wd nav button {
+    padding: 10px 15px;
+    border-radius: var(--radius);
+    color: var(--quiet);
+  }
+  #wd-directions .wd nav button[aria-pressed='true'] {
+    color: var(--ink);
+    background: var(--soft);
+    font-weight: 600;
+  }
+  #wd-directions .wd .account {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  #wd-directions .wd .avatar {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--soft);
+    font-size: 12px;
+  }
+  #wd-directions .wd .eyebrow {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: var(--quiet);
+  }
+  #wd-directions .wd .sub {
+    color: var(--quiet);
+    font-size: 15px;
+    max-width: 340px;
+    margin: 20px 0 26px;
+    line-height: 1.7;
+  }
+  #wd-directions .wd .primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    padding: 15px 23px;
+    background: var(--accent);
+    color: var(--onaccent);
+    border-radius: var(--radius);
+    font-weight: 600;
+    min-height: 48px;
+  }
+  #wd-directions .wd .textbutton {
+    padding: 12px 0;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  #wd-directions .wd .stock {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--quiet);
+    font-size: 12px;
+    margin: 16px 0 0;
+  }
+  #wd-directions .wd .stockdot {
+    height: 6px;
+    width: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  #wd-directions .wd .page {
+    padding: 44px;
+  }
+  #wd-directions .wd .page h1 {
+    font-size: 36px;
+    letter-spacing: -1.4px;
+    line-height: 1.12;
+  }
+  #wd-directions .wd .collectionhead {
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  #wd-directions .wd .filters {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 20px 0 30px;
+    color: var(--quiet);
+  }
+  #wd-directions .wd input {
+    min-width: 0;
+    width: 220px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--ink);
+    background: var(--surface);
+  }
+  #wd-directions .wd .resultgrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+  #wd-directions .wd .resultgrid .collectible {
+    width: auto;
+    transform: none;
+    margin: 0;
+  }
+  #wd-directions .wd .collectible {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 8px;
+    width: 190px;
+    box-shadow: 0 15px 32px -22px color-mix(in srgb, var(--ink) 35%, transparent);
+    color: var(--ink);
+  }
+  #wd-directions .wd .collectible h2 {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.4px;
+    margin: 9px 5px 0;
+  }
+  #wd-directions .wd .cardmeta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 6px 5px 5px;
+    font-size: 11px;
+    color: var(--quiet);
+  }
+  #wd-directions .wd .rarity {
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.5px;
+  }
+  #wd-directions .wd .stats {
+    display: flex;
+    gap: 15px;
+    border-top: 1px solid var(--line);
+    padding: 9px 5px 2px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  #wd-directions .wd .stats span {
+    color: var(--quiet);
+  }
+  #wd-directions .art {
+    height: 170px;
+    position: relative;
+    overflow: hidden;
+    border-radius: calc(var(--radius) * 0.65);
+    background: light-dark(#dce3d6, #475447);
+  }
+  #wd-directions .art.saturn {
+    background: light-dark(#172e38, #14252e);
+  }
+  #wd-directions .saturn:before {
+    content: '';
+    position: absolute;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: linear-gradient(155deg, #f4d6a1, #a57b58);
+    top: 36px;
+    left: calc(50% - 48px);
+    box-shadow: inset -19px -8px 18px #523f41;
+  }
+  #wd-directions .saturn:after {
+    content: '';
+    position: absolute;
+    width: 155px;
+    height: 42px;
+    border: 12px solid #cfc8ab;
+    border-left-color: #8d8e83;
+    border-right-color: #8d8e83;
+    border-radius: 50%;
+    transform: rotate(-28deg);
+    left: calc(50% - 77px);
+    top: 67px;
+  }
+  #wd-directions .art.fuji {
+    background: linear-gradient(#b5cac8, #e3dbbd);
+  }
+  #wd-directions .fuji:before {
+    content: '';
+    position: absolute;
+    width: 260px;
+    height: 155px;
+    bottom: -8px;
+    left: calc(50% - 130px);
+    background: linear-gradient(#f4efdc 0 24%, #526f7b 25% 60%, #314957);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  #wd-directions .fuji:after {
+    content: '';
+    position: absolute;
+    background: #c46b4e;
+    border-radius: 50%;
+    width: 29px;
+    height: 29px;
+    top: 19px;
+    left: 22px;
+  }
+  #wd-directions .art.wave {
+    background: #e6dbc1;
+  }
+  #wd-directions .wave:before {
+    content: '';
+    position: absolute;
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    border: 35px solid #315f74;
+    border-top-color: #d8e5df;
+    left: -80px;
+    top: 30px;
+    transform: rotate(-30deg);
+    box-shadow:
+      16px 14px 0 #719a9f,
+      25px 24px 0 #c8d8c9;
+  }
+  #wd-directions .wave:after {
+    content: '';
+    position: absolute;
+    width: 210px;
+    height: 100px;
+    background: #193e57;
+    bottom: -50px;
+    right: -60px;
+    border-radius: 50%;
+    transform: rotate(-15deg);
+  }
+  #wd-directions .art.temple {
+    background: linear-gradient(#b7c2bf, #dfd2b5);
+  }
+  #wd-directions .temple:before {
+    content: '';
+    position: absolute;
+    width: 130px;
+    height: 70px;
+    left: calc(50% - 65px);
+    bottom: 22px;
+    background: repeating-linear-gradient(90deg, #d3b890 0 13px, #7e7563 13px 26px);
+    border-top: 9px solid #e8d6b4;
+    border-bottom: 9px solid #e8d6b4;
+  }
+  #wd-directions .temple:after {
+    content: '';
+    position: absolute;
+    width: 150px;
+    height: 48px;
+    left: calc(50% - 75px);
+    bottom: 92px;
+    background: #ead7b0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  #wd-directions .atlas header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    border-bottom: 1px solid var(--line);
+    padding: 25px 40px;
+  }
+  #wd-directions .atlas .hero {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    min-height: 470px;
+    padding: 54px 58px 36px;
+    gap: 15px;
+  }
+  #wd-directions .atlas h1 {
+    font-family: 'DM Serif Display', Georgia, serif;
+    font-size: 57px;
+    font-weight: 400;
+    line-height: 1.02;
+    letter-spacing: -2px;
+    margin-top: 20px;
+  }
+  #wd-directions .atlas h1 em {
+    color: var(--accent);
+    font-weight: 400;
+  }
+  #wd-directions .atlas .fan {
+    position: relative;
+    height: 325px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  #wd-directions .atlas .fan .collectible:first-child {
+    position: absolute;
+    transform: rotate(-14deg) translate(-64px, 7px);
+  }
+  #wd-directions .atlas .fan .collectible:last-child {
+    position: absolute;
+    transform: rotate(9deg) translate(59px, 3px);
+  }
+  #wd-directions .atlas .bottom {
+    margin: 0 40px;
+    padding: 27px 18px 34px;
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 30px;
+  }
+  #wd-directions .atlas .bottom h2 {
+    font:
+      24px 'DM Serif Display',
+      serif;
+    margin: 7px 0;
+  }
+  #wd-directions .atlas .bottom p {
+    font-size: 13px;
+    color: var(--quiet);
+  }
+  #wd-directions .atlas .bottom .minirow {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+  }
+  #wd-directions .atlas .miniart {
+    width: 70px;
+    height: 79px;
+    border-radius: 8px;
+    background: var(--soft);
+    display: grid;
+    place-items: center;
+    font:
+      30px 'DM Serif Display',
+      serif;
+    color: var(--accent);
+  }
+  #wd-directions .orbit {
+    --paper: light-dark(#e9ecf3, #141720);
+    --ink: light-dark(#222a3a, #f1f1f8);
+    --quiet: light-dark(#586377, #a9afc1);
+    --surface: light-dark(#f9faff, #222735);
+    --line: light-dark(#cbd1df, #373f51);
+    --accent: light-dark(#5e4ab8, #c1b5ff);
+    --onaccent: light-dark(#fff, #211b38);
+    --soft: light-dark(#dce0f2, #2d3048);
+    --radius: 18px;
+    display: grid;
+    grid-template-columns: 88px 1fr;
+    font-family: 'Space Grotesk', sans-serif;
+  }
+  #wd-directions .orbit aside {
+    padding: 27px 14px;
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+  }
+  #wd-directions .orbit aside nav {
+    flex-direction: column;
+    gap: 16px;
+  }
+  #wd-directions .orbit aside nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 12px 5px;
+    font-size: 11px;
+    width: 60px;
+  }
+  #wd-directions .orbit aside .avatar {
+    margin-top: auto;
+  }
+  #wd-directions .orbit header {
+    padding: 25px 35px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #wd-directions .orbit .orbitbody {
+    text-align: center;
+    padding: 6px 24px 30px;
+  }
+  #wd-directions .orbit h1 {
+    font-size: 42px;
+    letter-spacing: -2px;
+    line-height: 1.12;
+    margin-top: 14px;
+  }
+  #wd-directions .orbit .sub {
+    margin: 12px auto 0;
+    font-size: 14px;
+  }
+  #wd-directions .orbit .cosmos {
+    height: 300px;
+    position: relative;
+    display: grid;
+    place-items: center;
+    max-width: 520px;
+    margin: auto;
+  }
+  #wd-directions .orbit .orbitline {
+    position: absolute;
+    width: 410px;
+    height: 170px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    transform: rotate(-16deg);
+  }
+  #wd-directions .orbit .orbitline.two {
+    transform: rotate(20deg);
+    width: 350px;
+    height: 240px;
+  }
+  #wd-directions .orbit .pack {
+    width: 155px;
+    height: 215px;
+    border-radius: 15px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    transform: rotate(-7deg);
+    box-shadow:
+      14px 18px 0 -8px var(--soft),
+      0 20px 60px -25px var(--accent);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 23px;
+    position: relative;
+  }
+  #wd-directions .orbit .packlogo {
+    font-size: 65px;
+    line-height: 1;
+    font-weight: 500;
+    color: var(--accent);
+  }
+  #wd-directions .orbit .pack small {
+    font-size: 10px;
+    letter-spacing: 3px;
+  }
+  #wd-directions .orbit .pack b {
+    font-size: 13px;
+    font-weight: 500;
+  }
+  #wd-directions .orbit .stock {
+    justify-content: center;
+  }
+  #wd-directions .orbit .footnote {
+    display: flex;
+    justify-content: space-between;
+    margin: 30px 10px 0;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--quiet);
+  }
+  #wd-directions .orbit .resultgrid {
+    text-align: left;
+  }
+  #wd-directions .orbit .collectionhead h1 {
+    margin: 0;
+  }
+  #wd-directions .cabinet {
+    --paper: light-dark(#f3efe5, #27241f);
+    --ink: light-dark(#39352b, #e9dfce);
+    --quiet: light-dark(#756c5c, #b8aa95);
+    --surface: light-dark(#fbf8ef, #343027);
+    --line: light-dark(#d8cebc, #50493b);
+    --accent: light-dark(#9a4b31, #e2a186);
+    --onaccent: light-dark(#fff8ee, #31231d);
+    --soft: light-dark(#e9dfcd, #42382e);
+    --radius: 3px;
+    display: grid;
+    grid-template-columns: 205px 1fr;
+  }
+  #wd-directions .cabinet aside {
+    padding: 32px 23px;
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+  #wd-directions .cabinet .brand {
+    font:
+      26px 'DM Serif Display',
+      serif;
+    letter-spacing: -1px;
+  }
+  #wd-directions .cabinet nav {
+    flex-direction: column;
+    gap: 5px;
+  }
+  #wd-directions .cabinet nav button {
+    text-align: left;
+    padding: 12px;
+    font-size: 13px;
+    display: flex;
+    gap: 15px;
+  }
+  #wd-directions .cabinet nav span {
+    font-size: 11px;
+    opacity: 0.7;
+  }
+  #wd-directions .cabinet .asidebottom {
+    margin-top: auto;
+    font-size: 12px;
+    color: var(--quiet);
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+  }
+  #wd-directions .cabinet header {
+    padding: 28px 35px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+  #wd-directions .cabinet .cabinetbody {
+    padding: 38px;
+  }
+  #wd-directions .cabinet h1 {
+    font:
+      44px/1.1 'DM Serif Display',
+      Georgia,
+      serif;
+    letter-spacing: -1.3px;
+    margin: 14px 0;
+  }
+  #wd-directions .cabinet .sub {
+    margin: 12px 0 26px;
+    max-width: 460px;
+    font-size: 14px;
+  }
+  #wd-directions .cabinet .drawer {
+    border: 1px solid var(--line);
+    padding: 25px;
+    background: var(--surface);
+    display: grid;
+    grid-template-columns: 130px 1fr;
+    gap: 30px;
+    align-items: center;
+    margin: 28px 0;
+  }
+  #wd-directions .cabinet .envelope {
+    height: 172px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    position: relative;
+    display: grid;
+    place-items: center;
+    box-shadow:
+      5px 5px 0 var(--paper),
+      6px 6px 0 var(--line);
+  }
+  #wd-directions .cabinet .envelope:before {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    border: 1px solid var(--line);
+  }
+  #wd-directions .cabinet .seal {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--onaccent);
+    display: grid;
+    place-items: center;
+    font:
+      24px 'DM Serif Display',
+      serif;
+  }
+  #wd-directions .cabinet .drawer h2 {
+    font:
+      25px 'DM Serif Display',
+      serif;
+    margin: 10px 0;
+  }
+  #wd-directions .cabinet .drawer p {
+    font-size: 13px;
+    color: var(--quiet);
+    margin: 0 0 18px;
+  }
+  #wd-directions .cabinet .catalogue {
+    display: flex;
+    justify-content: space-between;
+    padding: 15px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  #wd-directions .cabinet .catalogue span {
+    color: var(--quiet);
+  }
+  #wd-directions .cabinet .collectible {
+    padding: 10px;
+    border-radius: 3px;
+    box-shadow: none;
+  }
+  #wd-directions .cabinet .collectible h2 {
+    font:
+      21px 'DM Serif Display',
+      serif;
+  }
+  #wd-directions .cabinet .resultgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #wd-directions .play {
+    --paper: light-dark(#fbf8f3, #252522);
+    --ink: light-dark(#292b2a, #f0efdf);
+    --quiet: light-dark(#63685e, #b6b8a6);
+    --surface: light-dark(#fffefa, #31322c);
+    --line: light-dark(#dedfd5, #494b3e);
+    --accent: light-dark(#d64629, #f3a48f);
+    --onaccent: light-dark(#fffefa, #33221d);
+    --soft: light-dark(#e8eec8, #41482b);
+    --radius: 24px;
+  }
+  #wd-directions .play header {
+    padding: 26px 38px;
+    display: flex;
+    gap: 25px;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #wd-directions .play nav {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 40px;
+    padding: 4px;
+  }
+  #wd-directions .play nav button {
+    border-radius: 30px;
+  }
+  #wd-directions .play .playbody {
+    padding: 25px 38px 35px;
+  }
+  #wd-directions .play .playhero {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 35px;
+    align-items: center;
+  }
+  #wd-directions .play h1 {
+    font:
+      600 59px/1.02 'Space Grotesk',
+      sans-serif;
+    letter-spacing: -3.5px;
+    margin: 20px 0;
+  }
+  #wd-directions .play h1 span {
+    display: inline-block;
+    color: var(--accent);
+  }
+  #wd-directions .play .sub {
+    font-size: 14px;
+    margin: 12px 0 26px;
+  }
+  #wd-directions .play .playstage {
+    height: 340px;
+    position: relative;
+    border-radius: 50% 50% 43% 43%;
+    background: var(--soft);
+    display: grid;
+    place-items: center;
+  }
+  #wd-directions .play .playstage .collectible {
+    transform: rotate(10deg);
+    width: 197px;
+    box-shadow: 9px 10px 0 -3px var(--ink);
+  }
+  #wd-directions .play .burst {
+    position: absolute;
+    top: 8px;
+    right: 5px;
+    transform: rotate(14deg);
+    background: var(--accent);
+    color: var(--onaccent);
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.3;
+  }
+  #wd-directions .play .playbottom {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-top: 35px;
+  }
+  #wd-directions .play .playtile {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: var(--surface);
+  }
+  #wd-directions .play .playtile h2 {
+    font-size: 17px;
+    margin-bottom: 3px;
+  }
+  #wd-directions .play .playtile p {
+    color: var(--quiet);
+    font-size: 12px;
+  }
+  #wd-directions .play .bigglyph {
+    font:
+      40px 'DM Serif Display',
+      serif;
+    color: var(--accent);
+  }
+  #wd-directions .wd [hidden] {
+    display: none !important;
+  }
+  #wd-directions .wd .reveal {
+    padding: 30px 0 0;
+  }
+  #wd-directions .wd .reveal h2 {
+    font-size: 22px;
+    margin-bottom: 20px;
+  }
+  #wd-directions .wd .empty {
+    color: var(--quiet);
+    padding: 30px 0;
+  }
+  #wd-directions .wd .demo-note {
+    color: var(--quiet);
+    font-size: 11px;
+    padding-top: 24px;
+  }
+  #wd-directions .wd .icon {
+    width: 18px;
+    height: 18px;
+  }
+  @media (max-width: 760px) {
+    #wd-directions .wd {
+      min-height: 900px;
+    }
+    #wd-directions .atlas header,
+    #wd-directions .play header {
+      padding: 22px;
+      flex-wrap: wrap;
+    }
+    #wd-directions .atlas header nav,
+    #wd-directions .play header nav {
+      order: 3;
+      width: 100%;
+    }
+    #wd-directions .atlas .hero {
+      padding: 35px 28px;
+      grid-template-columns: 1fr 1fr;
+    }
+    #wd-directions .atlas h1 {
+      font-size: 45px;
+    }
+    #wd-directions .atlas .fan .collectible {
+      width: 155px;
+    }
+    #wd-directions .atlas .fan .collectible:first-child {
+      transform: rotate(-12deg) translate(-30px, 0);
+    }
+    #wd-directions .atlas .fan .collectible:last-child {
+      transform: rotate(8deg) translate(22px, 0);
+    }
+    #wd-directions .atlas .bottom {
+      margin: 0 24px;
+      padding-left: 0;
+      padding-right: 0;
+    }
+    #wd-directions .cabinet {
+      grid-template-columns: 155px 1fr;
+    }
+    #wd-directions .cabinet aside {
+      padding: 26px 15px;
+    }
+    #wd-directions .cabinet .brand {
+      font-size: 22px;
+    }
+    #wd-directions .cabinet .cabinetbody {
+      padding: 28px 22px;
+    }
+    #wd-directions .cabinet .drawer {
+      grid-template-columns: 90px 1fr;
+      gap: 20px;
+      padding: 18px;
+    }
+    #wd-directions .cabinet .envelope {
+      height: 145px;
+    }
+    #wd-directions .cabinet h1 {
+      font-size: 37px;
+    }
+    #wd-directions .play .playbody {
+      padding: 20px 26px;
+    }
+    #wd-directions .play h1 {
+      font-size: 48px;
+    }
+    #wd-directions .play .playhero {
+      gap: 18px;
+    }
+    #wd-directions .play .playstage .collectible {
+      width: 175px;
+    }
+    #wd-directions .wd .page {
+      padding: 28px;
+    }
+    #wd-directions .wd .resultgrid {
+      gap: 12px;
+    }
+    #wd-directions .wd .collectible h2 {
+      font-size: 16px;
+    }
+  }
+  @media (max-width: 540px) {
+    #wd-directions .wd {
+      min-height: 1080px;
+    }
+    #wd-directions .wd .account {
+      gap: 10px;
+    }
+    #wd-directions .atlas .hero,
+    #wd-directions .play .playhero {
+      grid-template-columns: 1fr;
+    }
+    #wd-directions .atlas h1,
+    #wd-directions .play h1 {
+      font-size: 46px;
+    }
+    #wd-directions .atlas .fan {
+      height: 290px;
+    }
+    #wd-directions .atlas .fan .collectible {
+      width: 175px;
+    }
+    #wd-directions .atlas .fan .collectible:first-child {
+      transform: rotate(-12deg) translate(-50px, 0);
+    }
+    #wd-directions .atlas .fan .collectible:last-child {
+      transform: rotate(8deg) translate(42px, 0);
+    }
+    #wd-directions .atlas .bottom,
+    #wd-directions .play .playbottom {
+      grid-template-columns: 1fr;
+      gap: 22px;
+    }
+    #wd-directions .atlas .bottom {
+      padding-top: 22px;
+    }
+    #wd-directions .wd .sub {
+      margin: 14px 0 20px;
+    }
+    #wd-directions .wd .resultgrid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    #wd-directions .wd .resultgrid .art {
+      height: 135px;
+    }
+    #wd-directions .wd .stats {
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    #wd-directions .wd .collectionhead {
+      align-items: start;
+      flex-direction: column;
+    }
+    #wd-directions .orbit {
+      grid-template-columns: 1fr;
+    }
+    #wd-directions .orbit aside {
+      flex-direction: row;
+      padding: 18px;
+      gap: 16px;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    #wd-directions .orbit aside nav {
+      flex-direction: row;
+      gap: 5px;
+      margin-left: auto;
+    }
+    #wd-directions .orbit aside nav button {
+      padding: 7px;
+      width: 55px;
+    }
+    #wd-directions .orbit aside .avatar {
+      display: none;
+    }
+    #wd-directions .orbit header {
+      padding: 20px;
+    }
+    #wd-directions .orbit .orbitbody {
+      padding: 25px 22px;
+    }
+    #wd-directions .orbit h1 {
+      font-size: 36px;
+    }
+    #wd-directions .orbit .cosmos {
+      height: 320px;
+    }
+    #wd-directions .orbit .orbitline {
+      width: 270px;
+      height: 155px;
+    }
+    #wd-directions .orbit .orbitline.two {
+      width: 235px;
+      height: 245px;
+    }
+    #wd-directions .orbit .footnote {
+      flex-direction: column;
+      gap: 12px;
+    }
+    #wd-directions .cabinet {
+      grid-template-columns: 1fr;
+    }
+    #wd-directions .cabinet aside {
+      padding: 20px;
+      flex-direction: row;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    #wd-directions .cabinet nav {
+      flex-direction: row;
+    }
+    #wd-directions .cabinet nav button {
+      padding: 9px;
+    }
+    #wd-directions .cabinet nav span,
+    #wd-directions .cabinet .asidebottom {
+      display: none;
+    }
+    #wd-directions .cabinet header {
+      padding: 20px;
+    }
+    #wd-directions .cabinet .cabinetbody {
+      padding: 28px 22px;
+    }
+    #wd-directions .cabinet .drawer {
+      grid-template-columns: 80px 1fr;
+      gap: 18px;
+      padding: 17px;
+    }
+    #wd-directions .cabinet .drawer h2 {
+      font-size: 22px;
+    }
+    #wd-directions .cabinet .primary {
+      padding: 13px;
+      gap: 10px;
+    }
+    #wd-directions .play header {
+      padding: 22px;
+    }
+    #wd-directions .play .playbody {
+      padding: 12px 22px 30px;
+    }
+    #wd-directions .play .playstage {
+      height: 315px;
+      max-width: 310px;
+      width: 100%;
+      margin: auto;
+    }
+    #wd-directions .play .playbottom {
+      margin-top: 25px;
+    }
+    #wd-directions .wd .page {
+      padding: 25px 20px;
+    }
+    #wd-directions .wd .cardmeta {
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+  }
+  #wd-directions .wd > div {
+    min-width: 0;
+  }
+  @media (max-width: 380px) {
+    #wd-directions .cabinet .drawer {
+      grid-template-columns: 1fr;
+    }
+    #wd-directions .cabinet .envelope {
+      width: 95px;
+      height: 120px;
+      margin: 0 auto 8px;
+    }
+    #wd-directions .cabinet .drawer .primary {
+      width: 100%;
+    }
+    #wd-directions .wd .account {
+      font-size: 12px;
+    }
+    #wd-directions .wd .brand {
+      font-size: 21px;
+    }
+    #wd-directions .wd .resultgrid {
+      grid-template-columns: 1fr;
+    }
+    #wd-directions .wd .resultgrid .art {
+      height: 170px;
+    }
+  }
+  @media (pointer: coarse) {
+    #wd-directions .wd button {
+      min-height: 44px;
+    }
+    #wd-directions .wd input {
+      font-size: 16px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #wd-directions .wd .primary {
+      transition: transform 0.16s;
+    }
+    #wd-directions .wd .primary:active {
+      transform: translateY(2px);
+    }
+  }
+</style>
+<div id="wd-directions" class="viz-carousel" aria-label="WikiDecks redesign directions">
+  <section data-variant="Atlas" aria-label="Atlas editorial design">
+    <div class="wd atlas" aria-label="Atlas design">
+      <header>
+        <div class="brand"><span class="brandmark" aria-hidden="true"></span>WikiDecks</div>
+        <nav aria-label="Atlas navigation">
+          <button class="cursor-interaction" data-view="packs" aria-pressed="true">Packs</button
+          ><button class="cursor-interaction" data-view="collection" aria-pressed="false">
+            Collection
+          </button>
+        </nav>
+        <div class="account"><span>◈ 2,480</span><span class="avatar">A</span></div>
+      </header>
+      <div data-screen="packs">
+        <div class="hero">
+          <div>
+            <p class="eyebrow">A little curiosity, every day</p>
+            <h1>The world.<br />In your <em>hands.</em></h1>
+            <p class="sub">
+              Discover something extraordinary.<br />Five Wikipedia cards. One new obsession.
+            </p>
+            <button class="primary cursor-interaction" data-open>
+              Open a free pack <span aria-hidden="true">↗</span>
+            </button>
+            <p class="stock"><span class="stockdot"></span>10 packs ready · 5 cards per pack</p>
+          </div>
+          <div class="fan" data-cards="fuji,saturn"></div>
+        </div>
+        <div class="bottom">
+          <div class="minirow">
+            <div class="miniart" aria-hidden="true">W</div>
+            <div>
+              <p class="eyebrow">The standard collection</p>
+              <h2>Expect the unexpected.</h2>
+              <p>Art, science, places, and everything between.</p>
+            </div>
+          </div>
+          <div>
+            <p class="eyebrow">Your collection</p>
+            <h2>A world worth keeping.</h2>
+            <button class="textbutton cursor-interaction" data-view="collection">
+              Explore your cards <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="page" data-screen="collection" hidden></div>
+      <div class="page reveal" data-screen="reveal" hidden aria-live="polite"></div>
+    </div>
+  </section>
+  <section data-variant="Orbit" aria-label="Orbit discovery design" hidden>
+    <div class="wd orbit" aria-label="Orbit design">
+      <aside>
+        <span class="brandmark" aria-label="WikiDecks"></span>
+        <nav aria-label="Orbit navigation">
+          <button class="cursor-interaction" data-view="packs" aria-pressed="true">
+            <i class="icon" data-lucide="layers" aria-hidden="true"></i>Packs</button
+          ><button class="cursor-interaction" data-view="collection" aria-pressed="false">
+            <i class="icon" data-lucide="grid-2x2" aria-hidden="true"></i>Cards
+          </button>
+        </nav>
+        <span class="avatar">A</span>
+      </aside>
+      <div>
+        <header>
+          <div class="brand">WikiDecks</div>
+          <div class="account">◈ 2,480</div>
+        </header>
+        <div class="orbitbody" data-screen="packs">
+          <p class="eyebrow">Your next discovery awaits</p>
+          <h1>Stay curious.<br />Find something rare.</h1>
+          <p class="sub">A universe of knowledge. Five cards at a time.</p>
+          <div class="cosmos">
+            <div class="orbitline"></div>
+            <div class="orbitline two"></div>
+            <div class="pack">
+              <small>WIKIDECKS</small
+              ><span class="packlogo">W<span style="font-size: 24px">✦</span></span
+              ><b>The discovery pack</b>
+            </div>
+          </div>
+          <button class="primary cursor-interaction" data-open>
+            Open a free pack <span aria-hidden="true">↗</span>
+          </button>
+          <p class="stock"><span class="stockdot"></span>10 / 10 packs ready</p>
+          <div class="footnote">
+            <span>Five cards. Six rarities. Endless possibilities.</span
+            ><button class="textbutton cursor-interaction" data-view="collection">
+              View collection →
+            </button>
+          </div>
+        </div>
+        <div class="page" data-screen="collection" hidden></div>
+        <div class="page reveal" data-screen="reveal" hidden aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+  <section data-variant="Cabinet" aria-label="Cabinet archival design" hidden>
+    <div class="wd cabinet" aria-label="Cabinet design">
+      <aside>
+        <div class="brand">WikiDecks.</div>
+        <div>
+          <p class="eyebrow" style="margin-bottom: 18px">The collector's index</p>
+          <nav aria-label="Cabinet navigation">
+            <button class="cursor-interaction" data-view="packs" aria-pressed="true">
+              <span>01</span>Discover</button
+            ><button class="cursor-interaction" data-view="collection" aria-pressed="false">
+              <span>02</span>Collection
+            </button>
+          </nav>
+        </div>
+        <div class="asidebottom">
+          A collection of<br />remarkable things.<br /><br />Made for curious minds.
+        </div>
+      </aside>
+      <div>
+        <header><span>Welcome back, Alex.</span><span>◈ 2,480</span></header>
+        <div class="cabinetbody" data-screen="packs">
+          <p class="eyebrow">The daily discovery</p>
+          <h1>A cabinet of<br />curiosities. Yours.</h1>
+          <p class="sub">
+            Gather the remarkable, the unexpected, the wonderfully ordinary. One card at a time.
+          </p>
+          <div class="drawer">
+            <div class="envelope" aria-hidden="true"><span class="seal">W</span></div>
+            <div>
+              <p class="eyebrow">Standard pack · 5 cards</p>
+              <h2>Something to uncover.</h2>
+              <p>From the pages of Wikipedia to your collection.</p>
+              <button class="primary cursor-interaction" data-open>
+                Unseal a free pack <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </div>
+          <p class="stock"><span class="stockdot"></span>10 packs waiting to be discovered</p>
+          <div style="margin-top: 32px">
+            <p class="eyebrow">Inside the collection</p>
+            <div class="catalogue">Natural wonders <span>Mount Fuji · Rare</span></div>
+            <div class="catalogue">Beyond our world <span>Saturn · Ultra rare</span></div>
+            <button class="textbutton cursor-interaction" data-view="collection">
+              Browse your catalogue →
+            </button>
+          </div>
+        </div>
+        <div class="page" data-screen="collection" hidden></div>
+        <div class="page reveal" data-screen="reveal" hidden aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+  <section data-variant="Playground" aria-label="Playground friendly design" hidden>
+    <div class="wd play" aria-label="Playground design">
+      <header>
+        <div class="brand"><span class="brandmark" aria-hidden="true"></span>WikiDecks</div>
+        <nav aria-label="Playground navigation">
+          <button class="cursor-interaction" data-view="packs" aria-pressed="true">Discover</button
+          ><button class="cursor-interaction" data-view="collection" aria-pressed="false">
+            My cards
+          </button>
+        </nav>
+        <div class="account">◈ 2,480 <span class="avatar">A</span></div>
+      </header>
+      <div class="playbody" data-screen="packs">
+        <div class="playhero">
+          <div>
+            <p class="eyebrow">Big world. Little cards.</p>
+            <h1>Feed your<br /><span>curiosity.</span></h1>
+            <p class="sub">
+              Your next favourite thing is in here.<br />Collect the world, five cards at a time.
+            </p>
+            <button class="primary cursor-interaction" data-open>
+              Let's open a pack <span aria-hidden="true">↗</span>
+            </button>
+            <p class="stock"><span class="stockdot"></span>10 free packs ready to go</p>
+          </div>
+          <div class="playstage">
+            <div data-cards="wave"></div>
+            <div class="burst">Oh,<br />that's a keeper.</div>
+          </div>
+        </div>
+        <div class="playbottom">
+          <div class="playtile">
+            <div>
+              <h2>Good things come in fives.</h2>
+              <p>Every pack is a new rabbit hole.</p>
+            </div>
+            <span class="bigglyph" aria-hidden="true">5</span>
+          </div>
+          <div class="playtile">
+            <div>
+              <h2>A very you collection.</h2>
+              <button class="textbutton cursor-interaction" data-view="collection">
+                Meet your cards →
+              </button>
+            </div>
+            <span class="bigglyph" aria-hidden="true">✳</span>
+          </div>
+        </div>
+      </div>
+      <div class="page" data-screen="collection" hidden></div>
+      <div class="page reveal" data-screen="reveal" hidden aria-live="polite"></div>
+    </div>
+  </section>
+</div>
+<script>
+  (() => {
+    const root = document.getElementById('wd-directions');
+    const cards = {
+      saturn: { name: 'Saturn', category: 'Astronomy', rarity: 'UR', atk: '8,420', def: '6,180' },
+      fuji: { name: 'Mount Fuji', category: 'Geography', rarity: 'R', atk: '4,860', def: '3,720' },
+      wave: { name: 'The Great Wave', category: 'Art', rarity: 'SR', atk: '6,240', def: '4,510' },
+      temple: {
+        name: 'The Pantheon',
+        category: 'Architecture',
+        rarity: 'R',
+        atk: '5,120',
+        def: '4,060',
+      },
+    };
+    const card = (id) => {
+      const c = cards[id];
+      return `<article class="collectible" aria-label="${c.name}, ${c.rarity}"><div class="art ${id}" aria-hidden="true"></div><h2>${c.name}</h2><div class="cardmeta"><span>${c.category}</span><span class="rarity">${c.rarity}</span></div><div class="stats"><div><span>ATK</span> ${c.atk}</div><div><span>DEF</span> ${c.def}</div></div></article>`;
+    };
+    root.querySelectorAll('[data-cards]').forEach((el) => {
+      el.innerHTML = el.dataset.cards.split(',').map(card).join('');
+    });
+    root.querySelectorAll('.wd').forEach((app, index) => {
+      const collection = app.querySelector('[data-screen="collection"]');
+      collection.innerHTML =
+        '<div class="collectionhead"><div><p class="eyebrow">A world of your own</p><h1>Your collection</h1></div><span>4 cards · 3 rarities</span></div><div class="filters"><input type="search" aria-label="Search sample collection" placeholder="Find a card…"><span>All rarities</span></div><div class="resultgrid"></div><p class="empty" hidden>No cards match your search.</p><p class="demo-note">Sample cards and illustrated artwork for this design preview.</p>';
+      const grid = collection.querySelector('.resultgrid');
+      grid.innerHTML = Object.keys(cards).map(card).join('');
+      collection.querySelector('input').addEventListener('input', (e) => {
+        const term = e.target.value.toLowerCase().trim();
+        const matches = Object.keys(cards).filter((id) =>
+          cards[id].name.toLowerCase().includes(term),
+        );
+        grid.innerHTML = matches.map(card).join('');
+        collection.querySelector('.empty').hidden = matches.length > 0;
+      });
+      const reveal = app.querySelector('[data-screen="reveal"]');
+      reveal.innerHTML =
+        '<p class="eyebrow">Your discovery pack</p><h2>Five new reasons to be curious.</h2><div class="resultgrid">' +
+        ['fuji', 'saturn', 'wave', 'temple', 'fuji'].map(card).join('') +
+        '</div><button class="textbutton cursor-interaction" data-view="packs">← Back to packs</button><p class="demo-note">Sample reveal · no account activity or rewards.</p>';
+      const show = (view) => {
+        app.querySelectorAll('[data-screen]').forEach((el) => {
+          el.hidden = el.dataset.screen !== view;
+        });
+        app
+          .querySelectorAll('nav [data-view]')
+          .forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.view === view)));
+        if (window.openai?.setWidgetState) {
+          const promise = window.openai.setWidgetState({
+            modelContent: { preview: app.getAttribute('aria-label'), screen: view },
+            privateContent: null,
+          });
+          if (promise?.catch) promise.catch(() => {});
+        }
+      };
+      app.addEventListener('click', (e) => {
+        const target = e.target.closest('button');
+        if (!target) return;
+        if (target.dataset.view) show(target.dataset.view);
+        if (target.hasAttribute('data-open')) show('reveal');
+      });
+      if (globalThis.Tweak) {
+        const state = { radius: [14, 18, 3, 24][index] };
+        const tweak = new Tweak({
+          container: app,
+          onChange: () => app.style.setProperty('--radius', `${state.radius}px`),
+        });
+        tweak.addSlider(state, 'radius', { label: 'Corner radius', min: 0, max: 30, unit: 'px' });
+      }
+    });
+    if (globalThis.lucide) lucide.createIcons({ attrs: { width: 18, height: 18 } });
+  })();
+</script>

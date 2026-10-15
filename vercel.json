@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["cle1"],
+  "crons": [
+    {
+      "path": "/api/cron/auctions-settle",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/guild-weekly-reset",
+      "schedule": "0 0 * * 1"
+    },
+    {
+      "path": "/api/cron/catalogue-enrich",
+      "schedule": "0 5 * * *"
+    }
+  ],
+  "buildCommand": "npm run db:deploy && npm run build"
+}

@@ -14,19 +14,31 @@
  */
 
 import type { RarityTier } from './scoring';
+import type { CardVariant } from './cards/variants';
 
 export interface DisplayCard {
+  /** Source entry has verified ATK/rarity but no measured DEF or full profile yet. */
+  indexedOnly?: boolean;
   /** Database id when available, otherwise the wiki title. */
   id: string;
+  /** Exact owned-copy id when the viewer owns this card (including fresh pulls). */
+  userCardId?: string;
   /** Canonical Wikipedia title; the natural unique key for a card. */
   wikiTitle: string;
   displayTitle: string;
   /** Short flavour line from the Page Summary API. */
   snippet: string;
+  /**
+   * Opening paragraphs of the article (plain-text lead). Rendered as the
+   * card body with `snippet` as fallback; `undefined` (older payloads and
+   * quiz-only shapes) reads as "no lead text", so nothing ever blanks.
+   */
+  extract?: string;
   imageUrl: string | null;
   rarity: RarityTier;
   rarityLabel: string;
   raritySlug: string;
+  qScore?: number | null;
   atk: number;
   def: number;
   /** `atk + def + rarity bonus`; the headline number in the UI. */
@@ -40,6 +52,18 @@ export interface DisplayCard {
   acquiredAt: string | null;
   /** Non-empty when stats could not be fully refreshed from the APIs. */
   degraded: string[];
+  /**
+   * Moderation flag: the article's topic/imagery is sensitive. The blur
+   * switch only blurs flagged cards - `undefined` (older payloads) reads
+   * as unflagged, so nothing ever blurs by accident.
+   */
+  isSensitive?: boolean;
+  /**
+   * Pull treatment (full-art / shiny). Present on freshly opened cards and
+   * owned copies; absent on catalogue rows that never rolled one. Renderers
+   * treat a missing variant as the standard printing.
+   */
+  variant?: CardVariant;
 }
 
 /** Where a set of cards came from, so the UI can label a fallback honestly. */

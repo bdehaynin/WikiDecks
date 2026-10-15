@@ -5,32 +5,50 @@
  *
  * ## Determinism and trust
  *
- * The seed is the only thing shared with the client, and every draw is
- * reproducible from it (`lib/packs.ts`). That is what stops a "reveal my
- * cards" endpoint from being re-rolled for free by refreshing the page.
- *
- * The flip side is that a seed is *not* proof of anything. When a pack is
- * actually purchased, the server must re-derive the cards from its own seed
- * record rather than trusting seed values sent by the browser. That purchase
- * path is not built yet (see README > Known gaps); this module is the piece
- * that path will call.
+ * Rarity rolls and variants use a server-minted seed. Pack openings can add a
+ * random Wikipedia discovery to the index before dealing; the granted card
+ * ids are persisted by each route and are the source of truth for that draw.
  *
  * ## Rarity relaxation
  *
- * A pool can be empty at the top tiers — nothing in a 90-card pool may
- * currently be Legendary. Rather than fail the opening or hand out a Common
- * while labelling it Legendary, the opener walks *down* the ladder and records
- * what was actually delivered (`downgraded`). Walking down only keeps the
- * advertised pack odds honest: players never receive a rarer card than they
- * paid odds for.
+ * Draws bucket the whole catalogue by stored tier, so every bucket is
+ * stocked on a healthy catalogue. A rolled tier can still come up empty
+ * (scarce low tiers, thin catalogues): stockless rolled tiers top up from
+ * Wikipedia first (`ensurePackStock`: bounded, natural-rarity matches only,
+ * persisted as ordinary rows). A normally stocked pack also tries one fresh
+ * article from Wikipedia when its natural rarity matches a rolled slot.
+ * Whatever stays empty walks *down* the
+ * ladder toward Common and records what was actually delivered
+ * (`downgraded`). Walking down only keeps the advertised pack odds honest:
+ * players never receive a rarer card than they paid odds for. When even
+ * the walk finds nothing (no card at or below the request), the slot is
+ * left empty rather than upgraded - short packs are honest, upgrades lie.
  */
 
-import 'server-only';
+// Deliberately *not* marked `server-only`: like `server/crafting.ts`, this
+// module is imported by unit tests with mocked catalogue/minting, which the
+// marker would forbid. It still only ever runs server-side (pack routes
+// import it; no client component may).
 
+import { randomUUID } from 'node:crypto';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import { createRandom, getPack, hashSeed, rollPackRarities, type PackOpening } from '@/lib/packs';
+import {
+  createRandom,
+  ensureMinimumRarity,
+  STANDARD_BOOSTER_CARD_COUNT,
+  STANDARD_BOOSTER_DEFINITION,
+  STANDARD_BOOSTER_GUARANTEED_MINIMUM,
+  getPack,
+  hashSeed,
+  rollBoosterRarities,
+  rollPackRarities,
+  type PackDefinition,
+  type PackOpening,
+} from '@/lib/packs';
 
-import { getCatalogueCards, type DisplayCard } from './cards';
+import { getPackDrawPool, type DisplayCard } from './cards';
+import { finalizePackLineup } from '@/lib/packs/generation';
+import { ensurePackStock, mintPackDiscoveryCard } from './pack-resolver';
 
 export type { PackOpening } from '@/lib/packs';
 
@@ -53,21 +71,23 @@ function randomItem<T>(items: readonly T[], random: () => number): T {
 /**
  * Pick one unused card at or below `desired`.
  *
- * Falls back to any unused card when the ladder is exhausted, and finally to
- * recycling a card already pulled — real packs do contain duplicates, and
- * showing one beats rendering an empty slot.
+ * Tiers below the request fill in first (COMMON anchors the walk): a rolled
+ * Common never becomes an Uncommon, let alone a Legendary. Only when no
+ * unused copy exists at or below the request do already-pulled copies
+ * recycle - again at or below the request, so duplicates keep the packed
+ * odds honest too. Returns null only when the pool holds nothing at or
+ * below the request at all (an empty tier the top-up could not mint for).
  */
 function drawCard(
   desired: RarityTier,
   buckets: ReadonlyMap<RarityTier, DisplayCard[]>,
   used: Set<string>,
-  everyCard: readonly DisplayCard[],
   random: () => number,
 ): { card: DisplayCard; tier: RarityTier } | null {
   const startIndex = RARITY_TIERS.indexOf(desired);
 
-  // 1. Walk down from the desired tier.
-  for (let i = startIndex; i < RARITY_TIERS.length; i += 1) {
+  // 1. Unused copies, desired tier first, then down toward Common.
+  for (let i = startIndex; i >= 0; i -= 1) {
     const tier = RARITY_TIERS[i] as RarityTier;
     const candidates = (buckets.get(tier) ?? []).filter((card) => !used.has(card.id));
     if (candidates.length > 0) {
@@ -75,27 +95,53 @@ function drawCard(
     }
   }
 
-  // 2. Ladder exhausted: take any unused card regardless of tier.
-  const spare = everyCard.filter((card) => !used.has(card.id));
-  if (spare.length > 0) {
-    const card = randomItem(spare, random);
-    return { card, tier: card.rarity };
-  }
-
-  // 3. Everything is used: recycle.
-  if (everyCard.length > 0) {
-    const card = randomItem(everyCard, random);
-    return { card, tier: card.rarity };
+  // 2. Everything at or below the request is used: recycle a copy rather
+  // than render an empty slot. Real packs contain duplicates, and a
+  // same-or-lower duplicate keeps the published odds a lower bound.
+  for (let i = startIndex; i >= 0; i -= 1) {
+    const tier = RARITY_TIERS[i] as RarityTier;
+    const candidates = buckets.get(tier) ?? [];
+    if (candidates.length > 0) {
+      return { card: randomItem(candidates, random), tier };
+    }
   }
 
   return null;
 }
 
+/** Count local stock per tier for top-up planning. */
+function countStock(cards: readonly { rarity: RarityTier }[]): Record<RarityTier, number> {
+  const stock = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
+    RarityTier,
+    number
+  >;
+  for (const card of cards) stock[card.rarity] += 1;
+  return stock;
+}
+
 /** Mint a fresh, human-readable seed. */
 export function newPackSeed(): string {
-  const random = Math.floor(Math.random() * 0xffffffff).toString(36);
-  const stamp = Date.now().toString(36);
-  return `${stamp}-${random}`;
+  return randomUUID();
+}
+
+/** Mint cover for stockless rolled tiers, then deal from the grown pool. */
+async function dealWithTopUps(
+  pack: PackDefinition,
+  seed: string,
+  requestedRarities: RarityTier[],
+  cards: DisplayCard[],
+  random: () => number,
+  catalogue: { source: PackOpening['source']; notice: string | null },
+): Promise<PackOpening> {
+  const { minted } = await ensurePackStock(requestedRarities, countStock(cards));
+  const pool = [...cards, ...minted];
+  const discoveryCard =
+    minted.find((card) => requestedRarities.includes(card.rarity)) ??
+    (await mintPackDiscoveryCard(requestedRarities, new Set(pool.map((card) => card.wikiTitle))));
+  if (discoveryCard && !pool.some((card) => card.id === discoveryCard.id)) {
+    pool.push(discoveryCard);
+  }
+  return dealFromRarities(pack, seed, requestedRarities, pool, random, catalogue, discoveryCard);
 }
 
 /**
@@ -106,19 +152,29 @@ export function newPackSeed(): string {
  *               previous opening exactly
  */
 export async function openPack(packId: string, seed: string = newPackSeed()): Promise<PackOpening> {
-  const pack = getPack(packId);
+  return openPackFromDefinition(getPack(packId), seed);
+}
 
-  // Ask for more than we need so duplicate draws are avoidable when the
-  // catalogue allows it.
-  const catalogue = await getCatalogueCards(pack.cardCount * 2);
+/**
+ * Open the standard booster: official drop rates with the guaranteed minimum.
+ *
+ * The standard booster is not a member of `PACKS` (it is never sold), so it
+ * opens through its own definition rather than `openPack`.
+ */
+export async function openStandardBooster(seed: string = newPackSeed()): Promise<PackOpening> {
+  const catalogue = await getPackDrawPool({
+    seed: `${STANDARD_BOOSTER_DEFINITION.id}:${seed}`,
+    maxCards: STANDARD_BOOSTER_CARD_COUNT,
+  });
 
   if (catalogue.cards.length === 0) {
     return {
-      pack,
+      pack: STANDARD_BOOSTER_DEFINITION,
       seed,
       cards: [],
       deliveredRarities: [],
       requestedRarities: [],
+      variants: [],
       downgraded: false,
       source: catalogue.source,
       notice:
@@ -127,32 +183,110 @@ export async function openPack(packId: string, seed: string = newPackSeed()): Pr
     };
   }
 
-  const everyCard = catalogue.cards;
+  const random = createRandom(hashSeed(`${STANDARD_BOOSTER_DEFINITION.id}:${seed}`));
+  const requestedRarities = ensureMinimumRarity(
+    rollBoosterRarities(STANDARD_BOOSTER_CARD_COUNT, random),
+    STANDARD_BOOSTER_GUARANTEED_MINIMUM,
+    random,
+  );
+
+  return dealWithTopUps(
+    STANDARD_BOOSTER_DEFINITION,
+    seed,
+    requestedRarities,
+    catalogue.cards,
+    random,
+    catalogue,
+  );
+}
+
+/**
+ * Shared dealing: draw concrete cards for rolled rarities with the
+ * walk-down-the-ladder rule from `drawCard`.
+ *
+ * The reveal is sorted ascending by tier (C → L): pairs are ordered together
+ * so `cards[i]`, `deliveredRarities[i]` and `requestedRarities[i]` stay
+ * aligned and the downgrade check below keeps comparing like with like.
+ */
+function dealFromRarities(
+  pack: PackDefinition,
+  seed: string,
+  requestedRarities: RarityTier[],
+  everyCard: DisplayCard[],
+  random: () => number,
+  catalogue: { source: PackOpening['source']; notice: string | null },
+  discoveryCard?: DisplayCard | null,
+): PackOpening {
   const buckets = bucketByRarity(everyCard);
-  const random = createRandom(hashSeed(`${pack.id}:${seed}`));
-
-  const requestedRarities = rollPackRarities(pack, random);
-
   const used = new Set<string>();
   const cards: DisplayCard[] = [];
   const deliveredRarities: RarityTier[] = [];
+  let discoveryUsed = false;
 
   for (const desired of requestedRarities) {
-    const drawn = drawCard(desired, buckets, used, everyCard, random);
-    if (!drawn) break;
+    // Reserve one matching rolled tier for a freshly discovered article.
+    // Because its natural rarity must equal the rolled rarity, discovery
+    // cannot alter advertised odds or upgrade a card behind the scenes.
+    const drawn =
+      !discoveryUsed && discoveryCard?.rarity === desired
+        ? { card: discoveryCard, tier: desired }
+        : drawCard(desired, buckets, used, random);
+    if (drawn?.card.id === discoveryCard?.id) discoveryUsed = true;
+    // An unfillable slot is skipped, not fatal: later requests still deal,
+    // and the `downgraded` flag below records the shortfall honestly.
+    if (!drawn) continue;
     used.add(drawn.card.id);
     cards.push(drawn.card);
     deliveredRarities.push(drawn.tier);
   }
 
+  const orderedCards = finalizePackLineup(cards, deliveredRarities, random);
+  const orderedRequested = [...requestedRarities].sort(
+    (a, b) => RARITY_TIERS.indexOf(a) - RARITY_TIERS.indexOf(b),
+  );
+
   return {
     pack,
     seed,
-    cards,
-    requestedRarities,
-    deliveredRarities,
-    downgraded: requestedRarities.some((rarity, index) => rarity !== deliveredRarities[index]),
+    cards: orderedCards.cards,
+    requestedRarities: orderedRequested,
+    deliveredRarities: orderedCards.tiers,
+    variants: orderedCards.variants,
+    downgraded: orderedRequested.some((rarity, index) => rarity !== orderedCards.tiers[index]),
     source: catalogue.source,
     notice: catalogue.notice,
   };
+}
+/**
+ * Open a pack from its definition: the shared entry for `openPack` and any
+ * future non-`PACKS` definitions.
+ */
+export async function openPackFromDefinition(
+  definition: PackDefinition,
+  seed: string = newPackSeed(),
+): Promise<PackOpening> {
+  const catalogue = await getPackDrawPool({
+    seed: `${definition.id}:${seed}`,
+    maxCards: definition.cardCount,
+  });
+
+  if (catalogue.cards.length === 0) {
+    return {
+      pack: definition,
+      seed,
+      cards: [],
+      deliveredRarities: [],
+      requestedRarities: [],
+      variants: [],
+      downgraded: false,
+      source: catalogue.source,
+      notice:
+        catalogue.notice ??
+        'The card catalogue is empty. Run `npm run db:seed` to generate cards from Wikipedia.',
+    };
+  }
+
+  const random = createRandom(hashSeed(`${definition.id}:${seed}`));
+  const requestedRarities = rollPackRarities(definition, random);
+  return dealWithTopUps(definition, seed, requestedRarities, catalogue.cards, random, catalogue);
 }

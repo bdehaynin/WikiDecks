@@ -1,0 +1,412 @@
+'use client';
+
+/**
+ * components/mobile-install-banner.tsx
+ * ---------------------------------------------------------------------------
+ * Post-login install flow: a mobile-only bottom sheet plus the OS-aware
+ * install guide it shares with the landing page.
+ *
+ * - The sheet shows once per *login* (a `sessionStorage` flag stamped at
+ *   sign-in and consumed here), 1.2 s after load, unless snoozed (3-day
+ *   `localStorage` stamp on either button), already installed (standalone
+ *   display or a completed install), on desktop, or inside a native shell.
+ * - The guide renders exactly one branch: in-app webviews get a "Copy link"
+ *   button (they cannot install at all), Android with a captured native
+ *   prompt gets an Install button, modern iOS Safari gets current Apple menu instructions,
+ *   older Safari gets the share-sheet guide; other browsers get manual
+ *   steps. "Later" (the snooze path) is always present.
+ * - `useInstallPrompt` is shared with the landing CTA so guests get the
+ *   same flow without duplicating the event wiring.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import { useSession } from 'next-auth/react';
+import { Check, Copy, Download, Share, X } from 'lucide-react';
+
+import {
+  consumeFreshLogin,
+  isInstallPromptSnoozed,
+  isStandaloneDisplay,
+  OPEN_INSTALL_PROMPT_EVENT,
+  snoozeInstallPrompt,
+} from '@/lib/pwa';
+import {
+  getIphoneSafariVersion,
+  getMobileOs,
+  isCapacitorNative,
+  isInAppBrowser,
+  type MobileOs,
+} from '@/lib/platform';
+import { cn } from '@/lib/cn';
+
+/** Minimal shape of the one-shot install event. */
+export interface DeferredInstallPrompt {
+  prompt: () => void;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+/**
+ * Capture the native install event once and report the platform.
+ * `preventDefault` suppresses Chrome's own mini-infobar so our sheet owns
+ * the moment; `appinstalled` retires the flow wherever it completes.
+ */
+export function useInstallPrompt(): {
+  deferred: DeferredInstallPrompt | null;
+  installed: boolean;
+  os: MobileOs | null;
+  inApp: boolean;
+  safariVersion: number | null;
+} {
+  const [deferred, setDeferred] = useState<DeferredInstallPrompt | null>(null);
+  const [installed, setInstalled] = useState(() => isStandaloneDisplay());
+  const [os, setOs] = useState<MobileOs | null>(null);
+  const [inApp, setInApp] = useState(false);
+  const [safariVersion, setSafariVersion] = useState<number | null>(null);
+
+  useEffect(() => {
+    const ua = window.navigator.userAgent;
+    setOs(getMobileOs(ua, window.navigator.maxTouchPoints ?? 0));
+    setInApp(isInAppBrowser(ua));
+    setSafariVersion(getIphoneSafariVersion(ua));
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setDeferred(event as unknown as DeferredInstallPrompt);
+    };
+    const onInstalled = () => {
+      setInstalled(true);
+      setDeferred(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  return { deferred, installed, os, inApp, safariVersion };
+}
+
+/**
+ * OS-aware install instructions: exactly one branch renders. Android with
+ * a captured prompt never lands here (the native Install button runs
+ * instead); the modal covers in-app dead ends, the iOS five-step and the
+ * two-step fallback.
+ */
+export function InstallGuideModal({
+  os,
+  inApp,
+  safariVersion,
+  canPromptNatively,
+  onNativeInstall,
+  onClose,
+}: {
+  os: MobileOs | null;
+  inApp: boolean;
+  safariVersion: number | null;
+  canPromptNatively: boolean;
+  /** Runs the captured native prompt; null when the browser withheld it. */
+  onNativeInstall: (() => void) | null;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  async function copyLink() {
+    try {
+      await window.navigator.clipboard.writeText(window.location.origin);
+      setCopied(true);
+    } catch {
+      // No clipboard (or denied): the origin stays visible for manual copy.
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      role="presentation"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Install WikiDecks"
+        className="w-full max-w-md space-y-4 rounded-t-2xl bg-zinc-950 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-white/10 sm:rounded-2xl sm:pb-5"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-white">Install WikiDecks</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+        {inApp ? (
+          <>
+            <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
+              <li>
+                This page is open inside another app, which does not allow installation. Open its
+                menu and tap <strong>&ldquo;Open in browser&rdquo;</strong>, or copy the link into{' '}
+                {os === 'ios' ? 'Safari' : 'Chrome'}.
+              </li>
+              <li className="font-mono text-xs tabular-nums text-slate-400">
+                {typeof window !== 'undefined' ? window.location.origin : ''}
+              </li>
+            </ol>
+            <button
+              type="button"
+              onClick={() => void copyLink()}
+              className="btn-primary inline-flex w-full items-center justify-center gap-2"
+            >
+              {copied ? (
+                <Check className="h-4 w-4" aria-hidden />
+              ) : (
+                <Copy className="h-4 w-4" aria-hidden />
+              )}
+              {copied ? 'Link copied' : 'Copy the link'}
+            </button>
+          </>
+        ) : os === 'android' && canPromptNatively && onNativeInstall ? (
+          <button
+            type="button"
+            onClick={onNativeInstall}
+            className="btn-primary inline-flex w-full items-center justify-center gap-2"
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            Install
+          </button>
+        ) : os === 'ios' && (safariVersion ?? 0) >= 26 ? (
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
+            <li>
+              Tap the {safariVersion && safariVersion >= 27 ? 'Page Menu' : 'More'} button, then
+              choose <strong>Share</strong>. With a top or bottom toolbar, tap the Share icon{' '}
+              <Share className="inline h-4 w-4" aria-hidden /> directly.
+            </li>
+            <li>
+              Scroll down and choose <strong>Add to Home Screen</strong>. If the option is missing,
+              tap <strong>Edit Actions</strong> at the bottom of the list to enable it.
+            </li>
+            <li>
+              Turn on <strong>Open as Web App</strong>.
+            </li>
+            <li>
+              Tap <strong>Add</strong>.
+            </li>
+          </ol>
+        ) : (
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
+            {os === 'ios' ? (
+              <>
+                <li>
+                  Open this page in Safari, then tap the Share icon{' '}
+                  <Share className="inline h-4 w-4" aria-hidden />. Depending on your toolbar, you
+                  may need to open its menu first.
+                </li>
+                <li>
+                  Scroll down and choose <strong>&ldquo;Add to Home Screen&rdquo;</strong>.
+                </li>
+                <li>
+                  Enable <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.
+                </li>
+              </>
+            ) : (
+              <>
+                <li>Open the browser menu (⋮ at the top right).</li>
+                <li>
+                  Choose <strong>Install and create shortcut</strong>, then <strong>Install</strong>
+                  . Older browser versions may call this <strong>Add to Home screen</strong>.
+                </li>
+              </>
+            )}
+          </ol>
+        )}
+        {os === 'ios' && !inApp ? (
+          <p className="mb-5 text-xs text-slate-500">
+            Then open WikiDecks from your home screen and sign in once.
+          </p>
+        ) : null}
+        <button type="button" onClick={onClose} className="btn-ghost w-full">
+          Later
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Post-login mobile bottom sheet (English copy). */
+export function MobileInstallBanner() {
+  const { status } = useSession();
+  const { deferred, installed, os, inApp, safariVersion } = useInstallPrompt();
+  const [visible, setVisible] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  useEffect(() => {
+    if (isCapacitorNative()) return;
+    if (status !== 'authenticated') return;
+    // Once per login, 1.2 s after load - never per page view.
+    const timer = window.setTimeout(() => {
+      if (installed || isStandaloneDisplay()) return;
+      if (os === null) return;
+      if (!consumeFreshLogin()) return;
+      if (isInstallPromptSnoozed()) return;
+      setVisible(true);
+    }, 1200);
+    const onDemand = () => {
+      if (installed) return;
+      setVisible(true);
+    };
+    window.addEventListener(OPEN_INSTALL_PROMPT_EVENT, onDemand);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(OPEN_INSTALL_PROMPT_EVENT, onDemand);
+    };
+  }, [status, installed, os]);
+
+  const dismiss = useCallback(() => {
+    snoozeInstallPrompt();
+    setVisible(false);
+  }, []);
+
+  const nativeInstall = useCallback(() => {
+    if (!deferred) return;
+    deferred.prompt();
+    void deferred.userChoice
+      .then((choice) => {
+        if (choice.outcome === 'accepted') dismiss();
+        else setGuideOpen(true);
+      })
+      .catch(() => setGuideOpen(true));
+  }, [deferred, dismiss]);
+
+  async function install() {
+    if (deferred) {
+      nativeInstall();
+      return;
+    }
+    setGuideOpen(true);
+  }
+
+  if (!visible) return null;
+
+  return (
+    <>
+      <div
+        className="fixed inset-x-0 bottom-0 z-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] lg:hidden"
+        role="dialog"
+        aria-label="Install WikiDecks"
+      >
+        <div className="rounded-2xl bg-zinc-950 p-4 shadow-card ring-1 ring-white/10">
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/40"
+            >
+              <Download className="h-5 w-5 text-emerald-400" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                App
+              </span>
+              <span className="block text-base font-bold text-white">Install WikiDecks</span>
+            </span>
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label="Close"
+              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-5 w-5" aria-hidden />
+            </button>
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-slate-400">
+            Launch WikiDecks from your home screen and play in a dedicated app window.
+          </p>
+          <button
+            type="button"
+            onClick={() => void install()}
+            className={cn(
+              'mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5',
+              'text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01]',
+            )}
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            Install
+          </button>
+          <button
+            type="button"
+            onClick={dismiss}
+            className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
+          >
+            Later
+          </button>
+        </div>
+      </div>
+      {guideOpen ? (
+        <InstallGuideModal
+          os={os}
+          inApp={inApp}
+          safariVersion={safariVersion}
+          canPromptNatively={deferred !== null}
+          onNativeInstall={deferred ? nativeInstall : null}
+          onClose={() => {
+            dismiss();
+            setGuideOpen(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Landing-page install CTA: opens the same OS-aware flow for visitors
+ * (native prompt when captured, guide modal otherwise).
+ */
+export function LandingInstallCta() {
+  const { deferred, os, inApp, safariVersion } = useInstallPrompt();
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  function install() {
+    if (deferred) {
+      deferred.prompt();
+      void deferred.userChoice.catch(() => setGuideOpen(true));
+      return;
+    }
+    setGuideOpen(true);
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void install()}
+        className="btn-ghost"
+        title="Add WikiDecks to your home screen"
+      >
+        <Download className="h-4 w-4" aria-hidden />
+        Install app
+      </button>
+      {guideOpen ? (
+        <InstallGuideModal
+          os={os}
+          inApp={inApp}
+          safariVersion={safariVersion}
+          canPromptNatively={deferred !== null}
+          onNativeInstall={
+            deferred
+              ? () => {
+                  deferred.prompt();
+                  void deferred.userChoice.catch(() => {});
+                }
+              : null
+          }
+          onClose={() => setGuideOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+}

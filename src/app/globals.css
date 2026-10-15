@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -18,27 +19,31 @@
   }
 
   body {
-    @apply bg-surface text-slate-200 antialiased;
+    @apply bg-surface text-slate-100 antialiased;
     background-image:
-      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(59, 130, 246, 0.12), transparent),
-      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(168, 85, 247, 0.08), transparent);
+      radial-gradient(ellipse 70% 45% at 85% -10%, rgba(52, 211, 153, 0.1), transparent),
+      radial-gradient(ellipse 50% 40% at 0% 20%, rgba(198, 167, 242, 0.06), transparent);
     background-attachment: fixed;
   }
 
-  /* Keyboard focus must always be visible — this is a keyboard-navigable game. */
+  h1, h2, h3 {
+    @apply font-display tracking-tight;
+  }
+
+  /* Keyboard focus must always be visible - this is a keyboard-navigable game. */
   :focus-visible {
-    @apply outline-none ring-2 ring-blue-400 ring-offset-2 ring-offset-surface;
+    @apply outline-none ring-2 ring-emerald-400 ring-offset-2 ring-offset-surface;
   }
 
   ::selection {
-    @apply bg-blue-500/30 text-white;
+    @apply bg-emerald-400/30 text-white;
   }
 }
 
 @layer components {
   /* Panel used for every raised block in the app. */
   .panel {
-    @apply rounded-xl border border-surface-border bg-surface-raised/70 shadow-card backdrop-blur-sm;
+    @apply rounded-2xl border border-surface-border bg-surface-raised/70 shadow-card backdrop-blur-sm;
   }
 
   .panel-header {
@@ -50,54 +55,23 @@
   }
 
   .btn-primary {
-    @apply btn bg-blue-600 text-white hover:bg-blue-500;
+    @apply btn bg-emerald-400 text-slate-900 hover:bg-emerald-300;
   }
 
   .btn-ghost {
     @apply btn border border-surface-border text-slate-300 hover:bg-surface-raised hover:text-white;
   }
-
-  /*
-   * Rarity-tinted card frame. `--rarity` is set inline per card, so one class
-   * covers all six tiers instead of maintaining six near-identical blocks.
-   *
-   * `color-mix()` requires an explicit colour space (`in srgb`). Omitting it
-   * makes the whole declaration invalid, and the border silently falls back to
-   * `currentColor` — which defeats the entire point of the frame.
-   */
-  .card-frame {
-    --rarity: theme('colors.rarity.common.DEFAULT');
-    --rarity-glow: theme('colors.rarity.common.glow');
-
-    @apply relative overflow-hidden rounded-xl border bg-surface-raised transition-transform duration-200 ease-out;
-    border-color: color-mix(in srgb, var(--rarity) 55%, transparent);
-  }
-
-  /* Inner glow, tinted by the same custom property. */
-  .card-frame::after {
-    content: '';
-    @apply pointer-events-none absolute inset-0 rounded-xl;
-    box-shadow: inset 0 0 28px -6px var(--rarity-glow);
-  }
-
-  /* Top-edge highlight: the clearest single glance signal of a card's tier. */
-  .card-frame::before {
-    content: '';
-    @apply pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5;
-    background: linear-gradient(
-      to right,
-      transparent,
-      color-mix(in srgb, var(--rarity) 90%, transparent),
-      transparent
-    );
-  }
-
-  .card-frame:hover {
-    @apply -translate-y-1 shadow-card-hover;
-  }
 }
 
 @layer utilities {
+  /* "blue" is now 1a's emerald, which is too light for white text to sit on. */
+  html.dark .bg-blue-500,
+  html.dark .bg-blue-600,
+  html:not(.dark) .bg-blue-500,
+  html:not(.dark) .bg-blue-600 {
+    color: #0f172a;
+  }
+
   /* Horizontal scroll strip that still works without JS. */
   .scrollbar-none {
     scrollbar-width: none;
@@ -105,6 +79,145 @@
 
   .scrollbar-none::-webkit-scrollbar {
     display: none;
+  }
+
+  /* Landing hero: the card strip loops smoothly forever (the row is
+     rendered twice, so -50% is one exact copy). Hovering a card pauses
+     the track in place so visitors can inspect it without chasing it. */
+  .landing-marquee {
+    animation: landing-marquee 76s linear infinite;
+    will-change: transform;
+  }
+
+  .landing-marquee:hover {
+    animation-play-state: paused;
+  }
+
+  @keyframes landing-marquee {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(-50%, 0, 0);
+    }
+  }
+}
+
+/*
+ * Light chrome (`html` without the `dark` class): brighten the app shell
+ * while collectibles keep their dark physical styling (cards, rarity
+ * pills, badges and overlays paint their own backgrounds and keep their
+ * authored text). Surfaces first, then the text scale for copy that sits
+ * directly on those surfaces - elements carrying their own colourful
+ * background are excluded so white-on-colour pairings survive.
+ *
+ * Lives in the `utilities` layer (not `base`): these selectors must beat
+ * Tailwind's own utilities, and layers outrank specificity.
+ */
+@layer utilities {
+  html:not(.dark) {
+    color-scheme: light;
+  }
+
+  html:not(.dark) body {
+    @apply bg-slate-100 text-slate-800;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(52, 211, 153, 0.1), transparent),
+      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(52, 211, 153, 0.07), transparent);
+  }
+
+  html:not(.dark) :focus-visible {
+    @apply ring-offset-slate-100;
+  }
+
+  html:not(.dark) ::selection {
+    @apply bg-blue-500/25 text-slate-900;
+  }
+
+  html:not(.dark) .panel {
+    @apply border-slate-200 bg-white/90 text-slate-800 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.25)];
+  }
+
+  html:not(.dark) .btn-ghost {
+    @apply border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-900;
+  }
+
+  html:not(.dark) .bg-surface {
+    background-color: #f1f5f9;
+  }
+
+  html:not(.dark) .bg-surface-raised {
+    background-color: #ffffff;
+  }
+
+  html:not(.dark) .bg-surface-sunken {
+    background-color: #e8edf3;
+  }
+
+  html:not(.dark) .bg-zinc-950 {
+    background-color: #ffffff;
+  }
+
+  html:not(.dark) .border-surface-border,
+  html:not(.dark) .divide-surface-border > * + *,
+  html:not(.dark) .ring-surface-border {
+    border-color: #d7dee8;
+  }
+
+  html:not(.dark) .ring-surface-sunken {
+    --tw-ring-color: #e8edf3;
+  }
+
+  /* Active/selected states that were tuned for dark wells: keep them
+     readable with their authored light text. */
+  html:not(.dark) .bg-white\/10 {
+    background-color: rgb(15 23 42 / 0.16);
+  }
+
+  html:not(.dark) .bg-blue-500\/10 {
+    background-color: rgb(59 130 246 / 0.16);
+  }
+
+  /* Selected tabs and raised selections: the surface turns light, so the
+     selection text must turn dark with it. */
+  html:not(.dark) .bg-surface-raised.text-white,
+  html:not(.dark) .bg-surface-sunken.text-white,
+  html:not(.dark) .bg-surface.text-white,
+  html:not(.dark) .bg-zinc-950.text-white {
+    color: #0f172a;
+  }
+
+  /* Hairline rings tuned for dark chrome. */
+  html:not(.dark) .ring-white\/10 {
+    --tw-ring-color: rgb(15 23 42 / 0.14);
+  }
+
+  html:not(.dark) .ring-white\/20,
+  html:not(.dark) .ring-white\/30 {
+    --tw-ring-color: rgb(15 23 42 / 0.22);
+  }
+
+  /*
+   * Text sitting on inherited (now light) surfaces. Elements painting
+   * their own background (`bg-*`, gradients, overlays) keep their
+   * authored light text - white-on-colour pairings (buttons, pills,
+   * badges, scrims) survive untouched. Variant-only prefixes
+   * (`hover:bg-*`) never match: the `bg-` must start the attribute or
+   * follow a space.
+   */
+  html:not(.dark) .text-white:not([class^='bg-']):not([class*=' bg-']),
+  html:not(.dark) .text-slate-100:not([class^='bg-']):not([class*=' bg-']),
+  html:not(.dark) .text-slate-200:not([class^='bg-']):not([class*=' bg-']) {
+    color: #0f172a;
+  }
+
+  html:not(.dark) .text-slate-300:not([class^='bg-']):not([class*=' bg-']) {
+    color: #334155;
+  }
+
+  html:not(.dark) .text-slate-400:not([class^='bg-']):not([class*=' bg-']),
+  html:not(.dark) .text-slate-500:not([class^='bg-']):not([class*=' bg-']) {
+    color: #5b6b80;
   }
 }
 

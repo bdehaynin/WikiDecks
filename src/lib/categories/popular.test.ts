@@ -1,0 +1,81 @@
+/**
+ * lib/categories/popular.test.ts
+ * ---------------------------------------------------------------------------
+ * Unit tests for single-category assignment.
+ *
+ * Maintenance filtering, popularity aggregation and the primary-category
+ * pick (including ties) are pinned here; the seed and the sets builder
+ * share this module so stored values and live math cannot disagree.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import { categoryPopularity, isMaintenanceCategory, primaryCategoryFor } from './popular';
+
+describe('isMaintenanceCategory', () => {
+  it('flags administrative categories case-insensitively', () => {
+    expect(isMaintenanceCategory('Articles with unsourced statements')).toBe(true);
+    expect(isMaintenanceCategory('CS1 maint: others')).toBe(true);
+    expect(isMaintenanceCategory('1990 births')).toBe(true);
+    expect(isMaintenanceCategory('2020 deaths')).toBe(true);
+    expect(isMaintenanceCategory('Established in 1990')).toBe(true);
+    expect(isMaintenanceCategory('Use dmy dates from June 2020')).toBe(true);
+  });
+
+  it('keeps topical categories', () => {
+    expect(isMaintenanceCategory('Quantum Physicists')).toBe(false);
+    expect(isMaintenanceCategory('Histoire')).toBe(false);
+    expect(isMaintenanceCategory('Renaissance art')).toBe(false);
+  });
+});
+
+describe('categoryPopularity', () => {
+  it('sums member pageviews per topical category', () => {
+    const totals = categoryPopularity([
+      { categories: ['Physics', '1990 births'], pageviews: 1000 },
+      { categories: ['Physics', 'Nobel laureates'], pageviews: 3000 },
+    ]);
+    expect(totals.get('Physics')).toBe(4000);
+    expect(totals.get('Nobel laureates')).toBe(3000);
+    expect(totals.has('1990 births')).toBe(false);
+  });
+
+  it('treats hostile pageviews as zero and skips blanks', () => {
+    const totals = categoryPopularity([
+      { categories: ['Physics', '  '], pageviews: NaN },
+      { categories: ['Physics'], pageviews: -50 },
+    ]);
+    expect(totals.get('Physics')).toBe(0);
+  });
+});
+
+describe('primaryCategoryFor', () => {
+  const popularity = new Map([
+    ['Physics', 4000],
+    ['Nobel laureates', 9000],
+  ]);
+
+  it('picks the highest-popularity non-maintenance category', () => {
+    expect(primaryCategoryFor(['Physics', 'Nobel laureates', '1990 births'], popularity)).toBe(
+      'Nobel laureates',
+    );
+  });
+
+  it('breaks ties alphabetically, independent of input order', () => {
+    const tied = new Map([
+      ['Zulu', 100],
+      ['Alpha', 100],
+    ]);
+    expect(primaryCategoryFor(['Zulu', 'Alpha'], tied)).toBe('Alpha');
+    expect(primaryCategoryFor(['Alpha', 'Zulu'], tied)).toBe('Alpha');
+  });
+
+  it('returns null when nothing qualifies', () => {
+    expect(primaryCategoryFor([], popularity)).toBeNull();
+    expect(primaryCategoryFor(['1990 births', 'CS1 errors'], popularity)).toBeNull();
+  });
+
+  it('treats unknown categories as zero popularity, not as errors', () => {
+    expect(primaryCategoryFor(['Uncharted topic'], popularity)).toBe('Uncharted topic');
+  });
+});

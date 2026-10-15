@@ -1,7 +1,7 @@
 /**
  * app/api/collection/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/collection` — the signed-in player's inventory.
+ * `GET /api/collection` - the signed-in player's inventory.
  *
  * ## Why a route and not just the page
  *
@@ -11,16 +11,28 @@
  * implementation means the page and the API cannot drift apart.
  *
  * Query parameters:
- *   rarity=RARE          exact tier match
+ *   rarity=RARE          exact rarity match
  *   favoritesOnly=1      favourites only
- *   q=<text>             matches display or wiki title
- *   limit=<n>            capped at 200
+ *   tag=<text>           exact player-tag match (case-sensitive; the UI
+ *                        sends values verbatim from the `userTags` list)
+ *   category=<text>      exact collection match on the card's VTE set
+ *                        (`primaryCategory`; the UI sends values verbatim
+ *                        from the `userCollections` list)
+ *   q=<text>             matches display title, wiki title, snippet or the
+ *                        card's collection name
+ *   limit=<n>            capped at 500
+ *   offset=<n>           skip the first N matches of the same filter (paging)
  */
 
+import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { Prisma } from '@/generated/prisma/client';
+import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import { isProTier } from '@/lib/pro';
 import {
   computePower,
   RARITY_LABELS,
@@ -33,8 +45,8 @@ export const runtime = 'nodejs';
 /** The result depends on who is signed in, so it must not be cached. */
 export const dynamic = 'force-dynamic';
 
-const MAX_LIMIT = 200;
-const DEFAULT_LIMIT = 60;
+const MAX_LIMIT = 500;
+const DEFAULT_LIMIT = 50;
 
 export async function GET(request: Request) {
   const userId = await getCurrentUserId();
@@ -45,27 +57,54 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const search = searchParams.get('q')?.trim() ?? '';
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
-  const rarityParam = searchParams.get('rarity');
+  const tag = searchParams.get('tag')?.trim() ?? '';
+  const untagged = searchParams.get('untagged') === '1';
+  const category = searchParams.get('category')?.trim() ?? '';
+  const requestedSort = searchParams.get('sort');
+  const sort =
+    requestedSort === 'name' || requestedSort === 'rarity' || requestedSort === 'favorites'
+      ? requestedSort
+      : 'date-added';
 
-  const rarity: RarityTier | null = (RARITY_TIERS as readonly string[]).includes(rarityParam ?? '')
-    ? (rarityParam as RarityTier)
-    : null;
+  // Inclusive-OR rarity filter: `rarities=RARE,SUPER_RARE` matches either.
+  // The legacy single `rarity=` param still works and merges in.
+  const rarityParams = [
+    ...(searchParams.get('rarities')?.split(',') ?? []),
+    searchParams.get('rarity') ?? '',
+  ]
+    .map((entry) => entry.trim())
+    .filter((entry): entry is RarityTier => (RARITY_TIERS as readonly string[]).includes(entry));
+  const rarities = [...new Set(rarityParams)];
 
   const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
   const limit = Math.min(
     Math.max(Number.isFinite(limitParam) ? limitParam : DEFAULT_LIMIT, 1),
     MAX_LIMIT,
   );
+  // Paging cursor for deep binders: `offset` skips the first N copies of
+  // the *same* filter (callers reset it whenever filters change).
+  const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
+  const offset = Number.isFinite(offsetParam) ? Math.max(offsetParam, 0) : 0;
+
+  const cardFilter: {
+    rarity?: { in: RarityTier[] };
+    primaryCategory?: string;
+  } = {};
+  if (rarities.length > 0) cardFilter.rarity = { in: rarities };
+  if (category) cardFilter.primaryCategory = category;
 
   const where = {
     userId,
     ...(favoritesOnly ? { isFavorite: true } : {}),
-    ...(rarity ? { card: { rarity } } : {}),
+    ...(untagged ? { tags: { isEmpty: true } } : tag ? { tags: { has: tag } } : {}),
+    ...(Object.keys(cardFilter).length > 0 ? { card: cardFilter } : {}),
     ...(search
       ? {
           OR: [
             { card: { displayTitle: { contains: search, mode: 'insensitive' as const } } },
             { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
+            { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
+            { card: { primaryCategory: { contains: search, mode: 'insensitive' as const } } },
           ],
         }
       : {}),
@@ -73,19 +112,19 @@ export async function GET(request: Request) {
 
   try {
     /*
-     * Two sequential queries rather than three parallel ones.
-     *
      * `coins`, `username` and the *total* collection size all come from one
      * `_count` aggregate on the user row, which replaces a separate
-     * `userCard.count()` round-trip. The two remaining queries are issued
-     * sequentially: they are cheap, they run against a pooled connection, and
-     * the extra round-trip is negligible next to the page render this feeds.
+     * `userCard.count()` round-trip. The page and compact-facets queries are
+     * issued sequentially on the pooled connection; a filtered count is
+     * added only when the caller asks for a narrowed result set.
      */
     const owner = await prisma.user.findUnique({
       where: { id: userId },
       select: {
         coins: true,
         username: true,
+        subscriptionTier: true,
+        subscriptionExpiresAt: true,
         _count: { select: { collection: true } },
       },
     });
@@ -97,20 +136,79 @@ export async function GET(request: Request) {
 
     const rows = await prisma.userCard.findMany({
       where,
-      include: { card: true },
-      orderBy: { acquiredAt: 'desc' },
+      include: { card: { select: CARD_FACE_SELECT } },
+      orderBy:
+        sort === 'favorites'
+          ? [{ isFavorite: 'desc' }, { acquiredAt: 'desc' }, { id: 'desc' }]
+          : sort === 'name'
+            ? [{ card: { displayTitle: 'asc' } }, { id: 'asc' }]
+            : sort === 'rarity'
+              ? [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }]
+              : [{ acquiredAt: 'desc' }, { id: 'desc' }],
+      skip: offset,
       take: limit,
     });
+    const filteredCount =
+      Object.keys(where).length === 1
+        ? owner._count.collection
+        : await prisma.userCard.count({ where });
 
+    // Return only the distinct facet values needed by the dropdowns. The
+    // former query transferred every owned copy and all of its tags to the
+    // Function, making each collection page O(copies) in network payload.
+    // Keep the unnest/join/dedup work in Postgres and return only unique labels.
+    const facets = await prisma.$queryRaw<{ kind: 'tag' | 'category'; value: string }[]>(Prisma.sql`
+      SELECT DISTINCT 'tag'::text AS kind, tag AS value
+      FROM "user_cards" AS uc
+      CROSS JOIN LATERAL unnest(uc."tags") AS tag
+      WHERE uc."userId" = ${userId}
+      UNION
+      SELECT 'category'::text AS kind, c."primaryCategory" AS value
+      FROM "user_cards" AS uc
+      JOIN "cards" AS c ON c."id" = uc."cardId"
+      WHERE uc."userId" = ${userId}
+        AND c."primaryCategory" IS NOT NULL
+    `);
+    const userTags = facets
+      .filter((facet) => facet.kind === 'tag')
+      .map((facet) => facet.value)
+      .sort((a, b) => a.localeCompare(b));
+    const userCollections = facets
+      .filter((facet) => facet.kind === 'category')
+      .map((facet) => facet.value)
+      .sort((a, b) => a.localeCompare(b));
+
+    const counts = rows.length
+      ? await prisma.$queryRaw<Array<{ cardId: string; count: number }>>(Prisma.sql`
+      SELECT "cardId", COUNT(*)::int AS count FROM user_cards WHERE "userId" = ${userId}
+      AND "cardId" IN (${Prisma.join([...new Set(rows.map((r) => r.cardId))])}) GROUP BY "cardId"
+    `)
+      : [];
+    const locks = await collectionLocks(
+      prisma,
+      rows.map((r) => r.id),
+    );
+    const stats = searchParams.get('stats') === '1' ? await collectionStats(userId) : undefined;
     return NextResponse.json({
+      ...(stats ? { stats } : {}),
       cards: rows.map((row) => {
         const card = row.card;
+        const art = resolveCardImage({
+          wikiTitle: card.wikiTitle,
+          customImageUrl: card.customImageUrl,
+          imageUrl: card.imageUrl,
+        });
         return {
           id: card.id,
+          // The collection copy id. The catalogue id above (`card.id`)
+          // identifies the article; this identifies the player's owned copy,
+          // which is what auction listings reference.
+          userCardId: row.id,
+          ownedCopyCount: counts.find((c) => c.cardId === card.id)?.count ?? 1,
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
-          imageUrl: card.imageUrl,
+          imageUrl: art.url,
           pageUrl:
             card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
           rarity: card.rarity,
@@ -121,14 +219,33 @@ export async function GET(request: Request) {
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
           categories: card.categories,
+          isSensitive: card.isSensitive,
           isFavorite: row.isFavorite,
+          // Escrow lock: the sell modal hides copies already on the block.
+          inAuction: row.inAuction,
+          lockReason: row.isFavorite
+            ? 'Favorite'
+            : row.inAuction
+              ? 'Auction'
+              : (locks.find((l) => l.userCardId === row.id)?.reason ?? null),
+          // Pull treatment of this copy (rolled at open time).
+          variant: { isFullArt: row.isFullArt, isShiny: row.isShiny },
+          tags: row.tags,
           acquiredAt: row.acquiredAt.toISOString(),
         };
       }),
       totalCount: owner._count.collection,
+      filteredCount,
       returnedCount: rows.length,
+      userTags,
+      userCollections,
       coins: owner.coins,
       username: owner.username,
+      // Subscription state rides along so the header can badge PRO members
+      // without a second round-trip. Tier alone is not authorization: every
+      // gated route re-reads the row and checks expiry itself.
+      subscriptionTier: owner.subscriptionTier,
+      isPro: isProTier(owner.subscriptionTier, owner.subscriptionExpiresAt),
     });
   } catch (error) {
     console.error('[collection] query failed:', error);

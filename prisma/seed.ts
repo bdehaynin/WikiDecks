@@ -6,9 +6,14 @@
  *
  *   npm run db:seed
  *
+ * Set `SEED_CARDS_ONLY=1` to refresh just the catalogue (plus the
+ * achievement definitions) without touching the demo account — the safe
+ * mode for a database that already holds real players.
+ *
  * ## Why cards are generated offline
  *
- * Each card costs two Wikimedia API requests. Doing that during a request
+ * Each card costs two Wikimedia API requests (plus one cached file-category
+ * lookup when it shows Wikipedia-sourced art). Doing that during a request
  * would make pages slow and hammer the upstream APIs. Instead the catalogue is
  * built once, here, and every read path in the app hits the database.
  * Re-running the seed refreshes stats in place (the `wikiTitle` unique key makes
@@ -22,7 +27,7 @@
  *
  * ## The demo account
  *
- * `SEED_DEMO_PASSWORD` (default `wiki-masters-demo`) is hashed with the same
+ * `SEED_DEMO_PASSWORD` (default `wikidecks-demo`) is hashed with the same
  * scrypt implementation the sign-in flow uses, so the seeded account can
  * actually log in and exercise the authenticated routes. A fixed default is
  * acceptable *only* because this is local development data; the seed refuses
@@ -33,60 +38,42 @@
 import 'dotenv/config';
 
 import { CARD_POOL } from '../src/lib/card-pool';
+import { SEED_TITLES } from '../src/lib/seed-titles';
+import { isSensitiveArticle } from '../src/lib/sensitivity';
 import { prisma } from '../src/lib/prisma';
-import { getCardProfiles, type CardProfile } from '../src/lib/wikipedia';
+import { getImageFileCategories, type CardProfile } from '../src/lib/wikipedia';
+import { getEnvironmentCardProfiles as getCardProfiles } from '../src/lib/server/environment-card-profiles';
 import { rarityRank } from '../src/lib/scoring';
+import { categoryPopularity, primaryCategoryFor } from '../src/lib/categories/popular';
+import { resolvePrimarySet } from '../src/lib/categories/navbox';
+import { ACHIEVEMENTS } from '../src/lib/achievements';
 import { hashPassword } from '../src/lib/auth/password';
 
 /**
- * The 25 articles seeded into the catalogue.
+ * The 200+ articles seeded into the catalogue (see `src/lib/seed-titles.ts`
+ * for the list, curated per domain).
  *
- * Chosen to span every rarity tier rather than to be the 25 most-read pages:
+ * Chosen to span every rarity tier rather than to be the most-read pages:
  * a starter catalogue where everything is Legendary makes the rarity ladder
- * meaningless and hides balance problems until production.
+ * meaningless and hides balance problems until production. Mega-traffic
+ * articles become Legendary/Ultra Rare through the readership formula,
+ * mid-traffic staples land Rare/Super Rare, and niche-but-evergreen topics
+ * anchor Common/PC. QCMs need no seeding: battle quizzes are generated from
+ * each card's stored article data at play time and cached per process.
  */
-const SEED_TITLES: readonly string[] = [
-  // Low traffic -> Common / PC
-  'Antikythera mechanism',
-  'Enigma machine',
-  'Ruby (programming language)',
-  'Hedy Lamarr',
-  'Sagrada Família',
-  'Voyager 1',
-  // Mid -> Rare / Super Rare
-  'Ada Lovelace',
-  'Grace Hopper',
-  'Alan Turing',
-  'Albert Einstein',
-  'Marie Curie',
-  'Dune (novel)',
-  'Jurassic Park (film)',
-  'Casablanca (film)',
-  'The Lord of the Rings',
-  'The Beatles',
-  'Jazz',
-  // High -> Super Rare / Ultra Rare / Legendary
-  'Pokémon',
-  'Taylor Swift',
-  'World War II',
-  'Barack Obama',
-  'Donald Trump',
-  'ChatGPT',
-  'COVID-19 pandemic',
-  'United States',
-];
 
 const DEMO_USER = {
   username: 'demo_wiki_master',
-  email: 'demo@wiki-masters.local',
+  email: 'demo@wikidecks.local',
   bio: 'Playing the demo account. Cards are generated from real English Wikipedia articles.',
   coins: 5000,
 } as const;
 
-const DEFAULT_DEMO_PASSWORD = 'wiki-masters-demo';
+const DEFAULT_DEMO_PASSWORD = 'wikidecks-demo';
 
 const DEMO_GUILD = {
   name: 'The Footnotes',
+  tag: 'FOOT',
   description: 'We cite our sources. Every DEF stat in this guild is above 150.',
 } as const;
 
@@ -128,19 +115,70 @@ async function generateCatalogue(): Promise<CardProfile[]> {
 }
 
 async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
+  // One popularity map for the whole batch, so every card's primary
+  // category is ranked against the same totals the sets builder would
+  // derive from this catalogue. Re-seeds recompute identically.
+  const popularity = categoryPopularity(
+    profiles.map((profile) => ({ categories: profile.categories, pageviews: profile.pageviews })),
+  );
+  // Batch pageviews keyed by canonical title for navbox scoring.
+  const batchPageviews = new Map(
+    profiles.map((profile) => [profile.wikiTitle, profile.pageviews] as const),
+  );
+
   for (const profile of profiles) {
+    // Navbox sets first (curated "v-t-e" groupings beat raw categories);
+    // the category resolver is the fallback when no clean navbox exists.
+    // A null assignment leaves any previously stored value alone rather
+    // than blanking a good set with a bad fetch.
+    const resolved = await resolvePrimarySet(
+      {
+        wikiTitle: profile.wikiTitle,
+        categories: profile.categories,
+        pageviews: profile.pageviews,
+      },
+      batchPageviews,
+      popularity,
+    );
+    const primaryCategory = resolved.name ?? primaryCategoryFor(profile.categories, popularity);
+    // Moderation flag from live metadata (title, description, categories)
+    // plus the image's file-page categories when the card shows
+    // Wikipedia-sourced art: either source flags the card (logical OR).
+    // Recomputed on every re-seed so newly sensitive topics get flagged.
+    // The file lookup degrades to [] on failure and never blocks the seed.
+    const fileCategories = await getImageFileCategories(profile);
+    const isSensitive = isSensitiveArticle({
+      wikiTitle: profile.wikiTitle,
+      description: profile.description,
+      categories: profile.categories,
+      fileCategories,
+      extract: profile.extract,
+    });
     await prisma.card.upsert({
       where: { wikiTitle: profile.wikiTitle },
       create: {
         wikiTitle: profile.wikiTitle,
         displayTitle: profile.displayTitle,
         snippet: profile.description,
+        extract: profile.extract,
         imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+        // Legal override from ARTWORK_OVERRIDES (resolved in wikipedia.ts).
+        // Persisted so rendering never needs the map at read time.
+        customImageUrl: profile.customImageUrl,
+        isCustomArtwork: profile.isCustomArtwork,
+        isSensitive,
         rarity: profile.rarity,
+        articleBytes: profile.metrics?.sizeBytes,
+        qScore: profile.qScore ?? 25,
+        qualitySource: profile.qualitySource ?? 'fallback',
+        revisionId: profile.revisionId ?? null,
+        statsVersion: 2,
+        statsSourceIndexId: profile.statsSourceIndexId ?? null,
         atk: profile.atk,
         def: profile.def,
         pageviews: profile.pageviews,
         categories: profile.categories,
+        primaryCategory,
         wikibaseItem: profile.wikibaseItem,
         pageUrl: profile.pageUrl,
         defAt: new Date(),
@@ -148,12 +186,28 @@ async function persistCards(profiles: readonly CardProfile[]): Promise<void> {
       update: {
         displayTitle: profile.displayTitle,
         snippet: profile.description,
+        extract: profile.extract,
         imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+        // Refresh the override on re-seed, but never blank a hand-curated DB
+        // value: a null profile override leaves an existing custom image alone.
+        ...(profile.customImageUrl
+          ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
+          : {}),
+        isSensitive,
         rarity: profile.rarity,
+        articleBytes: profile.metrics?.sizeBytes,
+        qScore: profile.qScore ?? 25,
+        qualitySource: profile.qualitySource ?? 'fallback',
+        revisionId: profile.revisionId ?? null,
+        statsVersion: 2,
+        statsSourceIndexId: profile.statsSourceIndexId ?? null,
         atk: profile.atk,
         def: profile.def,
         pageviews: profile.pageviews,
         categories: profile.categories,
+        // A null assignment (no navbox, no topical category) leaves any
+        // previously stored set alone rather than blanking it.
+        ...(primaryCategory ? { primaryCategory } : {}),
         wikibaseItem: profile.wikibaseItem,
         pageUrl: profile.pageUrl,
         defAt: new Date(),
@@ -230,6 +284,10 @@ async function grantDemoCollection(userId: string): Promise<void> {
 
   if (cards.length === 0) return;
 
+  // Idempotent without a unique pair to skip on: only the first seed grants.
+  const existing = await prisma.userCard.count({ where: { userId } });
+  if (existing > 0) return;
+
   await prisma.userCard.createMany({
     data: cards.map((card, index) => ({
       userId,
@@ -237,8 +295,22 @@ async function grantDemoCollection(userId: string): Promise<void> {
       // Mark the two best as favourites so the favourites filter has results.
       isFavorite: index < 2,
     })),
-    skipDuplicates: true,
   });
+}
+
+/**
+ * Seed the achievement catalogue. The award helper upserts these on first
+ * use, so this is belt-and-braces: a fresh database shows the full trophy
+ * shelf (all locked) before anyone earns anything.
+ */
+async function seedAchievements(): Promise<void> {
+  for (const def of ACHIEVEMENTS) {
+    await prisma.achievement.upsert({
+      where: { code: def.code },
+      create: { code: def.code, name: def.name, description: def.description },
+      update: { name: def.name, description: def.description },
+    });
+  }
 }
 
 /** One live listing, so the auction schema is exercised by the seed. */
@@ -256,7 +328,7 @@ async function createDemoAuction(userId: string): Promise<void> {
       userCardId: userCard.id,
       sellerId: userId,
       currentBid: 120,
-      minBid: 100,
+      startingBid: 100,
       expiresAt: new Date(Date.now() + 3 * 86_400_000),
     },
   });
@@ -293,8 +365,12 @@ function printSummary(profiles: readonly CardProfile[]): void {
 }
 
 async function main(): Promise<void> {
+  // Cards-only mode (`SEED_CARDS_ONLY=1`) skips the demo account entirely:
+  // card upserts are purely additive, so a live database with real players
+  // can take the expanded catalogue without resetting anyone's balance.
   // Checked before any write so a refusal leaves the database untouched.
-  await assertSafeToSeedDemo();
+  const cardsOnly = process.env.SEED_CARDS_ONLY === '1';
+  if (!cardsOnly) await assertSafeToSeedDemo();
 
   const profiles = await generateCatalogue();
 
@@ -306,6 +382,14 @@ async function main(): Promise<void> {
 
   await persistCards(profiles);
   printSummary(profiles);
+
+  await seedAchievements();
+
+  if (cardsOnly) {
+    process.stdout.write('\nCards-only seed: demo account untouched.\n');
+    process.stdout.write('Done.\n');
+    return;
+  }
 
   const userId = await createDemoUser();
   await createDemoGuild(userId);

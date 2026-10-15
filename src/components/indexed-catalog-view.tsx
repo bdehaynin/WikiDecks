@@ -1,0 +1,278 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
+import { Loader2, Search } from 'lucide-react';
+import type { DisplayCard } from '@/lib/card-types';
+import type {
+  IndexedCatalogueArticle,
+  IndexedCataloguePage,
+  IndexedCatalogueSort,
+} from '@/lib/catalogue-browse';
+import { discoverCard, errorMessage, toDisplayCard } from '@/lib/api-client';
+import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { RARITY_TEXT } from '@/lib/rarity-styles';
+import { formatNumber } from '@/lib/format';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { WikiCard } from './wiki-card';
+import { RarityFilters } from './rarity-filters';
+import { CardDetailsModal } from './cards/card-details-modal';
+import { usePlayer } from './player-provider';
+import { ModalShell } from './modal-shell';
+
+function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
+  if (article.card) return toDisplayCard(article.card);
+  return {
+    id: `source:${article.pageId}`,
+    indexedOnly: true,
+    wikiTitle: article.wikiTitle,
+    displayTitle: article.wikiTitle,
+    rarity: article.rarity,
+    rarityLabel: RARITY_LABELS[article.rarity],
+    raritySlug: RARITY_SLUGS[article.rarity],
+    atk: article.atk,
+    def: 0,
+    power: article.atk,
+    pageviews: article.pageviews,
+    snippet: article.preview?.snippet ?? '',
+    imageUrl: article.preview?.imageUrl ?? null,
+    isSensitive: article.preview?.isSensitive ?? false,
+    categories: [],
+    pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(article.wikiTitle.replace(/ /g, '_'))}`,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+  };
+}
+
+export function IndexedCatalogView({ onCreatedCards }: { onCreatedCards: () => void }) {
+  const { data: session } = useSession();
+  const { isPro } = usePlayer();
+  const [search, setSearch] = useState('');
+  const q = useDebouncedValue(search);
+  const [sort, setSort] = useState<IndexedCatalogueSort>('rarity');
+  const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
+  const [page, setPage] = useState<IndexedCataloguePage | null>(null);
+  const [articles, setArticles] = useState<IndexedCatalogueArticle[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<DisplayCard | null>(null);
+  const [guest, setGuest] = useState<DisplayCard | null>(null);
+  const [opening, setOpening] = useState<number | null>(null);
+  const requestId = useRef(0);
+  const openingId = useRef(0);
+  const effectiveSort = q.trim() && sort.startsWith('atk') ? 'name-asc' : sort;
+  const load = useCallback(
+    async (cursor: string | null = null) => {
+      const id = ++requestId.current;
+      setBusy(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({
+          q,
+          sort: effectiveSort,
+          rarities: [...rarities].join(','),
+          limit: '60',
+        });
+        if (cursor) params.set('cursor', cursor);
+        const response = await fetch(`/api/catalog/index?${params}`, { cache: 'no-store' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error ?? 'Could not load the catalog.');
+        if (id !== requestId.current) return;
+        setPage(result);
+        setArticles((previous) => (cursor ? [...previous, ...result.articles] : result.articles));
+      } catch (cause) {
+        if (id === requestId.current) setError(errorMessage(cause, 'Could not load the catalog.'));
+      } finally {
+        if (id === requestId.current) setBusy(false);
+      }
+    },
+    [q, effectiveSort, rarities],
+  );
+  useEffect(() => {
+    setArticles([]);
+    setPage(null);
+    void load();
+    return () => {
+      requestId.current += 1;
+    };
+  }, [load]);
+  useEffect(
+    () => () => {
+      openingId.current += 1;
+    },
+    [],
+  );
+  async function open(article: IndexedCatalogueArticle) {
+    if (opening !== null) return;
+    if (article.card) {
+      setSelected(toDisplayCard(article.card));
+      return;
+    }
+    if (!session?.user) {
+      setGuest(indexedCard(article));
+      return;
+    }
+    const id = ++openingId.current;
+    setOpening(article.pageId);
+    setError(null);
+    try {
+      const result = await discoverCard(article.wikiTitle);
+      if (id !== openingId.current) return;
+      setSelected(toDisplayCard(result.card));
+      setArticles((rows) =>
+        rows.map((row) => (row.pageId === article.pageId ? { ...row, card: result.card } : row)),
+      );
+    } catch (cause) {
+      if (id === openingId.current) setError(errorMessage(cause, 'Could not load this card.'));
+    } finally {
+      if (id === openingId.current) setOpening(null);
+    }
+  }
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-400">Browse every eligible article in the pack pool.</p>
+        <button className="btn-ghost" onClick={onCreatedCards}>
+          Created cards &amp; wishlist
+        </button>
+      </div>
+      <section className="panel space-y-3 p-4" aria-label="Full catalog statistics">
+        <p className="text-3xl font-bold tabular-nums text-white">
+          {page ? formatNumber(Object.values(page.countByRarity).reduce((a, b) => a + b, 0)) : '…'}{' '}
+          <span className="text-base font-normal text-slate-400">
+            {q ? 'matching articles' : 'eligible articles'}
+          </span>
+        </p>
+        <dl className="flex flex-wrap gap-x-5 gap-y-2">
+          {[...RARITY_TIERS].reverse().map((tier) => (
+            <div key={tier} className="flex gap-2">
+              <dt className={RARITY_TEXT[tier]}>{RARITY_LABELS[tier]}</dt>
+              <dd className="font-mono text-white">
+                {formatNumber(page?.countByRarity[tier] ?? 0)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <div className="panel space-y-4 p-4">
+        <div className="flex flex-wrap gap-3">
+          <label className="relative min-w-0 flex-1 basis-48">
+            <Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+            <input
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-white"
+              type="search"
+              aria-label="Search article titles"
+              placeholder="Search article titles from the beginning…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          <select
+            aria-label="Sort full catalog"
+            value={effectiveSort}
+            onChange={(event) => setSort(event.target.value as IndexedCatalogueSort)}
+            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-white"
+          >
+            <option value="rarity">Rarity</option>
+            <option value="name-asc">Name: A–Z</option>
+            <option value="name-desc">Name: Z–A</option>
+            {!q.trim() ? (
+              <>
+                <option value="atk-desc">Attack: highest first</option>
+                <option value="atk-asc">Attack: lowest first</option>
+              </>
+            ) : null}
+          </select>
+        </div>
+        <RarityFilters
+          selected={rarities}
+          onClear={() => setRarities(new Set())}
+          onToggle={(tier) =>
+            setRarities((previous) => {
+              const next = new Set(previous);
+              if (next.has(tier)) next.delete(tier);
+              else next.add(tier);
+              return next;
+            })
+          }
+        />
+      </div>
+      {error ? (
+        <p role="alert" className="panel border-red-400/40 p-4 text-red-200">
+          {error}{' '}
+          <button className="btn-ghost ml-3" onClick={() => void load()}>
+            Retry
+          </button>
+        </p>
+      ) : null}
+      {opening !== null ? (
+        <p role="status" className="flex items-center gap-2 text-slate-300">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Loading card details…
+        </p>
+      ) : null}
+      {busy && !articles.length ? (
+        <p role="status" className="py-12 text-center text-slate-400">
+          Loading catalog…
+        </p>
+      ) : null}
+      {!busy && !articles.length && !error ? (
+        <p className="panel p-8 text-slate-400">
+          No matching articles. Try a different title or rarity.
+        </p>
+      ) : null}
+      <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+        {articles.map((article) => (
+          <li key={article.pageId}>
+            <WikiCard card={indexedCard(article)} onSelect={() => void open(article)} />
+          </li>
+        ))}
+      </ul>
+      {page ? (
+        <p className="text-center text-sm text-slate-400">
+          Showing {formatNumber(articles.length)} of {formatNumber(page.totalCount)} articles.
+        </p>
+      ) : null}
+      {page?.nextCursor ? (
+        <div className="text-center">
+          <button className="btn-ghost" disabled={busy} onClick={() => void load(page.nextCursor)}>
+            {busy ? 'Loading…' : 'Show more'}
+          </button>
+        </div>
+      ) : null}
+      {selected ? (
+        <CardDetailsModal
+          card={selected}
+          owner={null}
+          isPro={isPro}
+          onClose={() => setSelected(null)}
+          onChanged={() => void load()}
+        />
+      ) : null}
+      {guest ? (
+        <ModalShell title={guest.displayTitle} onClose={() => setGuest(null)}>
+          <div className="space-y-4 p-5">
+            <p className={RARITY_TEXT[guest.rarity]}>{guest.rarityLabel}</p>
+            <p className="text-sm text-slate-400">
+              Sign in to load the full card and add it to your wishlist.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <a className="btn-primary" href="/login">
+                Sign in
+              </a>
+              <a
+                className="btn-ghost text-emerald-400"
+                href={guest.pageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View article on Wikipedia →
+              </a>
+            </div>
+          </div>
+        </ModalShell>
+      ) : null}
+    </div>
+  );
+}

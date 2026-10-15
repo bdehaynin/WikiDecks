@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+/**
+ * components/search-palette.test.tsx
+ * ---------------------------------------------------------------------------
+ * Global command-menu search: opens anywhere, combines people/cards/
+ * collections, keyboard navigates, Enter goes, Esc closes.
+ */
+
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { OPEN_SEARCH_EVENT, SearchPalette } from './search-palette';
+
+const pushed: string[] = [];
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: (url: string) => void pushed.push(url) }),
+}));
+
+vi.mock('@/lib/api-client', () => ({
+  searchPlayers: vi.fn(),
+  getCatalogue: vi.fn(),
+  listCollectionSets: vi.fn(),
+}));
+
+import { getCatalogue, listCollectionSets, searchPlayers } from '@/lib/api-client';
+
+const mockedPlayers = vi.mocked(searchPlayers);
+const mockedCatalogue = vi.mocked(getCatalogue);
+const mockedSets = vi.mocked(listCollectionSets);
+
+function openPalette() {
+  render(<SearchPalette />);
+  act(() => {
+    window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT));
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  pushed.length = 0;
+  mockedPlayers.mockResolvedValue({ players: [] });
+  mockedCatalogue.mockResolvedValue({
+    cards: [],
+    totalCount: 0,
+    returnedCount: 0,
+    countByRarity: {},
+    suggestions: [],
+  });
+  mockedSets.mockResolvedValue({ sets: [] });
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('SearchPalette', () => {
+  it('stays hidden until opened', () => {
+    render(<SearchPalette />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('combines people, cards and collections for a query', async () => {
+    mockedPlayers.mockResolvedValue({
+      players: [
+        {
+          id: 'u-alice',
+          username: 'Alice',
+          avatar: null,
+          avatarCard: null,
+          level: 3,
+          cards: 41,
+          relationship: 'none',
+        },
+      ],
+    });
+    mockedCatalogue.mockResolvedValue({
+      cards: [
+        {
+          id: 'card-1',
+          wikiTitle: 'Alice in Wonderland',
+          displayTitle: 'Alice in Wonderland',
+          snippet: 'A novel.',
+          imageUrl: null,
+          rarity: 'RARE',
+          rarityLabel: 'Rare',
+          raritySlug: 'rare',
+          atk: 80,
+          def: 127,
+          power: 232,
+          pageviews: 900,
+          categories: ['Computing'],
+          pageUrl: 'https://en.wikipedia.org/wiki/Alice_in_Wonderland',
+        },
+      ],
+      totalCount: 1,
+      returnedCount: 1,
+      countByRarity: {},
+      suggestions: [],
+    });
+    mockedSets.mockResolvedValue({
+      sets: [
+        {
+          category: 'Alice literature',
+          owned: 2,
+          total: 9,
+          percent: 22,
+          complete: false,
+          reward: 200,
+          claimed: false,
+          claimedAt: null,
+          rarities: ['COMMON'],
+        },
+      ],
+    });
+    openPalette();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'alice' } });
+    expect(await screen.findByText('Alice')).toBeTruthy();
+    expect(await screen.findByText('Alice in Wonderland')).toBeTruthy();
+    expect(await screen.findByText('Alice literature')).toBeTruthy();
+  });
+
+  it('navigates to the profile on Enter over a person', async () => {
+    mockedPlayers.mockResolvedValue({
+      players: [
+        {
+          id: 'u-alice',
+          username: 'Alice',
+          avatar: null,
+          avatarCard: null,
+          level: 3,
+          cards: 41,
+          relationship: 'none',
+        },
+      ],
+    });
+    openPalette();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'alice' } });
+    expect(await screen.findByText('Alice')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    expect(pushed).toEqual(['/profile?userId=u-alice']);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('reports empty results and closes on Escape', async () => {
+    openPalette();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-no-match' } });
+    expect(await screen.findByText(/no matches for/i)).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

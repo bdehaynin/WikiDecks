@@ -1,17 +1,45 @@
-import Link from 'next/link';
-import { Coins } from 'lucide-react';
-
-import { PACKS, getPack, packOddsForTier } from '@/lib/packs';
+import {
+  STANDARD_BOOSTER_CARD_COUNT,
+  STANDARD_BOOSTER_DEFINITION,
+  OFFICIAL_DROP_WEIGHTS,
+  PACKS,
+  totalWeight,
+  getPack,
+} from '@/lib/packs';
+import { TIER_LIMITS } from '@/lib/pro';
+import { CORE_THEMED_PACKS, featuredTheme } from '@/lib/packs/themed';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
-import { formatNumber } from '@/lib/format';
-import { cn } from '@/lib/cn';
-import { openPack } from '@/lib/server/pack-opener';
 
-import { BoosterReveal } from '@/components/booster-reveal';
+import { PackShowcase } from '@/components/pack-carousel';
+import { PackOddsModal, type OddsTable } from '@/components/pack-odds-modal';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Booster Packs' };
+export const metadata = {
+  title: 'Booster Packs',
+  description:
+    'Open Wikipedia-powered booster packs: rarity from real pageviews, ATK from article length.',
+};
+
+function oddsTable(
+  id: string,
+  name: string,
+  cardCount: number,
+  perCard: (tier: (typeof RARITY_TIERS)[number]) => number,
+  note: string | null,
+): OddsTable {
+  return {
+    id,
+    name,
+    cardCount,
+    note,
+    rows: RARITY_TIERS.map((tier) => ({
+      tier,
+      label: RARITY_LABELS[tier],
+      perCard: perCard(tier),
+    })),
+  };
+}
 
 export default async function PackPage({
   searchParams,
@@ -21,122 +49,75 @@ export default async function PackPage({
   const params = await searchParams;
   const requested = Array.isArray(params['packId']) ? params['packId'][0] : params['packId'];
 
-  // Unknown ids fall back to the cheapest pack instead of 404-ing, so a stale
+  // Unknown ids fall back to the free stage instead of 404-ing, so a stale
   // bookmark still shows something useful.
-  const active = PACKS.some((pack) => pack.id === requested) ? getPack(requested!) : PACKS[0]!;
+  const initialPackId = PACKS.some((pack) => pack.id === requested) ? requested! : null;
 
-  const opening = await openPack(active.id);
+  const officialTotal = totalWeight(OFFICIAL_DROP_WEIGHTS);
+  const premium = getPack('encyclopedic-vault');
+  const tables: OddsTable[] = [
+    oddsTable(
+      'pro-daily',
+      'Daily PRO Pack',
+      TIER_LIMITS.PRO.proDailyPackSize,
+      (tier) => (premium.weights[tier] / totalWeight(premium.weights)) * 100,
+      'Available once every 24 hours with an active PRO membership.',
+    ),
+    ...PACKS.map((pack) =>
+      oddsTable(
+        pack.id,
+        pack.name,
+        pack.cardCount,
+        (tier) =>
+          pack.weights[tier] <= 0 ? 0 : (pack.weights[tier] / totalWeight(pack.weights)) * 100,
+        null,
+      ),
+    ),
+    oddsTable(
+      STANDARD_BOOSTER_DEFINITION.id,
+      STANDARD_BOOSTER_DEFINITION.name,
+      STANDARD_BOOSTER_CARD_COUNT,
+      (tier) => (OFFICIAL_DROP_WEIGHTS[tier] / officialTotal) * 100,
+      'Every standard booster holds at least one Rare or better.',
+    ),
+  ];
+
+  /*
+   * No pack is opened here.
+   *
+   * Openings are server-side (`POST /api/packs/purchase` for paid packs,
+   * `POST /api/packs/open-free` for the stockpiled free booster), and the
+   * client drives them from the stage panels. That also means this page no
+   * longer needs the catalogue at all, so it renders instantly instead of
+   * waiting on a database read.
+   */
 
   return (
-    <div className="space-y-8">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Booster packs</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-400">
-          Each pack is generated from a seed, so the same seed always reveals the same cards. Odds
-          below are the real per-card probabilities for this pack.
+    // Mobile-first stage: the pre-open experience fits one viewport height
+    // (sticky top bar accounted for) with no page scroll - header, swipe
+    // strip, artwork, action and counter stack compactly. Opened results
+    // scroll inside their own container instead. Desktop keeps the roomy
+    // spaced layout.
+    <div className="flex h-[calc(100dvh-5rem)] flex-col gap-2 overflow-hidden md:h-auto md:gap-0 md:space-y-8 md:overflow-visible">
+      <header className="shrink-0 text-center">
+        <h1 className="text-xl font-bold tracking-tight text-white md:text-2xl">Open a Pack</h1>
+        <p className="mt-0.5 text-xs text-slate-400 md:mt-1 md:text-sm">
+          Choose a booster and discover your next cards
         </p>
+        <div className="mt-1 md:mt-2">
+          <PackOddsModal tables={tables} />
+        </div>
       </header>
 
-      {/* ------------------------------------------------------ Pack selector */}
-      <nav aria-label="Choose a pack" className="grid gap-3 sm:grid-cols-3">
-        {PACKS.map((pack) => {
-          const isActive = pack.id === active.id;
-          return (
-            <Link
-              key={pack.id}
-              href={`/pack?packId=${pack.id}`}
-              aria-current={isActive ? 'page' : undefined}
-              className={cn(
-                'rounded-xl border p-4 transition-colors',
-                isActive
-                  ? `${pack.accent} bg-gradient-to-br ring-1 ring-white/20`
-                  : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
-              )}
-            >
-              <div className="flex items-baseline justify-between gap-2">
-                <h2
-                  className={cn(
-                    'text-sm font-semibold',
-                    isActive ? 'text-white' : 'text-slate-300',
-                  )}
-                >
-                  {pack.name}
-                </h2>
-                <span className="flex items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
-                  <Coins className="h-3.5 w-3.5" aria-hidden />
-                  {formatNumber(pack.cost)}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-500">
-                {pack.cardCount} cards ·{' '}
-                {packOddsForTier(pack, 'LEGENDARY') > 0
-                  ? `${packOddsForTier(pack, 'LEGENDARY').toFixed(1)}% Legendary`
-                  : 'no Legendary'}
-              </p>
-            </Link>
-          );
-        })}
-      </nav>
-
-      {/* ------------------------------------------------------------- Odds */}
-      <section aria-labelledby="odds" className="panel p-5">
-        <h2 id="odds" className="text-sm font-semibold text-white">
-          {active.name} odds
-        </h2>
-        <p className="mt-0.5 text-xs text-slate-500">
-          Chance of pulling at least one of each tier across {active.cardCount} cards.
-        </p>
-
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[32rem] text-sm">
-            <thead>
-              <tr className="border-b border-surface-border text-left text-[11px] uppercase tracking-wider text-slate-500">
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Rarity
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right font-medium">
-                  Per card
-                </th>
-                <th scope="col" className="py-2 text-right font-medium">
-                  Per pack
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {RARITY_TIERS.map((tier) => {
-                const perCard =
-                  active.weights[tier] <= 0
-                    ? 0
-                    : (active.weights[tier] / packWeightTotal(active)) * 100;
-                return (
-                  <tr key={tier} className="border-b border-surface-border/40 last:border-0">
-                    <th scope="row" className="py-2 pr-4 text-left font-medium text-slate-300">
-                      {RARITY_LABELS[tier]}
-                    </th>
-                    <td className="py-2 pr-4 text-right font-mono tabular-nums text-slate-400">
-                      {perCard.toFixed(perCard < 1 ? 2 : 1)}%
-                    </td>
-                    <td className="py-2 text-right font-mono tabular-nums text-white">
-                      {packOddsForTier(active, tier).toFixed(
-                        packOddsForTier(active, tier) < 1 ? 2 : 1,
-                      )}
-                      %
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* ------------------------------------------------------------ Reveal */}
-      <BoosterReveal initialOpening={opening} />
+      {/* -------------------------------------------------- Stage + carousel */}
+      <div className="min-h-0 flex-1 overflow-y-auto md:overflow-visible">
+        <PackShowcase
+          packs={PACKS}
+          themes={CORE_THEMED_PACKS}
+          featured={featuredTheme(Date.now())}
+          initialPackId={initialPackId}
+        />
+      </div>
     </div>
   );
-}
-
-/** Local helper so the table can show per-card odds without extra exports. */
-function packWeightTotal(pack: (typeof PACKS)[number]): number {
-  return RARITY_TIERS.reduce((sum, tier) => sum + Math.max(0, pack.weights[tier]), 0);
 }

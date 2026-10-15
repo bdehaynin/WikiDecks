@@ -1,0 +1,69 @@
+/**
+ * app/api/users/inventory/route.test.ts
+ * ---------------------------------------------------------------------------
+ * Route tests for the public inventory: userId validation, 404s, and the
+ * search/tag/paging passthrough that powers the profile collection tab.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getPublicInventory } from '@/lib/server/trades';
+import { GET } from './route';
+
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn(async () => null) }));
+vi.mock('@/lib/server/profile-access', () => ({ canViewProfile: vi.fn(async () => true) }));
+vi.mock('@/lib/server/trades', () => ({ getPublicInventory: vi.fn() }));
+
+const mockedInventory = vi.mocked(getPublicInventory);
+
+function get(url: string): Request {
+  return new Request(`http://localhost/api/users/inventory${url}`);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedInventory.mockResolvedValue({
+    user: { id: 'u-1', username: 'Pal' },
+    cards: [],
+    totalCount: 0,
+    returnedCount: 0,
+    userTags: [],
+    userCollections: [],
+  });
+});
+
+describe('GET /api/users/inventory', () => {
+  it('requires a userId and known player', async () => {
+    expect((await GET(get(''))).status).toBe(400);
+    expect((await GET(get('?userId='))).status).toBe(400);
+    mockedInventory.mockResolvedValue({
+      user: null,
+      cards: [],
+      totalCount: 0,
+      returnedCount: 0,
+      userTags: [],
+      userCollections: [],
+    });
+    expect((await GET(get('?userId=nope'))).status).toBe(404);
+  });
+
+  it('forwards search, tag, collection and paging to the builder', async () => {
+    const res = await GET(get('?userId=u-1&q=ada&tag=fire&category=Physics&limit=60&offset=60'));
+    expect(res.status).toBe(200);
+    expect(mockedInventory).toHaveBeenCalledWith('u-1', {
+      q: 'ada',
+      tag: 'fire',
+      category: 'Physics',
+      limit: 60,
+      offset: 60,
+    });
+    expect(await res.json()).toEqual(
+      expect.objectContaining({ totalCount: 0, userTags: [], note: expect.any(String) }),
+    );
+  });
+
+  it('omits absent filters', async () => {
+    await GET(get('?userId=u-1'));
+    expect(mockedInventory).toHaveBeenCalledWith('u-1', {});
+  });
+});

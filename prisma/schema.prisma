@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// wiki-masters-english — Prisma schema
+// wikidecks — Prisma schema
 //
 // Data model: articles from English Wikipedia become cards, users collect and
 // trade them.
@@ -33,6 +33,8 @@ datasource db {
 
 /// Card rarity. Mirrors `RARITY_TIERS` in `src/lib/scoring.ts` — if you change
 /// one, change the other, or generated cards will fail to map onto this enum.
+/// Legendary is the ceiling: any card can still roll shiny via the global
+/// 1-in-3,000 draw regardless of base rarity.
 enum Rarity {
   COMMON
   PC
@@ -45,46 +47,133 @@ enum Rarity {
 enum AuctionStatus {
   ACTIVE
   SOLD
+  COMPLETED
   CANCELLED
   EXPIRED
 }
 
-enum TradeStatus {
-  PENDING
-  ACCEPTED
-  DECLINED
-  CANCELLED
-  COMPLETED
-}
-
 /// A player.
 model User {
-  id       String  @id @default(cuid())
-  username String  @unique
-  email    String  @unique
+  tagColors             UserTagColor[]
+  id                    String              @id @default(cuid())
+  username              String              @unique
+  usernameChangedAt     DateTime?
+  blockedWords          String[]            @default([])
+  email                 String              @unique
   /// Coin balance. Integer on purpose: the game economy has no fractional
   /// units, and `Int` keeps values trivially serialisable across the
   /// server/client boundary (unlike `Decimal`).
-  coins  Int       @default(0)
-  avatar String?
-  bio    String?
+  guildScoringDisabled  Boolean             @default(false)
+  coins                 Int                 @default(0)
+  avatar                String?
+  /// Profile picture sourced from an owned card (`Card.id`, the article —
+  /// not a single copy, so trading the copy away never orphans the photo).
+  /// Null = no card photo (legacy `avatar` URL or the initial fallback).
+  avatarCardId          String?
+  avatarCard            Card?               @relation("UserAvatarCard", fields: [avatarCardId], references: [id], onDelete: SetNull)
+  /// Focal point of the card photo, as percentages (0–100, 50 = centred).
+  /// Rendered as CSS `object-position: X% Y%` inside the circular viewport.
+  avatarFocalX          Int                 @default(50)
+  avatarFocalY          Int                 @default(50)
+  /// Named four-slot galleries: snapshots freeze stats; capacity comes from collection size.
+  /// Legacy slot/card fields remain readable for old clients and migrated pins.
+  profilePublic         Boolean             @default(true)
+  showcaseSnapshots     Json?
+  showcaseGalleryNames  String[]            @default([])
+  showcaseSlots         Int                 @default(4)
+  showcaseCards         String[]            @default([])
+  showcaseTheme         String              @default("default_slate")
+  showcaseThemes        String[]            @default(["default_slate"])
+  /// Moderation: blur every flagged card photo by default; unchecking the
+  /// box in `/settings` opts out (device-local `localStorage` mirrors this
+  /// so signed-out browsing still respects it).
+  blurArtwork           Boolean             @default(true)
+  bio                   String?
+  /// Free-booster stockpile (see `lib/boosters.ts`). `freeBoosters` is the
+  /// last reconciled count; `lastPackRefillAt` anchors the accrual clock
+  /// (null until the first reconciliation). New accounts start fully
+  /// stocked at the cap (`BOOSTER_CAP`), so day one opens packs now.
+  freeBoosters          Int                 @default(10)
+  lastPackRefillAt      DateTime?
+  /// Last activity heartbeat (see `POST /api/presence/heartbeat`). Friends
+  /// lists read this as "online" within a 10-minute window.
+  lastSeenAt            DateTime?
   /// scrypt hash of the password, in the format produced by
   /// `src/lib/auth/password.ts`. Null for accounts created before
   /// authentication existed, or via OAuth; those users must use a
   /// provider that does not need a local password.
   ///
   /// Never selected into a session payload — see `src/lib/auth.ts`.
-  passwordHash String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  passwordHash          String?
+  /// Stripe customer id, set on first checkout. Unique so a Stripe customer
+  /// can never be linked to two accounts.
+  stripeCustomerId      String?             @unique
+  /// Current entitlement identity; old cancellation events cannot revoke a replacement.
+  stripeSubscriptionId  String?             @unique
+  proCheckoutAttempt    ProCheckoutAttempt?
+  /// "FREE" or "PRO". Kept as a plain string (not an enum) so future tiers
+  /// don't require a schema migration. Only ever *granted* by the Stripe
+  /// webhook — never set from client input.
+  subscriptionTier      String              @default("FREE")
+  /// When the current PRO period ends. Null means lifetime/not-expiring only
+  /// if tier is PRO via other means; normally set by the webhook.
+  subscriptionExpiresAt DateTime?
+  /// Last daily PRO pack claim. Null = never claimed.
+  dailyProPackClaimedAt DateTime?
+  /// Last free-pack claim. Drives the 10-min FREE / 3-min PRO cooldown.
+  /// (Addition beyond the original spec: the cooldown needs a timestamp.)
+  lastFreePackClaimedAt DateTime?
+  /// Duel attempts used since the start of the current UTC day. Reset logic
+  /// lives in `consumeDuelAllowance` (src/lib/server/duels.ts): when
+  /// `lastDuelDate` is before today UTC, the next duel resets the counter
+  /// to 1 instead of incrementing.
+  dailyDuelsCount       Int                 @default(0)
+  /// UTC date of the most recent counted duel. Null = never dueled.
+  lastDuelDate          DateTime?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
 
-  collection      UserCard[]
-  auctions        Auction[]      @relation("AuctionSeller")
-  tradesSent      Trade[]        @relation("TradeSender")
-  tradesReceived  Trade[]        @relation("TradeReceiver")
-  guildsLed       Guild[]        @relation("GuildLeader")
-  guildMembership GuildMember[]
-  packPurchases   PackPurchase[]
+  collection           UserCard[]
+  auctions             Auction[]             @relation("AuctionSeller")
+  highestBids          Auction[]             @relation("AuctionHighestBidder")
+  bids                 Bid[]                 @relation("BidderBids")
+  tradesSent           Trade[]               @relation("TradeSender")
+  tradesReceived       Trade[]               @relation("TradeReceiver")
+  guildsLed            Guild[]               @relation("GuildLeader")
+  guildMembership      GuildMember[]
+  guildWishes          GuildWishlist[]
+  profileWishlist      ProfileWishlist[]
+  guildMessages        GuildMessage[]        @relation("GuildMessageAuthor")
+  achievements         UserAchievement[]
+  categoryRewardClaims CategoryRewardClaim[]
+  packPurchases        PackPurchase[]
+  packActionWindow     PackActionWindow?
+  coinPurchases        CoinPurchase[]
+  packRecharges        PackRecharge[]
+  cosmetics            UserCosmetic[]
+  /// Equipped play mat (`CosmeticItem.id`). Null = default felt.
+  equippedMatId        String?
+  /// Equipped room background (`CosmeticItem.id`). Null = default arena.
+  equippedRoomBgId     String?
+  duelsStarted         Duel[]                @relation("DuelChallenger")
+  duelsWon             Duel[]                @relation("DuelWinner")
+  tacticalStarted      TacticalDuel[]        @relation("TacticalChallenger")
+  wikiBattlesStarted   WikiBattle[]          @relation("WikiBattleChallenger")
+  wikiBattlesAgainst   WikiBattle[]          @relation("WikiBattleOpponent")
+  wikiPartiesHosted    WikiParty[]           @relation("WikiPartyHost")
+  wikiPartiesCreated   WikiParty[]           @relation("WikiPartyCreator")
+  tacticalAgainst      TacticalDuel[]        @relation("TacticalOpponent")
+  tacticalWon          TacticalDuel[]        @relation("TacticalWinner")
+  hostedRooms          BattleRoom[]          @relation("BattleHost")
+  roomMemberships      RoomMember[]
+  roomInvitesSent      RoomInvite[]          @relation("RoomInviter")
+  roomInvitesGot       RoomInvite[]          @relation("RoomInvitee")
+  battleAnswers        BattleAnswer[]
+  friendshipsRequested Friendship[]          @relation("FriendRequester")
+  friendshipsReceived  Friendship[]          @relation("FriendAddressee")
+  messagesSent         DirectMessage[]       @relation("MessageSender")
+  messagesReceived     DirectMessage[]       @relation("MessageReceiver")
+  webPushSubscriptions WebPushSubscription[]
 
   @@index([createdAt])
   @@map("users")
@@ -95,61 +184,136 @@ model User {
 /// One row per *article*, not per copy: `UserCard` models copies. That keeps
 /// a card's stats consistent everywhere even as Wikipedia's metrics drift.
 model Card {
-  id     String @id @default(cuid())
+  id              String   @id @default(cuid())
   /// Canonical article title after redirect resolution. Unique, and used to
   /// look a card back up from the Wikipedia service.
-  wikiTitle    String @unique
-  displayTitle String
+  wikiTitle       String   @unique
+  displayTitle    String
   /// Short flavour line from the Page Summary API.
-  snippet String
-  imageUrl String?
-  /// Full-resolution lead image; `snippet` cards fall back to a placeholder.
-  rarity    Rarity @default(COMMON)
-  atk       Int    @default(10)
-  def       Int    @default(10)
+  snippet         String
+  /// Opening paragraphs of the article (plain text lead). Rendered as the
+  /// card body with the one-line `snippet` as fallback; backfilled empty
+  /// for rows minted before this column existed (re-seed fills it).
+  extract         String   @default("")
+  /// Raw thumbnail from the Wikipedia Page Summary API. May be a non-free
+  /// fair-use image for fictional characters and pop culture — see
+  /// `customImageUrl` below, which takes precedence wherever it is set.
+  imageUrl        String?
+  /// Legal override for the Wikipedia thumbnail. Takes precedence over
+  /// `imageUrl` everywhere (see `resolveCardImage` in artwork-overrides.ts).
+  /// Used for fictional characters, pop culture and other subjects whose
+  /// upstream artwork is non-free/fair-use. Set by the seed from
+  /// ARTWORK_OVERRIDES; never scraped.
+  customImageUrl  String?
+  /// True when `customImageUrl` is an intentional override, so the UI can
+  /// credit it instead of linking back to the article's file page.
+  isCustomArtwork Boolean  @default(false)
+  rarity          Rarity   @default(COMMON)
+  /// Inputs for the versioned WikiMasters stat formula.
+  articleBytes    Int?
+  qScore          Float?
+  qualitySource   String?
+  revisionId      Int?
+  statsVersion    Int      @default(0)
+  statsSourceIndexId String? @map("stats_source_index_id") @db.VarChar(32)
+  atk             Int      @default(10)
+  def             Int      @default(10)
   /// 30-day pageview total at the time the card was generated.
-  pageviews Int      @default(0)
+  pageviews       Int      @default(0)
   /// Category names, `Category:` prefix stripped.
-  categories String[] @default([])
+  categories      String[] @default([])
+  /// Trimmed, case-folded categories for indexed exact-membership queries.
+  categoryKeys    String[] @default([])
+  /// The card's single collection set: its most popular non-maintenance
+  /// category (see `lib/categories/popular.ts`). Null when no category
+  /// qualifies. Set by the seed; re-seeds recompute it from the batch.
+  primaryCategory String?
   /// Wikidata Q-id, e.g. "Q185039". Stable identity across title changes.
-  wikibaseItem String?
-  pageUrl      String?
+  wikibaseItem    String?
+  pageUrl         String?
+  /// Moderation: true when the article's topic or imagery is sensitive
+  /// (adult, graphic) per `isSensitiveArticle` in `src/lib/sensitivity.ts`.
+  /// The blur switch only blurs flagged cards; everything else never blurs.
+  /// Recomputed on every re-seed from live categories/descriptions.
+  isSensitive     Boolean  @default(false)
   /// When the stats were last recalculated from live APIs. Cards go stale as
   /// Wikipedia changes, so the UI surfaces this.
-  defAt    DateTime @default(now())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  defAt           DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  owners   UserCard[]
-  trades   TradeCard[]
-  purchases PackPurchaseCard[]
+  owners          UserCard[]
+  wantedBy        GuildWishlist[]
+  profileWantedBy ProfileWishlist[]
+  purchases       PackPurchaseCard[]
+  sales           MarketSale[]
+  avatarUsers     User[]             @relation("UserAvatarCard")
+  packDrawSlot    PackDrawSlot?
 
   @@index([rarity])
   @@index([atk])
   @@index([def])
   @@index([pageviews])
+  @@index([primaryCategory])
+  @@index([categoryKeys], type: Gin, map: "cards_categoryKeys_gin_idx")
   @@map("cards")
+}
+
+/// Dense, random-rank slots per rarity. Database triggers maintain these
+/// rows so a sampled integer rank maps to an exact card by primary key.
+model PackDrawCounter {
+  rarity   Rarity @id
+  nextSlot Int    @default(0)
+
+  @@map("pack_draw_counters")
+}
+
+model PackDrawSlot {
+  rarity Rarity
+  slot   Int
+  cardId String @unique
+  card   Card   @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@id([rarity, slot])
+  @@map("pack_draw_slots")
 }
 
 /// One copy of a card in one player's collection.
 model UserCard {
-  id     String @id @default(cuid())
-  userId String
-  cardId String
+  id         String   @id @default(cuid())
+  userId     String
+  cardId     String
   isFavorite Boolean  @default(false)
+  /// Full-art aesthetic variant, rolled at pull time (5% of eligible SR+).
+  /// Per-copy, not per-card: two players pulling the same article roll
+  /// independently. Rendered as a full-bleed treatment in `WikiCard`.
+  isFullArt  Boolean  @default(false)
+  /// Shiny aesthetic variant, rolled at pull time (1 in 3,000 per card).
+  /// Per-copy like `isFullArt`; rendered as an inverted-palette foil.
+  isShiny    Boolean  @default(false)
+  /// True while the copy backs an ACTIVE auction. Set on listing, cleared
+  /// on cancel/settle/buyout — the explicit escrow lock behind the
+  /// one-live-listing-per-copy rule (the ACTIVE-auction check remains as
+  /// the safety net, and trade proposals refuse flagged copies).
+  inAuction  Boolean  @default(false)
+  /// Free-form player tags for organising the binder ("trade-bait",
+  /// "deck-fire"). Capped at 10 x 24 chars by the route, not here.
+  tags       String[] @default([])
   acquiredAt DateTime @default(now())
 
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  card     Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
-  auctions Auction[]
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card       Card         @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  auctions   Auction[]
+  tradeCards TradeCard[]
+  roomSeats  RoomMember[]
 
-  /// A player owns a given card once; duplicate copies are a future feature
-  /// (see README > Known gaps).
-  ///
-  /// NOTE: this constraint makes booster packs non-idempotent — see
-  /// `PackPurchase` below, which is why purchasing needs a purchase record
-  /// rather than just re-inserting `UserCard` rows.
-  @@unique([userId, cardId])
+  /// Instance-based ownership: a player may hold any number of copies of
+  /// one card — each row is a distinct instance with its own id, variant
+  /// flags, favourite and tags. Duplicates power trading, crafting and
+  /// multi-copy auction listings. There is deliberately *no*
+  /// `@@unique([userId, cardId])`: look copies up by `id`, never by the
+  /// pair (the pair is no longer unique, so `findUnique` on it fails).
+  @@index([userId, cardId])
   @@index([userId, acquiredAt])
   @@map("user_cards")
 }
@@ -168,30 +332,41 @@ model UserCard {
 ///      the original result replayed instead of recomputed.
 ///   2. **Auditability.** When a player says "I never got that Legendary",
 ///      this row plus its cards is the proof of what was owed and delivered.
-///   3. **Duplicate tolerance.** `UserCard` is unique on (userId, cardId), so
-///      a pack that rolls a card the player already owns cannot be inserted
-///      twice. That case is resolved by skipping the duplicate and refunding
-///      its slot rather than failing the whole purchase.
+///   3. **Slot audit.** Every drawn slot is recorded in order, including
+///      duplicates — each grants its own `UserCard` instance, so the row
+///      plus its cards is the proof of what was owed and delivered.
 model PackPurchase {
-  id     String @id @default(cuid())
-  userId String
+  id        String   @id @default(cuid())
+  userId    String
   /// `PackDefinition.id` from `src/lib/packs.ts`.
-  packId String
+  packId    String
   /// Server-minted. The client never supplies this — see
   /// `src/app/api/packs/purchase/route.ts`.
-  seed String @unique
-  /// Coins actually charged. Equal to the pack cost unless the purchase was
-  /// refunded for a duplicate roll.
-  cost    Int
-  /// Coins returned because a rolled card was already owned.
-  refunded Int       @default(0)
+  seed      String   @unique
+  /// Coins actually charged. Equal to the pack cost.
+  cost      Int
+  /// Audit column, always 0 since duplicates grant instances (kept so
+  /// historical rows still read sensibly).
+  refunded  Int      @default(0)
   createdAt DateTime @default(now())
 
-  user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   cards PackPurchaseCard[]
 
   @@index([userId, createdAt])
   @@map("pack_purchases")
+}
+
+/// Shared sliding pack-action quota and short Turnstile step-up grant.
+model PackActionWindow {
+  userId          String    @id @map("user_id")
+  windowStartedAt DateTime  @map("window_started_at")
+  requestCount    Int       @default(0) @map("request_count")
+  verifiedUntil   DateTime? @map("verified_until")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("pack_action_windows")
 }
 
 /// Join table recording which cards a purchase actually delivered.
@@ -200,7 +375,7 @@ model PackPurchaseCard {
   purchaseId String
   cardId     String
   /// Slot position within the pack, so the reveal order is reproducible.
-  slot Int
+  slot       Int
 
   purchase PackPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
   card     Card         @relation(fields: [cardId], references: [id], onDelete: Cascade)
@@ -210,22 +385,130 @@ model PackPurchaseCard {
   @@map("pack_purchase_cards")
 }
 
+/// A card duel: one combat round plus a 3-question quiz, challenger vs a bot
+/// deck or another player's auto-fielded champion.
+///
+/// ## Lifecycle
+///
+/// `PENDING` = created by `POST /api/duels/match`, quiz issued, awaiting the
+/// challenger's answers. `COMPLETED` = resolved by `POST /api/duels/submit`.
+/// There is no accept step: bot cards are drawn server-side, and PvP opponents
+/// are represented by their strongest owned card (no stakes are taken from the
+/// opponent, so no consent is needed — rewards are minted, not transferred).
+///
+/// ## Identity columns
+///
+/// `opponentId` is a plain string, not a foreign key: it holds either a User
+/// id or the literal `"BOT"`. A relation would forbid the BOT sentinel (and a
+/// fake BOT user row would pollute the users table and auth). Same for
+/// `winnerId`, which is null on draws and bot victories.
+/// `quiz` stores the issued questions *with* answers so submission can be
+/// verified without trusting the client or recomputing.
+model Duel {
+  id               String   @id @default(cuid())
+  challengerId     String
+  opponentId       String
+  challengerCardId String
+  opponentCardId   String
+  /// "PENDING" or "COMPLETED". Plain string (not an enum) so future states
+  /// don't require a schema migration — same rationale as subscriptionTier.
+  status           String   @default("PENDING")
+  winnerId         String?
+  challengerScore  Int      @default(0)
+  opponentScore    Int      @default(0)
+  /// The issued quiz including correct answers. Never sent to the client;
+  /// `POST /api/duels/match` strips answers before responding.
+  quiz             Json?
+  createdAt        DateTime @default(now())
+
+  challenger User  @relation("DuelChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  winner     User? @relation("DuelWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+
+  @@index([challengerId, createdAt])
+  @@index([status, createdAt])
+  @@map("duels")
+}
+
+/// Record of a one-time coin purchase paid through Stripe.
+///
+/// ## Why this table exists
+///
+/// Stripe retries webhook delivery until it gets a 2xx, so
+/// `checkout.session.completed` can arrive more than once. Crediting coins on
+/// every delivery would duplicate funds. `stripeSessionId` is unique, so the
+/// first delivery wins and retries become no-ops inside one transaction —
+/// the same replay-protection pattern as `PackPurchase.seed`.
+model CoinPurchase {
+  id              String   @id @default(cuid())
+  userId          String
+  /// `checkout.session.id`. Unique: Stripe retries share the session id.
+  stripeSessionId String   @unique
+  /// Coins credited for this purchase.
+  coins           Int
+  /// Amount actually charged, in the smallest currency unit (cents).
+  amountCents     Int
+  currency        String   @default("usd")
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("coin_purchases")
+}
+
 /// A listed-for-sale copy of a specific `UserCard`.
+///
+/// ## Price columns
+///
+/// `startingBid` is the reserve set by the seller (renamed from `minBid` in
+/// the `20261007000001_auction_house` migration; same semantics).
+/// `currentBid` is the standing highest offer, `0` while nobody has bid.
+/// `highestBidderId` mirrors the latest row in `Bid` so the list query does
+/// not need an aggregate per auction.
+///
+/// ## Money movement
+///
+/// Bids are escrowed, not promised: `POST /api/auctions/bid` deducts the
+/// bidder's coins immediately and refunds the outbid player in the same
+/// transaction. Settlement therefore only *credits* the seller — the
+/// winner's coins already left their balance when they bid.
+///
+/// ## Terminal states
+///
+/// `SOLD` is the legacy settled-with-winner state; new settlements write
+/// `COMPLETED`. Both count as realised sales everywhere (market stats query
+/// `status IN ('SOLD', 'COMPLETED')`). `EXPIRED` means the clock ran out
+/// with no bids; `CANCELLED` means the seller withdrew an unbid listing.
 model Auction {
-  id         String        @id @default(cuid())
+  id              String        @id @default(cuid())
   /// The exact copy being sold. Points at `UserCard` rather than `Card` so a
   /// player cannot list the same copy twice.
-  userCardId String
-  sellerId   String
-  currentBid Int           @default(0)
-  minBid     Int
-  expiresAt  DateTime
-  status     AuctionStatus @default(ACTIVE)
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  userCardId      String
+  sellerId        String
+  /// Reserve price set by the seller at listing time.
+  startingBid     Int
+  /// Optional instant-buy price. Null means auction-only. Must exceed the
+  /// reserve; enforced by `parseListingInput`, not here.
+  buyoutPrice     Int?
+  /// Standing highest offer. `0` while nobody has bid.
+  currentBid      Int           @default(0)
+  /// Mirrors the latest `Bid` row; null while nobody has bid.
+  highestBidderId String?
+  /// Proxy ceiling: the standing holder's hidden maximum. When a rival bid
+  /// lands below it, the engine auto-defends instead of yielding. Null
+  /// means no proxy (plain highest-bid-wins). Denormalized escrow state,
+  /// not a relation: a dangling id simply never defends.
+  proxyBidderId   String?
+  proxyCeiling    Int?
+  expiresAt       DateTime
+  status          AuctionStatus @default(ACTIVE)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
-  userCard UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
-  seller   User     @relation("AuctionSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  userCard      UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+  seller        User     @relation("AuctionSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  highestBidder User?    @relation("AuctionHighestBidder", fields: [highestBidderId], references: [id], onDelete: SetNull)
+  bids          Bid[]
 
   @@index([status, expiresAt])
   @@index([sellerId, status])
@@ -233,58 +516,135 @@ model Auction {
   @@map("auctions")
 }
 
-/// A card-to-card swap between two players.
-model Trade {
-  id           String     @id @default(cuid())
-  senderId     String
-  receiverId   String
-  status       TradeStatus @default(PENDING)
-  senderNote   String?
-  receiverNote String?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  /// Set when the trade reaches a terminal state.
-  resolvedAt   DateTime?
+/// One escrowed offer on an `Auction`.
+///
+/// Every row is a funds movement, not just a record: the bidder's coins were
+/// deducted when the row was created. Outbid rows stay as history — the
+/// refund is a separate coin credit, so the table is the audit trail for
+/// "where did my coins go".
+model Bid {
+  id        String   @id @default(cuid())
+  auctionId String
+  bidderId  String
+  /// Coins escrowed by this bid. Deducted from the bidder at creation time.
+  amount    Int
+  createdAt DateTime @default(now())
 
-  sender   User        @relation("TradeSender", fields: [senderId], references: [id], onDelete: Cascade)
-  receiver User        @relation("TradeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
-  cards    TradeCard[]
+  auction Auction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  bidder  User    @relation("BidderBids", fields: [bidderId], references: [id], onDelete: Cascade)
+
+  @@index([auctionId, createdAt])
+  @@index([bidderId, createdAt])
+  @@map("bids")
+}
+
+/// One realised secondary-market sale, per card.
+///
+/// Written by auction settlement (`COMPLETED` auctions). Separate from the
+/// `Auction` row on purpose: the auction row is per-*copy* (and carries the
+/// listing lifecycle), while this row is per-*card* price history — exactly
+/// what the PRO price-history chart reads via `GET /api/market/history`.
+model MarketSale {
+  id     String   @id @default(cuid())
+  cardId String
+  price  Int
+  soldAt DateTime @default(now())
+
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId, soldAt])
+  @@index([soldAt])
+  @@map("market_sales")
+}
+
+/// A direct card swap proposed by one player to another.
+///
+/// ## Lifecycle
+///
+/// `PENDING` = awaiting the receiver's decision. `ACCEPTED` = the atomic
+/// swap ran (ownership moved, status stamped, `resolvedAt` set). `REJECTED`
+/// = receiver declined. `CANCELLED` = sender withdrew, or the swap engine
+/// invalidated the proposal because one of its cards moved elsewhere first.
+///
+/// ## Why `String`, not an enum
+///
+/// Same rationale as `Duel.status` and `User.subscriptionTier`: future
+/// states (counter-offers, expiry) must not require a schema migration.
+/// The valid values are enforced in `lib/trades.ts` and the routes.
+model Trade {
+  id            String    @id @default(cuid())
+  senderId      String
+  receiverId    String
+  status        String    @default("PENDING")
+  senderNote    String?
+  receiverNote  String?
+  /// Wikicoins the sender adds on top of their cards.
+  senderCoins   Int       @default(0)
+  /// Wikicoins the receiver adds on top of their cards.
+  receiverCoins Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  /// Set when the trade reaches a terminal state.
+  resolvedAt    DateTime?
+
+  sender       User        @relation("TradeSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver     User        @relation("TradeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  offeredCards TradeCard[]
 
   @@index([receiverId, status])
   @@index([senderId, status])
   @@map("trades")
 }
 
-/// Join table listing what each side is offering.
+/// One exact card copy on one side of a trade.
 ///
-/// Required for `Trade` to mean anything: without it a trade carries no
-/// payload and cannot be fulfilled.
+/// Points at `UserCard` (not `Card`) so acceptance swaps *specific copies*:
+/// ownership moves by rewriting `UserCard.userId`, which is only safe when
+/// the row being moved is pinned down. `side` is `"SENDER"` or `"RECEIVER"`.
 model TradeCard {
-  id      String @id @default(cuid())
-  tradeId String
-  cardId  String
-  /// Which side of the trade this card sits on.
-  offeredBySenderId String
+  id         String @id @default(cuid())
+  tradeId    String
+  userCardId String
+  side       String
 
-  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
-  card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  trade    Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  userCard UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
 
-  @@unique([tradeId, cardId])
+  @@unique([tradeId, userCardId])
   @@index([tradeId])
   @@map("trade_cards")
 }
 
 /// A persistent player group.
 model Guild {
-  id          String  @id @default(cuid())
-  name        String  @unique
-  description String?
-  leaderId    String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  name          String   @unique
+  /// Short uppercase badge (3–4 chars, unique): shown next to member names.
+  tag           String   @unique
+  description   String?
+  /// Optional badge image (remote URL, like avatars). Null = initial letter.
+  iconUrl       String?
+  /// Free-form emblem theming (colours, sigil) chosen at creation.
+  emblemConfig  Json?
+  /// Points earned this month: duels, battles and gifted cards.
+  monthlyPoints Int      @default(0)
+  /// Common coin pot. Donations in; seasonal payouts out.
+  coinsVault    Int      @default(0)
+  /// "OPEN", "APPLY" or "PRIVATE". Plain string so future modes need no
+  /// migration. Only OPEN currently joins without friction.
+  accessType    String   @default("OPEN")
+  /// Roster ceiling. Fixed at 20 by the join guard, not the database.
+  maxMembers    Int      @default(20)
+  leaderId      String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  leader  User          @relation("GuildLeader", fields: [leaderId], references: [id], onDelete: Cascade)
-  members GuildMember[]
+  leader      User              @relation("GuildLeader", fields: [leaderId], references: [id], onDelete: Cascade)
+  members     GuildMember[]
+  messages    GuildMessage[]
+  wishlist    GuildWishlist[]
+  activities  GuildActivity[]
+  invitations GuildInvitation[]
 
   @@map("guilds")
 }
@@ -294,11 +654,18 @@ model Guild {
 /// The spec'd `Guild.leaderId` alone would make guilds single-member; a
 /// guild needs a roster to have any gameplay function.
 model GuildMember {
-  id       String   @id @default(cuid())
-  guildId  String
-  userId   String
-  role     String   @default("MEMBER")
-  joinedAt DateTime @default(now())
+  id                       String   @id @default(cuid())
+  guildId                  String
+  userId                   String
+  role                     String   @default("MEMBER")
+  joinedAt                 DateTime @default(now())
+  /// Cards received via wishlist gifts today (UTC). Rolls with
+  /// `lastGiftDay`: the daily cap needs no cron job.
+  cardsReceivedToday       Int      @default(0)
+  /// UTC day (`YYYY-MM-DD`) of the last counted receipt.
+  lastGiftDay              String?
+  /// Points contributed to the monthly board this season.
+  monthlyPointsContributed Int      @default(0)
 
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -306,4 +673,622 @@ model GuildMember {
   @@unique([guildId, userId])
   @@unique([userId])
   @@map("guild_members")
+}
+
+/// One chat message in a guild room.
+///
+/// Members-only both ways: only roster members may post, and only roster
+/// members may read (enforced in the messages routes, not here — the table
+/// itself carries no visibility flag).
+model GuildMessage {
+  id        String   @id @default(cuid())
+  guildId   String
+  authorId  String
+  /// Trimmed plain text, 1–500 chars (length enforced by the route).
+  content   String
+  createdAt DateTime @default(now())
+
+  guild  Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  author User  @relation("GuildMessageAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, createdAt])
+  @@map("guild_messages")
+}
+
+/// One member's showcased want: the single card they are hunting.
+///
+/// One row per member per guild (`@@unique([guildId, userId])`) — setting a
+/// new target replaces the old one. Points at `Card` (the article), not a
+/// copy: any duplicate copy of it can be gifted.
+model GuildWishlist {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  cardId    String
+  updatedAt DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, userId])
+  @@index([guildId])
+  @@map("guild_wishlist")
+}
+
+/// A player's public wishlist: article-level wants visible on profiles.
+///
+/// Unlike the client-local wishlist in `lib/card-details.ts` (a device
+/// cache with notify prefs), these rows are the shareable source visitors
+/// read on the profile Wishlist tab. One row per player per article.
+model ProfileWishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  cardId    String
+  createdAt DateTime @default(now())
+  notify    Boolean  @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardId])
+  @@index([userId])
+  @@map("profile_wishlist")
+}
+
+/// Monthly season ledger: one row per settled month (`YYYY-MM`).
+///
+/// The reset cron writes this row *after* paying out, so a retried or
+/// double-fired tick settles each month at most once — same idempotency
+/// shape as auction settlement.
+model GuildSeason {
+  id      String   @id @default(cuid())
+  month   String   @unique
+  paidAt  DateTime @default(now())
+  payouts Json?
+
+  @@map("guild_seasons")
+}
+
+/// A named achievement players unlock through play.
+///
+/// Rows are the catalogue, not the unlocks: the set of codes is defined in
+/// `src/lib/achievements.ts` and upserted the first time one is awarded, so
+/// deploying needs no seed run. `UserAchievement` records who earned what.
+model Achievement {
+  id          String @id @default(cuid())
+  /// Stable code from the catalogue (e.g. "GUILD_FOUNDER"). Unique so the
+  /// upsert in the award helper can never mint duplicates.
+  code        String @unique
+  name        String
+  description String
+
+  unlockedBy UserAchievement[]
+
+  @@map("achievements")
+}
+
+/// One earned achievement.
+model UserAchievement {
+  id            String   @id @default(cuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+  @@map("user_achievements")
+}
+
+/// A friend request between two players.
+///
+/// `status` is "PENDING", "ACCEPTED" or "REJECTED" (plain string, same
+/// rationale as `Trade.status`). The ordered pair is unique; the reverse
+/// pair is rejected application-side (a request B→A while A→B is PENDING
+/// auto-accepts instead), so at most one row ever describes a relationship.
+model Friendship {
+  id          String   @id @default(cuid())
+  requesterId String
+  addresseeId String
+  status      String   @default("PENDING")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  requester User @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@index([requesterId, status])
+  @@index([addresseeId, status, updatedAt, id], map: "friendships_addressee_status_updatedAt_id_idx")
+  @@index([requesterId, status, updatedAt, id], map: "friendships_requester_status_updatedAt_id_idx")
+  @@map("friendships")
+}
+
+/// One peer-to-peer direct message.
+///
+/// DMs are friends-only both ways (enforced in the message routes): open
+/// chat already exists in guild rooms, so whispers stay spam-free by
+/// requiring a mutual friendship first. `readAt` is null until the receiver
+/// opens the thread, which drives unread badges.
+model DirectMessage {
+  id         String    @id @default(cuid())
+  senderId   String
+  receiverId String
+  /// Trimmed plain text, 1–1000 chars (length enforced by the route).
+  content    String
+  createdAt  DateTime  @default(now())
+  readAt     DateTime?
+
+  sender   User @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([receiverId, createdAt])
+  @@index([senderId, receiverId, createdAt])
+  @@map("direct_messages")
+}
+
+/// One claimed category-set reward.
+///
+/// The `(userId, category)` pair is unique, so double-claiming is a
+/// constraint violation rather than a race the route must win — the claim
+/// transaction creates this row and credits the coins atomically, and a
+/// retry collides here instead of paying twice. `reward` records what was
+/// paid, so support can audit without recomputing history.
+model CategoryRewardClaim {
+  id        String   @id @default(cuid())
+  userId    String
+  category  String
+  reward    Int
+  claimedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category])
+  @@index([userId])
+  @@map("category_reward_claims")
+}
+
+/// Incrementally maintained catalogue size by collection-set category and rarity.
+model CategorySetStat {
+  category String @db.Text
+  rarity   String @db.Text
+  total    Int
+
+  @@id([category, rarity])
+  @@map("category_set_stats")
+}
+
+/// A challenge-based 1v1 tactical duel: 3v3 decks, HP from summed DEF.
+///
+/// Decks pin exact `UserCard` ids (`challengerDeck` / `opponentDeck`, three
+/// each). HP ticks down as turns resolve; `usedCards` tracks spent copies,
+/// `turnUserId` whose move it is, and `currentQuiz` / `currentAttack` hold
+/// the open turn's keyed quiz plus the attacking copy — answers grade
+/// against the stored key, never client state.
+/// Reference-style duels. State contains immutable decks, keyed quizzes and
+/// server-graded turn history; public responses strip keys and article text.
+model WebPushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("web_push_subscriptions")
+}
+
+model WikiBattle {
+  id           String   @id @default(cuid())
+  challengerId String
+  opponentId   String
+  status       String   @default("pending")
+  cardIds      String[] @default([])
+  state        Json
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+  updatedAt    DateTime @updatedAt
+  challenger   User     @relation("WikiBattleChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent     User     @relation("WikiBattleOpponent", fields: [opponentId], references: [id], onDelete: Cascade)
+
+  @@index([challengerId, createdAt])
+  @@index([opponentId, status])
+  @@index([cardIds], type: Gin)
+  @@map("wiki_battles")
+}
+
+/// Timed simultaneous quizzes. creatorId remains fixed when hosting changes,
+/// so leaving a lobby cannot reset a player's daily creation quota.
+model WikiParty {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  hostId    String
+  creatorId String
+  status    String   @default("lobby")
+  memberIds String[] @default([])
+  cardIds   String[] @default([])
+  state     Json
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+  host      User     @relation("WikiPartyHost", fields: [hostId], references: [id], onDelete: Cascade)
+  creator   User     @relation("WikiPartyCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([hostId, createdAt])
+  @@index([creatorId, createdAt])
+  @@index([memberIds], type: Gin)
+  @@index([cardIds], type: Gin)
+  @@map("wiki_parties")
+}
+
+/// Legacy tactical matches remain resumable through /duels.
+model TacticalDuel {
+  id              String    @id @default(cuid())
+  challengerId    String
+  opponentId      String
+  status          String    @default("CHALLENGED")
+  challengerDeck  String[]  @default([])
+  opponentDeck    String[]  @default([])
+  /// Immutable card metadata captured when the challenge is accepted.
+  challengerCards Json?
+  opponentCards   Json?
+  challengerHp    Int       @default(0)
+  opponentHp      Int       @default(0)
+  challengerMaxHp Int?
+  opponentMaxHp   Int?
+  turnUserId      String?
+  usedCards       String[]  @default([])
+  winnerId        String?
+  currentQuiz     Json?
+  currentAttack   Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  resolvedAt      DateTime?
+
+  challenger User  @relation("TacticalChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent   User  @relation("TacticalOpponent", fields: [opponentId], references: [id], onDelete: Cascade)
+  winner     User? @relation("TacticalWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+
+  @@index([challengerId, status])
+  @@index([opponentId, status])
+  @@index([challengerDeck], type: Gin, map: "tactical_duels_challenger_deck_gin_idx")
+  @@index([opponentDeck], type: Gin, map: "tactical_duels_opponent_deck_gin_idx")
+  @@map("tactical_duels")
+}
+
+/// A multiplayer group-battle lobby and its run.
+///
+/// `code` is the join key (`WK-XXXX`, unique). `cardOrder` sequences every
+/// member's card once launched; `roundIndex` points at the live card and
+/// `currentQuiz` holds its keyed quiz. Scores accumulate on `RoomMember`.
+model BattleRoom {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  hostId        String
+  status        String   @default("LOBBY")
+  cardOrder     String[] @default([])
+  roundIndex    Int      @default(0)
+  currentQuiz   Json?
+  /// Immutable card metadata captured when this room launches.
+  cardSnapshots Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  host    User           @relation("BattleHost", fields: [hostId], references: [id], onDelete: Cascade)
+  members RoomMember[]
+  invites RoomInvite[]
+  answers BattleAnswer[]
+
+  @@index([status, createdAt])
+  @@map("battle_rooms")
+}
+
+/// One seat in a room: the member's fielded copy, readiness and score.
+///
+/// One seat per player (`@@unique([roomId, userId])`); the copy must belong
+/// to the member at join time and stay out of auction escrow.
+model RoomMember {
+  id         String   @id @default(cuid())
+  roomId     String
+  userId     String
+  userCardId String
+  ready      Boolean  @default(false)
+  score      Int      @default(0)
+  joinedAt   DateTime @default(now())
+
+  room     BattleRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userCard UserCard   @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@index([userCardId], map: "room_members_user_card_id_idx")
+  @@map("room_members")
+}
+
+/// A direct room invitation. Accepting seats the invitee (fielding a copy);
+/// declining or expiry closes it. History stays for audit.
+model RoomInvite {
+  id        String   @id @default(cuid())
+  roomId    String
+  inviterId String
+  inviteeId String
+  status    String   @default("PENDING")
+  createdAt DateTime @default(now())
+
+  room    BattleRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  inviter User       @relation("RoomInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  invitee User       @relation("RoomInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, inviteeId])
+  @@index([inviteeId, status])
+  @@map("room_invites")
+}
+
+/// One member's graded round: unique per room/round/member, so retries and
+/// double submits converge instead of double-scoring.
+model BattleAnswer {
+  id         String   @id @default(cuid())
+  roomId     String
+  roundIndex Int
+  userId     String
+  correct    Int
+  answeredAt DateTime @default(now())
+
+  room BattleRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, roundIndex, userId])
+  @@index([roomId, roundIndex])
+  @@map("battle_answers")
+}
+
+/// Record of a one-time booster recharge paid through Stripe.
+///
+/// Same replay-protection shape as `CoinPurchase`: Stripe retries webhook
+/// delivery until it gets a 2xx, so `checkout.session.completed` can arrive
+/// more than once. `stripeSessionId` is unique, so the first delivery wins
+/// and retries become no-ops inside one transaction.
+/// Persistent generation and frozen Stripe parameters for concurrent PRO checkout starts.
+model ProCheckoutAttempt {
+  userId          String   @id
+  generation      String   @unique
+  parameters      Json
+  stripeSessionId String?
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("pro_checkout_attempts")
+}
+
+model PackRecharge {
+  id              String   @id @default(cuid())
+  userId          String
+  /// `checkout.session.id`. Unique: Stripe retries share the session id.
+  stripeSessionId String   @unique
+  /// Stockpiled packs credited for this purchase.
+  packs           Int
+  /// Amount actually charged, in the smallest currency unit (cents).
+  amountCents     Int
+  currency        String   @default("usd")
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("pack_recharges")
+}
+
+/// Cosmetics catalogue: play mats and room backgrounds for the pack reveal.
+///
+/// Static rows seeded by migration (ids are the contract — `mat-*`,
+/// `room-*`). `cssClass` holds the Tailwind surface/backdrop classes the
+/// stage renders; no asset fetches. Pricing is either/or: `priceCoins` for
+/// the coin balance, `priceCents` for a Stripe Checkout. Both null = free.
+/// `isProExclusive` gates buying *and* equipping on a live PRO subscription.
+model CosmeticItem {
+  id             String  @id
+  /// "MAT" or "ROOM_BG". Plain string so future slots need no migration.
+  type           String
+  name           String
+  description    String
+  cssClass       String
+  priceCoins     Int?
+  priceCents     Int?
+  isProExclusive Boolean @default(false)
+
+  owners UserCosmetic[]
+
+  @@map("cosmetic_items")
+}
+
+/// One owned cosmetic. The unique pair makes grant retries and webhook
+/// redeliveries converge instead of duplicating.
+model UserCosmetic {
+  id          String   @id @default(cuid())
+  userId      String
+  cosmeticId  String
+  purchasedAt DateTime @default(now())
+
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cosmetic CosmeticItem @relation(fields: [cosmeticId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cosmeticId])
+  @@index([userId])
+  @@map("user_cosmetics")
+}
+
+/// Account-wide tag colors; existing UserCard.tags remain plain labels for filtering.
+model UserTagColor {
+  label  String?
+  userId String
+  name   String
+  color  String
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, name])
+  @@map("user_tag_colors")
+}
+
+/// Immutable, idempotent guild scoring event. Guild ownership is pinned at earning time.
+model GuildActivity {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  sourceKey String   @unique
+  kind      String
+  points    Int
+  createdAt DateTime @default(now())
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt, guildId])
+  @@index([guildId, userId, createdAt])
+  @@map("guild_activities")
+}
+
+model GuildInvitation {
+  id        String   @id @default(cuid())
+  guildId   String
+  inviterId String
+  inviteeId String
+  createdAt DateTime @default(now())
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, inviteeId])
+  @@index([inviteeId])
+  @@map("guild_invitations")
+}
+
+/// Recipient quota survives leaving/rejoining or changing guilds.
+model GuildGiftReceipt {
+  id        String   @id @default(cuid())
+  userId    String
+  day       String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, day])
+  @@map("guild_gift_receipts")
+}
+
+/// Immutable source index; Preview calibration never writes Production cards.
+model CatalogueIndexSnapshot {
+  id               String                   @id @db.VarChar(32)
+  status           String                   @default("loading")
+  sourceMonth      String                   @map("source_month") @db.VarChar(7)
+  articleDumpDate  String                   @map("article_dump_date") @db.VarChar(8)
+  windowStart      DateTime                 @map("window_start") @db.Date
+  windowEnd        DateTime                 @map("window_end") @db.Date
+  eligibleArticles Int                      @map("eligible_articles")
+  chunkSize        Int                      @map("chunk_size")
+  countByRarity    Json                     @map("count_by_rarity")
+  thresholds       Json
+  sourcesMetadata  Json                     @map("sources_metadata")
+  contentSha256    String                   @map("content_sha256") @db.Char(64)
+  compressedBytes  BigInt                   @map("compressed_bytes")
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  activatedAt      DateTime?                @map("activated_at") @db.Timestamptz
+  chunks           CatalogueIndexChunk[]
+  states           CatalogueIndexState[]
+  browse           CatalogueBrowseSnapshot?
+  previews         CatalogueArticlePreview[]
+  enrichmentState CatalogueEnrichmentState?
+
+  @@map("catalogue_index_snapshots")
+}
+
+model CatalogueIndexChunk {
+  snapshotId String                 @map("snapshot_id") @db.VarChar(32)
+  rarity     String
+  chunkIndex Int                    @map("chunk_index")
+  cardCount  Int                    @map("card_count") @db.SmallInt
+  rawBytes   Int                    @map("raw_bytes")
+  sha256     String                 @db.Char(64)
+  payload    Bytes
+  snapshot   CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@id([snapshotId, rarity, chunkIndex])
+  @@map("catalogue_index_chunks")
+}
+
+model CatalogueIndexState {
+  id               Int                     @id @default(1)
+  branchKey        String                  @default("vercel-preview") @map("branch_key")
+  activeSnapshotId String?                 @map("active_snapshot_id") @db.VarChar(32)
+  updatedAt        DateTime                @default(now()) @map("updated_at") @db.Timestamptz
+  activeSnapshot   CatalogueIndexSnapshot? @relation(fields: [activeSnapshotId], references: [id])
+
+  @@map("catalogue_index_state")
+}
+
+model CatalogueBrowseSnapshot {
+  snapshotId    String                 @id @map("snapshot_id") @db.VarChar(32)
+  status        String
+  contentSha256 String                 @map("content_sha256") @db.Char(64)
+  articleCount  Int                    @map("article_count")
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  snapshot      CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id])
+  chunks        CatalogueBrowseChunk[]
+
+  @@map("catalogue_browse_snapshots")
+}
+
+model CatalogueArticlePreview {
+  snapshotId     String @map("snapshot_id") @db.VarChar(32)
+  pageId         Int @map("page_id")
+  wikiTitle      String @map("wiki_title")
+  snippet        String
+  imageUrl       String? @map("image_url")
+  isSensitive    Boolean @map("is_sensitive")
+  artworkChecked Boolean @map("artwork_checked")
+  revisionId     BigInt? @map("revision_id")
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
+  snapshot       CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id])
+
+  @@id([snapshotId,pageId])
+  @@map("catalogue_article_previews")
+}
+
+model CatalogueEnrichmentState {
+  snapshotId String @id @map("snapshot_id") @db.VarChar(32)
+  tierPosition Int @default(0) @map("tier_position")
+  cursorKey String? @map("cursor_key")
+  status String @default("idle")
+  processed BigInt @default(0)
+  inserted BigInt @default(0)
+  unavailable BigInt @default(0)
+  dailyDate DateTime @default(dbgenerated("((now() AT TIME ZONE 'UTC'::text))::date")) @map("daily_date") @db.Date
+  dailyAttempted Int @default(0) @map("daily_attempted")
+  retryAt DateTime? @map("retry_at") @db.Timestamptz
+  lastError String? @map("last_error") @db.VarChar(300)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz
+  snapshot CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id])
+
+  @@map("catalogue_enrichment_state")
+}
+
+model CatalogueBrowseChunk {
+  snapshotId String                  @map("snapshot_id") @db.VarChar(32)
+  sort       String
+  rarity     String                  @db.VarChar(20)
+  chunkIndex Int                     @map("chunk_index")
+  cardCount  Int                     @map("card_count")
+  firstKey   String                  @map("first_key")
+  lastKey    String                  @map("last_key")
+  rawBytes   Int                     @map("raw_bytes")
+  sha256     String                  @db.Char(64)
+  payload    Bytes
+  snapshot   CatalogueBrowseSnapshot @relation(fields: [snapshotId], references: [snapshotId])
+
+  @@id([snapshotId, sort, rarity, chunkIndex])
+  @@index([snapshotId, sort, rarity, firstKey], map: "catalogue_browse_first")
+  @@index([snapshotId, sort, rarity, lastKey], map: "catalogue_browse_last")
+  @@map("catalogue_browse_chunks")
 }

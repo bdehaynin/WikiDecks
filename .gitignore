@@ -52,6 +52,29 @@ Thumbs.db
 # Misc
 .turbo/
 .cache/
+.tmp-run/
+__pycache__/
+*.pyc
 
 # Local agent/tooling state, not part of the project
 .opencode/
+.neon
+.agents/
+neon.ts
+skills-lock.json
+
+# Local reference artwork, not part of the project
+/Card backgrounds from wikimasters/
+
+# Standalone mock of wiki-masters.com — local prototyping only, never shipped.
+# Self-contained: own package.json, node_modules, src/, public/, data/.
+# Its own .gitignore covers build artefacts; this line hides the whole thing.
+/wikimasters-clone/
+
+# Reverse-engineering notes for wiki-masters.com — local reference only.
+# Reverse-engineered from a third-party production site; not project source.
+/WIKIMASTERS_*.md
+/wikimasters_*.md
+
+# Private local handoff notes; do not commit.
+/CLAUDE_HANDOFF.md

@@ -1,0 +1,612 @@
+'use client';
+
+/**
+ * components/guilds-view.tsx
+ * ---------------------------------------------------------------------------
+ * The guilds hub: browse + search public guilds, found one, or run the
+ * member dashboard (roster, scores, chat, guild achievements).
+ *
+ * ## Data flow
+ *
+ * Fresh reads on mount and after every mutation - membership is the
+ * authorisation for chat, so a cached "member" view after leaving would show
+ * a room the player can no longer post in. Chat polls every few seconds;
+ * there is no websocket, which is plenty for a low-traffic guild room.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import { Loader2, LogIn, Plus, Search, Send, Users, X } from 'lucide-react';
+
+import {
+  ApiError,
+  createGuild,
+  errorMessage,
+  getGuildMessages,
+  getMyGuild,
+  joinGuild,
+  listGuilds,
+  postGuildMessage,
+  type GuildChatMessage,
+  type GuildListEntry,
+  type MyGuild,
+} from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
+import { cn } from '@/lib/cn';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
+
+import { useDebouncedValue } from '@/lib/use-debounced-value';
+
+import { EmptyState } from './empty-state';
+import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
+import { useToast } from './toast-provider';
+
+const CHAT_POLL_MS = 5_000;
+
+export function GuildsView() {
+  const { data: session, status } = useSession();
+
+  const [myGuild, setMyGuild] = useState<MyGuild | null>(null);
+  const [directory, setDirectory] = useState<GuildListEntry[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const [showCreate, setShowCreate] = useState(false);
+  const [returnUrl, setReturnUrl] = useState('/guilds');
+  useEffect(() => {
+    setReturnUrl(`/guilds${window.location.search}`);
+  }, []);
+
+  const isSignedIn = Boolean(session?.user);
+
+  const refresh = useCallback(async () => {
+    setError(null);
+    try {
+      const [mine, browsed] = await Promise.all([getMyGuild(), listGuilds(debouncedSearch)]);
+      setMyGuild(mine.guild);
+      setDirectory(browsed.guilds);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        setMyGuild(null);
+        return;
+      }
+      setError(errorMessage(cause, 'Could not load guilds.'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [debouncedSearch]);
+
+  useVisiblePolling(refresh, 15_000, status === 'authenticated');
+
+  if (status === 'loading') {
+    return (
+      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <span className="sr-only">Checking your session</span>
+      </div>
+    );
+  }
+
+  if (!isSignedIn) {
+    return (
+      <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
+        <Users className="h-10 w-10 text-slate-600" aria-hidden />
+        <div>
+          <h2 className="text-lg font-semibold text-white">Sign in to join a guild</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+            Join a guild to chat and play with other collectors.
+          </p>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Link
+            href={`/login?callbackUrl=${encodeURIComponent(returnUrl)}`}
+            className="btn-primary"
+          >
+            <LogIn className="h-4 w-4" aria-hidden />
+            Sign in
+          </Link>
+          <Link
+            href={`/register?callbackUrl=${encodeURIComponent(returnUrl)}`}
+            className="btn-ghost"
+          >
+            Create an account
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {error ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      {isLoading && !myGuild && directory.length === 0 ? (
+        <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <span className="sr-only">Loading guilds</span>
+        </div>
+      ) : myGuild ? (
+        <GuildHubDashboard
+          guild={myGuild}
+          onChanged={refresh}
+          chat={<GuildChat guildId={myGuild.id} />}
+        />
+      ) : (
+        <>
+          <GuildInvitations onChanged={refresh} />
+          <GuildBrowser
+            directory={directory}
+            search={search}
+            onSearch={setSearch}
+            onCreate={() => setShowCreate(true)}
+            onJoined={() => {
+              setIsLoading(true);
+              void refresh();
+            }}
+          />
+        </>
+      )}
+
+      {showCreate ? (
+        <CreateGuildModal
+          onClose={() => setShowCreate(false)}
+          onCreated={() => {
+            setShowCreate(false);
+            setIsLoading(true);
+            void refresh();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Browser (guildless players)
+// ---------------------------------------------------------------------------
+
+function GuildBrowser({
+  directory,
+  search,
+  onSearch,
+  onCreate,
+  onJoined,
+}: {
+  directory: GuildListEntry[];
+  search: string;
+  onSearch: (value: string) => void;
+  onCreate: () => void;
+  onJoined: () => void;
+}) {
+  const [joiningId, setJoiningId] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const { notify } = useToast();
+
+  async function join(guildId: string) {
+    setJoiningId(guildId);
+    setJoinError(null);
+    try {
+      await joinGuild(guildId);
+      notify('Welcome to the guild.', 'success');
+      onJoined();
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not join the guild.');
+      setJoinError(message);
+      notify(message);
+    } finally {
+      setJoiningId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => onSearch(event.target.value)}
+            placeholder="Search guilds…"
+            aria-label="Search guilds"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-3 pl-9 pr-4 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
+        <button type="button" onClick={onCreate} className="btn-primary w-full shrink-0 sm:w-auto">
+          <Plus className="h-4 w-4" aria-hidden />
+          Create a guild
+        </button>
+      </div>
+
+      {joinError ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+        >
+          {joinError}
+        </p>
+      ) : null}
+
+      {directory.length > 0 ? (
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {directory.map((guild) => (
+            <li key={guild.id} className="panel flex flex-col gap-3 p-4">
+              <div className="flex items-start gap-3">
+                <GuildBadge name={guild.name} iconUrl={guild.iconUrl} />
+                <div className="min-w-0">
+                  <h2 className="truncate text-base font-semibold text-white">{guild.name}</h2>
+                  <p className="truncate text-xs text-slate-500">
+                    Led by <span className="text-slate-300">{guild.leader}</span>
+                  </p>
+                </div>
+              </div>
+              {guild.description ? (
+                <p className="line-clamp-2 text-sm text-slate-400">{guild.description}</p>
+              ) : null}
+              <dl className="flex gap-4 text-xs text-slate-500">
+                <div>
+                  <dt className="sr-only">Members</dt>
+                  <dd>
+                    <span className="font-mono tabular-nums text-slate-200">
+                      {formatNumber(guild.memberCount)} / {formatNumber(guild.maxMembers)}
+                    </span>{' '}
+                    members
+                  </dd>
+                </div>
+                <div>
+                  <dt className="sr-only">Cards</dt>
+                  <dd>
+                    <span className="font-mono tabular-nums text-slate-200">
+                      {formatNumber(guild.cardCount)}
+                    </span>{' '}
+                    cards
+                  </dd>
+                </div>
+                <div className="ml-auto">
+                  <dt className="sr-only">Weekly score</dt>
+                  <dd className="font-mono tabular-nums text-amber-300">
+                    {formatNumber(guild.score)} pts / week
+                  </dd>
+                </div>
+              </dl>
+              <button
+                type="button"
+                onClick={() => void join(guild.id)}
+                disabled={joiningId !== null || guild.memberCount >= guild.maxMembers}
+                className={cn(
+                  'w-full',
+                  guild.memberCount >= guild.maxMembers ? 'btn-ghost opacity-60' : 'btn-primary',
+                )}
+              >
+                {joiningId === guild.id ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                ) : (
+                  <Users className="h-4 w-4" aria-hidden />
+                )}
+                {joiningId === guild.id
+                  ? 'Joining…'
+                  : guild.memberCount >= guild.maxMembers
+                    ? 'Guild full'
+                    : 'Join guild'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState
+          icon={<Users className="h-9 w-9 text-slate-600" aria-hidden />}
+          title={search ? 'No guilds match that search' : 'No guilds yet'}
+          description={
+            search
+              ? 'Try another name or create a guild.'
+              : 'Create a guild to invite friends and play together.'
+          }
+          action={
+            <button type="button" onClick={onCreate} className="btn-primary mt-1">
+              <Plus className="h-4 w-4" aria-hidden />
+              Create a guild
+            </button>
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+function GuildBadge({ name, iconUrl }: { name: string; iconUrl: string | null }) {
+  if (iconUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- guild-supplied remote URL
+      <img
+        src={iconUrl}
+        alt=""
+        width={40}
+        height={40}
+        className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-surface-border"
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-lg font-bold uppercase text-white ring-1 ring-blue-500/40"
+    >
+      {name.charAt(0)}
+    </span>
+  );
+}
+
+function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const [name, setName] = useState('');
+  const [tag, setTag] = useState('');
+  const [description, setDescription] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const { notify } = useToast();
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setFeedback(null);
+    try {
+      await createGuild({
+        name: name.trim(),
+        tag: tag.trim(),
+        ...(description.trim() ? { description: description.trim() } : {}),
+      });
+      notify('Guild created. You are the leader.', 'success');
+      onCreated();
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not create the guild.');
+      setFeedback(message);
+      notify(message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Create a guild"
+        className="panel w-full max-w-md space-y-4 p-5"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-white">Create a guild</h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Create a guild for free and invite your friends.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+        <form onSubmit={submit} className="space-y-3">
+          <div>
+            <label
+              htmlFor="guild-name"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+            >
+              Guild name (3-30 characters)
+            </label>
+            <input
+              id="guild-name"
+              type="text"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={30}
+              placeholder="Lore Keepers"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="guild-tag"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+            >
+              Guild tag (optional, 3-4 letters or digits)
+            </label>
+            <input
+              id="guild-tag"
+              type="text"
+              value={tag}
+              onChange={(event) => setTag(event.target.value.toUpperCase())}
+              maxLength={4}
+              placeholder="LORE"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm uppercase text-slate-100 placeholder:normal-case placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="guild-description"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+            >
+              Description (optional, 200 characters)
+            </label>
+            <textarea
+              id="guild-description"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              maxLength={200}
+              rows={3}
+              placeholder="What does your guild stand for?"
+              className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          {feedback ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+            >
+              {feedback}
+            </p>
+          ) : null}
+          <button type="submit" disabled={isSubmitting} className="btn-primary w-full">
+            {isSubmitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <Plus className="h-4 w-4" aria-hidden />
+            )}
+            {isSubmitting ? 'Creating…' : 'Create guild'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard (members)
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Chat room
+// ---------------------------------------------------------------------------
+
+function GuildChat({ guildId }: { guildId: string }) {
+  const [messages, setMessages] = useState<GuildChatMessage[]>([]);
+  const [draft, setDraft] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const { notify } = useToast();
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const result = await getGuildMessages(guildId);
+      setMessages(result.messages);
+    } catch {
+      // A failed poll keeps the last messages on screen; the next tick
+      // retries. Chat must degrade to stale, never to empty.
+    }
+  }, [guildId]);
+
+  useVisiblePolling(load, CHAT_POLL_MS);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [messages.length]);
+
+  async function send(event: React.FormEvent) {
+    event.preventDefault();
+    const content = draft.trim();
+    if (!content || isSending) return;
+    setIsSending(true);
+    setFeedback(null);
+    try {
+      const result = await postGuildMessage(guildId, content);
+      setDraft('');
+      // Append locally for instant feedback, then reconcile on next poll.
+      setMessages((current) =>
+        current.some((m) => m.id === result.message.id) ? current : [...current, result.message],
+      );
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not send the message.');
+      setFeedback(message);
+      notify(message);
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  return (
+    <section className="panel flex flex-col p-4" aria-label="Guild chat">
+      <h3 className="mb-3 text-sm font-semibold text-white">Chat</h3>
+      <div
+        className="mb-3 flex max-h-80 min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
+        role="log"
+        aria-live="polite"
+        aria-label="Recent messages"
+      >
+        {messages.length > 0 ? (
+          messages.map((message, index) => (
+            <div key={message.id} className="text-sm">
+              {index === 0 ||
+              new Date(messages[index - 1]!.createdAt).toDateString() !==
+                new Date(message.createdAt).toDateString() ? (
+                <p className="my-3 text-center text-xs text-slate-500">
+                  {new Date(message.createdAt).toLocaleDateString()}
+                </p>
+              ) : null}
+              <span className="font-medium text-blue-300">{message.author.username}</span>{' '}
+              <span className="text-[11px] tabular-nums text-slate-600">
+                {new Date(message.createdAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+              <p className="whitespace-pre-wrap break-words text-slate-200">{message.content}</p>
+            </div>
+          ))
+        ) : (
+          <p className="py-6 text-center text-xs text-slate-500">No messages yet.</p>
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {feedback ? (
+        <p
+          role="alert"
+          className="mb-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+        >
+          {feedback}
+        </p>
+      ) : null}
+
+      <form onSubmit={send} className="flex gap-2">
+        <textarea
+          rows={2}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          maxLength={1000}
+          placeholder="Message your guild…"
+          aria-label="Message your guild"
+          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        />
+        <button
+          type="submit"
+          disabled={isSending || !draft.trim()}
+          className="btn-primary"
+          aria-label="Send message"
+        >
+          {isSending ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : (
+            <Send className="h-4 w-4" aria-hidden />
+          )}
+        </button>
+      </form>
+    </section>
+  );
+}

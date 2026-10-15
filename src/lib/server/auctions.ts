@@ -1,0 +1,975 @@
+/**
+ * lib/server/auctions.ts
+ * ---------------------------------------------------------------------------
+ * Database transactions behind the auction-house routes.
+ *
+ * Every function here owns exactly one Prisma transaction: the balance check
+ * and the coin movement are the *same* statement wherever coins move (the
+ * `UPDATE ... WHERE coins >= amount` pattern from the pack purchase route),
+ * so concurrent bidders cannot both spend the same coins and concurrent
+ * listings cannot overshoot the tier cap beyond the race window.
+ */
+
+import { recordGuildActivity } from '@/lib/server/guild-activity';
+import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
+import { prisma } from '@/lib/prisma';
+import { isTransactionConflict } from './transaction-errors';
+import type { Prisma } from '@/generated/prisma/client';
+import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
+import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+
+import {
+  escrowMovement,
+  isAuctionExpired,
+  minNextBid,
+  settleOutcome,
+  SNIPE_EXTENSION_MS,
+  SNIPE_WINDOW_MS,
+  splitBuyout,
+  type ListingInput,
+} from '../auctions';
+import { TRADE_PENDING } from '../trades';
+
+/**
+ * Thrown when a conditional stamp finds the auction already moved: a rival
+ * bid, buyout or settlement won the race. The transaction rolls back, so
+ * the caller reports a retryable outcome instead of double-applying.
+ */
+class AuctionRace extends Error {
+  constructor() {
+    super('AUCTION_RACE_LOST');
+  }
+}
+
+/** Economy mutations are retried as a whole after Postgres conflicts. */
+async function auctionTransaction<T>(
+  run: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      const conflict = isTransactionConflict(error);
+      if (!conflict || attempt >= 2) throw error;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Create listing
+// ---------------------------------------------------------------------------
+
+export type CreateListingResult =
+  | {
+      kind: 'ok';
+      auction: {
+        id: string;
+        startingBid: number;
+        buyoutPrice: number | null;
+        expiresAt: Date;
+        status: string;
+      };
+      cap: number;
+    }
+  | { kind: 'not_found' }
+  | { kind: 'not_owned' }
+  | { kind: 'favorited' }
+  | { kind: 'battle_locked' }
+  | { kind: 'already_listed' }
+  | { kind: 'capped'; cap: number; activeCount: number };
+
+export async function createListing(
+  sellerId: string,
+  input: ListingInput,
+): Promise<CreateListingResult> {
+  // Predicate reads protect both the one-live-listing-per-copy rule and
+  // the seller's active-listing cap. Retry after a rival insert commits so
+  // its result becomes an ordinary already-listed/capped response.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          await lockUserCardRows(tx, [input.userCardId]);
+          if (await hasBattleLockedCopy(tx, [input.userCardId])) {
+            return { kind: 'battle_locked' } as const;
+          }
+          const copy = await tx.userCard.findUnique({
+            where: { id: input.userCardId },
+            select: { id: true, userId: true, isFavorite: true },
+          });
+          if (!copy) return { kind: 'not_found' } as const;
+          if (copy.userId !== sellerId) return { kind: 'not_owned' } as const;
+          if (copy.isFavorite) return { kind: 'favorited' } as const;
+
+          const live = await tx.auction.findFirst({
+            where: { userCardId: input.userCardId, status: 'ACTIVE' },
+            select: { id: true },
+          });
+          if (live) return { kind: 'already_listed' } as const;
+
+          const seller = await tx.user.findUnique({
+            where: { id: sellerId },
+            select: { subscriptionTier: true, subscriptionExpiresAt: true },
+          });
+          if (!seller) return { kind: 'not_found' } as const;
+
+          const cap = limitsForUser(seller).maxActiveAuctions;
+          const activeCount = await tx.auction.count({
+            where: { sellerId, status: 'ACTIVE' },
+          });
+          if (activeCount >= cap) return { kind: 'capped', cap, activeCount } as const;
+
+          const auction = await tx.auction.create({
+            data: {
+              userCardId: input.userCardId,
+              sellerId,
+              startingBid: input.startingBid,
+              buyoutPrice: input.buyoutPrice,
+              currentBid: 0,
+              expiresAt: new Date(Date.now() + input.durationHours * 3_600_000),
+            },
+            select: {
+              id: true,
+              startingBid: true,
+              buyoutPrice: true,
+              expiresAt: true,
+              status: true,
+            },
+          });
+          // Escrow the copy: flagged while it backs a live listing, so trade
+          // proposals and duplicate listings can reject it without a join.
+          await tx.userCard.update({
+            where: { id: input.userCardId },
+            data: { inAuction: true },
+          });
+          return { kind: 'ok', auction, cap } as const;
+        },
+        { isolationLevel: 'Serializable' },
+      );
+    } catch (error) {
+      const conflict =
+        isTransactionConflict(error) ||
+        (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002');
+      if (!conflict || attempt >= 2) throw error;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Place bid (escrow)
+// ---------------------------------------------------------------------------
+
+export type PlaceBidResult =
+  | {
+      kind: 'ok';
+      auctionId: string;
+      amount: number;
+      coinsRemaining: number;
+      outbidBidderId: string | null;
+      /** True when the clock was extended by the anti-sniping rule. */
+      extended: boolean;
+      /** True when a standing proxy instantly outbid this bid. */
+      defended: boolean;
+    }
+  | { kind: 'not_found' }
+  | { kind: 'not_active' }
+  | { kind: 'ended' }
+  | { kind: 'own_auction' }
+  | { kind: 'too_low'; minimum: number }
+  | { kind: 'insufficient'; minimum: number }
+  | { kind: 'outpaced' };
+
+export async function placeBid(
+  auctionId: string,
+  bidderId: string,
+  amount: number,
+  maxBid?: number,
+): Promise<PlaceBidResult> {
+  try {
+    return await auctionTransaction(async (tx) => {
+      const auction = await tx.auction.findUnique({
+        where: { id: auctionId },
+        select: {
+          id: true,
+          status: true,
+          sellerId: true,
+          startingBid: true,
+          currentBid: true,
+          highestBidderId: true,
+          proxyBidderId: true,
+          proxyCeiling: true,
+          expiresAt: true,
+          userCard: { select: { cardId: true } },
+        },
+      });
+      if (!auction) return { kind: 'not_found' } as const;
+      if (auction.status !== 'ACTIVE') return { kind: 'not_active' } as const;
+      if (isAuctionExpired(auction.expiresAt)) return { kind: 'ended' } as const;
+      if (auction.sellerId === bidderId) return { kind: 'own_auction' } as const;
+
+      const minimum = minNextBid(auction);
+      if (!Number.isInteger(amount) || amount < minimum) {
+        return { kind: 'too_low', minimum } as const;
+      }
+      const ceiling = maxBid ?? amount;
+      if (!Number.isInteger(ceiling) || ceiling < amount) {
+        return { kind: 'too_low', minimum } as const;
+      }
+
+      /*
+       * Duplicate copies are first-class rows, so winning a card already in
+       * the collection simply adds another instance - no collision possible.
+       * A bidder raising their own standing bid only owes the difference - the
+       * rest is already escrowed. Everyone else pays the full amount up front,
+       * and the previous holder is refunded in this same transaction.
+       */
+      const movement = escrowMovement({
+        auction,
+        highestBidderId: auction.highestBidderId,
+        bidderId,
+        amount,
+      });
+
+      const debited = await tx.user.updateMany({
+        where: { id: bidderId, coins: { gte: movement.debitBidder } },
+        data: { coins: { decrement: movement.debitBidder } },
+      });
+      if (debited.count === 0) return { kind: 'insufficient', minimum } as const;
+
+      /*
+       * Optimistic-concurrency claim: the standing bid (and holder) must be
+       * exactly what was read above, and the clock must still run. A rival
+       * bid, buyout or settlement landing first makes this a no-op instead
+       * of stranding escrow or double-refunding the previous holder - the
+       * throw rolls the debit back with it.
+       *
+       * The claim also carries the sniping extension (a bid in the last
+       * 10 seconds pushes the clock a minute out) and the bidder's proxy
+       * registration: a ceiling above the paid amount auto-defends later
+       * bids; a ceiling at/below it (or none stated by a new leader) leaves
+       * plain highest-bid-wins. A standing proxy the bidder owns survives
+       * unless the new ceiling undercuts it.
+       */
+      const nowMs = Date.now();
+      const sniped = auction.expiresAt.getTime() - nowMs <= SNIPE_WINDOW_MS;
+      const proxyWrite =
+        maxBid !== undefined
+          ? maxBid > amount
+            ? { proxyBidderId: bidderId, proxyCeiling: maxBid }
+            : { proxyBidderId: null, proxyCeiling: null }
+          : auction.proxyBidderId === bidderId && (auction.proxyCeiling ?? 0) <= amount
+            ? { proxyBidderId: null, proxyCeiling: null }
+            : {};
+      const claimed = await tx.auction.updateMany({
+        where: {
+          id: auctionId,
+          status: 'ACTIVE',
+          currentBid: auction.currentBid,
+          highestBidderId: auction.highestBidderId,
+          expiresAt: { gt: new Date(nowMs) },
+        },
+        data: {
+          currentBid: amount,
+          highestBidderId: bidderId,
+          ...(sniped ? { expiresAt: new Date(nowMs + SNIPE_EXTENSION_MS) } : {}),
+          ...proxyWrite,
+        },
+      });
+      if (claimed.count === 0) throw new AuctionRace();
+
+      /*
+       * Proxy defense: the previous holder registered a ceiling that still
+       * covers the new minimum, so they answer instantly at exactly that
+       * minimum instead of yielding. Their escrow tops up by the raise
+       * difference (guarded - a short balance forfeits the proxy and the
+       * normal path below runs instead); the challenger is refunded in
+       * full and both bids stay on the ledger for the audit trail.
+       */
+      const proxyHolder = auction.proxyBidderId;
+      const proxyMax = auction.proxyCeiling;
+      if (proxyHolder !== null && proxyHolder !== bidderId && proxyMax !== null) {
+        const defenseMinimum = minNextBid({ startingBid: auction.startingBid, currentBid: amount });
+        if (proxyMax >= defenseMinimum) {
+          const topUp = await tx.user.updateMany({
+            where: { id: proxyHolder, coins: { gte: defenseMinimum - auction.currentBid } },
+            data: { coins: { decrement: defenseMinimum - auction.currentBid } },
+          });
+          if (topUp.count === 1) {
+            await tx.auction.update({
+              where: { id: auctionId },
+              data: { currentBid: defenseMinimum, highestBidderId: proxyHolder },
+            });
+            await tx.user.update({
+              where: { id: bidderId },
+              data: { coins: { increment: amount } },
+            });
+            await tx.bid.create({ data: { auctionId, bidderId, amount } });
+            await tx.bid.create({
+              data: { auctionId, bidderId: proxyHolder, amount: defenseMinimum },
+            });
+            const after = await tx.user.findUnique({
+              where: { id: bidderId },
+              select: { coins: true },
+            });
+            return {
+              kind: 'ok',
+              auctionId,
+              amount,
+              coinsRemaining: after?.coins ?? 0,
+              outbidBidderId: proxyHolder,
+              extended: sniped,
+              defended: true,
+            } as const;
+          }
+        }
+        // Ceiling short or top-up failed: the proxy dies with this bid.
+        await tx.auction.update({
+          where: { id: auctionId },
+          data: { proxyBidderId: null, proxyCeiling: null },
+        });
+      }
+
+      if (movement.refundBidderId !== null && movement.refundAmount > 0) {
+        await tx.user.update({
+          where: { id: movement.refundBidderId },
+          data: { coins: { increment: movement.refundAmount } },
+        });
+      }
+
+      await tx.bid.create({
+        data: { auctionId, bidderId, amount },
+      });
+
+      const after = await tx.user.findUnique({
+        where: { id: bidderId },
+        select: { coins: true },
+      });
+
+      return {
+        kind: 'ok',
+        auctionId,
+        amount,
+        coinsRemaining: after?.coins ?? 0,
+        outbidBidderId: movement.refundBidderId,
+        extended: sniped,
+        defended: false,
+      } as const;
+    });
+  } catch (error) {
+    if (error instanceof AuctionRace) return { kind: 'outpaced' } as const;
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Settle expired auctions
+// ---------------------------------------------------------------------------
+
+export interface SettledAuction {
+  auctionId: string;
+  outcome: 'sold' | 'expired';
+  price: number | null;
+  winnerId: string | null;
+}
+
+export async function settleDueAuctions(
+  now: Date = new Date(),
+  onlyId?: string,
+): Promise<{
+  settled: SettledAuction[];
+}> {
+  const due = await prisma.auction.findMany({
+    where: {
+      ...(onlyId ? { id: onlyId } : {}),
+      status: 'ACTIVE',
+      expiresAt: { lte: now },
+    },
+    select: { id: true },
+    orderBy: { expiresAt: 'asc' },
+    take: 100,
+  });
+
+  const settled: SettledAuction[] = [];
+  for (const { id } of due) {
+    const result = await settleOneAuction(id, now);
+    if (result) {
+      settled.push(result);
+      if (result.outcome === 'sold' && pushPublicKey()) {
+        const listing = await prisma.auction.findUnique({
+          where: { id },
+          select: { sellerId: true },
+        });
+        if (listing)
+          await sendWebPush(listing.sellerId, {
+            title: 'Your card sold',
+            body: `${result.price} WikiCoins were added to your balance.`,
+            url: '/auctions',
+            tag: `sold:${id}`,
+          });
+        if (result.winnerId)
+          await sendWebPush(result.winnerId, {
+            title: 'Auction won',
+            body: 'Your new card is now in your collection.',
+            url: '/collection',
+            tag: `won:${id}`,
+          });
+      }
+    }
+  }
+  return { settled };
+}
+
+/**
+ * Settle a single auction. Returns null when another worker got there first
+ * (status left ACTIVE), which makes settlement safe to retry and to run from
+ * a cron tick as well as from the marketplace page load.
+ */
+async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAuction | null> {
+  return auctionTransaction(async (tx) => {
+    const auction = await tx.auction.findUnique({
+      where: { id: auctionId },
+      select: {
+        id: true,
+        status: true,
+        sellerId: true,
+        currentBid: true,
+        highestBidderId: true,
+        expiresAt: true,
+        userCardId: true,
+        userCard: { select: { cardId: true } },
+      },
+    });
+    if (!auction) return null;
+
+    const outcome = settleOutcome({
+      auction,
+      highestBid:
+        auction.highestBidderId !== null
+          ? { bidderId: auction.highestBidderId, amount: auction.currentBid }
+          : null,
+      now: now.getTime(),
+    });
+
+    if (outcome.kind === 'not_active' || outcome.kind === 'not_due') return null;
+
+    if (outcome.kind === 'expired_no_bids') {
+      // Conditional stamp first: a concurrent settler wins instead of us
+      // expiring the copy twice.
+      const stamped = await tx.auction.updateMany({
+        where: {
+          id: auctionId,
+          status: 'ACTIVE',
+          currentBid: auction.currentBid,
+          highestBidderId: auction.highestBidderId,
+          expiresAt: { equals: auction.expiresAt, lte: now },
+        },
+        data: { status: 'EXPIRED' },
+      });
+      if (stamped.count === 0) return null;
+      await tx.userCard.update({
+        where: { id: auction.userCardId },
+        data: { inAuction: false },
+      });
+      return { auctionId, outcome: 'expired', price: null, winnerId: null };
+    }
+
+    // Ownership moves to the winner; the winner's escrow already left their
+    // balance when they bid, so only the seller is credited here. The copy
+    // leaves escrow under its new owner - duplicates are plain rows, so no
+    // collision check is needed even when the winner owns the card already.
+    // The stamp below is conditional for the same reason as above: only the
+    // worker that owns it pays out, so a double tick can never credit twice.
+    const stamped = await tx.auction.updateMany({
+      where: {
+        id: auctionId,
+        status: 'ACTIVE',
+        currentBid: auction.currentBid,
+        highestBidderId: auction.highestBidderId,
+        expiresAt: { equals: auction.expiresAt, lte: now },
+      },
+      data: { status: 'COMPLETED' },
+    });
+    if (stamped.count === 0) return null;
+    await tx.userCard.update({
+      where: { id: auction.userCardId },
+      data: { userId: outcome.winnerId, inAuction: false },
+    });
+    await tx.user.update({
+      where: { id: auction.sellerId },
+      data: { coins: { increment: outcome.price } },
+    });
+    await recordGuildActivity(
+      tx,
+      auction.sellerId,
+      `auction:${auction.id}`,
+      'AUCTION',
+      outcome.price,
+      now,
+    );
+    await tx.marketSale.create({
+      data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
+    });
+
+    return { auctionId, outcome: 'sold', price: outcome.price, winnerId: outcome.winnerId };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Cancel listing
+// ---------------------------------------------------------------------------
+
+export type CancelListingResult =
+  | { kind: 'ok'; auctionId: string }
+  | { kind: 'not_found' }
+  | { kind: 'forbidden' }
+  | { kind: 'not_active' }
+  | { kind: 'has_bids' };
+
+export async function cancelListing(
+  auctionId: string,
+  sellerId: string,
+): Promise<CancelListingResult> {
+  return auctionTransaction(async (tx) => {
+    const auction = await tx.auction.findUnique({
+      where: { id: auctionId },
+      select: { id: true, sellerId: true, status: true, currentBid: true, userCardId: true },
+    });
+    if (!auction) return { kind: 'not_found' } as const;
+    if (auction.sellerId !== sellerId) return { kind: 'forbidden' } as const;
+    if (auction.status !== 'ACTIVE') return { kind: 'not_active' } as const;
+    // Cancelling a bid-on auction would strand escrow; the seller's way out is
+    // to let the clock run and collect the sale. The stamp is conditional so
+    // a bid landing mid-cancel wins instead of stranding its escrow.
+    if (auction.currentBid > 0) return { kind: 'has_bids' } as const;
+
+    const cancelled = await tx.auction.updateMany({
+      where: { id: auctionId, status: 'ACTIVE', currentBid: 0 },
+      data: { status: 'CANCELLED' },
+    });
+    if (cancelled.count === 0) return { kind: 'not_active' } as const;
+    await tx.userCard.update({
+      where: { id: auction.userCardId },
+      data: { inAuction: false },
+    });
+    return { kind: 'ok', auctionId } as const;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Instant buyout
+// ---------------------------------------------------------------------------
+
+export type BuyoutResult =
+  | {
+      kind: 'ok';
+      auctionId: string;
+      price: number;
+      fee: number;
+      sellerReceives: number;
+      coinsRemaining: number;
+      invalidatedTrades: number;
+    }
+  | { kind: 'not_found' }
+  | { kind: 'not_active' }
+  | { kind: 'ended' }
+  | { kind: 'own_auction' }
+  | { kind: 'no_buyout' }
+  | { kind: 'insufficient' }
+  | { kind: 'contested' };
+
+export async function buyoutAuction(auctionId: string, buyerId: string): Promise<BuyoutResult> {
+  try {
+    return await auctionTransaction(async (tx) => {
+      const auction = await tx.auction.findUnique({
+        where: { id: auctionId },
+        select: {
+          id: true,
+          status: true,
+          sellerId: true,
+          startingBid: true,
+          currentBid: true,
+          buyoutPrice: true,
+          highestBidderId: true,
+          expiresAt: true,
+          userCardId: true,
+          userCard: { select: { cardId: true } },
+        },
+      });
+      if (!auction) return { kind: 'not_found' } as const;
+      if (auction.status !== 'ACTIVE') return { kind: 'not_active' } as const;
+      if (isAuctionExpired(auction.expiresAt)) return { kind: 'ended' } as const;
+      if (auction.sellerId === buyerId) return { kind: 'own_auction' } as const;
+
+      const price = auction.buyoutPrice;
+      if (price === null || !Number.isInteger(price) || price <= 0) {
+        return { kind: 'no_buyout' } as const;
+      }
+
+      // Charge the full buyout price atomically; losers of the check hear 402.
+      const debited = await tx.user.updateMany({
+        where: { id: buyerId, coins: { gte: price } },
+        data: { coins: { decrement: price } },
+      });
+      if (debited.count === 0) return { kind: 'insufficient' } as const;
+
+      /*
+       * Conditional stamp before anything moves: a rival bid, buyout or
+       * settlement landing first (or the clock running out) contests this
+       * buyout instead of double-spending it. The throw rolls the debit
+       * back with it.
+       */
+      const stamped = await tx.auction.updateMany({
+        where: {
+          id: auctionId,
+          status: 'ACTIVE',
+          currentBid: auction.currentBid,
+          highestBidderId: auction.highestBidderId,
+          buyoutPrice: price,
+          expiresAt: { equals: auction.expiresAt, gt: new Date() },
+        },
+        data: { status: 'COMPLETED', highestBidderId: buyerId, currentBid: price },
+      });
+      if (stamped.count === 0) throw new AuctionRace();
+
+      // Refund whoever held escrow - the buyout jumps the queue ahead of them.
+      if (auction.highestBidderId !== null && auction.currentBid > 0) {
+        await tx.user.update({
+          where: { id: auction.highestBidderId },
+          data: { coins: { increment: auction.currentBid } },
+        });
+      }
+
+      const { fee, sellerReceives } = splitBuyout(price);
+
+      // The copy changes hands under its new owner, out of escrow.
+      await tx.userCard.update({
+        where: { id: auction.userCardId },
+        data: { userId: buyerId, inAuction: false },
+      });
+      await tx.user.update({
+        where: { id: auction.sellerId },
+        data: { coins: { increment: sellerReceives } },
+      });
+      await recordGuildActivity(
+        tx,
+        auction.sellerId,
+        `auction:${auction.id}`,
+        'AUCTION',
+        sellerReceives,
+      );
+      await tx.marketSale.create({
+        data: { cardId: auction.userCard.cardId, price, soldAt: new Date() },
+      });
+
+      // Rival pending trades pinning the copy can never complete now that it
+      // moved - cancel them eagerly rather than letting them dangle.
+      const invalidated = await tx.trade.updateMany({
+        where: {
+          status: TRADE_PENDING,
+          offeredCards: { some: { userCardId: auction.userCardId } },
+        },
+        data: { status: 'CANCELLED', resolvedAt: new Date() },
+      });
+
+      const after = await tx.user.findUnique({
+        where: { id: buyerId },
+        select: { coins: true },
+      });
+
+      return {
+        kind: 'ok',
+        auctionId,
+        price,
+        fee,
+        sellerReceives,
+        coinsRemaining: after?.coins ?? 0,
+        invalidatedTrades: invalidated.count,
+      } as const;
+    });
+  } catch (error) {
+    if (error instanceof AuctionRace) return { kind: 'contested' } as const;
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bidder dashboard
+// ---------------------------------------------------------------------------
+
+export interface MyBidView {
+  auctionId: string;
+  status: string;
+  startingBid: number;
+  buyoutPrice: number | null;
+  currentBid: number;
+  highestBidderId: string | null;
+  expiresAt: string;
+  bidsCount: number;
+  /** My latest bid, or the final buyout price when I won without a bid. */
+  myBid: number | null;
+  /** True when I'm leading an active auction or won its completed sale. */
+  winning: boolean;
+  seller: { id: string; username: string };
+  card: {
+    id: string;
+    wikiTitle: string;
+    displayTitle: string;
+    snippet: string;
+    /** Article lead; absent on rows minted before the column existed. */
+    extract?: string;
+    imageUrl: string | null;
+    pageUrl: string | null;
+    rarity: string;
+    rarityLabel: string;
+    atk: number;
+    def: number;
+    power: number;
+    pageviews: number;
+    categories: string[];
+    isSensitive: boolean;
+  };
+}
+
+function toMyBidView(
+  row: {
+    id: string;
+    status: string;
+    startingBid: number;
+    buyoutPrice: number | null;
+    currentBid: number;
+    highestBidderId: string | null;
+    expiresAt: Date;
+    updatedAt: Date;
+    seller: { id: string; username: string };
+    _count: { bids: number };
+    bids: Array<{ amount: number }>;
+    userCard: {
+      card: {
+        id: string;
+        wikiTitle: string;
+        displayTitle: string;
+        snippet: string;
+        extract?: string;
+        imageUrl: string | null;
+        customImageUrl: string | null;
+        pageUrl: string | null;
+        rarity: RarityTier;
+        atk: number;
+        def: number;
+        pageviews: number;
+        categories: string[];
+        isSensitive: boolean;
+      };
+    };
+  },
+  userId: string,
+): MyBidView {
+  const card = row.userCard.card;
+  const art = resolveCardImage({
+    wikiTitle: card.wikiTitle,
+    customImageUrl: card.customImageUrl,
+    imageUrl: card.imageUrl,
+  });
+  return {
+    auctionId: row.id,
+    status: row.status,
+    startingBid: row.startingBid,
+    buyoutPrice: row.buyoutPrice,
+    currentBid: row.currentBid,
+    highestBidderId: row.highestBidderId,
+    expiresAt: row.expiresAt.toISOString(),
+    bidsCount: row._count.bids,
+    myBid:
+      row.status === 'COMPLETED' && row.highestBidderId === userId
+        ? row.currentBid
+        : (row.bids[0]?.amount ?? null),
+    winning: row.highestBidderId === userId,
+    seller: row.seller,
+    card: {
+      id: card.id,
+      wikiTitle: card.wikiTitle,
+      displayTitle: card.displayTitle,
+      snippet: card.snippet,
+      extract: card.extract,
+      imageUrl: art.url,
+      pageUrl: card.pageUrl,
+      rarity: card.rarity,
+      rarityLabel: RARITY_LABELS[card.rarity],
+      atk: card.atk,
+      def: card.def,
+      power: computePower(card.atk, card.def, card.rarity),
+      pageviews: card.pageviews,
+      categories: card.categories,
+      isSensitive: card.isSensitive,
+    },
+  };
+}
+
+/**
+ * The bidder's dashboard: live auctions I'm involved in (my latest bid on
+ * each, whether I'm winning) plus settled ones I touched.
+ *
+ * "Involved" means I placed at least one bid - escrowed or refunded. Rows
+ * come from my `Bid` history rather than the auction table so refunded,
+ * outbid attempts still show in history.
+ */
+const MY_BID_HISTORY_PAGE_SIZE = 24;
+
+export async function listMyBids(
+  userId: string,
+  cursors: { active?: string | null; history?: string | null } = {},
+): Promise<{
+  active: MyBidView[];
+  history: MyBidView[];
+  activeCount: number;
+  historyCount: number;
+  wonCount: number;
+  activeCursor: string | null;
+  historyCursor: string | null;
+}> {
+  const involvedWhere = {
+    OR: [{ bids: { some: { bidderId: userId } } }, { highestBidderId: userId }],
+  } satisfies Prisma.AuctionWhereInput;
+  const activeWhere = {
+    AND: [involvedWhere, { status: 'ACTIVE' }],
+  } satisfies Prisma.AuctionWhereInput;
+  const historyWhere = {
+    AND: [involvedWhere, { status: { not: 'ACTIVE' } }],
+  } satisfies Prisma.AuctionWhereInput;
+  const activeCursorWhere = decodeMyBidCursor(cursors.active, 'expiresAt');
+  const historyCursorWhere = decodeMyBidCursor(cursors.history, 'updatedAt');
+  const activePageWhere = activeCursorWhere
+    ? ({ AND: [activeWhere, activeCursorWhere] } satisfies Prisma.AuctionWhereInput)
+    : activeWhere;
+  const historyPageWhere = historyCursorWhere
+    ? ({ AND: [historyWhere, historyCursorWhere] } satisfies Prisma.AuctionWhereInput)
+    : historyWhere;
+
+  const [activeRows, historyRows, activeCount, historyCount, wonCount] = await Promise.all([
+    prisma.auction.findMany({
+      where: activePageWhere,
+      orderBy: [{ expiresAt: 'asc' }, { id: 'desc' }],
+      take: MY_BID_HISTORY_PAGE_SIZE + 1,
+      select: myBidSelect(userId),
+    }),
+    prisma.auction.findMany({
+      where: historyPageWhere,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: MY_BID_HISTORY_PAGE_SIZE + 1,
+      select: myBidSelect(userId),
+    }),
+    prisma.auction.count({ where: activeWhere }),
+    prisma.auction.count({ where: historyWhere }),
+    prisma.auction.count({
+      where: {
+        AND: [
+          involvedWhere,
+          { status: { in: ['SOLD', 'COMPLETED'] } },
+          { highestBidderId: userId },
+        ],
+      },
+    }),
+  ]);
+
+  const hasMoreActive = activeRows.length > MY_BID_HISTORY_PAGE_SIZE;
+  const activePageRows = hasMoreActive ? activeRows.slice(0, MY_BID_HISTORY_PAGE_SIZE) : activeRows;
+  const hasMoreHistory = historyRows.length > MY_BID_HISTORY_PAGE_SIZE;
+  const pageRows = hasMoreHistory ? historyRows.slice(0, MY_BID_HISTORY_PAGE_SIZE) : historyRows;
+  const active = activePageRows.map((row) => toMyBidView(row, userId));
+  const history = pageRows.map((row) => toMyBidView(row, userId));
+  const lastActive = activePageRows.at(-1);
+  const last = pageRows.at(-1);
+  return {
+    active,
+    history,
+    activeCount,
+    historyCount,
+    wonCount,
+    activeCursor:
+      hasMoreActive && lastActive ? encodeMyBidCursor(lastActive.expiresAt, lastActive.id) : null,
+    historyCursor: hasMoreHistory && last ? encodeMyBidCursor(last.updatedAt, last.id) : null,
+  };
+}
+
+function myBidSelect(userId: string) {
+  return {
+    id: true,
+    status: true,
+    startingBid: true,
+    buyoutPrice: true,
+    currentBid: true,
+    highestBidderId: true,
+    expiresAt: true,
+    updatedAt: true,
+    seller: { select: { id: true, username: true } },
+    _count: { select: { bids: true } },
+    bids: {
+      where: { bidderId: userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 1,
+      select: { amount: true },
+    },
+    userCard: {
+      select: {
+        card: {
+          select: {
+            id: true,
+            wikiTitle: true,
+            displayTitle: true,
+            snippet: true,
+            imageUrl: true,
+            customImageUrl: true,
+            pageUrl: true,
+            rarity: true,
+            atk: true,
+            def: true,
+            pageviews: true,
+            categories: true,
+            isSensitive: true,
+          },
+        },
+      },
+    },
+  } as const satisfies Prisma.AuctionSelect;
+}
+
+function encodeMyBidCursor(date: Date, id: string): string {
+  return Buffer.from(JSON.stringify({ date: date.toISOString(), id })).toString('base64url');
+}
+
+function decodeMyBidCursor(
+  cursor: string | null | undefined,
+  orderField: 'expiresAt' | 'updatedAt',
+): Prisma.AuctionWhereInput | null {
+  if (!cursor) return null;
+  if (cursor.length > 256) throw new RangeError('Invalid history cursor.');
+  try {
+    const decoded: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (
+      !decoded ||
+      typeof decoded !== 'object' ||
+      !('date' in decoded) ||
+      !('id' in decoded) ||
+      typeof decoded.date !== 'string' ||
+      typeof decoded.id !== 'string' ||
+      decoded.id.length < 1 ||
+      decoded.id.length > 64
+    ) {
+      throw new Error('Invalid history cursor.');
+    }
+    const date = new Date(decoded.date);
+    if (!Number.isFinite(date.getTime()) || date.toISOString() !== decoded.date) {
+      throw new Error('Invalid history cursor.');
+    }
+    const operator = orderField === 'updatedAt' ? 'lt' : 'gt';
+    return {
+      OR: [{ [orderField]: { [operator]: date } }, { [orderField]: date, id: { lt: decoded.id } }],
+    };
+  } catch {
+    throw new RangeError('Invalid history cursor.');
+  }
+}
+
+export { TIER_LIMITS };

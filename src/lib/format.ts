@@ -28,7 +28,17 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat('en-US').format(value);
 }
 
-/** `1.5 MB`, `812 KB`, `430 B` — used for article-size readouts. */
+/** `1` -> `wikicoin`, anything else -> `wikicoins`. */
+export function wikicoinLabel(value: number): 'WikiCoin' | 'WikiCoins' {
+  return value === 1 ? 'WikiCoin' : 'WikiCoins';
+}
+
+/** `1234` -> `1,234 wikicoins` (singular only for exactly 1). */
+export function formatWikicoins(value: number): string {
+  return `${formatNumber(value)} ${wikicoinLabel(value)}`;
+}
+
+/** `1.5 MB`, `812 KB`, `430 B` - used for article-size readouts. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB'];
@@ -40,13 +50,51 @@ export function formatBytes(bytes: number): string {
 /** `2026-03-14` -> `14 Mar 2026`. */
 export function formatDate(value: string | Date): string {
   const date = typeof value === 'string' ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
   }).format(date);
+}
+
+/** English short months for bid timestamps. */
+const EN_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+/**
+ * Bid-history timestamp: `2026-10-09T21:31:00Z` -> `09 Oct, 21:31` (UTC).
+ *
+ * Hand-rolled against a fixed month table rather than `Intl` so every
+ * environment renders the identical English string the spec pins.
+ */
+export function formatBidTime(value: string | Date): string {
+  const date = typeof value === 'string' ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return '-';
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  const month = EN_MONTHS[date.getUTCMonth()] ?? '';
+  const hours = String(date.getUTCHours()).padStart(2, '0');
+  const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+  return `${day} ${month}, ${hours}:${minutes}`;
+}
+
+/** `90_000` -> `1:30` (compact badge form of the refill countdown). */
+export function formatCountdownShort(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
 }
 
 /** Drop a trailing `.0` so `25.0M` renders as `25M`. */

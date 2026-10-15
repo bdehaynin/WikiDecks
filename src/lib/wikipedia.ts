@@ -8,7 +8,7 @@
  *
  *   1. Three different hosts and URL shapes (en.wikipedia.org, wikimedia.org,
  *      and the /w/api.php action endpoint).
- *   2. A mandatory, policy-compliant `User-Agent` — requests without one are
+ *   2. A mandatory, policy-compliant `User-Agent` - requests without one are
  *      answered with HTTP 429.
  *   3. Non-normalised inputs (spaces vs underscores, redirect targets,
  *      lowercased titles) that silently produce zero pageviews if ignored.
@@ -24,6 +24,7 @@
  */
 
 import { z } from 'zod';
+import { getArticleQuality } from './article-quality';
 
 import {
   computeCardStats,
@@ -32,6 +33,14 @@ import {
   type CardStats,
   type RarityTier,
 } from './scoring';
+import { getArtworkOverride } from './artwork-overrides';
+import type { RarityThreshold } from './cards/rarity';
+import {
+  articleImageFileName,
+  articleImagePriority,
+  isArticleImage,
+  isArticleImageReferenced,
+} from './article-images';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -51,13 +60,19 @@ const config = {
   wikipediaOrigin: process.env.WIKIPEDIA_ORIGIN ?? DEFAULT_WIKIPEDIA_ORIGIN,
   wikimediaOrigin: process.env.WIKIMEDIA_ORIGIN ?? DEFAULT_WIKIMEDIA_ORIGIN,
   /**
+   * Article files live on Commons, not on en.wikipedia (local `File:` pages
+   * are usually redirect stubs): file-page metadata reads go here first,
+   * falling back to the local wiki only on a Commons miss.
+   */
+  commonsOrigin: process.env.WIKIMEDIA_COMMONS_ORIGIN ?? 'https://commons.wikimedia.org',
+  /**
    * Wikimedia's User-Agent policy requires a descriptive UA carrying a contact
    * URL or address. Generic agents get rate-limited (HTTP 429), which is the
    * single most common cause of "the Wikipedia API doesn't work".
    */
   userAgent:
     process.env.WIKIMEDIA_USER_AGENT ??
-    'wiki-masters-english/0.1 (https://github.com/bdehaynin/wiki-masters-english; set WIKIMEDIA_USER_AGENT)',
+    'wikidecks/0.1 (https://github.com/bdehaynin/wiki-masters-english; set WIKIMEDIA_USER_AGENT)',
   timeoutMs: envNumber('WIKIPEDIA_REQUEST_TIMEOUT_MS', 12_000),
   cacheTtlMs: envNumber('WIKIPEDIA_CACHE_TTL_MS', 6 * 60 * 60 * 1000),
   maxCacheEntries: envNumber('WIKIPEDIA_MAX_CACHE_ENTRIES', 500),
@@ -349,13 +364,20 @@ async function requestJson(url: string, attempt: number): Promise<unknown> {
 /**
  * Rate-limited, cached, retrying JSON GET with schema validation.
  *
- * A schema mismatch is *not* retried — if the upstream shape changed,
+ * A schema mismatch is *not* retried - if the upstream shape changed,
  * retrying three times just wastes the caller's latency. It fails fast with
  * a message that names the offending endpoint.
  */
-async function fetchJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
-  const cached = cacheGet<T>(url);
-  if (cached !== undefined) return cached;
+async function fetchJson<T>(
+  url: string,
+  schema: z.ZodType<T>,
+  options: { cache?: boolean } = {},
+): Promise<T> {
+  const cacheEnabled = options.cache ?? true;
+  if (cacheEnabled) {
+    const cached = cacheGet<T>(url);
+    if (cached !== undefined) return cached;
+  }
 
   try {
     const raw = await schedule(() => requestJson(url, 0));
@@ -367,11 +389,11 @@ async function fetchJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
         { cause: parsed.error },
       );
     }
-    cacheSet(url, parsed.data);
+    if (cacheEnabled) cacheSet(url, parsed.data);
     return parsed.data;
   } catch (error) {
     if (error instanceof WikipediaNotFoundError) {
-      cacheSet(url, null, NEGATIVE_CACHE_TTL_MS);
+      if (cacheEnabled) cacheSet(url, null, NEGATIVE_CACHE_TTL_MS);
     }
     throw error;
   }
@@ -384,9 +406,46 @@ function prettifyIssues(error: z.ZodError): string {
     .join('; ');
 }
 
+/**
+ * Raw MediaWiki `action API` GET with the module's cache, throttle, retry
+ * and User-Agent handling.
+ *
+ * Prefer the purpose-built fetchers (`getCardProfile`, …) for article data.
+ * This exists for one-off endpoints those don't cover - currently navbox
+ * discovery (`lib/categories/navbox.ts`). `format`/`formatversion` are set
+ * automatically; callers pass only their endpoint's parameters.
+ */
+export async function fetchMediaWikiJson<T>(
+  params: Record<string, string>,
+  schema: z.ZodType<T>,
+  options: { cache?: boolean } = {},
+): Promise<T> {
+  const query = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    formatversion: '2',
+    ...params,
+  });
+  return fetchJson(`${config.wikipediaOrigin}/w/api.php?${query.toString()}`, schema, options);
+}
+
 // ---------------------------------------------------------------------------
 // Response schemas
 // ---------------------------------------------------------------------------
+
+/** Content articles only; the `pages` statistic also includes redirects and talk pages. */
+export async function getWikipediaArticleCount(): Promise<number> {
+  const result = await fetchMediaWikiJson(
+    { meta: 'siteinfo', siprop: 'statistics' },
+    z.object({
+      query: z.object({
+        statistics: z.object({ articles: z.number().int().positive().safe() }),
+      }),
+    }),
+    { cache: false },
+  );
+  return result.query.statistics.articles;
+}
 
 const summarySchema = z.object({
   type: z.string().optional(),
@@ -432,6 +491,10 @@ const actionQuerySchema = z.object({
             invalid: z.union([z.boolean(), z.literal('')]).optional(),
             length: z.coerce.number().optional(),
             size: z.coerce.number().optional(),
+            /** Present when `prop=pageimages` resolves an image. */
+            thumbnail: z.object({ source: z.string() }).optional(),
+            /** Bare filename of the page image, when one exists. */
+            pageimage: z.string().optional(),
             categories: z
               .array(
                 z.object({
@@ -446,6 +509,7 @@ const actionQuerySchema = z.object({
             revisions: z
               .array(
                 z.object({
+                  revid: z.coerce.number().optional(),
                   timestamp: z.string().optional(),
                   size: z.coerce.number().optional(),
                   slots: z
@@ -506,7 +570,7 @@ function encodeTitlePath(title: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Page Summary API — description + artwork
+// 1. Page Summary API - description + artwork
 // ---------------------------------------------------------------------------
 
 export interface ArticleSummary {
@@ -521,6 +585,8 @@ export interface ArticleSummary {
   thumbnailUrl: string | null;
   /** Full-resolution lead image. */
   imageUrl: string | null;
+  /** Filename of the artwork actually selected, for file-category screening. */
+  imageFileName?: string | null;
   pageUrl: string;
   wikibaseItem: string | null;
   /** `standard` | `redirect` | `disambiguation` | ... as reported upstream. */
@@ -531,6 +597,9 @@ export interface ArticleSummary {
  * GET /api/rest_v1/page/summary/{title}
  *
  * Supplies the card's name plate, flavour text and artwork.
+ *
+ * Missing or excluded lead art falls back to PageImages, then a bounded
+ * selection of the article's files. Missing art never fails card generation.
  */
 export async function getArticleSummary(title: string): Promise<ArticleSummary> {
   const normalized = normalizeTitle(title);
@@ -539,13 +608,32 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
   const url = `${config.wikipediaOrigin}/api/rest_v1/page/summary/${encodeTitlePath(normalized)}`;
   const data = await fetchJson(url, summarySchema);
 
+  let thumbnailUrl =
+    data.thumbnail?.source && isArticleImage(data.thumbnail.source) ? data.thumbnail.source : null;
+  let imageUrl =
+    data.originalimage?.source && isArticleImage(data.originalimage.source)
+      ? data.originalimage.source
+      : thumbnailUrl;
+  let imageFileName = thumbnailUrl
+    ? articleImageFileName(thumbnailUrl)
+    : imageUrl
+      ? articleImageFileName(imageUrl)
+      : null;
+  if (thumbnailUrl === null && imageUrl === null) {
+    const fallback = await getPageArtworkFallback(normalized);
+    thumbnailUrl = fallback?.url ?? null;
+    imageUrl = fallback?.url ?? null;
+    imageFileName = fallback?.fileName ?? null;
+  }
+
   return {
     title: data.title,
     displayTitle: toPlainText(data.displaytitle ?? data.title.replace(/_/g, ' ')),
     description: toPlainText(data.description ?? ''),
     extract: data.extract ?? '',
-    thumbnailUrl: data.thumbnail?.source ?? null,
-    imageUrl: data.originalimage?.source ?? data.thumbnail?.source ?? null,
+    thumbnailUrl,
+    imageUrl,
+    imageFileName,
     pageUrl:
       data.content_urls?.desktop?.page ??
       `https://en.wikipedia.org/wiki/${encodeTitlePath(data.title)}`,
@@ -555,11 +643,245 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
 }
 
 /**
+ * PageImages-selected image, then a usable article file when none is selected.
+ *
+ * Returns the 1000px thumbnail URL, or `null` when the article has no
+ * suitable image - or when the lookup itself fails. Callers treat `null`
+ * as "render the artless fallback", so this function never throws.
+ */
+export async function getPageImageFallback(title: string): Promise<string | null> {
+  return (await getPageArtworkFallback(title))?.url ?? null;
+}
+
+interface ArticleArtwork {
+  url: string;
+  fileName: string;
+}
+
+async function getPageArtworkFallback(title: string): Promise<ArticleArtwork | null> {
+  try {
+    const data = await fetchMediaWikiJson(
+      {
+        titles: title,
+        prop: 'pageimages',
+        piprop: 'thumbnail|name',
+        pithumbsize: '1000',
+      },
+      actionQuerySchema,
+    );
+    const page =
+      data.query?.pages.find((entry) => entry.missing === undefined) ?? data.query?.pages[0];
+    const url = page?.thumbnail?.source;
+    const fileName = page?.pageimage ?? (url ? articleImageFileName(url) : null);
+    if (url && fileName && isArticleImage(fileName) && isArticleImage(url)) {
+      return { url, fileName };
+    }
+    if (!page || page.missing !== undefined) return null;
+  } catch {
+    // A failed lookup is not proof that no image exists. Avoid a second retry
+    // chain during an upstream outage; another import can try again later.
+    return null;
+  }
+  return getArticleFileArtwork(title);
+}
+
+/** At most 50 filenames and 12 image-info candidates; no unbounded pagination. */
+async function getArticleFileArtwork(title: string): Promise<ArticleArtwork | null> {
+  try {
+    const data = await fetchMediaWikiJson(
+      {
+        titles: title,
+        prop: 'images|revisions',
+        imlimit: '50',
+        rvprop: 'content',
+        rvslots: 'main',
+        redirects: '1',
+      },
+      z.object({
+        query: z
+          .object({
+            pages: z.array(
+              z.object({
+                images: z.array(z.object({ title: z.string() })).optional(),
+                revisions: z
+                  .array(
+                    z.object({
+                      slots: z
+                        .object({ main: z.object({ content: z.string().optional() }) })
+                        .optional(),
+                    }),
+                  )
+                  .optional(),
+              }),
+            ),
+          })
+          .optional(),
+      }),
+    );
+    const candidates = [
+      ...new Set(
+        (data.query?.pages ?? []).flatMap((page) =>
+          (page.images ?? [])
+            .filter((image) =>
+              isArticleImageReferenced(
+                image.title,
+                page.revisions?.[0]?.slots?.main?.content ?? '',
+              ),
+            )
+            .map((image) => image.title),
+        ),
+      ),
+    ]
+      .filter(isArticleImage)
+      .sort((a, b) => articleImagePriority(a) - articleImagePriority(b))
+      .slice(0, 12);
+    if (candidates.length === 0) return null;
+    const files = await fetchMediaWikiJson(
+      {
+        titles: candidates.join('|'),
+        prop: 'imageinfo',
+        iiprop: 'url|mime|size',
+        iiurlwidth: '1000',
+        redirects: '1',
+      },
+      z.object({
+        query: z
+          .object({
+            normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+            redirects: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+            pages: z.array(
+              z.object({
+                title: z.string(),
+                imageinfo: z
+                  .array(
+                    z.object({
+                      thumburl: z.string().optional(),
+                      url: z.string().optional(),
+                      mime: z.string(),
+                      width: z.number().optional(),
+                      height: z.number().optional(),
+                      thumberror: z.string().optional(),
+                    }),
+                  )
+                  .optional(),
+              }),
+            ),
+          })
+          .optional(),
+      }),
+    );
+    const query = files.query;
+    const aliases = new Map(
+      [...(query?.normalized ?? []), ...(query?.redirects ?? [])].map((alias) => [
+        alias.from,
+        alias.to,
+      ]),
+    );
+    for (const candidate of candidates) {
+      let canonical = candidate;
+      const seen = new Set<string>();
+      while (aliases.has(canonical) && !seen.has(canonical)) {
+        seen.add(canonical);
+        canonical = aliases.get(canonical) ?? canonical;
+      }
+      const page = query?.pages.find((entry) => entry.title === canonical);
+      const info = page?.imageinfo?.[0];
+      const url = info?.thumburl ?? info?.url;
+      if (
+        !page ||
+        !info ||
+        !url ||
+        !info.mime.startsWith('image/') ||
+        info.thumberror ||
+        (info.width !== undefined && info.width < 96) ||
+        (info.height !== undefined && info.height < 64) ||
+        !isArticleImage(page.title) ||
+        !isArticleImage(url)
+      )
+        continue;
+      return { url, fileName: page.title.replace(/^File:/i, '') };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Image file-page categories for the sensitivity check.
+ *
+ * `fileName` is the bare page image (`ArticleMetrics.pageImageFileName`,
+ * e.g. `Jazz.jpg`): the `File:` page carrying the uploader- and
+ * community-curated categories that describe the picture itself
+ * (`Nude photographs`, `Erotic art`, …) rather than the article topic.
+ *
+ * Commons-first: near-all article files live there, so a Commons hit
+ * answers in one call. A Commons miss falls through to the local wiki
+ * (fair-use uploads live there). Any failure degrades to `[]` - the caller
+ * falls back to the article-only heuristic, so a metadata outage can never
+ * block minting. Responses ride the module's URL cache, throttle and retry
+ * like every other fetch here.
+ *
+ * Seed/mint-time only: no render path may call this (renderers read the
+ * stored `Card.isSensitive` flag).
+ */
+export async function getFilePageCategories(fileName: string): Promise<string[]> {
+  const title = fileName.startsWith('File:') ? fileName : `File:${fileName}`;
+  const fromCommons = await fetchFileCategories(config.commonsOrigin, title);
+  if (fromCommons !== null) return fromCommons;
+  return (await fetchFileCategories(config.wikipediaOrigin, title)) ?? [];
+}
+
+/**
+ * Image file categories for a composed card profile, or `[]` when there is
+ * nothing Wikipedia-sourced to judge: no page-image filename, or a legal
+ * artwork override (the rendered art is the override, not the file, so the
+ * file's categories would judge a picture nobody sees).
+ */
+export async function getImageFileCategories(profile: {
+  pageImageFileName: string | null;
+  isCustomArtwork: boolean;
+}): Promise<string[]> {
+  if (profile.isCustomArtwork || !profile.pageImageFileName) return [];
+  return getFilePageCategories(profile.pageImageFileName);
+}
+
+/**
+ * Category names on one file page, `Category:` prefix stripped. `null`
+ * means "no such file page here" (try the next origin); `[]` means the
+ * page exists but carries no categories, or the lookup failed (degrade,
+ * never throw).
+ */
+async function fetchFileCategories(base: string, title: string): Promise<string[] | null> {
+  try {
+    const data = await fetchJson(
+      `${base}/w/api.php?${new URLSearchParams({
+        action: 'query',
+        format: 'json',
+        formatversion: '2',
+        prop: 'categories',
+        titles: title,
+        cllimit: 'max',
+      }).toString()}`,
+      actionQuerySchema,
+    );
+    const pages = data.query?.pages ?? [];
+    const page = pages.find((entry) => entry.missing === undefined) ?? pages[0];
+    if (!page || page.missing !== undefined) return null;
+    return (page.categories ?? [])
+      .map((category) => category.title.replace(/^Category:/i, '').trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Reduce a Wikipedia display string to plain text.
  *
  * ## Order matters
  *
- * `displaytitle` is *HTML*, not text — the API returns things like
+ * `displaytitle` is *HTML*, not text - the API returns things like
  *
  *   <span lang="en" dir="ltr"><span class="mw-page-title-main">Ada Lovelace</span></span>
  *   <i>Dune</i> (novel)
@@ -595,7 +917,7 @@ function decodeHtmlEntities(value: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Pageviews API — rarity
+// 2. Pageviews API - rarity
 // ---------------------------------------------------------------------------
 
 export interface PageviewSummary {
@@ -680,10 +1002,11 @@ export async function getPageviewSummary(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Action API — size, references, categories, links
+// 3. Action API - size, references, categories, links
 // ---------------------------------------------------------------------------
 
 export interface ArticleMetrics {
+  revisionId?: number | null;
   /** Canonical title after normalisation *and* redirect resolution. */
   wikiTitle: string;
   /** Exactly what the caller asked for, before resolution. */
@@ -699,6 +1022,13 @@ export interface ArticleMetrics {
   internalLinkCount: number;
   /** Category names without the `Category:` prefix. */
   categories: string[];
+  /**
+   * Bare page-image filename (`pageimage`, e.g. `Jazz.jpg`) when the article
+   * has one. Locates the `File:` page whose categories feed the sensitivity
+   * check - the summary thumbnail URL alone cannot, since thumb paths mangle
+   * the name. Null when the article has no page image.
+   */
+  pageImageFileName: string | null;
   /** Sample of outgoing internal links, for "related articles" UI. */
   internalLinks: string[];
   wikibaseItem: string | null;
@@ -769,10 +1099,7 @@ async function requestActionApi(
   titles: readonly string[],
   options: ActionRequestOptions,
 ): Promise<z.infer<typeof actionQuerySchema>> {
-  const props =
-    options.includeContent === false
-      ? 'info|categories|links|pageprops'
-      : 'info|categories|links|pageprops|revisions';
+  const props = 'info|categories|links|pageprops|pageimages|revisions';
 
   const params = new URLSearchParams({
     action: 'query',
@@ -784,14 +1111,20 @@ async function requestActionApi(
     // Anonymous clients are capped at 500 per module; `max` asks for that cap.
     cllimit: 'max',
     pllimit: 'max',
+    // `name` returns just the bare page-image filename (no thumbnail bytes):
+    // the sensitivity check judges the file's categories, and the filename
+    // is all it needs to find the `File:` page.
+    piprop: 'name',
     // Namespace 0 only: these are the article-to-article wikilinks, which is
-    // what the DEF stat means by "internal links". Excludes categories/files.
+    // retained article-link metadata. Excludes categories/files.
     plnamespace: '0',
   });
 
   if (options.includeContent !== false) {
-    params.set('rvprop', 'content|size|timestamp');
+    params.set('rvprop', 'ids|content|size|timestamp');
     params.set('rvslots', 'main');
+  } else {
+    params.set('rvprop', 'ids|size|timestamp');
   }
 
   let url = `${config.wikipediaOrigin}/w/api.php?${params.toString()}`;
@@ -877,13 +1210,14 @@ function toArticleMetrics(
     wikiTitle: page.title,
     requestedTitle,
     pageId: page.pageid ?? null,
-    // `length` is the authoritative page size in bytes and is cheaper than
-    // stringifying the wikitext ourselves.
-    sizeBytes: page.length ?? revision?.size ?? revision?.slots?.main?.size ?? 0,
+    // Prefer the size of the revision scored by LiftWing.
+    sizeBytes: revision?.size ?? revision?.slots?.main?.size ?? page.length ?? 0,
+    revisionId: revision?.revid ?? null,
     referenceCount: wikitext ? countReferences(wikitext) : 0,
     categoryCount: categories.length,
     internalLinkCount: links.length,
     categories,
+    pageImageFileName: page.pageimage ?? null,
     internalLinks: links.slice(0, MAX_RETAINED_LINKS),
     wikibaseItem,
     lastRevisionTimestamp: revision?.timestamp ?? null,
@@ -1010,6 +1344,10 @@ export function isPlausibleTitle(title: string): boolean {
 // ---------------------------------------------------------------------------
 
 export interface CardProfile {
+  statsSourceIndexId?: string | null;
+  qScore?: number;
+  qualitySource?: string;
+  revisionId?: number | null;
   /** Canonical Wikipedia title; also the natural unique key for a card. */
   wikiTitle: string;
   displayTitle: string;
@@ -1019,6 +1357,15 @@ export interface CardProfile {
   extract: string;
   imageUrl: string | null;
   thumbnailUrl: string | null;
+  /**
+   * Legal artwork override for this title, from `ARTWORK_OVERRIDES`.
+   * Takes precedence over `imageUrl`/`thumbnailUrl` wherever the card is
+   * rendered (see `resolveCardImage`). Null for titles without an override -
+   * those keep their Wikipedia thumbnail.
+   */
+  customImageUrl: string | null;
+  /** True when `customImageUrl` is set. Persisted to `Card.isCustomArtwork`. */
+  isCustomArtwork: boolean;
   pageUrl: string;
   wikibaseItem: string | null;
 
@@ -1033,6 +1380,12 @@ export interface CardProfile {
   pageviewWindow: { days: number; startDate: string; endDate: string };
 
   categories: string[];
+  /**
+   * Bare page-image filename from the metrics batch (`ArticleMetrics`).
+   * Lets seed/mint resolve the image's `File:`-page categories for the
+   * sensitivity check without a second article lookup.
+   */
+  pageImageFileName: string | null;
   metrics: {
     sizeBytes: number;
     referenceCount: number;
@@ -1055,6 +1408,8 @@ export interface CardProfile {
 }
 
 export interface CardProfileOptions {
+  rarityThresholds?: readonly RarityThreshold[];
+  sourceIndexSnapshotId?: string;
   /** Fetch artwork/flavour text from the summary API. Default `true`. */
   withSummary?: boolean;
   /** Pageview window length in days. Default 30. */
@@ -1067,7 +1422,7 @@ export interface CardProfileOptions {
  * Build a complete, playable card from an article title.
  *
  * Resolution order is deliberate:
- *   1. Action API first — it is the only endpoint that tells us the canonical
+ *   1. Action API first - it is the only endpoint that tells us the canonical
  *      title after redirects. Pageviews are recorded against the *target*, so
  *      asking before we know the target can silently return zero.
  *   2. Summary + pageviews then run concurrently against the resolved title.
@@ -1103,12 +1458,31 @@ export async function getCardProfile(
 }
 
 /**
+ * Resolve the legal artwork override for a canonical title.
+ *
+ * Kept as a named helper (rather than inline) so the precedence rule has one
+ * home even inside this file: the override map wins over scraped thumbnails,
+ * and a title with no entry keeps Wikipedia art. A DB-level `customImageUrl`
+ * set later still outranks this - see `resolveCardImage`.
+ */
+function legalArtwork(canonical: string): {
+  customImageUrl: string | null;
+  isCustomArtwork: boolean;
+} {
+  const override = getArtworkOverride(canonical);
+  return {
+    customImageUrl: override?.url ?? null,
+    isCustomArtwork: override !== null,
+  };
+}
+
+/**
  * Turn already-fetched metrics into a finished card.
  *
  * Split out from `getCardProfile` so `getCardProfiles` can reuse the metrics
  * it already retrieved in one batched action-API call. Before this split every
- * article's structural metrics were fetched twice — once in the batch and once
- * more per title — which doubled action-API traffic and made transient 429s
+ * article's structural metrics were fetched twice - once in the batch and once
+ * more per title - which doubled action-API traffic and made transient 429s
  * considerably more likely.
  */
 async function composeCardProfile(
@@ -1120,9 +1494,10 @@ async function composeCardProfile(
 
   const withSummary = options.withSummary ?? true;
 
-  const [summaryResult, pageviewResult] = await Promise.allSettled([
+  const [summaryResult, pageviewResult, qualityResult] = await Promise.allSettled([
     withSummary ? getArticleSummary(canonical) : Promise.reject(new Error('summary skipped')),
     getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate }),
+    getArticleQuality(metrics.revisionId),
   ]);
 
   let summary: ArticleSummary | null = null;
@@ -1153,25 +1528,41 @@ async function composeCardProfile(
     // degraded; callers should re-pull these before trading it.
     degraded.push('pageviews');
   }
+  if (options.sourceIndexSnapshotId && degraded.includes('pageviews')) {
+    throw new Error('Source-index card hydration requires verified pageview metrics.');
+  }
 
+  const quality =
+    qualityResult.status === 'fulfilled' ? qualityResult.value : { qScore: 25, source: 'fallback' };
+  if (quality.source === 'fallback') degraded.push('quality');
   const stats = computeCardStats({
+    qScore: quality.qScore,
     sizeBytes: metrics.sizeBytes,
     referenceCount: metrics.referenceCount,
     categoryCount: metrics.categoryCount,
     internalLinkCount: metrics.internalLinkCount,
     pageviews30d: pageviews,
-  });
+  }, options.rarityThresholds);
 
   return {
+    statsSourceIndexId: options.sourceIndexSnapshotId ?? null,
     wikiTitle: canonical,
     displayTitle: summary?.displayTitle ?? canonical,
     description: summary?.description ?? '',
     extract: summary?.extract ?? '',
     imageUrl: summary?.imageUrl ?? null,
     thumbnailUrl: summary?.thumbnailUrl ?? null,
+    // Legal override, resolved at the single composition point so every
+    // consumer (seed, API routes, preview script) inherits the precedence
+    // without reimplementing it. The raw Wikipedia URLs above are kept
+    // intact for provenance; rendering prefers `customImageUrl`.
+    ...legalArtwork(canonical),
     pageUrl: summary?.pageUrl ?? `https://en.wikipedia.org/wiki/${encodeTitlePath(canonical)}`,
     wikibaseItem: summary?.wikibaseItem ?? metrics.wikibaseItem,
 
+    qScore: quality.qScore,
+    qualitySource: quality.source,
+    revisionId: metrics.revisionId ?? null,
     atk: stats.atk,
     def: stats.def,
     rarity: stats.rarity,
@@ -1183,6 +1574,8 @@ async function composeCardProfile(
     pageviewWindow,
 
     categories: metrics.categories.slice(0, MAX_PERSISTED_CATEGORIES),
+    // Screen the selected fallback file, which can differ from PageImages.
+    pageImageFileName: summary?.imageFileName ?? null,
     metrics: {
       sizeBytes: metrics.sizeBytes,
       referenceCount: metrics.referenceCount,
@@ -1203,7 +1596,7 @@ async function composeCardProfile(
  *
  * Structural metrics are fetched in one batched action-API call (including
  * continuation pages, so DEF is scored on complete data), then summary and
- * pageview lookups run with bounded concurrency against those metrics — no
+ * pageview lookups run with bounded concurrency against those metrics - no
  * second metrics fetch per title. Per-article failures resolve to `null`
  * instead of rejecting, so one bad title cannot blank out a whole booster pack.
  */
@@ -1226,7 +1619,7 @@ export async function getCardProfiles(
     } catch (error) {
       // A transient upstream failure drops a single card. That is the right
       // behaviour (one bad title must not blank a whole booster pack), but it
-      // must not be silent in development — otherwise "why is this card
+      // must not be silent in development - otherwise "why is this card
       // missing?" is unanswerable.
       if (process.env.NODE_ENV !== 'production') {
         const reason = error instanceof Error ? error.message : String(error);
@@ -1235,6 +1628,78 @@ export async function getCardProfiles(
       return null;
     }
   });
+}
+
+/** One live-search hit: title, short description and article URL. */
+export interface WikipediaSuggestion {
+  title: string;
+  description: string;
+  url: string;
+}
+
+/**
+ * Live title search (`action=opensearch`, main namespace only).
+ *
+ * Used for catalogue discovery: when the local database holds fewer than a
+ * handful of matches, these suggestions let the player mint the missing
+ * card on demand instead of hitting a dead end. Empty queries return no
+ * suggestions without touching the network; upstream failures propagate to
+ * the caller (routes degrade to "no suggestions", never to a 500).
+ */
+export async function searchWikipediaTitles(
+  query: string,
+  limit = 5,
+): Promise<WikipediaSuggestion[]> {
+  const q = query.trim().replace(/\s+/g, ' ');
+  if (!q) return [];
+  const capped = Math.min(Math.max(Math.floor(limit), 1), 10);
+  const params = new URLSearchParams({
+    action: 'opensearch',
+    search: q,
+    limit: String(capped),
+    namespace: '0',
+    format: 'json',
+  });
+  const schema = z.tuple([
+    z.string(),
+    z.array(z.string()),
+    z.array(z.string()),
+    z.array(z.string()),
+  ]);
+  const [, titles, descriptions, urls] = await fetchJson(
+    `${config.wikipediaOrigin}/w/api.php?${params.toString()}`,
+    schema,
+  );
+  return titles
+    .map((title, index) => ({
+      title,
+      description: descriptions[index] ?? '',
+      url: urls[index] ?? '',
+    }))
+    .filter((suggestion) => suggestion.title.length > 0);
+}
+
+/**
+ * Random main-namespace titles (`list=random`).
+ *
+ * Fresh candidate feed for pack discoveries. Unlike article metadata, a
+ * random-title response must not use the six-hour response cache: replaying
+ * that one random batch made pack discoveries repeat for the lifetime of a
+ * server process.
+ */
+export async function fetchRandomTitles(count = 5): Promise<string[]> {
+  const capped = Math.min(Math.max(Math.floor(count), 1), 10);
+  const schema = z.object({
+    query: z.object({ random: z.array(z.object({ title: z.string() })).optional() }).optional(),
+  });
+  const response = await fetchMediaWikiJson(
+    { list: 'random', rnnamespace: '0', rnlimit: String(capped), rnfilterredir: 'nonredirects' },
+    schema,
+    { cache: false },
+  );
+  return (response.query?.random ?? [])
+    .map((entry) => entry.title)
+    .filter((title) => title.length > 0);
 }
 
 /** Runtime configuration, exposed for diagnostics and the `/api/health` route. */

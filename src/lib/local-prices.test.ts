@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { countryCurrency, localeCurrency, localPrice, parseExchangeRates } from './local-prices';
+
+describe('local price estimates', () => {
+  it('uses explicit regions without inventing a country from language alone', () => {
+    expect(localeCurrency('en-CA')).toBe('CAD');
+    expect(localeCurrency('en-AU')).toBe('AUD');
+    expect(localeCurrency('en-GB')).toBe('GBP');
+    expect(localeCurrency('fr-FR')).toBe('EUR');
+    expect(localeCurrency('en')).toBe('USD');
+    expect(localeCurrency('invalid_locale')).toBe('USD');
+    expect(countryCurrency('ca')).toBe('CAD');
+    expect(countryCurrency('ZZ')).toBeUndefined();
+  });
+
+  it('converts EUR reference rates into USD rates and labels estimates', () => {
+    const data = parseExchangeRates(
+      "<Cube time='2026-10-13'><Cube currency='USD' rate='1.2'/><Cube currency='CAD' rate='1.8'/><Cube currency='JPY' rate='180'/></Cube>",
+      Date.parse('2026-10-14'),
+    );
+    expect(data.rates).toEqual({ EUR: 1 / 1.2, USD: 1, CAD: 1.5, JPY: 150 });
+    expect(localPrice(799, 'CAD', data.rates)).toBe('≈ CA$11.99 CAD');
+    expect(localPrice(799, 'JPY', data.rates)).toBe('≈ ¥1,199 JPY');
+    expect(localPrice(799, 'USD', data.rates)).toBe('$7.99 USD');
+    expect(localPrice(799, 'EUR', data.rates, 'fr-FR')).toContain('6,66');
+  });
+
+  it('falls back to USD for unavailable or invalid rates', () => {
+    expect(localPrice(249, 'CAD', {})).toBe('$2.49 USD');
+    expect(localPrice(249, 'CAD', { CAD: NaN })).toBe('$2.49 USD');
+    expect(localPrice(249, 'CAD', { CAD: -1 })).toBe('$2.49 USD');
+  });
+
+  it('rejects stale, malformed, future or missing USD data', () => {
+    const now = Date.parse('2026-10-14');
+    for (const xml of [
+      'broken',
+      "<Cube time='2026-09-01'><Cube currency='USD' rate='1.2'/></Cube>",
+      "<Cube time='2026-11-01'><Cube currency='USD' rate='1.2'/></Cube>",
+      "<Cube time='2026-10-13'><Cube currency='USD' rate='0'/></Cube>",
+    ]) {
+      expect(() => parseExchangeRates(xml, now)).toThrow();
+    }
+  });
+});

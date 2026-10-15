@@ -1,0 +1,63 @@
+/**
+ * app/api/users/inventory/route.ts
+ * ---------------------------------------------------------------------------
+ * `GET /api/users/inventory?userId=…` - another player's public card
+ * inventory for the trade picker and the profile collection tab.
+ *
+ * Public (like the guild directory and leaderboard): proposing a fair swap
+ * requires seeing what the other side holds. Only card data is exposed -
+ * never coins, email or subscription state. Returns the owned-copy ids
+ * (`userCardId`) because trade proposals pin exact copies.
+ *
+ * Query parameters: `q` (title/wiki/snippet/collection search), `tag`
+ * (exact player tag), `category` (exact collection/VTE set),
+ * `limit` (page size, default 200), `offset` (paging cursor - reset
+ * it whenever the filters change).
+ */
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { canViewProfile } from '@/lib/server/profile-access';
+import { NextResponse } from 'next/server';
+
+import { getPublicInventory } from '@/lib/server/trades';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const LIMIT_NOTE = 'Paginated public inventory (default 200 most recent).';
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const userId = searchParams.get('userId')?.trim() ?? '';
+  if (!userId) {
+    return NextResponse.json({ error: 'userId is required.' }, { status: 400 });
+  }
+
+  const q = searchParams.get('q')?.trim() ?? '';
+  const tag = searchParams.get('tag')?.trim() ?? '';
+  const category = searchParams.get('category')?.trim() ?? '';
+  const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
+  const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
+
+  try {
+    if (!(await canViewProfile(userId, await getCurrentUserId())))
+      return NextResponse.json(
+        { error: 'This profile is visible to friends only, or is unavailable.' },
+        { status: 403 },
+      );
+    const result = await getPublicInventory(userId, {
+      ...(q ? { q } : {}),
+      ...(tag ? { tag } : {}),
+      ...(category ? { category } : {}),
+      ...(Number.isFinite(limitParam) ? { limit: limitParam } : {}),
+      ...(Number.isFinite(offsetParam) ? { offset: offsetParam } : {}),
+    });
+    if (!result.user) {
+      return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
+    }
+    return NextResponse.json({ ...result, note: LIMIT_NOTE });
+  } catch (error) {
+    console.error('[users/inventory] failed:', error);
+    return NextResponse.json({ error: 'Could not load that inventory.' }, { status: 500 });
+  }
+}

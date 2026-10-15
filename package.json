@@ -1,5 +1,5 @@
 {
-  "name": "wiki-masters-english",
+  "name": "wikidecks",
   "version": "0.1.0",
   "private": true,
   "description": "A collectible trading card game generated from English Wikipedia articles. Rarity, ATK and DEF are derived from live Wikimedia API metrics.",
@@ -17,11 +17,13 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:generate": "prisma generate",
@@ -31,14 +33,17 @@
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
     "cards:preview": "tsx scripts/preview-cards.ts",
-    "verify": "npm run typecheck && npm run lint && npm run format:check"
+    "verify": "npm run typecheck && npm run lint && npm run format:check",
+    "cards:restat": "tsx scripts/restat-cards.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@marsidev/react-turnstile": "^1.6.1",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
+    "@stripe/stripe-js": "^10.0.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "1.52.0",
@@ -48,29 +53,46 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
+    "stripe": "^23.0.0",
     "tailwind-merge": "3.7.0",
+    "three": "^0.186.1",
     "zod": "4.6.5"
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.7",
     "@eslint/js": "9.39.1",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "24.10.1",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "@types/three": "^0.186.0",
+    "@vitejs/plugin-react": "^6.1.2",
     "autoprefixer": "10.6.1",
     "dotenv": "18.0.6",
     "eslint": "9.39.1",
     "eslint-config-next": "15.5.27",
     "eslint-config-prettier": "10.1.8",
     "globals": "17.13.0",
-    "postcss": "8.5.29",
+    "jsdom": "^30.1.2",
+    "postcss": "8.5.30",
     "prettier": "3.9.9",
     "prettier-plugin-tailwindcss": "0.8.1",
     "prisma": "7.10.0",
     "tailwindcss": "3.4.19",
     "tsx": "4.23.15",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vitest": "^5.0.3"
+  },
+  "overrides": {
+    "postcss": "$postcss",
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2"
+    },
+    "prisma": {
+      "mysql2": "3.24.6"
+    },
+    "postcss-selector-parser": "7.1.6"
   },
   "allowScripts": {
     "prisma@7.10.0": true,

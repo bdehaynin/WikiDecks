@@ -1,0 +1,172 @@
+'use client';
+
+import { useCallback, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import { Loader2 } from 'lucide-react';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { cn } from '@/lib/cn';
+import { useToast } from '@/components/toast-provider';
+import type { BattleCard } from '@/lib/wiki-battle';
+import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
+import { matchesBlockedWords } from '@/lib/content-preferences';
+
+export function useBattleResource<T>(
+  read: () => Promise<T>,
+  live: boolean,
+  authenticated: boolean,
+) {
+  const [view, setView] = useState<T | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const version = useRef(0);
+  const working = useRef(false);
+  const { notify } = useToast();
+  const load = useCallback(async () => {
+    if (working.current) return;
+    const current = ++version.current;
+    try {
+      const next = await read();
+      if (current === version.current) {
+        setView(next);
+        setError('');
+      }
+    } catch (cause) {
+      if (current === version.current)
+        setError(cause instanceof Error ? cause.message : 'Could not load battle.');
+    }
+  }, [read]);
+  useVisiblePolling(load, 2000, live && authenticated);
+  const act = async (update: () => Promise<T>) => {
+    if (working.current) return;
+    working.current = true;
+    const current = ++version.current;
+    setBusy(true);
+    try {
+      const next = await update();
+      if (current === version.current) {
+        setView(next);
+        setError('');
+      }
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : 'Could not update battle.');
+      working.current = false;
+      await load();
+    } finally {
+      working.current = false;
+      setBusy(false);
+    }
+  };
+  return { view, error, busy, act, load };
+}
+
+export function BattleGate({ children }: { children: React.ReactNode }) {
+  const { status } = useSession();
+  if (status === 'loading') return <LoadingBattle />;
+  if (status !== 'authenticated')
+    return (
+      <div className="panel space-y-4 p-8 text-center">
+        <p className="text-slate-300">Sign in to challenge friends and join group battles.</p>
+        <Link href="/login?callbackUrl=/battle" className="btn-primary">
+          Sign in
+        </Link>
+      </div>
+    );
+  return children;
+}
+
+export function LoadingBattle() {
+  return (
+    <div role="status" className="panel flex items-center justify-center gap-3 p-12 text-slate-400">
+      <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> Loading battle…
+    </div>
+  );
+}
+
+export function BattleCardFace({
+  card,
+  selected = false,
+}: {
+  card: Omit<BattleCard, 'snippet'>;
+  selected?: boolean;
+}) {
+  const [blur] = useArtworkBlur();
+  const [words] = useBlockedWords();
+  const blurred =
+    blur &&
+    (card.isSensitive || matchesBlockedWords(words, card.title, ...(card.categories ?? [])));
+  return (
+    <div
+      className={cn(
+        'overflow-hidden rounded-xl border bg-surface-sunken text-left',
+        selected ? 'border-emerald-400' : 'border-surface-border',
+      )}
+    >
+      {card.image ? (
+        <div
+          className={cn('h-28 bg-cover bg-center', blurred && 'scale-110 blur-[8px]')}
+          style={{ backgroundImage: `url(${JSON.stringify(card.image)})` }}
+        />
+      ) : (
+        <div className="flex h-28 items-center justify-center bg-blue-500/10 text-3xl text-blue-300">
+          W
+        </div>
+      )}
+      <div className="space-y-1 p-3">
+        <p className="truncate font-semibold text-white">{card.title}</p>
+        <p className="text-[10px] uppercase tracking-widest text-slate-400">
+          {card.rarity.replaceAll('_', ' ')}
+        </p>
+        <div className="flex justify-between font-mono text-xs">
+          <span className="text-red-300">{card.atk.toLocaleString()} ATK</span>
+          <span className="text-blue-300">{card.def.toLocaleString()} DEF</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function QuizOptions({
+  options,
+  chosen,
+  correct,
+  disabled,
+  onAnswer,
+  counts,
+}: {
+  options: readonly string[];
+  chosen: number | null;
+  correct?: number;
+  disabled: boolean;
+  onAnswer: (index: number) => void;
+  counts?: number[];
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {options.map((option, i) => (
+        <button
+          type="button"
+          key={i}
+          disabled={disabled}
+          onClick={() => onAnswer(i)}
+          aria-pressed={chosen === i}
+          aria-label={`${String.fromCharCode(65 + i)}. ${option}${counts ? `, ${counts[i]} votes` : ''}`}
+          className={cn(
+            'flex min-h-16 items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors disabled:cursor-default',
+            correct === i
+              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
+              : correct !== undefined && chosen === i
+                ? 'border-red-400 bg-red-500/20 text-red-100'
+                : chosen === i
+                  ? 'border-blue-400 bg-blue-500/20 text-white'
+                  : 'border-surface-border bg-surface-sunken text-slate-200 enabled:hover:border-blue-400',
+          )}
+        >
+          <span className="font-mono text-xs opacity-60">{String.fromCharCode(65 + i)}</span>
+          <span className="flex-1">{option}</span>
+          {counts ? <span className="font-mono text-xs">{counts[i]} votes</span> : null}
+        </button>
+      ))}
+    </div>
+  );
+}

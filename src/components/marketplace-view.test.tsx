@@ -1,0 +1,339 @@
+// @vitest-environment jsdom
+/**
+ * components/marketplace-view.test.tsx
+ * ---------------------------------------------------------------------------
+ * Component tests for the auction house tabs: Market, My bids and My
+ * listings are top-level tabs, and the market toolbar carries no "My
+ * listings" checkbox anymore (the tab owns that slice).
+ */
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { MarketplaceView } from './marketplace-view';
+
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: { user: { id: 'u-me', username: 'Me' } }, status: 'authenticated' }),
+}));
+
+const mockedNotify = vi.fn();
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mockedNotify }) }));
+
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock('next/image', () => ({
+  default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} {...rest} />
+  ),
+}));
+
+vi.mock('@/lib/api-client', () => {
+  class ApiError extends Error {
+    readonly status: number;
+    constructor(message: string, options: { status: number }) {
+      super(message);
+      this.status = options.status;
+    }
+  }
+  return {
+    ApiError,
+    errorMessage: (cause: unknown, fallback: string) =>
+      cause instanceof Error ? cause.message : fallback,
+    buyoutAuction: vi.fn(),
+    cancelAuction: vi.fn(),
+    createAuction: vi.fn(),
+    getAverageSalePrice: vi.fn().mockResolvedValue({ cardId: 'card-1', count: 0, average: 0 }),
+    getCollection: vi.fn(),
+    getMarketHistory: vi.fn(),
+    getMyBids: vi.fn(),
+    listAuctions: vi.fn(),
+    placeAuctionBid: vi.fn(),
+    settleAuctions: vi.fn(),
+  };
+});
+
+import {
+  getCollection,
+  createAuction,
+  getMyBids,
+  listAuctions,
+  settleAuctions,
+} from '@/lib/api-client';
+
+const mockedBids = vi.mocked(getMyBids);
+
+const mockedSettle = vi.mocked(settleAuctions);
+const mockedList = vi.mocked(listAuctions);
+const mockedCollection = vi.mocked(getCollection);
+const mockedCreate = vi.mocked(createAuction);
+
+function collectionCard(userCardId: string, title: string) {
+  return {
+    userCardId,
+    id: `card-${userCardId}`,
+    wikiTitle: title,
+    displayTitle: title,
+    snippet: `${title} snippet.`,
+    imageUrl: null,
+    rarity: 'RARE',
+    rarityLabel: 'Rare',
+    raritySlug: 'rare',
+    atk: 80,
+    def: 127,
+    power: 232,
+    pageviews: 12_400,
+    categories: ['Science'],
+    pageUrl: `https://en.wikipedia.org/wiki/${title}`,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+    tags: [],
+    inAuction: false,
+    variant: { isFullArt: false, isShiny: false },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+  mockedSettle.mockResolvedValue({ settled: [], count: 0 });
+  mockedList.mockResolvedValue({ auctions: [] });
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('MarketplaceView tabs', () => {
+  it('renders the five section tabs with live counts', async () => {
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    expect(screen.getByRole('tab', { name: /my listings \(0\/5\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /my bids \(0\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /won \(0\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /history \(0\)/i })).toBeTruthy();
+  });
+
+  it('drops the redundant listings checkbox from the toolbar', async () => {
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    expect(screen.queryByRole('checkbox', { name: /my listings/i })).toBeNull();
+    // Sort and rarity chips stay.
+    expect(screen.getByLabelText(/sort auctions/i)).toBeTruthy();
+  });
+
+  it('switches sections through the tabs', async () => {
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getByRole('tab', { name: /my listings/i }));
+    expect(screen.getByRole('tab', { name: /my listings/i }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+  });
+
+  it('shows no analytics strip and no PRO upsell on the trading floor', async () => {
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    expect(screen.queryByText(/active listings/i)).toBeNull();
+    expect(screen.queryByText(/market analytics/i)).toBeNull();
+    expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
+  });
+});
+
+describe('MarketplaceView bid sections', () => {
+  function bid(overrides: Record<string, unknown> = {}) {
+    return {
+      auctionId: 'auction-1',
+      status: 'ACTIVE',
+      startingBid: 10,
+      buyoutPrice: null,
+      currentBid: 40,
+      highestBidderId: 'u-me',
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      bidsCount: 2,
+      myBid: 40,
+      winning: true,
+      seller: { id: 'u-seller', username: 'Seller' },
+      card: {
+        id: 'card-1',
+        wikiTitle: 'Ada Lovelace',
+        displayTitle: 'Ada Lovelace',
+        snippet: 'Pioneer of computing.',
+        imageUrl: null,
+        pageUrl: null,
+        rarity: 'RARE',
+        rarityLabel: 'Rare',
+        atk: 80,
+        def: 127,
+        power: 232,
+        pageviews: 12_400,
+        categories: ['Computing'],
+        isSensitive: false,
+      },
+      ...overrides,
+    };
+  }
+
+  function dashboard() {
+    return {
+      active: [bid()],
+      history: [
+        bid({ auctionId: 'auction-won', status: 'COMPLETED', currentBid: 140, myBid: 140 }),
+        bid({
+          auctionId: 'auction-lost',
+          status: 'EXPIRED',
+          currentBid: 0,
+          myBid: 5,
+          winning: false,
+        }),
+      ],
+      activeCount: 1,
+      historyCount: 2,
+      wonCount: 1,
+      activeCursor: null,
+      historyCursor: null,
+    };
+  }
+
+  it('shows live bids as full cards with no header and no refresh button', async () => {
+    mockedBids.mockResolvedValue(dashboard() as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getByRole('tab', { name: /my bids \(0\)/i }));
+    await screen.findByText(/winning/i);
+
+    // Full faces, not text rows; the section stays current without controls.
+    expect(screen.queryByRole('heading', { name: /your bids/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^refresh$/i })).toBeNull();
+    expect(screen.getByText(/winning/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /bid again/i })).toBeTruthy();
+    expect(mockedBids).toHaveBeenCalledTimes(1);
+    // Counts land on the tabs once loaded.
+    expect(screen.getByRole('tab', { name: /my bids \(1\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /won \(1\)/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /history \(2\)/i })).toBeTruthy();
+  });
+
+  it('splits won cards from the rest of history', async () => {
+    mockedBids.mockResolvedValue(dashboard() as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /won \(0\)/i }));
+    await screen.findByText(/won for/i);
+    expect(screen.getByText('140')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /view details for ada lovelace/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: /history \(2\)/i }));
+    await screen.findByText(/no bids/i);
+    expect(screen.getByText('Won', { exact: true })).toBeTruthy();
+    expect(screen.getByText(/expired/i)).toBeTruthy();
+  });
+
+  it('appends older settled rows from the history cursor without replacing the first page', async () => {
+    mockedBids
+      .mockResolvedValueOnce({
+        ...dashboard(),
+        historyCursor: 'next-page',
+        historyCount: 3,
+      } as never)
+      .mockResolvedValueOnce({
+        active: [],
+        history: [bid({ auctionId: 'auction-older', status: 'SOLD', winning: false })],
+        activeCount: 1,
+        historyCount: 3,
+        wonCount: 1,
+        activeCursor: null,
+        historyCursor: null,
+      } as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getByRole('tab', { name: /history/i }));
+    await screen.findByText(/expired/i);
+    expect(screen.getByRole('tab', { name: /history \(3\)/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /load older auctions/i }));
+
+    await screen.findByText('SOLD', { exact: true });
+    expect(screen.getByText(/expired/i)).toBeTruthy();
+    expect(mockedBids).toHaveBeenNthCalledWith(1);
+    expect(mockedBids).toHaveBeenNthCalledWith(2, { history: 'next-page' });
+    expect(screen.queryByRole('button', { name: /load older auctions/i })).toBeNull();
+  });
+
+  it('appends older live bids independently from auction history', async () => {
+    mockedBids
+      .mockResolvedValueOnce({ ...dashboard(), activeCursor: 'active-page' } as never)
+      .mockResolvedValueOnce({
+        active: [bid({ auctionId: 'auction-active-older' })],
+        history: [],
+        activeCount: 2,
+        historyCount: 2,
+        wonCount: 1,
+        activeCursor: null,
+        historyCursor: null,
+      } as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getByRole('tab', { name: /my bids/i }));
+    await screen.findByText(/winning/i);
+    fireEvent.click(screen.getByRole('button', { name: /load older bids/i }));
+
+    await waitFor(() => expect(mockedBids).toHaveBeenCalledTimes(2));
+    expect(mockedBids).toHaveBeenNthCalledWith(2, { active: 'active-page' });
+    expect(screen.getByRole('tab', { name: /my bids \(2\)/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /load older bids/i })).toBeNull();
+  });
+});
+
+describe('MarketplaceView auction listing dialog', () => {
+  it('previews the selected card and lets the player choose an exact copy', async () => {
+    mockedCollection.mockResolvedValue({
+      cards: [collectionCard('copy-a', 'Ada Lovelace'), collectionCard('copy-b', 'Grace Hopper')],
+    } as never);
+    mockedCreate.mockResolvedValue({} as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
+    await screen.findByRole('dialog', { name: 'Choose a card' });
+    expect(screen.queryByRole('button', { name: /start auction/i })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose Grace Hopper' }));
+    await screen.findByRole('button', { name: /start auction/i });
+    expect(screen.queryByRole('dialog', { name: 'Choose a card' })).toBeNull();
+    expect(screen.getByText('Grace Hopper', { selector: 'p' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /start auction/i }));
+    await act(async () => {});
+    expect(mockedCreate).toHaveBeenCalledWith({
+      userCardId: 'copy-b',
+      startingBid: 10,
+      buyoutPrice: null,
+      durationHours: 1,
+    });
+    // Success closes the modal back to the board.
+    expect(screen.queryByText(/card \(2 available\)/i)).toBeNull();
+  });
+
+  it('explains an empty shelf without a picker', async () => {
+    mockedCollection.mockResolvedValue({ cards: [] } as never);
+    render(<MarketplaceView />);
+    await screen.findByRole('tab', { name: 'Market' });
+    fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
+    await screen.findByText(/no matching cards/i);
+    expect(screen.queryByRole('button', { name: /start auction/i })).toBeNull();
+  });
+});

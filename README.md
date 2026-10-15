@@ -1,15 +1,15 @@
-# Wiki Masters: English
+# WikiDecks
 
 A collectible trading card game generated from English Wikipedia articles.
 
 Every card is a real article. Nothing about a card's stats is hand-authored —
 they are **measured** from live Wikimedia API data:
 
-| Stat    | Measured from                                          |
-| ------- | ------------------------------------------------------ |
-| Rarity  | Pageviews in the last 30 days                          |
-| **ATK** | Article length in bytes                                |
-| **DEF** | Sourcing and structure (references, categories, links) |
+| Stat    | Measured from                  |
+| ------- | ------------------------------ |
+| Rarity  | Pageviews in the last 30 days  |
+| **ATK** | Article length in bytes        |
+| **DEF** | Wikimedia articlequality model |
 
 A page read by millions of people is a Legendary card. A long, heavily-cited
 feature article hits hard and defends well. A two-paragraph stub is a Common
@@ -21,6 +21,8 @@ with almost no stats.
 
 - [Quick start](#quick-start)
 - [Architecture](#architecture)
+- [Payments and PRO](#payments-and-pro)
+- [Duels](#duels)
 - [How a card is measured](#how-a-card-is-measured)
   - [Rarity](#rarity--pageviews)
   - [ATK](#atk--article-length)
@@ -58,7 +60,7 @@ npm run dev                   # http://localhost:3000
 The seed creates a demo account you can sign in with:
 
 ```
-demo@wiki-masters.local / wiki-masters-demo     (5,000 coins)
+demo@wikidecks.local / wikidecks-demo     (5,000 coins)
 ```
 
 ### You can skip the database
@@ -80,7 +82,7 @@ with a generic or absent User-Agent are answered with **HTTP 429**. If the app
 reports rate-limit errors, this is almost always why.
 
 ```dotenv
-WIKIMEDIA_USER_AGENT="wiki-masters-english/0.1 (https://github.com/bdehaynin/wiki-masters-english; you@example.com)"
+WIKIMEDIA_USER_AGENT="wikidecks/0.1 (https://github.com/bdehaynin/wiki-masters-english; you@example.com)"
 ```
 
 ---
@@ -97,7 +99,7 @@ Next.js App Router (React Server Components)
    │                     └─► src/lib/server/pack-opener.ts (deterministic pack opening)
    │
    ├── Route handlers ───► /api/cards/[title]     ──► getCardProfile()      (any article -> card)
-   │                     ├► /api/packs/open      ──► openPack()            (preview, free)
+   │                     ├► /api/packs/open-free ──► stockpiled booster     (authenticated)
    │                     ├► /api/packs/purchase  ──► coins -> UserCard     (paid, transactional)
    │                     ├► /api/collection      ──► the player's inventory
    │                     └► /api/auth/*          ──► NextAuth + /api/auth/register
@@ -132,20 +134,66 @@ have. The purchase route re-reads it inside the transaction.
 `POST /api/packs/purchase` is the one route where money and rewards move, so it
 assumes the caller is hostile:
 
-| Defence                                         | Why                                                                                                           |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Session required (401)                          | Checked before any DB work                                                                                    |
-| Seed minted server-side (`crypto.randomUUID()`) | A client that picks its own seed can re-roll until it likes the result                                        |
-| `UPDATE ... WHERE coins >= cost`                | The balance check and the deduction are the _same_ statement, so two concurrent purchases cannot both succeed |
-| Everything in one transaction                   | A crash cannot take coins without granting cards                                                              |
-| `PackPurchase.seed` unique                      | Makes a replay a hard error rather than a silent double-spend                                                 |
-| Duplicate slots skipped + refunded              | `UserCard` is unique on (userId, cardId), so a rolled card you already own cannot be inserted twice           |
+| Defence                                         | Why                                                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Session required (401)                          | Checked before any DB work                                                                                         |
+| Seed minted server-side (`crypto.randomUUID()`) | A client that picks its own seed can re-roll until it likes the result                                             |
+| `UPDATE ... WHERE coins >= cost`                | The balance check and the deduction are the _same_ statement, so two concurrent purchases cannot both succeed      |
+| Everything in one transaction                   | A crash cannot take coins without granting cards                                                                   |
+| `PackPurchase.seed` unique                      | Makes a replay a hard error rather than a silent double-spend                                                      |
+| Duplicate slots grant new instances             | `UserCard` rows are per-copy instances, so a rolled card you already own grants another row with its own treatment |
 
-The duplicate-refund rule is the subtle one. Without it, buying a second pack
-that rolls a card you already own would violate `user_cards_userId_cardId_key`,
-roll back the whole transaction, and leave you **broke and unrewarded**. Instead
-those slots are skipped and refunded at `cost / cardCount`, which keeps the
-expected value of a duplicate neutral.
+Every pack grants one `UserCard` row per slot — duplicates are real,
+tradable, craftable copies, each carrying its rolled full-art/shiny
+treatment.
+
+## Payments and PRO
+
+Real money enters through Stripe, in two forms: one-time coin bundles and the
+**WikiDecks PRO** subscription ($7.99 USD/month). The `/pro` page sells both;
+every rule below lives in `src/lib/pro.ts` (pure, unit-tested) and is enforced
+in the routes, never just in the UI.
+
+| Perk                    | FREE              | PRO                              |
+| ----------------------- | ----------------- | -------------------------------- |
+| Free-pack cooldown      | 10 minutes        | 3 minutes                        |
+| Daily PRO pack          | —                 | 15 high-rarity cards, every 24 h |
+| Daily duels             | 3                 | 20                               |
+| Active auction listings | 5                 | 10                               |
+| Market price history    | Live summary only | Full 30-day history              |
+
+### Money flow
+
+1. `POST /api/stripe/checkout` creates a Checkout Session. Prices come from
+   `src/lib/products.ts`, never from the request — a client that could name
+   its own price would pay $0.01 for a vault. The `userId` in metadata comes
+   from the session for the same reason.
+2. The player pays on Stripe's hosted page. Card data never touches our
+   servers.
+3. Stripe calls `POST /api/stripe/webhook`, authenticated by HMAC signature
+   against `STRIPE_WEBHOOK_SECRET` (the raw body is verified byte-identical;
+   it is never parsed first). `checkout.session.completed` credits coins or
+   activates PRO; `customer.subscription.updated` / `.deleted` move the tier.
+4. The webhook is retried until it returns 2xx, so every handler is
+   idempotent: coin credit wins exactly once via `CoinPurchase.stripeSessionId`
+   (unique), and subscription updates just re-set the same values.
+
+Coins and PRO status are granted **only** by the webhook. Returning from
+Checkout proves a visit, not a payment — the `/pro/success` banner therefore
+says "processing", not "done".
+
+### Subscription semantics
+
+A cancelled subscription stays `PRO` with a past `subscriptionExpiresAt` until
+the paid period ends (cancel-at-period-end). Every check goes through
+`isProTier`, which requires a live period — the tier string alone never
+grants anything.
+
+### Local development without Stripe
+
+Leave the `STRIPE_*` variables unset: checkout and portal return `503` with an
+explanation, and everything else works. To test webhooks end to end, use the
+Stripe CLI: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
 
 ### Design rules worth knowing
 
@@ -172,10 +220,45 @@ Rarity, ATK and DEF are decided server-side only.
 
 ### Why PostgreSQL
 
-The schema uses native enums (`Rarity`, `AuctionStatus`, `TradeStatus`) and
+The schema uses native enums (`Rarity`, `AuctionStatus`) and
 scalar lists (`Card.categories String[]`). Prisma supports neither on SQLite
 and only inconsistently on MySQL. `docker-compose.yml` provides a matching
-local instance.
+local instance. (Trade status is deliberately a plain string — see `Trade`.)
+
+---
+
+## Duels
+
+Players fight bot decks or each other on `/duels`: field a 3-card deck
+(Card 1 vs Card 1, Card 2 vs Card 2, Card 3 vs Card 3), answer each round's
+rarity-scaled trivia drawn from the cards' real article data, and mint coins
+for the win. Combat math and quiz generation live in `src/lib/duels.ts`
+(pure, unit-tested); enforcement lives in the routes.
+
+| Rule        | Detail                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| Decks       | 3 unique owned cards per side; bot draws randomly, PvP fields the 3 strongest                 |
+| Quiz scale  | Questions per round by the challenger's card rarity: 1/2/2/3/4/5 (C/PC/R/SR/UR/L)             |
+| Combat      | Per round: boosted challenger ATK vs opponent DEF, and vice versa; damage floored at zero     |
+| Quiz boost  | +20% attack and +10 score points per correct answer                                           |
+| Match score | Sum of the 3 round scores; ties break on summed card power, then stand as a draw              |
+| Rewards     | Winner: 40 + 20 per rarity rank of the rarest opposing card; loser: 10; draw: 20 each, minted |
+| Daily cap   | 3 duels/day FREE, 20 PRO, resetting at UTC midnight                                           |
+| PvP         | Rival auto-fields their 3 strongest owned cards, shown face-up; they spend and risk nothing   |
+
+### Trust model
+
+- `POST /api/duels/match` verifies ownership (a catalogue id alone proves
+  nothing — it is resolved through the owned copy), consumes one attempt via
+  a single atomic `UPDATE ... RETURNING` (check, reset-or-increment and cap
+  are the same statement), then issues quiz questions **without** answers and
+  ledgers a PENDING duel.
+- `POST /api/duels/submit` grades against the stored answer key, resolves in
+  the same transaction that mints rewards, and replays (never re-mints) on a
+  repeated submission.
+- `GET /api/duels/history` and `GET /api/duels/allowance` are read-only;
+  `GET /api/users/lookup?username=` resolves PvP rivals without exposing the
+  user table.
 
 ---
 
@@ -193,69 +276,59 @@ way that keeps each tier meaningfully populated.
 Step function over the 30-day pageview total from
 `wikimedia.org/api/rest_v1/metrics/pageviews/per-article`.
 
-| Tier       | 30-day pageviews |
-| ---------- | ---------------- |
-| Common     | `< 300`          |
-| PC         | `< 3K`           |
-| Rare       | `< 30K`          |
-| Super Rare | `< 200K`         |
-| Ultra Rare | `< 1.2M`         |
-| Legendary  | `>= 1.2M`        |
+| Tier       | 30-day pageviews    | Badge |
+| ---------- | ------------------- | ----- |
+| Common     | `< 1,000`           | `C`   |
+| Uncommon   | `1,000 – 9,999`     | `PC`  |
+| Rare       | `10,000 – 49,999`   | `R`   |
+| Super Rare | `50,000 – 149,999`  | `SR`  |
+| Ultra Rare | `150,000 – 499,999` | `UR`  |
+| Legendary  | `500,000+`          | `L`   |
 
-Observed reference points (Oct 2026): `Racket (programming language)` 3.3K,
-`Dune (novel)` 80K, `Taylor Swift` 574K, `ChatGPT` 1.8M.
+Legendary is the ceiling. Power bonuses climb 0/10/25/50/90/150 down
+the ladder, so L lifts power far beyond raw ATK+DEF. Any card can still
+roll shiny via the global 1-in-3,000 draw regardless of base rarity.
 
-> These thresholds are calibrated against **current** traffic, which is far
-> lower than peak-era figures widely quoted online. Re-run
-> `npm run cards:preview` before re-tuning.
+Observed reference points (11 Sep – 10 Oct 2026, en.wikipedia):
+`Bessie Coleman` 13K → Rare, `DNA` 49K → Rare, `Mona Lisa` 145K → Super
+Rare, `France` 271K → Ultra Rare, `Taylor Swift` 596K → Legendary,
+`United States` 1.5M → Legendary. Catalogue spread is roughly C 1% /
+PC 2% / R 22% / SR 49% / UR 22% / L 4%; on-demand mints of arbitrary
+articles (global median in the low hundreds) fill Common/PC.
+
+> These thresholds are calibrated against **current English Wikipedia**
+> traffic, which runs an order of magnitude hotter than the French-scale
+> volumes the original spec ladder assumed (under it, 255 of 271 sampled
+> catalogue cards minted Legendary). Re-run `npm run cards:preview` before
+> re-tuning.
 
 ### ATK — article length
 
-```
-ATK = 20 + 60 × (log₁₀(bytes) − 3)      clamped to [10, 999]
-```
+`ATK = min(rarity cap, round(2000 × rarity multiplier × log10(revision bytes)))`
 
-From `prop=info`'s `length` field (the authoritative page size in bytes).
-
-| Article size | ATK |
-| ------------ | --- |
-| ~2 KB        | 38  |
-| ~10 KB       | 80  |
-| ~100 KB      | 140 |
-| ~400 KB      | 176 |
-
-The logarithm is what stops a 1 KB stub and a 400 KB feature from being 400×
-apart, which would make 99% of cards identical.
+| Rarity     | Multiplier | Cap              |
+| ---------- | ---------- | ---------------- |
+| Common     | 0.25       | No recovered cap |
+| Uncommon   | 0.4        | 4,000            |
+| Rare       | 0.6        | 6,000            |
+| Super Rare | 0.75       | 7,500            |
+| Ultra Rare | 0.9        | 9,000            |
+| Legendary  | 1          | 10,000           |
 
 ### DEF — editorial quality
 
-```
-quality = 0.50 × norm(references,    5 →  500)
-        + 0.25 × norm(categories,    2 →   60)
-        + 0.25 × norm(internal links, 10 → 1400)
+`DEF = round(10000 × (Q-score / 100)^0.6)`
 
-DEF = 5 + 245 × quality
-```
-
-Sources (all from the Action API): `<ref>` tags counted in the latest
-revision's wikitext, `Category:` assignments, and links to other
-main-namespace articles. References carry half the weight because sourcing is
-Wikipedia's core editorial standard — it is the best available proxy for "is
-this article trustworthy", which is exactly what DEF should mean.
-
-| Article quality    | DEF  |
-| ------------------ | ---- |
-| stub (~5 refs)     | ~10  |
-| decent (~100 refs) | ~60  |
-| strong (~300 refs) | ~180 |
-| exceptional (~800) | 250  |
-
-> **Note:** an earlier revision used a saturating logarithm
-> (`log₁₀(1+n) / log₁₀(1+cap)`). Measured against live data it was useless —
-> every notable article scored 0.85-1.0 and nearly every card came out at DEF
-> 235-250, because real articles sit in a narrow band relative to any
-> "reasonable" cap. The linear ranges above are anchored to observed extremes so
-> the full range is actually used.
+Q-score is stored on a 0–100 scale to two decimals. English Wikipedia's
+LiftWing articlequality model supplies `100 × (P(GA) + P(FA))` for the same
+revision used for article size. This follows the recommended blend in
+`WIKIMASTERS_STATS_FORMULA.md`; WikiMasters' exact upstream blend is unknown.
+Unavailable model scores use Q=25 (DEF=4,353 with the documented rounding).
+The source document's example 4,352 differs by one from its stated formula.
+Rarity thresholds are unchanged. Quality is fetched only at generation/refresh;
+card views read stored stats. Input snapshots and statsVersion=2 make refreshes
+auditable. Run `npm run cards:restat` to update legacy cards in the configured
+database without changing ownership, rarity, listings, or battle snapshots.
 
 **Power rating** (`ATK + DEF + rarity bonus`) is the headline number in the UI.
 The rarity bonus mirrors how real TCG grading works: a low-stat Legendary is
@@ -287,19 +360,57 @@ wiki-masters-english/
 │   └── preview-cards.ts           Balance-tuning CLI
 ├── src/
 │   ├── app/
-│   │   ├── layout.tsx             App shell, header, footer
+│   │   ├── layout.tsx             Providers + app shell
 │   │   ├── page.tsx               Home dashboard
-│   │   ├── globals.css            Design tokens, .card-frame, components
+│   │   ├── globals.css            Design tokens, components
 │   │   ├── login/page.tsx         Sign in
 │   │   ├── register/page.tsx      Sign up
+│   │   ├── pro/page.tsx           PRO perks, coin bundles, checkout
 │   │   ├── collection/page.tsx    Collection grid + rarity/search filters
-│   │   ├── pack/page.tsx          Pack selector, real odds table, reveal
+│   │   ├── pack/page.tsx          Pack hero, odds modal, reveal
+│   │   ├── duels/page.tsx         Duel arena (client)
 │   │   └── api/
 │   │       ├── auth/[...nextauth]/  NextAuth handler
 │   │       ├── auth/register/      POST: create an account
 │   │       ├── cards/[title]/      Any article -> a playable card
 │   │       ├── packs/open/         Deterministic pack preview (free)
 │   │       ├── packs/purchase/     Buy a pack with coins (transactional)
+│   │       ├── packs/free/         Free pack claim (cooldown enforced)
+│   │       ├── packs/open-free/    Spend a stockpiled booster (turnstile)
+│   │       ├── packs/boosters/     Read-only stockpile view
+│   │       ├── packs/pro-daily/    Daily 15-card PRO pack (PRO + 24h gate)
+│   │       ├── friends/            GET graph; POST request/respond/remove
+│   │       ├── messages/           Friends-only whispers (GET + POST)
+│   │       ├── messages/threads/   Latest conversation per partner
+│   │       ├── presence/heartbeat/ Stamp lastSeenAt (online status)
+│   │       ├── profile/            Caller's showcase (level, stats, completion)
+│   │       ├── users/profile/      Public showcase for leaderboards/rosters
+│   │       ├── catalog/            Global encyclopedia (public)
+│   │       ├── stripe/checkout/    Start coin/PRO checkout
+│   │       ├── stripe/portal/      Customer Portal link
+│   │       ├── stripe/webhook/     Grant coins + PRO (signature-verified)
+│   │       ├── auctions/           GET board; POST: list a copy (tier-capped)
+│   │       ├── auctions/bid/       Escrowed bids + proxy ceilings (anti-sniping)
+│   │       ├── auctions/settle/    Close expired listings, credit sellers
+│   │       ├── auctions/cancel/    Withdraw an unbid listing
+│   │       ├── auctions/create/    Listing alias for trading clients
+│   │       ├── cron/auctions-settle/ Timer settlement sweep (CRON_SECRET)
+│   │       ├── cron/guild-monthly-reset/ Season settlement tick (CRON_SECRET)
+│   │       ├── market/stats/       Summary public, history PRO-gated
+│   │       ├── market/history/     Per-card realised prices (PRO only)
+│   │       ├── guilds/             GET directory (ranked); POST create/join/leave
+│   │       ├── guilds/messages/    Members-only chat (GET + POST)
+│   │       ├── guilds/mine/        Caller's guild + scored roster
+│   │       ├── leaderboard/        Top players + top guilds (public)
+│   │       ├── achievements/       Catalogue + unlock state
+│   │       ├── trades/             GET buckets; POST create/respond/counter
+│   │       ├── wishlist/           GET public wants; POST want/unwant
+│   │       ├── users/inventory/    Public cards for the trade picker
+│   │       ├── duels/allowance/     Read-only daily allowance
+│   │       ├── duels/history/       Recent duels with labels
+│   │       ├── duels/match/         Open duel + issue quiz (tier-gated)
+│   │       ├── duels/submit/        Grade, resolve, mint rewards
+│   │       ├── users/lookup/        Resolve a rival by username
 │   │       └── collection/         The signed-in player's inventory
 │   ├── components/
 │   │   ├── wiki-card.tsx          The card
@@ -307,7 +418,14 @@ wiki-masters-english/
 │   │   ├── booster-reveal.tsx     Animated opening (client)
 │   │   ├── auth-form.tsx          Sign in / sign up (client)
 │   │   ├── auth-provider.tsx      SessionProvider (client)
-│   │   └── site-header.tsx        Navigation + session state (client)
+│   │   ├── player-provider.tsx    Coins + PRO tier (client)
+│   │   ├── pack-purchase-panel.tsx  Paid pack flow (client)
+│   │   ├── perk-claims.tsx        Free + daily PRO claims (client)
+│   │   ├── pro-checkout.tsx       Stripe checkout buttons (client)
+│   │   ├── collection-view.tsx    Inventory grid + filters (client)
+│   │   ├── duels-view.tsx         Arena: picker, VS, quiz, result (client)
+│   │   ├── app-shell.tsx          Sidebar, coins, session state (client)
+│   │   └── wiki-card.tsx          Physical TCG card face (server)
 │   └── lib/
 │       ├── scoring.ts             ★ pure stat math, no I/O
 │       ├── wikipedia.ts           ★ the only network-touching module
@@ -316,6 +434,12 @@ wiki-masters-english/
 │       ├── auth/
 │       │   ├── password.ts        scrypt hashing, zero dependencies
 │       │   └── session.ts         getCurrentUser / getCurrentUserId
+│       ├── pro.ts                 PRO tiers, limits, entitlement checks
+│       ├── stripe.ts              Stripe client + catalogue (server)
+│       ├── products.ts            Coin bundles + prices (client-safe)
+│       ├── artwork-overrides.ts   Legal image overrides + precedence
+│       ├── api-client.ts          Typed browser access to backend routes
+│       ├── duels.ts               Combat math + quiz generation, pure
 │       ├── card-pool.ts           Curated article pool
 │       ├── card-types.ts          Types shared across the RSC boundary
 │       ├── rarity-styles.ts       Tailwind-safe tier class maps
@@ -324,7 +448,8 @@ wiki-masters-english/
 │       ├── prisma.ts              Client singleton
 │       └── server/                `server-only` modules
 │           ├── cards.ts           Catalogue + collection queries
-│           └── pack-opener.ts     Seed -> cards
+│           ├── pack-opener.ts     Seed -> cards
+│           ├── duels.ts               Allowance, bot/champion drafts (server-only)
 └── src/generated/prisma/          Generated client (git-ignored)
 ```
 
@@ -336,43 +461,51 @@ wiki-masters-english/
 
 ## Environment variables
 
-| Variable                            | Required | Purpose                                                                       |
-| ----------------------------------- | -------- | ----------------------------------------------------------------------------- |
-| `DATABASE_URL`                      | for DB   | PostgreSQL connection string                                                  |
-| `NEXTAUTH_SECRET`                   | for auth | NextAuth signing secret (`npx auth secret`)                                   |
-| `NEXTAUTH_URL`                      | for auth | Canonical app URL. Must match the served origin, or Credentials sign-in fails |
-| `SEED_DEMO_PASSWORD`                | no       | Password for the seeded demo account (default `wiki-masters-demo`)            |
-| `WIKIMEDIA_USER_AGENT`              | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429                   |
-| `WIKIPEDIA_ORIGIN`                  | no       | Override the API host (tests/mocks)                                           |
-| `WIKIMEDIA_ORIGIN`                  | no       | Override the pageviews host                                                   |
-| `WIKIPEDIA_REQUEST_TIMEOUT_MS`      | no       | Per-request timeout (default 12000)                                           |
-| `WIKIPEDIA_CACHE_TTL_MS`            | no       | Response cache TTL (default 6h)                                               |
-| `WIKIPEDIA_MAX_CACHE_ENTRIES`       | no       | Cache size cap (default 500)                                                  |
-| `WIKIPEDIA_MIN_REQUEST_INTERVAL_MS` | no       | Minimum gap between requests (default 120)                                    |
-| `WIKIPEDIA_MAX_RETRIES`             | no       | Retries on 429/5xx (default 3)                                                |
+| Variable                             | Required | Purpose                                                                       |
+| ------------------------------------ | -------- | ----------------------------------------------------------------------------- |
+| `DATABASE_URL`                       | for DB   | PostgreSQL connection string                                                  |
+| `NEXTAUTH_SECRET`                    | for auth | NextAuth signing secret (`npx auth secret`)                                   |
+| `NEXTAUTH_URL`                       | for auth | Canonical app URL. Must match the served origin, or Credentials sign-in fails |
+| `STRIPE_SECRET_KEY`                  | for pay  | Stripe secret key (`sk_test_...` / `sk_live_...`)                             |
+| `STRIPE_WEBHOOK_SECRET`              | for pay  | Webhook signing secret (`whsec_...`) for `/api/stripe/webhook`                |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | for pay  | Publishable key (`pk_test_...` / `pk_live_...`) for checkout redirects        |
+| `STRIPE_PRO_PRICE_ID`                | for pay  | Recurring $7.99 USD/month PRO price (`price_...`)                             |
+| `SEED_DEMO_PASSWORD`                 | no       | Password for the seeded demo account (default `wikidecks-demo`)               |
+| `CRON_SECRET`                        | **yes**  | Bearer secret for `/api/cron/*` ticks (unset halts with 503)                  |
+| `CLOUDFLARE_TURNSTILE_SECRET_KEY`    | **yes**  | Bot-check secret (unset fails closed in production)                           |
+| `WIKIMEDIA_USER_AGENT`               | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429                   |
+| `WIKIPEDIA_ORIGIN`                   | no       | Override the API host (tests/mocks)                                           |
+| `WIKIMEDIA_ORIGIN`                   | no       | Override the pageviews host                                                   |
+| `WIKIPEDIA_REQUEST_TIMEOUT_MS`       | no       | Per-request timeout (default 12000)                                           |
+| `WIKIPEDIA_CACHE_TTL_MS`             | no       | Response cache TTL (default 6h)                                               |
+| `WIKIPEDIA_MAX_CACHE_ENTRIES`        | no       | Cache size cap (default 500)                                                  |
+| `WIKIPEDIA_MIN_REQUEST_INTERVAL_MS`  | no       | Minimum gap between requests (default 120)                                    |
+| `WIKIPEDIA_MAX_RETRIES`              | no       | Retries on 429/5xx (default 3)                                                |
 
 ---
 
 ## Available scripts
 
-| Script                  | Description                                 |
-| ----------------------- | ------------------------------------------- |
-| `npm run dev`           | Start the dev server                        |
-| `npm run build`         | Production build                            |
-| `npm start`             | Serve the production build                  |
-| `npm run typecheck`     | `tsc --noEmit`                              |
-| `npm run lint`          | ESLint (flat config)                        |
-| `npm run lint:fix`      | ESLint with autofix                         |
-| `npm run format`        | Prettier write                              |
-| `npm run format:check`  | Prettier check                              |
-| `npm run verify`        | typecheck + lint + format:check             |
-| `npm run db:generate`   | Generate the Prisma client                  |
-| `npm run db:push`       | Push schema straight to the database (dev)  |
-| `npm run db:migrate`    | Create/apply a migration                    |
-| `npm run db:deploy`     | Apply migrations (production)               |
-| `npm run db:studio`     | Prisma Studio                               |
-| `npm run db:seed`       | Generate 25 cards + the demo account        |
-| `npm run cards:preview` | Print live stat breakdowns (balance tuning) |
+| Script                  | Description                                        |
+| ----------------------- | -------------------------------------------------- |
+| `npm run dev`           | Start the dev server                               |
+| `npm run build`         | Production build                                   |
+| `npm start`             | Serve the production build                         |
+| `npm run typecheck`     | `tsc --noEmit`                                     |
+| `npm run test`          | Vitest suite (unit + mocked-tx engine/route tests) |
+| `npm run test:watch`    | Vitest in watch mode                               |
+| `npm run lint`          | ESLint (flat config)                               |
+| `npm run lint:fix`      | ESLint with autofix                                |
+| `npm run format`        | Prettier write                                     |
+| `npm run format:check`  | Prettier check                                     |
+| `npm run verify`        | typecheck + lint + format:check                    |
+| `npm run db:generate`   | Generate the Prisma client                         |
+| `npm run db:push`       | Push schema straight to the database (dev)         |
+| `npm run db:migrate`    | Create/apply a migration                           |
+| `npm run db:deploy`     | Apply migrations (production)                      |
+| `npm run db:studio`     | Prisma Studio                                      |
+| `npm run db:seed`       | Generate 25 cards + the demo account               |
+| `npm run cards:preview` | Print live stat breakdowns (balance tuning)        |
 
 ---
 
@@ -381,24 +514,59 @@ wiki-masters-english/
 Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 
 - **`User`** — `username`, `email`, `coins`, `avatar`, `passwordHash`. Owns
-  cards, auctions, trades, guilds and pack purchases.
+  cards, auctions, trades, guilds and pack purchases. Plus billing state:
+  `stripeCustomerId`, `subscriptionTier` ("FREE"/"PRO"), `subscriptionExpiresAt`,
+  `dailyProPackClaimedAt`, `lastFreePackClaimedAt` — see
+  [Payments and PRO](#payments-and-pro).
 - **`Card`** — one row per _article_, not per copy. Unique on `wikiTitle`.
-  Holds `rarity`, `atk`, `def`, `pageviews`, `categories String[]`.
+  Holds `rarity`, `atk`, `def`, `pageviews`, `categories String[]`,
+  `primaryCategory` (single collection set), plus `customImageUrl` /
+  `isCustomArtwork` for the legal artwork override.
+- **`CategoryRewardClaim`** — one claimed set reward per `(userId, category)`
+  pair with the paid amount; the unique pair is the double-claim backstop.
 - **`UserCard`** — one copy of a card in a player's collection, with
-  `isFavorite` and `acquiredAt`.
+  `isFavorite`, `acquiredAt`, variant flags and escrow lock. Instance-based:
+  a player may hold many copies of one card (no unique pair), so trading,
+  crafting and auctions always pin `UserCard.id`.
 - **`Auction`** — a listed copy, referencing `UserCard` (not `Card`) so the
-  same copy cannot be listed twice.
-- **`Trade`** — a swap between two players.
-- **`Guild`** — a persistent group with a `leaderId`.
+  same copy cannot be listed twice. Carries the seller's `startingBid` reserve,
+  the standing `currentBid`, and `highestBidderId`; settles to `COMPLETED`
+  (legacy rows: `SOLD`), `EXPIRED` when bidless, `CANCELLED` on withdrawal.
+- **`Bid`** — one escrowed offer: coins left the bidder's balance when the row
+  was created, and outbid rows stay as the refund audit trail.
+- **`MarketSale`** — per-card realised price history, written on every
+  settlement; the PRO chart reads this, not the auction rows.
+- **`Trade`** — a swap between two players: string `status`
+  (`PENDING`/`ACCEPTED`/`REJECTED`/`CANCELLED`), notes, `resolvedAt`, and
+  `offeredCards`.
+- **`TradeCard`** — one exact copy per side (`UserCard` + `SENDER`/`RECEIVER`),
+  unique per trade. Acceptance swaps ownership by rewriting `UserCard.userId`.
+- **`Guild`** — a persistent group: unique `name`, optional `description` and
+  `iconUrl` badge, `leaderId`, plus `members` and `messages`.
+- **`GuildMember`** — roster row with `role` (`LEADER`/`OFFICER`/`MEMBER`),
+  unique on both `(guildId, userId)` and `userId` (one guild per player).
+- **`GuildMessage`** — one members-only chat message.
+- **`Achievement` / `UserAchievement`** — catalogue (unique `code`) plus one
+  row per unlock; awarded for founding/joining a guild, chatting, and growing
+  a roster to five.
 - **`PackPurchase`** — an immutable record of a paid opening: `seed` (unique),
-  `cost`, `refunded`.
+  `cost`, `refunded` (audit column, always 0 since duplicates grant instances).
 - **`PackPurchaseCard`** — which cards a purchase delivered, in slot order.
+- **`CoinPurchase`** — a Stripe one-time purchase: unique `stripeSessionId`
+  (webhook replay protection), `coins`, `amountCents`, `currency`.
+- **`Duel`** — one 3v3 match: challenger/opponent ids and round-1 card ids,
+  `PENDING`/`COMPLETED` status, total scores, optional winner, and a
+  versioned `{ version: 2, rounds: […] }` envelope in `quiz` holding each
+  round's pairing, keyed questions and (after submit) per-round results.
+  `opponentId` is a plain string — a User id or `"BOT"` — because a foreign
+  key cannot hold the sentinel, and a fake BOT user would pollute auth.
 
 Three join tables exist beyond the base model, because without them the models
 cannot function:
 
-- **`TradeCard`** — which cards each side is offering. Without it a `Trade`
-  carries no payload and cannot be fulfilled.
+- **`TradeCard`** — which exact copies each side is offering (`UserCard` +
+  `SENDER`/`RECEIVER` side). Without it a `Trade` carries no payload and
+  cannot be fulfilled.
 - **`GuildMember`** — guild membership and role. Without it a guild is
   permanently a single member.
 - **`PackPurchaseCard`** — the audit trail for a purchase.
@@ -412,11 +580,16 @@ A few deliberate decisions:
   [Why PostgreSQL](#why-postgresql).
 - **Cards are one row per article.** Stats stay consistent everywhere while
   Wikipedia's metrics drift; `defAt` records when stats were last refreshed.
-- **`UserCard` is unique on (userId, cardId)** — one row per distinct card.
-  This is why the purchase route refunds duplicate rolls instead of failing; see
-  [Accounts, coins and packs](#accounts-coins-and-packs).
+- **`UserCard` rows are instances, not a set.** No unique pair: one player
+  may hold many copies of one card, so every pack slot grants a row and
+  trades, crafts and auctions pin `UserCard.id`.
 - **`passwordHash` is nullable and never enters the JWT.** Nullable so OAuth
   accounts can exist later without a local password.
+- **Duel allowance is two counters, not a ledger scan.** `dailyDuelsCount` +
+  `lastDuelDate` are consumed by one atomic `UPDATE ... RETURNING`: the reset
+  check and the increment are the same statement, so concurrent matches cannot
+  overshoot the cap. Counting `Duel` rows per day would have a read-then-write
+  race under the same concurrency.
 
 ---
 
@@ -454,13 +627,13 @@ curl localhost:3000/api/cards/Taylor_Swift
 }
 ```
 
-### `GET /api/packs/open?packId=<id>[&seed=<seed>]`
+### `GET /api/packs/open?packId=<id>[&seed=<seed>]` (retired)
 
-Returns a complete opening. Same seed always yields the same cards. This is a
-**free preview** — it does not charge coins or grant anything.
+Returns `410 Gone`. The old preview path could reach card-minting code without
+authentication and is no longer available.
 
 ```bash
-curl 'localhost:3000/api/packs/open?packId=encyclopedic-vault&seed=demo'
+curl -i 'localhost:3000/api/packs/open?packId=encyclopedic-vault'
 ```
 
 ### `POST /api/packs/purchase`
@@ -471,19 +644,22 @@ Buys a pack with coins and persists the result. Requires a session.
 curl -X POST localhost:3000/api/packs/purchase \
   -H 'Content-Type: application/json' \
   -b 'next-auth.session-token=…' \
-  -d '{"packId":"frontier-pack"}'
+  -d '{"packId":"frontier-pack","turnstileToken":"…"}'
 ```
 
-The request body may **only** contain `packId`. A client-supplied `seed` is
-ignored — that is deliberate, not an oversight.
+The request body may **only** contain `packId` plus a Cloudflare Turnstile
+token (issued by the widget, single-use — the client resets it after every
+attempt). A client-supplied `seed` is ignored — that is deliberate, not an
+oversight.
 
-| Status | Meaning                                    |
-| ------ | ------------------------------------------ |
-| `201`  | Purchased; cards are now in the collection |
-| `400`  | Unknown pack, or malformed JSON            |
-| `401`  | Not signed in                              |
-| `402`  | Not enough coins (nothing is charged)      |
-| `503`  | Catalogue is empty; run `npm run db:seed`  |
+| Status | Meaning                                            |
+| ------ | -------------------------------------------------- |
+| `201`  | Purchased; cards are now in the collection         |
+| `400`  | Unknown pack, malformed JSON, or missing bot token |
+| `401`  | Not signed in                                      |
+| `402`  | Not enough coins (nothing is charged)              |
+| `403`  | Bot verification failed                            |
+| `503`  | Catalogue is empty; run `npm run db:seed`          |
 
 ```jsonc
 {
@@ -491,12 +667,12 @@ ignored — that is deliberate, not an oversight.
   "packId": "frontier-pack",
   "seed": "8639db72-0e5a-4d0b-a515-97b5ef088392", // server-generated
   "cost": 750,
-  "refundedCoins": 150,      // duplicates in this pack
+  "refundedCoins": 0,        // always 0: duplicates grant new instances
   "coinsRemaining": 500,
   "downgraded": false,       // a rolled tier was unavailable
   "slots": [
     { "slot": 0, "duplicate": false, "refundedCoins": 0, "rolledRarity": "RARE",   "card": { … } },
-    { "slot": 1, "duplicate": true,  "refundedCoins": 150, "rolledRarity": "COMMON", "card": null }
+    { "slot": 1, "duplicate": false, "refundedCoins": 0, "rolledRarity": "COMMON", "card": { … } }
   ]
 }
 ```
@@ -509,8 +685,316 @@ The signed-in player's inventory. Requires a session.
 curl 'localhost:3000/api/collection?rarity=ULTRA_RARE&q=einstein&limit=50' -b '…'
 ```
 
-Accepts `rarity`, `q`, `favoritesOnly` and `limit` (capped at 200). Returns the
-cards plus the player's live `coins` balance.
+Accepts `rarity`, `q`, `tag`, `category`, `favoritesOnly` and `limit` (capped at 200).
+`q` matches title, wiki title, snippet text or collection name; `tag` matches one player tag
+exactly; `category` matches one collection set (VTE `primaryCategory`) exactly.
+Returns the cards (with `userCardId`, `isFavorite` and `tags`), the
+distinct `userTags` and `userCollections` lists for the filter dropdowns, plus the player's live
+`coins` balance, `subscriptionTier` and `isPro` (the sidebar wikicoin counter
+reads those; gated routes still re-check).
+
+Starring is `POST /api/collection/favorite {"userCardId","isFavorite"}`;
+retagging is `POST /api/collection/tags {"userCardId","tags":[…]}` (whole-set
+replacement, max 10 tags of 24 chars, de-duplicated). Both require ownership
+and return `404` otherwise.
+
+### `POST /api/stripe/checkout`
+
+```bash
+curl -X POST localhost:3000/api/stripe/checkout \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"kind":"coins","bundleId":"coins-5500"}'
+# or: -d '{"kind":"pro"}'
+```
+
+Requires a session. Returns `201` with `{ sessionId, url }` — redirect the
+browser to `url`. `400` for unknown bundles, `409` if already PRO, `503` when
+Stripe keys are missing. Nothing is granted here; the webhook does that.
+
+### `GET /api/stripe/portal`
+
+Requires a session. Returns `{ url }` for the Stripe Customer Portal.
+`409` with `code: 'NO_CUSTOMER'` when the account has never checked out.
+
+### `POST /api/stripe/webhook`
+
+Stripe only — HMAC-signed, no session. Handles `checkout.session.completed`
+(credit coins once via `CoinPurchase`, or activate PRO),
+`customer.subscription.updated` (tier follows status) and
+`customer.subscription.deleted` (tier back to FREE). Always test with the
+Stripe CLI: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
+
+### `POST /api/packs/free` (retired) and `POST /api/packs/pro-daily`
+
+The legacy free route returns `410 Gone`; free packs now use the shared
+stockpile endpoint below. The daily pack requires live PRO (`403` with an
+upgrade hint otherwise) and a 24-hour window, returning a `PackOpening` for
+the reveal animation.
+
+### `POST /api/packs/open-free` and `GET /api/packs/boosters`
+
+The stockpiled free booster: 1 pack accrues per 10 minutes up to 10, no cron
+(the read reconciles from `lastPackRefillAt`; the clock parks at cap).
+Opening spends one under optimistic concurrency, requires a Turnstile token
+(`400` missing / `403` rejected), and mints 5 cards on the official drop
+rates below with a guaranteed Rare-or-better floor. `429` when empty (with
+`nextRefillAt`); the read-only view reports `{ boosters, cap, nextRefillAt }`.
+When the stored anchor is missing or unusable (pre-stockpile rows), the
+read persists the reconciled anchor best-effort - otherwise the timer
+would reset on every reload and 0/10 could never accrue.
+At 0/10 the stage swaps the Open action for a prominent PRO upgrade card
+(FREE players; 3-minute refills, daily 15-card PRO pack, more duels and
+auctions) with the one-time Stripe restock as the secondary action. Balance
+and refill clock live in `users.freeBoosters` / `lastPackRefillAt`, written
+only by spends, recharges and signup (10/10) - no login path resets them.
+
+### Official drop rates (free booster, per card)
+
+| C   | PC  | R   | SR  | UR   | L    |
+| --- | --- | --- | --- | ---- | ---- |
+| 60% | 22% | 11% | 5%  | 1.6% | 0.4% |
+
+Paid boosters keep their own differentiated tables (the monetisation
+ladder); only the free booster rolls on this table, so its odds are exactly
+the published ones. The guarantee upgrades (never downgrades) one slot when
+nothing hits Rare, keeping every rate an honest lower bound. Draws pull from
+the whole catalogue bucketed by stored tier; an empty tier walks DOWN toward
+Common (flagged `downgraded`) and shortens the pack rather than upgrading -
+no delivered card ever outranks its roll.
+
+### Pack opening presentation
+
+The reveal is a staged client animation over a server-decided `PackOpening`
+(laser cut → foil tear → peek → flip stack → summary grid), so effects can
+never desynchronise from what was minted. Sound lives in
+[`src/lib/audio.ts`](src/lib/audio.ts): quiet original WAV effects for the
+pack tear, card flip and legendary sting plus an ambient loop for the
+sequence, all honoring the settings mute switch live and stopping when the
+tab is hidden. A Legendary top card earns the dramatic
+treatment: golden aura, slow 1.6s flip, pre-flip stage shiver, expanded
+focus and the sting (all motion-safe for reduced-motion players).
+
+### Sensitive content filtering
+
+Wikipedia exposes no content-rating API, so cards carry a stored
+`isSensitive` flag computed from the article's own metadata (title, short
+description, category names) at seed time and on every on-demand mint or
+re-seed. [`src/lib/sensitivity.ts`](src/lib/sensitivity.ts) defines the
+deterministic standard: case-insensitive word-start-anchored stems for
+explicit adult/graphic terms (so `pornography` and `corpses` flag but
+`Heart` and `Brain` never do), whole-word matching for short signals that
+hide inside innocent words (`rape` flags assault coverage, not `rapeseed`),
+per-field exemptions for known-benign technical phrases (`execution
+unit`, speculative/out-of-order execution), and the article lead itself (a
+clean title can sit above a graphic body). The same matcher also judges
+the picture itself: [`getFilePageCategories`](src/lib/wikipedia.ts) reads
+`prop=categories` on the image's `File:` page (Commons-first, local wiki
+on a miss) from the `pageimage` filename, and either source flags the card
+(logical OR) — skipped when the card has no Wikipedia-sourced art or a
+legal artwork override. The lookup is seed/mint-time only (renderers read
+the stored flag) and degrades to the article-only verdict on failure, so a
+metadata outage never blocks minting. Rendering is double-gated: the
+account blur switch (on by default — uncheck in settings to show sensitive
+artwork) AND the flag must both hold, with a
+per-card "Click to reveal" peek that never opens the details modal.
+
+### Card detail text
+
+Card faces use a cleaned short summary in the two-line body. The details
+inspector fetches article text from `GET /api/cards/summary` when opened,
+keeping catalogue, collection and pack payloads compact. Pack reveals do not
+replace the summary with a wall of article text.
+
+### Notification bell polling
+
+`GET /api/notifications` aggregates outbids, requests, offers, challenges,
+invites and wishlist lots. The bell polls every 45s, accelerating to every 5s
+on `/auctions` and `/marketplace`. Polling waits for each request to finish,
+pauses in hidden/offline tabs, and refreshes when the page becomes visible or
+online again. Multiple visible tabs still poll independently; push fan-out is
+a later scale step.
+
+### Friends, messages, profile, catalog
+
+- `POST /api/friends/request {"userId"}` — `201` pending, or auto-accepts a
+  reverse pending (`200`). `400` for self/missing, `409` for duplicates,
+  revived to `PENDING` after a rejection.
+- `POST /api/friends/respond {"friendshipId","action":"ACCEPT"|"REJECT"}`
+  (addressee only) and `POST /api/friends/remove` (either side).
+- `GET /api/friends` — mutual roster with online status (heartbeat within
+  10 min) plus incoming/outgoing pendings.
+- `GET` + `POST /api/messages` (`?with=`, thread oldest-first with read
+  receipts) and `GET /api/messages/threads` — friends-only both ways.
+- `GET /api/profile` (self) and `GET /api/users/profile?userId=` (public) —
+  Dex level, lifetime stats, top-5 showcase, catalogue completion %.
+- `GET /api/wishlist?userId=` — public wanted-article list behind the
+  profile Wishlist tab; `POST /api/wishlist/want` and
+  `POST /api/wishlist/unwant` (`{"cardId"}`) curate it (signed-in, idempotent).
+- `GET /api/catalog` — public encyclopedia with rarity counts, `q` and
+  `rarity` filters.
+
+### Category collections (`/collection/sets`)
+
+Every card belongs to exactly one set, resolved at seed time: the card's
+best navigation template first (`lib/categories/navbox.ts` — real navboxes
+detected by `{{Navbox}}`/`{{#invoke:navbox}}` usage, ranked by member
+pageviews), falling back to its most popular non-maintenance Wikipedia
+category (`lib/categories/popular.ts`). The winning set name lands in
+`Card.primaryCategory`, so `GET /api/collections/sets` and
+`POST /api/collections/claims` work unchanged whatever the source.
+Completing a set (`owned == total`) unlocks a wikicoin reward of
+`total × 100 × multiplier(rarest rarity)` (1x Common … 5x Legendary), claimed
+once via `POST /api/collections/claims {"category"}` — the unique
+`(userId, category)` pair turns double submits into `409`, and the wikicoins
+land in the same transaction, immediately spendable in the Auction House.
+`GET /api/collections/sets` returns every set with progress, reward, claim
+state and card previews (unowned render as silhouettes).
+
+### `POST /api/auctions` (and `/api/auctions/create`)
+
+```bash
+curl -X POST localhost:3000/api/auctions/create \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"userCardId":"…","startingBid":100,"durationHours":72}'
+```
+
+Lists an owned copy. `201` on success; `403` with `code: 'AUCTION_LIMIT'`
+past the tier cap (5 FREE / 10 PRO); `409` if the copy is already listed.
+
+### `GET /api/auctions`
+
+Board query: `?mine=1`, `?rarity=`, `?q=` (title, wiki title, snippet or
+collection name) and `?sort=` — `ending` (default), `recent` (newest first),
+`lowest` / `highest`
+by effective price (standing bid, reserve while unbid; ties break on expiry).
+Legacy values `new`, `price_asc`, `price_desc` still map.
+
+### `POST /api/auctions/bid`
+
+```bash
+curl -X POST localhost:3000/api/auctions/bid \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"auctionId":"…","amount":150,"maxBid":300}'
+```
+
+Escrowed bidding: the amount leaves the bidder's balance immediately and the
+previous highest bidder is refunded in the same transaction. Opening bids must
+meet `startingBid`; later bids must raise by at least +1 and +5%, whichever
+demands more. An optional `maxBid` registers a proxy ceiling that
+auto-defends later bids up to that amount (you only ever pay the minimum to
+lead). A bid in the last 10 seconds extends the clock a minute out
+(anti-sniping); the result reports `extended` and `proxyDefended`. `201` on
+success; `402` for insufficient wikicoins, `409` when too low (`minimum` in
+the body), outpaced (`OUTPACED` - the board moved mid-bid), or a malformed
+ceiling, `410` once the clock runs out, `403` on your own listing.
+
+### `POST /api/auctions/settle`
+
+Closes expired `ACTIVE` listings: ownership moves to the highest bidder, the
+seller is credited, and a `MarketSale` row records the realised price.
+Bidless listings expire with no movement. Omit the body to settle every due
+listing (the marketplace page does this on load); pass `{"auctionId":"…"}`
+for one. Permissionless apart from sign-in, and idempotent: every terminal
+write is conditional on `ACTIVE`, so a double tick or a settle-vs-buyout
+race pays at most once. `GET|POST /api/cron/auctions-settle` runs the same
+sweep on a timer (requires `CRON_SECRET`, 503 without it).
+
+### `GET /api/market/history`
+
+Per-card (or global) realised prices from `market_sales` with
+count/avg/min/max aggregates — PRO only (`401` signed out, `403` FREE tier).
+Powers the price-history chart in the bidding modal.
+
+### `GET /api/market/stats`
+
+Public summary: live counts, per-rarity floor prices, listings ending soon.
+`?detail=1` adds 30-day sold volume, average/min/max realised prices and
+recent sales — PRO only (`401` signed out, `403` FREE tier).
+
+### `GET /api/leaderboard`
+
+Public top-20 players and top-20 guilds. Score = collection power plus a
+bounty per duel won, summed across members for guilds. Candidates are the top
+200 collectors merged with the top 200 duelists, then scored and sliced.
+
+### `POST /api/guilds/create`
+
+```bash
+curl -X POST localhost:3000/api/guilds/create \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"name":"Lore Keepers","description":"We read so you bleed."}'
+```
+
+Founds a guild with the caller as LEADER (`201`). `409` when already in a
+guild (`ALREADY_IN_GUILD`) or the name is taken (`NAME_TAKEN`). Joining is
+`POST /api/guilds/join {"guildId":"…"}`, leaving is `POST /api/guilds/leave`
+(no body — one guild per user). A departing leader passes command to the
+longest-standing member; the last member out disbands the guild.
+
+### `GET` & `POST /api/guilds/messages`
+
+Members-only guild chat: `?guildId=…` lists the latest 50 messages
+oldest-first (`&before=ISO` pages backwards); posting takes
+`{"guildId","content"}` (1–500 chars). Both return `403` for non-members.
+
+### `POST /api/trades/create`
+
+```bash
+curl -X POST localhost:3000/api/trades/create \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"receiverId":"…","senderCardIds":["…"],"receiverCardIds":["…"]}'
+```
+
+Proposes a swap pinning exact owned copies (1–6 per side), optionally with
+wikicoin stakes (`senderCoins`/`receiverCoins`, whole non-negative numbers).
+`201` on success; `409` for stale ownership, auction-locked cards, duplicate
+holdings, or an uncovered sender stake.
+Answering is `POST /api/trades/respond {"tradeId":"…","action":"ACCEPT"}` —
+ACCEPT atomically swaps ownership, moves both coin stakes, stamps ACCEPTED,
+and cancels rival pending trades plus live auctions on those copies.
+Countering is `POST /api/trades/counter` with the same body plus `tradeId` —
+only the receiver may counter, back to the same partner; the original is
+rejected with the counter note and a fresh trade goes out with swapped roles.
+`GET /api/trades` returns incoming/outgoing/history buckets.
+
+### `POST /api/duels/match`
+
+```bash
+curl -X POST localhost:3000/api/duels/match \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"challengerCardIds":["…","…","…"],"opponent":{"type":"bot"}}'
+# or: -d '{"challengerCardIds":["…","…","…"],"opponent":{"type":"player","userId":"…"}}'
+```
+
+Opens a 3v3 duel and issues per-round quizzes (answers stripped). `201` with
+the duel id, the three round pairings with question counts, and remaining
+allowance. `400` for a malformed deck, `403` for cards you do not own (or
+duelling yourself), `404` for unknown opponents, `409` for duplicate deck
+cards or a rival short of 3 cards, `429` past the daily cap, `503` on a
+catalogue too small for 3v3.
+
+### `POST /api/duels/submit`
+
+```bash
+curl -X POST localhost:3000/api/duels/submit \
+  -H 'Content-Type: application/json' -b '…' \
+  -d '{"duelId":"…","answers":[[0],[2,1],[2,0,1]]}'
+```
+
+Grades each round against the stored key, resolves all three rounds plus the
+match total, and mints rewards in one transaction. Replays return the stored
+outcome (with per-round breakdown) without paying twice. Only the challenger
+may submit (`403` otherwise).
+
+### `GET /api/duels/history` and `GET /api/duels/allowance`
+
+Recent duels (opponents and cards resolved to labels, `limit` capped at 50)
+and a read-only view of today's remaining allowance. Both require a session.
+
+### `GET /api/users/lookup?username=...`
+
+Resolves a rival for PvP challenges (`404` when unknown). Session required;
+returns only id and username, so it cannot enumerate the user table.
 
 ### `POST /api/auth/register`
 
@@ -520,12 +1004,98 @@ curl -X POST localhost:3000/api/auth/register \
   -d '{"email":"you@example.com","username":"you","password":"at-least-8-chars"}'
 ```
 
-Returns `201` with the created user, `400` for invalid input, or `409` if the
-email or username is taken. New accounts start with **1,000 coins**.
+Returns `201` with the created user, `400` for invalid input (or a missing bot
+token), `403` for a rejected bot challenge, `409` if the
+email or username is taken, or `429` past the per-IP registration budget
+(10 attempts / 10 minutes, with a `Retry-After` hint). New accounts start
+with **0 wikicoins** and a full 10-pack stockpile.
 
 All other auth endpoints (`/api/auth/signin`, `/api/auth/session`,
 `/api/auth/callback/*`, `/api/auth/signout`, `/api/auth/csrf`) are NextAuth's.
 The UI lives at `/login` and `/register`.
+
+---
+
+## Deployment
+
+Production is Vercel + managed PostgreSQL (Supabase or Neon) + Stripe. The
+app is stateless apart from the database: sessions are JWTs, rate-limit
+buckets and Wikipedia caches are per-process (acceptable until horizontal
+scaling — then Redis).
+
+### 1. Database (Supabase / Neon)
+
+Create a PostgreSQL database and copy its connection string. It must be a
+real PostgreSQL instance: the schema uses native enums and scalar lists,
+which SQLite/MySQL cannot serve.
+
+```bash
+# Against the production database (DATABASE_URL pointing at Supabase/Neon):
+npm run db:deploy    # applies prisma/migrations in order — no resets, ever
+npm run db:generate  # refresh the client (CI does this implicitly via build)
+```
+
+Seed **only** for a first launch, never against a live player base:
+
+```bash
+npm run db:seed      # catalogue + demo account + achievements; refuses
+                     # non-empty databases unless SEED_DEMO_PASSWORD is set
+```
+
+### 2. Environment variables
+
+Set these in the Vercel project (Production + Preview as appropriate).
+`DATABASE_URL` is the only one Prisma, NextAuth and Stripe all indirectly
+depend on — a bad value fails the build fast rather than at 3 a.m.
+
+| Variable                             | Required | Notes                                                                                                                   |
+| ------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                       | Yes      | Supabase/Neon pooled connection string (`?schema=public`).                                                              |
+| `NEXTAUTH_SECRET`                    | Yes      | 32+ random bytes. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.              |
+| `NEXTAUTH_URL`                       | Yes      | Production origin, e.g. `https://wikidecks.example.com`. Sign-in fails on mismatch.                                     |
+| `STRIPE_SECRET_KEY`                  | Yes      | `sk_live_…` for production.                                                                                             |
+| `STRIPE_WEBHOOK_SECRET`              | Yes      | Signing secret of the webhook below (`whsec_…`).                                                                        |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Yes      | `pk_live_…`.                                                                                                            |
+| `STRIPE_PRO_PRICE_ID`                | Yes      | Recurring $7.99 USD/month PRO price (`price_…`).                                                                        |
+| `WIKIMEDIA_USER_AGENT`               | Yes      | Descriptive UA with contact, e.g. `wikidecks/1.0 (https://your.domain; you@domain)`. Generic UAs get HTTP 429 upstream. |
+| `SEED_DEMO_PASSWORD`                 | No       | Only for first-launch seeding; leave unset afterwards.                                                                  |
+| `WIKIPEDIA_*`                        | No       | Timeouts, cache TTL/size, retry counts — defaults in `.env.example` are sane.                                           |
+
+### 3. Stripe webhooks
+
+```bash
+# Local testing only: use the signing secret printed by this listener.
+stripe listen --forward-to localhost:3000/api/stripe/webhook
+```
+
+For hosted deployments, register a persistent Stripe webhook endpoint at
+`https://wiki-decks.com/api/stripe/webhook`. Subscribe to
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`customer.subscription.created`, `customer.subscription.updated`,
+`customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`.
+Use API version `2026-09-30.endive`, matching the installed SDK. Store that
+endpoint's signing secret as `STRIPE_WEBHOOK_SECRET` in Vercel and redeploy.
+
+The handler verifies signatures and makes purchase retries idempotent with
+unique `stripeSessionId` records. Test with Stripe test-mode keys and test
+cards in an isolated test database; test cards do not work in live mode.
+Before accepting real payments, switch the API key, price ID, and webhook
+signing secret together to their live-account equivalents. Confirm delivery
+and entitlements after a successful checkout, including a replay and renewal.
+
+### 4. Vercel project settings
+
+- Framework preset: Next.js. Build command: `next build` (default).
+- The build runs `lint` + `typecheck` via `next build`'s defaults plus
+  `npm run verify` in CI — keep all three green.
+- No persistent filesystem is used; uploads/avatars are remote URLs only.
+
+### 5. Post-deploy checklist
+
+- [ ] `GET /api/market/stats` returns a summary (DB reachable).
+- [ ] Register + login flow works (`NEXTAUTH_URL` matches the origin).
+- [ ] Stripe test purchase credits coins (webhook verified, 2xx).
+- [ ] `npm run db:seed` was run exactly once (catalogue non-empty).
 
 ---
 
@@ -622,31 +1192,35 @@ This project depends on Wikimedia's free infrastructure.
 
 Deliberately not built yet, so nobody mistakes them for oversights:
 
-- **The pack-opening UI does not call `/api/packs/purchase` yet.** The preview
-  screen still uses the free `/api/packs/open`. The paid route is complete,
-  tested against a live database and wired to PostgreSQL; what is missing is the
-  button that calls it and a reveal animation for the returned `slots`.
-- **`/collection` still renders the catalogue, not the signed-in player's
-  cards.** `/api/collection` serves the real inventory; the page has not been
-  switched over to it yet.
+- **Duplicate card copies are real rows.** `UserCard` has no unique pair:
+  every pack slot grants an instance, and trades, crafts and auctions pin
+  `UserCard.id`. `PackPurchase.refunded` stays as an audit column and
+  records 0.
+- **Legacy free-mint endpoints are retired.** `/api/packs/open` and the old
+  `/api/packs/free` handler return `410 Gone`; pack contents and ownership are
+  granted only through the current authenticated pack flows.
 - **JWT sessions cannot be revoked.** With `strategy: 'jwt'` there is no
   server-side denylist, so a stolen cookie stays valid until it expires
   (30 days). Acceptable for a game, not for anything else. The fix is either
   database sessions (one query per request) or a token-version column.
-- **No rate limiting on `/api/auth/register`.** An attacker can enumerate
-  accounts by watching for `409`s, or simply fill the table. Needs a per-IP
-  limiter before this faces the public internet.
+- **Authentication rate limits are per-process.** Registration and sign-in
+  IP/email buckets live in a module `Map`; serverless instances do not share
+  them and cold starts reset them. Replace them with shared atomic counters and
+  edge-level abuse controls before public growth. Pack-opening limits already
+  use a database-backed per-user window.
 - **No email verification or password reset.** Both need an email provider.
-- **Duplicate card copies.** `UserCard` is unique per (user, card), so pulling a
-  duplicate refunds the slot rather than adding a second copy. Supporting real
-  duplicates would mean dropping that constraint or adding a `quantity` column.
-- **No auction bid history.** `Auction` tracks the current bid only.
-- **In-memory caching and rate limiting.** Both are per-process. A
-  multi-instance deployment needs Redis.
-- **No automated tests.** The purchase path was verified by hand against a live
-  PostgreSQL — auth rejection, the atomic spend guard, seed-rigging resistance,
-  duplicate refunds and the `402` path. Adding Vitest for `scoring.ts` plus
-  integration tests for the purchase route is the obvious next step.
+- **Auction bid history lives in `bids`, not on the row.** `Auction` tracks
+  the standing bid only; every escrowed offer (including outbid ones) is a
+  `Bid` row, so refunds are auditable. Realised prices accumulate in
+  `market_sales` for the PRO history chart.
+- **Process-local caches remain advisory.** Battle quizzes and some rate-limit
+  state are cached in one process; do not rely on those caches for global
+  correctness or abuse protection.
+- **No automated live-database CI job or capacity run.** An isolated Neon
+  Preview branch has been migrated and exercised with synthetic users for
+  transaction races, auction history and completed tactical/group battles.
+  Those hand-run checks do not replace repeatable CI integration coverage,
+  production recovery rehearsal or representative load testing.
 
 ---
 
@@ -654,10 +1228,10 @@ Deliberately not built yet, so nobody mistakes them for oversights:
 
 Code is licensed under the [MIT License](LICENSE).
 
-Article text and images belong to their respective Wikipedia contributors and are
-licensed **CC BY-SA 4.0**. This project displays them via the Wikimedia APIs and
-links back to the source article on every card. Card artwork is hot-linked from
-Wikimedia and is not redistributed in this repository.
+Wikipedia article text is available under **CC BY-SA 4.0**. Images can have
+separate authors, credits and license terms, which should be checked on each
+source file page. This project displays Wikimedia-hosted artwork by URL and
+does not redistribute those image files in this repository.
 
 Data is retrieved from:
 

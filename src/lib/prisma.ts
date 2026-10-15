@@ -17,7 +17,7 @@
  * `createPrismaClient()` throws when `DATABASE_URL` is missing, and that used
  * to happen at *import* time. `lib/server/cards.ts` imports this module
  * unconditionally so it can fall back to live Wikipedia when there is no
- * database — so an eager throw turned "no database configured" into a
+ * database - so an eager throw turned "no database configured" into a
  * module-load crash that surfaced as a confusing 500 on whichever route
  * happened to import first, rather than as an error at the point of use.
  *
@@ -32,6 +32,10 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 
 import { PrismaClient } from '@/generated/prisma/client';
+import {
+  assertPreviewSourceIndexTarget,
+  assertProductionSourceIndexTarget,
+} from '@/lib/server/source-index-import-guard';
 
 /** Cached on `globalThis` so hot-reloads reuse one connection pool. */
 const globalForPrisma = globalThis as unknown as {
@@ -47,6 +51,20 @@ const globalForPrisma = globalThis as unknown as {
 let instance: PrismaClient | undefined;
 
 function resolveClient(): PrismaClient {
+  const expectedPreviewHost = process.env.WIKIDECKS_EXPECTED_PREVIEW_DATABASE_HOST;
+  if (process.env.VERCEL_ENV === 'preview' && expectedPreviewHost) {
+    assertPreviewSourceIndexTarget(process.env, expectedPreviewHost);
+  }
+  const expectedProductionHost = process.env.WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST;
+  if (
+    process.env.VERCEL_ENV === 'production' &&
+    process.env.WIKIDECKS_SOURCE_INDEX_ENABLED === 'true'
+  ) {
+    if (!expectedProductionHost) {
+      throw new Error('Source index Production database host has not been independently verified.');
+    }
+    assertProductionSourceIndexTarget(process.env, expectedProductionHost);
+  }
   if (instance) return instance;
 
   // A previous hot-reload stashed the client on globalThis; reuse its pool.
@@ -92,7 +110,7 @@ function resolveClient(): PrismaClient {
  * Lazily-initialised Prisma client.
  *
  * Only the `get` trap is defined, deliberately. A `getPrototypeOf` trap would
- * force construction whenever anything merely *inspects* the object — and
+ * force construction whenever anything merely *inspects* the object - and
  * Node's `util.inspect` calls it, so a harmless `console.log(prisma)` would
  * throw on a database-less setup. The cost is that `prisma instanceof
  * PrismaClient` is false; nothing in this codebase needs that.
@@ -110,4 +128,21 @@ export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
 });
 
 /** Re-export the generated model/enum types for convenience. */
-export type { Auction, Card, Guild, Trade, User, UserCard } from '@/generated/prisma/client';
+export type {
+  Achievement,
+  Auction,
+  AuctionStatus,
+  Bid,
+  Card,
+  CategoryRewardClaim,
+  DirectMessage,
+  Friendship,
+  Guild,
+  GuildMember,
+  GuildMessage,
+  MarketSale,
+  Trade,
+  User,
+  UserAchievement,
+  UserCard,
+} from '@/generated/prisma/client';

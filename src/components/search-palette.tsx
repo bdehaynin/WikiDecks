@@ -1,0 +1,299 @@
+/**
+ * components/search-palette.tsx
+ * ---------------------------------------------------------------------------
+ * Global command-menu search: people, cards and collection sets in one
+ * overlay, opened with `/` or Cmd/Ctrl+K from anywhere in the app.
+ *
+ * Results combine the existing directory endpoints (no new API): username
+ * matches from `/api/users/search`, catalogue cards from `/api/catalog`,
+ * and set names from `/api/collections/sets` filtered client-side. Enter
+ * navigates (profile, catalogue search, set shelves), arrows move, Esc
+ * closes - the footer names the keys.
+ */
+
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { BookOpen, CornerDownLeft, Loader2, Search, UserRound } from 'lucide-react';
+
+import {
+  getCatalogue,
+  listCollectionSets,
+  searchPlayers,
+  type PlayerSearchMatch,
+  type PurchasedCard,
+} from '@/lib/api-client';
+import { cn } from '@/lib/cn';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
+
+/** Window event that opens the palette (sidebar buttons use this too). */
+export const OPEN_SEARCH_EVENT = 'wikidecks:open-search';
+
+export function openSearchPalette(): void {
+  window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT));
+}
+
+const MAX_PER_SECTION = 5;
+
+type Suggestion =
+  | { kind: 'person'; id: string; label: string; detail: string; match: PlayerSearchMatch }
+  | { kind: 'card'; id: string; label: string; detail: string; card: PurchasedCard }
+  | { kind: 'collection'; id: string; label: string; detail: string };
+
+export function SearchPalette() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const debounced = useDebouncedValue(query, 250);
+  const [people, setPeople] = useState<PlayerSearchMatch[]>([]);
+  const [cards, setCards] = useState<PurchasedCard[]>([]);
+  const [collections, setCollections] = useState<
+    Array<{ category: string; owned: number; total: number }>
+  >([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [active, setActive] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
+  }, []);
+
+  // `/` or Cmd/Ctrl+K opens from anywhere - except while typing in a field
+  // (`/` there must keep typing; Cmd+K still opens).
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setOpen(true);
+        return;
+      }
+      if (event.key === '/' && !mod) {
+        const target = event.target as HTMLElement | null;
+        const typing =
+          target !== null &&
+          (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        if (!typing) {
+          event.preventDefault();
+          setOpen(true);
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      setQuery('');
+      setActive(0);
+      return;
+    }
+    inputRef.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || debounced.length < 2) {
+      setPeople([]);
+      setCards([]);
+      setCollections([]);
+      setIsSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setIsSearching(true);
+    setActive(0);
+    void Promise.allSettled([
+      searchPlayers(debounced),
+      getCatalogue({ q: debounced, limit: MAX_PER_SECTION }),
+      listCollectionSets(),
+    ]).then(([players, catalogue, sets]) => {
+      if (cancelled) return;
+      if (players.status === 'fulfilled')
+        setPeople(players.value.players.slice(0, MAX_PER_SECTION));
+      if (catalogue.status === 'fulfilled')
+        setCards(catalogue.value.cards.slice(0, MAX_PER_SECTION));
+      if (sets.status === 'fulfilled') {
+        const needle = debounced.toLowerCase();
+        setCollections(
+          sets.value.sets
+            .filter((entry) => entry.category.toLowerCase().includes(needle))
+            .slice(0, MAX_PER_SECTION)
+            .map((entry) => ({ category: entry.category, owned: entry.owned, total: entry.total })),
+        );
+      }
+      setIsSearching(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, debounced]);
+
+  const suggestions: Suggestion[] = useMemo(
+    () => [
+      ...people.map((match): Suggestion => ({
+        kind: 'person',
+        id: `person:${match.id}`,
+        label: match.username,
+        detail: `Lv ${match.level} · ${match.cards} cards`,
+        match,
+      })),
+      ...cards.map((card): Suggestion => ({
+        kind: 'card',
+        id: `card:${card.id}`,
+        label: card.displayTitle,
+        detail: card.rarityLabel,
+        card,
+      })),
+      ...collections.map((entry): Suggestion => ({
+        kind: 'collection',
+        id: `collection:${entry.category}`,
+        label: entry.category,
+        detail: `${entry.owned}/${entry.total} collected`,
+      })),
+    ],
+    [people, cards, collections],
+  );
+
+  const go = useCallback(
+    (suggestion: Suggestion) => {
+      setOpen(false);
+      if (suggestion.kind === 'person') router.push(`/profile?userId=${suggestion.match.id}`);
+      else if (suggestion.kind === 'card')
+        router.push(`/catalog?q=${encodeURIComponent(suggestion.card.displayTitle)}`);
+      else router.push('/collection/sets');
+    },
+    [router],
+  );
+
+  function onInputKey(event: React.KeyboardEvent) {
+    if (event.key === 'Escape') {
+      setOpen(false);
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActive((index) => (suggestions.length === 0 ? 0 : (index + 1) % suggestions.length));
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActive((index) =>
+        suggestions.length === 0 ? 0 : (index - 1 + suggestions.length) % suggestions.length,
+      );
+      return;
+    }
+    if (event.key === 'Enter') {
+      const current = suggestions[active];
+      if (current) go(current);
+    }
+  }
+
+  if (!open) return null;
+
+  const showResults = debounced.length >= 2;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-[12vh]"
+      onClick={() => setOpen(false)}
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search people, cards and collections"
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center gap-2 border-b border-white/10 px-4">
+          <Search className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={onInputKey}
+            placeholder="Search people, cards, collections…"
+            aria-label="Search people, cards and collections"
+            aria-expanded={showResults}
+            aria-controls="search-palette-list"
+            aria-activedescendant={suggestions[active] ? suggestions[active].id : undefined}
+            role="combobox"
+            aria-autocomplete="list"
+            className="w-full bg-transparent py-3.5 font-mono text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none"
+          />
+          {isSearching ? (
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-500" aria-hidden />
+          ) : null}
+        </div>
+
+        {showResults ? (
+          suggestions.length > 0 ? (
+            <ul
+              id="search-palette-list"
+              role="listbox"
+              aria-label="Suggestions"
+              className="max-h-80 overflow-y-auto p-2"
+            >
+              {suggestions.map((suggestion, index) => (
+                <li
+                  key={suggestion.id}
+                  id={suggestion.id}
+                  role="option"
+                  aria-selected={index === active}
+                >
+                  <button
+                    type="button"
+                    onMouseEnter={() => setActive(index)}
+                    onClick={() => go(suggestion)}
+                    className={cn(
+                      'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors',
+                      index === active ? 'bg-white/10' : 'bg-transparent',
+                    )}
+                  >
+                    <span aria-hidden className="text-slate-500">
+                      {suggestion.kind === 'person' ? (
+                        <UserRound className="h-4 w-4" />
+                      ) : suggestion.kind === 'card' ? (
+                        <span className="font-mono text-xs">○</span>
+                      ) : (
+                        <BookOpen className="h-4 w-4" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
+                      {suggestion.label}
+                      <span className="ml-2 truncate text-xs text-slate-500">
+                        {suggestion.detail}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] text-slate-600">
+                      {suggestion.kind}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : !isSearching ? (
+            <p className="px-4 py-6 text-center text-sm text-slate-500">
+              No matches for “{debounced}”.
+            </p>
+          ) : null
+        ) : (
+          <p className="px-4 py-6 text-center text-sm text-slate-500">
+            Enter at least two characters to search.
+          </p>
+        )}
+
+        <p className="border-t border-white/10 px-4 py-2.5 font-mono text-[11px] text-slate-600">
+          ↑↓ move · Enter go · Esc close · / or ⌘K opens this anywhere
+        </p>
+      </div>
+      <span className="sr-only">
+        <CornerDownLeft className="h-4 w-4" aria-hidden />
+      </span>
+    </div>
+  );
+}

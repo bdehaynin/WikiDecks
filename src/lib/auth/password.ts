@@ -12,7 +12,7 @@
  * is not a compromise on security grounds.
  *
  * If this project ever needs Argon2id (the current first choice), swap
- * `hashPassword`/`verifyPassword` internals — the storage format is already
+ * `hashPassword`/`verifyPassword` internals - the storage format is already
  * self-describing and versioned, so old hashes keep verifying.
  *
  * ## Stored format
@@ -39,7 +39,7 @@ const scrypt = promisify(scryptCallback) as (
  * Cost parameters.
  *
  * N=2^15 with r=8 needs roughly 32 MB per hash and takes ~100 ms on commodity
- * hardware — a sensible 2026 default. `maxmem` must be raised explicitly
+ * hardware - a sensible 2026 default. `maxmem` must be raised explicitly
  * because scrypt's default allowance (32 MB) sits right at the boundary and
  * would otherwise fail intermittently.
  */

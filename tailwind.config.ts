@@ -37,6 +37,10 @@ const rarityPalette = {
 
 const config: Config = {
   content: ['./src/**/*.{ts,tsx,mdx}'],
+  // Class-based dark mode: the `dark` class is managed by ThemeProvider.
+  // No `dark:` variants exist yet (the UI is dark-first), so this changes
+  // nothing visually today — it is the switch a future light theme flips.
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {
@@ -47,21 +51,49 @@ const config: Config = {
           ]),
         ),
         surface: {
-          DEFAULT: '#0b1220',
-          raised: '#111c31',
-          sunken: '#070d18',
-          border: '#1e2d47',
+          DEFAULT: '#0c0d0c',
+          raised: '#131615',
+          sunken: '#090a09',
+          border: '#2e3431',
+        },
+        // Neutral scale re-tinted to the 1a ink palette (same keys => every
+        // text-slate-*/bg-slate-* usage across the app follows automatically).
+        slate: {
+          50: '#f6f8f7',
+          100: '#f2f4f3',
+          200: '#e1e5e3',
+          300: '#c3cac6',
+          400: '#9aa39e',
+          500: '#7c8680',
+          600: '#4f5753',
+          700: '#2e3431',
+          800: '#1b1f1d',
+          900: '#131615',
+          950: '#0c0d0c',
+        },
+        // "blue" was the brand accent; it becomes 1a's emerald.
+        blue: {
+          50: '#ecfdf5',
+          100: '#d1fae5',
+          200: '#a7f3d0',
+          300: '#6ee7b7',
+          400: '#34d399',
+          500: '#34d399',
+          600: '#34d399',
+          700: '#10b981',
+          800: '#047857',
+          900: '#064e3b',
+          950: '#022c22',
         },
       },
       fontFamily: {
-        // System stack only: pulling a webfont would make `next build`
-        // depend on network access to a font CDN.
-        sans: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
-        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        display: ['Outfit', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       boxShadow: {
-        card: '0 10px 30px -12px rgba(0, 0, 0, 0.75)',
-        'card-hover': '0 20px 50px -15px rgba(0, 0, 0, 0.85)',
+        card: '0 10px 30px -12px rgba(0, 0, 0, 0.8)',
+        'card-hover': '0 20px 50px -15px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(52, 211, 153, 0.2)',
       },
       keyframes: {
         'reveal-card': {
@@ -86,10 +118,73 @@ const config: Config = {
             transform: 'translateY(-8px)',
           },
         },
+        // Holographic foil sweep for shiny printings: a diagonal sheen
+        // travelling across the frame. Background-position animates so no
+        // JS is involved and `prefers-reduced-motion` still applies via
+        // the shared `motion-safe` variant at the call site.
+        foil: {
+          '0%': { backgroundPosition: '-200% 0' },
+          '100%': { backgroundPosition: '200% 0' },
+        },
+        // Pack-opening automatics: the laser line crossing the seal and
+        // cards sliding up out of the sleeve. One-shot (`both` fill at the
+        // call site); reduced-motion players skip them via `motion-reduce`.
+        'cut-laser': {
+          '0%': { transform: 'translateX(-120%)', opacity: '0' },
+          '15%': { opacity: '1' },
+          '85%': { opacity: '1' },
+          '100%': { transform: 'translateX(320%)', opacity: '0' },
+        },
+        'peek-up': {
+          '0%': { transform: 'translateY(70%)', opacity: '0' },
+          '100%': { transform: 'translateY(0)', opacity: '1' },
+        },
+        // Golden anticipation particles for SR+ pulls: twinkling motes.
+        'sparkle-twinkle': {
+          '0%, 100%': { transform: 'scale(0.4)', opacity: '0.25' },
+          '50%': { transform: 'scale(1.15)', opacity: '1' },
+        },
+        // Legendary reveal drama: a barely-there stage shiver while the
+        // golden card waits face-down, and a slow breathing pulse for the
+        // aura ring. Both run behind `motion-safe` at the call site, so
+        // reduced-motion players get the static golden stage instead.
+        'legendary-shake': {
+          '0%, 100%': { transform: 'translate(0, 0)' },
+          '25%': { transform: 'translate(1.5px, -1.5px)' },
+          '50%': { transform: 'translate(-1.5px, 1px)' },
+          '75%': { transform: 'translate(1px, 1.5px)' },
+        },
+        'legendary-pulse': {
+          '0%, 100%': { transform: 'translateX(-50%) scale(1)', opacity: '0.7' },
+          '50%': { transform: 'translateX(-50%) scale(1.12)', opacity: '1' },
+        },
+        // Stacked reveal stepping: the incoming card glides in from the
+        // travel direction with a short fade. One-shot (`both` fill at the
+        // call site); `motion-safe` gates it for reduced-motion players.
+        'stack-in-right': {
+          '0%': { transform: 'translateX(32px) rotateY(0deg)', opacity: '0' },
+          '72%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+          '88%': { transform: 'translateX(0) rotateY(-7deg)', opacity: '1' },
+          '100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+        },
+        'stack-in-left': {
+          '0%': { transform: 'translateX(-32px) rotateY(0deg)', opacity: '0' },
+          '72%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+          '88%': { transform: 'translateX(0) rotateY(7deg)', opacity: '1' },
+          '100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+        },
       },
       animation: {
         'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'float-slow': 'float-slow 6s ease-in-out infinite',
+        foil: 'foil 3.5s linear infinite',
+        'cut-laser': 'cut-laser 0.75s ease-in-out both',
+        'peek-up': 'peek-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'sparkle-twinkle': 'sparkle-twinkle 1.8s ease-in-out infinite',
+        'legendary-shake': 'legendary-shake 0.6s ease-in-out infinite',
+        'legendary-pulse': 'legendary-pulse 2.2s ease-in-out infinite',
+        'stack-in-right': 'stack-in-right 520ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'stack-in-left': 'stack-in-left 520ms cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
   },

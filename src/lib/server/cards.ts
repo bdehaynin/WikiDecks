@@ -28,12 +28,17 @@ import {
   computePower,
   RARITY_LABELS,
   RARITY_SLUGS,
+  RARITY_TIERS,
   rarityRank,
   type RarityTier,
 } from '@/lib/scoring';
 import type { CardCollection, DisplayCard } from '@/lib/card-types';
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import { createRandom, hashSeed } from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
-import { getCardProfiles, type CardProfile } from '@/lib/wikipedia';
+import { CARD_FACE_SELECT } from './card-face-select';
+import type { CardProfile } from '@/lib/wikipedia';
+import { getEnvironmentCardProfiles as getCardProfiles } from './environment-card-profiles';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -97,17 +102,25 @@ async function loadLiveCatalogue(): Promise<DisplayCard[]> {
 }
 
 export function toDisplayCard(profile: CardProfile): DisplayCard {
+  // Legal override wins over the scraped thumbnail; see artwork-overrides.ts.
+  const art = resolveCardImage({
+    wikiTitle: profile.wikiTitle,
+    customImageUrl: profile.customImageUrl,
+    imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+  });
   return {
     id: profile.wikiTitle,
     wikiTitle: profile.wikiTitle,
     displayTitle: profile.displayTitle,
     snippet: profile.description,
-    imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+    extract: profile.extract,
+    imageUrl: art.url,
     rarity: profile.rarity,
     rarityLabel: profile.rarityLabel,
     raritySlug: profile.raritySlug,
     atk: profile.atk,
     def: profile.def,
+    qScore: profile.qScore,
     power: profile.power,
     pageviews: profile.pageviews,
     categories: profile.categories,
@@ -124,27 +137,39 @@ function rowToDisplayCard(row: {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  extract?: string;
   imageUrl: string | null;
+  customImageUrl: string | null;
   rarity: RarityTier;
   atk: number;
   def: number;
+  qScore?: number | null;
   pageviews: number;
   categories: string[];
   pageUrl: string | null;
   isFavorite: boolean;
   acquiredAt: Date | null;
+  isSensitive?: boolean;
 }): DisplayCard {
+  // DB custom value first, then the override map, then the scraped thumbnail.
+  const art = resolveCardImage({
+    wikiTitle: row.wikiTitle,
+    customImageUrl: row.customImageUrl,
+    imageUrl: row.imageUrl,
+  });
   return {
     id: row.id,
     wikiTitle: row.wikiTitle,
     displayTitle: row.displayTitle,
     snippet: row.snippet,
-    imageUrl: row.imageUrl,
+    extract: row.extract,
+    imageUrl: art.url,
     rarity: row.rarity,
     rarityLabel: RARITY_LABELS[row.rarity],
     raritySlug: RARITY_SLUGS[row.rarity],
     atk: row.atk,
     def: row.def,
+    qScore: row.qScore,
     // Recomputed rather than read from a stored column, so power stays
     // consistent with `computeCardStats` if the rarity weights are re-tuned.
     power: computePower(row.atk, row.def, row.rarity),
@@ -152,6 +177,7 @@ function rowToDisplayCard(row: {
     categories: row.categories,
     pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
     isFavorite: row.isFavorite,
+    isSensitive: row.isSensitive,
     acquiredAt: row.acquiredAt?.toISOString() ?? null,
     degraded: [],
   };
@@ -204,6 +230,7 @@ export async function getCatalogueCards(limit: number): Promise<CardCollection> 
     try {
       const rows = await prisma.card.findMany({
         take: limit,
+        select: CARD_FACE_SELECT,
         orderBy: [{ rarity: 'desc' }, { pageviews: 'desc' }],
       });
 
@@ -229,7 +256,7 @@ export async function getCatalogueCards(limit: number): Promise<CardCollection> 
       source: 'catalogue',
       totalCount: cards.length,
       notice:
-        'No database connected — showing a live sample fetched from Wikipedia. Run `npm run db:seed` to build the full catalogue.',
+        'No database connected - showing a live sample fetched from Wikipedia. Run `npm run db:seed` to build the full catalogue.',
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -250,10 +277,114 @@ export async function getFeaturedCards(limit = 4): Promise<DisplayCard[]> {
     .slice(0, limit);
 }
 
+const MAX_PACK_DRAW_CANDIDATES = 15;
+
+/** Select distinct uniform integer ranks from a dense per-rarity slot range. */
+export function packDrawSlots(
+  seed: string,
+  rarity: RarityTier,
+  rarityCount: number,
+  maxCards: number,
+): number[] {
+  const count = Math.max(0, Math.floor(rarityCount));
+  if (count === 0) return [];
+
+  const limit = Math.min(MAX_PACK_DRAW_CANDIDATES, Math.max(1, Math.floor(maxCards)));
+  if (count <= limit) return Array.from({ length: count }, (_, index) => index);
+
+  const random = createRandom(hashSeed(`pack-draw-slots:${rarity}:${seed}`));
+  const slots = new Set<number>();
+  while (slots.size < limit) slots.add(Math.floor(random() * count));
+  return [...slots];
+}
+
+/**
+ * Uniform seeded sample for pack draws.
+ *
+ * Dense per-rarity slot ranges let the seeded sampler choose exact integer
+ * ranks uniformly, then resolve those ranks through the composite primary
+ * key. This transfers no more than the pack's slot count per tier without
+ * favoring cards near a UUID cursor. If the database is configured but its
+ * required migration/query fails, fail closed rather than truncating the pool.
+ */
+export async function getPackDrawPool(options: {
+  seed: string;
+  maxCards: number;
+}): Promise<CardCollection> {
+  const candidateLimit = Math.min(
+    MAX_PACK_DRAW_CANDIDATES,
+    Math.max(1, Math.floor(options.maxCards)),
+  );
+  if (await isDatabaseAvailable()) {
+    const counts = await prisma.$queryRaw<Array<{ rarity: RarityTier; count: number }>>`
+      SELECT "rarity", "nextSlot" AS count
+      FROM "pack_draw_counters"
+    `;
+    const countByRarity = new Map(counts.map(({ rarity, count }) => [rarity, count]));
+    const sampledSlots = RARITY_TIERS.map((rarity) =>
+      packDrawSlots(options.seed, rarity, countByRarity.get(rarity) ?? 0, candidateLimit),
+    );
+    const [common, pc, rare, superRare, ultraRare, legendary] = sampledSlots;
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        wikiTitle: string;
+        displayTitle: string;
+        snippet: string;
+        imageUrl: string | null;
+        customImageUrl: string | null;
+        rarity: RarityTier;
+        atk: number;
+        def: number;
+        pageviews: number;
+        categories: string[];
+        pageUrl: string | null;
+        isSensitive: boolean;
+      }>
+    >`
+      WITH sampled_slots(rarity, slot) AS (
+        SELECT 'COMMON'::"Rarity", unnest(${common}::integer[])
+        UNION ALL SELECT 'PC'::"Rarity", unnest(${pc}::integer[])
+        UNION ALL SELECT 'RARE'::"Rarity", unnest(${rare}::integer[])
+        UNION ALL SELECT 'SUPER_RARE'::"Rarity", unnest(${superRare}::integer[])
+        UNION ALL SELECT 'ULTRA_RARE'::"Rarity", unnest(${ultraRare}::integer[])
+        UNION ALL SELECT 'LEGENDARY'::"Rarity", unnest(${legendary}::integer[])
+      )
+      SELECT c.id,
+             c."wikiTitle",
+             c."displayTitle",
+             c.snippet,
+             c."imageUrl",
+             c."customImageUrl",
+             c.rarity,
+             c.atk,
+             c.def,
+             c.pageviews,
+             c.categories,
+             c."pageUrl",
+             c."isSensitive"
+      FROM sampled_slots sampled
+      JOIN "pack_draw_slots" draw_slot
+        ON draw_slot.rarity = sampled.rarity AND draw_slot.slot = sampled.slot
+      JOIN cards c ON c.id = draw_slot."cardId"
+      ORDER BY sampled.rarity, sampled.slot
+    `;
+    return {
+      cards: rows.map((row) => rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null })),
+      source: 'database',
+      totalCount: rows.length,
+      notice: null,
+    };
+  }
+
+  return getCatalogueCards(200);
+}
+
 /**
  * A player's collection, filtered by rarity and free-text search.
  *
- * Search matches the display title or the wiki title, case-insensitively.
+ * Search matches the display title, the wiki title or the snippet,
+ * case-insensitively.
  */
 export async function getCollectionCards(filters: CollectionFilters = {}): Promise<CardCollection> {
   const { rarity, search, favoritesOnly = false, userId } = filters;
@@ -277,11 +408,12 @@ export async function getCollectionCards(filters: CollectionFilters = {}): Promi
               OR: [
                 { card: { displayTitle: { contains: search, mode: 'insensitive' } } },
                 { card: { wikiTitle: { contains: search, mode: 'insensitive' } } },
+                { card: { snippet: { contains: search, mode: 'insensitive' } } },
               ],
             }
           : {}),
       },
-      include: { card: true },
+      include: { card: { select: CARD_FACE_SELECT } },
       orderBy: { acquiredAt: 'desc' },
       take: 200,
     });
@@ -320,7 +452,7 @@ function applyFilters(
     if (filters.rarity && card.rarity !== filters.rarity) return false;
     if (filters.favoritesOnly && !card.isFavorite) return false;
     if (search) {
-      const haystack = `${card.displayTitle} ${card.wikiTitle}`.toLowerCase();
+      const haystack = `${card.displayTitle} ${card.wikiTitle} ${card.snippet}`.toLowerCase();
       if (!haystack.includes(search)) return false;
     }
     return true;
@@ -335,7 +467,7 @@ function applyFilters(
  * Create or refresh the `Card` row for a freshly generated profile.
  *
  * `wikiTitle` is unique, so a re-run of the seed updates stats in place
- * instead of creating duplicates — Wikipedia metrics change constantly and
+ * instead of creating duplicates - Wikipedia metrics change constantly and
  * players' collections must survive a refresh.
  */
 export async function upsertCardFromProfile(profile: CardProfile) {
@@ -349,8 +481,19 @@ export async function upsertCardFromProfile(profile: CardProfile) {
       wikiTitle: profile.wikiTitle,
       displayTitle: profile.displayTitle,
       snippet: profile.description,
+      extract: profile.extract,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      // Persist the legal override alongside the scraped thumbnail so reads
+      // never need the override map. Refresh on re-seed without blanking a
+      // hand-curated DB value (same rule as prisma/seed.ts).
+      customImageUrl: profile.customImageUrl,
+      isCustomArtwork: profile.isCustomArtwork,
       rarity: profile.rarity,
+      articleBytes: profile.metrics?.sizeBytes,
+      qScore: profile.qScore ?? 25,
+      qualitySource: profile.qualitySource ?? 'fallback',
+      revisionId: profile.revisionId ?? null,
+      statsVersion: 2,
       atk: profile.atk,
       def: profile.def,
       pageviews: profile.pageviews,
@@ -362,8 +505,17 @@ export async function upsertCardFromProfile(profile: CardProfile) {
     update: {
       displayTitle: profile.displayTitle,
       snippet: profile.description,
+      extract: profile.extract,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      ...(profile.customImageUrl
+        ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
+        : {}),
       rarity: profile.rarity,
+      articleBytes: profile.metrics?.sizeBytes,
+      qScore: profile.qScore ?? 25,
+      qualitySource: profile.qualitySource ?? 'fallback',
+      revisionId: profile.revisionId ?? null,
+      statsVersion: 2,
       atk: profile.atk,
       def: profile.def,
       pageviews: profile.pageviews,

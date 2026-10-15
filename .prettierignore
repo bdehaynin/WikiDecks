@@ -1,5 +1,6 @@
 node_modules
 .next
+.cache
 out
 build
 dist
@@ -13,3 +14,20 @@ src/generated/prisma
 prisma/migrations
 *.tsbuildinfo
 next-env.d.ts
+
+# Machine-local agent/tooling files, not part of the project
+.agents
+neon.ts
+skills-lock.json
+
+# Local reference drop (upstream prototype for visual comparison)
+wikimasters-clone
+
+# Reference dumps (upstream spec/blueprint notes, not project source)
+WIKIMASTERS_ECONOMY.md
+WIKIMASTERS_FULL_SITE_BLUEPRINT.md
+WIKIMASTERS_NAVIGATION_MAP.md
+WIKIMASTERS_PACK_UX.md
+WIKIMASTERS_PRIVATE_SPEC.md
+WIKIMASTERS_SOCIAL.md
+wikimasters_architecture_blueprint.md

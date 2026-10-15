@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/api-client', () => ({
+  getCollection: vi.fn(),
+  errorMessage: (_cause: unknown, message: string) => message,
+}));
+vi.mock('./wiki-card', () => ({
+  WikiCard: ({ card, onSelect }: { card: { displayTitle: string }; onSelect: () => void }) => (
+    <button onClick={onSelect}>{card.displayTitle}</button>
+  ),
+}));
+import { getCollection, type CollectionCard, type CollectionResponse } from '@/lib/api-client';
+import { OwnedCardPicker } from './owned-card-picker';
+const collection = vi.mocked(getCollection);
+const card = (id: string, extra: Partial<CollectionCard> = {}) =>
+  ({
+    userCardId: id,
+    displayTitle: id,
+    isFavorite: false,
+    inAuction: false,
+    tags: [],
+    ...extra,
+  }) as CollectionCard;
+const result = (cards: CollectionCard[], total = cards.length) =>
+  ({ cards, userTags: ['Space'], totalCount: total, filteredCount: total }) as CollectionResponse;
+afterEach(cleanup);
+beforeEach(() => {
+  vi.clearAllMocks();
+  collection.mockResolvedValue(result([card('Alpha')]));
+});
+describe('shared owned-card picker', () => {
+  it('selects only the clicked exact copy', async () => {
+    const select = vi.fn();
+    render(<OwnedCardPicker onClose={() => {}} onSelect={select} />);
+    expect(select).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Alpha' }));
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({ userCardId: 'Alpha' }));
+  });
+  it('filters through the server and resets pagination', async () => {
+    render(<OwnedCardPicker onClose={() => {}} onSelect={() => {}} />);
+    await screen.findByText('Alpha');
+    fireEvent.change(screen.getByLabelText('Rarity'), { target: { value: 'RARE' } });
+    await waitFor(() =>
+      expect(collection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ rarity: 'RARE', offset: 0 }),
+      ),
+    );
+    fireEvent.change(screen.getByLabelText('Filter cards'), { target: { value: 'tag:Space' } });
+    await waitFor(() =>
+      expect(collection).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'Space' })),
+    );
+    fireEvent.change(screen.getByLabelText('Search your cards'), { target: { value: 'Planet' } });
+    await waitFor(() =>
+      expect(collection).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Planet' })),
+    );
+  });
+  it('appends later pages rather than limiting selection to the first page', async () => {
+    collection
+      .mockResolvedValueOnce(result([card('Alpha')], 2))
+      .mockResolvedValueOnce(result([card('Beta')], 2));
+    render(<OwnedCardPicker onClose={() => {}} onSelect={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more cards' }));
+    await screen.findByText('Beta');
+    expect(screen.getByText('Alpha')).toBeTruthy();
+    expect(collection).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 1 }));
+  });
+  it('hides protected or listed copies for sales, and excludes other showcase slots', async () => {
+    collection.mockResolvedValue(
+      result([
+        card('Favorite', { isFavorite: true }),
+        card('Listed', { inAuction: true }),
+        card('Featured'),
+        card('Free'),
+      ]),
+    );
+    render(
+      <OwnedCardPicker
+        forSale
+        excludedIds={new Set(['Featured'])}
+        onClose={() => {}}
+        onSelect={() => {}}
+      />,
+    );
+    await screen.findByText('Free');
+    for (const name of ['Favorite', 'Listed', 'Featured'])
+      expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+  it('clears a slot only when requested', async () => {
+    const clear = vi.fn();
+    render(<OwnedCardPicker onClear={clear} onClose={() => {}} onSelect={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear this slot' }));
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+});

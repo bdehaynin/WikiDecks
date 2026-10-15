@@ -1,0 +1,391 @@
+// @vitest-environment jsdom
+/**
+ * components/pack-opening-experience.test.tsx
+ * ---------------------------------------------------------------------------
+ * Component tests for the opening sequence: sealed pack, hands-free advance
+ * into the stacked browser, dot/arrow navigation with a concluding final
+ * next, click-for-details (never a flip), and the Legendary treatment.
+ *
+ * The browser shows every pull face-up: there is no flip state, no tray and
+ * no summary grid, so the stage fits a phone viewport with no scrolling.
+ */
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PackOpening } from '@/lib/packs';
+import { STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
+import type { DisplayCard } from '@/lib/card-types';
+import { isLegendaryReveal, PackOpeningExperience } from './pack-opening-experience';
+
+vi.mock('next/image', () => ({
+  default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} {...rest} />
+  ),
+}));
+
+// Everywhere except the dedicated 3D describe block below, these tests cover
+// generic opening-sequence behaviour (navigation, modals, sparkles...) and
+// deliberately use a non-3D pack id so they exercise the plain `AutoCutPack`
+// path without needing a real WebGL context in jsdom.
+vi.mock('./pack-opener-3d', () => ({
+  PackOpener3D: ({
+    onTearStart,
+    onOpened,
+    onFail,
+  }: {
+    onTearStart?: () => void;
+    onOpened?: () => void;
+    onFail?: (error: unknown) => void;
+  }) => (
+    <div>
+      <button
+        type="button"
+        aria-label="Open booster pack"
+        onClick={() => {
+          onTearStart?.();
+          onOpened?.();
+        }}
+      >
+        Tap to open (mock)
+      </button>
+      <button
+        type="button"
+        aria-label="Simulate WebGL failure"
+        onClick={() => onFail?.(new Error('no webgl'))}
+      >
+        fail
+      </button>
+    </div>
+  ),
+}));
+
+vi.mock('@/lib/audio', () => ({
+  playPackOpen: vi.fn().mockResolvedValue(true),
+  playCardFlip: vi.fn().mockResolvedValue(true),
+  playLegendaryReveal: vi.fn().mockResolvedValue(true),
+  startBackgroundMusic: vi.fn().mockReturnValue(true),
+  stopBackgroundMusic: vi.fn(),
+}));
+
+import {
+  playCardFlip,
+  playLegendaryReveal,
+  playPackOpen,
+  startBackgroundMusic,
+  stopBackgroundMusic,
+} from '@/lib/audio';
+
+const mockedPackOpen = vi.mocked(playPackOpen);
+const mockedFlip = vi.mocked(playCardFlip);
+const mockedSting = vi.mocked(playLegendaryReveal);
+const mockedBgmStart = vi.mocked(startBackgroundMusic);
+const mockedBgmStop = vi.mocked(stopBackgroundMusic);
+
+// Guest path: the stage falls back to device-local picks without a session,
+// and freshly opened cards show details without owner actions.
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: null, status: 'unauthenticated' }),
+}));
+
+vi.mock('./player-provider', () => ({
+  usePlayer: () => ({ isPro: false, refresh: vi.fn() }),
+}));
+
+function testCard(id: string, title: string): DisplayCard {
+  return {
+    id,
+    wikiTitle: title,
+    displayTitle: title,
+    snippet: `${title} snippet.`,
+    imageUrl: null,
+    rarity: 'COMMON',
+    rarityLabel: 'Common',
+    raritySlug: 'common',
+    atk: 40,
+    def: 30,
+    power: 70,
+    pageviews: 10,
+    categories: [],
+    pageUrl: `https://en.wikipedia.org/wiki/${title}`,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+  };
+}
+
+// A non-3D pack id: exercises the plain `AutoCutPack` sequence. See
+// `standardBoosterOpening` below for the Standard Booster (3D) path.
+function testOpening(): PackOpening {
+  const cards = [testCard('c-1', 'Alpha'), testCard('c-2', 'Beta')];
+  return {
+    pack: {
+      id: 'starter-folio',
+      name: 'Starter Folio',
+      description: 'Test pack.',
+      cardCount: 2,
+      cost: 0,
+      weights: {
+        COMMON: 1,
+        PC: 0,
+        RARE: 0,
+        SUPER_RARE: 0,
+        ULTRA_RARE: 0,
+        LEGENDARY: 0,
+      },
+      accent: '',
+    },
+    seed: 'test-seed-1',
+    cards,
+    deliveredRarities: ['COMMON', 'COMMON'],
+    requestedRarities: ['COMMON', 'COMMON'],
+    variants: [
+      { isFullArt: false, isShiny: false },
+      { isFullArt: false, isShiny: false },
+    ],
+    downgraded: false,
+    source: 'database',
+    notice: null,
+  };
+}
+
+// The Standard Booster specifically: this is the one pack id that renders
+// the (mocked, above) 3D opener instead of `AutoCutPack`.
+function standardBoosterOpening(): PackOpening {
+  const base = testOpening();
+  return {
+    ...base,
+    pack: {
+      ...base.pack,
+      id: STANDARD_BOOSTER_DEFINITION.id,
+      name: STANDARD_BOOSTER_DEFINITION.name,
+    },
+  };
+}
+
+function legendaryOpening(): PackOpening {
+  const base = testOpening();
+  const gold: DisplayCard = {
+    ...testCard('c-gold', 'Gold Legend'),
+    rarity: 'LEGENDARY',
+    rarityLabel: 'Legendary',
+    raritySlug: 'legendary',
+  };
+  return {
+    ...base,
+    seed: 'legendary-seed-1',
+    cards: [gold, testCard('c-2', 'Beta')],
+    deliveredRarities: ['LEGENDARY', 'COMMON'],
+    requestedRarities: ['LEGENDARY', 'COMMON'],
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('PackOpeningExperience', () => {
+  it('starts sealed with an auto-cutting pack and mat pickers', () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    expect(screen.getByRole('img', { name: /opening starter folio/i })).toBeDefined();
+    expect(screen.getByRole('group', { name: /play mat/i })).toBeDefined();
+  });
+
+  it('auto-advances sealed into the stacked browser with no gestures', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    expect(
+      await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 }),
+    ).toBeDefined();
+    // First pull on top, both dots present, exactly one current.
+    expect(
+      screen.getByRole('button', { name: /view details for alpha \(card 1 of 2\)/i }),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Card 1 of 2' }).getAttribute('aria-current')).toBe(
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Card 2 of 2' }).getAttribute('aria-current')).toBe(
+      null,
+    );
+    expect(
+      screen.queryByRole('button', { name: /mute opening sounds|unmute opening sounds/i }),
+    ).toBeNull();
+  });
+
+  it('disables previous on the first card and steps with arrows', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    expect(
+      (screen.getByRole('button', { name: /previous card/i }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(
+      screen.getByRole('button', { name: /view details for beta \(card 2 of 2\)/i }),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Card 2 of 2' }).getAttribute('aria-current')).toBe(
+      'true',
+    );
+    expect(
+      (screen.getByRole('button', { name: /previous card/i }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(mockedFlip).toHaveBeenCalledTimes(1);
+  });
+
+  it('jumps straight to a dotted card', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Card 2 of 2' }));
+    expect(
+      screen.getByRole('button', { name: /view details for beta \(card 2 of 2\)/i }),
+    ).toBeDefined();
+  });
+
+  it('concludes the opening from the final next, exactly once', async () => {
+    const onComplete = vi.fn();
+    render(<PackOpeningExperience opening={testOpening()} onComplete={onComplete} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(screen.getByRole('button', { name: /finish opening/i })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /finish opening/i }));
+    fireEvent.click(screen.getByRole('button', { name: /finish opening/i }));
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the details modal on card click instead of flipping', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: /view details for alpha/i }));
+    expect(screen.getByRole('dialog', { name: /details for alpha/i })).toBeDefined();
+    // No flip affordance anywhere on the stage.
+    expect(screen.queryByRole('button', { name: /face-down card/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /reveal all/i })).toBeNull();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: /details for alpha/i })).toBeNull();
+  });
+
+  it('renders no summary grid after browsing', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(screen.queryByRole('link', { name: /view in collection/i })).toBeNull();
+    // One face-up card at a time, not a grid of big cards.
+    expect(screen.getAllByRole('button', { name: /view details for/i })).toHaveLength(1);
+  });
+
+  it('equips a mat persistently', () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /neon cyberpunk/i }));
+    expect(window.localStorage.getItem('wikidecks:mat')).toBe('neon-cyberpunk');
+  });
+
+  it('bursts golden sparkles for SR+ pulls and stays quiet otherwise', async () => {
+    const rare = {
+      ...testOpening(),
+      deliveredRarities: ['COMMON', 'SUPER_RARE'] as Array<'COMMON' | 'SUPER_RARE'>,
+    };
+    const { unmount } = render(<PackOpeningExperience opening={rare} onComplete={() => {}} />);
+    expect(await screen.findByTestId('rare-sparkles', {}, { timeout: 5000 })).toBeDefined();
+    unmount();
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    expect(screen.queryByTestId('rare-sparkles')).toBeNull();
+  });
+
+  it('plays the tear SFX and runs ambient music for the sequence', async () => {
+    const { unmount } = render(
+      <PackOpeningExperience opening={testOpening()} onComplete={() => {}} />,
+    );
+    expect(mockedBgmStart).toHaveBeenCalled();
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    expect(mockedPackOpen).toHaveBeenCalled();
+    unmount();
+    expect(mockedBgmStop).toHaveBeenCalled();
+  });
+
+  it('keeps the short summary on pulls and populates article text only after opening details', async () => {
+    const base = testOpening();
+    const opening: PackOpening = {
+      ...base,
+      seed: 'staged-lead-1',
+      cards: [
+        { ...testCard('c-1', 'Alpha'), extract: 'Alpha lead paragraph.' },
+        { ...testCard('c-2', 'Beta'), extract: 'Beta lead paragraph.' },
+      ],
+    };
+    render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    expect(screen.getByText('Alpha snippet.')).toBeTruthy();
+    expect(screen.queryByText('Alpha lead paragraph.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /view details for alpha/i }));
+    expect(await screen.findByText('Alpha lead paragraph.')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(screen.getByText('Beta snippet.')).toBeTruthy();
+    expect(screen.queryByText('Beta lead paragraph.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /view details for beta/i }));
+    expect(await screen.findByText('Beta lead paragraph.')).toBeTruthy();
+  });
+});
+
+describe('PackOpeningExperience — Standard Booster (3D)', () => {
+  it('renders the 3D opener instead of AutoCutPack, and waits for a tap', () => {
+    render(<PackOpeningExperience opening={standardBoosterOpening()} onComplete={() => {}} />);
+    expect(screen.getByRole('button', { name: /open booster pack/i })).toBeDefined();
+    expect(screen.queryByRole('img', { name: /opening standard booster/i })).toBeNull();
+  });
+
+  it('advances to the stacked browser once the tear completes, and plays the tear SFX on tap', async () => {
+    render(<PackOpeningExperience opening={standardBoosterOpening()} onComplete={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /open booster pack/i }));
+    expect(mockedPackOpen).toHaveBeenCalled();
+    expect(
+      await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 }),
+    ).toBeDefined();
+  });
+
+  it('falls back to AutoCutPack if the 3D opener reports a WebGL failure', async () => {
+    render(<PackOpeningExperience opening={standardBoosterOpening()} onComplete={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /simulate webgl failure/i }));
+    expect(
+      await screen.findByRole('img', { name: /opening standard booster/i }, { timeout: 5000 }),
+    ).toBeDefined();
+  });
+});
+
+describe('isLegendaryReveal', () => {
+  it('flags only Legendary pulls for the dramatic treatment', () => {
+    expect(isLegendaryReveal('LEGENDARY')).toBe(true);
+    for (const rarity of ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE'] as const) {
+      expect(isLegendaryReveal(rarity)).toBe(false);
+    }
+    expect(isLegendaryReveal(undefined)).toBe(false);
+  });
+});
+
+describe('PackOpeningExperience legendary pull', () => {
+  it('badges the golden aura on a Legendary top card', async () => {
+    render(<PackOpeningExperience opening={legendaryOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    expect(screen.getByTestId('legendary-aura')).toBeDefined();
+    expect(screen.getByRole('status', { name: /legendary pull/i })).toBeDefined();
+    expect(mockedSting).not.toHaveBeenCalled();
+  });
+
+  it('stings when stepping onto the Legendary and flips otherwise', async () => {
+    render(<PackOpeningExperience opening={legendaryOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    // Step away (common flip), then back onto the gold (sting).
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(mockedFlip).toHaveBeenCalledTimes(1);
+    expect(mockedSting).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /previous card/i }));
+    expect(mockedSting).toHaveBeenCalledTimes(1);
+  });
+});

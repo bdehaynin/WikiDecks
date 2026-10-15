@@ -1,0 +1,129 @@
+'use client';
+
+/**
+ * components/profile-wishlist-tab.tsx
+ * ---------------------------------------------------------------------------
+ * A profile's public wishlist: article-level wants, newest first. Visitors
+ * see what the player is hunting; the owner can remove entries in place
+ * (adding happens from any card's wishlist heart).
+ *
+ * Reads the shareable server list (`GET /api/wishlist`), never the
+ * device-local cache in `lib/card-details.ts`.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import { Heart, Loader2, X } from 'lucide-react';
+
+import {
+  errorMessage,
+  listWishlist,
+  toDisplayCardFromWishlist,
+  unwantWishlistCard,
+  type WishlistCardView,
+} from '@/lib/api-client';
+
+import { useToast } from './toast-provider';
+import { WikiCard } from './wiki-card';
+import { EmptyState } from './empty-state';
+
+export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf: boolean }) {
+  const { notify } = useToast();
+  const [cards, setCards] = useState<WishlistCardView[]>([]);
+  const [username, setUsername] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    setIsLoading(true);
+    try {
+      const result = await listWishlist(userId);
+      setCards(result.cards);
+      setUsername(result.user.username);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not load that wishlist.'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function remove(cardId: string) {
+    if (removing) return;
+    setRemoving(cardId);
+    try {
+      await unwantWishlistCard(cardId);
+      setCards((current) => current.filter((entry) => entry.cardId !== cardId));
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not update your wishlist.'));
+    } finally {
+      setRemoving(null);
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <span className="sr-only">Loading wishlist</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <p
+        role="alert"
+        className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+      >
+        {error}
+      </p>
+    );
+  }
+
+  if (cards.length === 0) {
+    return (
+      <EmptyState
+        icon={<Heart className="h-9 w-9 text-slate-600" aria-hidden />}
+        title="Wishlist is empty"
+        description={
+          isSelf
+            ? 'Use the star on an unowned card to add it to your wishlist.'
+            : `${username ?? 'This player'} has not added any cards to their wishlist.`
+        }
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-slate-500">
+        {cards.length} wanted card{cards.length === 1 ? '' : 's'}
+        {isSelf ? ' — visible to players viewing your profile.' : null}
+      </p>
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {cards.map((row) => (
+          <li key={row.cardId} className="relative">
+            <WikiCard card={toDisplayCardFromWishlist(row)} />
+            {isSelf ? (
+              <button
+                type="button"
+                onClick={() => void remove(row.cardId)}
+                disabled={removing !== null}
+                aria-label={`Remove ${row.displayTitle} from your wishlist`}
+                title="Remove from wishlist"
+                className="absolute right-2 top-2 rounded-lg bg-black/70 p-1.5 text-slate-300 ring-1 ring-white/20 transition-colors hover:bg-black/90 hover:text-white disabled:opacity-50"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

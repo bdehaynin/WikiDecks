@@ -1,0 +1,129 @@
+/**
+ * lib/pwa.ts
+ * ---------------------------------------------------------------------------
+ * Install-prompt store: fresh-login gating, snooze timestamps and the
+ * one-shot native prompt event.
+ *
+ * The sheet appears once per *login*, not once per page load: sign-in stamps
+ * a `sessionStorage` flag that the trigger consumes (reads and clears), and
+ * dismissing stamps a 3-day `localStorage` snooze. No counters, no cleanup
+ * jobs. The `beforeinstallprompt` event itself stays with the component
+ * (one-shot browser event); everything here is pure (or window-guarded) and
+ * unit-testable.
+ */
+
+import { isStandaloneDisplay } from './platform';
+
+export { isStandaloneDisplay };
+
+/** Dismissal timestamp: 3-day snooze window after either button. */
+export const INSTALL_SNOOZED_AT_KEY = 'wikidecks:pwa-install-dismissed-at';
+
+/** Fresh-login flag: set at sign-in, consumed once by the sheet trigger. */
+export const FRESH_LOGIN_KEY = 'wikidecks:pwa-fresh-login';
+
+/** Snooze window after a dismiss (matched to the reference design). */
+export const INSTALL_SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** On-demand sheet trigger for any component (`LandingInstallCta`, …). */
+export const OPEN_INSTALL_PROMPT_EVENT = 'wikidecks:open-install-prompt';
+
+function readLocal(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Private-mode quota errors must not break the banner.
+  }
+}
+
+function readSession(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(key: string, value: string): void {
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch {
+    // Private-mode quota errors must not break sign-in.
+  }
+}
+
+function removeSession(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // Storage already gone; nothing to clear.
+  }
+}
+
+/** Stamp a fresh login so the sheet trigger fires once for this session. */
+export function markFreshLogin(): void {
+  if (typeof window === 'undefined') return;
+  writeSession(FRESH_LOGIN_KEY, '1');
+}
+
+/**
+ * Read and clear the fresh-login flag: first call after sign-in returns
+ * true, every later call returns false - the entire frequency control.
+ */
+export function consumeFreshLogin(): boolean {
+  if (typeof window === 'undefined') return false;
+  const fresh = readSession(FRESH_LOGIN_KEY) === '1';
+  if (fresh) removeSession(FRESH_LOGIN_KEY);
+  return fresh;
+}
+
+/** True while a dismiss from the last 3 days still snoozes the sheet. */
+export function isInstallPromptSnoozed(now: number = Date.now()): boolean {
+  if (typeof window === 'undefined') return false;
+  const stamped = Number(readLocal(INSTALL_SNOOZED_AT_KEY));
+  if (!Number.isFinite(stamped) || stamped <= 0) return false;
+  return now - stamped < INSTALL_SNOOZE_MS;
+}
+
+/** Snooze the sheet for 3 days (either button dismisses). */
+export function snoozeInstallPrompt(now: number = Date.now()): void {
+  if (typeof window === 'undefined') return;
+  writeLocal(INSTALL_SNOOZED_AT_KEY, String(now));
+}
+
+/** Fire the on-demand install sheet event. */
+export function openInstallPrompt(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new Event(OPEN_INSTALL_PROMPT_EVENT));
+}
+
+/**
+ * Sheet visibility: signed-in, mobile, fresh login, neither snoozed nor
+ * installed. Viewport size stays CSS-enforced (`lg:hidden`) so the rule is
+ * resize-proof; the OS gate lives here so desktops never qualify in logic
+ * either.
+ */
+export function shouldShowInstallSheet(input: {
+  status: string;
+  freshLogin: boolean;
+  snoozed: boolean;
+  standalone: boolean;
+  mobileOs: 'android' | 'ios' | null;
+  capacitorNative: boolean;
+}): boolean {
+  if (input.capacitorNative) return false;
+  if (input.status !== 'authenticated') return false;
+  if (input.standalone) return false;
+  if (input.mobileOs === null) return false;
+  if (!input.freshLogin) return false;
+  if (input.snoozed) return false;
+  return true;
+}

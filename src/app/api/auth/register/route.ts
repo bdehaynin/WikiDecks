@@ -1,7 +1,7 @@
 /**
  * app/api/auth/register/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auth/register` — account creation.
+ * `POST /api/auth/register` - account creation.
  *
  * Exists as a route handler rather than a Server Action because sign-up is a
  * mutation that benefits from being callable from anywhere (the login page,
@@ -14,6 +14,14 @@
  * - Duplicate email/username are reported with `409` and the *specific* field,
  *   because this is a first-party form where the user typed the value; it is
  *   not an enumeration oracle for arbitrary queries.
+ * - Registration is rate-limited per IP (10 attempts / 10 min, `429` with a
+ *   `Retry-After` hint). The bucket lives in process memory - see
+ *   `lib/rate-limit.ts` - so a multi-instance deployment needs a shared
+ *   store before this faces real abuse.
+ * - A Cloudflare Turnstile token is required (missing: 400, rejected: 403),
+ *   verified before validation so scripts cannot probe the endpoint cheaply.
+ *   Local development bypasses verification only when no secret is
+ *   configured - see `lib/turnstile.ts`.
  * - Every failure path returns the same shape so clients never have to parse
  *   prose.
  */
@@ -21,6 +29,9 @@
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
+import { BOOSTER_CAP } from '@/lib/boosters';
+import { clientIpFromHeaders, registerLimiter } from '@/lib/rate-limit';
+import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
 
 export const runtime = 'nodejs';
@@ -38,6 +49,8 @@ interface RegisterBody {
   email?: unknown;
   username?: unknown;
   password?: unknown;
+  /** Cloudflare Turnstile token, issued by the widget and single-use. */
+  turnstileToken?: unknown;
 }
 
 function fail(message: string, status: number, field?: string) {
@@ -45,6 +58,19 @@ function fail(message: string, status: number, field?: string) {
 }
 
 export async function POST(request: Request) {
+  // Abuse guard first: enumeration and mass-creation cost nothing to attempt,
+  // so they must cost little to reject. Runs before JSON parsing on purpose.
+  const decision = registerLimiter.attempt(clientIpFromHeaders(request.headers));
+  if (!decision.allowed) {
+    return NextResponse.json(
+      { error: 'Too many registration attempts. Try again shortly.' },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(decision.retryAfterSeconds) },
+      },
+    );
+  }
+
   let body: RegisterBody;
   try {
     body = (await request.json()) as RegisterBody;
@@ -55,6 +81,26 @@ export async function POST(request: Request) {
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const username = typeof body.username === 'string' ? body.username.trim() : '';
   const password = typeof body.password === 'string' ? body.password : '';
+  const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
+
+  // Bot check rides with the rate limit, before validation and before any
+  // database work: scripts must not learn which emails exist (409s) for free.
+  // Missing token is a client bug (400); a rejected token is a bot (403).
+  if (!turnstileToken) {
+    return fail('Bot verification is required to create an account.', 400, 'turnstileToken');
+  }
+  const turnstile = await verifyTurnstileToken(
+    turnstileToken,
+    clientIpFromHeaders(request.headers),
+    { expectedAction: 'signup' },
+  );
+  if (!turnstile.ok) {
+    return fail(
+      'Bot verification failed. Complete the challenge and try again.',
+      403,
+      'turnstileToken',
+    );
+  }
 
   if (!email || !username || !password) {
     return fail('Email, username and password are all required.', 400);
@@ -101,9 +147,11 @@ export async function POST(request: Request) {
         email,
         username,
         passwordHash,
-        // Starting balance. Enough for one Frontier Pack, so a new account can
-        // experience the core loop immediately.
-        coins: 1000,
+        // New players start broke: earn wikicoins through play, not signup.
+        coins: 0,
+        // Fully stocked: day one opens packs now instead of waiting out the
+        // first refill period (mirrors the `freeBoosters` column default).
+        freeBoosters: BOOSTER_CAP,
       },
       select: { id: true, username: true, email: true, coins: true },
     });

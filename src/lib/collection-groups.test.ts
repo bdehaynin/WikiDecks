@@ -1,0 +1,107 @@
+/**
+ * lib/collection-groups.test.ts
+ * ---------------------------------------------------------------------------
+ * Unit tests for duplicate stacking (same-treatment copies stack with a
+ * count, distinct treatments stay separate, representative prefers unlocked
+ * copies) and picker copy tags (`#n` for repeats, nothing for singletons).
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import { copyTags, groupCopies } from './collection-groups';
+
+interface TestCopy {
+  userCardId: string;
+  cardId: string;
+  isFavorite: boolean;
+  inAuction: boolean;
+  variant: { isFullArt: boolean; isShiny: boolean };
+}
+
+const KEYS = {
+  cardId: (copy: TestCopy) => copy.cardId,
+  variant: (copy: TestCopy) => copy.variant,
+  inAuction: (copy: TestCopy) => copy.inAuction,
+};
+
+function copy(
+  userCardId: string,
+  cardId: string,
+  overrides: Partial<Pick<TestCopy, 'isFavorite' | 'inAuction' | 'variant'>> = {},
+): TestCopy {
+  return {
+    userCardId,
+    cardId,
+    isFavorite: false,
+    inAuction: false,
+    variant: { isFullArt: false, isShiny: false },
+    ...overrides,
+  };
+}
+
+describe('groupCopies', () => {
+  it('stacks identical copies with a count', () => {
+    const groups = groupCopies([copy('a', 'c-1'), copy('b', 'c-1'), copy('c', 'c-1')], KEYS);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.copies).toHaveLength(3);
+    expect(groups[0]?.representative.userCardId).toBe('a');
+  });
+
+  it('splits distinct treatments into separate cells', () => {
+    const groups = groupCopies(
+      [
+        copy('a', 'c-1'),
+        copy('b', 'c-1', { variant: { isFullArt: false, isShiny: true } }),
+        copy('c', 'c-1', { variant: { isFullArt: true, isShiny: false } }),
+        copy('d', 'c-2'),
+      ],
+      KEYS,
+    );
+    expect(groups).toHaveLength(4);
+    expect(groups.map((group) => group.copies.length)).toEqual([1, 1, 1, 1]);
+  });
+
+  it('prefers an unlocked copy as representative', () => {
+    const groups = groupCopies([copy('a', 'c-1', { inAuction: true }), copy('b', 'c-1')], KEYS);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.representative.userCardId).toBe('b');
+  });
+
+  it('falls back to the first copy when all are escrowed', () => {
+    const groups = groupCopies(
+      [copy('a', 'c-1', { inAuction: true }), copy('b', 'c-1', { inAuction: true })],
+      KEYS,
+    );
+    expect(groups[0]?.representative.userCardId).toBe('a');
+  });
+
+  it('keeps first-seen order across cards', () => {
+    const groups = groupCopies([copy('a', 'c-2'), copy('b', 'c-1'), copy('c', 'c-2')], KEYS);
+    expect(groups.map((group) => group.cardId)).toEqual(['c-2', 'c-1']);
+    expect(groups[0]?.copies.map((entry) => entry.userCardId)).toEqual(['a', 'c']);
+  });
+
+  it('returns no groups for an empty collection', () => {
+    expect(groupCopies([], KEYS)).toEqual([]);
+  });
+});
+
+describe('copyTags', () => {
+  it('tags only repeated cards, numbered in list order', () => {
+    const tags = copyTags([
+      { userCardId: 'a', cardId: 'c-1' },
+      { userCardId: 'b', cardId: 'c-2' },
+      { userCardId: 'c', cardId: 'c-1' },
+      { userCardId: 'd', cardId: 'c-1' },
+    ]);
+    expect(tags.get('a')).toBe('#1');
+    expect(tags.get('c')).toBe('#2');
+    expect(tags.get('d')).toBe('#3');
+    expect(tags.has('b')).toBe(false);
+  });
+
+  it('returns an empty map for singletons and empty lists', () => {
+    expect(copyTags([]).size).toBe(0);
+    expect(copyTags([{ userCardId: 'a', cardId: 'c-1' }]).size).toBe(0);
+  });
+});

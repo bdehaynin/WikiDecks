@@ -1,0 +1,85 @@
+/**
+ * app/api/auth/register/route.test.ts
+ * ---------------------------------------------------------------------------
+ * Route tests for credentials signup: bot-check gating, conflict handling,
+ * and the day-one grant (zero wikicoins, 10/10 boosters).
+ *
+ * Turnstile is bypassed in tests (no secret outside production), the rate
+ * limiter gets a fresh IP per case, and scrypt runs for real on the happy
+ * path (~100 ms, worth it to prove the hash-then-create order).
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BOOSTER_CAP } from '@/lib/boosters';
+import { prisma } from '@/lib/prisma';
+import { POST } from './route';
+
+vi.mock('@/lib/prisma', () => ({
+  prisma: { user: { findFirst: vi.fn(), create: vi.fn() } },
+}));
+
+const mockedFind = vi.mocked(prisma.user.findFirst);
+const mockedCreate = vi.mocked(prisma.user.create);
+
+let ipCounter = 0;
+
+function post(body: unknown): Request {
+  ipCounter += 1;
+  return new Request('http://localhost/api/auth/register', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-forwarded-for': `198.51.100.${ipCounter}`,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function signupBody(overrides: Record<string, unknown> = {}) {
+  return {
+    email: 'ada@example.com',
+    username: 'AdaLovelace',
+    password: 'correct-horse-battery-staple-9',
+    turnstileToken: 'test-token',
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedFind.mockResolvedValue(null);
+});
+
+describe('POST /api/auth/register', () => {
+  it('requires bot verification before any database work', async () => {
+    const res = await POST(post({ ...signupBody(), turnstileToken: '' }));
+    expect(res.status).toBe(400);
+    expect(mockedFind).not.toHaveBeenCalled();
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it('starts new accounts broke with a full 10/10 stockpile', async () => {
+    mockedCreate.mockResolvedValue({
+      id: 'u-1',
+      username: 'AdaLovelace',
+      email: 'ada@example.com',
+      coins: 0,
+    } as never);
+    const res = await POST(post(signupBody()));
+    expect(res.status).toBe(201);
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ coins: 0, freeBoosters: BOOSTER_CAP }),
+      }),
+    );
+    expect(BOOSTER_CAP).toBe(10);
+  });
+
+  it('reports a taken email as a conflict without creating', async () => {
+    mockedFind.mockResolvedValue({ email: 'ada@example.com', username: 'Other' } as never);
+    const res = await POST(post(signupBody()));
+    expect(res.status).toBe(409);
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+});
