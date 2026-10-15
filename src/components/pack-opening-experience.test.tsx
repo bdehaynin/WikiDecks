@@ -193,7 +193,7 @@ afterEach(() => {
 });
 
 describe('PackOpeningExperience', () => {
-  it('loads every pull before revealing faces, including the later cards', async () => {
+  it('reveals the first loaded card while later cards preload without blank transitions', async () => {
     vi.useFakeTimers();
     const loads: { src: string; onload: (() => void) | null; onerror: (() => void) | null }[] = [];
     vi.stubGlobal(
@@ -215,21 +215,29 @@ describe('PackOpeningExperience', () => {
       }));
       render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
       const artwork = loads.filter((image) => image.src.includes('/_next/image'));
-      expect(artwork).toHaveLength(2);
+      expect(artwork).toHaveLength(1);
       expect(screen.queryByRole('navigation', { name: /pack cards/i })).toBeNull();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2300);
       });
-      expect(screen.getByText('Preparing your cards…')).toBeDefined();
+      expect(screen.queryByRole('navigation', { name: /pack cards/i })).toBeNull();
       await act(async () => {
         artwork[0]!.onload?.();
       });
-      expect(screen.queryByRole('navigation', { name: /pack cards/i })).toBeNull();
-      await act(async () => {
-        artwork[1]!.onload?.();
-      });
       expect(screen.getByRole('navigation', { name: /pack cards/i })).toBeDefined();
       fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+      expect(screen.getByRole('button', { name: /view details for alpha/i })).toBeDefined();
+      expect(
+        screen.getByRole('navigation', { name: /pack cards/i }).getAttribute('aria-busy'),
+      ).toBe('true');
+      // Selecting the current dot cancels a pending move, even if its load finishes.
+      fireEvent.click(screen.getByRole('button', { name: 'Card 1 of 2' }));
+      await act(async () => {
+        loads.filter((image) => image.src.includes('/_next/image'))[1]!.onload?.();
+      });
+      expect(screen.getByRole('button', { name: /view details for alpha/i })).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+      expect(screen.getByRole('button', { name: /view details for beta/i })).toBeDefined();
       expect(loads.filter((image) => image.src.includes('/_next/image'))).toHaveLength(2);
     } finally {
       cleanup();

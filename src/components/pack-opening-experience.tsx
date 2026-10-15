@@ -74,15 +74,21 @@ export function PackOpeningExperience({
 }) {
   const [phase, setPhase] = useState<Phase>('sealed');
   const [preparedOpening, setPreparedOpening] = useState<PackOpening | null>(null);
-  const imagesPending = opening.cards.some((card) => card.imageUrl) && preparedOpening !== opening;
+  const imagesPending = Boolean(opening.cards[0]?.imageUrl) && preparedOpening !== opening;
+  const artworkPreload = useRef<ReturnType<typeof prefetchPackArtwork> | null>(null);
+  const navigationRequest = useRef(0);
+  const [pendingPosition, setPendingPosition] = useState<number | null>(null);
   useEffect(() => {
     let cancelled = false;
     const preload = prefetchPackArtwork(opening.cards);
-    void preload.ready.then(() => {
-      if (!cancelled && opening.cards.some((card) => card.imageUrl)) setPreparedOpening(opening);
+    artworkPreload.current = preload;
+    void preload.cardReady[0]?.then(() => {
+      if (!cancelled && opening.cards[0]?.imageUrl) setPreparedOpening(opening);
     });
     return () => {
       cancelled = true;
+      artworkPreload.current = null;
+      navigationRequest.current += 1;
       preload.dispose();
     };
   }, [opening]);
@@ -124,6 +130,7 @@ export function PackOpeningExperience({
   useEffect(() => {
     setPhase('sealed');
     setActive(0);
+    setPendingPosition(null);
     setDirection(1);
     setDetails(null);
     setListing(null);
@@ -211,12 +218,29 @@ export function PackOpeningExperience({
       : playCardFlip());
   }
 
+  function showCard(position: number) {
+    if (position < 0 || position >= total) return;
+    const request = ++navigationRequest.current;
+    const preload = artworkPreload.current;
+    const display = () => {
+      if (request !== navigationRequest.current || completed.current) return;
+      setPendingPosition(null);
+      if (position === active) return;
+      stepSound(position);
+      setDirection(position > active ? 1 : -1);
+      setActive(position);
+    };
+    if (!preload || preload.isReady(position)) display();
+    else {
+      // Keep the current face visible until the next one can be painted.
+      setPendingPosition(position);
+      preload.prioritize(position);
+      void preload.cardReady[position]?.then(display);
+    }
+  }
+
   function step(delta: 1 | -1) {
-    const next = active + delta;
-    if (next < 0 || next >= total) return;
-    stepSound(next);
-    setDirection(delta);
-    setActive(next);
+    showCard(active + delta);
   }
 
   // Stepping past the final card concludes the opening (once).
@@ -313,9 +337,7 @@ export function PackOpeningExperience({
             ))}
           </div>
           <p className="text-sm text-slate-300">
-            {phase === 'browser'
-              ? 'Preparing your cards…'
-              : `${total} cards sliding out of the ${opening.pack.name}…`}
+            {total} cards sliding out of the {opening.pack.name}…
           </p>
         </div>
       ) : null}
@@ -382,11 +404,15 @@ export function PackOpeningExperience({
 
           {/* Under-card navigation: arrows bracket one dot per pull. The
               final next concludes the opening back to the booster stage. */}
-          <nav aria-label="Pack cards" className="flex items-center justify-center gap-3">
+          <nav
+            aria-label="Pack cards"
+            aria-busy={pendingPosition !== null}
+            className="flex items-center justify-center gap-3"
+          >
             <button
               type="button"
               onClick={() => step(-1)}
-              disabled={active === 0}
+              disabled={active === 0 || pendingPosition !== null}
               aria-label="Previous card"
               className="rounded-full border border-surface-border bg-surface-raised/60 p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
             >
@@ -397,12 +423,7 @@ export function PackOpeningExperience({
                 <button
                   key={`${opening.seed}-dot-${card.id}-${position}`}
                   type="button"
-                  onClick={() => {
-                    if (position === active) return;
-                    stepSound(position);
-                    setDirection(position > active ? 1 : -1);
-                    setActive(position);
-                  }}
+                  onClick={() => showCard(position)}
                   aria-label={`Card ${position + 1} of ${total}`}
                   aria-current={position === active ? 'true' : undefined}
                   title={card.displayTitle}
@@ -418,6 +439,7 @@ export function PackOpeningExperience({
             <button
               type="button"
               onClick={next}
+              disabled={pendingPosition !== null}
               aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
               className="rounded-full border border-surface-border bg-surface-raised/60 p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
             >

@@ -121,13 +121,16 @@ render the player is about to open — not a flat crop of the front art.
 
 ## Card artwork loading
 
-All pack types preload every pull's artwork as soon as the decided opening reaches
-the client, while the wrapper is still on screen. Preloading uses the same Next.js
-responsive image URLs and sizes as `WikiCard`, and also warms rarity textures.
-The face-up browser waits for artwork loading and decoding, bounded to eight
-seconds from the start of preloading. Failed images do not block the opening.
-Replacing or leaving an opening detaches callbacks so an old load cannot release
-a newer pack's reveal.
+All pack types start preloading artwork as soon as the decided opening reaches
+the client, while the wrapper is still on screen. The first card loads at high
+priority; subsequent artwork loads sequentially in reveal order at low priority.
+Preloading uses the same Next.js responsive image URLs and sizes as `WikiCard`,
+and also warms rarity textures. The first face can appear as soon as its own
+artwork is decoded, without waiting for later pulls. Navigation retains the
+current face until the requested card is ready, and dot jumps prioritize the
+requested card after the in-flight request. Each image has an eight-second bound;
+failures yield to the next image. Replacing or leaving an opening cancels queued
+loads and ignores stale completions. No separate loading message is shown.
 
 ## Known gaps versus a production integration
 
