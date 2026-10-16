@@ -15,6 +15,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as NextImageModule from 'next/image';
 
 import type { PackOpening } from '@/lib/packs';
+import {
+  beginPendingPackOpening,
+  updatePendingPackOpening,
+  readPendingPackOpening,
+} from '@/lib/pack-opening-resume';
 import { STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
 import { isLegendaryReveal, PackOpeningExperience } from './pack-opening-experience';
@@ -193,6 +198,16 @@ afterEach(() => {
 });
 
 describe('PackOpeningExperience', () => {
+  it('resumes the saved card without replaying the intro and clears it on completion', async () => {
+    const opening = standardBoosterOpening();
+    beginPendingPackOpening('player-1', opening);
+    updatePendingPackOpening('player-1', opening.seed, { activeIndex: 1, revealStarted: true });
+    render(<PackOpeningExperience opening={opening} userId="player-1" onComplete={() => {}} />);
+    expect(screen.getByRole('button', { name: /view details for beta/i })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /open booster pack/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /finish opening/i }));
+    expect(readPendingPackOpening('player-1')).toBeNull();
+  });
   it('reveals the first loaded card while later cards preload without blank transitions', async () => {
     vi.useFakeTimers();
     const loads: { src: string; onload: (() => void) | null; onerror: (() => void) | null }[] = [];

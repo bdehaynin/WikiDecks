@@ -43,6 +43,11 @@ import {
 import { cn } from '@/lib/cn';
 import { useSoundEnabled } from '@/lib/settings';
 import { prefetchPackArtwork } from '@/lib/prefetch-pack-artwork';
+import {
+  readPendingPackOpening,
+  updatePendingPackOpening,
+  finishPendingPackOpening,
+} from '@/lib/pack-opening-resume';
 
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
@@ -68,13 +73,14 @@ type Phase = 'sealed' | 'tearing' | 'peeking' | 'browser';
 export function PackOpeningExperience({
   opening,
   onComplete,
+  userId,
 }: {
   opening: PackOpening;
   onComplete: () => void;
+  userId?: string | null;
 }) {
   const [phase, setPhase] = useState<Phase>('sealed');
   const [preparedOpening, setPreparedOpening] = useState<PackOpening | null>(null);
-  const imagesPending = Boolean(opening.cards[0]?.imageUrl) && preparedOpening !== opening;
   const artworkPreload = useRef<ReturnType<typeof prefetchPackArtwork> | null>(null);
   const navigationRequest = useRef(0);
   const [pendingPosition, setPendingPosition] = useState<number | null>(null);
@@ -82,8 +88,11 @@ export function PackOpeningExperience({
     let cancelled = false;
     const preload = prefetchPackArtwork(opening.cards);
     artworkPreload.current = preload;
-    void preload.cardReady[0]?.then(() => {
-      if (!cancelled && opening.cards[0]?.imageUrl) setPreparedOpening(opening);
+    const pending = readPendingPackOpening(userId);
+    const position = pending?.opening.seed === opening.seed ? pending.activeIndex : 0;
+    preload.prioritize(position);
+    void preload.cardReady[position]?.then(() => {
+      if (!cancelled) setPreparedOpening(opening);
     });
     return () => {
       cancelled = true;
@@ -91,10 +100,11 @@ export function PackOpeningExperience({
       navigationRequest.current += 1;
       preload.dispose();
     };
-  }, [opening]);
+  }, [opening, userId]);
   // Browser position: which pull sits on top, which way it arrived, and
   // whether its details modal is open. A new opening is a new seed.
   const [active, setActive] = useState(0);
+  const imagesPending = Boolean(opening.cards[active]?.imageUrl) && preparedOpening !== opening;
   const [direction, setDirection] = useState<1 | -1>(1);
   const [details, setDetails] = useState<number | null>(null);
   const [listing, setListing] = useState<number | null>(null);
@@ -103,6 +113,7 @@ export function PackOpeningExperience({
   // Server slots when signed in, device-local picks for guests.
   const { mat, room, selectMat, selectRoom } = useStageCosmetics();
   const completed = useRef(false);
+  const resumedInBrowser = useRef(false);
 
   // The Standard Booster gets the interactive 3D opener; every other pack
   // keeps the flat CSS pack for now. Falls back automatically if WebGL is
@@ -128,8 +139,11 @@ export function PackOpeningExperience({
 
   // A new opening is a new seed: reset the whole sequence.
   useEffect(() => {
-    setPhase('sealed');
-    setActive(0);
+    const pending = readPendingPackOpening(userId);
+    const resume = pending?.opening.seed === opening.seed && pending.revealStarted;
+    resumedInBrowser.current = resume;
+    setPhase(resume ? 'browser' : 'sealed');
+    setActive(resume ? pending.activeIndex : 0);
     setPendingPosition(null);
     setDirection(1);
     setDetails(null);
@@ -137,7 +151,13 @@ export function PackOpeningExperience({
     setFavorites({});
     setWebglFailed(false);
     completed.current = false;
-  }, [opening.seed, opening.cards]);
+  }, [opening.seed, opening.cards, userId]);
+
+  useEffect(() => {
+    if (phase === 'browser' && !completed.current) {
+      updatePendingPackOpening(userId, opening.seed, { activeIndex: active, revealStarted: true });
+    }
+  }, [phase, active, opening.seed, userId]);
 
   // Hands-free opening chain: laser cut, foil tear, peek, stacked browser.
   // Timings zero out for reduced-motion players (instant cut). The tear
@@ -145,7 +165,7 @@ export function PackOpeningExperience({
   // The 3D pack (`use3D`) skips this entirely — it waits for the player's
   // tap instead of auto-cutting, and drives its own phase change below.
   useEffect(() => {
-    if (use3D) return;
+    if (use3D || resumedInBrowser.current) return;
     const pace = prefersReducedMotion() ? 0 : 1;
     const timers: ReturnType<typeof setTimeout>[] = [
       // Sealed (laser sweep) -> tearing.
@@ -228,6 +248,10 @@ export function PackOpeningExperience({
       if (position === active) return;
       stepSound(position);
       setDirection(position > active ? 1 : -1);
+      updatePendingPackOpening(userId, opening.seed, {
+        activeIndex: position,
+        revealStarted: true,
+      });
       setActive(position);
     };
     if (!preload || preload.isReady(position)) display();
@@ -247,6 +271,7 @@ export function PackOpeningExperience({
   function finish() {
     if (completed.current) return;
     completed.current = true;
+    finishPendingPackOpening(userId, opening.seed);
     onComplete();
   }
 

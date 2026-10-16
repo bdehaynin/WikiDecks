@@ -159,6 +159,19 @@ describe('WikiCard trigger', () => {
 // ---------------------------------------------------------------------------
 
 describe('CardDetailsModal details', () => {
+  it('keeps the owned favorite action outside the tilted preview', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={OWNER}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    const star = screen.getByRole('button', { name: /favorite ada lovelace/i });
+    expect(screen.getByTestId('card-detail-tilt').contains(star)).toBe(false);
+  });
   it('identifies the displayed Dune override without crediting a different custom image', () => {
     const source = ARTWORK_OVERRIDES['Dune (novel)']!;
     const props = { owner: null, isPro: false, onClose: () => {}, onChanged: () => {} };

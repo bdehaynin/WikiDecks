@@ -98,15 +98,15 @@ const config: Config = {
       keyframes: {
         'reveal-card': {
           '0%': {
-            transform: 'rotateY(90deg) scale(0.9)',
+            transform: 'scale(0.9)',
             opacity: '0',
           },
           '60%': {
-            transform: 'rotateY(-8deg) scale(1.03)',
+            transform: 'scale(1.03)',
             opacity: '1',
           },
           '100%': {
-            transform: 'rotateY(0deg) scale(1)',
+            transform: 'scale(1)',
             opacity: '1',
           },
         },
@@ -162,16 +162,16 @@ const config: Config = {
         // travel direction with a short fade. One-shot (`both` fill at the
         // call site); `motion-safe` gates it for reduced-motion players.
         'stack-in-right': {
-          '0%': { transform: 'translateX(32px) rotateY(0deg)', opacity: '0' },
-          '72%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
-          '88%': { transform: 'translateX(0) rotateY(-7deg)', opacity: '1' },
-          '100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+          '0%': { transform: 'translateX(32px)', opacity: '0' },
+          '72%': { transform: 'translateX(0)', opacity: '1' },
+          '88%': { transform: 'translateX(0)', opacity: '1' },
+          '100%': { transform: 'translateX(0)', opacity: '1' },
         },
         'stack-in-left': {
-          '0%': { transform: 'translateX(-32px) rotateY(0deg)', opacity: '0' },
-          '72%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
-          '88%': { transform: 'translateX(0) rotateY(7deg)', opacity: '1' },
-          '100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+          '0%': { transform: 'translateX(-32px)', opacity: '0' },
+          '72%': { transform: 'translateX(0)', opacity: '1' },
+          '88%': { transform: 'translateX(0)', opacity: '1' },
+          '100%': { transform: 'translateX(0)', opacity: '1' },
         },
       },
       animation: {

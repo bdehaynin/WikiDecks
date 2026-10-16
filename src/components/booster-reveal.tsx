@@ -22,6 +22,13 @@
  */
 
 import type { PackOpening } from '@/lib/packs';
+import { useEffect } from 'react';
+import { useSession } from 'next-auth/react';
+import {
+  beginPendingPackOpening,
+  readPendingPackOpening,
+  finishPendingPackOpening,
+} from '@/lib/pack-opening-resume';
 
 import { PackOpeningExperience } from './pack-opening-experience';
 
@@ -33,6 +40,21 @@ interface BoosterRevealProps {
 }
 
 export function BoosterReveal({ opening, onDone }: BoosterRevealProps) {
+  const { data: session } = useSession();
+  const userId = session?.user?.id;
+  useEffect(() => {
+    if (
+      userId &&
+      opening.cards.length &&
+      readPendingPackOpening(userId)?.opening.seed !== opening.seed
+    ) {
+      beginPendingPackOpening(userId, opening);
+    }
+  }, [userId, opening]);
+  const finish = () => {
+    finishPendingPackOpening(userId, opening.seed);
+    onDone?.();
+  };
   const total = opening.cards.length;
 
   if (total === 0) {
@@ -42,7 +64,7 @@ export function BoosterReveal({ opening, onDone }: BoosterRevealProps) {
           {opening.notice ?? 'No cards came out of this pack.'}
         </p>
         {onDone ? (
-          <button type="button" onClick={onDone} className="btn-ghost">
+          <button type="button" onClick={finish} className="btn-ghost">
             Back to packs
           </button>
         ) : null}
@@ -50,5 +72,5 @@ export function BoosterReveal({ opening, onDone }: BoosterRevealProps) {
     );
   }
 
-  return <PackOpeningExperience opening={opening} onComplete={() => onDone?.()} />;
+  return <PackOpeningExperience opening={opening} userId={userId} onComplete={finish} />;
 }

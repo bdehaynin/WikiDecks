@@ -15,7 +15,7 @@
  * resets their reveal state instead of showing a stale opening.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -32,7 +32,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import type { PackDefinition } from '@/lib/packs';
+import type { PackDefinition, PackOpening } from '@/lib/packs';
+import { readPendingPackOpening } from '@/lib/pack-opening-resume';
 import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -44,6 +45,7 @@ import { PackPurchasePanel } from './pack-purchase-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
+import { BoosterReveal } from './booster-reveal';
 
 export interface CarouselItem {
   id: string;
@@ -377,7 +379,13 @@ export function PackShowcase({
   initialPackId: string | null;
 }) {
   const { coins } = usePlayer();
-  const { status: sessionStatus } = useSession();
+  const { status: sessionStatus, data: session } = useSession();
+  const userId = session?.user?.id;
+  const [resumed, setResumed] = useState<{ userId: string; opening: PackOpening } | null>(null);
+  useEffect(() => {
+    const pending = readPendingPackOpening(userId);
+    setResumed(userId && pending ? { userId, opening: pending.opening } : null);
+  }, [userId]);
   const selections: StageSelection[] = [
     { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards · stockpiles to 10' },
     ...packs.map((pack) => ({
@@ -445,6 +453,14 @@ export function PackShowcase({
         ? confirmingPack.theme.cost
         : 0;
   const canAfford = coins !== null && coins >= price;
+
+  if (resumed && resumed.userId === userId) {
+    return (
+      <TurnstileChallengeProvider>
+        <BoosterReveal opening={resumed.opening} onDone={() => setResumed(null)} />
+      </TurnstileChallengeProvider>
+    );
+  }
 
   return (
     <TurnstileChallengeProvider>

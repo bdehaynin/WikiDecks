@@ -90,6 +90,8 @@ import { MAX_TAGS_PER_CARD, TAG_MAX_LENGTH, parseTagList } from '@/lib/tags';
 
 import { CardOwnerFriends } from '../card-owner-friends';
 import { WikiCard } from '../wiki-card';
+import { CardTilt } from './card-tilt';
+import { CardFavoriteButton } from './card-favorite-button';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
 
@@ -438,36 +440,19 @@ export function CardDetailsModal({
         >
           {/* -------------------------------------------------- Left: preview */}
           <div className="mx-auto w-full min-w-0 max-w-[18rem] md:max-w-none">
-            <WikiCard
-              card={{
-                ...card,
-                extract: excerpt ?? card.extract,
-                userCardId: owner?.userCardId ?? card.userCardId,
-                isFavorite: favorite,
-              }}
-              onFavoriteChange={(value) => {
-                setFavoriteState(value);
-                onFavoriteChange?.(value);
-                onChanged();
-              }}
-              action={
-                owner || card.userCardId ? undefined : packOpening ? null : (
-                  <button
-                    type="button"
-                    onClick={() => void toggleWish()}
-                    disabled={wishPending}
-                    aria-pressed={wished}
-                    aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-                    title={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-                    className="flex h-9 w-9 items-center justify-center text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] transition-transform hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
-                  >
-                    <Star className="h-7 w-7" fill={wished ? 'currentColor' : 'none'} aria-hidden />
-                  </button>
-                )
-              }
-              interactive={false}
-              size="lg"
-            />
+            <CardTilt>
+              <WikiCard
+                card={{
+                  ...card,
+                  extract: excerpt ?? card.extract,
+                  userCardId: owner?.userCardId ?? card.userCardId,
+                  isFavorite: favorite,
+                }}
+                action={null}
+                interactive={false}
+                size="lg"
+              />
+            </CardTilt>
           </div>
 
           {/* ------------------------------------------------- Right: details */}
@@ -476,14 +461,39 @@ export function CardDetailsModal({
               <div className="min-w-0">
                 <h2 className="truncate text-xl font-bold text-white">{card.displayTitle}</h2>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close details"
-                className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100 md:static"
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
+              <div className="flex shrink-0 items-center gap-2 pr-8 md:pr-0">
+                {owner || card.userCardId ? (
+                  <CardFavoriteButton
+                    userCardId={owner?.userCardId ?? card.userCardId!}
+                    title={card.displayTitle}
+                    isFavorite={favorite}
+                    onChanged={(value) => {
+                      setFavoriteState(value);
+                      onFavoriteChange?.(value);
+                      onChanged();
+                    }}
+                  />
+                ) : packOpening ? null : (
+                  <button
+                    type="button"
+                    onClick={() => void toggleWish()}
+                    disabled={wishPending}
+                    aria-pressed={wished}
+                    aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
+                    className="flex h-9 w-9 items-center justify-center text-amber-300"
+                  >
+                    <Star className="h-7 w-7" fill={wished ? 'currentColor' : 'none'} aria-hidden />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close details"
+                  className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100 md:static"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
