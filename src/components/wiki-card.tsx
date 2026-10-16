@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Eye, EyeOff, Puzzle, Shield, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
+import { formatNumber } from '@/lib/format';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
 import { hasHolographicBorder, STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
@@ -256,7 +257,7 @@ export function WikiCard({
       aria-label={selectable ? (selectLabel ?? `View details for ${card.displayTitle}`) : undefined}
       title={selectable ? 'View details' : undefined}
       className={cn(
-        'group relative flex aspect-[5/7] flex-col overflow-hidden rounded-2xl border-2 shadow-card',
+        'group relative flex aspect-[5/7] flex-col overflow-hidden rounded-2xl border-2 shadow-card [container-type:inline-size]',
         skin.body,
         skin.frame,
         shiny && 'ring-2 ring-fuchsia-300/70',
@@ -422,24 +423,28 @@ export function WikiCard({
           {/* Raw Wikipedia categories stay in the data model (sets,
               search, quiz content) but off the physical card face. */}
 
-          <div className="mt-auto flex shrink-0 items-center justify-between border-t border-white/25 px-1 pb-0.5 pt-2 font-mono text-xs font-bold tabular-nums">
+          {/* Scale from this card's width, including miniature/fanned previews, not the viewport. */}
+          <div
+            data-testid="card-stats"
+            className="mt-auto flex shrink-0 items-center justify-between gap-[0.75em] border-t border-white/25 pb-[0.2em] pt-[0.6em] font-mono font-bold tabular-nums [font-size:min(7cqw,20px)]"
+          >
             <span
-              className="inline-flex items-center gap-1 text-red-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
+              className="inline-flex shrink-0 items-center gap-[0.25em] whitespace-nowrap text-red-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
               title={`Attack ${card.atk}`}
             >
-              <Swords className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
-              {card.atk}
+              <Swords className="h-[1em] w-[1em] shrink-0" aria-hidden fill="currentColor" />
+              <span>{formatNumber(card.atk).replace(/,/g, '\u202f')}</span>
             </span>
             <span
-              className="inline-flex items-center gap-1 text-blue-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
+              className="inline-flex shrink-0 items-center gap-[0.25em] whitespace-nowrap text-blue-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
               title={
                 card.indexedOnly
                   ? 'Defense is measured when card details are loaded'
                   : `Defense ${card.def}`
               }
             >
-              <Shield className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
-              {card.indexedOnly ? '—' : card.def}
+              <Shield className="h-[1em] w-[1em] shrink-0" aria-hidden fill="currentColor" />
+              <span>{card.indexedOnly ? '—' : formatNumber(card.def).replace(/,/g, '\u202f')}</span>
             </span>
           </div>
         </div>
