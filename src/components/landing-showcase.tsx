@@ -40,7 +40,7 @@ export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }
     >
       <div className="landing-marquee flex w-max gap-4 py-2">
         {row.map((card) => (
-          <div key={card.id} className="w-40 shrink-0 sm:w-48">
+          <div key={card.id} className="landing-carousel-card w-[11.5rem] shrink-0 sm:w-[13.8rem]">
             <WikiCard card={card} interactive={false} action={null} />
           </div>
         ))}
@@ -185,10 +185,19 @@ function at(cards: readonly DisplayCard[], index: number): DisplayCard | null {
   return cards[index] ?? null;
 }
 
-function MiniCard({ card, className }: { card: DisplayCard | null; className?: string }) {
+function MiniCard({
+  card,
+  className,
+  size = 'default',
+}: {
+  card: DisplayCard | null;
+  className?: string;
+  size?: 'default' | 'large';
+}) {
   if (!card) return null;
+  const width = size === 'large' ? 'w-[11.7rem] sm:w-[13rem]' : 'w-36 sm:w-40';
   return (
-    <div className={cn('w-36 max-w-full sm:w-40', className)}>
+    <div className={cn(width, size === 'large' && 'landing-large-card', 'max-w-full', className)}>
       <WikiCard card={card} interactive={false} />
     </div>
   );
@@ -200,10 +209,22 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
   switch (kind) {
     case 'packs':
       return (
-        <div aria-hidden className="flex items-start justify-center">
-          <MiniCard card={at(cards, 0)} className="translate-x-8 -rotate-12" />
-          <MiniCard card={at(cards, 1)} className="z-10" />
-          <MiniCard card={at(cards, 2)} className="-translate-x-8 rotate-12" />
+        <div aria-hidden className="relative mx-auto h-[22rem] w-full max-w-[30rem] overflow-hidden">
+          <MiniCard
+            size="large"
+            card={at(cards, 0)}
+            className="absolute left-[4%] top-1/2 -translate-y-1/2 -rotate-12"
+          />
+          <MiniCard
+            size="large"
+            card={at(cards, 1)}
+            className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
+          />
+          <MiniCard
+            size="large"
+            card={at(cards, 2)}
+            className="absolute right-[4%] top-1/2 -translate-y-1/2 rotate-12"
+          />
         </div>
       );
     case 'album':

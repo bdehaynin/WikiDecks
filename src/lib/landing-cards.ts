@@ -5,29 +5,29 @@ import { RARITY_TIERS } from './scoring';
 export const LANDING_CARD_SELECTION = [
   { title: 'Blue-throated hillstar', group: 'birds' },
   { title: 'Lonicera tatarica', group: 'plants' },
-  { title: 'Juniperus communis', group: 'plants' },
+  { title: 'Venice Simplon-Orient-Express', group: 'transport' },
   { title: 'Coral reef', group: 'ecosystems' },
   { title: 'Violin', group: 'music' },
+  { title: 'Desert', group: 'landscapes' },
+  { title: 'Meteora', group: 'heritage' },
   { title: 'Parthenon', group: 'monuments' },
   { title: 'Zeus', group: 'mythology' },
-  { title: 'Mona Lisa', group: 'art' },
-  { title: 'Moon', group: 'space' },
 ] as const;
 
-/** Separate editorial cast for the twelve miniature cards in the feature rows. No birds. */
+/** Separate, rarity-balanced editorial cast for the twelve feature miniatures. */
 export const LANDING_FEATURE_TITLES = [
-  'Red panda',
-  'The Starry Night',
-  'Mount Fuji',
-  'Common sunflower',
-  'Croissant',
-  'Monarch butterfly',
-  'Golden Gate Bridge',
-  'Chess',
-  'Snow leopard',
+  'Cyllene (horse)',
+  'Clownfish',
+  'Mona Lisa',
+  'North Pennines',
+  'Juniperus communis',
+  'Glacier',
+  'NGC 3718',
+  'Mary Anning',
+  'TVR Tuscan Speed Six',
+  'Centered cube number',
   'The Great Wave off Kanagawa',
-  'Jellyfish',
-  'Taj Mahal',
+  'Croissant',
 ] as const;
 export const LANDING_CARD_TITLES = [
   ...LANDING_CARD_SELECTION.map((entry) => entry.title),
@@ -37,15 +37,24 @@ type LandingGroup = (typeof LANDING_CARD_SELECTION)[number]['group'];
 const GROUP_LIMITS: Record<LandingGroup, number> = {
   birds: 1,
   plants: 2,
-  art: 1,
+  transport: 1,
   music: 1,
   ecosystems: 1,
+  landscapes: 1,
+  heritage: 1,
   monuments: 1,
   mythology: 1,
-  space: 1,
+};
+const CAROUSEL_RARITY_LIMITS: Record<(typeof RARITY_TIERS)[number], number> = {
+  COMMON: 1,
+  PC: 1,
+  RARE: 1,
+  SUPER_RARE: 4,
+  ULTRA_RARE: 2,
+  LEGENDARY: 0,
 };
 
-/** Up to two genuine cards per rarity, with visual category caps across the whole carousel. */
+/** Balance the carousel toward lower tiers and cap repeated visual categories. */
 export function selectLandingCards(cards: readonly DisplayCard[]): DisplayCard[] {
   const byTitle = new Map(cards.map((card) => [card.wikiTitle, card]));
   const curated = LANDING_CARD_SELECTION.flatMap((entry) => {
@@ -56,10 +65,13 @@ export function selectLandingCards(cards: readonly DisplayCard[]): DisplayCard[]
     return [{ card, group: entry.group }];
   });
   const groups = new Map<LandingGroup, number>();
+  const rarities = new Map<(typeof RARITY_TIERS)[number], number>();
   const used = new Set<string>();
   const selected: DisplayCard[] = [];
-  for (let round = 0; round < 2; round += 1) {
+  const rounds = Math.max(...Object.values(CAROUSEL_RARITY_LIMITS));
+  for (let round = 0; round < rounds; round += 1) {
     for (const tier of RARITY_TIERS) {
+      if ((rarities.get(tier) ?? 0) >= CAROUSEL_RARITY_LIMITS[tier]) continue;
       const candidate = curated.find(
         ({ card, group }) =>
           card.rarity === tier &&
@@ -69,6 +81,7 @@ export function selectLandingCards(cards: readonly DisplayCard[]): DisplayCard[]
       if (!candidate) continue;
       used.add(candidate.card.wikiTitle);
       groups.set(candidate.group, (groups.get(candidate.group) ?? 0) + 1);
+      rarities.set(tier, (rarities.get(tier) ?? 0) + 1);
       selected.push(candidate.card);
     }
   }

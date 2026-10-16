@@ -31,9 +31,11 @@ export default async function HomePage() {
       <section className="min-w-0 bg-[#111815] px-5 pb-12 pt-7 sm:px-8 sm:pt-9 lg:px-[clamp(2.5rem,6vw,6rem)] lg:pb-16 lg:pt-10">
         <div className="mx-auto max-w-5xl">
           <LandingBrand />
-          <div className="mt-7 sm:mt-9">
-            <LandingHeroCarousel cards={carousel} />
-          </div>
+        </div>
+        <div className="-mx-5 mt-7 sm:-mx-8 sm:mt-9 lg:-mx-[clamp(2.5rem,6vw,6rem)]">
+          <LandingHeroCarousel cards={carousel} />
+        </div>
+        <div className="mx-auto max-w-5xl">
           <div className="mt-8 sm:mt-10">
             <LandingHero />
           </div>
