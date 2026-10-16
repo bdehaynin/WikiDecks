@@ -34,10 +34,8 @@ function card(wikiTitle: string, rarity: RarityTier, extra: Partial<DisplayCard>
 const RARITY_BY_TITLE: Record<string, RarityTier> = {
   'Blue-throated hillstar': 'COMMON',
   'NGC 3718': 'COMMON',
-  'Lonicera tatarica': 'PC',
   'North Pennines': 'PC',
   'Venice Simplon-Orient-Express': 'RARE',
-  'Juniperus communis': 'RARE',
   'Coral reef': 'SUPER_RARE',
   Violin: 'SUPER_RARE',
   Parthenon: 'ULTRA_RARE',
@@ -50,7 +48,7 @@ const RARITY_BY_TITLE: Record<string, RarityTier> = {
   Glacier: 'SUPER_RARE',
   'Mary Anning': 'SUPER_RARE',
   'TVR Tuscan Speed Six': 'RARE',
-  Jellyfish: 'RARE',
+  Jellyfish: 'ULTRA_RARE',
   'The Great Wave off Kanagawa': 'ULTRA_RARE',
   Croissant: 'ULTRA_RARE',
   'Periodic table': 'LEGENDARY',
@@ -107,7 +105,10 @@ describe('curated landing cards', () => {
     expect(new Set(all.map((value) => value.rarity))).toEqual(new Set(RARITY_TIERS));
   });
 
-  it('keeps the carousel editorial and uses only one bird', () => {
+  it('keeps the carousel editorial, uses only one bird, and excludes plants', () => {
+    expect(LANDING_CARD_SELECTION.some((entry) => /plant|tree/i.test(entry.group))).toBe(false);
+    expect(LANDING_CARD_SELECTION.map((entry) => entry.title)).not.toContain('Lonicera tatarica');
+    expect(LANDING_CARD_SELECTION.map((entry) => entry.title)).not.toContain('Juniperus communis');
     expect(LANDING_CARD_SELECTION.filter((entry) => entry.group === 'birds')).toHaveLength(1);
     for (const rejected of ['Donald Trump', 'Athena', 'Tough Call', 'Kitakami Mountains']) {
       expect(LANDING_CARD_SELECTION.map((entry) => entry.title)).not.toContain(rejected);
