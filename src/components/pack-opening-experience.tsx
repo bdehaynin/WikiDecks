@@ -37,6 +37,7 @@ import {
   playCardFlip,
   playLegendaryReveal,
   playPackOpen,
+  preloadPackSounds,
   startBackgroundMusic,
   stopBackgroundMusic,
 } from '@/lib/audio';
@@ -124,6 +125,16 @@ export function PackOpeningExperience({
   useEffect(() => setReducedMotion(prefersReducedMotion()), []);
   const use3D = is3DEligible && !webglFailed && !reducedMotion;
 
+  // Computed once per opening: drives both the tiered pack-rip sound and
+  // the best-pull caption at the foot of the stage.
+  const bestRarity = bestDeliveredRarity(opening.deliveredRarities) ?? 'COMMON';
+
+  // Warm the rarity-tiered WAVs (up to ~290KB apiece) as soon as the
+  // opening mounts, so the first rip/flip never stalls on a cold fetch.
+  useEffect(() => {
+    preloadPackSounds();
+  }, []);
+
   const total = opening.cards.length;
   function cardAt(position: number): DisplayCard | undefined {
     const card = opening.cards[position];
@@ -183,12 +194,14 @@ export function PackOpeningExperience({
   // Foil tear SFX lands exactly on the tearing phase (non-3D path only —
   // the 3D path plays it from `handle3DTearStart` instead, right on tap).
   useEffect(() => {
-    if (!use3D && phase === 'tearing') void playPackOpen();
+    if (!use3D && phase === 'tearing') void playPackOpen(bestRarity);
+    // bestRarity is derived from opening.deliveredRarities, already a dep.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, opening.seed, use3D]);
 
   // The 3D pack reports its own tear/open moments instead of a timer chain.
   function handle3DTearStart() {
-    void playPackOpen();
+    void playPackOpen(bestRarity);
   }
   function handle3DOpened() {
     setPhase('peeking');
@@ -233,9 +246,8 @@ export function PackOpeningExperience({
   );
 
   function stepSound(target: number) {
-    void (isLegendaryReveal(opening.deliveredRarities[target])
-      ? playLegendaryReveal()
-      : playCardFlip());
+    const rarity = opening.deliveredRarities[target];
+    void (isLegendaryReveal(rarity) ? playLegendaryReveal() : playCardFlip(rarity ?? 'COMMON'));
   }
 
   function showCard(position: number) {
@@ -414,6 +426,10 @@ export function PackOpeningExperience({
                       ? 'motion-safe:animate-stack-in-right'
                       : 'motion-safe:animate-stack-in-left',
                   )}
+                  // Legendary earns a slow, cinematic card turn that lasts as
+                  // long as the jingle (~3.3s) instead of the usual 520ms -
+                  // every other rarity keeps the stock timing untouched.
+                  style={legendaryActive ? { animationDuration: '3.3s' } : undefined}
                 >
                   <WikiCard
                     card={activeCard}
@@ -574,11 +590,17 @@ function LegendaryAura({ seed }: { seed: string }) {
   );
 }
 
-function bestPullLabel(opening: PackOpening): string {
+/** Highest-ranked tier in a pull, or `null` for an empty (never real) opening. */
+function bestDeliveredRarity(rarities: readonly RarityTier[]): RarityTier | null {
   let best: RarityTier | null = null;
-  for (const rarity of opening.deliveredRarities) {
+  for (const rarity of rarities) {
     if (!best || rarityRank(rarity) > rarityRank(best)) best = rarity;
   }
+  return best;
+}
+
+function bestPullLabel(opening: PackOpening): string {
+  const best = bestDeliveredRarity(opening.deliveredRarities);
   return best ? RARITY_LABELS[best] : '-';
 }
 
