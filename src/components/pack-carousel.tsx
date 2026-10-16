@@ -138,10 +138,11 @@ function StandardBoosterCover() {
   return (
     <div aria-hidden className="relative isolate aspect-[.64] w-full max-w-56 overflow-hidden">
       <PackOpener3D
-        frontSrc="/img/packs/standard-blue-front.png"
-        backSrc="/img/packs/standard-blue-back.png"
+        frontSrc="/img/packs/standard-iridescent-front.png"
+        backSrc="/img/packs/standard-iridescent-back.png"
         cardCount={5}
         interactive={false}
+        holo={0.6}
         className="h-full w-full"
       />
     </div>
