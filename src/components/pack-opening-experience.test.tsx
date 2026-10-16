@@ -287,6 +287,20 @@ describe('PackOpeningExperience', () => {
     ).toBeNull();
   });
 
+  it('keeps the browsed pack card flat until its details are opened', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    expect(screen.queryByTestId('card-glare')).toBeNull();
+  });
+
+  it('skips the ceremony straight to the stacked browser on demand', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /skip to cards/i }));
+    expect(
+      await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 }),
+    ).toBeDefined();
+  });
+
   it('disables previous on the first card and steps with arrows', async () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });

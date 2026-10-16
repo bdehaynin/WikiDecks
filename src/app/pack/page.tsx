@@ -98,13 +98,13 @@ export default async function PackPage({
     // strip, artwork, action and counter stack compactly. Opened results
     // scroll inside their own container instead. Desktop keeps the roomy
     // spaced layout.
-    <div className="flex h-[calc(100dvh-5rem)] flex-col gap-2 overflow-hidden md:h-auto md:gap-0 md:space-y-8 md:overflow-visible">
+    <div className="flex h-[calc(100dvh-5rem)] flex-col gap-1 overflow-hidden md:h-auto md:gap-0 md:space-y-5 md:overflow-visible">
       <header className="shrink-0 text-center">
         <h1 className="text-xl font-bold tracking-tight text-white md:text-2xl">Open a Pack</h1>
-        <p className="mt-0.5 text-xs text-slate-400 md:mt-1 md:text-sm">
+        <p className="mt-0 text-xs text-slate-400 md:mt-0.5 md:text-sm">
           Choose a booster and discover your next cards
         </p>
-        <div className="mt-1 md:mt-2">
+        <div className="mt-0.5 md:mt-1">
           <PackOddsModal tables={tables} />
         </div>
       </header>

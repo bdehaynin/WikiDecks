@@ -49,8 +49,8 @@ describe('profile showcase card presentation', () => {
       />,
     );
     expect(screen.getByText('Series of water waves')).toBeTruthy();
-    expect(screen.getByTestId('card-backplate')).toBeTruthy();
-    expect(container.querySelector('article')?.className).toContain('aspect-[5/7]');
+    expect(screen.getByTestId('card-pattern')).toBeTruthy();
+    expect(container.querySelector('article')?.parentElement?.className).toContain('aspect-[5/7]');
     expect(container.querySelector('article')?.className).toContain('ring-fuchsia-300/70');
     expect(await screen.findByTitle(/reveal this artwork/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /favorite/i })).toBeNull();

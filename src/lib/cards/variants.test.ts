@@ -2,8 +2,8 @@
  * lib/cards/variants.test.ts
  * ---------------------------------------------------------------------------
  * Unit tests for card variants: eligibility, the 5% full-art gate, the
- * 1-in-3,000 shiny gate, independence of the two rolls, and the shared-tag
- * rule behind trade-up inheritance.
+ * 1-in-3,000 shiny gate, independence of the two rolls, the Legendary-only
+ * star FX, and the shared-tag rule behind trade-up inheritance.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -12,14 +12,14 @@ import type { RarityTier } from '../scoring';
 import { RARITY_TIERS } from '../scoring';
 import {
   FULL_ART_CHANCE,
-  HOLO_BORDER_TIERS,
-  hasHolographicBorder,
+  hasStarFx,
   hasVariant,
   isFullArtEligible,
   rollCardVariant,
   sharedCollectionTag,
   SHINY_ODDS_ONE_IN,
   STANDARD_VARIANT,
+  STAR_FX_TIERS,
 } from './variants';
 
 describe('constants', () => {
@@ -42,25 +42,12 @@ describe('isFullArtEligible', () => {
   });
 });
 
-describe('hasHolographicBorder', () => {
-  it('holos SR and above on rarity alone', () => {
-    expect(HOLO_BORDER_TIERS).toEqual(['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY']);
-    for (const tier of ['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] as const) {
-      expect(hasHolographicBorder(tier, STANDARD_VARIANT)).toBe(true);
-    }
-  });
-
-  it('holos full-art and shiny cards at any tier', () => {
-    for (const tier of ['COMMON', 'PC', 'RARE'] as const) {
-      expect(hasHolographicBorder(tier, { isFullArt: true, isShiny: false })).toBe(true);
-      expect(hasHolographicBorder(tier, { isFullArt: false, isShiny: true })).toBe(true);
-      expect(hasHolographicBorder(tier, { isFullArt: true, isShiny: true })).toBe(true);
-    }
-  });
-
-  it('omits the wrapper for standard low-tier printings', () => {
-    for (const tier of ['COMMON', 'PC', 'RARE'] as const) {
-      expect(hasHolographicBorder(tier, STANDARD_VARIANT)).toBe(false);
+describe('hasStarFx', () => {
+  it('sparkles Legendary only, regardless of print treatment', () => {
+    expect(STAR_FX_TIERS).toEqual(['LEGENDARY']);
+    expect(hasStarFx('LEGENDARY')).toBe(true);
+    for (const tier of RARITY_TIERS.filter((tier) => tier !== 'LEGENDARY')) {
+      expect(hasStarFx(tier)).toBe(false);
     }
   });
 });

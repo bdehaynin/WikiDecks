@@ -136,7 +136,7 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
 /** The Standard Booster uses its real validated art instead of a procedural cover. */
 function StandardBoosterCover() {
   return (
-    <div aria-hidden className="relative isolate aspect-[.64] w-full max-w-56 overflow-hidden">
+    <div aria-hidden className="relative isolate aspect-[.64] w-full max-w-64 overflow-hidden">
       <PackOpener3D
         frontSrc="/img/packs/standard-blue-front.png"
         backSrc="/img/packs/standard-blue-back.png"
@@ -158,7 +158,7 @@ function PackCover({ item }: { item: CarouselItem }) {
     <div
       aria-hidden
       className={cn(
-        'relative isolate aspect-[.64] w-full max-w-56 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
+        'relative isolate aspect-[.64] w-full max-w-64 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
         style.background,
       )}
     >
@@ -235,12 +235,12 @@ export function PackCarousel({
   }
 
   return (
-    <div className="relative mx-auto w-full max-w-4xl" role="group" aria-label="Choose a booster">
+    <div className="relative mx-auto w-full max-w-5xl" role="group" aria-label="Choose a booster">
       {items.length === 0 ? null : (
         <>
           <div
             ref={stageRef}
-            className="relative isolate h-[18rem] touch-pan-y overflow-hidden sm:h-[27rem]"
+            className="relative isolate h-[20rem] touch-pan-y overflow-hidden sm:h-[32rem]"
             role="radiogroup"
             aria-label="Boosters"
             onTouchStart={(event) => {
@@ -301,7 +301,7 @@ export function PackCarousel({
                     transform: `translateX(calc(-50% + ${offset * 78}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
                   }}
                   className={cn(
-                    'absolute left-1/2 top-4 flex w-[42%] max-w-56 flex-col items-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] sm:top-6',
+                    'absolute left-1/2 top-4 flex w-[46%] max-w-64 flex-col items-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] sm:top-6',
                     active
                       ? 'z-20 opacity-100'
                       : visible

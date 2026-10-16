@@ -45,7 +45,7 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { createRandom, hashSeed, PACKS, rollPackRarities, type PackDefinition } from '@/lib/packs';
-import { ensurePackStock, mintPackDiscoveryCard } from '@/lib/server/pack-resolver';
+import { restockPackCatalogue } from '@/lib/server/pack-resolver';
 import type { CardVariant } from '@/lib/cards/variants';
 import { finalizePackLineup } from '@/lib/packs/generation';
 import {
@@ -153,59 +153,22 @@ export async function POST(request: Request) {
   //    makes a rigged (client-chosen) seed impossible.
   const seed = randomUUID();
 
-  // 4b. Fill stockless tiers and attempt one natural-rarity Wikipedia
-  //     discovery BEFORE the money transaction (network I/O must never hold
-  //     one open). These cards persist as ordinary rows and can only fill
-  //     slots whose requested rarity matches. The purchase record stores the
-  //     granted card ids alongside the seeded rarity rolls.
+  // 4b. Restock the catalogue in the background (top-ups for thin tiers
+  //     plus one fresh discovery for future packs). This opening deals from
+  //     local stock only, so the response never waits on Wikipedia; network
+  //     I/O also never holds the money transaction below open.
   const stockByTier = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
     RarityTier,
     number
   >;
   for (const card of catalogue) stockByTier[card.rarity] += 1;
   const requested = rollPackRarities(pack, createRandom(hashSeed(`${pack.id}:${seed}`)));
-  const { minted } = await ensurePackStock(requested, stockByTier);
-  const poolTitles = new Set(catalogue.map((card) => card.wikiTitle));
-  for (const card of minted) poolTitles.add(card.wikiTitle);
-  const discovery =
-    minted.find((card) => requested.includes(card.rarity)) ??
-    (await mintPackDiscoveryCard(requested, poolTitles));
-  const discoveryRow: CatalogueCard | undefined = discovery
-    ? {
-        id: discovery.id,
-        wikiTitle: discovery.wikiTitle,
-        displayTitle: discovery.displayTitle,
-        snippet: discovery.snippet,
-        isSensitive: discovery.isSensitive,
-        imageUrl: discovery.imageUrl,
-        customImageUrl: null,
-        pageUrl: discovery.pageUrl,
-        rarity: discovery.rarity,
-        atk: discovery.atk,
-        def: discovery.def,
-        pageviews: discovery.pageviews,
-        categories: discovery.categories,
-      }
-    : undefined;
-  const fullCatalogue: CatalogueCard[] = [
-    ...catalogue,
-    ...minted.map((card) => ({
-      id: card.id,
-      wikiTitle: card.wikiTitle,
-      displayTitle: card.displayTitle,
-      snippet: card.snippet,
-      isSensitive: card.isSensitive,
-      imageUrl: card.imageUrl,
-      customImageUrl: null,
-      pageUrl: card.pageUrl,
-      rarity: card.rarity,
-      atk: card.atk,
-      def: card.def,
-      pageviews: card.pageviews,
-      categories: card.categories,
-    })),
-    ...(discoveryRow && !minted.some((card) => card.id === discoveryRow.id) ? [discoveryRow] : []),
-  ];
+  void restockPackCatalogue(
+    requested,
+    { ...stockByTier },
+    new Set(catalogue.map((card) => card.wikiTitle)),
+  ).catch(() => undefined);
+  const fullCatalogue: CatalogueCard[] = catalogue;
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -230,14 +193,14 @@ export async function POST(request: Request) {
         return { kind: 'insufficient' as const };
       }
 
-      // 6. Roll the pack from the server-minted seed over the topped-up
+      // 6. Roll the pack from the server-minted seed over the local
       //    catalogue (drawn identically outside the transaction above).
       const {
         cards: drawn,
         deliveredRarities,
         requestedRarities,
         variants,
-      } = drawPack(pack, seed, fullCatalogue, discoveryRow);
+      } = drawPack(pack, seed, fullCatalogue);
 
       if (drawn.length === 0) {
         // Defensive: unreachable given the catalogue check above, but refund

@@ -13,16 +13,15 @@
  *
  * Draws bucket the whole catalogue by stored tier, so every bucket is
  * stocked on a healthy catalogue. A rolled tier can still come up empty
- * (scarce low tiers, thin catalogues): stockless rolled tiers top up from
- * Wikipedia first (`ensurePackStock`: bounded, natural-rarity matches only,
- * persisted as ordinary rows). A normally stocked pack also tries one fresh
- * article from Wikipedia when its natural rarity matches a rolled slot.
- * Whatever stays empty walks *down* the
- * ladder toward Common and records what was actually delivered
- * (`downgraded`). Walking down only keeps the advertised pack odds honest:
- * players never receive a rarer card than they paid odds for. When even
- * the walk finds nothing (no card at or below the request), the slot is
- * left empty rather than upgraded - short packs are honest, upgrades lie.
+ * (scarce low tiers, thin catalogues): the draw walks *down* the ladder
+ * toward Common and records what was actually delivered (`downgraded`).
+ * Restocking (top-ups for thin tiers plus one fresh Wikipedia discovery)
+ * runs in the background after dealing, so openings stay instant while the
+ * catalogue keeps growing for future packs. Walking down only keeps the
+ * advertised pack odds honest: players never receive a rarer card than
+ * they paid odds for. When even the walk finds nothing (no card at or
+ * below the request), the slot is left empty rather than upgraded - short
+ * packs are honest, upgrades lie.
  */
 
 // Deliberately *not* marked `server-only`: like `server/crafting.ts`, this
@@ -48,7 +47,7 @@ import {
 
 import { getPackDrawPool, type DisplayCard } from './cards';
 import { finalizePackLineup } from '@/lib/packs/generation';
-import { ensurePackStock, mintPackDiscoveryCard } from './pack-resolver';
+import { restockPackCatalogue } from './pack-resolver';
 
 export type { PackOpening } from '@/lib/packs';
 
@@ -133,15 +132,15 @@ async function dealWithTopUps(
   random: () => number,
   catalogue: { source: PackOpening['source']; notice: string | null },
 ): Promise<PackOpening> {
-  const { minted } = await ensurePackStock(requestedRarities, countStock(cards));
-  const pool = [...cards, ...minted];
-  const discoveryCard =
-    minted.find((card) => requestedRarities.includes(card.rarity)) ??
-    (await mintPackDiscoveryCard(requestedRarities, new Set(pool.map((card) => card.wikiTitle))));
-  if (discoveryCard && !pool.some((card) => card.id === discoveryCard.id)) {
-    pool.push(discoveryCard);
-  }
-  return dealFromRarities(pack, seed, requestedRarities, pool, random, catalogue, discoveryCard);
+  // Instant openings: deal from local stock only (walk-down for thin tiers,
+  // short packs stay honest), and restock the catalogue in the background
+  // for future packs. The response never waits on Wikipedia.
+  void restockPackCatalogue(
+    requestedRarities,
+    countStock(cards),
+    new Set(cards.map((card) => card.wikiTitle)),
+  ).catch(() => undefined);
+  return dealFromRarities(pack, seed, requestedRarities, cards, random, catalogue);
 }
 
 /**
@@ -215,23 +214,14 @@ function dealFromRarities(
   everyCard: DisplayCard[],
   random: () => number,
   catalogue: { source: PackOpening['source']; notice: string | null },
-  discoveryCard?: DisplayCard | null,
 ): PackOpening {
   const buckets = bucketByRarity(everyCard);
   const used = new Set<string>();
   const cards: DisplayCard[] = [];
   const deliveredRarities: RarityTier[] = [];
-  let discoveryUsed = false;
 
   for (const desired of requestedRarities) {
-    // Reserve one matching rolled tier for a freshly discovered article.
-    // Because its natural rarity must equal the rolled rarity, discovery
-    // cannot alter advertised odds or upgrade a card behind the scenes.
-    const drawn =
-      !discoveryUsed && discoveryCard?.rarity === desired
-        ? { card: discoveryCard, tier: desired }
-        : drawCard(desired, buckets, used, random);
-    if (drawn?.card.id === discoveryCard?.id) discoveryUsed = true;
+    const drawn = drawCard(desired, buckets, used, random);
     // An unfillable slot is skipped, not fatal: later requests still deal,
     // and the `downgraded` flag below records the shortfall honestly.
     if (!drawn) continue;
