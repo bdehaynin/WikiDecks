@@ -265,10 +265,12 @@ describe('PackOpeningExperience', () => {
     }
   });
 
-  it('starts sealed with an auto-cutting pack and mat pickers', () => {
+  it('starts sealed with an auto-cutting pack and a room-background picker', () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     expect(screen.getByRole('img', { name: /opening starter folio/i })).toBeDefined();
-    expect(screen.getByRole('group', { name: /play mat/i })).toBeDefined();
+    expect(screen.getByRole('group', { name: /room background/i })).toBeDefined();
+    // The play-mat picker is shelved for now.
+    expect(screen.queryByRole('group', { name: /play mat/i })).toBeNull();
   });
 
   it('auto-advances sealed into the stacked browser with no gestures', async () => {
@@ -353,10 +355,10 @@ describe('PackOpeningExperience', () => {
     expect(screen.getAllByRole('button', { name: /view details for/i })).toHaveLength(1);
   });
 
-  it('equips a mat persistently', () => {
+  it('equips a room background persistently', () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /neon cyberpunk/i }));
-    expect(window.localStorage.getItem('wikidecks:mat')).toBe('neon-cyberpunk');
+    fireEvent.click(screen.getByRole('button', { name: /spotlight/i }));
+    expect(window.localStorage.getItem('wikidecks:background')).toBe('spotlight');
   });
 
   it('bursts golden sparkles for SR+ pulls and stays quiet otherwise', async () => {
