@@ -108,7 +108,11 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           <option value="date-added">Date added</option>
         </select>
         {userTags.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter by tag"
+          >
             <button
               type="button"
               onClick={() => setTag(null)}
@@ -187,21 +191,9 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
               <li key={row.userCardId}>
                 <WikiCard
                   card={toDisplayCardFromInventory(row)}
+                  tags={row.tags}
                   onSelect={(selected) => setDetails(selected)}
                 />
-                {row.tags.length > 0 ? (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5 px-0.5">
-                    {row.tags.map((entry) => (
-                      <span
-                        key={entry}
-                        style={tagColorStyle(entry, tagColors)}
-                        className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
-                      >
-                        {stripTagHashes(entry)}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
               </li>
             ))}
           </ul>

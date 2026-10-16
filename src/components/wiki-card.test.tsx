@@ -250,3 +250,19 @@ describe('WikiCard holographic border', () => {
     expect(screen.queryByTestId('holo-border')).toBeNull();
   });
 });
+
+describe('gallery tags', () => {
+  it('shows two assigned tags on the face and an overflow count', () => {
+    render(<WikiCard card={testCard()} tags={['#History', 'Science', 'Greek antiquity']} />);
+    const tags = screen.getByLabelText('Card tags');
+    expect(tags.textContent).toBe('HistoryScience+1');
+    expect(screen.getByText('+1').getAttribute('title')).toBe('Greek antiquity');
+    expect(screen.getByText('History').closest('[data-testid="card-body"]')).toBeTruthy();
+  });
+  it('does not add an empty tag row or gallery tags to detail faces', () => {
+    const view = render(<WikiCard card={testCard()} tags={[]} />);
+    expect(screen.queryByLabelText('Card tags')).toBeNull();
+    view.rerender(<WikiCard card={testCard()} tags={['History']} size="lg" />);
+    expect(screen.queryByLabelText('Card tags')).toBeNull();
+  });
+});

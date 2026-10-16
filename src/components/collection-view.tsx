@@ -29,18 +29,7 @@ import { tagColorStyle } from '@/lib/tag-colors';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import {
-  BookMarked,
-  Check,
-  ListChecks,
-  Loader2,
-  LogIn,
-  Pencil,
-  Search,
-  Star,
-  Tag,
-  X,
-} from 'lucide-react';
+import { BookMarked, Check, ListChecks, Loader2, LogIn, Search, Star, Tag, X } from 'lucide-react';
 
 import {
   getCollection,
@@ -50,14 +39,13 @@ import {
   previewCommonDiscard,
   discardCommonCards,
   type CommonDiscardPreview,
-  setCardTags,
   setFavorite,
   type CollectionCard,
   type CollectionResponse,
 } from '@/lib/api-client';
 import { type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
-import { MAX_TAGS_PER_CARD, stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
+import { stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -125,7 +113,6 @@ export function CollectionView() {
   const [confirmBulkDust, setConfirmBulkDust] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [collection, setCollection] = useState<string | null>(null);
-  const [tagEditor, setTagEditor] = useState<CollectionCard | null>(null);
   const [details, setDetails] = useState<CollectionCard | null>(null);
 
   const [data, setData] = useState<CollectionResponse | null>(null);
@@ -708,6 +695,7 @@ export function CollectionView() {
                   ) : null}
                   <WikiCard
                     card={card}
+                    tags={card.tags}
                     onSelect={() => (multiSelect ? toggleStackSelection(stack) : setDetails(card))}
                     action={
                       multiSelect ? (
@@ -765,26 +753,6 @@ export function CollectionView() {
                       +{(card.ownedCopyCount ?? stack.copies.length) - 1}
                     </span>
                   ) : null}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">
-                    {card.tags.map((entry) => (
-                      <span
-                        key={entry}
-                        style={tagColorStyle(entry, tagColors)}
-                        className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
-                      >
-                        {stripTagHashes(entry)}
-                      </span>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setTagEditor(card)}
-                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-slate-500 ring-1 ring-inset ring-surface-border transition-colors hover:text-slate-200"
-                      aria-label={`Edit tags for ${card.displayTitle}`}
-                    >
-                      <Pencil className="h-3 w-3" aria-hidden />
-                      Tags
-                    </button>
-                  </div>
                 </li>
               );
             })}
@@ -895,17 +863,6 @@ export function CollectionView() {
           ownedCount={ownedCount}
         />
       )}
-
-      {tagEditor ? (
-        <TagEditorModal
-          card={tagEditor}
-          onClose={() => setTagEditor(null)}
-          onSaved={() => {
-            setTagEditor(null);
-            void load();
-          }}
-        />
-      ) : null}
 
       {bulkTagMode ? (
         <BulkTagModal
@@ -1197,118 +1154,6 @@ function BulkTagModal({
               : mode === 'add'
                 ? 'Add tag to selected cards'
                 : 'Remove tag from selected cards'}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function TagEditorModal({
-  card,
-  onClose,
-  onSaved,
-}: {
-  card: CollectionCard;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [draft, setDraft] = useState(card.tags.join(', '));
-  const [isSaving, setIsSaving] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const { notify } = useToast();
-
-  // Live counter, cleaned exactly like the server parses: hashes stripped,
-  // blanks dropped, case-insensitive dedupe. What you see is what stores.
-  const enteredTags = draft
-    .split(',')
-    .map((entry) => stripTagHashes(entry.trim()).trim().replace(/\s+/g, ' '))
-    .filter((entry) => entry.length > 0);
-  const enteredCount = new Set(enteredTags.map((entry) => entry.toLowerCase())).size;
-
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    setIsSaving(true);
-    setFeedback(null);
-    try {
-      const tags = draft
-        .split(',')
-        .map((entry) => entry.trim())
-        .filter((entry) => entry.length > 0);
-      const saved = await setCardTags(card.userCardId, tags);
-      // Adopt the server-normalised set so the UI shows exactly what stored.
-      setDraft(saved.tags.join(', '));
-      notify('Tags saved.', 'success');
-      onSaved();
-    } catch (cause) {
-      const message = errorMessage(cause, 'Could not save the tags.');
-      setFeedback(message);
-      notify(message);
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Edit tags for ${card.displayTitle}`}
-        className="panel w-full max-w-md space-y-4 p-5"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="truncate text-base font-semibold text-white">
-            Tags · {card.displayTitle}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
-          >
-            <X className="h-4 w-4" aria-hidden />
-          </button>
-        </div>
-        <form onSubmit={save} className="space-y-3">
-          <div>
-            <label
-              htmlFor="card-tags"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
-            >
-              Comma-separated tags (max 10, 24 chars each)
-            </label>
-            <input
-              id="card-tags"
-              type="text"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="trade-bait, deck fire"
-              maxLength={10 * (TAG_MAX_LENGTH + 2)}
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-            <p
-              className="mt-1 text-right font-mono text-[11px] tabular-nums text-slate-500"
-              aria-live="polite"
-            >
-              {enteredCount}/{MAX_TAGS_PER_CARD} tags
-            </p>
-          </div>
-          {feedback ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
-            >
-              {feedback}
-            </p>
-          ) : null}
-          <button type="submit" disabled={isSaving} className="btn-primary w-full">
-            {isSaving ? 'Saving…' : 'Save tags'}
           </button>
         </form>
       </div>

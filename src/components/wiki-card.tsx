@@ -6,6 +6,9 @@ import { Eye, EyeOff, Puzzle, Shield, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
+import { stripTagHashes } from '@/lib/tags';
+import { tagColorStyle } from '@/lib/tag-colors';
+import { useTagColors } from './tag-color-provider';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
 import { hasHolographicBorder, STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
@@ -157,6 +160,8 @@ interface WikiCardProps {
    * swap out - the one-liner slot doubles as the fallback.
    */
   size?: 'md' | 'lg';
+  /** Owned tags shown on gallery faces only; the detail panel handles editing. */
+  tags?: readonly string[];
 }
 
 /**
@@ -180,10 +185,13 @@ export function WikiCard({
   selectLabel,
   variant,
   size = 'md',
+  tags,
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
   const treatment = variant ?? card.variant ?? STANDARD_VARIANT;
   const selectable = typeof onSelect === 'function';
+  const { colors: tagColors } = useTagColors();
+  const galleryTags = size === 'md' ? (tags ?? []) : [];
 
   const shiny = treatment.isShiny;
   // Existing border decoration: shiny or base rarity SR and above. The
@@ -390,8 +398,31 @@ export function WikiCard({
             </p>
           ) : null}
 
-          {/* Raw Wikipedia categories stay in the data model (sets,
-              search, quiz content) but off the physical card face. */}
+          {galleryTags.length > 0 ? (
+            <div
+              aria-label="Card tags"
+              className="mt-1 flex min-w-0 shrink-0 items-center gap-1 [font-size:min(6cqw,10px)]"
+            >
+              {galleryTags.slice(0, 2).map((tag) => (
+                <span
+                  key={tag}
+                  title={stripTagHashes(tag)}
+                  style={tagColorStyle(tag, tagColors)}
+                  className="min-w-0 max-w-[48%] truncate rounded-full border px-1.5 py-0.5"
+                >
+                  {stripTagHashes(tag)}
+                </span>
+              ))}
+              {galleryTags.length > 2 ? (
+                <span
+                  className="shrink-0 text-slate-300"
+                  title={galleryTags.slice(2).map(stripTagHashes).join(', ')}
+                >
+                  +{galleryTags.length - 2}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* Scale from this card's width, including miniature/fanned previews, not the viewport. */}
           <div

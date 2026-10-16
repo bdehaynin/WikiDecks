@@ -310,7 +310,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
                   }
                   className="absolute right-3 top-3 z-10 h-5 w-5 accent-emerald-400"
                 />
-                <WikiCard card={card} action={null} />
+                <WikiCard card={card} tags={card.tags} action={null} />
               </label>
             ))}
           </div>

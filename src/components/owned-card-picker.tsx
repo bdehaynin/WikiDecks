@@ -207,13 +207,11 @@ export function OwnedCardPicker({
             <li key={card.userCardId} className="min-w-0">
               <WikiCard
                 card={card}
+                tags={card.tags}
                 action={null}
                 onSelect={busy ? undefined : () => onSelect(card)}
                 selectLabel={`Choose ${card.displayTitle}`}
               />
-              {card.tags.length ? (
-                <p className="mt-1 truncate text-xs text-slate-400">{card.tags.join(' · ')}</p>
-              ) : null}
             </li>
           ))}
         </ul>
