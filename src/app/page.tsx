@@ -24,21 +24,23 @@ export default async function HomePage() {
   const session = await getServerSession(authOptions);
   if (session?.user) redirect('/pack');
 
-  const cards = await getLandingCards();
+  const { carousel, features } = await getLandingCards();
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#090c0a] lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
       <section className="min-w-0 bg-[#111815] px-5 pb-12 pt-7 sm:px-8 sm:pt-9 lg:px-[clamp(2.5rem,6vw,6rem)] lg:pb-16 lg:pt-10">
         <div className="mx-auto max-w-5xl">
           <LandingBrand />
-          <div className="mt-7 sm:mt-9">
-            <LandingHeroCarousel cards={cards} />
-          </div>
+        </div>
+        <div className="-mx-5 mt-7 sm:-mx-8 sm:mt-9 lg:-mx-[clamp(2.5rem,6vw,6rem)]">
+          <LandingHeroCarousel cards={carousel} />
+        </div>
+        <div className="mx-auto max-w-5xl">
           <div className="mt-8 sm:mt-10">
             <LandingHero />
           </div>
           <div className="mt-10 sm:mt-14">
-            <LandingFeatures cards={cards} />
+            <LandingFeatures cards={features} />
           </div>
           <p className="mt-4 border-t border-white/10 pt-6 text-xs text-slate-500">
             Card data derived from{' '}
