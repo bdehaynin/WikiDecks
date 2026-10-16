@@ -214,7 +214,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-sm text-slate-400" role="status">
           {loading
-            ? 'Loading your cards�'
+            ? 'Loading your cards...'
             : `${inputs.length} of ${required} ${RARITY_LABELS[tier]} cards selected`}
         </p>
         <button
@@ -327,7 +327,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
                 disabled={loading}
                 onClick={() => void loadPanel(cards.length)}
               >
-                {loading ? 'Loading�' : 'Load more cards'}
+                {loading ? 'Loading...' : 'Load more cards'}
               </button>
             )}
             <button
@@ -376,7 +376,7 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
               onClick={() => void confirmTradeUp()}
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              {busy ? 'Exchanging cards�' : 'Confirm trade-up'}
+              {busy ? 'Exchanging cards...' : 'Confirm trade-up'}
             </button>
           </div>
         </ModalShell>
