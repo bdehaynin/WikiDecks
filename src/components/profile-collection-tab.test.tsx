@@ -93,9 +93,10 @@ describe('ProfileCollectionTab', () => {
     });
     render(<ProfileCollectionTab userId="u-pal" />);
     expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
-    // The tag shows twice: once as a card pill, once as a filter option.
-    expect(screen.getAllByText('#fire')).toHaveLength(2);
-    expect(screen.getByRole('option', { name: '#fire' })).toBeTruthy();
+    // The tag shows twice: once as a card pill, once as a filter pill - with
+    // no leading '#', unlike what the player typed when creating it.
+    expect(screen.getAllByText('fire')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'fire' })).toBeTruthy();
     expect(mockedInventory).toHaveBeenCalledWith(
       'u-pal',
       expect.objectContaining({ q: '', tag: null, category: null, limit: 60, offset: 0 }),

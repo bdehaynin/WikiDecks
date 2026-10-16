@@ -24,10 +24,12 @@ import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { stripTagHashes } from '@/lib/tags';
+import { tagColorStyle } from '@/lib/tag-colors';
 
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { EmptyState } from './empty-state';
+import { useTagColors } from './tag-color-provider';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 const PAGE_LIMIT = 60;
@@ -46,6 +48,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
   const [collection, setCollection] = useState<string | null>(null);
   const [sort, setSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
   const [details, setDetails] = useState<DisplayCard | null>(null);
+  const { colors: tagColors } = useTagColors();
 
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
@@ -105,19 +108,41 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           <option value="date-added">Date added</option>
         </select>
         {userTags.length > 0 ? (
-          <select
-            value={tag ?? ''}
-            onChange={(event) => setTag(event.target.value || null)}
-            aria-label="Filter by tag"
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          >
-            <option value="">All tags</option>
-            {userTags.map((entry) => (
-              <option key={entry} value={entry}>
-                #{stripTagHashes(entry)}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag">
+            <button
+              type="button"
+              onClick={() => setTag(null)}
+              aria-pressed={tag === null}
+              className={cn(
+                'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+                tag === null
+                  ? 'bg-white/10 text-white ring-slate-400'
+                  : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-slate-200',
+              )}
+            >
+              All tags
+            </button>
+            {userTags.map((entry) => {
+              const active = tag === entry;
+              return (
+                <button
+                  key={entry}
+                  type="button"
+                  onClick={() => setTag(entry)}
+                  aria-pressed={active}
+                  style={active ? undefined : tagColorStyle(entry, tagColors)}
+                  className={cn(
+                    'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+                    active
+                      ? 'bg-white/10 text-white ring-slate-400'
+                      : 'bg-surface-raised/60 ring-surface-border',
+                  )}
+                >
+                  {stripTagHashes(entry)}
+                </button>
+              );
+            })}
+          </div>
         ) : null}
         {userCollections.length > 0 ? (
           <select
@@ -169,9 +194,10 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
                     {row.tags.map((entry) => (
                       <span
                         key={entry}
+                        style={tagColorStyle(entry, tagColors)}
                         className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
                       >
-                        #{stripTagHashes(entry)}
+                        {stripTagHashes(entry)}
                       </span>
                     ))}
                   </div>
