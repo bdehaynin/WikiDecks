@@ -399,7 +399,6 @@ export function CollectionView() {
     variant: (card) => card.variant,
     inAuction: (card) => card.inAuction,
   });
-  const stackCopies = stacks.reduce((sum, stack) => sum + stack.copies.length, 0);
 
   // ------------------------------------------------------------- signed out
   if (status === 'loading') {
@@ -759,7 +758,7 @@ export function CollectionView() {
                     <span
                       aria-label={`${card.ownedCopyCount ?? stack.copies.length} copies`}
                       title={`${card.ownedCopyCount ?? stack.copies.length} copies in your collection`}
-                      className="absolute bottom-14 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
+                      className="absolute right-2 top-[calc(45%-1.5rem)] z-30 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
                     >
                       +{(card.ownedCopyCount ?? stack.copies.length) - 1}
                     </span>
@@ -770,9 +769,7 @@ export function CollectionView() {
           </ul>
 
           <p className="text-center text-xs text-slate-500">
-            Showing {formatNumber(stacks.length)} stack{stacks.length === 1 ? '' : 's'} (
-            {formatNumber(stackCopies)} {stackCopies === 1 ? 'copy' : 'copies'}) of{' '}
-            {formatNumber(ownedCount)} collected.
+            {formatNumber(stacks.length)} card{stacks.length === 1 ? '' : 's'} on this page
           </p>
           <nav aria-label="Collection pages" className="flex items-center justify-center gap-3">
             <button
