@@ -66,7 +66,7 @@ export function getCoinBundle(bundleId: string): CoinBundle | null {
 }
 
 /**
- * Instant booster recharge: 10 stockpiled packs for $1.99 USD.
+ * Instant booster recharge: 10 stockpiled packs for $1.49 USD.
  *
  * Unlike coin bundles this credits `User.freeBoosters` (capped at
  * `BOOSTER_CAP` - overflow is discarded, same as accrual), not coins. Sold
@@ -76,7 +76,7 @@ export function getCoinBundle(bundleId: string): CoinBundle | null {
 export const PACK_RECHARGE_PACKS = 10;
 
 /** Amount charged, in cents. */
-export const PACK_RECHARGE_PRICE_CENTS = 199;
+export const PACK_RECHARGE_PRICE_CENTS = 149;
 
 export const PACK_RECHARGE_LABEL = 'Booster Recharge';
 

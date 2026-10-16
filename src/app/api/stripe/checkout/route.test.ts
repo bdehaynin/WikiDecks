@@ -54,11 +54,15 @@ describe('Stripe checkout customer identity', () => {
   it.each(['packs', 'coins'] as const)(
     'enables local currency for %s while retaining the authoritative USD price',
     async (kind) => {
-      expect((await POST(request(kind))).status).toBe(201);
+      const response = await POST(request(kind));
+      expect(response.status).toBe(201);
+      if (kind === 'packs') {
+        expect(await response.json()).toMatchObject({ packs: 10, priceCents: 149 });
+      }
       const parameters = mocks.createCheckout.mock.calls[0]![0];
       expect(parameters.adaptive_pricing).toEqual({ enabled: true });
       expect(parameters.line_items[0].price_data.currency).toBe('usd');
-      expect(parameters.line_items[0].price_data.unit_amount).toBe(kind === 'packs' ? 199 : 249);
+      expect(parameters.line_items[0].price_data.unit_amount).toBe(kind === 'packs' ? 149 : 249);
       expect(parameters).not.toHaveProperty('payment_method_types');
     },
   );

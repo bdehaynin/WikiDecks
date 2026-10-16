@@ -5,7 +5,7 @@
  *
  * Body:
  *   { "kind": "coins", "bundleId": "coins-5500" }   one-time coin purchase
- *   { "kind": "packs" }                             10 stockpiled boosters, $1.99 USD
+ *   { "kind": "packs" }                             10 stockpiled boosters, $1.49 USD
  *   { "kind": "pro" }                               $7.99 USD/month subscription
  *
  * Returns `{ sessionId, url }`. The client redirects to `url`; no card data
@@ -160,7 +160,7 @@ export async function POST(request: Request) {
     }
 
     if (kind === 'packs') {
-      // Instant stockpile recharge: 10 boosters for $1.99 USD, one-time.
+      // Instant stockpile recharge: 10 boosters for $1.49 USD, one-time.
       // Priced inline via `price_data` (like the coin bundles) so no
       // dashboard price id is needed; the pack count credited comes from
       // `PACK_RECHARGE_PACKS` in the webhook, never from the request.

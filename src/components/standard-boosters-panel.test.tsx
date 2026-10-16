@@ -177,7 +177,7 @@ describe('StandardBoostersPanel exhausted state', () => {
     const cta = screen.getByRole('button', { name: /restock 10 packs/i });
     // House style: no em/en dashes anywhere in player-facing copy.
     expect(cta.textContent).not.toMatch(/[—–]/);
-    expect(cta.textContent).toContain('$1.99');
+    expect(cta.textContent).toContain('$1.49');
     fireEvent.click(cta);
     await act(async () => {});
     expect(mockedCheckout).toHaveBeenCalledWith('packs');
