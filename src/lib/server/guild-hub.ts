@@ -4,6 +4,9 @@ import { giftDayKey, GUILD_DESCRIPTION_MAX_LENGTH } from '@/lib/guilds';
 import { weeklyGuildBoard, weeklyGuildContributions } from './guild-weekly';
 import { hasBattleLockedCopy } from './battle-copy-lock';
 import { isTransactionConflict } from './transaction-errors';
+import { CARD_FACE_SELECT } from './card-face-select';
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import { cardSummary } from '@/lib/card-summary';
 
 export class GuildActionError extends Error {
   constructor(
@@ -30,7 +33,7 @@ export async function guildHub(userId: string) {
   const wishes = await prisma.guildWishlist.findMany({
     where: { guildId },
     include: {
-      card: { select: { id: true, displayTitle: true, rarity: true, atk: true, def: true } },
+      card: { select: { ...CARD_FACE_SELECT, customImageUrl: true } },
       user: { select: { username: true } },
     },
   });
@@ -107,12 +110,26 @@ export async function guildHub(userId: string) {
           receipts.some((r) => r.userId === w.userId) ||
           (receiver?.lastGiftDay === giftDayKey() && receiver.cardsReceivedToday >= 1);
         const copy = eligibleCopies.find((c) => c.cardId === w.cardId);
+        const artwork = resolveCardImage({
+          wikiTitle: w.card.wikiTitle,
+          customImageUrl: w.card.customImageUrl,
+          imageUrl: w.card.imageUrl,
+        });
         return {
           id: w.id,
           userId: w.userId,
           username: w.user.username,
           cardId: w.cardId,
           title: w.card.displayTitle,
+          wikiTitle: w.card.wikiTitle,
+          snippet: cardSummary(w.card.snippet),
+          imageUrl: artwork.url,
+          pageUrl:
+            w.card.pageUrl ??
+            `https://en.wikipedia.org/wiki/${encodeURIComponent(w.card.wikiTitle.replace(/ /g, '_'))}`,
+          pageviews: w.card.pageviews,
+          categories: w.card.categories,
+          isSensitive: w.card.isSensitive,
           rarity: w.card.rarity,
           atk: w.card.atk,
           def: w.card.def,

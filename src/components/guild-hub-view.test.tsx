@@ -1,16 +1,24 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
-import { getGuildHome, giftWishlistCard, manageGuild, joinGuild } from '@/lib/api-client';
+import {
+  getGuildHome,
+  getCatalogue,
+  giftWishlistCard,
+  manageGuild,
+  joinGuild,
+  setGuildWishlist,
+} from '@/lib/api-client';
 
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { id: 'self' } } }) }));
 vi.mock('@/lib/api-client', () => ({
   getGuildHome: vi.fn(),
+  getCatalogue: vi.fn(async () => ({ cards: [], totalCount: 0 })),
+  toDisplayCard: vi.fn((card) => ({ ...card, isFavorite: false, acquiredAt: null, degraded: [] })),
   manageGuild: vi.fn(async () => ({ ok: true })),
   giftWishlistCard: vi.fn(async () => ({})),
   joinGuild: vi.fn(async () => ({})),
-  getCatalogue: vi.fn(async () => ({ cards: [] })),
   setGuildWishlist: vi.fn(),
   leaveGuild: vi.fn(),
   errorMessage: (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback),
@@ -79,6 +87,13 @@ const home = {
         username: 'Friend',
         cardId: 'card',
         title: 'Earth',
+        wikiTitle: 'Earth',
+        snippet: 'Our home planet.',
+        imageUrl: null,
+        pageUrl: 'https://en.wikipedia.org/wiki/Earth',
+        pageviews: 1234,
+        categories: ['Planets'],
+        isSensitive: false,
         rarity: 'RARE',
         atk: 100,
         def: 200,
@@ -97,6 +112,43 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('guild dashboard flows', () => {
+  it('selects a catalogue card in a modal and saves only after confirmation', async () => {
+    vi.mocked(getCatalogue).mockResolvedValue({
+      cards: [
+        {
+          id: 'earth-card',
+          wikiTitle: 'Earth',
+          displayTitle: 'Earth',
+          snippet: 'Our home planet',
+          imageUrl: null,
+          pageUrl: 'https://en.wikipedia.org/wiki/Earth',
+          rarity: 'RARE',
+          rarityLabel: 'Rare',
+          raritySlug: 'rare',
+          atk: 100,
+          def: 200,
+          power: 300,
+          pageviews: 1234,
+          categories: [],
+          isSensitive: false,
+        },
+      ],
+      totalCount: 1,
+      returnedCount: 1,
+      countByRarity: { RARE: 1 },
+      suggestions: [],
+    } as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Set my request' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Choose a card' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Earth' }));
+    expect(setGuildWishlist).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(setGuildWishlist).toHaveBeenCalledWith('earth-card'));
+  });
+
   it('gives the spare to the selected wishlist request and refreshes', async () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={<p>Chat composer</p>} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Give a spare' }));
