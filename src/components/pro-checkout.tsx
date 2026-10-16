@@ -14,15 +14,9 @@
 
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { useState } from 'react';
-import { AlertCircle, Crown, Loader2, PackageOpen, Settings2 } from 'lucide-react';
+import { AlertCircle, Crown, Loader2, Settings2 } from 'lucide-react';
 
-import {
-  COIN_BUNDLES,
-  PACK_RECHARGE_BLURB,
-  PACK_RECHARGE_LABEL,
-  PACK_RECHARGE_PACKS,
-  PACK_RECHARGE_PRICE_CENTS,
-} from '@/lib/products';
+import { COIN_BUNDLES } from '@/lib/products';
 import { errorMessage, openBillingPortal, startCheckout } from '@/lib/api-client';
 import { usePlayer } from './player-provider';
 import { CurrencySelector, usePrices } from './price-provider';
@@ -73,12 +67,6 @@ export function ProCheckout() {
   const subscribe = () =>
     run('pro', async () => {
       const session = await startCheckout('pro');
-      redirectToSession(session.url);
-    });
-
-  const recharge = () =>
-    run('packs', async () => {
-      const session = await startCheckout('packs');
       redirectToSession(session.url);
     });
 
@@ -194,45 +182,6 @@ export function ProCheckout() {
             );
           })}
         </ul>
-      </section>
-
-      {/* --------------------------------------------- Booster recharge */}
-      <section aria-labelledby="booster-recharge">
-        <h2 id="booster-recharge" className="mb-3 text-lg font-semibold text-white">
-          Instant booster recharge
-        </h2>
-        <p className="mb-4 text-sm text-slate-400">
-          One-time purchase. Packs are added after payment is confirmed.
-        </p>
-        <div className="panel flex flex-col p-5 sm:flex-row sm:items-center sm:gap-6">
-          <div className="flex-1">
-            <h3 className="text-base font-semibold text-white">{PACK_RECHARGE_LABEL}</h3>
-            <p className="mt-0.5 text-xs text-slate-500">{PACK_RECHARGE_BLURB}</p>
-            <p className="mt-3 flex items-baseline gap-2">
-              <span className="font-mono text-lg tabular-nums text-emerald-300">
-                {PACK_RECHARGE_PACKS} boosters
-              </span>
-              <span className="font-mono text-sm tabular-nums text-slate-400">
-                {formatPrice(PACK_RECHARGE_PRICE_CENTS)}
-              </span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void recharge()}
-            disabled={pending !== null}
-            className="btn-primary mt-4 w-full sm:mt-0 sm:w-auto"
-          >
-            {pending === 'packs' ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <PackageOpen className="h-4 w-4" aria-hidden />
-            )}
-            {pending === 'packs'
-              ? 'Starting checkout…'
-              : `Recharge for ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
-          </button>
-        </div>
       </section>
     </div>
   );
