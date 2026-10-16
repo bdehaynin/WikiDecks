@@ -5,10 +5,10 @@ import { RARITY_TIERS, type RarityTier } from './scoring';
 export const LANDING_CARD_SELECTION = [
   { title: 'Blue-throated hillstar', group: 'birds' },
   { title: 'NGC 3718', group: 'galaxies' },
-  { title: 'Lonicera tatarica', group: 'plants' },
+  { title: 'Cyllene (horse)', group: 'horses' },
   { title: 'North Pennines', group: 'landscapes' },
   { title: 'Venice Simplon-Orient-Express', group: 'transport' },
-  { title: 'Juniperus communis', group: 'trees' },
+  { title: 'TVR Tuscan Speed Six', group: 'cars' },
   { title: 'Coral reef', group: 'ecosystems' },
   { title: 'Violin', group: 'music' },
   { title: 'Parthenon', group: 'monuments' },
@@ -19,12 +19,10 @@ export const LANDING_CARD_SELECTION = [
 
 /** Feature illustrations never reuse a subject shown in the carousel. */
 export const LANDING_FEATURE_TITLES = [
-  'Cyllene (horse)',
   'Clownfish',
   'Cleopatra',
   'Glacier',
   'Mary Anning',
-  'TVR Tuscan Speed Six',
   'Jellyfish',
   'The Great Wave off Kanagawa',
   'Croissant',
