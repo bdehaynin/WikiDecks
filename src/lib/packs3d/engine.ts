@@ -27,11 +27,25 @@ export interface PackEngineOptions {
   crimpTop?: number;
   crimpBottom?: number;
   cardCount?: number;
-  holo?: boolean;
+  /** `false` disables the shimmer; a number is its intensity (0..1, default 1). */
+  holo?: boolean | number;
+  /**
+   * Build only the front panel and skip loading `backSrc` entirely (reusing
+   * the front texture for `uBack`) — only when the pack can never rotate to
+   * show its back. Halves vertex count and drops a texture fetch/decode.
+   */
+  frontOnly?: boolean;
   onReady?: () => void;
   onFail?: (error: unknown) => void;
   /** Fired once the strip has fully torn free and is flung away. */
   onTornComplete?: () => void;
+}
+
+/** `false` -> 0, `true`/omitted -> 1 (full shimmer), a number passes through clamped. */
+function holoIntensity(holo: boolean | number | undefined): number {
+  if (holo === false) return 0;
+  if (holo === true || holo === undefined) return 1;
+  return Math.min(1, Math.max(0, holo));
 }
 
 const SPARK_COUNT = 240;
@@ -97,14 +111,18 @@ export class PackEngine {
       bulge: bulgeForCardCount(opts.cardCount ?? 10),
     };
 
+    // High-DPR screens already supersample plenty of edge smoothness into a
+    // capped render resolution, so MSAA there is wasted GPU time (the main
+    // mobile-fps cost this tunes away); lower-DPR screens still get it.
+    const rawPixelRatio = window.devicePixelRatio || 1;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: rawPixelRatio < 2,
       alpha: true,
       premultipliedAlpha: true,
       powerPreference: 'high-performance',
     });
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.pixelRatio = Math.min(rawPixelRatio, 1.5);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setClearColor(0, 0);
     canvas.addEventListener('webglcontextlost', this.handleContextLost);
@@ -138,9 +156,14 @@ export class PackEngine {
     const crinkle = opts.crinkleSrc ? load(opts.crinkleSrc) : createDefaultCrinkleTexture();
     crinkle.wrapS = crinkle.wrapT = THREE.RepeatWrapping;
 
+    // Front-only packs can never rotate to show a back face, so `uBack`
+    // reuses the front texture instead of fetching/decoding a second PNG.
+    const frontTexture = load(opts.frontSrc);
+    const backTexture = opts.frontOnly ? frontTexture : load(opts.backSrc);
+
     this.shared = {
-      uFront: { value: load(opts.frontSrc) },
-      uBack: { value: load(opts.backSrc) },
+      uFront: { value: frontTexture },
+      uBack: { value: backTexture },
       uCrinkle: { value: crinkle },
       uTime: { value: 0 },
       uCut: { value: 0 },
@@ -154,10 +177,10 @@ export class PackEngine {
       uCrimpTop: { value: this.shape.crimpTop },
       uCrimpBottom: { value: this.shape.crimpBottom },
       uCutV: { value: crimpSeamV(this.shape) },
-      uHolo: { value: opts.holo === false ? 0 : 1 },
+      uHolo: { value: holoIntensity(opts.holo) },
     };
 
-    const geometry = buildPackGeometry(this.shape);
+    const geometry = buildPackGeometry(this.shape, 64, opts.frontOnly ?? false);
     const makeMaterial = (lid: boolean) =>
       new THREE.ShaderMaterial({
         vertexShader: packVertexShader,
@@ -419,10 +442,12 @@ export class PackEngine {
 
     // If frames are consistently slow (low-power device, software fallback),
     // drop to a lower pixel ratio rather than let the tear animation stutter.
+    // The constructor already caps the starting ratio at 1.5, so there is
+    // only one step left to take here: down to 1.
     if (t.cut === 0 && !this.fling) {
       this.slowFrames = dt > 0.024 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
       if (this.slowFrames > 45 && this.pixelRatio > 1) {
-        this.pixelRatio = this.pixelRatio > 1.5 ? 1.5 : 1;
+        this.pixelRatio = 1;
         this.renderer.setPixelRatio(this.pixelRatio);
         this.resize(this.host.w, this.host.h);
         this.slowFrames = 0;

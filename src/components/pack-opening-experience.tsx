@@ -633,10 +633,11 @@ function Pack3DStage({
     <div className="flex flex-col items-center gap-3 px-4 py-6" aria-live="polite">
       <PackOpener3D
         ref={openerRef}
-        frontSrc="/img/packs/standard-blue-front.png"
-        backSrc="/img/packs/standard-blue-back.png"
+        frontSrc="/img/packs/standard-iridescent-front.png"
+        backSrc="/img/packs/standard-iridescent-back.png"
         gesture="tap"
         interactive={!autoOpen}
+        holo={0.6}
         cardCount={STANDARD_BOOSTER_CARD_COUNT}
         onReady={autoOpen ? () => openerRef.current?.tearOpen() : undefined}
         onTearStart={onTearStart}

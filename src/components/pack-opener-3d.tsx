@@ -40,8 +40,14 @@ export interface PackOpener3DProps {
   aspect?: number;
   /** How many cards are sealed inside — only affects how puffy the pack looks. */
   cardCount?: number;
-  /** Disable the holographic shimmer for a plain-foil variant. */
-  holo?: boolean;
+  /**
+   * Holographic shimmer intensity: `false` disables it, `true` (or omitted)
+   * is full strength, a number 0..1 tunes it in between. Lower it for art
+   * whose background reads bright overall - the shader's "bright pixel"
+   * foil bonus otherwise washes out across the whole face instead of just
+   * picking out highlights.
+   */
+  holo?: boolean | number;
   /**
    * `'drag'` (default): drag anywhere to rotate, swipe the top edge to tear.
    * `'tap'`: no rotation — a single click/tap anywhere plays the full tear
@@ -69,6 +75,17 @@ export interface PackOpener3DProps {
 const TEAR_BAND = 0.3; // top fraction of the element height that starts a tear gesture
 const TEAR_DISTANCE = 0.85; // fraction of element width for a full tear swipe
 
+// Programmatic tear (tap-to-open, or the imperative `tearOpen()` handle):
+// animated rather than snapped straight to `cut = 1`, so it reads as a tear
+// instead of a jump-cut. Eased in - slow at first as the foil resists, then
+// ripping through quickly - mirroring the drag gesture's own progression
+// from a real pointer, which this otherwise skips entirely.
+const TAP_TEAR_DURATION_MS = 380;
+
+function easeInCubic(t: number): number {
+  return t * t * t;
+}
+
 export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(function PackOpener3D(
   {
     frontSrc,
@@ -90,6 +107,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<PackEngine | null>(null);
+  const tearAnimationFrame = useRef(0);
   const gesture = useRef<{
     mode: 'rotate' | 'tear' | null;
     startX: number;
@@ -100,6 +118,11 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   }>({ mode: null, startX: 0, startY: 0, dir: null, cut: 0, torn: false });
   const callbacks = useRef({ onOpened, onTearStart, onReady, onFail });
   callbacks.current = { onOpened, onTearStart, onReady, onFail };
+
+  // A pack that can never be dragged to rotate (no pointer handling at all,
+  // or the single-tap gesture) will also never show its back face, so the
+  // engine can skip loading a separate back texture and build half the mesh.
+  const frontOnly = !interactive || gestureMode === 'tap';
 
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -115,6 +138,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
         aspect,
         cardCount,
         holo,
+        frontOnly,
         onReady: () => callbacks.current.onReady?.(),
         onFail: (error) => callbacks.current.onFail?.(error),
         onTornComplete: () => callbacks.current.onOpened?.(),
@@ -135,6 +159,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
 
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(tearAnimationFrame.current);
       engine.dispose();
       engineRef.current = null;
     };
@@ -144,7 +169,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   }, []);
 
   // Re-skinning (new art) rebuilds the engine rather than trying to hot-swap textures.
-  const skinKey = `${frontSrc}|${backSrc}|${crinkleSrc ?? ''}|${aspect}|${cardCount}|${holo}`;
+  const skinKey = `${frontSrc}|${backSrc}|${crinkleSrc ?? ''}|${aspect}|${cardCount}|${holo}|${frontOnly}`;
   const lastSkinKey = useRef(skinKey);
   useEffect(() => {
     if (lastSkinKey.current === skinKey) return;
@@ -153,6 +178,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     const canvas = canvasRef.current;
     const old = engineRef.current;
     if (!host || !canvas || !old) return;
+    cancelAnimationFrame(tearAnimationFrame.current);
     old.dispose();
     const engine = new PackEngine(canvas, {
       frontSrc,
@@ -161,6 +187,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       aspect,
       cardCount,
       holo,
+      frontOnly,
       onReady: () => callbacks.current.onReady?.(),
       onFail: (error) => callbacks.current.onFail?.(error),
       onTornComplete: () => callbacks.current.onOpened?.(),
@@ -174,7 +201,17 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
 
   function playTearOpen(dir: 1 | -1 = 1) {
     callbacks.current.onTearStart?.();
-    engineRef.current?.setTear(1, dir, 1, true);
+    const start = performance.now();
+    const step = (now: number) => {
+      const engine = engineRef.current;
+      if (!engine) return; // disposed mid-animation - nothing left to drive
+      const linear = Math.min(1, (now - start) / TAP_TEAR_DURATION_MS);
+      const progress = easeInCubic(linear);
+      const torn = linear >= 1;
+      engine.setTear(progress, dir, progress, torn);
+      if (!torn) tearAnimationFrame.current = requestAnimationFrame(step);
+    };
+    tearAnimationFrame.current = requestAnimationFrame(step);
   }
 
   function pointerDown(event: React.PointerEvent<HTMLDivElement>) {
