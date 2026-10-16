@@ -1,5 +1,6 @@
 import { normalizeTag } from './tags';
-const PALETTE = [
+/** Preset swatches offered when picking a tag color - the same set the hash fallback draws from. */
+export const PALETTE = [
   '#f472b6',
   '#a78bfa',
   '#60a5fa',

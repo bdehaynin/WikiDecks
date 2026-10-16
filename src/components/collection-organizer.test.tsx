@@ -22,9 +22,9 @@ it('shows distinct totals and renames an existing tag using the original name', 
   render(<CollectionOrganizer stats={stats} onChanged={changed} />);
   expect(screen.getByText('10 copies · 8 unique · 2 extra copies')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Manage tags' }));
-  fireEvent.change(screen.getByLabelText('Existing tag'), { target: { value: 'History' } });
+  fireEvent.click(screen.getByRole('button', { name: /History/ }));
   fireEvent.change(screen.getByLabelText('Tag name'), { target: { value: 'Civilizations' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Rename tag' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
   await waitFor(() =>
     expect(manageCollection).toHaveBeenCalledWith({
       scope: 'tag',
@@ -40,7 +40,7 @@ it('confirms tag deletion with the affected copy count', async () => {
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   render(<CollectionOrganizer stats={stats} onChanged={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Manage tags' }));
-  fireEvent.change(screen.getByLabelText('Existing tag'), { target: { value: 'History' } });
+  fireEvent.click(screen.getByRole('button', { name: /History/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete tag' }));
   expect(confirm).toHaveBeenCalledWith('Delete “History”? It will be removed from 2 card copies.');
   expect(manageCollection).not.toHaveBeenCalled();
