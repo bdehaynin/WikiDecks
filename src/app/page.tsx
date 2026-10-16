@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 
 import { authOptions } from '@/lib/auth';
-import { getCatalogueCards } from '@/lib/server/cards';
+import { getLandingCards } from '@/lib/server/cards';
 
 import { AuthForm } from '@/components/auth-form';
 import {
@@ -24,7 +24,7 @@ export default async function HomePage() {
   const session = await getServerSession(authOptions);
   if (session?.user) redirect('/pack');
 
-  const catalogue = await getCatalogueCards(24);
+  const cards = await getLandingCards();
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#090c0a] lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
@@ -32,13 +32,13 @@ export default async function HomePage() {
         <div className="mx-auto max-w-5xl">
           <LandingBrand />
           <div className="mt-7 sm:mt-9">
-            <LandingHeroCarousel cards={catalogue.cards} />
+            <LandingHeroCarousel cards={cards} />
           </div>
           <div className="mt-8 sm:mt-10">
             <LandingHero />
           </div>
           <div className="mt-10 sm:mt-14">
-            <LandingFeatures cards={catalogue.cards} />
+            <LandingFeatures cards={cards} />
           </div>
           <p className="mt-4 border-t border-white/10 pt-6 text-xs text-slate-500">
             Card data derived from{' '}
