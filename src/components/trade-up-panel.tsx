@@ -379,7 +379,8 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
       {result ? (
         <div className="space-y-2">
           <p role="status" className="text-center text-sm text-slate-300">
-            {result.inheritedTag ? <>The {result.inheritedTag} collection provides: </> : null}
+            You traded {result.consumedCount} {RARITY_LABELS[tier]} card
+            {result.consumedCount === 1 ? '' : 's'} for 1 {result.reward.rarityLabel} card:{' '}
             <span className="font-semibold text-white">{result.reward.displayTitle}</span>{' '}
             <span className="font-mono tabular-nums text-amber-300">
               ({formatNumber(result.reward.power)} power)
