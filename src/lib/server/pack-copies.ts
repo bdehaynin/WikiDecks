@@ -14,7 +14,7 @@ export function planPackCopies<T extends { id: string }>(
       id: card.userCardId,
       userId,
       cardId: card.id,
-      isFullArt: variants[index]?.isFullArt ?? false,
+      isFullArt: false,
       isShiny: variants[index]?.isShiny ?? false,
     })),
   };

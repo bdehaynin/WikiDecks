@@ -15,7 +15,7 @@ vi.mock('@/lib/prisma', () => {
   return { prisma: { ...tx, $transaction: vi.fn((run) => run(tx)) } };
 });
 import { resolveShowcase, updateShowcase } from './showcase';
-it('preserves sensitive flags and owned printing variants without loading full article text', () => {
+it('preserves sensitive flags and shiny while ignoring retired Full Art', () => {
   const input: Parameters<typeof resolveShowcase>[0] = {
     storedIds: ['', 'copy'],
     slots: 5,
@@ -51,7 +51,7 @@ it('preserves sensitive flags and owned printing variants without loading full a
     userCardId: 'copy',
     snippet: 'Short summary',
     isSensitive: true,
-    variant: { isFullArt: true, isShiny: true },
+    variant: { isFullArt: false, isShiny: true },
     pageUrl: 'https://en.wikipedia.org/wiki/Example%20article',
   });
   expect(result.cards[0]).not.toHaveProperty('extract');

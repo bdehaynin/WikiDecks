@@ -187,14 +187,14 @@ describe('WikiCard artwork viewport', () => {
     expect(backplate.getAttribute('style')).toContain('legendary.png');
   });
 
-  it('skips the backplate layer on full-art printings', () => {
+  it('renders legacy Full Art as a regular printing', () => {
     render(
       <WikiCard
         card={testCard({ imageUrl: 'https://example.com/ada.jpg' })}
         variant={{ isFullArt: true, isShiny: false }}
       />,
     );
-    expect(screen.queryByTestId('card-backplate')).toBeNull();
+    expect(screen.getByTestId('card-backplate')).toBeTruthy();
   });
 
   it('keeps the grey placeholder for standard printings without artwork', () => {
@@ -205,17 +205,16 @@ describe('WikiCard artwork viewport', () => {
     ).toBeTruthy();
   });
 
-  it('paints the rarity background for full-art cards without artwork', () => {
+  it('uses the regular placeholder for legacy Full Art without artwork', () => {
     render(
       <WikiCard
         card={testCard({ imageUrl: null, rarity: 'LEGENDARY' })}
         variant={{ isFullArt: true, isShiny: false }}
       />,
     );
-    const fallback = screen.getByTestId('artwork-fallback-rarity');
-    expect(fallback.getAttribute('style')).toMatch(/legendary\.png/);
-    // Readability: the full-art scrim still overlays the face.
-    expect(screen.getByTestId('full-art-scrim')).toBeTruthy();
+    expect(screen.getByTestId('artwork-fallback')).toBeTruthy();
+    expect(screen.queryByTestId('full-art-scrim')).toBeNull();
+    expect(screen.queryByTestId('variant-full-art')).toBeNull();
   });
 });
 
@@ -225,14 +224,14 @@ describe('WikiCard holographic border', () => {
     expect(screen.getByTestId('holo-border')).toBeTruthy();
   });
 
-  it('holos full-art and shiny cards at any tier', () => {
+  it('ignores the legacy Full Art border but preserves shiny', () => {
     render(
       <WikiCard
         card={testCard({ rarity: 'COMMON' })}
         variant={{ isFullArt: true, isShiny: false }}
       />,
     );
-    expect(screen.getByTestId('holo-border')).toBeTruthy();
+    expect(screen.queryByTestId('holo-border')).toBeNull();
     cleanup();
     render(
       <WikiCard

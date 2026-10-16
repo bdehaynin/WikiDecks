@@ -284,12 +284,11 @@ model UserCard {
   userId     String
   cardId     String
   isFavorite Boolean  @default(false)
-  /// Full-art aesthetic variant, rolled at pull time (5% of eligible SR+).
-  /// Per-copy, not per-card: two players pulling the same article roll
-  /// independently. Rendered as a full-bleed treatment in `WikiCard`.
+  /// Retired Full Art flag retained for compatibility with existing copies.
+  /// New rewards always store false; renderers ignore legacy true values.
   isFullArt  Boolean  @default(false)
   /// Shiny aesthetic variant, rolled at pull time (1 in 3,000 per card).
-  /// Per-copy like `isFullArt`; rendered as an inverted-palette foil.
+  /// Per-copy; rendered as an inverted-palette foil.
   isShiny    Boolean  @default(false)
   /// True while the copy backs an ACTIVE auction. Set on listing, cleared
   /// on cancel/settle/buyout — the explicit escrow lock behind the

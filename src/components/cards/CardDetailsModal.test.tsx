@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DisplayCard } from '@/lib/card-types';
 import { ARTWORK_OVERRIDES } from '@/lib/artwork-overrides';
 import { WikiCard } from '@/components/wiki-card';
-import { FullArtCard, ShinyCard } from './card-variants';
+import { ShinyCard } from './card-variants';
 import { CardDetailsModal } from './card-details-modal';
 
 vi.mock('@/lib/api-client', () => {
@@ -733,15 +733,15 @@ describe('card variants', () => {
     expect(screen.queryByTestId('shiny-foil')).toBeNull();
   });
 
-  it('renders full art with its scrim badge and contrast overlay', () => {
+  it('ignores legacy Full Art in card details', () => {
     render(
       <WikiCard
         card={{ ...testCard(), rarity: 'SUPER_RARE', rarityLabel: 'Super Rare' }}
         variant={{ isFullArt: true, isShiny: false }}
       />,
     );
-    expect(screen.getByTestId('variant-full-art')).toBeDefined();
-    expect(screen.getByTestId('full-art-scrim')).toBeDefined();
+    expect(screen.queryByTestId('variant-full-art')).toBeNull();
+    expect(screen.queryByTestId('full-art-scrim')).toBeNull();
     expect(screen.queryByTestId('shiny-foil')).toBeNull();
   });
 
@@ -752,11 +752,8 @@ describe('card variants', () => {
     expect(screen.queryByTestId('full-art-scrim')).toBeNull();
   });
 
-  it('composes both treatments through the named pipelines', () => {
+  it('preserves the shiny preset', () => {
     const card = { ...testCard(), imageUrl: 'https://example.com/art.jpg' };
-    render(<FullArtCard card={card} />);
-    expect(screen.getByTestId('variant-full-art')).toBeDefined();
-    cleanup();
     render(<ShinyCard card={card} />);
     expect(screen.getByTestId('variant-shiny')).toBeDefined();
     expect(screen.getByTestId('shiny-foil')).toBeDefined();

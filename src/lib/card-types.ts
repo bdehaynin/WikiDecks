@@ -59,7 +59,7 @@ export interface DisplayCard {
    */
   isSensitive?: boolean;
   /**
-   * Pull treatment (full-art / shiny). Present on freshly opened cards and
+   * Pull treatment (shiny; legacy Full Art flags are ignored). Present on freshly opened cards and
    * owned copies; absent on catalogue rows that never rolled one. Renderers
    * treat a missing variant as the standard printing.
    */

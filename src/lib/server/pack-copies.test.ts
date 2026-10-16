@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { planPackCopies } from './pack-copies';
 
 describe('planPackCopies', () => {
-  it('keeps different treatments and unique owned IDs for duplicate article pulls', () => {
+  it('strips legacy Full Art on grants and retains shiny and unique owned IDs', () => {
     const plan = planPackCopies(
       'owner',
       [{ id: 'same' }, { id: 'same' }],
@@ -16,7 +16,7 @@ describe('planPackCopies', () => {
       id: plan.cards[0]!.userCardId,
       userId: 'owner',
       cardId: 'same',
-      isFullArt: true,
+      isFullArt: false,
       isShiny: false,
     });
     expect(plan.data[1]).toMatchObject({

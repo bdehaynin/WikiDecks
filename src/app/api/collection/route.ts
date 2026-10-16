@@ -229,7 +229,7 @@ export async function GET(request: Request) {
               ? 'Auction'
               : (locks.find((l) => l.userCardId === row.id)?.reason ?? null),
           // Pull treatment of this copy (rolled at open time).
-          variant: { isFullArt: row.isFullArt, isShiny: row.isShiny },
+          variant: { isFullArt: false, isShiny: row.isShiny },
           tags: row.tags,
           acquiredAt: row.acquiredAt.toISOString(),
         };
