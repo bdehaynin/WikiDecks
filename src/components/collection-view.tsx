@@ -526,27 +526,58 @@ export function CollectionView() {
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="collection-tag"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
-            >
+          <div className="min-w-[10rem]">
+            <span className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400">
               Tag
-            </label>
-            <select
-              id="collection-tag"
-              value={tag ?? ''}
-              onChange={(event) => setTag(event.target.value || null)}
-              className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="">All tags</option>
-              <option value="__UNTAGGED__">Untagged</option>
-              {userTags.map((entry) => (
-                <option key={entry} value={entry}>
-                  #{stripTagHashes(entry)}
-                </option>
-              ))}
-            </select>
+            </span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by tag">
+              <button
+                type="button"
+                onClick={() => setTag(null)}
+                aria-pressed={tag === null}
+                className={cn(
+                  'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+                  tag === null
+                    ? 'bg-white/10 text-white ring-slate-400'
+                    : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-slate-200',
+                )}
+              >
+                All tags
+              </button>
+              <button
+                type="button"
+                onClick={() => setTag('__UNTAGGED__')}
+                aria-pressed={tag === '__UNTAGGED__'}
+                className={cn(
+                  'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+                  tag === '__UNTAGGED__'
+                    ? 'bg-white/10 text-white ring-slate-400'
+                    : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-slate-200',
+                )}
+              >
+                Untagged
+              </button>
+              {userTags.map((entry) => {
+                const active = tag === entry;
+                return (
+                  <button
+                    key={entry}
+                    type="button"
+                    onClick={() => setTag(entry)}
+                    aria-pressed={active}
+                    style={active ? undefined : tagColorStyle(entry, tagColors)}
+                    className={cn(
+                      'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+                      active
+                        ? 'bg-white/10 text-white ring-slate-400'
+                        : 'bg-surface-raised/60 ring-surface-border',
+                    )}
+                  >
+                    {stripTagHashes(entry)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div>
@@ -741,7 +772,7 @@ export function CollectionView() {
                         style={tagColorStyle(entry, tagColors)}
                         className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
                       >
-                        #{stripTagHashes(entry)}
+                        {stripTagHashes(entry)}
                       </span>
                     ))}
                     <button
@@ -1152,7 +1183,7 @@ function BulkTagModal({
             >
               {tags.map((tag) => (
                 <option key={tag} value={tag}>
-                  #{stripTagHashes(tag)}
+                  {stripTagHashes(tag)}
                 </option>
               ))}
             </select>

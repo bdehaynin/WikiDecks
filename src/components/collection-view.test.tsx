@@ -198,9 +198,7 @@ it('pages in groups of 50 and resets to the first page when filtering untagged c
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(await screen.findByText('Page 2 / 3')).toBeTruthy();
   expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50 }));
-  fireEvent.change(document.getElementById('collection-tag')!, {
-    target: { value: '__UNTAGGED__' },
-  });
+  fireEvent.click(screen.getByRole('button', { name: 'Untagged' }));
   await waitFor(() =>
     expect(mocks.load).toHaveBeenLastCalledWith(
       expect.objectContaining({ untagged: true, offset: 0 }),
