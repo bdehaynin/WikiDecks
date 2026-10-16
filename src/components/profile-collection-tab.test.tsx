@@ -44,6 +44,8 @@ function inventoryCard(userCardId: string, title: string, tags: string[] = []) {
   return {
     userCardId,
     side: 'SENDER' as const,
+    isShiny: false,
+    lockReason: null,
     acquiredAt: new Date().toISOString(),
     tags,
     card: {

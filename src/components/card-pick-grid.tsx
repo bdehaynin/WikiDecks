@@ -26,6 +26,7 @@ export interface CardPickEntry {
   /** `#n` tag when the same card appears more than once in its list. */
   copyTag: string | null;
   face: DisplayCard;
+  disabledReason?: string | null;
 }
 
 export function CardPickGrid({
@@ -50,6 +51,7 @@ export function CardPickGrid({
     <ul className="grid max-h-96 grid-cols-2 gap-3 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border sm:grid-cols-3 lg:grid-cols-4">
       {entries.map((entry) => {
         const active = selected.has(entry.userCardId);
+        const disabled = Boolean(entry.disabledReason);
         return (
           <li key={entry.userCardId} className="relative min-w-0">
             <button
@@ -57,13 +59,24 @@ export function CardPickGrid({
               onClick={() => onToggle(entry.userCardId)}
               aria-pressed={active}
               aria-label={`${entry.displayTitle}${entry.copyTag ? ` ${entry.copyTag}` : ''}`}
+              disabled={disabled}
+              title={entry.disabledReason ?? undefined}
               className={cn(
-                'block w-full rounded-2xl ring-2 ring-offset-2 ring-offset-surface-sunken transition',
+                'block w-full rounded-2xl ring-2 ring-offset-2 ring-offset-surface-sunken transition disabled:cursor-not-allowed disabled:opacity-50',
                 active ? 'ring-emerald-400' : 'ring-transparent hover:ring-slate-500',
               )}
             >
               <WikiCard card={entry.face} interactive={false} action={null} />
             </button>
+            {disabled ? (
+              <span className="absolute inset-x-2 bottom-2 rounded bg-black/75 px-2 py-1 text-center text-[10px] text-slate-200">
+                {entry.disabledReason === 'Favorite'
+                  ? 'Favorite cards are protected'
+                  : entry.disabledReason === 'Auction'
+                    ? 'Listed for auction'
+                    : 'Already in a pending trade'}
+              </span>
+            ) : null}
             {active ? (
               <span
                 aria-hidden

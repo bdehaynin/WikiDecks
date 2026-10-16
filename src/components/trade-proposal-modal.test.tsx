@@ -14,6 +14,9 @@ import { TradeProposalModal } from './trade-proposal-modal';
 
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ coins: 500 }) }));
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: { user: { id: 'u-me' } }, status: 'authenticated' }),
+}));
 
 vi.mock('next/image', () => ({
   default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
@@ -27,6 +30,7 @@ vi.mock('@/lib/api-client', () => ({
   counterTrade: vi.fn(),
   getCollection: vi.fn(),
   getPublicInventory: vi.fn(),
+  listWishlist: vi.fn().mockResolvedValue({ cards: [] }),
   toDisplayCardFromInventory: (row: {
     card: Record<string, unknown>;
     acquiredAt: string | null;
@@ -40,12 +44,19 @@ vi.mock('@/lib/api-client', () => ({
   }),
 }));
 
-import { counterTrade, createTrade, getCollection, getPublicInventory } from '@/lib/api-client';
+import {
+  counterTrade,
+  createTrade,
+  getCollection,
+  getPublicInventory,
+  listWishlist,
+} from '@/lib/api-client';
 
 const mockedCollection = vi.mocked(getCollection);
 const mockedInventory = vi.mocked(getPublicInventory);
 const mockedCreate = vi.mocked(createTrade);
 const mockedCounter = vi.mocked(counterTrade);
+const mockedWishlist = vi.mocked(listWishlist);
 
 function ownCard(id: string, title: string): CollectionCard {
   return {
@@ -78,6 +89,8 @@ function theirCard(id: string, title: string): PublicInventoryCard {
   return {
     userCardId: `their-${id}`,
     side: 'SENDER',
+    isShiny: false,
+    lockReason: null,
     acquiredAt: null,
     tags: [],
     card: {
@@ -123,6 +136,7 @@ function loadBoards() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedWishlist.mockResolvedValue({ user: { id: 'u-me', username: 'Me' }, cards: [] });
   loadBoards();
 });
 
@@ -173,6 +187,66 @@ describe('TradeProposalModal', () => {
       }),
     );
     expect(onCreated).toHaveBeenCalled();
+  });
+
+  it('allows a WikiCoins-only offer without requiring card selections', async () => {
+    mockedCreate.mockResolvedValue({ trade: { id: 't-coins' } });
+    const onCreated = vi.fn();
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={onCreated}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText(/add wikicoins/i), { target: { value: '50' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
+    await act(async () => {});
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ senderCardIds: [], receiverCardIds: [], senderCoins: 50 }),
+    );
+    expect(onCreated).toHaveBeenCalled();
+  });
+
+  it('loads additional owned cards in pages when the picker requests more', async () => {
+    mockedCollection
+      .mockResolvedValueOnce({
+        cards: [ownCard('a', 'Ada Lovelace')],
+        totalCount: 201,
+        returnedCount: 1,
+        userTags: [],
+        userCollections: [],
+        coins: 500,
+        username: 'me',
+        subscriptionTier: 'FREE',
+        isPro: false,
+      })
+      .mockResolvedValueOnce({
+        cards: [ownCard('later', 'Grace Hopper')],
+        totalCount: 201,
+        returnedCount: 1,
+        userTags: [],
+        userCollections: [],
+        coins: 500,
+        username: 'me',
+        subscriptionTier: 'FREE',
+        isPro: false,
+      });
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /load more cards/i }));
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith({ limit: 200, offset: 1, sort: 'rarity' });
+    expect(screen.getByRole('button', { name: /grace hopper/i })).toBeTruthy();
   });
 
   it('counters with swapped prefill through the counter endpoint', async () => {

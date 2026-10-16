@@ -18,6 +18,10 @@ vi.mock('next-auth/react', () => ({
 }));
 
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+const { mockRefreshBalance } = vi.hoisted(() => ({ mockRefreshBalance: vi.fn(async () => {}) }));
+vi.mock('./player-provider', () => ({
+  usePlayer: () => ({ coins: 338, refresh: mockRefreshBalance }),
+}));
 
 vi.mock('./trade-proposal-modal', () => ({
   TradeProposalModal: ({ counter }: { counter?: { tradeId: string } }) => (
@@ -51,6 +55,7 @@ function slot(userCardId: string, side: 'SENDER' | 'RECEIVER', title: string) {
       pageviews: 900,
       isSensitive: false,
     },
+    isShiny: false,
   };
 }
 
@@ -58,6 +63,7 @@ function incoming(): TradeView {
   return {
     id: 't-1',
     status: 'PENDING',
+    parentTradeId: null,
     sender: { id: 'u-pal', username: 'Pal' },
     receiver: { id: 'u-me', username: 'Me' },
     senderNote: null,
@@ -97,6 +103,11 @@ describe('TradesView incoming offers', () => {
     expect(screen.getByRole('button', { name: /^reject$/i })).toBeTruthy();
     expect(screen.getByRole('link', { name: /message/i })).toBeTruthy();
     expect(screen.getByText(/\+50 WikiCoins/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Trades' })).toBeTruthy();
+    expect(screen.getByText('Manage trade offers with your friends.')).toBeTruthy();
+    expect(screen.getByText('Pal offers')).toBeTruthy();
+    expect(screen.getByText('In exchange for your cards')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /propose a trade/i })).toBeTruthy();
   });
 
   it('accepts through the respond endpoint', async () => {
@@ -105,6 +116,7 @@ describe('TradesView incoming offers', () => {
     fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
     await act(async () => {});
     expect(mockedRespond).toHaveBeenCalledWith('t-1', 'ACCEPT');
+    expect(mockRefreshBalance).toHaveBeenCalledTimes(1);
   });
 
   it('opens the counter editor for the trade', async () => {

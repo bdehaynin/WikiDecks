@@ -16,7 +16,8 @@ import {
   conflictingTradeIds,
   parseTradeProposal,
   planSwapMoves,
-  TRADE_MAX_CARDS_PER_SIDE,
+  TRADE_MAX_CARDS_TOTAL,
+  TRADE_MAX_COINS_PER_SIDE,
   validateAccept,
 } from './trades';
 
@@ -50,27 +51,29 @@ describe('parseTradeProposal', () => {
     });
   });
 
-  it('requires a receiver and both sides non-empty', () => {
+  it('requires a receiver and something in the trade', () => {
     expect(parseTradeProposal({ senderCardIds: ['a'], receiverCardIds: ['b'] })).toEqual({
       ok: false,
       reason: 'RECEIVER_REQUIRED',
     });
     expect(
-      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: [], receiverCardIds: ['b'] }),
-    ).toEqual({ ok: false, reason: 'EMPTY_SIDE', side: 'SENDER' });
+      parseTradeProposal({
+        receiverId: RECEIVER,
+        senderCardIds: [],
+        receiverCardIds: [],
+        senderCoins: 1,
+      }),
+    ).toMatchObject({ ok: true });
     expect(
-      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: ['a'], receiverCardIds: [] }),
-    ).toEqual({ ok: false, reason: 'EMPTY_SIDE', side: 'RECEIVER' });
+      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: [], receiverCardIds: [] }),
+    ).toEqual({ ok: false, reason: 'EMPTY_TRADE' });
   });
 
-  it('caps each side independently', () => {
-    const many = Array.from({ length: TRADE_MAX_CARDS_PER_SIDE + 1 }, (_, i) => `copy-${i}`);
+  it('caps the total number of cards', () => {
+    const many = Array.from({ length: TRADE_MAX_CARDS_TOTAL }, (_, i) => `copy-${i}`);
     expect(
       parseTradeProposal({ receiverId: RECEIVER, senderCardIds: many, receiverCardIds: ['b'] }),
-    ).toEqual({ ok: false, reason: 'TOO_MANY_CARDS', side: 'SENDER' });
-    expect(
-      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: ['a'], receiverCardIds: many }),
-    ).toEqual({ ok: false, reason: 'TOO_MANY_CARDS', side: 'RECEIVER' });
+    ).toEqual({ ok: false, reason: 'TOO_MANY_CARDS' });
   });
 
   it('rejects a copy pinned on both sides', () => {
@@ -128,6 +131,11 @@ describe('parseTradeProposal', () => {
       ok: false,
       reason: 'BAD_COINS',
       side: 'SENDER',
+    });
+    expect(parseTradeProposal({ ...base, receiverCoins: TRADE_MAX_COINS_PER_SIDE + 1 })).toEqual({
+      ok: false,
+      reason: 'BAD_COINS',
+      side: 'RECEIVER',
     });
   });
 });

@@ -26,8 +26,8 @@
  *   became owning every rung of the six-tier ladder.
  * - `GOD_ATK` / `GOD_DEF`: stats cap at ATK 999 / DEF 250, so the
  *   unattainable 15,000 lines became top-decile god rolls (900 / 225).
- * - `HAGGLER_50`: counts counter-offers via the counter note stamped on
- *   the answered proposal (see `COUNTER_NOTE` in `lib/trades.ts`).
+ * - `HAGGLER_50`: counts counter-offers from the linked COUNTERED status,
+ *   while still recognizing legacy counter notes.
  */
 
 export type AchievementCategory =

@@ -24,7 +24,13 @@
  * only change hands once, so losers must die rather than dangle.
  */
 
-export const TRADE_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'] as const;
+export const TRADE_STATUSES = [
+  'PENDING',
+  'ACCEPTED',
+  'REJECTED',
+  'CANCELLED',
+  'COUNTERED',
+] as const;
 
 export type TradeStatus = (typeof TRADE_STATUSES)[number];
 
@@ -32,17 +38,18 @@ export const TRADE_PENDING: TradeStatus = 'PENDING';
 export const TRADE_ACCEPTED: TradeStatus = 'ACCEPTED';
 export const TRADE_REJECTED: TradeStatus = 'REJECTED';
 export const TRADE_CANCELLED: TradeStatus = 'CANCELLED';
+export const TRADE_COUNTERED: TradeStatus = 'COUNTERED';
+
+/** Legacy marker retained for counting counters created before COUNTERED status. */
+export const COUNTER_NOTE = 'Countered with a new offer.';
 
 export const TRADE_SIDES = ['SENDER', 'RECEIVER'] as const;
 
 export type TradeSide = (typeof TRADE_SIDES)[number];
 
-/** Receiver note stamped on the answered proposal when it is countered. */
-export const COUNTER_NOTE = 'Countered with a new offer.';
-
 /** Bounds keeping proposals readable: no dust, no moving vans. */
-export const TRADE_MIN_CARDS_PER_SIDE = 1;
-export const TRADE_MAX_CARDS_PER_SIDE = 6;
+export const TRADE_MAX_CARDS_TOTAL = 100;
+export const TRADE_MAX_COINS_PER_SIDE = 10_000;
 export const TRADE_NOTE_MAX_LENGTH = 280;
 
 export interface TradeProposalInput {
@@ -58,8 +65,8 @@ export interface TradeProposalInput {
 
 export type TradeProposalError =
   | { ok: false; reason: 'RECEIVER_REQUIRED' }
-  | { ok: false; reason: 'EMPTY_SIDE'; side: TradeSide }
-  | { ok: false; reason: 'TOO_MANY_CARDS'; side: TradeSide }
+  | { ok: false; reason: 'EMPTY_TRADE' }
+  | { ok: false; reason: 'TOO_MANY_CARDS' }
   | { ok: false; reason: 'DUPLICATE_CARD'; userCardId: string }
   | { ok: false; reason: 'NOTE_TOO_LONG' }
   | { ok: false; reason: 'BAD_COINS'; side: TradeSide };
@@ -74,11 +81,10 @@ export function parseTradeCoins(value: unknown): number | null {
 /**
  * Parse and normalise a trade-proposal body.
  *
- * Both sides must offer at least one copy (gift trades are out of scope -
- * they need a different audit story), at most six each, with no copy on
- * both sides. Ids are de-duplicated silently within a side is *not* done:
- * repeats are rejected so a double-clicked picker cannot smuggle a copy in
- * twice. Coin stakes ride alongside: whole wikicoins, zero by default.
+ * Either side may offer cards, WikiCoins, or both. A proposal must contain
+ * something on at least one side, with at most 100 cards total and 10,000
+ * WikiCoins per side. Repeated copy ids are rejected so a double-clicked
+ * picker cannot smuggle a copy in twice.
  */
 export function parseTradeProposal(body: {
   receiverId?: unknown;
@@ -102,19 +108,6 @@ export function parseTradeProposal(body: {
       )
     : [];
 
-  if (senderCardIds.length < TRADE_MIN_CARDS_PER_SIDE) {
-    return { ok: false, reason: 'EMPTY_SIDE', side: 'SENDER' };
-  }
-  if (receiverCardIds.length < TRADE_MIN_CARDS_PER_SIDE) {
-    return { ok: false, reason: 'EMPTY_SIDE', side: 'RECEIVER' };
-  }
-  if (senderCardIds.length > TRADE_MAX_CARDS_PER_SIDE) {
-    return { ok: false, reason: 'TOO_MANY_CARDS', side: 'SENDER' };
-  }
-  if (receiverCardIds.length > TRADE_MAX_CARDS_PER_SIDE) {
-    return { ok: false, reason: 'TOO_MANY_CARDS', side: 'RECEIVER' };
-  }
-
   const seen = new Set<string>();
   for (const id of [...senderCardIds, ...receiverCardIds]) {
     if (seen.has(id)) return { ok: false, reason: 'DUPLICATE_CARD', userCardId: id };
@@ -134,6 +127,21 @@ export function parseTradeProposal(body: {
   if (senderCoins === null) return { ok: false, reason: 'BAD_COINS', side: 'SENDER' };
   const receiverCoins = parseTradeCoins(body.receiverCoins);
   if (receiverCoins === null) return { ok: false, reason: 'BAD_COINS', side: 'RECEIVER' };
+  if (senderCoins > TRADE_MAX_COINS_PER_SIDE)
+    return { ok: false, reason: 'BAD_COINS', side: 'SENDER' };
+  if (receiverCoins > TRADE_MAX_COINS_PER_SIDE)
+    return { ok: false, reason: 'BAD_COINS', side: 'RECEIVER' };
+  if (senderCardIds.length + receiverCardIds.length > TRADE_MAX_CARDS_TOTAL) {
+    return { ok: false, reason: 'TOO_MANY_CARDS' };
+  }
+  if (
+    senderCardIds.length === 0 &&
+    receiverCardIds.length === 0 &&
+    senderCoins === 0 &&
+    receiverCoins === 0
+  ) {
+    return { ok: false, reason: 'EMPTY_TRADE' };
+  }
 
   return {
     ok: true,

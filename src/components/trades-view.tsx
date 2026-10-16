@@ -34,13 +34,14 @@ import {
   type TradeBuckets,
   type TradeView,
 } from '@/lib/api-client';
-import { formatNumber, formatWikicoins } from '@/lib/format';
+import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { RarityBadge } from './rarity-badge';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
 import { useToast } from './toast-provider';
+import { usePlayer } from './player-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import type { RarityTier } from '@/lib/scoring';
@@ -55,6 +56,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
 
 export function TradesView() {
   const { data: session, status } = useSession();
+  const { coins, refresh: refreshBalance } = usePlayer();
 
   const [buckets, setBuckets] = useState<TradeBuckets>({ incoming: [], outgoing: [], history: [] });
   const [isLoading, setIsLoading] = useState(true);
@@ -117,8 +119,29 @@ export function TradesView() {
   const visible = buckets[tab];
 
   return (
-    <div className="space-y-4">
-      <div className="panel flex flex-wrap items-center gap-2 p-3">
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-white">Trades</h1>
+          <p className="mt-1 text-sm text-slate-400">Manage trade offers with your friends.</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <div
+            className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-surface-raised/50 px-3 py-2 font-mono text-sm tabular-nums text-slate-100"
+            aria-label={`WikiCoins: ${coins === null ? 'loading' : formatWikicoins(coins)}`}
+          >
+            <WikicoinIcon className="h-4 w-4 text-emerald-400" />
+            {coins === null ? '—' : formatWikicoins(coins)}
+          </div>
+          <button type="button" onClick={() => setShowLookup(true)} className="btn-primary">
+            <Plus className="h-4 w-4" aria-hidden />
+            <span className="hidden sm:inline">Propose a trade</span>
+            <span className="sm:hidden">Trade</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="panel flex items-center gap-1.5 p-2">
         {TABS.map((entry) => (
           <button
             key={entry.id}
@@ -126,9 +149,9 @@ export function TradesView() {
             onClick={() => setTab(entry.id)}
             aria-pressed={tab === entry.id}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors',
+              'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-sm transition-colors sm:gap-2 sm:px-4',
               tab === entry.id
-                ? 'bg-surface-raised text-white ring-1 ring-surface-border'
+                ? 'bg-surface-raised text-emerald-300 ring-1 ring-surface-border'
                 : 'text-slate-400 hover:bg-surface-raised/60 hover:text-slate-200',
             )}
           >
@@ -145,10 +168,6 @@ export function TradesView() {
             </span>
           </button>
         ))}
-        <button type="button" onClick={() => setShowLookup(true)} className="btn-primary ml-auto">
-          <Plus className="h-4 w-4" aria-hidden />
-          New trade
-        </button>
       </div>
 
       {error ? (
@@ -173,6 +192,7 @@ export function TradesView() {
                 trade={trade}
                 selfId={session.user.id}
                 onChanged={refresh}
+                onBalanceChanged={refreshBalance}
                 onCounter={setCounterTarget}
               />
             </li>
@@ -280,11 +300,13 @@ function TradeCard({
   trade,
   selfId,
   onChanged,
+  onBalanceChanged,
   onCounter,
 }: {
   trade: TradeView;
   selfId: string;
   onChanged: () => void;
+  onBalanceChanged: () => Promise<void>;
   onCounter: (trade: TradeView) => void;
 }) {
   const [isWorking, setIsWorking] = useState(false);
@@ -292,17 +314,8 @@ function TradeCard({
   const { notify } = useToast();
 
   const isSender = trade.sender.id === selfId;
-  const give = trade.offeredCards.filter((slot) =>
-    isSender ? slot.side === 'SENDER' : slot.side === 'RECEIVER',
-  );
-  const receive = trade.offeredCards.filter((slot) =>
-    isSender ? slot.side === 'RECEIVER' : slot.side === 'SENDER',
-  );
-  const givePower = give.reduce((sum, slot) => sum + slot.card.power, 0);
-  const receivePower = receive.reduce((sum, slot) => sum + slot.card.power, 0);
-  // Coin stakes from my side's perspective.
-  const giveCoins = isSender ? trade.senderCoins : trade.receiverCoins;
-  const receiveCoins = isSender ? trade.receiverCoins : trade.senderCoins;
+  const senderSlots = trade.offeredCards.filter((slot) => slot.side === 'SENDER');
+  const receiverSlots = trade.offeredCards.filter((slot) => slot.side === 'RECEIVER');
 
   const pending = trade.status === 'PENDING';
   const other = isSender ? trade.receiver.username : trade.sender.username;
@@ -313,6 +326,7 @@ function TradeCard({
     setFeedback(null);
     try {
       const result = await respondTrade(trade.id, action);
+      if (action === 'ACCEPT' || action === 'CANCEL') await onBalanceChanged();
       if (action === 'ACCEPT') {
         notify('Trade completed.', 'success');
       }
@@ -332,23 +346,32 @@ function TradeCard({
   }
 
   return (
-    <article className="panel space-y-3 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold text-white">
+    <article className="panel space-y-4 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <h2 className="min-w-0 flex-1 text-sm font-semibold text-white">
           {isSender ? (
             <>
-              Offer to <span className="text-blue-300">{other}</span>
+              To <span className="text-emerald-300">{other}</span>
             </>
           ) : (
             <>
-              Request from <span className="text-blue-300">{other}</span>
+              From <span className="text-emerald-300">{other}</span>
             </>
           )}
         </h2>
         <StatusPill status={trade.status} />
-        <span className="ml-auto text-[11px] tabular-nums text-slate-500">
+        <span className="text-xs tabular-nums text-slate-500">
           {new Date(trade.createdAt).toLocaleDateString()}
         </span>
+        {pending && !isSender ? (
+          <Link
+            href={`/messages?with=${otherId}`}
+            className="btn-ghost inline-flex items-center gap-2"
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden />
+            Message
+          </Link>
+        ) : null}
       </div>
 
       {trade.senderNote ? (
@@ -357,9 +380,18 @@ function TradeCard({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <SideColumn title="You give" power={givePower} slots={give} coins={giveCoins} />
-        <SideColumn title="You receive" power={receivePower} slots={receive} coins={receiveCoins} />
+      <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <SideColumn
+          title={isSender ? 'Your offer' : `${other} offers`}
+          slots={senderSlots}
+          coins={trade.senderCoins}
+        />
+        <ArrowLeftRight className="mx-auto hidden h-5 w-5 text-slate-500 md:block" aria-hidden />
+        <SideColumn
+          title={isSender ? `In exchange for ${other}'s cards` : 'In exchange for your cards'}
+          slots={receiverSlots}
+          coins={trade.receiverCoins}
+        />
       </div>
 
       {feedback ? (
@@ -372,7 +404,7 @@ function TradeCard({
       ) : null}
 
       {pending ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 border-t border-surface-border pt-3">
           {!isSender ? (
             <>
               <button
@@ -406,13 +438,6 @@ function TradeCard({
                 <X className="h-4 w-4" aria-hidden />
                 Reject
               </button>
-              <Link
-                href={`/messages?with=${otherId}`}
-                className="btn-ghost inline-flex flex-1 items-center justify-center"
-              >
-                <MessageCircle className="h-4 w-4" aria-hidden />
-                Message
-              </Link>
             </>
           ) : (
             <button
@@ -433,36 +458,39 @@ function TradeCard({
 
 function SideColumn({
   title,
-  power,
   slots,
   coins,
 }: {
   title: string;
-  power: number;
   slots: TradeView['offeredCards'];
   coins: number;
 }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-baseline justify-between">
-        <h3 className="text-[11px] font-medium uppercase tracking-wider text-slate-400">{title}</h3>
-        <span className="font-mono text-xs tabular-nums text-amber-300">
-          {formatNumber(power)} PWR
-        </span>
-      </div>
-      <ul className="space-y-1.5">
+      <h3 className="mb-2 text-xs font-medium text-slate-400">{title}</h3>
+      <ul className="flex flex-wrap gap-2">
         {slots.map((slot) => (
           <li
             key={slot.userCardId}
-            className="flex items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-1.5 text-sm ring-1 ring-surface-border"
+            className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg bg-surface-sunken px-2.5 py-2 text-sm ring-1 ring-surface-border"
           >
-            <span className="min-w-0 flex-1 truncate text-slate-200">{slot.card.displayTitle}</span>
-            <RarityBadge rarity={slot.card.rarity as RarityTier} />
-            <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
-              {slot.card.atk}/{slot.card.def}
-            </span>
+            <span className="min-w-0 truncate text-slate-200">{slot.card.displayTitle}</span>
+            {slot.isShiny ? (
+              <span className="text-amber-300" aria-label="Shiny card">
+                ✦
+              </span>
+            ) : null}
+            <RarityBadge
+              rarity={slot.card.rarity as RarityTier}
+              className="px-1.5 py-0 text-[9px]"
+            />
           </li>
         ))}
+        {slots.length === 0 && coins === 0 ? (
+          <li className="rounded-lg border border-dashed border-surface-border px-3 py-2 text-xs text-slate-500">
+            No cards in this offer
+          </li>
+        ) : null}
         {coins > 0 ? (
           <li className="flex items-center gap-1.5 rounded-lg bg-surface-sunken px-2.5 py-1.5 text-sm ring-1 ring-surface-border">
             <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
@@ -475,6 +503,20 @@ function SideColumn({
 }
 
 function StatusPill({ status }: { status: string }) {
+  const label =
+    status === 'PENDING'
+      ? 'Pending'
+      : status === 'ACCEPTED'
+        ? 'Accepted'
+        : status === 'REJECTED'
+          ? 'Declined'
+          : status === 'CANCELLED'
+            ? 'Cancelled'
+            : status === 'COUNTERED'
+              ? 'Counter-offered'
+              : status === 'EXPIRED'
+                ? 'Expired'
+                : status;
   return (
     <span
       className={cn(
@@ -483,9 +525,11 @@ function StatusPill({ status }: { status: string }) {
         status === 'ACCEPTED' && 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/30',
         status === 'REJECTED' && 'bg-red-500/10 text-red-300 ring-red-500/30',
         status === 'CANCELLED' && 'bg-slate-500/10 text-slate-400 ring-slate-500/30',
+        status === 'COUNTERED' && 'bg-violet-500/10 text-violet-300 ring-violet-500/30',
+        status === 'EXPIRED' && 'bg-orange-500/10 text-orange-300 ring-orange-500/30',
       )}
     >
-      {status}
+      {label}
     </span>
   );
 }

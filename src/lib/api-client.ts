@@ -2223,6 +2223,7 @@ export function discoverCard(title: string): Promise<{
 export interface TradeCardView {
   userCardId: string;
   side: 'SENDER' | 'RECEIVER';
+  isShiny: boolean;
   card: {
     id: string;
     wikiTitle: string;
@@ -2245,6 +2246,7 @@ export interface TradeCardView {
 export interface TradeView {
   id: string;
   status: string;
+  parentTradeId: string | null;
   sender: { id: string; username: string };
   receiver: { id: string; username: string };
   senderNote: string | null;
@@ -2268,6 +2270,8 @@ export interface PublicInventoryCard extends TradeCardView {
   acquiredAt: string | null;
   /** Player tags on the copy (drives the profile tab filter). */
   tags: string[];
+  /** User-facing reason this particular copy cannot be offered. */
+  lockReason: string | null;
 }
 
 export interface PublicInventoryQuery {

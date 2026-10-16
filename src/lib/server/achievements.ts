@@ -217,7 +217,10 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
       where: { status: 'REJECTED', OR: [{ senderId: userId }, { receiverId: userId }] },
     }),
     prisma.trade.count({
-      where: { status: 'REJECTED', receiverId: userId, receiverNote: COUNTER_NOTE },
+      where: {
+        receiverId: userId,
+        OR: [{ status: 'COUNTERED' }, { status: 'REJECTED', receiverNote: COUNTER_NOTE }],
+      },
     }),
     prisma.duel.count({ where: { winnerId: userId } }),
     prisma.duel.findMany({

@@ -5,9 +5,9 @@
  *
  * Body: `{ "receiverId", "senderCardIds": […], "receiverCardIds": […],
  * "senderNote"?, "senderCoins"?, "receiverCoins"? }`. Both sides pin exact
- * owned copies (1-6 each, no overlap); ownership on both sides and auction
- * locks are verified before the proposal is stored. Coin stakes are whole
- * wikicoins quoted now and re-checked at acceptance.
+ * owned copies (up to 100 total, no overlap); ownership on both sides and
+ * card locks are verified before the proposal is stored. Each side may add
+ * up to 10,000 WikiCoins, re-checked at acceptance.
  */
 
 import { NextResponse } from 'next/server';
@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { FAVORITE_LOCK_CODE, FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
 import { createTrade } from '@/lib/server/trades';
+import { sendWebPush } from '@/lib/server/web-push';
 import { parseTradeProposal } from '@/lib/trades';
 
 export const runtime = 'nodejs';
@@ -42,21 +43,16 @@ export async function POST(request: Request) {
     switch (parsed.reason) {
       case 'RECEIVER_REQUIRED':
         return fail('receiverId is required.', 400);
-      case 'EMPTY_SIDE':
-        return fail(
-          parsed.side === 'SENDER'
-            ? 'Offer at least one of your cards.'
-            : 'Request at least one of their cards.',
-          400,
-        );
+      case 'EMPTY_TRADE':
+        return fail('Add a card or WikiCoins to at least one side of the trade.', 400);
       case 'TOO_MANY_CARDS':
-        return fail('At most 6 cards per side.', 400);
+        return fail('A trade can include at most 100 cards total.', 400);
       case 'DUPLICATE_CARD':
         return fail('A card cannot be on both sides of the trade.', 400);
       case 'NOTE_TOO_LONG':
         return fail('Notes must be 280 characters or fewer.', 400);
       case 'BAD_COINS':
-        return fail('Coin stakes must be whole non-negative WikiCoins.', 400);
+        return fail('WikiCoin amounts must be whole numbers from 0 to 10,000.', 400);
     }
   }
 
@@ -94,6 +90,12 @@ export async function POST(request: Request) {
           code: 'INSUFFICIENT_FUNDS',
         });
       case 'ok':
+        await sendWebPush(parsed.input.receiverId, {
+          title: 'New trade offer',
+          body: 'Open Trades to review the offer.',
+          url: '/trades',
+          tag: `trade-${result.trade.id}`,
+        });
         return NextResponse.json({ trade: result.trade }, { status: 201 });
     }
   } catch (error) {

@@ -15,10 +15,6 @@ export const metadata: Metadata = {
 export default function TradesPage() {
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Trades</h1>
-      </header>
-
       <TradesView />
     </div>
   );

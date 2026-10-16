@@ -575,6 +575,8 @@ model Trade {
   senderId      String
   receiverId    String
   status        String    @default("PENDING")
+  /// The offer this proposal counters, if any.
+  parentTradeId String?
   senderNote    String?
   receiverNote  String?
   /// Wikicoins the sender adds on top of their cards.
@@ -588,10 +590,13 @@ model Trade {
 
   sender       User        @relation("TradeSender", fields: [senderId], references: [id], onDelete: Cascade)
   receiver     User        @relation("TradeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  parentTrade  Trade?      @relation("TradeCounterChain", fields: [parentTradeId], references: [id], onDelete: SetNull)
+  counterTrades Trade[]    @relation("TradeCounterChain")
   offeredCards TradeCard[]
 
   @@index([receiverId, status])
   @@index([senderId, status])
+  @@index([parentTradeId])
   @@map("trades")
 }
 
@@ -601,10 +606,15 @@ model Trade {
 /// ownership moves by rewriting `UserCard.userId`, which is only safe when
 /// the row being moved is pinned down. `side` is `"SENDER"` or `"RECEIVER"`.
 model TradeCard {
-  id         String @id @default(cuid())
-  tradeId    String
-  userCardId String
-  side       String
+  id                String   @id @default(cuid())
+  tradeId           String
+  userCardId        String
+  side              String
+  /// Offer-time stat snapshot; nullable only for trades created before this migration.
+  snapshotAtk       Int?
+  snapshotDef       Int?
+  snapshotRarity    Rarity?
+  snapshotIsShiny   Boolean?
 
   trade    Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
   userCard UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)

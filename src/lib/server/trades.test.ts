@@ -12,7 +12,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { respondTrade } from './trades';
+import { counterTrade, respondTrade } from './trades';
 
 vi.mock('server-only', () => ({}));
 
@@ -21,10 +21,10 @@ vi.mock('@/lib/prisma', () => {
     $queryRaw: vi.fn(),
     tacticalDuel: { findFirst: vi.fn() },
     roomMember: { findFirst: vi.fn() },
-    trade: { findUnique: vi.fn(), updateMany: vi.fn() },
+    trade: { findUnique: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
     auction: { findMany: vi.fn(), updateMany: vi.fn() },
-    userCard: { updateMany: vi.fn() },
-    user: { updateMany: vi.fn(), update: vi.fn() },
+    userCard: { updateMany: vi.fn(), findMany: vi.fn() },
+    user: { findUnique: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     tradeCard: { findMany: vi.fn() },
   };
   return { prisma: { ...tx, $transaction: (callback: (tx: unknown) => unknown) => callback(tx) } };
@@ -72,6 +72,10 @@ beforeEach(() => {
   mockedAuctions.mockResolvedValue([]);
   mockedRivals.mockResolvedValue([]);
   mockedAuctionCancel.mockResolvedValue({ count: 0 });
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: 'u-sender', coins: 100 } as never);
+  vi.mocked(prisma.userCard.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.trade.create).mockResolvedValue({ id: 'child-trade' } as never);
+  vi.mocked(prisma.trade.updateMany).mockResolvedValue({ count: 1 });
 });
 
 describe('respondTrade race guards', () => {
@@ -135,5 +139,78 @@ describe('respondTrade race guards', () => {
     mockedStamp.mockResolvedValue({ count: 1 });
     const result = await respondTrade('u-me', 't-1', 'REJECT');
     expect(result).toMatchObject({ kind: 'ok', status: 'REJECTED' });
+  });
+});
+
+describe('counterTrade lifecycle', () => {
+  it('keeps the original offer pending when the proposed counter contains a stale copy', async () => {
+    const result = await counterTrade('u-me', 't-1', {
+      receiverId: 'u-sender',
+      senderCardIds: ['missing-copy'],
+      receiverCardIds: [],
+      senderNote: null,
+      senderCoins: 0,
+      receiverCoins: 0,
+    });
+
+    expect(result).toEqual({ kind: 'not_owned', userCardId: 'missing-copy', side: 'SENDER' });
+    expect(mockedStamp).not.toHaveBeenCalled();
+    expect(prisma.trade.create).not.toHaveBeenCalled();
+  });
+
+  it('creates a linked counter before marking the original offer countered', async () => {
+    vi.mocked(prisma.userCard.findMany).mockResolvedValue([
+      {
+        id: 'copy-a',
+        userId: 'u-sender',
+        cardId: 'card-a',
+        inAuction: false,
+        isFavorite: false,
+        isShiny: false,
+        card: { atk: 120, def: 130, rarity: 'RARE' },
+      },
+      {
+        id: 'copy-b',
+        userId: 'u-me',
+        cardId: 'card-b',
+        inAuction: false,
+        isFavorite: false,
+        isShiny: true,
+        card: { atk: 180, def: 160, rarity: 'SUPER_RARE' },
+      },
+    ] as never);
+
+    const result = await counterTrade('u-me', 't-1', {
+      receiverId: 'u-sender',
+      senderCardIds: ['copy-b'],
+      receiverCardIds: ['copy-a'],
+      senderNote: null,
+      senderCoins: 25,
+      receiverCoins: 10,
+    });
+
+    expect(result).toEqual({ kind: 'ok', trade: { id: 'child-trade' } });
+    expect(prisma.trade.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          parentTradeId: 't-1',
+          offeredCards: {
+            create: expect.arrayContaining([
+              expect.objectContaining({
+                userCardId: 'copy-b',
+                snapshotAtk: 180,
+                snapshotDef: 160,
+                snapshotRarity: 'SUPER_RARE',
+                snapshotIsShiny: true,
+              }),
+            ]),
+          },
+        }),
+      }),
+    );
+    expect(prisma.trade.updateMany).toHaveBeenCalledWith({
+      where: { id: 't-1', status: 'PENDING' },
+      data: { status: 'COUNTERED', resolvedAt: expect.any(Date) },
+    });
   });
 });

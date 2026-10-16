@@ -23,9 +23,9 @@ import {
   TRADE_ACCEPTED,
   TRADE_CANCELLED,
   TRADE_PENDING,
+  TRADE_COUNTERED,
   TRADE_REJECTED,
   validateAccept,
-  COUNTER_NOTE,
   type TradeProposalInput,
   type TradeSide,
 } from '@/lib/trades';
@@ -90,6 +90,7 @@ async function createTradeInTx(
   tx: TradeTx,
   senderId: string,
   input: TradeProposalInput,
+  parentTradeId: string | null = null,
 ): Promise<CreateTradeResult> {
   if (input.receiverId === senderId) return { kind: 'self_trade' } as const;
 
@@ -110,7 +111,15 @@ async function createTradeInTx(
 
   const copies = await tx.userCard.findMany({
     where: { id: { in: [...input.senderCardIds, ...input.receiverCardIds] } },
-    select: { id: true, userId: true, cardId: true, inAuction: true, isFavorite: true },
+    select: {
+      id: true,
+      userId: true,
+      cardId: true,
+      inAuction: true,
+      isFavorite: true,
+      isShiny: true,
+      card: { select: { atk: true, def: true, rarity: true } },
+    },
   });
   const byId = new Map(copies.map((copy) => [copy.id, copy]));
 
@@ -157,13 +166,34 @@ async function createTradeInTx(
       senderId,
       receiverId: input.receiverId,
       status: TRADE_PENDING,
+      parentTradeId,
       senderNote: input.senderNote,
       senderCoins: input.senderCoins,
       receiverCoins: input.receiverCoins,
       offeredCards: {
         create: [
-          ...input.senderCardIds.map((userCardId) => ({ userCardId, side: 'SENDER' })),
-          ...input.receiverCardIds.map((userCardId) => ({ userCardId, side: 'RECEIVER' })),
+          ...input.senderCardIds.map((userCardId) => {
+            const copy = byId.get(userCardId)!;
+            return {
+              userCardId,
+              side: 'SENDER',
+              snapshotAtk: copy.card.atk,
+              snapshotDef: copy.card.def,
+              snapshotRarity: copy.card.rarity,
+              snapshotIsShiny: copy.isShiny,
+            };
+          }),
+          ...input.receiverCardIds.map((userCardId) => {
+            const copy = byId.get(userCardId)!;
+            return {
+              userCardId,
+              side: 'RECEIVER',
+              snapshotAtk: copy.card.atk,
+              snapshotDef: copy.card.def,
+              snapshotRarity: copy.card.rarity,
+              snapshotIsShiny: copy.isShiny,
+            };
+          }),
         ],
       },
     },
@@ -192,6 +222,7 @@ export async function createTrade(
 export interface TradeCardView {
   userCardId: string;
   side: TradeSide;
+  isShiny: boolean;
   card: {
     id: string;
     wikiTitle: string;
@@ -214,6 +245,7 @@ export interface TradeCardView {
 export interface TradeView {
   id: string;
   status: string;
+  parentTradeId: string | null;
   sender: { id: string; username: string };
   receiver: { id: string; username: string };
   senderNote: string | null;
@@ -231,6 +263,7 @@ function toTradeView(row: TradeRow): TradeView {
   return {
     id: row.id,
     status: row.status,
+    parentTradeId: row.parentTradeId,
     sender: row.sender,
     receiver: row.receiver,
     senderNote: row.senderNote,
@@ -241,6 +274,9 @@ function toTradeView(row: TradeRow): TradeView {
     resolvedAt: row.resolvedAt?.toISOString() ?? null,
     offeredCards: row.offeredCards.map((slot) => {
       const card = slot.userCard.card;
+      const atk = slot.snapshotAtk ?? card.atk;
+      const def = slot.snapshotDef ?? card.def;
+      const rarity = slot.snapshotRarity ?? card.rarity;
       const art = resolveCardImage({
         wikiTitle: card.wikiTitle,
         customImageUrl: card.customImageUrl,
@@ -249,18 +285,19 @@ function toTradeView(row: TradeRow): TradeView {
       return {
         userCardId: slot.userCardId,
         side: (slot.side === 'RECEIVER' ? 'RECEIVER' : 'SENDER') as TradeSide,
+        isShiny: slot.snapshotIsShiny ?? slot.userCard.isShiny,
         card: {
           id: card.id,
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
           imageUrl: art.url,
-          rarity: card.rarity,
-          rarityLabel: RARITY_LABELS[card.rarity],
-          raritySlug: RARITY_SLUGS[card.rarity],
-          atk: card.atk,
-          def: card.def,
-          power: computePower(card.atk, card.def, card.rarity),
+          rarity,
+          rarityLabel: RARITY_LABELS[rarity],
+          raritySlug: RARITY_SLUGS[rarity],
+          atk,
+          def,
+          power: computePower(atk, def, rarity),
           pageviews: card.pageviews,
           isSensitive: card.isSensitive,
         },
@@ -273,9 +310,16 @@ const TRADE_INCLUDE = {
   sender: { select: { id: true, username: true } },
   receiver: { select: { id: true, username: true } },
   offeredCards: {
-    include: {
+    select: {
+      userCardId: true,
+      side: true,
+      snapshotAtk: true,
+      snapshotDef: true,
+      snapshotRarity: true,
+      snapshotIsShiny: true,
       userCard: {
         select: {
+          isShiny: true,
           card: {
             select: {
               id: true,
@@ -607,9 +651,10 @@ export type CounterTradeResult =
   CreateTradeResult | { kind: 'not_found' } | { kind: 'not_pending' } | { kind: 'forbidden' };
 
 /**
- * Answer a pending proposal with a counter-proposal: the original is
- * rejected (stamped with the counter note) and a fresh trade goes out with
- * the roles swapped - the countering receiver becomes the new sender.
+ * Answer a pending proposal with a linked counter-proposal. Validation and
+ * child creation happen before the parent is marked COUNTERED, all in one
+ * transaction. Invalid counter details therefore leave the original offer
+ * actionable.
  *
  * Everything commits in one transaction: the original can never stay
  * pending alongside its own counter, and the new offer passes the same
@@ -632,13 +677,16 @@ export async function counterTrade(
       // A counter answers the same partner, never redirects the trade.
       if (input.receiverId !== trade.senderId) return { kind: 'forbidden' } as const;
 
-      // A concurrent answer settled it first: no counter goes out.
-      const rejected = await tx.trade.updateMany({
+      const created = await createTradeInTx(tx, callerId, input, tradeId);
+      if (created.kind !== 'ok') return created;
+
+      // A concurrent answer settled it first: roll back the child too.
+      const countered = await tx.trade.updateMany({
         where: { id: tradeId, status: TRADE_PENDING },
-        data: { status: TRADE_REJECTED, receiverNote: COUNTER_NOTE, resolvedAt: new Date() },
+        data: { status: TRADE_COUNTERED, resolvedAt: new Date() },
       });
-      if (rejected.count === 0) throw new TradeRace();
-      return createTradeInTx(tx, callerId, input);
+      if (countered.count === 0) throw new TradeRace();
+      return created;
     });
   } catch (error) {
     if (error instanceof FundsShortfall)
@@ -659,6 +707,8 @@ export interface PublicInventoryCard extends TradeCardView {
   acquiredAt: string | null;
   /** Player tags on the copy (drives the profile tab filter). */
   tags: string[];
+  /** User-facing reason this particular copy cannot be offered. */
+  lockReason: string | null;
 }
 
 export type PublicInventorySort = 'rarity' | 'name' | 'date-added';
@@ -738,6 +788,13 @@ export async function getPublicInventory(
         id: true,
         acquiredAt: true,
         tags: true,
+        isShiny: true,
+        isFavorite: true,
+        inAuction: true,
+        tradeCards: {
+          where: { trade: { status: TRADE_PENDING } },
+          select: { id: true },
+        },
         card: {
           select: {
             id: true,
@@ -794,8 +851,16 @@ export async function getPublicInventory(
       return {
         userCardId: row.id,
         side: 'SENDER' as TradeSide,
+        isShiny: row.isShiny,
         acquiredAt: row.acquiredAt.toISOString(),
         tags: row.tags,
+        lockReason: row.isFavorite
+          ? 'Favorite'
+          : row.inAuction
+            ? 'Auction'
+            : row.tradeCards.length > 0
+              ? 'Trade'
+              : null,
         card: {
           id: card.id,
           wikiTitle: card.wikiTitle,

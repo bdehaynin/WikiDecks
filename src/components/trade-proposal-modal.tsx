@@ -14,7 +14,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Search, X } from 'lucide-react';
+import { useSession } from 'next-auth/react';
+import { Bookmark, Loader2, Search, X } from 'lucide-react';
 
 import {
   ApiError,
@@ -23,6 +24,7 @@ import {
   errorMessage,
   getCollection,
   getPublicInventory,
+  listWishlist,
   toDisplayCardFromInventory,
   type CollectionCard,
   type PublicInventoryCard,
@@ -31,7 +33,7 @@ import type { DisplayCard } from '@/lib/card-types';
 import { type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
 import { copyTags } from '@/lib/collection-groups';
-import { TRADE_MAX_CARDS_PER_SIDE } from '@/lib/trades';
+import { TRADE_MAX_CARDS_TOTAL, TRADE_MAX_COINS_PER_SIDE } from '@/lib/trades';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -62,9 +64,11 @@ function faceOf(card: CollectionCard | PublicInventoryCard): DisplayCard {
 
 interface Entry {
   userCardId: string;
+  cardId: string;
   displayTitle: string;
   /** `#n` tag when the same card appears more than once in its list. */
   copyTag: string | null;
+  disabledReason: string | null;
   rarity: RarityTier;
   face: DisplayCard;
 }
@@ -73,8 +77,10 @@ function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | n
   const face = faceOf(card);
   return {
     userCardId: card.userCardId,
+    cardId: face.id,
     displayTitle: face.displayTitle,
     copyTag,
+    disabledReason: 'lockReason' in card ? (card.lockReason ?? null) : null,
     rarity: face.rarity,
     face,
   };
@@ -100,11 +106,13 @@ export function TradeProposalModal({
   onCreated: () => void;
   counter?: CounterPrefill;
 }) {
+  const { data: session } = useSession();
   const { coins } = usePlayer();
   const [mine, setMine] = useState<Entry[] | null>(null);
   const [theirs, setTheirs] = useState<Entry[] | null>(null);
   const [mineTotal, setMineTotal] = useState(0);
   const [theirsTotal, setTheirsTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selectedMine, setSelectedMine] = useState<Set<string>>(new Set(counter?.myCardIds ?? []));
   const [selectedTheirs, setSelectedTheirs] = useState<Set<string>>(
     new Set(counter?.theirCardIds ?? []),
@@ -112,6 +120,10 @@ export function TradeProposalModal({
   const [tab, setTab] = useState<'mine' | 'theirs'>('mine');
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
+  const [mineWishlistIds, setMineWishlistIds] = useState<Set<string> | null>(null);
+  const [theirsWishlistIds, setTheirsWishlistIds] = useState<Set<string> | null>(null);
+  const [mineWishlistOnly, setMineWishlistOnly] = useState(false);
+  const [theirsWishlistOnly, setTheirsWishlistOnly] = useState(false);
   const [myCoins, setMyCoins] = useState(counter ? String(counter.myCoins) : '');
   const [theirCoins, setTheirCoins] = useState(counter ? String(counter.theirCoins) : '');
   const [note, setNote] = useState('');
@@ -123,7 +135,10 @@ export function TradeProposalModal({
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([getCollection({ limit: 200 }), getPublicInventory(receiverId)])
+    void Promise.all([
+      getCollection({ limit: 200, sort: 'rarity' }),
+      getPublicInventory(receiverId, { limit: 200, sort: 'rarity' }),
+    ])
       .then(([collection, inventory]) => {
         if (cancelled) return;
         const mineTags = copyTags(
@@ -140,12 +155,23 @@ export function TradeProposalModal({
         );
         setMineTotal(collection.totalCount);
         setTheirsTotal(inventory.totalCount);
-        // Drop pre-filled ids that left either inventory since.
-        if (counter) {
-          const mineIds = new Set(collection.cards.map((card) => card.userCardId));
-          const theirsIds = new Set(inventory.cards.map((card) => card.userCardId));
-          setSelectedMine(new Set(counter.myCardIds.filter((id) => mineIds.has(id))));
-          setSelectedTheirs(new Set(counter.theirCardIds.filter((id) => theirsIds.has(id))));
+        const myUserId = session?.user?.id;
+        if (myUserId) {
+          void Promise.allSettled([listWishlist(myUserId), listWishlist(receiverId)]).then(
+            ([mineWishlist, theirsWishlist]) => {
+              if (cancelled) return;
+              setMineWishlistIds(
+                mineWishlist.status === 'fulfilled'
+                  ? new Set(mineWishlist.value.cards.map((card) => card.cardId))
+                  : null,
+              );
+              setTheirsWishlistIds(
+                theirsWishlist.status === 'fulfilled'
+                  ? new Set(theirsWishlist.value.cards.map((card) => card.cardId))
+                  : null,
+              );
+            },
+          );
         }
       })
       .catch(() => {
@@ -159,23 +185,75 @@ export function TradeProposalModal({
       cancelled = true;
     };
     // Counter prefill is fixed for the modal lifetime.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [receiverId]);
+  }, [receiverId, session?.user?.id]);
 
-  function toggle(selected: Set<string>, id: string, apply: (next: Set<string>) => void) {
+  async function loadMoreCards() {
+    if (loadingMore) return;
+    const side = tab;
+    const loaded = side === 'mine' ? (mine?.length ?? 0) : (theirs?.length ?? 0);
+    const total = side === 'mine' ? mineTotal : theirsTotal;
+    if (loaded >= total) return;
+
+    setLoadingMore(true);
+    setFeedback(null);
+    try {
+      if (side === 'mine') {
+        const page = await getCollection({ limit: 200, offset: loaded, sort: 'rarity' });
+        setMine((current) => {
+          const combined = [...(current ?? []), ...page.cards.map((card) => toEntry(card, null))];
+          const tags = copyTags(combined.map(({ userCardId, cardId }) => ({ userCardId, cardId })));
+          return combined.map((entry) => ({
+            ...entry,
+            copyTag: tags.get(entry.userCardId) ?? null,
+          }));
+        });
+      } else {
+        const page = await getPublicInventory(receiverId, {
+          limit: 200,
+          offset: loaded,
+          sort: 'rarity',
+        });
+        setTheirs((current) => {
+          const combined = [...(current ?? []), ...page.cards.map((card) => toEntry(card, null))];
+          const tags = copyTags(combined.map(({ userCardId, cardId }) => ({ userCardId, cardId })));
+          return combined.map((entry) => ({
+            ...entry,
+            copyTag: tags.get(entry.userCardId) ?? null,
+          }));
+        });
+      }
+    } catch (cause) {
+      setFeedback(errorMessage(cause, 'Could not load more cards. Try again.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  function toggleCard(side: 'mine' | 'theirs', id: string) {
+    const selected = side === 'mine' ? selectedMine : selectedTheirs;
+    const setSelected = side === 'mine' ? setSelectedMine : setSelectedTheirs;
     const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else if (next.size < TRADE_MAX_CARDS_PER_SIDE) next.add(id);
-    apply(next);
+    if (next.has(id)) {
+      next.delete(id);
+      setSelected(next);
+      return;
+    }
+    if (selectedMine.size + selectedTheirs.size >= TRADE_MAX_CARDS_TOTAL) {
+      setFeedback(`A trade can include at most ${TRADE_MAX_CARDS_TOTAL} cards total.`);
+      return;
+    }
+    next.add(id);
+    setSelected(next);
+    setFeedback(null);
   }
 
   const visibleMine = useMemo(
-    () => filterEntries(mine ?? [], search, rarity),
-    [mine, search, rarity],
+    () => filterEntries(mine ?? [], search, rarity, mineWishlistOnly, mineWishlistIds),
+    [mine, search, rarity, mineWishlistOnly, mineWishlistIds],
   );
   const visibleTheirs = useMemo(
-    () => filterEntries(theirs ?? [], search, rarity),
-    [theirs, search, rarity],
+    () => filterEntries(theirs ?? [], search, rarity, theirsWishlistOnly, theirsWishlistIds),
+    [theirs, search, rarity, theirsWishlistOnly, theirsWishlistIds],
   );
 
   const myCoinsValue = parseCoins(myCoins);
@@ -184,8 +262,13 @@ export function TradeProposalModal({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (selectedMine.size === 0 || selectedTheirs.size === 0) {
-      setFeedback('Pick at least one card on each side.');
+    if (
+      selectedMine.size === 0 &&
+      selectedTheirs.size === 0 &&
+      (myCoinsValue ?? 0) === 0 &&
+      (theirCoinsValue ?? 0) === 0
+    ) {
+      setFeedback('Add a card or WikiCoins to at least one side of the trade.');
       return;
     }
     if (myCoinsValue === null || theirCoinsValue === null) {
@@ -194,6 +277,15 @@ export function TradeProposalModal({
     }
     if (overBalance) {
       setFeedback('You cannot cover that WikiCoin stake with your balance.');
+      return;
+    }
+    if (
+      (myCoinsValue ?? 0) > TRADE_MAX_COINS_PER_SIDE ||
+      (theirCoinsValue ?? 0) > TRADE_MAX_COINS_PER_SIDE
+    ) {
+      setFeedback(
+        `A trade can include at most ${formatWikicoins(TRADE_MAX_COINS_PER_SIDE)} from each player.`,
+      );
       return;
     }
     setIsSubmitting(true);
@@ -278,6 +370,8 @@ export function TradeProposalModal({
           {theirCoinsValue !== null && theirCoinsValue > 0
             ? ` · ${formatWikicoins(theirCoinsValue)}`
             : ''}
+          {' · '}
+          {selectedMine.size + selectedTheirs.size}/{TRADE_MAX_CARDS_TOTAL} cards
         </p>
 
         {loading ? (
@@ -350,6 +444,26 @@ export function TradeProposalModal({
                 onClear={() => setRarity(null)}
                 label="Filter by rarity"
               />
+              {(tab === 'mine' ? mineWishlistIds : theirsWishlistIds) !== null ? (
+                <button
+                  type="button"
+                  aria-pressed={tab === 'mine' ? mineWishlistOnly : theirsWishlistOnly}
+                  onClick={() =>
+                    tab === 'mine'
+                      ? setMineWishlistOnly((value) => !value)
+                      : setTheirsWishlistOnly((value) => !value)
+                  }
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs transition-colors',
+                    (tab === 'mine' ? mineWishlistOnly : theirsWishlistOnly)
+                      ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300'
+                      : 'border-surface-border text-slate-400 hover:text-slate-200',
+                  )}
+                >
+                  <Bookmark className="h-3.5 w-3.5" aria-hidden />
+                  Wishlist cards
+                </button>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -364,6 +478,7 @@ export function TradeProposalModal({
                 id={tab === 'mine' ? 'trade-my-coins' : 'trade-their-coins'}
                 type="number"
                 min={0}
+                max={TRADE_MAX_COINS_PER_SIDE}
                 step={1}
                 inputMode="numeric"
                 value={tab === 'mine' ? myCoins : theirCoins}
@@ -387,19 +502,33 @@ export function TradeProposalModal({
             </div>
 
             <CardPickGrid
-              entries={tab === 'mine' ? visibleMine : visibleTheirs}
+              entries={(tab === 'mine' ? visibleMine : visibleTheirs).map((entry) => ({
+                ...entry,
+                disabledReason: entry.disabledReason,
+              }))}
               selected={tab === 'mine' ? selectedMine : selectedTheirs}
-              onToggle={(id) =>
-                tab === 'mine'
-                  ? toggle(selectedMine, id, setSelectedMine)
-                  : toggle(selectedTheirs, id, setSelectedTheirs)
-              }
+              onToggle={(id) => toggleCard(tab, id)}
               emptyHint={
                 tab === 'mine'
                   ? `You hold ${formatNumber(mineTotal)} cards - nothing matches those filters.`
                   : 'They own no cards yet, or nothing matches those filters.'
               }
             />
+
+            {(tab === 'mine' ? (mine?.length ?? 0) : (theirs?.length ?? 0)) <
+            (tab === 'mine' ? mineTotal : theirsTotal) ? (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => void loadMoreCards()}
+                  disabled={loadingMore}
+                  className="btn-ghost inline-flex items-center gap-2"
+                >
+                  {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                  {loadingMore ? 'Loading…' : 'Load more cards'}
+                </button>
+              </div>
+            ) : null}
 
             <div>
               <label
@@ -454,11 +583,23 @@ export function TradeProposalModal({
   );
 }
 
-function filterEntries(entries: Entry[], search: string, rarity: RarityTier | null): Entry[] {
+function filterEntries(
+  entries: Entry[],
+  search: string,
+  rarity: RarityTier | null,
+  wishlistOnly: boolean,
+  wishlistIds: Set<string> | null,
+): Entry[] {
   const needle = search.trim().toLowerCase();
   return entries.filter((entry) => {
+    if (wishlistOnly && (!wishlistIds || !wishlistIds.has(entry.cardId))) return false;
     if (rarity !== null && entry.rarity !== rarity) return false;
-    if (needle && !entry.displayTitle.toLowerCase().includes(needle)) return false;
+    if (
+      needle &&
+      !entry.displayTitle.toLowerCase().includes(needle) &&
+      !entry.face.snippet.toLowerCase().includes(needle)
+    )
+      return false;
     return true;
   });
 }
