@@ -89,19 +89,20 @@ function sampleColumns(segments: number): number[] {
   });
 }
 
-function build(shape: PackShape, segments = 64): BuiltGeometryData {
+function build(shape: PackShape, segments = 64, frontOnly = false): BuiltGeometryData {
   const rows = sampleRows(shape);
   const cols = sampleColumns(segments);
   const rowCount = rows.length;
   const colCount = cols.length;
   const perSide = rowCount * colCount;
-  const vertCount = 2 * perSide;
+  const sidesToBuild = frontOnly ? ([1] as const) : ([1, -1] as const);
+  const vertCount = sidesToBuild.length * perSide;
 
   const positions = new Float32Array(vertCount * 3);
   const normals = new Float32Array(vertCount * 3);
   const uvs = new Float32Array(vertCount * 2);
   const sides = new Float32Array(vertCount);
-  const indices = new Uint32Array((rowCount - 1) * segments * 2 * 3 * 2);
+  const indices = new Uint32Array((rowCount - 1) * segments * 2 * 3 * sidesToBuild.length);
 
   let indexCursor = 0;
   let base = 0;
@@ -122,7 +123,7 @@ function build(shape: PackShape, segments = 64): BuiltGeometryData {
     return bulgeX + 0.0015;
   };
 
-  for (const side of [1, -1] as const) {
+  for (const side of sidesToBuild) {
     const sideBase = base;
     for (let ci = 0; ci < colCount; ci += 1) {
       for (let ri = 0; ri < rowCount; ri += 1) {
@@ -198,16 +199,27 @@ function build(shape: PackShape, segments = 64): BuiltGeometryData {
   return { positions, normals, uvs, sides, indices };
 }
 
-function shapeKey(shape: PackShape, segments: number): string {
-  return `${shape.aspect}|${shape.crimpTop}|${shape.crimpBottom}|${shape.bulge}|${segments}`;
+function shapeKey(shape: PackShape, segments: number, frontOnly: boolean): string {
+  return `${shape.aspect}|${shape.crimpTop}|${shape.crimpBottom}|${shape.bulge}|${segments}|${frontOnly}`;
 }
 
-/** Builds (or reuses a cached) BufferGeometry for the given pack shape. */
-export function buildPackGeometry(shape: PackShape, segments = 64): THREE.BufferGeometry {
-  const key = shapeKey(shape, segments);
+/**
+ * Builds (or reuses a cached) BufferGeometry for the given pack shape.
+ *
+ * `frontOnly` halves the vertex/index count by building just the front
+ * panel (the `side = -1` back panel is never created) — only valid when
+ * the pack can never be rotated to show its back (see `PackOpener3D`'s
+ * `gesture="tap"` / `interactive={false}` modes, which drive this).
+ */
+export function buildPackGeometry(
+  shape: PackShape,
+  segments = 64,
+  frontOnly = false,
+): THREE.BufferGeometry {
+  const key = shapeKey(shape, segments, frontOnly);
   let data = cache.get(key);
   if (!data) {
-    data = build(shape, segments);
+    data = build(shape, segments, frontOnly);
     cache.set(key, data);
   }
   const geometry = new THREE.BufferGeometry();
