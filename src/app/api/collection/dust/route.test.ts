@@ -1,9 +1,8 @@
 /**
  * app/api/collection/dust/route.test.ts
  * ---------------------------------------------------------------------------
- * Route tests for recycling: auth, validation and the lock mapping -
- * escrow locks stay 409, the favorite lock is a 400 with the shared
- * message (the star is an explicit protection, not a counterparty claim).
+ * Route tests for recycling: auth, validation and the escrow lock mapping
+ * (409 for auction/trade/battle locks).
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,20 +36,6 @@ describe('POST /api/collection/dust', () => {
     mockedUserId.mockResolvedValue('u-1');
     expect((await POST(post({}))).status).toBe(400);
     expect(mockedDust).not.toHaveBeenCalled();
-  });
-
-  it('refuses favorited copies at 400 with the lock message', async () => {
-    mockedUserId.mockResolvedValue('u-1');
-    mockedDust.mockResolvedValue({ kind: 'favorited' });
-    const res = await POST(post({ userCardId: 'c-1' }));
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual(
-      expect.objectContaining({
-        code: 'FAVORITE_LOCKED',
-        error: 'Favorited cards are locked and cannot be traded, sold, or discarded.',
-        userCardId: 'c-1',
-      }),
-    );
   });
 
   it('keeps escrow locks at 409', async () => {

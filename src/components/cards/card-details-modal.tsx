@@ -38,7 +38,6 @@ import {
   Star,
   ArrowRight,
   Loader2,
-  Lock,
   Recycle,
   Shield,
   Swords,
@@ -62,7 +61,6 @@ import {
   type AuctionBidView,
   type PriceHistory,
 } from '@/lib/api-client';
-import { FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
 import { getArtworkOverride } from '@/lib/artwork-overrides';
 import { formatBidTime, formatWikicoins } from '@/lib/format';
 import {
@@ -101,8 +99,8 @@ export interface CardDetailsOwner {
   userCardId: string;
   /** True while the copy backs an ACTIVE auction (escrow lock). */
   inAuction: boolean;
-  /** True while the copy is starred: favorited copies are locked out of
-      every outbound move (sell, trade, gift, discard). */
+  /** True while the copy is starred. Purely a label now - starring no
+      longer blocks selling, discarding or trading the copy. */
   isFavorite: boolean;
   tags?: string[];
 }
@@ -367,10 +365,6 @@ export function CardDetailsModal({
 
   const wished = isWishlisted(wishlist, card.id);
   const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
-  // Favorite lock: the star (owner flag or card flag - same copy either
-  // way) disables every outbound move and pins the banner below.
-  const favorited = (owner !== null || Boolean(card.userCardId)) && favorite;
-
   async function dust() {
     if (!owner || isDusting) return;
     setIsDusting(true);
@@ -384,11 +378,9 @@ export function CardDetailsModal({
       onClose();
     } catch (cause) {
       const message =
-        cause instanceof ApiError && cause.status === 400
-          ? FAVORITE_LOCK_MESSAGE
-          : cause instanceof ApiError && cause.status === 409
-            ? 'This card is committed to an auction, trade, or battle and cannot be discarded.'
-            : errorMessage(cause, 'Could not discard the card.');
+        cause instanceof ApiError && cause.status === 409
+          ? 'This card is committed to an auction, trade, or battle and cannot be discarded.'
+          : errorMessage(cause, 'Could not discard the card.');
       tell(message, 'error');
     } finally {
       setIsDusting(false);
@@ -678,10 +670,6 @@ export function CardDetailsModal({
                   <button
                     type="button"
                     onClick={onListOnMarket}
-                    disabled={favorited}
-                    title={
-                      favorited ? 'Remove this card from favorites before listing it' : undefined
-                    }
                     className="btn-primary w-full"
                   >
                     <Gavel className="h-4 w-4" aria-hidden />
@@ -768,27 +756,6 @@ export function CardDetailsModal({
                         Locked by {owner.lockReason || 'Auction'}. Complete or cancel it before
                         moving this copy.
                       </p>
-                    ) : favorited ? (
-                      <>
-                        <span className="flex-1" title="Remove it from favorites first">
-                          <span
-                            aria-disabled="true"
-                            className="btn-primary flex w-full cursor-not-allowed items-center justify-center opacity-50"
-                          >
-                            <Gavel className="h-4 w-4" aria-hidden />
-                            Sell on Auction House
-                          </span>
-                        </span>
-                        <span className="flex-1" title="Remove it from favorites first">
-                          <span
-                            aria-disabled="true"
-                            className="btn-ghost flex w-full cursor-not-allowed items-center justify-center opacity-50"
-                          >
-                            <Recycle className="h-4 w-4" aria-hidden />
-                            Discard (+{dustValue()})
-                          </span>
-                        </span>
-                      </>
                     ) : (
                       <>
                         <button
@@ -851,26 +818,13 @@ export function CardDetailsModal({
               <CardOwnerFriends
                 cardId={card.id}
                 disabled={
-                  favorited ||
-                  !!owner?.inAuction ||
-                  (!!owner?.lockReason && owner.lockReason !== 'Favorite')
+                  !!owner?.inAuction || (!!owner?.lockReason && owner.lockReason !== 'Favorite')
                 }
               />
             ) : null}
             {feedback ? (
               <p role="status" className="text-xs text-slate-400">
                 {feedback}
-              </p>
-            ) : null}
-
-            {/* Favorite lock banner, pinned at the foot of the modal. */}
-            {favorited ? (
-              <p
-                role="status"
-                className="flex items-center gap-2 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2.5 text-xs text-yellow-200"
-              >
-                <Lock className="h-4 w-4 shrink-0" aria-hidden />
-                Remove this card from favorites before selling, discarding, or trading it.
               </p>
             ) : null}
 

@@ -12,7 +12,6 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { FAVORITE_LOCK_CODE, FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
 import { respondTrade, type RespondAction } from '@/lib/server/trades';
 
 export const runtime = 'nodejs';
@@ -64,11 +63,6 @@ export async function POST(request: Request) {
       case 'battle_locked':
         return fail('A fielded card cannot change hands until its battle ends.', 409, {
           code: 'COPY_IN_BATTLE',
-          userCardId: result.userCardId,
-        });
-      case 'favorited':
-        return fail(FAVORITE_LOCK_MESSAGE, 400, {
-          code: FAVORITE_LOCK_CODE,
           userCardId: result.userCardId,
         });
       case 'insufficient_funds':

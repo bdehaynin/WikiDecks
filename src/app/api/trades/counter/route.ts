@@ -15,7 +15,6 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { FAVORITE_LOCK_CODE, FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
 import { counterTrade } from '@/lib/server/trades';
 import { parseTradeProposal } from '@/lib/trades';
 
@@ -89,11 +88,6 @@ export async function POST(request: Request) {
       case 'locked':
         return fail('One of those cards is on the auction block.', 409, {
           code: 'LOCKED_IN_AUCTION',
-          userCardId: result.userCardId,
-        });
-      case 'favorited':
-        return fail(FAVORITE_LOCK_MESSAGE, 400, {
-          code: FAVORITE_LOCK_CODE,
           userCardId: result.userCardId,
         });
       case 'insufficient_funds':

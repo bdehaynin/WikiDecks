@@ -1,8 +1,7 @@
 /**
  * app/api/trades/respond/route.test.ts
  * ---------------------------------------------------------------------------
- * Route tests for the favorite lock on acceptance: a star added after the
- * proposal still blocks the swap at 400 (the lock applies at move time).
+ * Route tests for responding to a trade: auth and the battle-lock conflict.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,23 +29,9 @@ beforeEach(() => {
   mockedUserId.mockResolvedValue(null);
 });
 
-describe('POST /api/trades/respond favorite lock', () => {
+describe('POST /api/trades/respond', () => {
   it('requires sign-in', async () => {
     expect((await POST(post({ tradeId: 't-1', action: 'ACCEPT' }))).status).toBe(401);
-  });
-
-  it('refuses the swap at 400 when a copy was starred meanwhile', async () => {
-    mockedUserId.mockResolvedValue('u-2');
-    mockedRespond.mockResolvedValue({ kind: 'favorited', userCardId: 'c-9' } as never);
-    const res = await POST(post({ tradeId: 't-1', action: 'ACCEPT' }));
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual(
-      expect.objectContaining({
-        code: 'FAVORITE_LOCKED',
-        error: 'Favorited cards are locked and cannot be traded, sold, or discarded.',
-        userCardId: 'c-9',
-      }),
-    );
   });
 
   it('keeps a battle-fielded copy from changing hands', async () => {
