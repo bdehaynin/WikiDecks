@@ -90,7 +90,7 @@ import { MAX_TAGS_PER_CARD, TAG_MAX_LENGTH, parseTagList } from '@/lib/tags';
 
 import { CardOwnerFriends } from '../card-owner-friends';
 import { WikiCard } from '../wiki-card';
-
+import { CardTilt } from './card-tilt';
 import { CardFavoriteButton } from './card-favorite-button';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
@@ -435,26 +435,24 @@ export function CardDetailsModal({
           role="dialog"
           aria-modal="true"
           aria-label={`Details for ${card.displayTitle}`}
-          className="panel relative grid max-h-[92vh] w-full max-w-5xl gap-4 overflow-y-auto p-4 sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
+          className="panel relative grid max-h-[92vh] w-full max-w-4xl gap-4 overflow-y-auto p-4 sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
           onClick={(event) => event.stopPropagation()}
         >
-          {/* Details alone enable pointer-driven tilt; actions stay in the fixed panel. */}
-          <div
-            data-testid="card-detail-preview"
-            className="mx-auto w-full min-w-0 max-w-[20rem] p-3 md:max-w-none"
-          >
-            <WikiCard
-              card={{
-                ...card,
-                extract: excerpt ?? card.extract,
-                userCardId: owner?.userCardId ?? card.userCardId,
-                isFavorite: favorite,
-              }}
-              action={null}
-              interactive={false}
-              size="lg"
-              tilt
-            />
+          {/* -------------------------------------------------- Left: preview */}
+          <div className="mx-auto w-full min-w-0 max-w-[18rem] md:max-w-none">
+            <CardTilt>
+              <WikiCard
+                card={{
+                  ...card,
+                  extract: excerpt ?? card.extract,
+                  userCardId: owner?.userCardId ?? card.userCardId,
+                  isFavorite: favorite,
+                }}
+                action={null}
+                interactive={false}
+                size="lg"
+              />
+            </CardTilt>
           </div>
 
           {/* ------------------------------------------------- Right: details */}

@@ -18,8 +18,11 @@ branch deployment restored obsolete theme and booster designs.
   The user's current design may exist only in a feature Preview. Identify
   that branch and exact deployment commit, and preserve its intended changes
   when combining work. Do not assume Production is the latest accepted design.
-  `feature/card-visual-refresh` at `cc522e2` is the current card-design Preview
-  baseline identified on 2026-10-15; refresh this evidence before future work.
+  The user explicitly selected the existing Production designs for the release
+  on 2026-10-15. `feature/card-visual-refresh` at `cc522e2` was tested on Preview
+  but its visual redesign is excluded from this release. Preserve the designs
+  at Production commit `1dde849` unless the user requests a subsequent change;
+  refresh live deployment and branch evidence before future work.
 - Review the complete diff against current `origin/main` for unintended
   removals or regressions. Preserve the current theme, card designs, booster
   designs, and existing features except where the user requested a change.

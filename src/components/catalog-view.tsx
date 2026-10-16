@@ -308,9 +308,7 @@ export function CatalogView() {
           >
             {cards.map((card) => (
               <li key={card.id}>
-                {/* Static grid faces: clickable via onSelect, but no hover
-                    lift - it shimmers against the animated borders. */}
-                <WikiCard card={toDisplayCard(card)} onSelect={setDetails} interactive={false} />
+                <WikiCard card={toDisplayCard(card)} onSelect={setDetails} />
               </li>
             ))}
           </ul>

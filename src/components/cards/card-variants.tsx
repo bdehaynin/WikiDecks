@@ -22,8 +22,6 @@ interface VariantCardProps {
   onSelect?: (card: DisplayCard) => void;
   /** Extra treatment to compose (e.g. a shiny flag on a full-art face). */
   variant?: CardVariant;
-  /** Pocket-style 3D tilt; forwarded to `WikiCard` (defaults off). */
-  tilt?: boolean;
 }
 
 /** Full-bleed artwork with scrim-backed typography. */

@@ -41,21 +41,4 @@ describe('CardFavoriteButton', () => {
       'false',
     );
   });
-  it('renders a dense tap target in compact mode with identical behaviour', async () => {
-    vi.mocked(setFavorite).mockResolvedValue({ userCardId: 'copy', isFavorite: true });
-    const changed = vi.fn();
-    render(
-      <CardFavoriteButton
-        compact
-        userCardId="copy"
-        title="Ada"
-        isFavorite={false}
-        onChanged={changed}
-      />,
-    );
-    const button = screen.getByRole('button', { name: 'Favorite Ada' });
-    expect(button.className).toMatch(/h-4 w-4/);
-    fireEvent.click(button);
-    await waitFor(() => expect(changed).toHaveBeenCalledWith(true));
-  });
 });

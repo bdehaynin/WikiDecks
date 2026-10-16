@@ -170,7 +170,7 @@ describe('CardDetailsModal details', () => {
       />,
     );
     const star = screen.getByRole('button', { name: /favorite ada lovelace/i });
-    expect(screen.getByTestId('card-detail-preview').contains(star)).toBe(false);
+    expect(screen.getByTestId('card-detail-tilt').contains(star)).toBe(false);
   });
   it('identifies the displayed Dune override without crediting a different custom image', () => {
     const source = ARTWORK_OVERRIDES['Dune (novel)']!;
@@ -224,19 +224,6 @@ describe('CardDetailsModal details', () => {
     expect(screen.getByText('12,400')).toBeDefined(); // views
     // Legacy payload without a stored quality score uses the inverse curve.
     expect(screen.getByText('0.07')).toBeDefined();
-  });
-
-  it('enables the 3D tilt on the preview card', () => {
-    render(
-      <CardDetailsModal
-        card={testCard()}
-        owner={OWNER}
-        isPro={false}
-        onClose={() => {}}
-        onChanged={() => {}}
-      />,
-    );
-    expect(screen.getByTestId('card-glare')).toBeDefined();
   });
 
   it('closes on Escape and on backdrop click', () => {
@@ -790,7 +777,7 @@ describe('card variants', () => {
     expect(container.querySelector('.card-holo-foil-overlay')).not.toBeNull();
   });
 
-  it('renders the gold Legendary badge on the gold-dressed face', () => {
+  it('renders the gold Legendary badge on the golden face', () => {
     const { container } = render(
       <WikiCard
         card={{
@@ -800,12 +787,9 @@ describe('card variants', () => {
         }}
       />,
     );
-    // Gold badge, gold border frame (the article itself carries no background).
+    // Gold badge, golden face.
     expect(screen.getByTitle('Legendary').className).toContain('bg-[#7c5200]');
-    expect(container.querySelector('article')?.getAttribute('style')).toBeNull();
-    expect(screen.getByTestId('legendary-border').getAttribute('style')).toContain(
-      'legendary-gold.png',
-    );
+    expect(container.querySelector('article')?.className).toContain('bg-[#ffdd94]');
     // No variant badges leak onto a standard Legendary printing.
     expect(screen.queryByTestId('variant-full-art')).toBeNull();
     expect(screen.queryByTestId('variant-shiny')).toBeNull();
@@ -813,36 +797,29 @@ describe('card variants', () => {
 });
 
 describe('card backgrounds', () => {
-  it('veils the face with the tier motif under a contrast scrim', () => {
+  it('paints the zoomed backplate under the face with a contrast scrim', () => {
     render(<WikiCard card={{ ...testCard(), rarity: 'ULTRA_RARE', rarityLabel: 'Ultra Rare' }} />);
-    expect(screen.getByTestId('card-pattern').getAttribute('style')).toContain(
-      '/card-backgrounds/ultra_rare.png',
-    );
+    const backplate = screen.getByTestId('card-backplate');
+    expect(backplate.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.png');
+    expect(backplate.className).toMatch(/scale-\[1\.8\]/);
     expect(screen.getByTestId('card-body-scrim')).toBeDefined();
   });
 
-  it('maps every rarity border to its own asset (Legendary goes gold)', () => {
+  it('maps every rarity to its own asset', () => {
     const tiers = [
       ['COMMON', 'common.png'],
       ['PC', 'uncommon.png'],
       ['RARE', 'rare.png'],
       ['SUPER_RARE', 'super_rare.png'],
       ['ULTRA_RARE', 'ultra_rare.png'],
+      ['LEGENDARY', 'legendary.png'],
     ] as const;
     for (const [rarity, file] of tiers) {
-      const { container, unmount } = render(
+      const { unmount } = render(
         <WikiCard card={{ ...testCard(), rarity, rarityLabel: rarity }} />,
       );
-      expect(container.querySelector('article')?.getAttribute('style')).toContain(file);
+      expect(screen.getByTestId('card-backplate').getAttribute('style')).toContain(file);
       unmount();
     }
-    const legendary = render(
-      <WikiCard card={{ ...testCard(), rarity: 'LEGENDARY', rarityLabel: 'Legendary' }} />,
-    );
-    expect(legendary.container.querySelector('article')?.getAttribute('style')).toBeNull();
-    expect(screen.getByTestId('legendary-border').getAttribute('style')).toContain(
-      'legendary-gold.png',
-    );
-    legendary.unmount();
   });
 });

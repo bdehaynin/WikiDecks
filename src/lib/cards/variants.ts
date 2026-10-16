@@ -44,11 +44,14 @@ export const FULL_ART_ELIGIBLE: ReadonlyArray<RarityTier> = [
 ] as const;
 
 /**
- * Tiers rendering the twinkling star-sparkle FX. Legendary only: the FX
- * marks the absolute ceiling of the ladder, so anything lower - including
- * shiny or full-art printings of lesser tiers - never sparkles.
+ * Tiers rendering the holographic border on rarity alone (no treatment
+ * needed). Same ladder as full-art eligibility: SR and above.
  */
-export const STAR_FX_TIERS: ReadonlyArray<RarityTier> = ['LEGENDARY'] as const;
+export const HOLO_BORDER_TIERS: ReadonlyArray<RarityTier> = [
+  'SUPER_RARE',
+  'ULTRA_RARE',
+  'LEGENDARY',
+] as const;
 
 export interface CardVariant {
   isFullArt: boolean;
@@ -64,11 +67,15 @@ export function isFullArtEligible(tier: RarityTier): boolean {
 }
 
 /**
- * Star-sparkle FX eligibility: Legendary base rarity only. Treatments never
- * trigger it - a shiny Common stays starless.
+ * Holographic border eligibility: full art, shiny, or base rarity SR+.
+ *
+ * Treatments trigger it at *any* tier (a shiny Common still holos);
+ * otherwise the ladder decides. Non-eligible cards (C/PC/R, standard
+ * printing) omit the wrapper entirely.
  */
-export function hasStarFx(rarity: RarityTier): boolean {
-  return (STAR_FX_TIERS as readonly RarityTier[]).includes(rarity);
+export function hasHolographicBorder(rarity: RarityTier, variant: CardVariant): boolean {
+  if (variant.isFullArt || variant.isShiny) return true;
+  return (HOLO_BORDER_TIERS as readonly RarityTier[]).includes(rarity);
 }
 
 /**

@@ -8,12 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { RARITY_TIERS } from './scoring';
-import {
-  CARD_BACKGROUNDS,
-  CARD_BORDER_BACKGROUNDS,
-  cardBackgroundUrl,
-  cardBorderBackgroundUrl,
-} from './card-backgrounds';
+import { CARD_BACKGROUNDS, cardBackgroundUrl } from './card-backgrounds';
 
 describe('CARD_BACKGROUNDS', () => {
   it('maps every tier to its spec PNG', () => {
@@ -38,20 +33,5 @@ describe('CARD_BACKGROUNDS', () => {
 
   it('falls back to Common for unknown input', () => {
     expect(cardBackgroundUrl('BOGUS' as never)).toBe('/card-backgrounds/common.png');
-  });
-});
-
-describe('CARD_BORDER_BACKGROUNDS', () => {
-  it('reuses each tier motif except Legendary, which goes oil-slick', () => {
-    for (const tier of RARITY_TIERS) {
-      const expected =
-        tier === 'LEGENDARY' ? '/card-backgrounds/legendary-gold.png' : CARD_BACKGROUNDS[tier];
-      expect(CARD_BORDER_BACKGROUNDS[tier]).toBe(expected);
-      expect(cardBorderBackgroundUrl(tier)).toBe(expected);
-    }
-  });
-
-  it('falls back to Common for unknown input', () => {
-    expect(cardBorderBackgroundUrl('BOGUS' as never)).toBe('/card-backgrounds/common.png');
   });
 });

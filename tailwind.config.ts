@@ -135,11 +135,8 @@ const config: Config = {
           '85%': { opacity: '1' },
           '100%': { transform: 'translateX(320%)', opacity: '0' },
         },
-        // Pocket-style rise: pulled cards glide up from below with a
-        // stagger, each landing in place. One-shot (`both` fill at the
-        // call site); `motion-safe` gates it for reduced-motion players.
-        'rise-in': {
-          '0%': { transform: 'translateY(56px)', opacity: '0' },
+        'peek-up': {
+          '0%': { transform: 'translateY(70%)', opacity: '0' },
           '100%': { transform: 'translateY(0)', opacity: '1' },
         },
         // Golden anticipation particles for SR+ pulls: twinkling motes.
@@ -176,35 +173,18 @@ const config: Config = {
           '88%': { transform: 'translateX(0)', opacity: '1' },
           '100%': { transform: 'translateX(0)', opacity: '1' },
         },
-        // Border ripple: the rarity band around the face drifts slowly
-        // (ping-pong, so the pattern never jumps a seam). Borders are the
-        // only moving surface dressing - face foils stay static.
-        'border-drift': {
-          '0%': { backgroundPosition: '0 0' },
-          '100%': { backgroundPosition: '56px 0' },
-        },
-        // Legendary undulation: an oversized marble layer pans behind the
-        // face, so big soft features crawl visibly around the border band.
-        // Transform-based (compositor-friendly) with wide travel so the
-        // motion reads immediately.
-        'marble-pan': {
-          '0%': { transform: 'translate(-7%, -5%)' },
-          '100%': { transform: 'translate(7%, 6%)' },
-        },
       },
       animation: {
         'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'float-slow': 'float-slow 6s ease-in-out infinite',
         foil: 'foil 3.5s linear infinite',
         'cut-laser': 'cut-laser 0.75s ease-in-out both',
-        'rise-in': 'rise-in 450ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'peek-up': 'peek-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) both',
         'sparkle-twinkle': 'sparkle-twinkle 1.8s ease-in-out infinite',
         'legendary-shake': 'legendary-shake 0.6s ease-in-out infinite',
         'legendary-pulse': 'legendary-pulse 2.2s ease-in-out infinite',
         'stack-in-right': 'stack-in-right 520ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'stack-in-left': 'stack-in-left 520ms cubic-bezier(0.22, 1, 0.36, 1) both',
-        'border-drift': 'border-drift 7s ease-in-out infinite alternate',
-        'marble-pan': 'marble-pan 7s ease-in-out infinite alternate',
       },
     },
   },

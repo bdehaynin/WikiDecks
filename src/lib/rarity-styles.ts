@@ -55,12 +55,27 @@ export const RARITY_CHIP: Record<RarityTier, string> = {
 };
 
 /**
- * Inline CSS custom properties for tier-tinted surfaces. Passed via `style`
- * rather than Tailwind arbitrary properties because the values contain
- * commas. (No current consumer: kept beside the palette as the JS-side
- * mirror of the `rarity` colour tokens.)
+ * Inline CSS custom properties consumed by `.card-frame` in `globals.css` to
+ * tint the border and inner glow. Passed via `style` rather than Tailwind
+ * arbitrary properties because the values contain commas.
  */
 export function rarityStyle(rarity: RarityTier): Record<string, string> {
   const colors = RARITY_COLORS[rarity];
   return { '--rarity': colors.base, '--rarity-glow': colors.glow };
 }
+
+/**
+ * Holographic border accents per tier, applied when `hasHolographicBorder`
+ * (see `lib/cards/variants.ts`) holds. Literal strings so the Tailwind
+ * scanner generates them; the animated shimmer sweep itself lives on the
+ * `holo-border` overlay in `wiki-card.tsx`. Lower tiers map to empty (the
+ * gate never applies them - the map stays total over the enum).
+ */
+export const HOLO_BORDER: Record<RarityTier, string> = {
+  COMMON: '',
+  PC: '',
+  RARE: '',
+  SUPER_RARE: 'ring-2 ring-violet-400/70 shadow-[0_0_24px_-4px_rgba(139,92,246,0.55)]',
+  ULTRA_RARE: 'ring-2 ring-pink-400/70 shadow-[0_0_24px_-4px_rgba(236,72,153,0.55)]',
+  LEGENDARY: 'ring-2 ring-amber-300/80 shadow-[0_0_28px_-4px_rgba(245,158,11,0.6)]',
+};
