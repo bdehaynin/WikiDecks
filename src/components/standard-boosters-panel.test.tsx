@@ -14,6 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { StandardBoostersPanel } from './standard-boosters-panel';
 
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: { user: { id: 'test-player' } }, status: 'authenticated' }),
+}));
+
 vi.mock('./player-provider', () => ({
   usePlayer: () => ({ refresh: vi.fn() }),
 }));

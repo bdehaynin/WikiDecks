@@ -13,7 +13,7 @@
  * and animates what comes back.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Loader2, LogIn, PackageOpen } from 'lucide-react';
 
@@ -22,6 +22,7 @@ import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
 import { ApiError, errorMessage, openThemedPack, toDisplayCard } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { beginPendingPackOpening, readPendingPackOpening } from '@/lib/pack-opening-resume';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -50,8 +51,17 @@ export function ThemedPacksPanel({
   const [turnstileSignal, setTurnstileSignal] = useState(0);
 
   const isSignedIn = Boolean(session?.user);
+  const userId = session?.user?.id;
   const canAfford = theme !== null && coins !== null && coins >= theme.cost;
   const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
+
+  useEffect(() => {
+    if (!userId || !theme) return;
+    const pending = readPendingPackOpening(userId);
+    if (pending?.opening.pack.id === `themed:${theme.slug}`) {
+      setOpening(pending.opening);
+    }
+  }, [theme, userId]);
 
   async function buy() {
     if (isBuying || !theme) return;
@@ -60,7 +70,7 @@ export function ThemedPacksPanel({
     try {
       const result = await openThemedPack(theme.slug, turnstileToken);
       setCoins(result.coinsRemaining);
-      setOpening({
+      const nextOpening: PackOpening = {
         pack: {
           id: `themed:${theme.slug}`,
           name: theme.name,
@@ -81,7 +91,9 @@ export function ThemedPacksPanel({
           result.refundedCoins > 0
             ? `${formatWikicoins(result.refundedCoins)} refunded for duplicates you already owned.`
             : null,
-      });
+      };
+      beginPendingPackOpening(userId, nextOpening);
+      setOpening(nextOpening);
       notify(`${theme.name} opened - every card belongs to the collection.`, 'success');
     } catch (cause) {
       const message =
@@ -188,7 +200,9 @@ export function ThemedPacksPanel({
         </p>
       ) : null}
 
-      {opening ? <BoosterReveal opening={opening} onDone={() => setOpening(null)} /> : null}
+      {opening ? (
+        <BoosterReveal opening={opening} userId={userId} onDone={() => setOpening(null)} />
+      ) : null}
     </div>
   );
 }

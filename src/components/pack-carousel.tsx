@@ -17,13 +17,15 @@
  */
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
 import { ChevronLeft, ChevronRight, Crown } from 'lucide-react';
 
 import type { PackDefinition } from '@/lib/packs';
 import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { pendingPackStageId, readPendingPackOpening } from '@/lib/pack-opening-resume';
 
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { PackPurchasePanel } from './pack-purchase-panel';
@@ -209,46 +211,62 @@ export function PackShowcase({
   featured: ThemedPack;
   initialPackId: string | null;
 }) {
-  const selections: StageSelection[] = [
-    { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards · stockpiles to 10' },
-    ...packs.map((pack) => ({
-      kind: 'paid' as const,
-      id: `pack:${pack.id}`,
-      name: pack.name,
-      meta: `${pack.cardCount} cards · ${formatWikicoins(pack.cost)}`,
-      pack,
-    })),
-    ...themes.map((theme) => ({
-      kind: 'themed' as const,
-      id: `theme:${theme.slug}`,
-      name: theme.name,
-      meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
-      theme,
-    })),
-    ...(themes.some((theme) => theme.slug === featured.slug)
-      ? []
-      : [
-          {
-            kind: 'themed' as const,
-            id: `theme:${featured.slug}`,
-            name: `${featured.name} (Spotlight)`,
-            meta: `${featured.cardCount} cards · ${formatWikicoins(featured.cost)}`,
-            theme: featured,
-          },
-        ]),
-    {
-      kind: 'pro',
-      id: 'pro',
-      name: 'WikiDecks PRO',
-      meta: 'Daily 15-card pack',
-    },
-  ];
+  const selections = useMemo<StageSelection[]>(
+    () => [
+      { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards · stockpiles to 10' },
+      ...packs.map((pack) => ({
+        kind: 'paid' as const,
+        id: `pack:${pack.id}`,
+        name: pack.name,
+        meta: `${pack.cardCount} cards · ${formatWikicoins(pack.cost)}`,
+        pack,
+      })),
+      ...themes.map((theme) => ({
+        kind: 'themed' as const,
+        id: `theme:${theme.slug}`,
+        name: theme.name,
+        meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
+        theme,
+      })),
+      ...(themes.some((theme) => theme.slug === featured.slug)
+        ? []
+        : [
+            {
+              kind: 'themed' as const,
+              id: `theme:${featured.slug}`,
+              name: `${featured.name} (Spotlight)`,
+              meta: `${featured.cardCount} cards · ${formatWikicoins(featured.cost)}`,
+              theme: featured,
+            },
+          ]),
+      {
+        kind: 'pro',
+        id: 'pro',
+        name: 'WikiDecks PRO',
+        meta: 'Daily 15-card pack',
+      },
+    ],
+    [featured, packs, themes],
+  );
 
   const initialIndex = Math.max(
     0,
     selections.findIndex((entry) => entry.id === `pack:${initialPackId}`),
   );
   const [index, setIndex] = useState(initialIndex);
+  const { data: session } = useSession();
+  const userId = session?.user?.id;
+
+  useEffect(() => {
+    if (!userId) return;
+    const pending = readPendingPackOpening(userId);
+    if (!pending) return;
+    const resumeIndex = selections.findIndex(
+      (selection) => selection.id === pendingPackStageId(pending.opening),
+    );
+    if (resumeIndex >= 0) setIndex(resumeIndex);
+  }, [selections, userId]);
+
   const current = selections[index % selections.length]!;
 
   return (

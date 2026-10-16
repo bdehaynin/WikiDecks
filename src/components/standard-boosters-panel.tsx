@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
+import { useSession } from 'next-auth/react';
 
 import {
   errorMessage,
@@ -36,6 +37,7 @@ import type { PackOpening } from '@/lib/packs';
 import { PRO_PRICE_USD_MONTHLY, TIER_LIMITS } from '@/lib/pro';
 import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS, formatCents } from '@/lib/products';
 import { formatCountdownShort, formatNumber } from '@/lib/format';
+import { beginPendingPackOpening, readPendingPackOpening } from '@/lib/pack-opening-resume';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -43,6 +45,8 @@ import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 
 export function StandardBoostersPanel() {
+  const { data: session } = useSession();
+  const userId = session?.user?.id;
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
 
@@ -56,6 +60,14 @@ export function StandardBoostersPanel() {
   const [isRecharging, setIsRecharging] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const lastLoadRef = useRef(0);
+
+  useEffect(() => {
+    if (!userId) return;
+    const pending = readPendingPackOpening(userId);
+    if (pending?.opening.pack.id === 'free-booster') {
+      setOpening(pending.opening);
+    }
+  }, [userId]);
 
   const load = useCallback(async () => {
     lastLoadRef.current = Date.now();
@@ -91,18 +103,19 @@ export function StandardBoostersPanel() {
   }, [now, stock, load]);
 
   const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
-  const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening && botCheckPassed;
+  const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening && !opening && botCheckPassed;
   const exhausted = !isLoading && stock !== null && stock.boosters <= 0;
   // PRO members refill every 3 minutes, so the upgrade card is only for
   // FREE players (unknown/absent tier reads as FREE, never hide the upsell).
   const isPro = stock?.refillMinutes === TIER_LIMITS.PRO.freePackCooldownMs / 60_000;
 
   async function open() {
-    if (!canOpen) return;
+    if (!canOpen || opening) return;
     setIsOpening(true);
     setError(null);
     try {
       const result = await openStandardBooster(turnstileToken);
+      beginPendingPackOpening(userId, result.opening);
       setOpening(result.opening);
       setStock({
         boosters: result.boosters,
@@ -220,6 +233,7 @@ export function StandardBoostersPanel() {
       {opening ? (
         <BoosterReveal
           opening={opening}
+          userId={userId}
           onDone={() => {
             setOpening(null);
             void refreshPlayer();

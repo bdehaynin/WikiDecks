@@ -14,6 +14,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PackOpening } from '@/lib/packs';
+import { beginPendingPackOpening, readPendingPackOpening } from '@/lib/pack-opening-resume';
 import type { DisplayCard } from '@/lib/card-types';
 import { isLegendaryReveal, PackOpeningExperience } from './pack-opening-experience';
 
@@ -144,6 +145,31 @@ describe('PackOpeningExperience', () => {
     expect(screen.getByRole('group', { name: /play mat/i })).toBeDefined();
   });
 
+  it('restores the last viewed card when the player returns to the pack page', async () => {
+    const opening = testOpening();
+    beginPendingPackOpening('player-1', opening);
+    const firstVisit = render(
+      <PackOpeningExperience opening={opening} userId="player-1" onComplete={() => {}} />,
+    );
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(readPendingPackOpening('player-1')).toMatchObject({
+      activeIndex: 1,
+      revealStarted: true,
+    });
+    firstVisit.unmount();
+
+    render(<PackOpeningExperience opening={opening} userId="player-1" onComplete={() => {}} />);
+
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    expect(
+      screen.getByRole('button', { name: /view details for beta \(card 2 of 2\)/i }),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Card 2 of 2' }).getAttribute('aria-current')).toBe(
+      'true',
+    );
+  });
+
   it('auto-advances sealed into the stacked browser with no gestures', async () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     expect(
@@ -192,13 +218,16 @@ describe('PackOpeningExperience', () => {
 
   it('concludes the opening from the final next, exactly once', async () => {
     const onComplete = vi.fn();
-    render(<PackOpeningExperience opening={testOpening()} onComplete={onComplete} />);
+    const opening = testOpening();
+    beginPendingPackOpening('player-1', opening);
+    render(<PackOpeningExperience opening={opening} userId="player-1" onComplete={onComplete} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: /next card/i }));
     expect(screen.getByRole('button', { name: /finish opening/i })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: /finish opening/i }));
     fireEvent.click(screen.getByRole('button', { name: /finish opening/i }));
     expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(readPendingPackOpening('player-1')).toBeNull();
   });
 
   it('opens the details modal on card click instead of flipping', async () => {

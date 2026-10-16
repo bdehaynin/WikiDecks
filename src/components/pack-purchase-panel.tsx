@@ -23,7 +23,7 @@
  * case. Collapsing them into "something went wrong" would be useless.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, LogIn, PackageOpen, TriangleAlert } from 'lucide-react';
 import { useSession } from 'next-auth/react';
@@ -40,6 +40,7 @@ import {
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { beginPendingPackOpening, readPendingPackOpening } from '@/lib/pack-opening-resume';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -67,12 +68,22 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
   // the signal below resets the widget after every buy, success or failure.
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileSignal, setTurnstileSignal] = useState(0);
+  const userId = session?.user?.id;
 
   const isSignedIn = Boolean(session?.user);
   const canAfford = coins !== null && coins >= pack.cost;
   const botCheckPassed = !isTurnstileConfigured || turnstileToken !== null;
 
+  useEffect(() => {
+    if (!userId) return;
+    const pending = readPendingPackOpening(userId);
+    if (pending?.opening.pack.id === pack.id) {
+      setOpening(pending.opening);
+    }
+  }, [pack.id, userId]);
+
   const buy = useCallback(async () => {
+    if (opening) return;
     setIsBuying(true);
     setFailure(null);
 
@@ -83,7 +94,9 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
       // Trust the server's figure, not our own arithmetic.
       setCoins(result.coinsRemaining);
       setLastPurchase(result);
-      setOpening(toOpening(pack, result));
+      const nextOpening = toOpening(pack, result);
+      beginPendingPackOpening(userId, nextOpening);
+      setOpening(nextOpening);
     } catch (error) {
       // Branch on the HTTP status so the player's next action is clear:
       // 402 means they need coins, 401 means their session is gone, and 503
@@ -105,7 +118,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
       // next attempt instead of replaying a spent token.
       setTurnstileSignal((signal) => signal + 1);
     }
-  }, [pack, setCoins, notify, turnstileToken]);
+  }, [pack, setCoins, notify, turnstileToken, userId, opening]);
 
   // ---------------------------------------------------------------- signed out
   if (status === 'loading') {
@@ -166,7 +179,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
           <button
             type="button"
             onClick={() => void buy()}
-            disabled={isBuying || !botCheckPassed}
+            disabled={isBuying || Boolean(opening) || !botCheckPassed}
             className="btn-ghost"
             title={`Costs ${formatWikicoins(pack.cost)}`}
           >
@@ -179,7 +192,7 @@ export function PackPurchasePanel({ pack }: PackPurchasePanelProps) {
           <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
         ) : null}
 
-        <BoosterReveal opening={opening} onDone={() => setOpening(null)} />
+        <BoosterReveal opening={opening} userId={userId} onDone={() => setOpening(null)} />
       </div>
     );
   }

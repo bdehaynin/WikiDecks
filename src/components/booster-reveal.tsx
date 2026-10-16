@@ -28,11 +28,13 @@ import { PackOpeningExperience } from './pack-opening-experience';
 interface BoosterRevealProps {
   /** The opening to reveal. Changing it resets the animation. */
   opening: PackOpening;
+  /** Account scope for restoring this player's unfinished opening. */
+  userId?: string | null;
   /** Fired when the viewer steps past the final card. */
   onDone?: () => void;
 }
 
-export function BoosterReveal({ opening, onDone }: BoosterRevealProps) {
+export function BoosterReveal({ opening, userId, onDone }: BoosterRevealProps) {
   const total = opening.cards.length;
 
   if (total === 0) {
@@ -45,5 +47,5 @@ export function BoosterReveal({ opening, onDone }: BoosterRevealProps) {
     );
   }
 
-  return <PackOpeningExperience opening={opening} onComplete={() => onDone?.()} />;
+  return <PackOpeningExperience opening={opening} userId={userId} onComplete={() => onDone?.()} />;
 }

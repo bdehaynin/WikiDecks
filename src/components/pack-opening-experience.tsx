@@ -41,6 +41,11 @@ import {
 } from '@/lib/audio';
 import { useSoundEnabled } from '@/lib/settings';
 import { cn } from '@/lib/cn';
+import {
+  finishPendingPackOpening,
+  readPendingPackOpening,
+  updatePendingPackOpening,
+} from '@/lib/pack-opening-resume';
 
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
@@ -56,9 +61,11 @@ type Phase = 'sealed' | 'tearing' | 'peeking' | 'browser';
 export function PackOpeningExperience({
   opening,
   onComplete,
+  userId,
 }: {
   opening: PackOpening;
   onComplete: () => void;
+  userId?: string | null;
 }) {
   const [phase, setPhase] = useState<Phase>('sealed');
   // Browser position: which pull sits on top, which way it arrived, and
@@ -71,23 +78,28 @@ export function PackOpeningExperience({
   // Server slots when signed in, device-local picks for guests.
   const { mat, room, selectMat, selectRoom } = useStageCosmetics();
   const completed = useRef(false);
+  const resumedInBrowser = useRef(false);
 
   const total = opening.cards.length;
   const activeCard = opening.cards[active] as DisplayCard | undefined;
 
   // A new opening is a new seed: reset the whole sequence.
   useEffect(() => {
-    setPhase('sealed');
-    setActive(0);
+    const pending = readPendingPackOpening(userId);
+    const canResume = pending?.opening.seed === opening.seed && pending.revealStarted;
+    resumedInBrowser.current = canResume;
+    setPhase(canResume ? 'browser' : 'sealed');
+    setActive(canResume ? pending.activeIndex : 0);
     setDirection(1);
     setDetails(null);
     completed.current = false;
-  }, [opening.seed, opening.cards]);
+  }, [opening.seed, opening.cards, userId]);
 
   // Hands-free opening chain: laser cut, foil tear, peek, stacked browser.
   // Timings zero out for reduced-motion players (instant cut). The tear
   // plays the pack-opening SFX; the ambient loop runs for the sequence.
   useEffect(() => {
+    if (resumedInBrowser.current) return;
     const reduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -105,6 +117,14 @@ export function PackOpeningExperience({
       for (const timer of timers) clearTimeout(timer);
     };
   }, [opening.seed]);
+
+  // Keep the reveal position durable across navigation and refreshes. The
+  // opening itself is saved by the purchase panel before this component mounts.
+  useEffect(() => {
+    if (phase === 'browser') {
+      updatePendingPackOpening(userId, opening.seed, { activeIndex: active, revealStarted: true });
+    }
+  }, [active, opening.seed, phase, userId]);
 
   // Foil tear SFX lands exactly on the tearing phase.
   useEffect(() => {
@@ -134,6 +154,7 @@ export function PackOpeningExperience({
   function step(delta: 1 | -1) {
     const next = active + delta;
     if (next < 0 || next >= total) return;
+    updatePendingPackOpening(userId, opening.seed, { activeIndex: next, revealStarted: true });
     stepSound(next);
     setDirection(delta);
     setActive(next);
@@ -143,6 +164,7 @@ export function PackOpeningExperience({
   function finish() {
     if (completed.current) return;
     completed.current = true;
+    finishPendingPackOpening(userId, opening.seed);
     onComplete();
   }
 
@@ -326,6 +348,10 @@ export function PackOpeningExperience({
                   type="button"
                   onClick={() => {
                     if (position === active) return;
+                    updatePendingPackOpening(userId, opening.seed, {
+                      activeIndex: position,
+                      revealStarted: true,
+                    });
                     stepSound(position);
                     setDirection(position > active ? 1 : -1);
                     setActive(position);
