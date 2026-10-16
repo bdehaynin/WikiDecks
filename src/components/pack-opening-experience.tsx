@@ -3,18 +3,20 @@
 /**
  * components/pack-opening-experience.tsx
  * ---------------------------------------------------------------------------
- * Stream-friendly pack opening: scissors cut → foil tear → peeking cards →
- * stacked card browser on a customizable mat.
+ * Stream-friendly pack opening: scissors cut → foil tear → stacked card
+ * browser.
  *
  * ## Flow
  *
  * `sealed`: the foil pack with a dotted seal line auto-cuts on a timer;
- * `tearing`: the top foil slice slides away while card tops peek out.
- * `peeking`: backs fan out of the sleeve. `browser`: all pulls face-up in
- * one stack - arrows and dots step through them (the final next concludes
- * the opening), and clicking the visible card opens its details modal.
- * No flip gestures, no tray, no summary grid: the stack IS the reveal, so
- * the sequence fits a phone viewport with no scrolling.
+ * `tearing`: the top foil slice slides away. `browser`: all pulls face-up
+ * in one stack - arrows and dots step through them (the final next
+ * concludes the opening), and clicking the visible card opens its details
+ * modal. No flip gestures, no tray, no summary grid: the stack IS the
+ * reveal, so the sequence fits a phone viewport with no scrolling.
+ *
+ * The play-mat picker is intentionally off right now (see `lib/cosmetics`
+ * for the shelved catalogue) - the room-background picker still works.
  *
  * ## Data
  *
@@ -25,14 +27,14 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
 import { STANDARD_BOOSTER_CARD_COUNT, STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { RARITY_LABELS, rarityRank } from '@/lib/scoring';
-import { PLAY_MATS, ROOM_BACKGROUNDS, useStageCosmetics } from '@/lib/cosmetics';
+import { ROOM_BACKGROUNDS, useStageCosmetics } from '@/lib/cosmetics';
 import {
   playCardFlip,
   playLegendaryReveal,
@@ -69,7 +71,7 @@ export function isLegendaryReveal(rarity: RarityTier | undefined): boolean {
   return rarity === 'LEGENDARY';
 }
 
-type Phase = 'sealed' | 'tearing' | 'peeking' | 'browser';
+type Phase = 'sealed' | 'tearing' | 'browser';
 
 export function PackOpeningExperience({
   opening,
@@ -111,8 +113,10 @@ export function PackOpeningExperience({
   const [listing, setListing] = useState<number | null>(null);
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const { isPro } = usePlayer();
-  // Server slots when signed in, device-local picks for guests.
-  const { mat, room, selectMat, selectRoom } = useStageCosmetics();
+  // Server slots when signed in, device-local picks for guests. The play
+  // mat is shelved for now (see the file doc comment); only the room
+  // background still reads from here.
+  const { room, selectRoom } = useStageCosmetics();
   const completed = useRef(false);
   const resumedInBrowser = useRef(false);
 
@@ -170,7 +174,7 @@ export function PackOpeningExperience({
     }
   }, [phase, active, opening.seed, userId]);
 
-  // Hands-free opening chain: laser cut, foil tear, peek, stacked browser.
+  // Hands-free opening chain: laser cut, foil tear, stacked browser.
   // Timings zero out for reduced-motion players (instant cut). The tear
   // plays the pack-opening SFX; the ambient loop runs for the sequence.
   // The 3D pack (`use3D`) skips this entirely — it waits for the player's
@@ -181,10 +185,8 @@ export function PackOpeningExperience({
     const timers: ReturnType<typeof setTimeout>[] = [
       // Sealed (laser sweep) -> tearing.
       setTimeout(() => setPhase('tearing'), 750 * pace),
-      // Tearing (slice slides away) -> peeking.
-      setTimeout(() => setPhase('peeking'), (750 + 650) * pace),
-      // Peeking (cards slide out) -> stacked browser.
-      setTimeout(() => setPhase('browser'), (750 + 650 + 900) * pace),
+      // Tearing (slice slides away) -> stacked browser.
+      setTimeout(() => setPhase('browser'), (750 + 650) * pace),
     ];
     return () => {
       for (const timer of timers) clearTimeout(timer);
@@ -199,28 +201,19 @@ export function PackOpeningExperience({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, opening.seed, use3D]);
 
-  // The 3D pack reports its own tear/open moments instead of a timer chain.
+  // The 3D pack reports its own tear/open moment instead of a timer chain,
+  // and goes straight to the stacked browser once the strip has flung away.
   function handle3DTearStart() {
     void playPackOpen(bestRarity);
   }
   function handle3DOpened() {
-    setPhase('peeking');
+    setPhase('browser');
   }
   function handle3DFail() {
     // WebGL unavailable or the context died mid-session: fall back to the
     // flat CSS pack, which then resumes the normal auto-cut timer chain.
     setWebglFailed(true);
   }
-
-  // Once the 3D tear hands off to 'peeking', carry on to 'browser' on the
-  // same cadence the flat pack uses (the auto-timer chain above is skipped
-  // for `use3D`, so this is its one remaining step).
-  useEffect(() => {
-    if (!use3D || phase !== 'peeking') return;
-    const pace = prefersReducedMotion() ? 0 : 1;
-    const timer = setTimeout(() => setPhase('browser'), 900 * pace);
-    return () => clearTimeout(timer);
-  }, [use3D, phase, opening.seed]);
 
   const [soundEnabled] = useSoundEnabled();
   // Stop immediately on mute (including another tab), hidden pages or unmount.
@@ -239,7 +232,7 @@ export function PackOpeningExperience({
 
   const activeRarity = activeCard === undefined ? undefined : opening.deliveredRarities[active];
   // Legendary on top earns the dramatic treatment: golden aura, badge and
-  // sting. Golden anticipation for SR-or-better pulls, from peeking onward.
+  // sting. Golden anticipation sparkles for any SR-or-better pull.
   const legendaryActive = activeCard !== undefined && isLegendaryReveal(activeRarity);
   const rarePull = opening.deliveredRarities.some(
     (rarity) => rarityRank(rarity) >= rarityRank('SUPER_RARE'),
@@ -296,24 +289,6 @@ export function PackOpeningExperience({
     <div className={cn('overflow-hidden rounded-2xl ring-1 ring-surface-border', room.backdrop)}>
       {/* Cosmetic rails */}
       <div className="flex flex-wrap items-center gap-2 px-4 pt-4">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Play mat">
-          {PLAY_MATS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => selectMat(option.id)}
-              aria-pressed={mat.id === option.id}
-              title={`${option.name} - ${option.blurb}`}
-              className={cn(
-                'h-6 w-6 rounded-full ring-2 ring-offset-2 ring-offset-transparent transition-transform hover:scale-110',
-                mat.id === option.id ? 'ring-white' : 'ring-transparent',
-                option.surface,
-              )}
-            >
-              <span className="sr-only">{option.name}</span>
-            </button>
-          ))}
-        </div>
         <div
           className="flex flex-wrap items-center gap-1.5"
           role="group"
@@ -336,9 +311,7 @@ export function PackOpeningExperience({
             </button>
           ))}
         </div>
-        <span className="ml-auto text-[11px] text-slate-500">
-          {mat.name} · {room.name}
-        </span>
+        <span className="ml-auto text-[11px] text-slate-500">{room.name}</span>
       </div>
 
       {use3D ? (
@@ -354,41 +327,16 @@ export function PackOpeningExperience({
         <AutoCutPack name={opening.pack.name} total={total} tearing={phase === 'tearing'} />
       ) : null}
 
-      {phase === 'peeking' || (phase === 'browser' && imagesPending) ? (
-        <div className="relative flex flex-col items-center gap-4 px-4 py-8" aria-live="polite">
-          {rarePull ? <SparkleBurst seed={opening.seed} /> : null}
-          <div className="relative flex h-44 items-end justify-center" aria-hidden>
-            <div className="absolute bottom-0 h-28 w-64 rounded-t-2xl bg-gradient-to-b from-slate-300/40 to-slate-500/20 ring-1 ring-white/20" />
-            {opening.cards.slice(0, 5).map((card, index) => (
-              <div
-                key={`${opening.seed}-peek-${card.id}-${index}`}
-                className="mx-[-1.25rem]"
-                style={{
-                  transform: `rotate(${(index - 2) * 9}deg) translateY(${Math.abs(index - 2) * 4}px)`,
-                }}
-              >
-                <div
-                  className="h-36 w-24 animate-peek-up rounded-lg bg-gradient-to-br from-blue-600 to-violet-700 ring-2 ring-white/30 motion-reduce:animate-none"
-                  style={{ animationDelay: `${index * 90}ms` }}
-                />
-              </div>
-            ))}
-          </div>
-          <p className="text-sm text-slate-300">
-            {total} cards sliding out of the {opening.pack.name}…
-          </p>
+      {phase === 'browser' && imagesPending ? (
+        <div className="flex h-44 items-center justify-center gap-2 px-4 py-8" aria-live="polite">
+          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <span className="sr-only">Loading cards…</span>
         </div>
       ) : null}
 
       {phase === 'browser' && !imagesPending ? (
         <div className="space-y-3 px-4 py-5">
-          <div
-            className={cn(
-              'relative mx-auto max-w-xl rounded-2xl border p-4',
-              mat.surface,
-              mat.rail,
-            )}
-          >
+          <div className="relative mx-auto max-w-xl rounded-2xl border border-surface-border bg-surface-raised/70 p-4">
             {rarePull ? <SparkleBurst seed={`${opening.seed}-stack`} /> : null}
             {legendaryActive ? <LegendaryAura seed={opening.seed} /> : null}
             {legendaryActive ? (
