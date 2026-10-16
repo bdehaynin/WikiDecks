@@ -73,11 +73,40 @@ import { groupCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 const PAGE_LIMIT = 50;
+type CardGridSize = 'small' | 'medium' | 'large';
+const CARD_GRID_CLASSES: Record<CardGridSize, string> = {
+  small: 'grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8',
+  medium: 'grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6',
+  large: 'grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+};
 
 export function CollectionView() {
   const { data: session, status } = useSession();
   const { colors: tagColors } = useTagColors();
   const { coins, setCoins } = usePlayer();
+  const [cardSize, setCardSize] = useState<CardGridSize>('large');
+  const gridPreferenceKey = session?.user?.id
+    ? `wikidecks:collection-card-size:${session.user.id}`
+    : null;
+
+  useEffect(() => {
+    let saved: string | null = null;
+    try {
+      if (gridPreferenceKey) saved = window.localStorage.getItem(gridPreferenceKey);
+    } catch {
+      // Storage may be unavailable in private browsing.
+    }
+    setCardSize(saved === 'small' || saved === 'medium' ? saved : 'large');
+  }, [gridPreferenceKey]);
+
+  function changeCardSize(size: CardGridSize) {
+    setCardSize(size);
+    try {
+      if (gridPreferenceKey) window.localStorage.setItem(gridPreferenceKey, size);
+    } catch {
+      // Changing the view still works when preferences cannot be saved.
+    }
+  }
 
   const [search, setSearch] = useState('');
   const [pageIndex, setPageIndex] = useState(0);
@@ -540,6 +569,31 @@ export function CollectionView() {
             </select>
           </div>
 
+          <fieldset>
+            <legend className="mb-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              Card size
+            </legend>
+            <div className="inline-flex rounded-lg border border-surface-border bg-surface-sunken p-0.5">
+              {(['small', 'medium', 'large'] as const).map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  aria-label={`${size[0]!.toUpperCase()}${size.slice(1)} cards`}
+                  aria-pressed={cardSize === size}
+                  onClick={() => changeCardSize(size)}
+                  className={cn(
+                    'min-h-9 min-w-14 rounded-md px-3 text-sm capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400',
+                    cardSize === size
+                      ? 'bg-emerald-400/15 text-emerald-300'
+                      : 'text-slate-400 hover:bg-white/5 hover:text-white',
+                  )}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
           {userCollections.length > 0 ? (
             <div>
               <label
@@ -604,8 +658,11 @@ export function CollectionView() {
       ) : cards.length > 0 ? (
         <>
           <ul
+            aria-label="Your cards"
+            data-card-size={cardSize}
             className={cn(
-              'grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+              'grid transition-opacity',
+              CARD_GRID_CLASSES[cardSize],
               // Dim rather than unmount while refetching, so the grid does not
               // collapse and reflow on every keystroke.
               isLoading && 'opacity-60',

@@ -27,6 +27,7 @@ import { CollectionView } from './collection-view';
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
   mocks.load.mockResolvedValue({
     cards: [],
     totalCount: 100,
@@ -41,6 +42,90 @@ beforeEach(() => {
     before: '2026-10-13T00:00:00.000Z',
   });
   mocks.discard.mockResolvedValue({ discarded: 72, coinsCredited: 72, coins: 82 });
+});
+
+describe('collection card sizes', () => {
+  beforeEach(() => {
+    mocks.load.mockResolvedValue({
+      cards: [
+        {
+          id: 'earth',
+          userCardId: 'earth-copy',
+          displayTitle: 'Earth',
+          rarity: 'COMMON',
+          variant: { isShiny: false, isFullArt: false },
+          tags: [],
+          inAuction: false,
+          isFavorite: false,
+        },
+      ],
+      totalCount: 1,
+      filteredCount: 1,
+      coins: 10,
+      userTags: [],
+      userCollections: [],
+    });
+  });
+
+  it('defaults to the current large view and changes size without reloading inventory', async () => {
+    render(<CollectionView />);
+    const grid = await screen.findByRole('list', { name: 'Your cards' });
+    expect(screen.getByRole('button', { name: 'Large cards' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Select multiple' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select all on page' }));
+    const calls = mocks.load.mock.calls.length;
+    for (const size of ['Small', 'Medium', 'Large']) {
+      fireEvent.click(screen.getByRole('button', { name: `${size} cards` }));
+      expect(grid.getAttribute('data-card-size')).toBe(size.toLowerCase());
+      expect(
+        screen.getByRole('button', { name: `${size} cards` }).getAttribute('aria-pressed'),
+      ).toBe('true');
+    }
+    expect(mocks.load).toHaveBeenCalledTimes(calls);
+    expect(screen.getByRole('button', { name: 'Add tag' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('remembers the selected view on the next visit', async () => {
+    const view = render(<CollectionView />);
+    await screen.findByRole('list', { name: 'Your cards' });
+    fireEvent.click(screen.getByRole('button', { name: 'Small cards' }));
+    view.unmount();
+    render(<CollectionView />);
+    await waitFor(() =>
+      expect(screen.getByRole('list', { name: 'Your cards' }).getAttribute('data-card-size')).toBe(
+        'small',
+      ),
+    );
+  });
+
+  it("ignores another account's preference and invalid saved values", async () => {
+    window.localStorage.setItem('wikidecks:collection-card-size:other-player', 'small');
+    window.localStorage.setItem('wikidecks:collection-card-size:player', 'invalid');
+    render(<CollectionView />);
+    expect(
+      (await screen.findByRole('list', { name: 'Your cards' })).getAttribute('data-card-size'),
+    ).toBe('large');
+  });
+
+  it('still changes the view when browser storage is blocked', async () => {
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    try {
+      render(<CollectionView />);
+      const grid = await screen.findByRole('list', { name: 'Your cards' });
+      fireEvent.click(screen.getByRole('button', { name: 'Medium cards' }));
+      expect(grid.getAttribute('data-card-size')).toBe('medium');
+    } finally {
+      read.mockRestore();
+      write.mockRestore();
+    }
+  });
 });
 async function openConfirmation() {
   render(<CollectionView />);

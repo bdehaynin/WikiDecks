@@ -464,7 +464,7 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
         <span
           data-testid="variant-full-art"
           title="Full-art printing"
-          className="rounded-md bg-amber-400 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-black shadow-sm"
+          className="whitespace-nowrap rounded-md bg-amber-400 px-1.5 py-0.5 font-mono font-bold tabular-nums text-black shadow-sm [font-size:min(7cqw,11px)]"
         >
           FULL ART
         </span>
@@ -473,7 +473,7 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
         <span
           data-testid="variant-shiny"
           title="Shiny printing: 1 in 3,000"
-          className="rounded-md bg-fuchsia-500 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white shadow-sm"
+          className="whitespace-nowrap rounded-md bg-fuchsia-500 px-1.5 py-0.5 font-mono font-bold tabular-nums text-white shadow-sm [font-size:min(7cqw,11px)]"
         >
           SHINY
         </span>
