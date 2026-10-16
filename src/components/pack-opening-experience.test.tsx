@@ -22,6 +22,7 @@ import {
 } from '@/lib/pack-opening-resume';
 import { STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
+import type { RarityTier } from '@/lib/scoring';
 import { isLegendaryReveal, PackOpeningExperience } from './pack-opening-experience';
 
 vi.mock('next/image', async (importOriginal) => ({
@@ -72,6 +73,7 @@ vi.mock('@/lib/audio', () => ({
   playPackOpen: vi.fn().mockResolvedValue(true),
   playCardFlip: vi.fn().mockResolvedValue(true),
   playLegendaryReveal: vi.fn().mockResolvedValue(true),
+  preloadPackSounds: vi.fn(),
   startBackgroundMusic: vi.fn().mockReturnValue(true),
   stopBackgroundMusic: vi.fn(),
 }));
@@ -80,6 +82,7 @@ import {
   playCardFlip,
   playLegendaryReveal,
   playPackOpen,
+  preloadPackSounds,
   startBackgroundMusic,
   stopBackgroundMusic,
 } from '@/lib/audio';
@@ -87,6 +90,7 @@ import {
 const mockedPackOpen = vi.mocked(playPackOpen);
 const mockedFlip = vi.mocked(playCardFlip);
 const mockedSting = vi.mocked(playLegendaryReveal);
+const mockedPreload = vi.mocked(preloadPackSounds);
 const mockedBgmStart = vi.mocked(startBackgroundMusic);
 const mockedBgmStop = vi.mocked(stopBackgroundMusic);
 
@@ -374,9 +378,17 @@ describe('PackOpeningExperience', () => {
     );
     expect(mockedBgmStart).toHaveBeenCalled();
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
-    expect(mockedPackOpen).toHaveBeenCalled();
+    expect(mockedPackOpen).toHaveBeenCalledWith('COMMON');
     unmount();
     expect(mockedBgmStop).toHaveBeenCalled();
+  });
+
+  it('preloads the rarity-tiered sounds once per opening mount', () => {
+    const { unmount } = render(
+      <PackOpeningExperience opening={testOpening()} onComplete={() => {}} />,
+    );
+    expect(mockedPreload).toHaveBeenCalledTimes(1);
+    unmount();
   });
 
   it('keeps the short summary on pulls and populates article text only after opening details', async () => {
@@ -401,6 +413,46 @@ describe('PackOpeningExperience', () => {
     expect(screen.queryByText('Beta lead paragraph.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /view details for beta/i }));
     expect(await screen.findByText('Beta lead paragraph.')).toBeTruthy();
+  });
+});
+
+describe('PackOpeningExperience — rarity-tiered sound', () => {
+  function openingWithBest(best: RarityTier): PackOpening {
+    const base = testOpening();
+    const deliveredRarities: RarityTier[] = [best, 'COMMON'];
+    return { ...base, deliveredRarities };
+  }
+
+  it.each(['COMMON', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] as const)(
+    'tears with the pack rip matching a best pull of %s',
+    async (best) => {
+      render(<PackOpeningExperience opening={openingWithBest(best)} onComplete={() => {}} />);
+      await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+      expect(mockedPackOpen).toHaveBeenCalledWith(best);
+    },
+  );
+
+  it.each(['RARE', 'SUPER_RARE', 'ULTRA_RARE'] as const)(
+    'flips to %s with the matching card-flip sound',
+    async (rarity) => {
+      const deliveredRarities: RarityTier[] = ['COMMON', rarity];
+      const opening: PackOpening = { ...testOpening(), deliveredRarities };
+      render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
+      await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+      fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+      expect(mockedFlip).toHaveBeenCalledWith(rarity);
+      expect(mockedSting).not.toHaveBeenCalled();
+    },
+  );
+
+  it('flips to Legendary with the sting, never the ordinary flip sound', async () => {
+    render(<PackOpeningExperience opening={legendaryOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    // The gold card starts on top; step away and back to trigger a flip onto it.
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    fireEvent.click(screen.getByRole('button', { name: /previous card/i }));
+    expect(mockedSting).toHaveBeenCalledTimes(1);
+    expect(mockedFlip).not.toHaveBeenCalledWith('LEGENDARY');
   });
 });
 

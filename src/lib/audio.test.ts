@@ -17,6 +17,7 @@ import {
   playLegendaryReveal,
   playPackOpen,
   playSound,
+  preloadPackSounds,
   startBackgroundMusic,
   stopBackgroundMusic,
 } from './audio';
@@ -28,6 +29,7 @@ class MockAudio {
   src: string;
   loop = false;
   volume = 1;
+  preload = '';
   paused = true;
   constructor(src: string) {
     played.push(src);
@@ -40,6 +42,7 @@ class MockAudio {
   pause(): void {
     this.paused = true;
   }
+  load(): void {}
 }
 
 beforeEach(() => {
@@ -68,30 +71,73 @@ describe('isSoundEnabled', () => {
 
 describe('playSound', () => {
   it('plays the named asset when sound is on', async () => {
-    await expect(playSound('packOpen')).resolves.toBe(true);
-    expect(played).toEqual([AUDIO_PATHS.packOpen]);
+    await expect(playSound('packRipStandard')).resolves.toBe(true);
+    expect(played).toEqual([AUDIO_PATHS.packRipStandard]);
   });
 
   it('stays silent without constructing audio when muted', async () => {
     window.localStorage.setItem(SOUND_KEY, 'off');
-    await expect(playSound('packOpen')).resolves.toBe(false);
+    await expect(playSound('packRipStandard')).resolves.toBe(false);
     expect(played).toEqual([]);
   });
 
   it('resolves false instead of throwing when playback is blocked', async () => {
     shouldReject = true;
-    await expect(playSound('cardFlip')).resolves.toBe(false);
+    await expect(playSound('cardFlipCommon')).resolves.toBe(false);
   });
+});
 
-  it('maps each trigger to its placeholder path', async () => {
-    await playPackOpen();
-    await playCardFlip();
-    await playLegendaryReveal();
+describe('playPackOpen', () => {
+  it('maps the best delivered rarity to its tiered rip file', async () => {
+    await playPackOpen('COMMON');
+    await playPackOpen('PC');
+    await playPackOpen('RARE');
+    await playPackOpen('SUPER_RARE');
+    await playPackOpen('ULTRA_RARE');
+    await playPackOpen('LEGENDARY');
     expect(played).toEqual([
-      AUDIO_PATHS.packOpen,
-      AUDIO_PATHS.cardFlip,
-      AUDIO_PATHS.legendaryReveal,
+      AUDIO_PATHS.packRipStandard,
+      AUDIO_PATHS.packRipStandard,
+      AUDIO_PATHS.packRipRare,
+      AUDIO_PATHS.packRipRare,
+      AUDIO_PATHS.packRipUltra,
+      AUDIO_PATHS.packRipUltra,
     ]);
+  });
+});
+
+describe('playCardFlip', () => {
+  it('maps the revealed rarity to its tiered flip file', async () => {
+    await playCardFlip('COMMON');
+    await playCardFlip('PC');
+    await playCardFlip('RARE');
+    await playCardFlip('SUPER_RARE');
+    await playCardFlip('ULTRA_RARE');
+    expect(played).toEqual([
+      AUDIO_PATHS.cardFlipCommon,
+      AUDIO_PATHS.cardFlipCommon,
+      AUDIO_PATHS.cardFlipRare,
+      AUDIO_PATHS.cardFlipSuperRare,
+      AUDIO_PATHS.cardFlipUltraRare,
+    ]);
+  });
+});
+
+describe('playLegendaryReveal', () => {
+  it('always plays the legendary sting', async () => {
+    await playLegendaryReveal();
+    expect(played).toEqual([AUDIO_PATHS.legendaryReveal]);
+  });
+});
+
+describe('preloadPackSounds', () => {
+  it('warms every one-shot asset but not the ambient loop', () => {
+    preloadPackSounds();
+    const oneShots = Object.entries(AUDIO_PATHS)
+      .filter(([name]) => name !== 'bgm')
+      .map(([, src]) => src);
+    expect(played).toEqual(expect.arrayContaining(oneShots));
+    expect(played).not.toContain(AUDIO_PATHS.bgm);
   });
 });
 

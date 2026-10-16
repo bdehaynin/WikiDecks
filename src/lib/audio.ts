@@ -3,11 +3,14 @@
  * ---------------------------------------------------------------------------
  * Pack-opening sound effects and ambient music.
  *
- * Thin wrapper over HTML5 `Audio`: one-shots for the pack tear, card flips
- * and the legendary sting, plus a looping ambient track for the opening
- * sequence. Everything degrades silently - missing files, blocked autoplay
- * and server prerenders resolve `false` instead of throwing, so audio can
- * never break an opening.
+ * Thin wrapper over HTML5 `Audio`: rarity-tiered one-shots for the pack
+ * tear and card flips, the legendary sting, plus a looping ambient track
+ * for the opening sequence. Everything degrades silently - missing files,
+ * blocked autoplay and server prerenders resolve `false` instead of
+ * throwing, so audio can never break an opening. A new one-shot is never
+ * cut short by the next trigger - sounds play to completion independently
+ * (see `activeSounds`); only `stopAllSounds()` (mute or unmount) stops
+ * playback early.
  *
  * Mute state is the settings toggle (`wikidecks:sound`, on by default):
  * this module reads it fresh on every trigger, so flipping the switch in
@@ -17,6 +20,8 @@
  * Original synthesized WAV assets live under `public/audio/`.
  */
 
+import type { RarityTier } from './scoring';
+import { rarityRank } from './scoring';
 import { parseSoundPreference, SOUND_KEY, SOUND_CHANGED_EVENT } from './settings';
 const activeSounds = new Set<HTMLAudioElement>();
 let listenersAttached = false;
@@ -43,15 +48,42 @@ export function stopAllSounds(): void {
 export const AUDIO_PATHS = {
   /** Ambient loop behind the opening sequence. */
   bgm: '/audio/bgm-ambient.wav',
-  /** Foil tear when the booster opens. */
-  packOpen: '/audio/pack-open.wav',
-  /** Standard card flip. */
-  cardFlip: '/audio/card-flip.wav',
+  /** Foil tear, pack holds nothing above Uncommon. */
+  packRipStandard: '/audio/pack-rip-standard.wav',
+  /** Foil tear, best card is Rare or Super Rare. */
+  packRipRare: '/audio/pack-rip-rare.wav',
+  /** Foil tear, best card is Ultra Rare or Legendary. */
+  packRipUltra: '/audio/pack-rip-ultra.wav',
+  /** Flip to Common or Uncommon (PC). */
+  cardFlipCommon: '/audio/card-flip-common.wav',
+  /** Flip to Rare. */
+  cardFlipRare: '/audio/card-flip-rare.wav',
+  /** Flip to Super Rare. */
+  cardFlipSuperRare: '/audio/card-flip-super-rare.wav',
+  /** Flip to Ultra Rare. */
+  cardFlipUltraRare: '/audio/card-flip-ultra-rare.wav',
   /** Dramatic sting for Legendary reveals. */
   legendaryReveal: '/audio/legendary-reveal.wav',
 } as const;
 
 export type SoundName = keyof typeof AUDIO_PATHS;
+
+/**
+ * Per-asset playback volume, gathered in one place so the mix is easy to
+ * retune without hunting through call sites. Pack rips sit louder than
+ * flips; flips climb from Common up to Ultra Rare so a bigger pull reads
+ * as louder, not just longer.
+ */
+const VOLUMES: Record<Exclude<SoundName, 'bgm'>, number> = {
+  packRipStandard: 0.5,
+  packRipRare: 0.5,
+  packRipUltra: 0.5,
+  cardFlipCommon: 0.35,
+  cardFlipRare: 0.35,
+  cardFlipSuperRare: 0.5,
+  cardFlipUltraRare: 0.5,
+  legendaryReveal: 0.45,
+};
 
 /** True unless the player muted sounds in settings. SSR-safe. */
 export function isSoundEnabled(): boolean {
@@ -106,19 +138,59 @@ export async function playSound(name: SoundName, volume = 1): Promise<boolean> {
   }
 }
 
-/** Foil tear when the booster opens. */
-export function playPackOpen(): Promise<boolean> {
-  return playSound('packOpen', 0.5);
+/**
+ * Foil tear when the booster opens, tiered by the best card it holds: a
+ * bigger pull earns a bigger tear, same as the card-flip stings below.
+ */
+export function playPackOpen(best: RarityTier): Promise<boolean> {
+  const name =
+    rarityRank(best) >= rarityRank('ULTRA_RARE')
+      ? 'packRipUltra'
+      : rarityRank(best) >= rarityRank('RARE')
+        ? 'packRipRare'
+        : 'packRipStandard';
+  return playSound(name, VOLUMES[name]);
 }
 
-/** Standard card flip. */
-export function playCardFlip(): Promise<boolean> {
-  return playSound('cardFlip', 0.35);
+/**
+ * Card flip, tiered by the rarity just revealed. Legendary pulls use
+ * `playLegendaryReveal` instead - callers never pass `LEGENDARY` here.
+ */
+export function playCardFlip(rarity: RarityTier): Promise<boolean> {
+  const name =
+    rarityRank(rarity) >= rarityRank('ULTRA_RARE')
+      ? 'cardFlipUltraRare'
+      : rarityRank(rarity) >= rarityRank('SUPER_RARE')
+        ? 'cardFlipSuperRare'
+        : rarityRank(rarity) >= rarityRank('RARE')
+          ? 'cardFlipRare'
+          : 'cardFlipCommon';
+  return playSound(name, VOLUMES[name]);
 }
 
 /** Dramatic sting for Legendary reveals. */
 export function playLegendaryReveal(): Promise<boolean> {
-  return playSound('legendaryReveal', 0.45);
+  return playSound('legendaryReveal', VOLUMES.legendaryReveal);
+}
+
+/**
+ * Preload every one-shot pack sound so the larger rips/stings (up to
+ * ~290KB) are already cached by the time a pull calls for them - called
+ * once per opening mount. Ambient music preloads itself when it starts,
+ * so `bgm` is skipped here. SSR-safe: a no-op without `window.Audio`.
+ */
+export function preloadPackSounds(): void {
+  if (typeof window === 'undefined' || typeof window.Audio === 'undefined') return;
+  for (const [name, src] of Object.entries(AUDIO_PATHS)) {
+    if (name === 'bgm') continue;
+    try {
+      const element = new window.Audio(src);
+      element.preload = 'auto';
+      element.load();
+    } catch {
+      // Best-effort warmup only - playSound() re-creates the element anyway.
+    }
+  }
 }
 
 let bgm: HTMLAudioElement | null = null;
