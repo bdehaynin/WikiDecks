@@ -30,6 +30,7 @@
  */
 
 import { PrismaPg } from '@prisma/adapter-pg';
+import { explicitPostgresTls } from '@/lib/postgres-connection';
 
 import { PrismaClient } from '@/generated/prisma/client';
 import {
@@ -82,7 +83,7 @@ function resolveClient(): PrismaClient {
     );
   }
 
-  const adapter = new PrismaPg({ connectionString });
+  const adapter = new PrismaPg({ connectionString: explicitPostgresTls(connectionString) });
 
   const client = new PrismaClient({
     adapter,

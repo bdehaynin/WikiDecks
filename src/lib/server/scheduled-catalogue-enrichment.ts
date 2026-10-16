@@ -1,4 +1,5 @@
 import { Client } from 'pg';
+import { explicitPostgresTls } from '../postgres-connection';
 import { RARITY_TIERS } from '@/lib/scoring';
 import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse';
 import { getActiveSourceIndex } from './catalogue-source-index';
@@ -82,7 +83,7 @@ export async function runScheduledCatalogueEnrichment(
   const client =
     options.client ??
     new Client({
-      connectionString,
+      connectionString: explicitPostgresTls(connectionString),
       application_name: 'wikidecks-scheduled-catalogue-enrichment',
       connectionTimeoutMillis: 15000,
       query_timeout: 15000,

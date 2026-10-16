@@ -12,6 +12,7 @@
 import 'dotenv/config';
 
 import { defineConfig, env } from 'prisma/config';
+import { explicitPostgresTls } from './src/lib/postgres-connection';
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
@@ -24,6 +25,6 @@ export default defineConfig({
   datasource: {
     // `env()` fails fast with a clear message if DATABASE_URL is missing,
     // which is much better than an opaque connection error later on.
-    url: process.env.DATABASE_URL_UNPOOLED || env('DATABASE_URL'),
+    url: explicitPostgresTls(process.env.DATABASE_URL_UNPOOLED || env('DATABASE_URL')),
   },
 });

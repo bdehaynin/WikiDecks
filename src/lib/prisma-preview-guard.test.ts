@@ -10,13 +10,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
-async function configuredClient(environment: string, databaseHost: string) {
+async function configuredClient(environment: string, databaseHost: string, query = '') {
   vi.resetModules();
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('VERCEL_ENV', environment);
   vi.stubEnv('NEON_BRANCH', 'vercel-preview');
   vi.stubEnv('WIKIDECKS_EXPECTED_PREVIEW_DATABASE_HOST', 'ep-preview.example.net');
-  vi.stubEnv('DATABASE_URL', `postgresql://test:fake@${databaseHost}/db`);
+  vi.stubEnv('DATABASE_URL', `postgresql://test:fake@${databaseHost}/db${query}`);
   vi.stubEnv(
     'DATABASE_URL_UNPOOLED',
     `postgresql://test:fake@${databaseHost.replace('-pooler.', '.')}/db`,
@@ -53,6 +53,17 @@ describe('deployment Preview database guard', () => {
     const client = await configuredClient('production', 'ep-production.example.net');
     await client.$disconnect();
     expect(adapter).toHaveBeenCalledOnce();
+  });
+  it('passes explicit full certificate verification to the actual adapter boundary', async () => {
+    const client = await configuredClient(
+      'production',
+      'ep-production.example.net',
+      '?sslmode=require',
+    );
+    await client.$disconnect();
+    expect(adapter).toHaveBeenCalledWith({
+      connectionString: 'postgresql://test:fake@ep-production.example.net/db?sslmode=verify-full',
+    });
   });
   it('guards the Production endpoint when the source index is enabled', async () => {
     await expect(configuredProductionSourceIndexClient('ep-wrong.example.net')).rejects.toThrow(
