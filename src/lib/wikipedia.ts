@@ -23,6 +23,7 @@
  * silently substituting plausible-looking values.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from 'zod';
 import { getArticleQuality } from './article-quality';
 
@@ -79,6 +80,43 @@ const config = {
   minRequestIntervalMs: envNumber('WIKIPEDIA_MIN_REQUEST_INTERVAL_MS', 120),
   maxRetries: envNumber('WIKIPEDIA_MAX_RETRIES', 3),
 } as const;
+
+/** A scheduled import can yield between batches without losing its cursor. */
+export class WikipediaBudgetExceededError extends Error {
+  constructor() {
+    super('Wikipedia request budget reached; resume the import on the next run.');
+    this.name = 'WikipediaBudgetExceededError';
+  }
+}
+
+export interface WikipediaRequestBudget {
+  deadline: number;
+  maxRequests: number;
+  requests: number;
+  beforeRequest?: () => Promise<void>;
+  minIntervalMs: number;
+}
+const wikipediaRequestBudget = new AsyncLocalStorage<WikipediaRequestBudget>();
+
+export function createWikipediaRequestBudget(options: {
+  deadline: number;
+  maxRequests: number;
+  minIntervalMs?: number;
+  beforeRequest?: () => Promise<void>;
+}): WikipediaRequestBudget {
+  return {
+    ...options,
+    requests: 0,
+    minIntervalMs: options.minIntervalMs ?? config.minRequestIntervalMs,
+  };
+}
+
+export function withWikipediaRequestBudget<T>(
+  budget: WikipediaRequestBudget,
+  operation: () => Promise<T>,
+): Promise<T> {
+  return wikipediaRequestBudget.run(budget, operation);
+}
 
 /** How many article titles to fold into a single action-API query. */
 const ACTION_QUERY_BATCH_SIZE = 20;
@@ -251,8 +289,33 @@ let lastRequestAt = 0;
 
 function schedule<T>(task: () => Promise<T>): Promise<T> {
   const run = requestChain.then(async () => {
-    const wait = config.minRequestIntervalMs - (Date.now() - lastRequestAt);
+    const scheduledRequestBudget = wikipediaRequestBudget.getStore();
+    if (
+      scheduledRequestBudget &&
+      (scheduledRequestBudget.requests >= scheduledRequestBudget.maxRequests ||
+        Date.now() + 30000 >= scheduledRequestBudget.deadline)
+    )
+      throw new WikipediaBudgetExceededError();
+    const wait =
+      (scheduledRequestBudget?.minIntervalMs ?? config.minRequestIntervalMs) -
+      (Date.now() - lastRequestAt);
+    if (
+      scheduledRequestBudget &&
+      Date.now() + Math.max(0, wait) + 30000 >= scheduledRequestBudget.deadline
+    )
+      throw new WikipediaBudgetExceededError();
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (scheduledRequestBudget) {
+      if (
+        scheduledRequestBudget.requests >= scheduledRequestBudget.maxRequests ||
+        Date.now() + 30000 >= scheduledRequestBudget.deadline
+      )
+        throw new WikipediaBudgetExceededError();
+      await scheduledRequestBudget.beforeRequest?.();
+      if (Date.now() + 30000 >= scheduledRequestBudget.deadline)
+        throw new WikipediaBudgetExceededError();
+      scheduledRequestBudget.requests += 1;
+    }
     try {
       return await task();
     } finally {
@@ -316,16 +379,19 @@ function isRetryableStatus(status: number): boolean {
 async function requestJson(url: string, attempt: number): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(url, {
-      headers: {
-        'User-Agent': config.userAgent,
-        Accept: 'application/json',
-        'Api-User-Agent': config.userAgent,
-      },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
+    response = await schedule(() =>
+      fetch(url, {
+        headers: {
+          'User-Agent': config.userAgent,
+          Accept: 'application/json',
+          'Api-User-Agent': config.userAgent,
+        },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(config.timeoutMs),
+      }),
+    );
   } catch (cause) {
+    if (cause instanceof WikipediaBudgetExceededError) throw cause;
     const isTimeout =
       cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError');
     // Network blips are worth one more go.
@@ -380,7 +446,7 @@ async function fetchJson<T>(
   }
 
   try {
-    const raw = await schedule(() => requestJson(url, 0));
+    const raw = await requestJson(url, 0);
     const parsed = schema.safeParse(raw);
     if (!parsed.success) {
       throw new WikipediaError(
@@ -1650,6 +1716,7 @@ export async function getCardProfiles(
     try {
       return await composeCardProfile(metrics, options);
     } catch (error) {
+      if (error instanceof WikipediaBudgetExceededError) throw error;
       // A transient upstream failure drops a single card. That is the right
       // behaviour (one bad title must not blank a whole booster pack), but it
       // must not be silent in development - otherwise "why is this card

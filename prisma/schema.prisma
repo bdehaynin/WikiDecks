@@ -184,63 +184,63 @@ model User {
 /// One row per *article*, not per copy: `UserCard` models copies. That keeps
 /// a card's stats consistent everywhere even as Wikipedia's metrics drift.
 model Card {
-  id              String   @id @default(cuid())
+  id                 String   @id @default(cuid())
   /// Canonical article title after redirect resolution. Unique, and used to
   /// look a card back up from the Wikipedia service.
-  wikiTitle       String   @unique
-  displayTitle    String
+  wikiTitle          String   @unique
+  displayTitle       String
   /// Short flavour line from the Page Summary API.
-  snippet         String
+  snippet            String
   /// Opening paragraphs of the article (plain text lead). Rendered as the
   /// card body with the one-line `snippet` as fallback; backfilled empty
   /// for rows minted before this column existed (re-seed fills it).
-  extract         String   @default("")
+  extract            String   @default("")
   /// Raw thumbnail from the Wikipedia Page Summary API. May be a non-free
   /// fair-use image for fictional characters and pop culture — see
   /// `customImageUrl` below, which takes precedence wherever it is set.
-  imageUrl        String?
+  imageUrl           String?
   /// Legal override for the Wikipedia thumbnail. Takes precedence over
   /// `imageUrl` everywhere (see `resolveCardImage` in artwork-overrides.ts).
   /// Used for fictional characters, pop culture and other subjects whose
   /// upstream artwork is non-free/fair-use. Set by the seed from
   /// ARTWORK_OVERRIDES; never scraped.
-  customImageUrl  String?
+  customImageUrl     String?
   /// True when `customImageUrl` is an intentional override, so the UI can
   /// credit it instead of linking back to the article's file page.
-  isCustomArtwork Boolean  @default(false)
-  rarity          Rarity   @default(COMMON)
+  isCustomArtwork    Boolean  @default(false)
+  rarity             Rarity   @default(COMMON)
   /// Inputs for the versioned WikiMasters stat formula.
-  articleBytes    Int?
-  qScore          Float?
-  qualitySource   String?
-  revisionId      Int?
-  statsVersion    Int      @default(0)
-  statsSourceIndexId String? @map("stats_source_index_id") @db.VarChar(32)
-  atk             Int      @default(10)
-  def             Int      @default(10)
+  articleBytes       Int?
+  qScore             Float?
+  qualitySource      String?
+  revisionId         Int?
+  statsVersion       Int      @default(0)
+  statsSourceIndexId String?  @map("stats_source_index_id") @db.VarChar(32)
+  atk                Int      @default(10)
+  def                Int      @default(10)
   /// 30-day pageview total at the time the card was generated.
-  pageviews       Int      @default(0)
+  pageviews          Int      @default(0)
   /// Category names, `Category:` prefix stripped.
-  categories      String[] @default([])
+  categories         String[] @default([])
   /// Trimmed, case-folded categories for indexed exact-membership queries.
-  categoryKeys    String[] @default([])
+  categoryKeys       String[] @default([])
   /// The card's single collection set: its most popular non-maintenance
   /// category (see `lib/categories/popular.ts`). Null when no category
   /// qualifies. Set by the seed; re-seeds recompute it from the batch.
-  primaryCategory String?
+  primaryCategory    String?
   /// Wikidata Q-id, e.g. "Q185039". Stable identity across title changes.
-  wikibaseItem    String?
-  pageUrl         String?
+  wikibaseItem       String?
+  pageUrl            String?
   /// Moderation: true when the article's topic or imagery is sensitive
   /// (adult, graphic) per `isSensitiveArticle` in `src/lib/sensitivity.ts`.
   /// The blur switch only blurs flagged cards; everything else never blurs.
   /// Recomputed on every re-seed from live categories/descriptions.
-  isSensitive     Boolean  @default(false)
+  isSensitive        Boolean  @default(false)
   /// When the stats were last recalculated from live APIs. Cards go stale as
   /// Wikipedia changes, so the UI surfaces this.
-  defAt           DateTime @default(now())
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  defAt              DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   owners          UserCard[]
   wantedBy        GuildWishlist[]
@@ -588,11 +588,11 @@ model Trade {
   /// Set when the trade reaches a terminal state.
   resolvedAt    DateTime?
 
-  sender       User        @relation("TradeSender", fields: [senderId], references: [id], onDelete: Cascade)
-  receiver     User        @relation("TradeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
-  parentTrade  Trade?      @relation("TradeCounterChain", fields: [parentTradeId], references: [id], onDelete: SetNull)
-  counterTrades Trade[]    @relation("TradeCounterChain")
-  offeredCards TradeCard[]
+  sender        User        @relation("TradeSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver      User        @relation("TradeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  parentTrade   Trade?      @relation("TradeCounterChain", fields: [parentTradeId], references: [id], onDelete: SetNull)
+  counterTrades Trade[]     @relation("TradeCounterChain")
+  offeredCards  TradeCard[]
 
   @@index([receiverId, status])
   @@index([senderId, status])
@@ -606,15 +606,15 @@ model Trade {
 /// ownership moves by rewriting `UserCard.userId`, which is only safe when
 /// the row being moved is pinned down. `side` is `"SENDER"` or `"RECEIVER"`.
 model TradeCard {
-  id                String   @id @default(cuid())
-  tradeId           String
-  userCardId        String
-  side              String
+  id              String   @id @default(cuid())
+  tradeId         String
+  userCardId      String
+  side            String
   /// Offer-time stat snapshot; nullable only for trades created before this migration.
-  snapshotAtk       Int?
-  snapshotDef       Int?
-  snapshotRarity    Rarity?
-  snapshotIsShiny   Boolean?
+  snapshotAtk     Int?
+  snapshotDef     Int?
+  snapshotRarity  Rarity?
+  snapshotIsShiny Boolean?
 
   trade    Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
   userCard UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
@@ -1189,26 +1189,26 @@ model GuildGiftReceipt {
 
 /// Immutable source index; Preview calibration never writes Production cards.
 model CatalogueIndexSnapshot {
-  id               String                   @id @db.VarChar(32)
-  status           String                   @default("loading")
-  sourceMonth      String                   @map("source_month") @db.VarChar(7)
-  articleDumpDate  String                   @map("article_dump_date") @db.VarChar(8)
-  windowStart      DateTime                 @map("window_start") @db.Date
-  windowEnd        DateTime                 @map("window_end") @db.Date
-  eligibleArticles Int                      @map("eligible_articles")
-  chunkSize        Int                      @map("chunk_size")
-  countByRarity    Json                     @map("count_by_rarity")
+  id               String                    @id @db.VarChar(32)
+  status           String                    @default("loading")
+  sourceMonth      String                    @map("source_month") @db.VarChar(7)
+  articleDumpDate  String                    @map("article_dump_date") @db.VarChar(8)
+  windowStart      DateTime                  @map("window_start") @db.Date
+  windowEnd        DateTime                  @map("window_end") @db.Date
+  eligibleArticles Int                       @map("eligible_articles")
+  chunkSize        Int                       @map("chunk_size")
+  countByRarity    Json                      @map("count_by_rarity")
   thresholds       Json
-  sourcesMetadata  Json                     @map("sources_metadata")
-  contentSha256    String                   @map("content_sha256") @db.Char(64)
-  compressedBytes  BigInt                   @map("compressed_bytes")
-  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz
-  activatedAt      DateTime?                @map("activated_at") @db.Timestamptz
+  sourcesMetadata  Json                      @map("sources_metadata")
+  contentSha256    String                    @map("content_sha256") @db.Char(64)
+  compressedBytes  BigInt                    @map("compressed_bytes")
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+  activatedAt      DateTime?                 @map("activated_at") @db.Timestamptz
   chunks           CatalogueIndexChunk[]
   states           CatalogueIndexState[]
   browse           CatalogueBrowseSnapshot?
   previews         CatalogueArticlePreview[]
-  enrichmentState CatalogueEnrichmentState?
+  enrichmentState  CatalogueEnrichmentState?
 
   @@map("catalogue_index_snapshots")
 }
@@ -1250,35 +1250,41 @@ model CatalogueBrowseSnapshot {
 }
 
 model CatalogueArticlePreview {
-  snapshotId     String @map("snapshot_id") @db.VarChar(32)
-  pageId         Int @map("page_id")
-  wikiTitle      String @map("wiki_title")
+  snapshotId     String                 @map("snapshot_id") @db.VarChar(32)
+  pageId         Int                    @map("page_id")
+  wikiTitle      String                 @map("wiki_title")
   snippet        String
-  imageUrl       String? @map("image_url")
-  isSensitive    Boolean @map("is_sensitive")
-  artworkChecked Boolean @map("artwork_checked")
-  revisionId     BigInt? @map("revision_id")
-  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
+  imageUrl       String?                @map("image_url")
+  isSensitive    Boolean                @map("is_sensitive")
+  artworkChecked Boolean                @map("artwork_checked")
+  revisionId     BigInt?                @map("revision_id")
+  updatedAt      DateTime               @default(now()) @map("updated_at") @db.Timestamptz
   snapshot       CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id])
 
-  @@id([snapshotId,pageId])
+  @@id([snapshotId, pageId])
   @@map("catalogue_article_previews")
 }
 
 model CatalogueEnrichmentState {
-  snapshotId String @id @map("snapshot_id") @db.VarChar(32)
-  tierPosition Int @default(0) @map("tier_position")
-  cursorKey String? @map("cursor_key")
-  status String @default("idle")
-  processed BigInt @default(0)
-  inserted BigInt @default(0)
-  unavailable BigInt @default(0)
-  dailyDate DateTime @default(dbgenerated("((now() AT TIME ZONE 'UTC'::text))::date")) @map("daily_date") @db.Date
-  dailyAttempted Int @default(0) @map("daily_attempted")
-  retryAt DateTime? @map("retry_at") @db.Timestamptz
-  lastError String? @map("last_error") @db.VarChar(300)
-  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz
-  snapshot CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id])
+  snapshotId       String                 @id @map("snapshot_id") @db.VarChar(32)
+  tierPosition     Int                    @default(0) @map("tier_position")
+  cursorKey        String?                @map("cursor_key")
+  status           String                 @default("idle")
+  processed        BigInt                 @default(0)
+  inserted         BigInt                 @default(0)
+  unavailable      BigInt                 @default(0)
+  dailyDate        DateTime               @default(dbgenerated("((now() AT TIME ZONE 'UTC'::text))::date")) @map("daily_date") @db.Date
+  dailyAttempted   Int                    @default(0) @map("daily_attempted")
+  cardTierPosition Int                    @default(0) @map("card_tier_position")
+  cardCursorKey    String?                @map("card_cursor_key")
+  incompleteCursorTitle String?           @map("incomplete_cursor_title")
+  incompleteBackfillComplete Boolean      @default(false) @map("incomplete_backfill_complete")
+  cardsInserted    BigInt                 @default(0) @map("cards_inserted")
+  cardsUpdated     BigInt                 @default(0) @map("cards_updated")
+  retryAt          DateTime?              @map("retry_at") @db.Timestamptz
+  lastError        String?                @map("last_error") @db.VarChar(300)
+  updatedAt        DateTime               @default(now()) @map("updated_at") @db.Timestamptz
+  snapshot         CatalogueIndexSnapshot @relation(fields: [snapshotId], references: [id])
 
   @@map("catalogue_enrichment_state")
 }

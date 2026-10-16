@@ -44,8 +44,8 @@ import { planPackCopies } from '@/lib/server/pack-copies';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
+import { getPackDrawPool } from '@/lib/server/cards';
 import { createRandom, hashSeed, PACKS, rollPackRarities, type PackDefinition } from '@/lib/packs';
-import { restockPackCatalogue } from '@/lib/server/pack-resolver';
 import type { CardVariant } from '@/lib/cards/variants';
 import { finalizePackLineup } from '@/lib/packs/generation';
 import {
@@ -88,22 +88,6 @@ interface CatalogueCard {
   categories: string[];
 }
 
-const CARD_SELECT = {
-  id: true,
-  wikiTitle: true,
-  displayTitle: true,
-  snippet: true,
-  isSensitive: true,
-  imageUrl: true,
-  customImageUrl: true,
-  pageUrl: true,
-  rarity: true,
-  atk: true,
-  def: true,
-  pageviews: true,
-  categories: true,
-} as const;
-
 export async function POST(request: Request) {
   // 1. Authentication, before any database work.
   const userId = await getCurrentUserId();
@@ -134,41 +118,32 @@ export async function POST(request: Request) {
   });
   if (!guard.allowed) return fail(guard.message, guard.status, { code: guard.code });
 
-  // 3. The catalogue must be in the database. Drawing from the live Wikipedia
-  //    fallback would mint cards that have no row, so nothing could be granted
-  //    or later displayed.
-  const catalogue = await prisma.card.findMany({
-    select: CARD_SELECT,
-    orderBy: [{ rarity: 'desc' }, { pageviews: 'desc' }],
-  });
+  // 3. Draw from the bounded, rarity-stratified database sampler. Loading the
+  //    entire cards table here makes pack purchases scale linearly with catalog size.
+  const seed = randomUUID();
+  const catalogue = await getPackDrawPool({ seed, maxCards: pack.cardCount });
+  const fullCatalogue: CatalogueCard[] = catalogue.cards.map((card) => ({
+    id: card.id,
+    wikiTitle: card.wikiTitle,
+    displayTitle: card.displayTitle,
+    snippet: card.snippet,
+    isSensitive: card.isSensitive,
+    imageUrl: card.imageUrl,
+    customImageUrl: null,
+    pageUrl: card.pageUrl,
+    rarity: card.rarity,
+    atk: card.atk,
+    def: card.def,
+    pageviews: card.pageviews,
+    categories: card.categories,
+  }));
 
-  if (catalogue.length === 0) {
+  if (fullCatalogue.length === 0) {
     return fail(
       'The card catalogue is empty. Run `npm run db:seed` to generate cards before selling packs.',
       503,
     );
   }
-
-  // 4. Mint the seed server-side. This is what makes the draw auditable and
-  //    makes a rigged (client-chosen) seed impossible.
-  const seed = randomUUID();
-
-  // 4b. Restock the catalogue in the background (top-ups for thin tiers
-  //     plus one fresh discovery for future packs). This opening deals from
-  //     local stock only, so the response never waits on Wikipedia; network
-  //     I/O also never holds the money transaction below open.
-  const stockByTier = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
-    RarityTier,
-    number
-  >;
-  for (const card of catalogue) stockByTier[card.rarity] += 1;
-  const requested = rollPackRarities(pack, createRandom(hashSeed(`${pack.id}:${seed}`)));
-  void restockPackCatalogue(
-    requested,
-    { ...stockByTier },
-    new Set(catalogue.map((card) => card.wikiTitle)),
-  ).catch(() => undefined);
-  const fullCatalogue: CatalogueCard[] = catalogue;
 
   try {
     const result = await prisma.$transaction(async (tx) => {
