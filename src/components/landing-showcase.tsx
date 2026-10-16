@@ -165,7 +165,7 @@ export function LandingFeatures({ cards }: { cards: readonly DisplayCard[] }) {
         <section
           key={feature.kind}
           aria-label={feature.title}
-          className="grid gap-6 py-10 sm:py-12 lg:grid-cols-2 lg:items-center"
+          className="grid min-w-0 grid-cols-1 gap-6 py-10 sm:py-12 lg:grid-cols-2 lg:items-center"
         >
           <div className="max-w-md">
             <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-white">
@@ -182,19 +182,13 @@ export function LandingFeatures({ cards }: { cards: readonly DisplayCard[] }) {
 }
 
 function at(cards: readonly DisplayCard[], index: number): DisplayCard | null {
-  return cards[index % Math.max(cards.length, 1)] ?? null;
+  return cards[index] ?? null;
 }
 
 function MiniCard({ card, className }: { card: DisplayCard | null; className?: string }) {
-  if (!card)
-    return (
-      <div
-        aria-hidden
-        className={cn('w-36 rounded-xl bg-white/5 ring-1 ring-white/10', className)}
-      />
-    );
+  if (!card) return null;
   return (
-    <div className={cn('w-36 sm:w-40', className)}>
+    <div className={cn('w-36 max-w-full sm:w-40', className)}>
       <WikiCard card={card} interactive={false} />
     </div>
   );

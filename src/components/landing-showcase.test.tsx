@@ -89,6 +89,12 @@ describe('LandingFeatures', () => {
     }
   });
 
+  it('does not repeat a miniature when fewer than twelve cards are available', () => {
+    render(<LandingFeatures cards={CARDS.slice(0, 2)} />);
+    expect(screen.getAllByText('Article card-1')).toHaveLength(1);
+    expect(screen.getAllByText('Article card-2')).toHaveLength(1);
+  });
+
   it('keeps marketing copy hyphen-only', () => {
     const { container } = render(
       <div>

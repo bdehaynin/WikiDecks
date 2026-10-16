@@ -38,7 +38,7 @@ import { createRandom, hashSeed } from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
 import { ensureCatalogueDerivedData } from './catalogue-maintenance';
 import { CARD_FACE_SELECT } from './card-face-select';
-import { LANDING_CARD_TITLES, selectLandingCards } from '@/lib/landing-cards';
+import { LANDING_CARD_TITLES, selectLandingShowcase } from '@/lib/landing-cards';
 import type { CardProfile } from '@/lib/wikipedia';
 import { getEnvironmentCardProfiles as getCardProfiles } from './environment-card-profiles';
 
@@ -272,19 +272,19 @@ export async function getCatalogueCards(limit: number): Promise<CardCollection> 
 }
 
 /** Curated marketing cards with genuine catalogue rarities, independent of popularity ranking. */
-export async function getLandingCards(): Promise<DisplayCard[]> {
-  if (!(await isDatabaseAvailable())) return [];
+export async function getLandingCards(): Promise<ReturnType<typeof selectLandingShowcase>> {
+  if (!(await isDatabaseAvailable())) return { carousel: [], features: [] };
   try {
     const rows = await prisma.card.findMany({
       where: { wikiTitle: { in: [...LANDING_CARD_TITLES] }, isSensitive: false },
       select: CARD_FACE_SELECT,
     });
-    return selectLandingCards(
+    return selectLandingShowcase(
       rows.map((row) => rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null })),
     );
   } catch {
     // Omit the showcase rather than substitute an unreviewed subject or fabricated rarity.
-    return [];
+    return { carousel: [], features: [] };
   }
 }
 

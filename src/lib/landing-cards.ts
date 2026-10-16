@@ -3,52 +3,43 @@ import { RARITY_TIERS } from './scoring';
 
 /** Editorial subjects and visual groups; raw Wikipedia categories contain maintenance tags. */
 export const LANDING_CARD_SELECTION = [
-  { title: 'Yellow-throated woodpecker', group: 'animals' },
-  { title: 'The Valley of the Creuse, Sunset', group: 'art' },
-  { title: 'Blue-throated hillstar', group: 'animals' },
-  { title: 'Anaea andria', group: 'animals' },
-  { title: 'Kitakami Mountains', group: 'landscapes' },
-  { title: 'Saiful Muluk National Park', group: 'landscapes' },
-  { title: 'Blue Springs State Park', group: 'landscapes' },
-  { title: 'Blue-eyed black lemur', group: 'animals' },
-  { title: 'Islas Marietas National Park', group: 'landscapes' },
-  { title: 'Highwood Pass', group: 'landscapes' },
-  { title: 'Khanom babin', group: 'food' },
-  { title: 'Zabeel Park', group: 'landscapes' },
+  { title: 'Blue-throated hillstar', group: 'birds' },
   { title: 'Lonicera tatarica', group: 'plants' },
-  { title: 'Haleakal\u0101 National Park', group: 'landscapes' },
-  { title: 'Eucalypt', group: 'plants' },
-  { title: 'Eurasian wryneck', group: 'animals' },
-  { title: 'Tough Call', group: 'art' },
   { title: 'Juniperus communis', group: 'plants' },
-  { title: 'Electronic wind instrument', group: 'music' },
   { title: 'Coral reef', group: 'ecosystems' },
-  { title: 'Glacier', group: 'landscapes' },
-  { title: 'Rainforest', group: 'ecosystems' },
+  { title: 'Violin', group: 'music' },
   { title: 'Parthenon', group: 'monuments' },
-  { title: 'Colosseum', group: 'monuments' },
-  { title: 'Taj Mahal', group: 'monuments' },
-  { title: 'Great Pyramid of Giza', group: 'monuments' },
-  { title: 'Machu Picchu', group: 'monuments' },
-  { title: 'Stonehenge', group: 'monuments' },
-  { title: 'Athena', group: 'mythology' },
+  { title: 'Zeus', group: 'mythology' },
   { title: 'Mona Lisa', group: 'art' },
-  { title: 'The Starry Night', group: 'art' },
-  { title: 'Saturn', group: 'space' },
-  { title: 'Aurora', group: 'space' },
   { title: 'Moon', group: 'space' },
-  { title: 'Jupiter', group: 'space' },
 ] as const;
-export const LANDING_CARD_TITLES = LANDING_CARD_SELECTION.map((entry) => entry.title);
+
+/** Separate editorial cast for the twelve miniature cards in the feature rows. No birds. */
+export const LANDING_FEATURE_TITLES = [
+  'Red panda',
+  'The Starry Night',
+  'Mount Fuji',
+  'Common sunflower',
+  'Croissant',
+  'Monarch butterfly',
+  'Golden Gate Bridge',
+  'Chess',
+  'Snow leopard',
+  'The Great Wave off Kanagawa',
+  'Jellyfish',
+  'Taj Mahal',
+] as const;
+export const LANDING_CARD_TITLES = [
+  ...LANDING_CARD_SELECTION.map((entry) => entry.title),
+  ...LANDING_FEATURE_TITLES,
+];
 type LandingGroup = (typeof LANDING_CARD_SELECTION)[number]['group'];
 const GROUP_LIMITS: Record<LandingGroup, number> = {
-  animals: 2,
-  plants: 1,
-  landscapes: 2,
-  art: 2,
-  food: 1,
+  birds: 1,
+  plants: 2,
+  art: 1,
   music: 1,
-  ecosystems: 2,
+  ecosystems: 1,
   monuments: 1,
   mythology: 1,
   space: 1,
@@ -82,4 +73,18 @@ export function selectLandingCards(cards: readonly DisplayCard[]): DisplayCard[]
     }
   }
   return selected;
+}
+
+/** Allocate subjects once across the page; never fill missing slots by repeating a card. */
+export function selectLandingShowcase(cards: readonly DisplayCard[]) {
+  const carousel = selectLandingCards(cards);
+  const used = new Set(carousel.map((card) => card.wikiTitle));
+  const byTitle = new Map(cards.map((card) => [card.wikiTitle, card]));
+  const features = LANDING_FEATURE_TITLES.flatMap((title) => {
+    const card = byTitle.get(title);
+    if (!card?.imageUrl || card.isSensitive || used.has(card.wikiTitle)) return [];
+    used.add(card.wikiTitle);
+    return [card];
+  });
+  return { carousel, features };
 }
