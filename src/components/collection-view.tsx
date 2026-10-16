@@ -438,18 +438,29 @@ export function CollectionView() {
     <div className="space-y-6">
       {/* ------------------------------------------------------------ Summary */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-400">
-          {ownedCount > 0 ? (
-            <>
-              <span className="font-mono tabular-nums text-white">{formatNumber(ownedCount)}</span>{' '}
-              card{ownedCount === 1 ? '' : 's'} collected
-            </>
-          ) : (
-            'Nothing collected yet'
-          )}
-        </p>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-sm text-slate-400">
+            {ownedCount > 0 ? (
+              <>
+                <span className="font-mono tabular-nums text-white">
+                  {formatNumber(ownedCount)}
+                </span>{' '}
+                card{ownedCount === 1 ? '' : 's'} collected
+              </>
+            ) : (
+              'Nothing collected yet'
+            )}
+          </p>
 
+          {data?.stats ? (
+            <p className="text-sm text-slate-400">
+              {formatNumber(data.stats.totalUnique)} unique &middot;{' '}
+              {formatNumber(Math.max(0, data.stats.total - data.stats.totalUnique))} extra copies
+            </p>
+          ) : null}
+        </div>
         <div className="flex flex-wrap items-center gap-3 text-sm">
+          <CollectionOrganizer stats={data?.stats} onChanged={() => void load()} />
           <button
             type="button"
             className="btn-ghost text-red-300"
@@ -646,6 +657,7 @@ export function CollectionView() {
 
         <RarityFilters
           selected={rarities}
+          counts={data?.stats?.rarityCounts}
           onToggle={toggleRarity}
           onClear={() => setRarities(new Set())}
         />
@@ -666,7 +678,6 @@ export function CollectionView() {
           <Link href="/login?callbackUrl=/collection">Sign in again to view your collection.</Link>
         </p>
       ) : null}
-      <CollectionOrganizer stats={data?.stats} onChanged={() => void load()} />
       {/* --------------------------------------------------------------- Grid */}
       {isLoading && cards.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">

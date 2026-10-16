@@ -17,10 +17,10 @@ const stats = {
   rarityCounts: { RARE: 10 },
   tagOptions: [{ name: 'History', color: '#123456', cardCount: 2 }],
 };
-it('shows distinct totals and renames an existing tag using the original name', async () => {
+it('manages tags without duplicating collection statistics', async () => {
   const changed = vi.fn();
   render(<CollectionOrganizer stats={stats} onChanged={changed} />);
-  expect(screen.getByText('10 copies · 8 unique · 2 extra copies')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Collection statistics' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Manage tags' }));
   fireEvent.change(screen.getByLabelText('Existing tag'), { target: { value: 'History' } });
   fireEvent.change(screen.getByLabelText('Tag name'), { target: { value: 'Civilizations' } });

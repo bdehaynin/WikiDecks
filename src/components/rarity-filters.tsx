@@ -3,6 +3,7 @@
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RARITY_CHIP, RARITY_TEXT } from '@/lib/rarity-styles';
 import { cn } from '@/lib/cn';
+import { formatNumber } from '@/lib/format';
 
 /** The collection's full-name, colored filter chips, shared by every card browser. */
 export function RarityFilterChip({
@@ -40,11 +41,13 @@ export function RarityFilters({
   onToggle,
   onClear,
   label = 'Rarity filter',
+  counts,
 }: {
   selected: ReadonlySet<RarityTier>;
   onToggle: (tier: RarityTier) => void;
   onClear: () => void;
   label?: string;
+  counts?: Partial<Record<RarityTier, number>>;
 }) {
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
@@ -53,7 +56,11 @@ export function RarityFilters({
         <RarityFilterChip
           key={tier}
           active={selected.has(tier)}
-          label={RARITY_LABELS[tier]}
+          label={
+            counts
+              ? `${RARITY_LABELS[tier]} (${formatNumber(counts[tier] ?? 0)})`
+              : RARITY_LABELS[tier]
+          }
           tier={tier}
           onClick={() => onToggle(tier)}
         />

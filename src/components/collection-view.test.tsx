@@ -206,3 +206,28 @@ it('pages in groups of 50 and resets to the first page when filtering untagged c
   );
   expect(await screen.findByText('Page 1 / 3')).toBeTruthy();
 });
+
+it('shows unique and extra copies in the header and rarity counts on the filters', async () => {
+  mocks.load.mockResolvedValue({
+    cards: [],
+    totalCount: 137,
+    filteredCount: 0,
+    coins: 10,
+    userTags: [],
+    userCollections: [],
+    stats: {
+      total: 137,
+      totalUnique: 93,
+      rarityCounts: { COMMON: 0, PC: 42, RARE: 52, SUPER_RARE: 4, ULTRA_RARE: 3, LEGENDARY: 36 },
+      tagOptions: [],
+    },
+  });
+  render(<CollectionView />);
+  expect(await screen.findByText(/93 unique/)).toBeTruthy();
+  expect(screen.getByText(/93 unique/).textContent).toContain('44 extra copies');
+  expect(screen.getByRole('button', { name: 'Uncommon (42)' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Common (0)' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Legendary (36)' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Collection statistics' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: 'Manage tags' })).toHaveLength(1);
+});

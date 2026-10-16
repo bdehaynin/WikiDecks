@@ -1,7 +1,6 @@
 'use client';
 import { useState } from 'react';
 import { manageCollection, errorMessage, type CollectionStats } from '@/lib/api-client';
-import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { ModalShell } from './modal-shell';
 
 export function CollectionOrganizer({
@@ -38,26 +37,10 @@ export function CollectionOrganizer({
     }
   }
   return (
-    <section className="panel space-y-3 p-4" aria-label="Collection statistics">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-300">
-          {stats
-            ? `${stats.total.toLocaleString()} copies · ${stats.totalUnique.toLocaleString()} unique · ${(stats.total - stats.totalUnique).toLocaleString()} extra copies`
-            : 'Your collection'}
-        </p>
-        <button className="btn-ghost" onClick={() => setOpen(true)}>
-          Manage tags
-        </button>
-      </div>
-      {stats ? (
-        <div className="flex flex-wrap gap-3 text-xs text-slate-400">
-          {Object.entries(stats.rarityCounts).map(([rarity, count]) => (
-            <span key={rarity}>
-              {RARITY_LABELS[rarity as RarityTier] ?? rarity}: {count.toLocaleString()}
-            </span>
-          ))}
-        </div>
-      ) : null}
+    <>
+      <button type="button" className="btn-ghost" onClick={() => setOpen(true)}>
+        Manage tags
+      </button>
       {open ? (
         <ModalShell title="Manage collection tags" onClose={() => setOpen(false)}>
           <div className="space-y-4">
@@ -138,6 +121,6 @@ export function CollectionOrganizer({
           </div>
         </ModalShell>
       ) : null}
-    </section>
+    </>
   );
 }
