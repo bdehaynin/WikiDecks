@@ -1,26 +1,9 @@
 'use client';
 
-/**
- * components/trade-up-panel.tsx
- * ---------------------------------------------------------------------------
- * Trade-up crafting: fuse N copies of one rarity into 1 of the next, with
- * the price scaling by tier (4 Common to Uncommon, 6 Uncommon to Rare,
- * 10 Rare to Super Rare, 15 Super Rare to Ultra Rare, 25 Ultra Rare to
- * Legendary).
- *
- * The panel groups the player's unlocked copies by rarity (auction-escrowed
- * copies are excluded - crafting them would strand escrow) and auto-picks
- * the first N of the selected rarity. When the inputs share a collection
- * tag the panel names the inheritance up front; the server re-derives it
- * anyway, so a forged client claim steers nothing.
- */
-
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpCircle, FlaskConical, Loader2 } from 'lucide-react';
 
-import { sharedCollectionTag } from '@/lib/cards/variants';
 import {
-  ApiError,
   errorMessage,
   getCollection,
   tradeUpBulkCraft,
@@ -30,11 +13,11 @@ import {
   type TradeUpResult,
 } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
+import { ModalShell } from './modal-shell';
 
 // Tier mirrors of `TRADE_UP_INPUT_COUNTS` / `TRADE_UP_SUCCESSORS` in
 // `lib/server/crafting.ts` (pinned by `crafting.test.ts`). Duplicated
@@ -67,153 +50,131 @@ export const TRADE_UP_PANEL = { counts: CRAFT_COUNTS, successors: SUCCESSORS };
 
 export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
   const { notify } = useToast();
-  const [cards, setCards] = useState<CollectionCard[] | null>(null);
+  const [cards, setCards] = useState<CollectionCard[]>([]);
+  const [total, setTotal] = useState(0);
   const [tier, setTier] = useState<RarityTier>('COMMON');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [review, setReview] = useState<{ ids: string[]; bulk: boolean } | null>(null);
   const [result, setResult] = useState<TradeUpResult | null>(null);
   const [bulkResult, setBulkResult] = useState<TradeUpBulkResult | null>(null);
-  const [isCrafting, setIsCrafting] = useState(false);
-  const [isBulking, setIsBulking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestLock = useRef(false);
+  const generation = useRef(0);
+  const required = craftCountFor(tier);
+  const successor = SUCCESSORS[tier] as RarityTier;
 
-  const loadPanel = useCallback(async () => {
-    try {
-      const payload = await getCollection({ limit: 200 });
-      setCards(payload.cards);
-    } catch {
-      setCards([]);
-    }
-  }, []);
+  const loadPanel = useCallback(
+    async (offset = 0) => {
+      const version = ++generation.current;
+      setLoading(true);
+      try {
+        const payload = await getCollection({ rarity: tier, limit: 60, offset, sort: 'name' });
+        if (version !== generation.current) return;
+        setCards((previous) => (offset ? [...previous, ...payload.cards] : payload.cards));
+        setTotal(payload.filteredCount ?? payload.totalCount);
+      } catch (cause) {
+        if (version !== generation.current) return;
+        setError(errorMessage(cause, 'Could not load your cards. Please try again.'));
+        if (!offset) setCards([]);
+      } finally {
+        if (version === generation.current) setLoading(false);
+      }
+    },
+    [tier],
+  );
 
   useEffect(() => {
-    let cancelled = false;
-    void loadPanel().finally(() => {
-      if (cancelled) return;
-    });
+    setCards([]);
+    setSelected([]);
+    setReview(null);
+    setPickerOpen(false);
+    setError(null);
+    setResult(null);
+    setBulkResult(null);
+    void loadPanel();
     return () => {
-      cancelled = true;
+      generation.current += 1;
     };
   }, [loadPanel]);
 
-  const groups = useMemo(() => {
-    const map = new Map<RarityTier, CollectionCard[]>();
-    for (const card of cards ?? []) {
-      if (card.inAuction) continue;
-      const list = map.get(card.rarity) ?? [];
-      list.push(card);
-      map.set(card.rarity, list);
-    }
-    return map;
-  }, [cards]);
-
-  const eligible = useMemo(() => groups.get(tier) ?? [], [groups, tier]);
-  const required = craftCountFor(tier);
-  const inputs = eligible.slice(0, required);
+  const eligible = useMemo(
+    () =>
+      cards.filter(
+        (card) => card.rarity === tier && !card.inAuction && !card.lockReason && !card.isFavorite,
+      ),
+    [cards, tier],
+  );
+  const inputs = eligible.filter((card) => selected.includes(card.userCardId));
   const canCraft = required > 0 && inputs.length === required;
-  const successor = SUCCESSORS[tier] ?? null;
-  const inherited = canCraft ? sharedCollectionTag(inputs.map((card) => card.categories)) : null;
-
-  // Bulk selection: duplicate extras keep one copy per card on the shelf;
-  // non-favorites sweep everything unlocked (leftovers stay). Floored to
-  // whole groups of the tier's price.
-  const floored = useCallback(
-    (ids: string[]): string[] => {
-      if (required <= 0) return [];
-      return ids.slice(0, Math.floor(ids.length / required) * required);
-    },
-    [required],
-  );
-
-  const duplicateExtras = useMemo(() => {
-    const seen = new Set<string>();
-    const extras: string[] = [];
-    for (const card of eligible) {
-      if (seen.has(card.id)) extras.push(card.userCardId);
-      else seen.add(card.id);
-    }
-    return floored(extras);
-  }, [eligible, floored]);
-
-  const nonFavorites = useMemo(
-    () => floored(eligible.filter((card) => !card.isFavorite).map((card) => card.userCardId)),
-    [eligible, floored],
-  );
-
-  async function bulkCraft(ids: string[], label: string) {
-    if (ids.length === 0 || isBulking || isCrafting) return;
-    setIsBulking(true);
-    setError(null);
-    setResult(null);
-    setBulkResult(null);
-    try {
-      const outcome = await tradeUpBulkCraft(ids);
-      setBulkResult(outcome);
-      notify(
-        `${label}: ${outcome.craftCount} craft${outcome.craftCount === 1 ? '' : 's'}, ${outcome.consumedCount} copies consumed.`,
-        'success',
-      );
-      await loadPanel();
-      onCrafted();
-    } catch (cause) {
-      const message = errorMessage(cause, 'Could not complete the bulk trade-up.');
-      setError(message);
-      notify(message);
-    } finally {
-      setIsBulking(false);
-    }
+  const batch = (ids: string[]) =>
+    ids.slice(0, Math.min(5, Math.floor(ids.length / required)) * required);
+  const seen = new Set<string>();
+  const duplicateExtras: string[] = [];
+  for (const card of cards) {
+    if (seen.has(card.id) && eligible.includes(card)) duplicateExtras.push(card.userCardId);
+    seen.add(card.id);
   }
+  const duplicates = batch(duplicateExtras);
+  const available = batch(eligible.map((card) => card.userCardId));
+  const reviewCards = cards.filter((card) => review?.ids.includes(card.userCardId));
 
-  async function craft() {
-    if (!canCraft || isCrafting) return;
-    setIsCrafting(true);
+  async function confirmTradeUp() {
+    if (!review || requestLock.current) return;
+    requestLock.current = true;
+    setBusy(true);
     setError(null);
     setResult(null);
     setBulkResult(null);
     try {
-      const outcome = await tradeUpCraft(inputs.map((card) => card.userCardId));
-      setResult(outcome);
-      notify(
-        outcome.inheritedTag
-          ? `Crafted ${outcome.reward.displayTitle} from the ${outcome.inheritedTag} collection.`
-          : `Crafted ${outcome.reward.displayTitle}.`,
-        'success',
-      );
+      if (review.bulk) {
+        const outcome = await tradeUpBulkCraft(review.ids);
+        setBulkResult(outcome);
+        notify(
+          `You received ${outcome.craftCount} ${RARITY_LABELS[successor]} card${outcome.craftCount === 1 ? '' : 's'}.`,
+          'success',
+        );
+      } else {
+        const outcome = await tradeUpCraft(review.ids);
+        setResult(outcome);
+        notify(`You received ${outcome.reward.displayTitle}.`, 'success');
+      }
       onCrafted();
     } catch (cause) {
-      const message =
-        cause instanceof ApiError && cause.status === 409
-          ? errorMessage(cause, 'Those copies cannot be crafted right now.')
-          : errorMessage(cause, 'Could not complete the trade-up.');
+      const message = errorMessage(cause, 'Trade-up could not be completed. Please try again.');
       setError(message);
       notify(message);
     } finally {
-      setIsCrafting(false);
+      // Never reuse input IDs, including after another tab changes inventory.
+      setSelected([]);
+      setReview(null);
+      await loadPanel();
+      setBusy(false);
+      requestLock.current = false;
     }
   }
 
   return (
     <section aria-label="Trade-up crafting" className="panel space-y-4 p-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-[12rem] flex-1">
-          <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-            <FlaskConical className="h-4 w-4 text-violet-400" aria-hidden />
-            Trade-up crafting
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Trade copies for one card of the next rarity. Matching collection tags carry through;
-            mixed tags draw a reward from the global pool.
-          </p>
-        </div>
-      </div>
-
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+        <FlaskConical className="h-4 w-4 text-violet-400" aria-hidden /> Trade up
+      </h2>
+      <p className="text-sm text-slate-400">
+        Choose cards to exchange for a random card of the next rarity. Rewards come from the full
+        catalogue at that rarity. Favorite cards and cards in auctions, trades or battles are
+        protected.
+      </p>
       <div className="overflow-hidden rounded-xl border border-surface-border">
         <table className="w-full text-left text-xs" data-testid="trade-up-requirements">
-          <thead className="bg-surface-sunken text-[10px] uppercase tracking-wider text-slate-500">
+          <thead className="bg-surface-sunken text-slate-400">
             <tr>
-              <th scope="col" className="px-3 py-2 font-medium">
-                Input copies
+              <th scope="col" className="px-3 py-2">
+                Cards to exchange
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
-                Reward
+              <th scope="col" className="px-3 py-2">
+                You receive
               </th>
             </tr>
           </thead>
@@ -221,10 +182,9 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
             {RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).map((entry) => (
               <tr key={entry}>
                 <td className="px-3 py-2 text-slate-300">
-                  <span className="font-mono tabular-nums text-white">{CRAFT_COUNTS[entry]}</span>{' '}
-                  {RARITY_LABELS[entry]} copies
+                  {CRAFT_COUNTS[entry]} {RARITY_LABELS[entry]} copies
                 </td>
-                <td className="px-3 py-2 font-medium text-emerald-300">
+                <td className="px-3 py-2 text-emerald-300">
                   1 {RARITY_LABELS[SUCCESSORS[entry] as RarityTier]}
                 </td>
               </tr>
@@ -232,171 +192,219 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
           </tbody>
         </table>
       </div>
-
       <div className="flex flex-wrap gap-2" role="group" aria-label="Input rarity">
-        {RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).map((entry) => {
-          const count = groups.get(entry)?.length ?? 0;
-          const active = tier === entry;
-          return (
-            <button
-              key={entry}
-              type="button"
-              onClick={() => setTier(entry)}
-              aria-pressed={active}
-              className={cn(
-                'rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-                active
-                  ? 'bg-white/10 text-white ring-slate-400'
-                  : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-slate-200',
-              )}
-            >
-              {RARITY_LABELS[entry]} ({count})
-            </button>
-          );
-        })}
+        {RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).map((entry) => (
+          <button
+            key={entry}
+            type="button"
+            disabled={busy}
+            onClick={() => setTier(entry)}
+            aria-pressed={tier === entry}
+            className={cn(
+              'rounded-full px-3 py-1 text-xs ring-1 ring-inset',
+              tier === entry
+                ? 'bg-white/10 text-white ring-slate-400'
+                : 'text-slate-400 ring-surface-border',
+            )}
+          >
+            {RARITY_LABELS[entry]}
+          </button>
+        ))}
       </div>
-
-      {groups.size > 0 &&
-      RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).every(
-        (entry) => (groups.get(entry)?.length ?? 0) === 0,
-      ) ? (
-        <p role="note" className="text-xs text-slate-500">
-          No craftable sets right now - Legendary cards are already the highest rarity and cannot be
-          fused further.
-        </p>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
-        <p className="min-w-[12rem] flex-1 text-xs text-slate-400">
-          {cards === null ? (
-            'Loading your collection…'
-          ) : canCraft ? (
-            <>
-              Crafting {inputs.length} {RARITY_LABELS[tier]} → 1{' '}
-              {successor ? RARITY_LABELS[successor as RarityTier] : ''}{' '}
-              {inherited ? (
-                <>
-                  from <span className="text-slate-200">{inherited}</span>
-                </>
-              ) : (
-                'from the global pool'
-              )}
-              .
-            </>
-          ) : (
-            <>
-              Need {required - inputs.length} more unlocked {RARITY_LABELS[tier]} ({required} per
-              craft, cards committed to auctions, trades, or battles are excluded).
-            </>
-          )}
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="flex-1 text-sm text-slate-400" role="status">
+          {loading
+            ? 'Loading your cards�'
+            : `${inputs.length} of ${required} ${RARITY_LABELS[tier]} cards selected`}
         </p>
         <button
           type="button"
-          onClick={() => void craft()}
-          disabled={!canCraft || isCrafting}
-          className="btn-primary"
+          className="btn-ghost"
+          disabled={busy || loading}
+          onClick={() => setPickerOpen(true)}
         >
-          {isCrafting ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          ) : (
-            <ArrowUpCircle className="h-4 w-4" aria-hidden />
-          )}
-          {isCrafting ? 'Crafting…' : 'Trade up'}
+          Choose cards
+        </button>
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={!canCraft || busy || loading}
+          onClick={() => setReview({ ids: inputs.map((card) => card.userCardId), bulk: false })}
+        >
+          <ArrowUpCircle className="h-4 w-4" aria-hidden /> Trade up
         </button>
       </div>
-
+      {inputs.length > 0 && (
+        <ul className="flex flex-wrap gap-2 text-xs text-slate-300" aria-label="Selected cards">
+          {inputs.map((card) => (
+            <li key={card.userCardId} className="rounded-lg bg-surface-sunken px-3 py-2">
+              {card.displayTitle}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={() => void bulkCraft(duplicateExtras, 'Duplicates traded up')}
-          disabled={duplicateExtras.length === 0 || isBulking || isCrafting}
           className="btn-ghost"
-          title={
-            duplicateExtras.length === 0
-              ? 'Not enough available duplicates at this rarity'
-              : `Trade up ${duplicateExtras.length} duplicate copies`
-          }
+          disabled={!duplicates.length || busy || loading}
+          onClick={() => setReview({ ids: duplicates, bulk: true })}
         >
-          {isBulking ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          ) : (
-            <ArrowUpCircle className="h-4 w-4" aria-hidden />
-          )}
-          Trade up all duplicates ({duplicateExtras.length})
+          Review duplicates ({duplicates.length})
         </button>
         <button
           type="button"
-          onClick={() => void bulkCraft(nonFavorites, 'Non-favorites traded up')}
-          disabled={nonFavorites.length === 0 || isBulking || isCrafting}
           className="btn-ghost"
-          title={
-            nonFavorites.length === 0
-              ? 'Not enough available non-favorite cards at this rarity'
-              : `Trade up ${nonFavorites.length} non-favorited copies`
-          }
+          disabled={!available.length || busy || loading}
+          onClick={() => setReview({ ids: available, bulk: true })}
         >
-          {isBulking ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          ) : (
-            <ArrowUpCircle className="h-4 w-4" aria-hidden />
-          )}
-          Trade up non-favorites ({nonFavorites.length})
+          Review non-favorites ({available.length})
         </button>
       </div>
-
-      {error ? (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
-        >
+      <p className="text-xs text-slate-500">
+        Batch actions use cards loaded in the picker, with up to 5 rewards at a time. Review the
+        cards before confirming.
+      </p>
+      {error && (
+        <p role="alert" className="text-sm text-red-300">
           {error}
         </p>
-      ) : null}
-
-      {bulkResult ? (
-        <div className="space-y-2">
-          <p role="status" className="text-center text-sm text-slate-300">
-            {bulkResult.craftCount} new card{bulkResult.craftCount === 1 ? '' : 's'} from{' '}
-            {bulkResult.consumedCount} copies
+      )}
+      {error && (
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={loading || busy}
+          onClick={() => void loadPanel()}
+        >
+          Reload cards
+        </button>
+      )}
+      {pickerOpen && (
+        <ModalShell
+          title="Choose cards to trade up"
+          onClose={() => setPickerOpen(false)}
+          className="max-w-5xl"
+          wide
+        >
+          <p className="mb-4 text-sm text-slate-400">
+            Select {required} {RARITY_LABELS[tier]} cards. {inputs.length} selected.
           </p>
+          <div className="grid max-h-[55vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
+            {eligible.map((card) => (
+              <label
+                key={card.userCardId}
+                className="relative cursor-pointer rounded-xl border border-surface-border p-2 has-[:checked]:ring-2 has-[:checked]:ring-emerald-400"
+              >
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${card.displayTitle}`}
+                  checked={selected.includes(card.userCardId)}
+                  disabled={!selected.includes(card.userCardId) && inputs.length >= required}
+                  onChange={(event) =>
+                    setSelected((previous) =>
+                      event.target.checked
+                        ? [...previous, card.userCardId]
+                        : previous.filter((id) => id !== card.userCardId),
+                    )
+                  }
+                  className="absolute right-3 top-3 z-10 h-5 w-5 accent-emerald-400"
+                />
+                <WikiCard card={card} action={null} />
+              </label>
+            ))}
+          </div>
+          {!eligible.length && !loading && (
+            <p className="text-sm text-slate-400">
+              No available {RARITY_LABELS[tier]} cards. Try another rarity.
+            </p>
+          )}
+          <div className="mt-4 flex justify-between gap-2">
+            {cards.length < total && (
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={loading}
+                onClick={() => void loadPanel(cards.length)}
+              >
+                {loading ? 'Loading�' : 'Load more cards'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn-primary ml-auto"
+              onClick={() => setPickerOpen(false)}
+            >
+              Done
+            </button>
+          </div>
+        </ModalShell>
+      )}
+      {review && (
+        <ModalShell
+          title="Confirm trade-up"
+          onClose={() => {
+            if (!busy) setReview(null);
+          }}
+        >
+          <p className="text-sm text-slate-300">
+            Exchange these {review.ids.length} {RARITY_LABELS[tier]} cards for{' '}
+            {review.ids.length / required} random {RARITY_LABELS[successor]} card
+            {review.ids.length / required === 1 ? '' : 's'}? This cannot be undone.
+          </p>
+          <ul
+            aria-label="Cards to exchange"
+            className="my-4 max-h-64 space-y-1 overflow-y-auto text-sm text-slate-300"
+          >
+            {reviewCards.map((card) => (
+              <li key={card.userCardId}>{card.displayTitle}</li>
+            ))}
+          </ul>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={busy}
+              onClick={() => setReview(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => void confirmTradeUp()}
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              {busy ? 'Exchanging cards�' : 'Confirm trade-up'}
+            </button>
+          </div>
+        </ModalShell>
+      )}
+      {result && (
+        <div className="mx-auto max-w-[19rem] space-y-3">
+          <p className="text-center text-sm text-emerald-300">
+            You received {result.reward.displayTitle}
+          </p>
+          <WikiCard
+            card={{ ...result.reward, isFavorite: false, acquiredAt: null, degraded: [] }}
+          />
+        </div>
+      )}
+      {bulkResult && (
+        <div className="space-y-3">
+          <p className="text-sm text-emerald-300">You received {bulkResult.craftCount} new cards</p>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {bulkResult.crafts.map((craft, index) => (
-              <li key={`${craft.reward.id}-${index}`}>
+              <li key={index}>
                 <WikiCard
-                  card={{
-                    ...craft.reward,
-                    isFavorite: false,
-                    acquiredAt: null,
-                    degraded: [],
-                  }}
+                  card={{ ...craft.reward, isFavorite: false, acquiredAt: null, degraded: [] }}
                 />
               </li>
             ))}
           </ul>
         </div>
-      ) : null}
-
-      {result ? (
-        <div className="space-y-2">
-          <p role="status" className="text-center text-sm text-slate-300">
-            {result.inheritedTag ? <>The {result.inheritedTag} collection provides: </> : null}
-            <span className="font-semibold text-white">{result.reward.displayTitle}</span>{' '}
-            <span className="font-mono tabular-nums text-amber-300">
-              ({formatNumber(result.reward.power)} power)
-            </span>
-          </p>
-          <div className="mx-auto max-w-[19rem]">
-            <WikiCard
-              card={{
-                ...result.reward,
-                isFavorite: false,
-                acquiredAt: null,
-                degraded: [],
-              }}
-            />
-          </div>
-        </div>
-      ) : null}
+      )}
     </section>
   );
 }

@@ -63,7 +63,7 @@ describe('POST /api/crafting/trade-up-bulk', () => {
     const body = (await res.json()) as { error: string; code: string; expected: number };
     expect(body.code).toBe('WRONG_COUNT');
     expect(body.expected).toBe(10);
-    expect(body.error).toMatch(/multiples of 10 copies/);
+    expect(body.error).toMatch(/sets of 10 cards/);
   });
 
   it('crafts every group in one batch at 201', async () => {
@@ -85,13 +85,14 @@ describe('POST /api/crafting/trade-up-bulk', () => {
   });
 
   it.each([
-    ['not_found', 404],
+    ['not_found', 409],
     ['not_owned', 403],
     ['mixed_rarity', 409],
     ['no_higher_tier', 409],
     ['wrong_count', 400],
     ['locked', 409],
     ['exhausted', 409],
+    ['too_large', 400],
   ])('maps %s to %i', async (kind, status) => {
     mockedUserId.mockResolvedValue('u-1');
     mockedBulk.mockResolvedValue({ kind } as Awaited<ReturnType<typeof tradeUpBulk>>);

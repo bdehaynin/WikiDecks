@@ -38,6 +38,13 @@ vi.mock('@/lib/prisma', () => {
   return { prisma: { ...tx, $transaction: (callback: (tx: unknown) => unknown) => callback(tx) } };
 });
 
+vi.mock('./catalogue-source-index', () => ({
+  getActiveSourceIndex: vi.fn(),
+  sampleSourceIndexArticle: vi.fn(),
+}));
+vi.mock('./wiki-card-resolver', () => ({ getOrCreateWikiCard: vi.fn() }));
+import { getActiveSourceIndex, sampleSourceIndexArticle } from './catalogue-source-index';
+import { getOrCreateWikiCard } from './wiki-card-resolver';
 import { prisma } from '@/lib/prisma';
 
 const mockedCopies = vi.mocked(prisma.userCard.findMany);
@@ -52,6 +59,7 @@ function copies(ids: string[], rarity: RarityTier) {
     id,
     userId: 'u-1',
     inAuction: false,
+    isFavorite: false,
     card: { rarity, categories: ['Science'] },
   }));
 }
@@ -87,7 +95,12 @@ function idList(count: number, prefix = 'id'): string[] {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  vi.mocked(getActiveSourceIndex).mockResolvedValue(null);
+  mockedDelete.mockImplementation(((args: { where: { id: { in: string[] } } }) =>
+    Promise.resolve({
+      count: args.where.id.in.length,
+    })) as never);
   vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
   vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.roomMember.findFirst).mockResolvedValue(null);
@@ -245,7 +258,7 @@ describe('tradeUpBulk tier batches', () => {
   it('crafts exact multiples of the tier price in one transaction', async () => {
     const ids = idList(20, 'rare');
     mockGuard(ids, 'RARE');
-    mockPool();
+    mockPool('SUPER_RARE');
     const result = await tradeUpBulk('u-1', ids);
     expect(result.kind).toBe('ok');
     if (result.kind !== 'ok') return;
@@ -292,5 +305,135 @@ describe('validateTradeUpInput', () => {
       ok: false,
       reason: 'DUPLICATE_IDS',
     });
+  });
+});
+
+describe('indexed trade-up and safe exchanges', () => {
+  const ids = idList(4);
+  function indexed() {
+    vi.mocked(getActiveSourceIndex).mockResolvedValue({
+      id: 'snapshot',
+      counts: { PC: 1261004 },
+    } as never);
+    vi.mocked(sampleSourceIndexArticle).mockResolvedValue({
+      pageId: 999999,
+      wikiTitle: 'Distant indexed article',
+      views: 200,
+      articleBytes: 10000,
+    });
+    vi.mocked(getOrCreateWikiCard).mockResolvedValue({
+      kind: 'ok',
+      created: true,
+      card: {
+        id: 'indexed-card',
+        wikiTitle: 'Distant indexed article',
+        displayTitle: 'Distant indexed article',
+        snippet: '',
+        extract: '',
+        imageUrl: null,
+        pageUrl: '',
+        rarity: 'PC',
+        rarityLabel: 'Uncommon',
+        raritySlug: 'uncommon',
+        atk: 200,
+        def: 400,
+        power: 600,
+        pageviews: 200,
+        categories: [],
+        isSensitive: false,
+      },
+    });
+  }
+  it('uses the full next-rarity index, never a stored or shared-category shortlist', async () => {
+    mockGuard(ids, 'COMMON');
+    indexed();
+    const result = await tradeUp('u-1', ids);
+    expect(result).toMatchObject({
+      kind: 'ok',
+      inheritedTag: null,
+      reward: { id: 'indexed-card', rarity: 'PC' },
+    });
+    expect(sampleSourceIndexArticle).toHaveBeenCalledWith('PC');
+    expect(getOrCreateWikiCard).toHaveBeenCalledWith('Distant indexed article');
+    expect(mockedPool).not.toHaveBeenCalled();
+  });
+  it('does not narrow a legacy draw by maintenance categories', async () => {
+    mockGuard(ids, 'COMMON');
+    mockPool('PC');
+    await tradeUp('u-1', ids);
+    expect(mockedPool).toHaveBeenCalledWith(expect.objectContaining({ where: { rarity: 'PC' } }));
+  });
+  it('does not delete or grant anything if a reward cannot load', async () => {
+    mockGuard(ids, 'COMMON');
+    indexed();
+    vi.mocked(getOrCreateWikiCard).mockRejectedValue(new Error('Wikimedia unavailable'));
+    expect(await tradeUp('u-1', ids)).toEqual({ kind: 'exhausted' });
+    expect(mockedPool).not.toHaveBeenCalled();
+    expect(mockedDelete).not.toHaveBeenCalled();
+    expect(mockedGrant).not.toHaveBeenCalled();
+  });
+  it('does not consume a bulk batch when the second reward fails', async () => {
+    const batch = idList(8);
+    mockGuard(batch, 'COMMON');
+    indexed();
+    vi.mocked(getOrCreateWikiCard)
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        card: {
+          id: 'first',
+          wikiTitle: 'Distant indexed article',
+          rarity: 'PC',
+          atk: 1,
+          def: 1,
+          categories: [],
+        },
+      } as never)
+      .mockRejectedValueOnce(new Error('throttled'));
+    expect(await tradeUpBulk('u-1', batch)).toEqual({ kind: 'exhausted' });
+    expect(mockedDelete).not.toHaveBeenCalled();
+    expect(mockedGrant).not.toHaveBeenCalled();
+  });
+  it('rechecks inventory after network preparation, refusing stale or already consumed copies', async () => {
+    mockGuard(ids, 'COMMON');
+    indexed();
+    mockedCopies.mockResolvedValueOnce(copies(ids, 'COMMON') as never).mockResolvedValueOnce([]);
+    expect(await tradeUp('u-1', ids)).toEqual({ kind: 'not_found' });
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+  it('protects favorites, including a card favorited while the reward loads', async () => {
+    mockGuard(ids, 'COMMON');
+    indexed();
+    mockedCopies
+      .mockResolvedValueOnce(copies(ids, 'COMMON') as never)
+      .mockResolvedValueOnce([
+        ...copies(ids.slice(1), 'COMMON'),
+        { ...copies(ids.slice(0, 1), 'COMMON')[0], isFavorite: true },
+      ] as never);
+    expect(await tradeUp('u-1', ids)).toEqual({ kind: 'locked', reason: 'FAVORITE' });
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+  it('throws inside the transaction on a partial deletion so it cannot commit', async () => {
+    mockGuard(ids, 'COMMON');
+    mockPool('PC');
+    mockedDelete.mockResolvedValue({ count: 3 });
+    await expect(tradeUp('u-1', ids)).rejects.toThrow('input changed');
+    expect(mockedGrant).not.toHaveBeenCalled();
+  });
+  it('propagates a grant failure out of the transaction to roll back deletion', async () => {
+    mockGuard(ids, 'COMMON');
+    mockPool('PC');
+    mockedGrant.mockRejectedValue(new Error('grant failed'));
+    await expect(tradeUp('u-1', ids)).rejects.toThrow('grant failed');
+  });
+  it('rejects an oversized bulk batch before preparing or consuming rewards', async () => {
+    const batch = idList(24);
+    mockGuard(batch, 'COMMON');
+    expect(await tradeUpBulk('u-1', batch)).toEqual({ kind: 'too_large', maxCrafts: 5 });
+    expect(mockedPool).not.toHaveBeenCalled();
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+  it('rejects a partly malformed recipe instead of silently removing invalid IDs', () => {
+    expect(validateTradeUpInput(['a', null, 'b'])).toEqual({ ok: false, reason: 'IDS_REQUIRED' });
+    expect(validateBulkTradeUpInput(['a', '', 'b'])).toEqual({ ok: false, reason: 'EMPTY' });
   });
 });

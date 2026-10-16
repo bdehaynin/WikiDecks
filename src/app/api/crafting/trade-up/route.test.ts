@@ -64,7 +64,7 @@ describe('POST /api/crafting/trade-up', () => {
     const body = (await res.json()) as { error: string; code: string; expected: number };
     expect(body.code).toBe('WRONG_COUNT');
     expect(body.expected).toBe(10);
-    expect(body.error).toMatch(/exactly 10 copies/);
+    expect(body.error).toMatch(/exactly 10 cards/);
   });
 
   it('mints the higher-tier instance at 201 with its inheritance tag', async () => {
@@ -101,13 +101,14 @@ describe('POST /api/crafting/trade-up', () => {
   });
 
   it.each([
-    ['not_found', 404],
+    ['not_found', 409],
     ['not_owned', 403],
     ['mixed_rarity', 409],
     ['no_higher_tier', 409],
     ['wrong_count', 400],
     ['locked', 409],
     ['exhausted', 409],
+    ['too_large', 400],
   ])('maps %s to %i', async (kind, status) => {
     mockedUserId.mockResolvedValue('u-1');
     mockedTradeUp.mockResolvedValue({ kind } as Awaited<ReturnType<typeof tradeUp>>);

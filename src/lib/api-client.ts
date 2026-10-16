@@ -491,8 +491,7 @@ export interface TradeUpResult {
 
 /**
  * Fuse N copies of one rarity into 1 of the next (tier-priced: 4/6/10/15/25).
- * Shared-tag inputs inherit
- * their collection; mixed inputs draw from the global pool.
+ * Rewards draw from the entire indexed next-rarity pool.
  */
 export function tradeUpCraft(userCardIds: string[]): Promise<TradeUpResult> {
   return request<TradeUpResult>('/api/crafting/trade-up', {

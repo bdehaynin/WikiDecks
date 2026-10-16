@@ -1,18 +1,3 @@
-/**
- * app/api/crafting/trade-up/route.ts
- * ---------------------------------------------------------------------------
- * `POST /api/crafting/trade-up` - fuse N copies of one rarity into 1 of the
- * next (4 Common to Uncommon, 6 Uncommon to Rare, 10 Rare to Super Rare,
- * 15 Super Rare to Ultra Rare, 25 Ultra Rare to Legendary).
- *
- * Body: `{ "userCardIds": ["…", …] }`. Every input must be owned, share one
- * rarity below Legendary in exactly the tier's count, and sit outside auction
- * escrow and pending trades. When all inputs share a category tag the result
- * is drawn from that tag's target-rarity pool (`inheritedTag` names it);
- * otherwise from the global pool. The crafted copy rolls variants like any
- * other pull.
- */
-
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -20,6 +5,7 @@ import { tradeUp, validateTradeUpInput } from '@/lib/server/crafting';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
   return NextResponse.json({ error: message, ...extra }, { status });
@@ -28,7 +14,7 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
-    return fail('You must be signed in to craft.', 401);
+    return fail('Sign in to trade up cards.', 401);
   }
 
   let body: { userCardIds?: unknown };
@@ -42,7 +28,7 @@ export async function POST(request: Request) {
   if (!parsed.ok) {
     switch (parsed.reason) {
       case 'IDS_REQUIRED':
-        return fail('userCardIds is required.', 400);
+        return fail('Choose the cards you want to trade up.', 400);
       case 'DUPLICATE_IDS':
         return fail('Each input copy may only be used once.', 400);
     }
@@ -52,11 +38,13 @@ export async function POST(request: Request) {
     const result = await tradeUp(userId, parsed.ids);
     switch (result.kind) {
       case 'not_found':
-        return fail('One of those copies no longer exists.', 404);
+        return fail('Your collection has changed. Choose your cards again.', 409, {
+          code: 'COLLECTION_CHANGED',
+        });
       case 'not_owned':
-        return fail('You can only craft copies you own.', 403);
+        return fail('Choose cards from your own collection.', 403);
       case 'mixed_rarity':
-        return fail('All inputs must share one rarity.', 409, {
+        return fail('Choose cards of the same rarity.', 409, {
           code: 'MIXED_RARITY',
         });
       case 'no_higher_tier':
@@ -64,25 +52,35 @@ export async function POST(request: Request) {
           code: 'MAX_TIER',
         });
       case 'wrong_count':
-        return fail(
-          `Trade-up needs exactly ${result.expected} copies of one rarity (got ${result.actual}).`,
-          400,
-          { code: 'WRONG_COUNT', expected: result.expected, actual: result.actual },
-        );
+        return fail(`Select exactly ${result.expected} cards of the same rarity.`, 400, {
+          code: 'WRONG_COUNT',
+          expected: result.expected,
+          actual: result.actual,
+        });
       case 'locked':
         return fail(
-          result.reason === 'IN_AUCTION'
-            ? 'A copy on the auction block cannot be crafted.'
-            : result.reason === 'IN_TRADE'
-              ? 'A copy pinned in a pending trade cannot be crafted.'
-              : 'A copy fielded in a battle cannot be crafted until the match ends.',
+          result.reason === 'FAVORITE'
+            ? 'Remove a card from favorites before trading it up.'
+            : result.reason === 'IN_AUCTION'
+              ? 'A card listed for auction cannot be traded up.'
+              : result.reason === 'IN_TRADE'
+                ? 'A card offered in a pending trade cannot be traded up.'
+                : 'Wait until the battle ends before trading up this card.',
           409,
           { code: result.reason === 'IN_BATTLE' ? 'COPY_IN_BATTLE' : 'COPY_LOCKED' },
         );
-      case 'exhausted':
-        return fail('No new cards remain at the next rarity. Open more packs first.', 409, {
-          code: 'POOL_EXHAUSTED',
+      case 'too_large':
+        return fail(`Exchange up to ${result.maxCrafts} sets at a time.`, 400, {
+          code: 'BATCH_TOO_LARGE',
         });
+      case 'exhausted':
+        return fail(
+          'We could not load your reward. Your cards have not been exchanged. Please try again.',
+          409,
+          {
+            code: 'POOL_EXHAUSTED',
+          },
+        );
       case 'ok':
         return NextResponse.json(
           {
