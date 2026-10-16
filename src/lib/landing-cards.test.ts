@@ -26,27 +26,50 @@ function card(wikiTitle: string, rarity: RarityTier): DisplayCard {
 }
 
 describe('curated landing cards', () => {
-  it('interleaves every available rarity without altering real stats or filling with popular subjects', () => {
-    const titles = [
-      'Yellow-throated woodpecker',
-      'Blue-eyed black lemur',
-      'Haleakalā National Park',
-      'Coral reef',
-      'Saturn',
-      'Moon',
-    ];
-    const originals = titles.map((title, i) => card(title, RARITY_TIERS[i]!));
-    const result = selectLandingCards([
-      card('Donald Trump', 'LEGENDARY'),
-      ...[...originals].reverse(),
-      card('Jupiter', 'LEGENDARY'),
-      card('Aurora', 'ULTRA_RARE'),
+  it('interleaves genuine rarities while capping repeated visual categories', () => {
+    const rows = [
+      card('Blue-throated hillstar', 'COMMON'),
+      card('Anaea andria', 'COMMON'),
+      card('Kitakami Mountains', 'COMMON'),
+      card('Khanom babin', 'PC'),
+      card('Zabeel Park', 'PC'),
+      card('Lonicera tatarica', 'PC'),
+      card('Eurasian wryneck', 'RARE'),
+      card('Tough Call', 'RARE'),
+      card('Juniperus communis', 'RARE'),
+      card('Coral reef', 'SUPER_RARE'),
       card('Glacier', 'SUPER_RARE'),
-    ]);
+      card('Rainforest', 'SUPER_RARE'),
+      card('Parthenon', 'ULTRA_RARE'),
+      card('Athena', 'ULTRA_RARE'),
+      card('Saturn', 'ULTRA_RARE'),
+      card('Aurora', 'ULTRA_RARE'),
+      card('Mona Lisa', 'LEGENDARY'),
+      card('Moon', 'LEGENDARY'),
+      card('Jupiter', 'LEGENDARY'),
+      card('Donald Trump', 'LEGENDARY'),
+    ];
+    const result = selectLandingCards([...rows].reverse());
+    expect(result).toHaveLength(12);
     expect(result.slice(0, 6).map((value) => value.rarity)).toEqual(RARITY_TIERS);
+    expect(result.map((value) => value.wikiTitle)).toContain('Parthenon');
+    expect(result.map((value) => value.wikiTitle)).toContain('Athena');
     expect(result.map((value) => value.wikiTitle)).not.toContain('Donald Trump');
-    originals.forEach((original) => expect(result).toContain(original));
-    expect(result.filter((value) => value.rarity === 'LEGENDARY')).toHaveLength(2);
+    expect(
+      result.filter((value) => ['Moon', 'Jupiter', 'Saturn', 'Aurora'].includes(value.wikiTitle)),
+    ).toHaveLength(1);
+    expect(
+      result.filter((value) =>
+        ['Blue-throated hillstar', 'Anaea andria', 'Eurasian wryneck'].includes(value.wikiTitle),
+      ),
+    ).toHaveLength(2);
+    for (const selected of result) expect(rows).toContain(selected);
+  });
+  it('only features monuments with a genuine Ultra Rare or Legendary rarity', () => {
+    const uncommon = card('Parthenon', 'PC');
+    const legendary = card('Colosseum', 'LEGENDARY');
+    expect(selectLandingCards([uncommon, legendary])).toEqual([legendary]);
+    expect(uncommon.rarity).toBe('PC');
   });
 
   it('omits missing artwork and sensitive cards even on the editorial shortlist', () => {
