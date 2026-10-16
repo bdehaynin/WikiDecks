@@ -23,7 +23,7 @@ import {
   WikipediaNotFoundError,
 } from '@/lib/wikipedia';
 import { getCachedQuiz } from './battles';
-import { getOrCreateWikiCard } from './wiki-card-resolver';
+import { getOrCreateWikiCard, persistProfile } from './wiki-card-resolver';
 
 vi.mock('@/lib/prisma', () => ({
   prisma: { card: { findUnique: vi.fn(), upsert: vi.fn() } },
@@ -236,5 +236,17 @@ describe('getOrCreateWikiCard', () => {
       create: { isSensitive: boolean };
     };
     expect(upsertArgs.create.isSensitive).toBe(false);
+  });
+});
+
+describe('persistProfile', () => {
+  it('uses the article lead as a short card summary when Wikipedia has no description', async () => {
+    mockedUpsert.mockResolvedValue(STORED_ROW as never);
+    await persistProfile({ ...PROFILE, description: '' } as never);
+    const upsertArgs = mockedUpsert.mock.calls[0]?.[0] as unknown as {
+      create: { snippet: string; extract: string };
+    };
+    expect(upsertArgs.create.snippet).toBe('Ada Lovelace…');
+    expect(upsertArgs.create.extract).toBe('Ada Lovelace…');
   });
 });

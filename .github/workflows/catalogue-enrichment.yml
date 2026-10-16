@@ -37,10 +37,11 @@ jobs:
         env:
           DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
         run: npx --no-install prisma generate
-      - name: Enrich public catalog metadata
+      - name: Import fully detailed playable cards
         env:
           DATABASE_URL: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL }}
           DATABASE_URL_UNPOOLED: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL_UNPOOLED }}
+          NODE_OPTIONS: --conditions=react-server
           VERCEL_ENV: production
           NEON_BRANCH: production
           WIKIDECKS_SOURCE_INDEX_ENABLED: 'true'

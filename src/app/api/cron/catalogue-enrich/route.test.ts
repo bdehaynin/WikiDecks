@@ -27,6 +27,7 @@ it('runs the bounded worker only for the authenticated scheduler', async () => {
     newRows: 0,
     attempted: 0,
     unavailable: 0,
+    updatedRows: 0,
     databaseBytes: 734003200,
   });
   const response = await GET(request('configured'));

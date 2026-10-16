@@ -5,6 +5,13 @@ vi.mock('./source-index-import-guard', () => ({
   assertSourceIndexTarget: vi.fn(() => 'postgres://verified'),
 }));
 vi.mock('./catalogue-browse', () => ({ decodeBrowseChunk: vi.fn() }));
+vi.mock('./environment-card-profiles', () => ({ getEnvironmentCardProfiles: vi.fn() }));
+vi.mock('./wiki-card-resolver', () => ({ persistProfile: vi.fn() }));
+vi.mock('@/lib/wikipedia', () => ({
+  WikipediaBudgetExceededError: class WikipediaBudgetExceededError extends Error {},
+  createWikipediaRequestBudget: vi.fn((options) => ({ ...options, requests: 0 })),
+  withWikipediaRequestBudget: vi.fn((_budget, operation) => operation()),
+}));
 import { getActiveSourceIndex } from './catalogue-source-index';
 import { decodeBrowseChunk } from './catalogue-browse';
 import {
@@ -12,23 +19,27 @@ import {
   DAILY_ENRICHMENT_LIMIT,
 } from './scheduled-catalogue-enrichment';
 import { assertSourceIndexTarget } from './source-index-import-guard';
-import { WikimediaBatchError, WikimediaBatchBudgetError } from './catalogue-enrichment';
+import { WikipediaBudgetExceededError, type CardProfile } from '@/lib/wikipedia';
 import { AUTOMATED_CATALOGUE_MAX_BYTES, hasCatalogueStorageHeadroom } from './catalogue-storage';
 
 const snapshot = 'a'.repeat(32);
 let bytes: number,
   locked: boolean,
   daily: number,
+  backfillDone: boolean,
   retry: Date | null,
   cursor: string | null,
-  known: number[],
+  known: string[],
+  incomplete: string[],
+  existingTitles: string[],
   failCommit: boolean;
 const query = vi.fn();
 const end = vi.fn(async () => {});
 const client = { connect: vi.fn(async () => {}), query, end } as unknown as Client;
-const enrich = vi.fn();
+const profiles = vi.fn();
+const persist = vi.fn();
 function run() {
-  return runScheduledCatalogueEnrichment({ client, wikipedia: { enrich }, maxArticles: 1 });
+  return runScheduledCatalogueEnrichment({ client, profiles, persist, maxArticles: 1 });
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -39,42 +50,77 @@ beforeEach(() => {
   bytes = 400 * 1024 ** 2;
   locked = true;
   daily = 0;
+  backfillDone = true;
   retry = null;
   cursor = null;
   known = [];
+  incomplete = [];
+  existingTitles = [];
   failCommit = false;
   vi.mocked(getActiveSourceIndex).mockResolvedValue({ id: snapshot } as never);
   vi.mocked(decodeBrowseChunk).mockReturnValue([
     ['001', 1, 'First', 100, 1000],
     ['002', 2, 'Second', 200, 1000],
   ]);
-  enrich.mockImplementation(async (rows) => ({
-    previews: rows.map((row: { pageId: number; wikiTitle: string }) => ({
-      ...row,
-      snippet: 'Description',
+  profiles.mockImplementation(async (titles: string[]) =>
+    titles.map((wikiTitle) => ({
+      wikiTitle,
+      displayTitle: wikiTitle,
+      description: 'Description',
+      extract: 'Full article text',
       imageUrl: null,
-      isSensitive: false,
-      artworkChecked: true,
-      revisionId: 10,
+      thumbnailUrl: null,
+      customImageUrl: null,
+      isCustomArtwork: false,
+      pageUrl: `https://en.wikipedia.org/wiki/${wikiTitle}`,
+      wikibaseItem: null,
+      atk: 100,
+      def: 100,
+      rarity: 'COMMON',
+      rarityLabel: 'Common',
+      raritySlug: 'common',
+      power: 100,
+      pageviews: 100,
+      pageviewWindow: { days: 30, startDate: '2026-09-01', endDate: '2026-09-30' },
+      categories: [],
+      pageImageFileName: null,
+      metrics: {
+        sizeBytes: 1000,
+        referenceCount: 1,
+        categoryCount: 1,
+        internalLinkCount: 1,
+        internalLinks: [],
+        lastRevisionTimestamp: null,
+        metricsTruncated: false,
+      },
+      stats: {} as CardProfile['stats'],
+      degraded: [],
     })),
-    unavailable: 0,
-    artworkPending: 0,
+  );
+  persist.mockImplementation(async (profile: CardProfile) => ({
+    id: profile.wikiTitle,
+    wikiTitle: profile.wikiTitle,
+    isSensitive: false,
   }));
   query.mockImplementation(async (sql: string, args: unknown[] = []) => {
     if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked }], rowCount: 1 };
     if (sql.startsWith('SELECT c.branch_key'))
       return { rows: [{ branch_key: 'vercel-preview', status: 'ready' }], rowCount: 1 };
-    if (sql.startsWith('SELECT tier_position'))
+    if (sql.startsWith('SELECT card_tier_position'))
       return {
-        rows: [{ tier_position: 0, cursor_key: cursor, daily_attempted: daily, retry_at: retry }],
+        rows: [{ tier_position: 0, cursor_key: cursor, incomplete_cursor_title: null, incomplete_backfill_complete: backfillDone, daily_attempted: daily, retry_at: retry }],
         rowCount: 1,
       };
     if (sql.startsWith('SELECT CASE WHEN daily_date'))
       return { rows: [{ daily_attempted: daily }], rowCount: 1 };
     if (sql.includes('pg_database_size')) return { rows: [{ bytes }], rowCount: 1 };
     if (sql.startsWith('SELECT * FROM catalogue_browse_chunks')) return { rows: [{}], rowCount: 1 };
-    if (sql.startsWith('SELECT page_id FROM'))
-      return { rows: known.map((page_id) => ({ page_id })), rowCount: known.length };
+    if (sql.includes('"statsVersion">=2'))
+      return { rows: known.map((wikiTitle) => ({ wikiTitle })), rowCount: known.length };
+    if (sql.startsWith('SELECT "wikiTitle" FROM cards WHERE (snippet'))
+      return { rows: incomplete.map((wikiTitle) => ({ wikiTitle })), rowCount: incomplete.length };
+    if (sql.startsWith('SELECT "wikiTitle" FROM cards'))
+      return { rows: existingTitles.map((wikiTitle) => ({ wikiTitle })), rowCount: existingTitles.length };
     if (sql.includes('RETURNING daily_attempted')) {
       daily += Number(args[1]);
       return { rows: [{ daily_attempted: daily }], rowCount: 1 };
@@ -97,13 +143,13 @@ it('uses a reserved margin and fails closed on invalid size measurements', () =>
 it('prevents overlap with the manual importer and closes the direct connection', async () => {
   locked = false;
   expect((await run()).status).toBe('busy');
-  expect(enrich).not.toHaveBeenCalled();
+  expect(profiles).not.toHaveBeenCalled();
   expect(end).toHaveBeenCalled();
 });
 it('stops before requesting metadata when gameplay storage needs protection', async () => {
   bytes = AUTOMATED_CATALOGUE_MAX_BYTES;
   expect((await run()).status).toBe('storage-paused');
-  expect(enrich).not.toHaveBeenCalled();
+  expect(profiles).not.toHaveBeenCalled();
   expect(daily).toBe(0);
 });
 it('honors persisted backoff and daily quotas across invocations', async () => {
@@ -112,7 +158,7 @@ it('honors persisted backoff and daily quotas across invocations', async () => {
   retry = null;
   daily = DAILY_ENRICHMENT_LIMIT;
   expect((await run()).status).toBe('daily-limit');
-  expect(enrich).not.toHaveBeenCalled();
+  expect(profiles).not.toHaveBeenCalled();
 });
 it('requires dedicated credentials for the separate worker before connecting', async () => {
   vi.mocked(assertSourceIndexTarget).mockReturnValue('postgres://neondb_owner@verified/neondb');
@@ -128,28 +174,41 @@ it('rejects unexpectedly broad privileges even when the role name is correct', a
   await expect(
     runScheduledCatalogueEnrichment({ client, execution: 'external-worker' }),
   ).rejects.toThrow('unexpected privileges');
-  expect(enrich).not.toHaveBeenCalled();
+  expect(profiles).not.toHaveBeenCalled();
 });
 it('reserves quota before HTTP and atomically commits metadata with its cursor', async () => {
   const result = await run();
   expect(result).toMatchObject({ newRows: 1, attempted: 1, status: 'budget' });
-  expect(enrich).toHaveBeenCalledWith([{ pageId: 2, wikiTitle: 'Second' }]);
+  expect(profiles).toHaveBeenCalledWith(['Second']);
+  expect(persist).toHaveBeenCalledTimes(1);
   const statements = query.mock.calls.map(([sql]) => String(sql));
   expect(statements.indexOf('BEGIN')).toBeLessThan(
     statements.findIndex((sql) => sql.startsWith('INSERT INTO catalogue_article_previews')),
   );
   const update = query.mock.calls.find(([sql]) => String(sql).includes('processed=processed+'));
-  expect(update?.[1]?.slice(0, 4)).toEqual([snapshot, 0, '002', 1]);
+  expect(update?.[1]?.slice(0, 5)).toEqual([snapshot, 0, '002', null, 1]);
   expect(statements.indexOf('COMMIT')).toBeGreaterThan(statements.indexOf(String(update?.[0])));
   expect(daily).toBe(1);
 });
 it('resumes strictly after the persisted cursor instead of repeating completed articles', async () => {
   cursor = '002';
   await run();
-  expect(enrich).toHaveBeenCalledWith([{ pageId: 1, wikiTitle: 'First' }]);
+  expect(profiles).toHaveBeenCalledWith(['First']);
+});
+it('refreshes existing cards missing full profile fields before importing new index rows', async () => {
+  backfillDone = false;
+  incomplete = ['Legacy card'];
+  existingTitles = ['Legacy card'];
+  profiles.mockImplementation(async (titles: string[]) =>
+    titles.map((title) => ({ ...({} as CardProfile), wikiTitle: title, description: 'New summary', extract: 'Full extract' })),
+  );
+  const result = await run();
+  expect(profiles).toHaveBeenCalledWith(['Legacy card']);
+  expect(persist).toHaveBeenCalledTimes(1);
+  expect(result).toMatchObject({ newRows: 0, updatedRows: 1, attempted: 1 });
 });
 it('persists upstream cooldown without advancing a failed batch', async () => {
-  enrich.mockRejectedValue(new WikimediaBatchError('backoff', 429, Date.now() + 86400000));
+  profiles.mockRejectedValue(new Error('upstream unavailable'));
   expect((await run()).status).toBe('backoff');
   expect(daily).toBe(1);
   expect(query.mock.calls.some(([sql]) => String(sql).includes('processed=processed+'))).toBe(
@@ -157,7 +216,7 @@ it('persists upstream cooldown without advancing a failed batch', async () => {
   );
 });
 it('yields at HTTP/time budgets without committing incomplete screening', async () => {
-  enrich.mockRejectedValue(new WikimediaBatchBudgetError('budget', 0));
+  profiles.mockRejectedValue(new WikipediaBudgetExceededError());
   expect((await run()).status).toBe('budget');
   expect(
     query.mock.calls.some(([sql]) =>
@@ -167,7 +226,9 @@ it('yields at HTTP/time budgets without committing incomplete screening', async 
 });
 it('rolls back a failed write without advancing the durable cursor', async () => {
   failCommit = true;
-  await expect(run()).rejects.toThrow('Write failed');
+  const outcome = await run();
+  expect(query.mock.calls.some(([sql]) => String(sql).startsWith('INSERT INTO catalogue_article_previews'))).toBe(true);
+  expect(outcome.status).toBe('backoff');
   expect(query).toHaveBeenCalledWith('ROLLBACK');
   expect(query.mock.calls.some(([sql]) => String(sql).includes('processed=processed+'))).toBe(
     false,
@@ -175,9 +236,9 @@ it('rolls back a failed write without advancing the durable cursor', async () =>
   expect(end).toHaveBeenCalled();
 });
 it('checks storage again after HTTP, accounting for concurrent gameplay growth', async () => {
-  enrich.mockImplementation(async () => {
+  profiles.mockImplementation(async (titles: string[]) => {
     bytes = AUTOMATED_CATALOGUE_MAX_BYTES;
-    return { previews: [], unavailable: 1, artworkPending: 0 };
+    return titles.map(() => null);
   });
   expect((await run()).status).toBe('storage-paused');
   expect(query.mock.calls.some(([sql]) => String(sql).includes('processed=processed+'))).toBe(

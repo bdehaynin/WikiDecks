@@ -117,13 +117,20 @@ function toResolvedCard(row: {
  * metrics fetch `getCardProfiles` already batches.
  */
 export async function persistProfile(profile: CardProfile) {
+  const description = profile.description.trim();
+  const articleLead = profile.extract.trim().replace(/\s+/g, ' ');
+  const fallbackSummary =
+    articleLead.length <= 280
+      ? articleLead
+      : `${articleLead.slice(0, articleLead.lastIndexOf(' ', 280)).trimEnd()}…`;
+  const snippet = description || fallbackSummary;
   // Article metadata judges the topic, the image's file-page categories
   // judge the picture actually shown: either source flags the card. The
   // file lookup degrades to [] on failure and never blocks the mint.
   const fileCategories = await getImageFileCategories(profile);
   const isSensitive = isSensitiveArticle({
     wikiTitle: profile.wikiTitle,
-    description: profile.description,
+    description: snippet,
     categories: profile.categories,
     fileCategories,
     extract: profile.extract,
@@ -137,7 +144,7 @@ export async function persistProfile(profile: CardProfile) {
     create: {
       wikiTitle: profile.wikiTitle,
       displayTitle: profile.displayTitle,
-      snippet: profile.description,
+      snippet,
       extract: profile.extract,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
       customImageUrl: profile.customImageUrl,
@@ -161,7 +168,7 @@ export async function persistProfile(profile: CardProfile) {
     },
     update: {
       displayTitle: profile.displayTitle,
-      snippet: profile.description,
+      snippet,
       extract: profile.extract,
       imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
       ...(profile.customImageUrl
