@@ -3,20 +3,27 @@
 /**
  * components/collection-sets-view.tsx
  * ---------------------------------------------------------------------------
- * Category collections: one set card per primary category with a progress
- * bar, card previews and the coin reward claim.
+ * Category collections: one row per category with a progress bar, a
+ * owned/total counter and the coin reward claim. Clicking a row opens a
+ * popup checklist of every card in that category - owned cards render in
+ * full colour, unowned ones render greyed out (title and rarity still
+ * show; no image fallback shows a "?" if none exists) - ordered owned
+ * first, then rarest-to-commonest, then alphabetically.
  *
- * Owned cards render in full colour; unowned ones render as dark
- * silhouettes (identity hidden behind a "?" - the checklist stays
- * spoiler-free). The claim button enables only at 100% unclaimed, and the
- * player's balance refreshes from the server's figure on success.
+ * `scope` controls which categories the top list shows:
+ * `'started'` (the Collection page) keeps only categories with at least one
+ * owned card - the player's own, in-progress sets. `'all'` (the Catalog
+ * page) lists every category in the game, started or not, so it doubles as
+ * a browsable index of what exists to collect. The claim button enables
+ * only at 100% unclaimed, and the player's balance refreshes from the
+ * server's figure on success.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
-import { Award, Check, ChevronDown, Heart, Layers, Loader2, LogIn, Search } from 'lucide-react';
+import { Award, Check, Heart, Layers, Loader2, LogIn, Search } from 'lucide-react';
 
 import {
   claimSetReward,
@@ -29,16 +36,32 @@ import {
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { rarityRank, type RarityTier } from '@/lib/scoring';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { RarityBadge } from './rarity-badge';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
-import { type RarityTier } from '@/lib/scoring';
+import { ModalShell } from './modal-shell';
 import { RarityFilters } from './rarity-filters';
 
-export function CollectionSetsView() {
+/** Owned first, then rarest-to-commonest, then alphabetical by title. */
+function sortSetCards(cards: SetCardView[]): SetCardView[] {
+  return [...cards].sort((a, b) => {
+    if (a.owned !== b.owned) return a.owned ? -1 : 1;
+    const rarityDelta = rarityRank(b.rarity as RarityTier) - rarityRank(a.rarity as RarityTier);
+    if (rarityDelta !== 0) return rarityDelta;
+    return a.displayTitle.localeCompare(b.displayTitle);
+  });
+}
+
+// A handful of pages is enough to fully load the vast majority of
+// categories so the owned-first sort above reflects the whole set, not
+// just whatever page loaded first. Search/rarity filters narrow the rest.
+const AUTO_LOAD_PAGES = 8;
+
+export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all' }) {
   const { data: session, status } = useSession();
   const { setCoins } = usePlayer();
   const { notify } = useToast();
@@ -47,14 +70,8 @@ export function CollectionSetsView() {
   const [isLoading, setIsLoading] = useState(true);
   const [claiming, setClaiming] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [rarity, setRarity] = useState<RarityTier | null>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [wishlisting, setWishlisting] = useState<string | null>(null);
-  const [cardsBySet, setCardsBySet] = useState<Record<string, SetCardView[]>>({});
-  const [cursorBySet, setCursorBySet] = useState<Record<string, string | null>>({});
-  const [loadedSets, setLoadedSets] = useState<Set<string>>(() => new Set());
-  const [loadingCards, setLoadingCards] = useState<Set<string>>(() => new Set());
-  const cardRequestVersion = useRef(new Map<string, number>());
+  const [open, setOpen] = useState<CollectionSetView | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -70,55 +87,13 @@ export function CollectionSetsView() {
     if (status === 'authenticated') void refresh();
   }, [status, refresh]);
 
-  const loadSetCards = useCallback(
-    async (category: string, cursor: string | null = null, append = false) => {
-      const version = (cardRequestVersion.current.get(category) ?? 0) + 1;
-      cardRequestVersion.current.set(category, version);
-      if (!append) {
-        setLoadedSets((current) => {
-          const next = new Set(current);
-          next.delete(category);
-          return next;
-        });
-        setCursorBySet((current) => ({ ...current, [category]: null }));
-      }
-      setLoadingCards((current) => new Set(current).add(category));
-      try {
-        const page = await listCollectionSetCards({ category, search, rarity, cursor });
-        if (cardRequestVersion.current.get(category) !== version) return;
-        setCardsBySet((current) => ({
-          ...current,
-          [category]: append ? [...(current[category] ?? []), ...page.cards] : page.cards,
-        }));
-        setCursorBySet((current) => ({ ...current, [category]: page.nextCursor }));
-        setLoadedSets((current) => new Set(current).add(category));
-      } catch (cause) {
-        notify(errorMessage(cause, 'Could not load cards in this collection.'));
-      } finally {
-        if (cardRequestVersion.current.get(category) === version) {
-          setLoadingCards((current) => {
-            const next = new Set(current);
-            next.delete(category);
-            return next;
-          });
-        }
-      }
-    },
-    [notify, rarity, search],
-  );
-
-  // Filters apply in the expanded card list. Debounce text so a long query
-  // does not issue one database request per keystroke.
+  // Keep the popup's own data in sync with whichever set is open, since
+  // `sets` refreshes after a claim and the popup should reflect that too.
   useEffect(() => {
-    if (expanded.size === 0 || status !== 'authenticated') return;
-    const timer = window.setTimeout(
-      () => {
-        for (const category of expanded) void loadSetCards(category);
-      },
-      search ? 250 : 0,
-    );
-    return () => window.clearTimeout(timer);
-  }, [expanded, loadSetCards, search, status]);
+    if (!open) return;
+    const latest = sets.find((set) => set.category === open.category);
+    if (latest && latest !== open) setOpen(latest);
+  }, [sets, open]);
 
   async function claim(category: string) {
     setClaiming(category);
@@ -165,7 +140,7 @@ export function CollectionSetsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Layers className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to see your sets</h2>
+          <h2 className="text-lg font-semibold text-white">Sign in to see collection sets</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Set completion is tracked per account.
           </p>
@@ -187,6 +162,8 @@ export function CollectionSetsView() {
     );
   }
 
+  const scoped = scope === 'started' ? sets.filter((set) => set.owned > 0) : sets;
+
   if (sets.length === 0) {
     return (
       <EmptyState
@@ -197,13 +174,20 @@ export function CollectionSetsView() {
     );
   }
 
-  const query = search.trim().toLocaleLowerCase();
-  const visibleSets = sets.filter((set) => {
+  if (scope === 'started' && scoped.length === 0) {
     return (
-      (!query || set.category.toLocaleLowerCase().includes(query) || expanded.has(set.category)) &&
-      (rarity === null || set.rarities.includes(rarity))
+      <EmptyState
+        icon={<Layers className="h-9 w-9 text-slate-600" aria-hidden />}
+        title="No collections started yet"
+        description="Open a pack or two, then come back - every category you own at least one card from will show up here."
+      />
     );
-  });
+  }
+
+  const query = search.trim().toLocaleLowerCase();
+  const visibleSets = scoped.filter(
+    (set) => !query || set.category.toLocaleLowerCase().includes(query),
+  );
 
   return (
     <div className="space-y-4">
@@ -217,65 +201,62 @@ export function CollectionSetsView() {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Find a collection or a card in an expanded collection"
-            aria-label="Search collections and expanded cards"
+            placeholder="Search collections…"
+            aria-label="Search collections"
             className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
-        <RarityFilters
-          selected={new Set(rarity ? [rarity] : [])}
-          onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
-          onClear={() => setRarity(null)}
-          label="Filter collections by rarity"
-        />
       </div>
 
       {visibleSets.length === 0 ? (
         <EmptyState
           icon={<Search className="h-9 w-9 text-slate-600" aria-hidden />}
           title="No matching collections"
-          description="Try another collection name or card title."
+          description="Try another collection name."
         />
       ) : null}
-      <ul className="space-y-3">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {visibleSets.map((set) => {
-          const cards = cardsBySet[set.category] ?? [];
-          const isExpanded = expanded.has(set.category);
           const missing = Math.max(set.total - set.owned, 0);
           return (
             <li key={set.category} className="panel space-y-3 p-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExpanded((current) => {
-                      const next = new Set(current);
-                      if (next.has(set.category)) next.delete(set.category);
-                      else next.add(set.category);
-                      return next;
-                    });
-                  }}
-                  aria-expanded={isExpanded}
-                  className="inline-flex min-w-0 flex-1 items-center gap-2 text-left"
+              <button
+                type="button"
+                onClick={() => setOpen(set)}
+                className="block w-full text-left"
+                aria-haspopup="dialog"
+                aria-label={`${set.category}: view ${set.owned} of ${set.total} cards, ${set.percent}% complete`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-white">
+                    {set.category}
+                  </h2>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                    <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
+                    {formatNumber(set.reward)}
+                  </span>
+                </div>
+                <p className="mt-1 font-mono text-xs tabular-nums text-slate-400">
+                  View {set.owned} / {set.total} cards · {set.percent}%
+                </p>
+                <div
+                  className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-sunken"
+                  role="img"
+                  aria-label={`${set.category}: ${set.owned} of ${set.total} collected`}
                 >
-                  <ChevronDown
+                  <div
                     className={cn(
-                      'h-4 w-4 shrink-0 text-slate-500 transition-transform',
-                      isExpanded && 'rotate-180',
+                      'h-full rounded-full transition-all',
+                      set.complete
+                        ? 'bg-gradient-to-r from-emerald-500 to-blue-500'
+                        : 'bg-gradient-to-r from-blue-500 to-violet-500',
                     )}
-                    aria-hidden
+                    style={{ width: `${set.percent}%` }}
                   />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-base font-semibold text-white">{set.category}</h2>
-                    <p className="font-mono text-xs tabular-nums text-slate-400">
-                      {set.owned} / {set.total} collected · {set.percent}%
-                    </p>
-                  </div>
-                </button>
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-300 ring-1 ring-inset ring-amber-400/30">
-                  <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
-                  {formatNumber(set.reward)}
-                </span>
+                </div>
+              </button>
+
+              <div className="flex flex-wrap gap-2">
                 {set.claimed ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
                     <Check className="h-3.5 w-3.5" aria-hidden />
@@ -286,7 +267,7 @@ export function CollectionSetsView() {
                     type="button"
                     onClick={() => void claim(set.category)}
                     disabled={!set.complete || claiming !== null}
-                    className="btn-primary !px-4 !py-1.5 text-sm"
+                    className="btn-primary !px-3 !py-1.5 text-xs"
                     title={
                       set.complete
                         ? `Claim ${formatWikicoins(set.reward)}`
@@ -294,9 +275,9 @@ export function CollectionSetsView() {
                     }
                   >
                     {claiming === set.category ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                     ) : (
-                      <Award className="h-4 w-4" aria-hidden />
+                      <Award className="h-3.5 w-3.5" aria-hidden />
                     )}
                     {claiming === set.category ? 'Claiming…' : 'Claim'}
                   </button>
@@ -318,116 +299,177 @@ export function CollectionSetsView() {
                   </button>
                 ) : null}
               </div>
-
-              <div
-                className="h-2.5 overflow-hidden rounded-full bg-surface-sunken"
-                role="img"
-                aria-label={`${set.category}: ${set.owned} of ${set.total} collected`}
-              >
-                <div
-                  className={cn(
-                    'h-full rounded-full transition-all',
-                    set.complete
-                      ? 'bg-gradient-to-r from-emerald-500 to-blue-500'
-                      : 'bg-gradient-to-r from-blue-500 to-violet-500',
-                  )}
-                  style={{ width: `${set.percent}%` }}
-                />
-              </div>
-
-              {isExpanded ? (
-                loadingCards.has(set.category) && !loadedSets.has(set.category) ? (
-                  <div
-                    className="flex items-center gap-2 py-4 text-sm text-slate-400"
-                    aria-busy="true"
-                  >
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                    Loading cards…
-                  </div>
-                ) : cards.length > 0 ? (
-                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {cards.map((card) => (
-                      <li
-                        key={card.cardId}
-                        className={cn(
-                          'flex min-w-0 items-center gap-3 rounded-lg p-2.5 ring-1 ring-inset',
-                          card.owned
-                            ? 'bg-surface-sunken ring-surface-border'
-                            : 'bg-black/30 ring-surface-border/70',
-                        )}
-                      >
-                        {card.imageUrl ? (
-                          <Image
-                            src={card.imageUrl}
-                            alt=""
-                            width={36}
-                            height={48}
-                            unoptimized
-                            className="h-12 w-9 shrink-0 rounded object-cover"
-                          />
-                        ) : (
-                          <span
-                            aria-hidden
-                            className="flex h-12 w-9 shrink-0 items-center justify-center rounded bg-white/5 text-slate-600"
-                          >
-                            ?
-                          </span>
-                        )}
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-xs font-medium text-slate-100">
-                            {card.displayTitle}
-                          </span>
-                          <span className="mt-1 flex items-center gap-2">
-                            <RarityBadge rarity={card.rarity as RarityTier} />
-                            <span className="font-mono text-[10px] tabular-nums text-slate-500">
-                              {card.power} power
-                            </span>
-                          </span>
-                        </span>
-                        {card.owned ? (
-                          <span className="shrink-0 text-[11px] font-medium text-emerald-300">
-                            Owned
-                          </span>
-                        ) : (
-                          <span className="shrink-0 text-[11px] font-medium text-slate-500">
-                            Missing
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-400">
-                    No cards match these filters in this collection.
-                  </p>
-                )
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExpanded((current) => new Set(current).add(set.category));
-                  }}
-                  className="text-xs font-semibold text-blue-300 hover:text-blue-200"
-                >
-                  View {set.total} cards
-                </button>
-              )}
-              {isExpanded && cursorBySet[set.category] ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    void loadSetCards(set.category, cursorBySet[set.category] ?? null, true)
-                  }
-                  disabled={loadingCards.has(set.category)}
-                  className="btn-ghost !px-3 !py-1.5 text-xs"
-                >
-                  {loadingCards.has(set.category) ? 'Loading…' : 'Load more cards'}
-                </button>
-              ) : null}
             </li>
           );
         })}
       </ul>
+
+      {open ? <SetCardsPopup set={open} onClose={() => setOpen(null)} /> : null}
     </div>
+  );
+}
+
+/**
+ * Checklist popup for one category: every card, owned ones in colour, the
+ * rest silhouetted. Auto-loads several pages up front so the owned-first
+ * sort reflects the whole set rather than just the first page.
+ */
+function SetCardsPopup({
+  set,
+  onClose,
+}: {
+  set: CollectionSetView;
+  onClose: () => void;
+}) {
+  const [cards, setCards] = useState<SetCardView[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [rarity, setRarity] = useState<RarityTier | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const requestVersion = useRef(0);
+
+  const load = useCallback(
+    async (nextCursor: string | null, append: boolean, pagesLeft = AUTO_LOAD_PAGES) => {
+      const version = ++requestVersion.current;
+      if (append) setIsLoadingMore(true);
+      else setIsLoading(true);
+      try {
+        const page = await listCollectionSetCards({
+          category: set.category,
+          search,
+          rarity,
+          cursor: nextCursor,
+        });
+        if (requestVersion.current !== version) return;
+        setCards((current) => (append ? [...current, ...page.cards] : page.cards));
+        setCursor(page.nextCursor);
+        if (page.nextCursor && pagesLeft > 1) {
+          void load(page.nextCursor, true, pagesLeft - 1);
+          return;
+        }
+      } finally {
+        if (requestVersion.current === version) {
+          setIsLoading(false);
+          setIsLoadingMore(false);
+        }
+      }
+    },
+    [set.category, search, rarity],
+  );
+
+  useEffect(() => {
+    void load(null, false);
+    // Re-run whenever the category, search or rarity filter changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set.category, search, rarity]);
+
+  const sorted = sortSetCards(cards);
+
+  return (
+    <ModalShell title={set.category} onClose={onClose} wide>
+      <div className="space-y-3">
+        <p className="font-mono text-xs tabular-nums text-slate-400">
+          {set.owned} / {set.total} collected · {set.percent}%
+        </p>
+        <label className="relative block">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Find a card in this collection"
+            aria-label="Search this collection's cards"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </label>
+        <RarityFilters
+          selected={new Set(rarity ? [rarity] : [])}
+          onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+          onClear={() => setRarity(null)}
+          label="Filter this collection by rarity"
+        />
+
+        {isLoading ? (
+          <div className="flex items-center gap-2 py-8 text-sm text-slate-400" aria-busy="true">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Loading cards…
+          </div>
+        ) : sorted.length > 0 ? (
+          <ul className="grid max-h-[55vh] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+            {sorted.map((card) => (
+              <li
+                key={card.cardId}
+                className={cn(
+                  'flex min-w-0 items-center gap-3 rounded-lg p-2.5 ring-1 ring-inset',
+                  card.owned
+                    ? 'bg-surface-sunken ring-surface-border'
+                    : 'bg-black/30 ring-surface-border/70',
+                )}
+              >
+                {card.imageUrl ? (
+                  <Image
+                    src={card.imageUrl}
+                    alt=""
+                    width={36}
+                    height={48}
+                    unoptimized
+                    className={cn(
+                      'h-12 w-9 shrink-0 rounded object-cover',
+                      !card.owned && 'opacity-40 grayscale',
+                    )}
+                  />
+                ) : (
+                  <span
+                    aria-hidden
+                    className="flex h-12 w-9 shrink-0 items-center justify-center rounded bg-white/5 text-slate-600"
+                  >
+                    ?
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      'block truncate text-xs font-medium',
+                      card.owned ? 'text-slate-100' : 'text-slate-500',
+                    )}
+                  >
+                    {card.displayTitle}
+                  </span>
+                  <span className="mt-1 flex items-center gap-2">
+                    <RarityBadge rarity={card.rarity as RarityTier} />
+                    <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                      {card.power} power
+                    </span>
+                  </span>
+                </span>
+                {card.owned ? (
+                  <span className="shrink-0 text-[11px] font-medium text-emerald-300">Owned</span>
+                ) : (
+                  <span className="shrink-0 text-[11px] font-medium text-slate-500">Missing</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-400">
+            No cards match these filters in this collection.
+          </p>
+        )}
+        {cursor ? (
+          <button
+            type="button"
+            onClick={() => void load(cursor, true, 1)}
+            disabled={isLoadingMore}
+            className="btn-ghost !px-3 !py-1.5 text-xs"
+          >
+            {isLoadingMore ? 'Loading…' : 'Load more cards'}
+          </button>
+        ) : null}
+      </div>
+    </ModalShell>
   );
 }

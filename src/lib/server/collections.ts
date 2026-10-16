@@ -98,7 +98,7 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
     prisma.$queryRaw<Array<{ category: string; rarity: RarityTier; total: number; owned: number }>>`
       WITH owned AS (
         SELECT c."primaryCategory" AS category,
-               c.rarity,
+               c.rarity::text AS rarity,
                COUNT(DISTINCT c.id)::int AS owned
         FROM user_cards uc
         JOIN cards c ON c.id = uc."cardId"

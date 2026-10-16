@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CollectionSetsView } from './collection-sets-view';
@@ -53,6 +53,17 @@ beforeEach(() => {
         claimedAt: null,
         rarities: ['COMMON', 'RARE'],
       },
+      {
+        category: 'Unstarted Topic',
+        owned: 0,
+        total: 5,
+        percent: 0,
+        complete: false,
+        reward: 80,
+        claimed: false,
+        claimedAt: null,
+        rarities: ['COMMON'],
+      },
     ],
   });
   mocks.listCollectionSetCards.mockResolvedValue({
@@ -69,22 +80,47 @@ beforeEach(() => {
         power: 20,
         owned: false,
       },
+      {
+        cardId: 'c-2',
+        displayTitle: 'Zinc',
+        imageUrl: null,
+        rarity: 'RARE',
+        rarityLabel: 'Rare',
+        raritySlug: 'rare',
+        atk: 10,
+        def: 10,
+        power: 30,
+        owned: true,
+      },
     ],
-    nextCursor: 'next',
+    nextCursor: null,
   });
   mocks.wantCollectionMissingCards.mockResolvedValue({ added: 2 });
 });
 
 afterEach(() => cleanup());
 
-describe('CollectionSetsView bounded browsing', () => {
-  it('loads details only when expanded and appends a subsequent page', async () => {
+describe('CollectionSetsView scope', () => {
+  it('shows every category by default and only started ones with scope="started"', async () => {
+    const { unmount } = render(<CollectionSetsView />);
+    await screen.findByText('Science');
+    expect(screen.getByText('Unstarted Topic')).toBeTruthy();
+    unmount();
+
+    render(<CollectionSetsView scope="started" />);
+    await screen.findByText('Science');
+    expect(screen.queryByText('Unstarted Topic')).toBeNull();
+  });
+});
+
+describe('CollectionSetsView popup checklist', () => {
+  it('opens a popup with the sorted card list: owned first, then rarity, then name', async () => {
     render(<CollectionSetsView />);
     await screen.findByText('Science');
     expect(mocks.listCollectionSetCards).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: /View 3 cards/ }));
-    await screen.findByText('Atom');
+    fireEvent.click(screen.getByRole('button', { name: /Science/ }));
+    await screen.findByRole('dialog', { name: 'Science' });
     expect(mocks.listCollectionSetCards).toHaveBeenCalledWith({
       category: 'Science',
       search: '',
@@ -92,17 +128,16 @@ describe('CollectionSetsView bounded browsing', () => {
       cursor: null,
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Load more cards' }));
-    await waitFor(() => expect(mocks.listCollectionSetCards).toHaveBeenCalledTimes(2));
-    expect(mocks.listCollectionSetCards).toHaveBeenLastCalledWith({
-      category: 'Science',
-      search: '',
-      rarity: null,
-      cursor: 'next',
-    });
+    const dialog = screen.getByRole('dialog', { name: 'Science' });
+    const items = await within(dialog).findAllByRole('listitem');
+    // Zinc is owned (sorts first); Atom is unowned (sorts after).
+    expect(items[0]?.textContent).toContain('Zinc');
+    expect(items[0]?.textContent).toContain('Owned');
+    expect(items[1]?.textContent).toContain('Atom');
+    expect(items[1]?.textContent).toContain('Missing');
   });
 
-  it('adds all missing set cards with one category request, independent of the current page', async () => {
+  it('adds all missing set cards with one category request, independent of the popup', async () => {
     render(<CollectionSetsView />);
     await screen.findByText('Science');
 
@@ -113,13 +148,15 @@ describe('CollectionSetsView bounded browsing', () => {
     expect(mocks.listCollectionSetCards).not.toHaveBeenCalled();
   });
 
-  it('applies a typed filter to the expanded set page request', async () => {
+  it('applies a typed filter to the popup card request', async () => {
     render(<CollectionSetsView />);
     await screen.findByText('Science');
-    fireEvent.click(screen.getByRole('button', { name: /View 3 cards/ }));
-    await screen.findByText('Atom');
+    fireEvent.click(screen.getByRole('button', { name: /Science/ }));
+    await screen.findByRole('dialog', { name: 'Science' });
 
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'atom' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: /search this collection/i }), {
+      target: { value: 'atom' },
+    });
     await waitFor(() => {
       expect(mocks.listCollectionSetCards).toHaveBeenLastCalledWith({
         category: 'Science',
@@ -128,6 +165,14 @@ describe('CollectionSetsView bounded browsing', () => {
         cursor: null,
       });
     });
-    expect(screen.getByRole('heading', { name: 'Science' })).toBeTruthy();
+  });
+
+  it('closes the popup', async () => {
+    render(<CollectionSetsView />);
+    await screen.findByText('Science');
+    fireEvent.click(screen.getByRole('button', { name: /Science/ }));
+    await screen.findByRole('dialog', { name: 'Science' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Science' })).toBeNull();
   });
 });
