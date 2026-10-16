@@ -1266,6 +1266,12 @@ model CatalogueEnrichmentState {
   unavailable BigInt @default(0)
   dailyDate DateTime @default(dbgenerated("((now() AT TIME ZONE 'UTC'::text))::date")) @map("daily_date") @db.Date
   dailyAttempted Int @default(0) @map("daily_attempted")
+    cardTierPosition Int @default(0) @map("card_tier_position")
+    cardCursorKey String? @map("card_cursor_key")
+    incompleteCursorTitle String? @map("incomplete_cursor_title")
+    incompleteBackfillComplete Boolean @default(false) @map("incomplete_backfill_complete")
+    cardsInserted BigInt @default(0) @map("cards_inserted")
+    cardsUpdated BigInt @default(0) @map("cards_updated")
   retryAt DateTime? @map("retry_at") @db.Timestamptz
   lastError String? @map("last_error") @db.VarChar(300)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz

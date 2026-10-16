@@ -16,26 +16,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
-import { mintPackDiscoveryCard, restockPackCatalogue } from '@/lib/server/pack-resolver';
+import { getPackDrawPool } from '@/lib/server/cards';
 import { prisma } from '@/lib/prisma';
 import { POST } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/pack-action-guard', () => ({ guardPackAction: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { card: { findMany: vi.fn() }, $transaction: vi.fn() },
+  prisma: { $transaction: vi.fn() },
 }));
-vi.mock('@/lib/server/pack-resolver', () => ({
-  ensurePackStock: vi.fn().mockResolvedValue({ minted: [] }),
-  mintPackDiscoveryCard: vi.fn().mockResolvedValue(null),
-  restockPackCatalogue: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock('@/lib/server/cards', () => ({ getPackDrawPool: vi.fn() }));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
 const mockedPackGuard = vi.mocked(guardPackAction);
-const mockedDiscovery = vi.mocked(mintPackDiscoveryCard);
-const mockedRestock = vi.mocked(restockPackCatalogue);
-const mockedFindMany = vi.mocked(prisma.card.findMany);
+const mockedPool = vi.mocked(getPackDrawPool);
 const mockedTransaction = vi.mocked(prisma.$transaction);
 
 function catalogueCard(id: string, rarity: string, title: string) {
@@ -65,7 +59,7 @@ function catalogue() {
     catalogueCard('c-l', 'LEGENDARY', 'Legendary Card'),
     // The mocked `card.findMany` is typed as the full Card model; the route
     // only reads the CARD_SELECT subset, so the fixture is cast at the seam.
-  ] as unknown as Awaited<ReturnType<typeof prisma.card.findMany>>;
+  ] as unknown as Awaited<ReturnType<typeof getPackDrawPool>>['cards'];
 }
 
 function post(body?: unknown): Request {
@@ -82,14 +76,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockedUserId.mockResolvedValue(null);
   mockedPackGuard.mockResolvedValue({ allowed: true });
-  mockedDiscovery.mockReset().mockResolvedValue(null);
+  mockedPool.mockResolvedValue({ cards: catalogue(), source: 'database', totalCount: 6, notice: null });
 });
 
 describe('POST /api/packs/purchase', () => {
   it('requires sign-in before any database work', async () => {
     const res = await POST(post({ packId: 'starter-folio', turnstileToken: 't' }));
     expect(res.status).toBe(401);
-    expect(mockedFindMany).not.toHaveBeenCalled();
+    expect(mockedPool).not.toHaveBeenCalled();
     expect(mockedTransaction).not.toHaveBeenCalled();
   });
 
@@ -121,12 +115,12 @@ describe('POST /api/packs/purchase', () => {
     const response = await POST(post({ packId: 'starter-folio' }));
     expect(response.status).toBe(428);
     expect(await response.json()).toEqual(expect.objectContaining({ code: 'TURNSTILE_REQUIRED' }));
-    expect(mockedFindMany).not.toHaveBeenCalled();
+    expect(mockedPool).not.toHaveBeenCalled();
   });
 
   it('reports an empty catalogue as 503 without charging', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    mockedFindMany.mockResolvedValue([]);
+    mockedPool.mockResolvedValue({ cards: [], source: 'database', totalCount: 0, notice: null });
     const res = await POST(post({ packId: 'starter-folio' }));
     expect(res.status).toBe(503);
     expect(mockedTransaction).not.toHaveBeenCalled();
@@ -134,7 +128,7 @@ describe('POST /api/packs/purchase', () => {
 
   it('reports unaffordable packs as 402', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    mockedFindMany.mockResolvedValue(catalogue());
+    mockedPool.mockResolvedValue({ cards: catalogue(), source: 'database', totalCount: 6, notice: null });
     mockedTransaction.mockImplementation(async (fn: unknown) =>
       (fn as (tx: unknown) => Promise<unknown>)({
         user: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
@@ -147,7 +141,7 @@ describe('POST /api/packs/purchase', () => {
 
   it('sells a pack at 201 with ascending slots, variants and no refund', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    mockedFindMany.mockResolvedValue(catalogue());
+    mockedPool.mockResolvedValue({ cards: catalogue(), source: 'database', totalCount: 6, notice: null });
     const createMany = vi.fn().mockResolvedValue({ count: 5 });
     const purchaseCreate = vi
       .fn()
@@ -185,9 +179,8 @@ describe('POST /api/packs/purchase', () => {
     expect(body.refundedCoins).toBe(0);
     expect(body.coinsRemaining).toBe(750);
     expect(body.slots).toHaveLength(5);
-    // Local catalogue only: background restock covers future packs.
+    // Every awarded card came from the bounded database draw pool.
     expect(body.slots.every((slot) => slot.card?.id !== 'fresh-card')).toBe(true);
-    await vi.waitFor(() => expect(mockedRestock).toHaveBeenCalled());
     // Ascending reveal: ranks never descend.
     const ranks = body.slots.map((slot) => RANK.indexOf(slot.rolledRarity));
     expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
@@ -224,7 +217,7 @@ describe('POST /api/packs/purchase', () => {
     mockedUserId.mockResolvedValue('u-1');
     // A five-card pool the player fully owns: every slot still grants.
     const owned = catalogue().slice(0, 5);
-    mockedFindMany.mockResolvedValue(owned);
+    mockedPool.mockResolvedValue({ cards: owned, source: 'database', totalCount: 5, notice: null });
     const createMany = vi.fn().mockResolvedValue({ count: 5 });
     mockedTransaction.mockImplementation(async (fn: unknown) =>
       (fn as (tx: unknown) => Promise<unknown>)({

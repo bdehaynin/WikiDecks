@@ -4,14 +4,16 @@ import { RARITY_TIERS } from '@/lib/scoring';
 import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse';
 import { getActiveSourceIndex } from './catalogue-source-index';
 import { assertSourceIndexTarget } from './source-index-import-guard';
-import {
-  createWikimediaBatchClient,
-  WikimediaBatchBudgetError,
-  WikimediaBatchError,
-  type ArticlePreview,
-  type EnrichmentCandidate,
-} from './catalogue-enrichment';
+import type { ArticlePreview } from './catalogue-enrichment';
 import { hasCatalogueStorageHeadroom } from './catalogue-storage';
+import { getEnvironmentCardProfiles } from './environment-card-profiles';
+import { persistProfile } from './wiki-card-resolver';
+import {
+  createWikipediaRequestBudget,
+  WikipediaBudgetExceededError,
+  withWikipediaRequestBudget,
+  type CardProfile,
+} from '@/lib/wikipedia';
 
 export const DAILY_ENRICHMENT_LIMIT = 10000;
 export const CATALOGUE_WORKER_ROLE = 'wikidecks_catalogue_worker';
@@ -19,8 +21,14 @@ const tiers = [...RARITY_TIERS].reverse();
 interface Progress {
   tier_position: number;
   cursor_key: string | null;
+  incomplete_cursor_title: string | null;
+  incomplete_backfill_complete: boolean;
   daily_attempted: number;
   retry_at: Date | null;
+}
+interface CardImportCandidate {
+  pageId: number | null;
+  wikiTitle: string;
 }
 type Status =
   | 'disabled'
@@ -36,6 +44,7 @@ export interface EnrichmentTickResult {
   newRows: number;
   attempted: number;
   unavailable: number;
+  updatedRows: number;
   databaseBytes: number | null;
   retryAt?: string;
 }
@@ -46,7 +55,8 @@ export async function runScheduledCatalogueEnrichment(
     budgetMs?: number;
     maxArticles?: number;
     execution?: 'vercel' | 'external-worker';
-    wikipedia?: Pick<ReturnType<typeof createWikimediaBatchClient>, 'enrich'>;
+    profiles?: (titles: readonly string[]) => Promise<Array<CardProfile | null>>;
+    persist?: (profile: CardProfile) => Promise<{ id: string; wikiTitle: string; isSensitive: boolean }>;
     client?: Client;
   } = {},
 ): Promise<EnrichmentTickResult> {
@@ -55,6 +65,7 @@ export async function runScheduledCatalogueEnrichment(
     newRows: 0,
     attempted: 0,
     unavailable: 0,
+    updatedRows: 0,
     databaseBytes: null,
   };
   if (process.env.CATALOGUE_ENRICHMENT_ENABLED === 'false')
@@ -88,20 +99,8 @@ export async function runScheduledCatalogueEnrichment(
       connectionTimeoutMillis: 15000,
       query_timeout: 15000,
     });
-  const wikipedia =
-    options.wikipedia ??
-    createWikimediaBatchClient({
-      minDelayMs: 1000,
-      deadline,
-      maxRequests: external ? 3600 : 120,
-      maxBackoffMs: 60000,
-      // Keep the session lock alive during long batches. A dead connection stops HTTP.
-      beforeRequest: external
-        ? async () => {
-            await client.query('SELECT 1');
-          }
-        : undefined,
-    });
+  const profiles = options.profiles ?? getEnvironmentCardProfiles;
+  const persist = options.persist ?? persistProfile;
   await client.connect();
   let locked = false;
   let progress: Progress;
@@ -125,8 +124,8 @@ export async function runScheduledCatalogueEnrichment(
   }
   async function saveCursor() {
     await client.query(
-      'UPDATE catalogue_enrichment_state SET tier_position=$2,cursor_key=$3,updated_at=NOW() WHERE snapshot_id=$1',
-      [index!.id, progress.tier_position, progress.cursor_key],
+      'UPDATE catalogue_enrichment_state SET card_tier_position=$2,card_cursor_key=$3,incomplete_cursor_title=$4,updated_at=NOW() WHERE snapshot_id=$1',
+      [index!.id, progress.tier_position, progress.cursor_key, progress.incomplete_cursor_title],
     );
   }
   async function commit(
@@ -134,6 +133,8 @@ export async function runScheduledCatalogueEnrichment(
     count: number,
     unavailable: number,
     cursor: string | null,
+    updated: number,
+    incompleteCursorTitle: string | null,
   ) {
     await client.query('BEGIN');
     try {
@@ -162,12 +163,14 @@ export async function runScheduledCatalogueEnrichment(
         inserted = rows.rows.filter((row) => row.inserted).length;
       }
       await client.query(
-        `UPDATE catalogue_enrichment_state SET tier_position=$2,cursor_key=$3,processed=processed+$4,inserted=inserted+$5,unavailable=unavailable+$6,status='running',retry_at=NULL,last_error=NULL,updated_at=NOW() WHERE snapshot_id=$1`,
-        [index!.id, progress.tier_position, cursor, count, inserted, unavailable],
+        `UPDATE catalogue_enrichment_state SET card_tier_position=$2,card_cursor_key=$3,incomplete_cursor_title=$4,processed=processed+$5,inserted=inserted+$6,cards_inserted=cards_inserted+$7,cards_updated=cards_updated+$8,unavailable=unavailable+$9,status='running',retry_at=NULL,last_error=NULL,updated_at=NOW() WHERE snapshot_id=$1`,
+        [index!.id, progress.tier_position, cursor, incompleteCursorTitle, count, inserted, count - unavailable - updated, updated, unavailable],
       );
       await client.query('COMMIT');
       progress.cursor_key = cursor;
-      result.newRows += inserted;
+      progress.incomplete_cursor_title = incompleteCursorTitle;
+      result.newRows += count - unavailable - updated;
+      result.updatedRows += updated;
       result.unavailable += unavailable;
     } catch (error) {
       await client.query('ROLLBACK');
@@ -183,6 +186,10 @@ export async function runScheduledCatalogueEnrichment(
         pg_has_role(current_user,'neon_superuser','MEMBER') AS administrator,
         has_table_privilege(current_user,'users','SELECT') AS reads_users,
         has_table_privilege(current_user,'user_cards','UPDATE') AS updates_ownership,
+        has_table_privilege(current_user,'cards','SELECT') AS reads_cards,
+        has_table_privilege(current_user,'cards','INSERT') AS inserts_cards,
+        has_table_privilege(current_user,'cards','UPDATE') AS updates_cards,
+        has_table_privilege(current_user,'cards','DELETE') AS deletes_cards,
         has_schema_privilege(current_user,'public','CREATE') AS creates_tables`);
       const access = privileges.rows[0];
       if (
@@ -191,6 +198,10 @@ export async function runScheduledCatalogueEnrichment(
         access.administrator ||
         access.reads_users ||
         access.updates_ownership ||
+        !access.reads_cards ||
+        !access.inserts_cards ||
+        !access.updates_cards ||
+        access.deletes_cards ||
         access.creates_tables
       )
         throw new Error('The external worker database role has unexpected privileges.');
@@ -215,7 +226,7 @@ export async function runScheduledCatalogueEnrichment(
       [index.id],
     );
     const state = await client.query<Progress>(
-      'SELECT tier_position,cursor_key,daily_attempted,retry_at FROM catalogue_enrichment_state WHERE snapshot_id=$1',
+      'SELECT card_tier_position AS tier_position,card_cursor_key AS cursor_key,incomplete_cursor_title,incomplete_backfill_complete,daily_attempted,retry_at FROM catalogue_enrichment_state WHERE snapshot_id=$1',
       [index.id],
     );
     progress = state.rows[0]!;
@@ -225,7 +236,12 @@ export async function runScheduledCatalogueEnrichment(
       `UPDATE catalogue_enrichment_state SET daily_attempted=CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END,daily_date=CURRENT_DATE,status='running',last_error=NULL,updated_at=NOW() WHERE snapshot_id=$1`,
       [index.id],
     );
-    let repaired = 0;
+    const requestBudget = createWikipediaRequestBudget({
+      deadline,
+      maxRequests: external ? 3300 : 120,
+      minIntervalMs: 1000,
+      beforeRequest: external ? async () => void (await client.query('SELECT 1')) : undefined,
+    });
     while (Date.now() + 30000 < deadline) {
       const daily = await client.query(
         'SELECT CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END AS daily_attempted FROM catalogue_enrichment_state WHERE snapshot_id=$1',
@@ -241,17 +257,25 @@ export async function runScheduledCatalogueEnrichment(
       );
       if (remaining <= 0) return await pause('daily-limit');
       if (!(await checkStorage(remaining))) return await pause('storage-paused');
-      let candidates: EnrichmentCandidate[] = [];
+      let candidates: CardImportCandidate[] = [];
       let cursor = progress.cursor_key;
-      // Retry at most 100 incomplete screenings per run, no more often than daily.
-      if (repaired < 100) {
-        const pending = await client.query(
-          `SELECT page_id AS "pageId",wiki_title AS "wikiTitle" FROM catalogue_article_previews WHERE snapshot_id=$1 AND NOT artwork_checked AND updated_at < NOW()-INTERVAL '24 hours' ORDER BY updated_at,page_id LIMIT $2`,
-          [index.id, Math.min(remaining, 100 - repaired)],
+      let incompleteCursorTitle = progress.incomplete_cursor_title;
+      if (!progress.incomplete_backfill_complete) {
+        const incomplete = await client.query(
+          `SELECT "wikiTitle" FROM cards WHERE (snippet='' OR extract='' OR "statsVersion"<2) AND ($1::text IS NULL OR "wikiTitle">$1) ORDER BY "wikiTitle" LIMIT $2`,
+          [progress.incomplete_cursor_title, remaining],
         );
-        candidates = pending.rows;
-        repaired += candidates.length;
-        if (!candidates.length) repaired = 100;
+        if (incomplete.rowCount) {
+          candidates = incomplete.rows.map((row) => ({ pageId: null, wikiTitle: row.wikiTitle }));
+          incompleteCursorTitle = candidates.at(-1)!.wikiTitle;
+        } else {
+          progress.incomplete_backfill_complete = true;
+          progress.incomplete_cursor_title = null;
+          await client.query(
+            'UPDATE catalogue_enrichment_state SET incomplete_backfill_complete=true,incomplete_cursor_title=NULL,updated_at=NOW() WHERE snapshot_id=$1',
+            [index.id],
+          );
+        }
       }
       if (!candidates.length) {
         if (progress.tier_position >= tiers.length) return await pause('complete');
@@ -268,12 +292,12 @@ export async function runScheduledCatalogueEnrichment(
         const rows = [...decodeBrowseChunk(chunks.rows[0]!)]
           .reverse()
           .filter((row) => !progress.cursor_key || row[0] < progress.cursor_key);
-        const known = await client.query(
-          'SELECT page_id FROM catalogue_article_previews WHERE snapshot_id=$1 AND page_id=ANY($2::int[]) AND artwork_checked',
-          [index.id, rows.map((row) => row[1])],
+        const existing = await client.query(
+          `SELECT "wikiTitle" FROM cards WHERE "wikiTitle"=ANY($1::text[]) AND snippet<>'' AND extract<>'' AND "statsVersion">=2`,
+          [rows.map((row) => row[2])],
         );
-        const ids = new Set(known.rows.map((row) => row.page_id));
-        const fresh = rows.filter((row) => !ids.has(row[1])).slice(0, remaining);
+        const titles = new Set(existing.rows.map((row) => row.wikiTitle));
+        const fresh = rows.filter((row) => !titles.has(row[2])).slice(0, remaining);
         if (!fresh.length) {
           progress.cursor_key = rows.at(-1)?.[0] ?? chunks.rows[0]!.first_key;
           await saveCursor();
@@ -289,31 +313,59 @@ export async function runScheduledCatalogueEnrichment(
       );
       if (!quota.rowCount) return await pause('daily-limit');
       result.attempted += candidates.length;
-      const batch = await wikipedia.enrich(candidates);
-      if (!(await checkStorage(batch.previews.length))) return await pause('storage-paused');
-      await commit(batch.previews, candidates.length, batch.unavailable, cursor);
+      let cardProfiles: Array<CardProfile | null>;
+      try {
+        cardProfiles = await withWikipediaRequestBudget(requestBudget, () =>
+          profiles(candidates.map((candidate) => candidate.wikiTitle)),
+        );
+      } catch (error) {
+        if (error instanceof WikipediaBudgetExceededError) return await pause('budget');
+        throw error;
+      }
+      if (cardProfiles.length !== candidates.length)
+        throw new Error('Wikipedia returned an incomplete profile batch.');
+      const available = cardProfiles.filter((profile): profile is CardProfile => profile !== null);
+      if (!(await checkStorage(available.length))) return await pause('storage-paused');
+      const existing = await client.query(
+        'SELECT "wikiTitle" FROM cards WHERE "wikiTitle"=ANY($1::text[])',
+        [available.map((profile) => profile.wikiTitle)],
+      );
+      const existingTitles = new Set(existing.rows.map((row) => row.wikiTitle));
+      const saved: Array<{ id: string; wikiTitle: string; isSensitive: boolean }> = [];
+      for (const profile of available) saved.push(await persist(profile));
+      const previews: ArticlePreview[] = available.flatMap((profile, position) => {
+        const candidate = candidates[cardProfiles.indexOf(profile)]!;
+        return candidate.pageId === null
+          ? []
+          : [{
+              pageId: candidate.pageId,
+              wikiTitle: profile.wikiTitle,
+              snippet: profile.description,
+              imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+              isSensitive: saved[position]!.isSensitive,
+              artworkChecked: true,
+              revisionId: profile.revisionId ?? null,
+            }];
+      });
+      const unavailable = candidates.length - available.length;
+      const updated = available.filter((profile) => existingTitles.has(profile.wikiTitle)).length;
+      await commit(previews, candidates.length, unavailable, cursor, updated, incompleteCursorTitle);
     }
     return await pause('budget');
   } catch (error) {
     if (locked) {
-      if (error instanceof WikimediaBatchBudgetError) return await pause('budget');
-      const retryAt = new Date(
-        Math.max(
-          Date.now() + 3600000,
-          error instanceof WikimediaBatchError ? (error.retryAt ?? 0) : 0,
-        ),
-      );
+      if (error instanceof WikipediaBudgetExceededError) return await pause('budget');
+      const retryAt = new Date(Date.now() + 3600000);
       await client.query(
         `UPDATE catalogue_enrichment_state SET status=$2,retry_at=$3,last_error=$4,updated_at=NOW() WHERE snapshot_id=$1`,
         [
           index.id,
-          error instanceof WikimediaBatchError ? 'backoff' : 'error',
+          'backoff',
           retryAt,
-          'Enrichment stopped before advancing its cursor; inspect server logs.',
+          'Card import stopped before advancing its cursor; inspect server logs.',
         ],
       );
-      if (error instanceof WikimediaBatchError)
-        return { ...result, status: 'backoff', retryAt: retryAt.toISOString() };
+      return { ...result, status: 'backoff', retryAt: retryAt.toISOString() };
     }
     throw error;
   } finally {
