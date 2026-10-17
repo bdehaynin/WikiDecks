@@ -99,7 +99,7 @@ afterEach(cleanup);
 describe('guild dashboard flows', () => {
   it('gives the spare to the selected wishlist request and refreshes', async () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={<p>Chat composer</p>} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Give a spare' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Gift this card' }));
     await waitFor(() => expect(giftWishlistCard).toHaveBeenCalledWith('spare', 'want-friend'));
     expect(getGuildHome).toHaveBeenCalledTimes(2);
   });
@@ -128,7 +128,7 @@ describe('guild dashboard flows', () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
     fireEvent.click(screen.getByRole('button', { name: 'Leaderboard' }));
     expect(await screen.findByText('500 pts')).toBeTruthy();
-    expect(screen.getByText(/100 \/ 50 \/ 25 WikiCoins/)).toBeTruthy();
+    expect(screen.getByText(/receives 100, 50, or 25 WikiCoins/)).toBeTruthy();
   });
 
   it('accepts an invitation link and clears it from the URL', async () => {
