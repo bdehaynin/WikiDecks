@@ -597,12 +597,14 @@ export function CollectionView() {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <RarityFilters
-            selected={rarities}
-            onToggle={toggleRarity}
-            onClear={() => setRarities(new Set())}
-          />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1">
+            <RarityFilters
+              selected={rarities}
+              onToggle={toggleRarity}
+              onClear={() => setRarities(new Set())}
+            />
+          </div>
           <CardGridSizeControl size={gridSize} onChange={setGridSize} />
         </div>
       </div>
