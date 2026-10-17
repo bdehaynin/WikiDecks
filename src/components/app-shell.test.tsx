@@ -122,7 +122,7 @@ describe('AppShell bottom navigation', () => {
     expect(screen.getAllByRole('button', { name: 'Notifications' })).toHaveLength(1);
     expect(
       within(screen.getByRole('dialog', { name: /navigation/i })).getAllByRole('link', {
-        name: 'WikiDecks',
+        name: 'WikiDecks home',
       }),
     ).toHaveLength(1);
   });

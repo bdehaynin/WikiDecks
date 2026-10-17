@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Nunito } from 'next/font/google';
 
 import { AuthProvider } from '@/components/auth-provider';
 import { PlayerProvider } from '@/components/player-provider';
@@ -14,6 +15,14 @@ import { PriceProvider } from '@/components/price-provider';
 import { TagColorProvider } from '@/components/tag-color-provider';
 import { AccountSettingsSync } from '@/components/account-settings-sync';
 import './globals.css';
+
+// Brand wordmark font (weights 800/900 only), self-hosted by next/font.
+const nunito = Nunito({
+  subsets: ['latin'],
+  weight: ['800', '900'],
+  variable: '--font-nunito',
+  display: 'swap',
+});
 
 const DISPLAY_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? APP_NAME;
 
@@ -31,6 +40,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      { url: '/brand/wikidecks-mark.svg', type: 'image/svg+xml' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
@@ -60,7 +70,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={nunito.variable}>
       <body className="min-h-screen font-sans">
         {/*
           AuthProvider must wrap PlayerProvider: the latter reads the session to

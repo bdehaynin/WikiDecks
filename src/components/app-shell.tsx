@@ -55,6 +55,7 @@ import { formatNumber } from '@/lib/format';
 import { getUserAvatar } from '@/lib/api-client';
 
 import { usePlayer } from './player-provider';
+import { Logo } from './logo';
 import { NotificationBell } from './notification-bell';
 import { UserAvatar } from './user-avatar';
 import { MobileInstallBanner } from './mobile-install-banner';
@@ -135,7 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <Menu className="h-5 w-5" aria-hidden />
         </button>
-        <Logo />
+        <Logo size={36} markOnly />
         {!desktopLayout && !drawerOpen ? <NotificationBell /> : null}
         <div className="ml-auto flex items-center gap-1">
           <SearchButton />
@@ -158,7 +159,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           />
           <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-surface-border bg-surface">
             <div className="flex items-center gap-2 px-4 pb-2 pt-4">
-              <Logo />
+              <Logo size={34} />
               <NotificationBell />
               <button
                 type="button"
@@ -276,22 +277,6 @@ function SearchButton() {
   );
 }
 
-function Logo() {
-  return (
-    <Link href="/" className="group flex items-center gap-2.5">
-      <span
-        aria-hidden
-        className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-gradient-to-br from-emerald-400 to-emerald-300 font-display font-extrabold text-slate-900 shadow-[0_0_18px_rgba(52,211,153,.4)]"
-      >
-        W
-      </span>
-      <span className="font-display text-lg font-bold tracking-tight text-white group-hover:text-emerald-300">
-        WikiDecks
-      </span>
-    </Link>
-  );
-}
-
 function SidebarBody({
   onNavigate,
   showBrand = true,
@@ -334,7 +319,7 @@ function SidebarBody({
     <>
       {showBrand ? (
         <div className="flex items-center gap-2 px-4 pb-2 pt-4">
-          <Logo />
+          <Logo size={34} />
           <NotificationBell />
         </div>
       ) : null}
