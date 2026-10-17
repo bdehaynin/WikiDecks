@@ -58,6 +58,24 @@ beforeEach(() => {
   });
 });
 describe('indexed catalog paging', () => {
+  it('excludes unselected rarities from statistics as well as the grid', async () => {
+    const page = await browseCatalogue({
+      q: '',
+      rarities: ['RARE', 'LEGENDARY'],
+      sort: 'rarity',
+      limit: 10,
+    });
+    expect(page?.totalCount).toBe(2);
+    expect(page?.countByRarity).toEqual({
+      COMMON: 0,
+      PC: 0,
+      RARE: 1,
+      SUPER_RARE: 0,
+      ULTRA_RARE: 0,
+      LEGENDARY: 1,
+    });
+    expect(page?.articles.map((article) => article.rarity)).toEqual(['LEGENDARY', 'RARE']);
+  });
   it('browses rarest first and resumes without duplicating the cursor row', async () => {
     const first = await browseCatalogue({ q: '', rarities: [], sort: 'rarity', limit: 1 });
     expect(first?.articles[0]?.rarity).toBe('LEGENDARY');

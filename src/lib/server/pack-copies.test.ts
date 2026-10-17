@@ -16,7 +16,7 @@ describe('planPackCopies', () => {
       id: plan.cards[0]!.userCardId,
       userId: 'owner',
       cardId: 'same',
-      isFullArt: true,
+      isFullArt: false,
       isShiny: false,
     });
     expect(plan.data[1]).toMatchObject({

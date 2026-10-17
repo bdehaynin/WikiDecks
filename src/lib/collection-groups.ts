@@ -4,7 +4,7 @@
  * Duplicate stacking for the collection grid.
  *
  * Copies sharing a card *and* a treatment stack into one grid cell with a
- * quantity badge; distinct treatments (standard / full-art / shiny) stay
+ * quantity badge; distinct treatments (standard / shiny) stay
  * separate cells so variants remain visible at a glance. Favourites, tags
  * and escrow stay per-copy - the representative (first unlocked copy, else
  * the first copy) is what grid actions and the details modal operate on.
@@ -30,7 +30,7 @@ export function groupCopies<T>(copies: readonly T[], keys: CopyKeys<T>): CopySta
   const groups = new Map<string, T[]>();
   for (const copy of copies) {
     const treatment = keys.variant(copy);
-    const key = `${keys.cardId(copy)}|${treatment.isFullArt ? 'fa' : ''}|${treatment.isShiny ? 'sh' : ''}`;
+    const key = `${keys.cardId(copy)}||${treatment.isShiny ? 'sh' : ''}`;
     const group = groups.get(key);
     if (group) group.push(copy);
     else groups.set(key, [copy]);

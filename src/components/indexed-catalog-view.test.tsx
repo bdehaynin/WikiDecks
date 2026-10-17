@@ -9,6 +9,7 @@ vi.mock('next-auth/react', () => ({
 vi.mock('@/lib/use-debounced-value', () => ({ useDebouncedValue: (value: string) => value }));
 vi.mock('@/lib/api-client', () => ({
   discoverCard: vi.fn(),
+  getCatalogue: vi.fn(),
   errorMessage: (error: Error) => error.message,
   toDisplayCard: vi.fn(),
 }));
@@ -27,7 +28,7 @@ vi.mock('./wiki-card', () => ({
 }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ isPro: false }) }));
 vi.mock('./cards/card-details-modal', () => ({ CardDetailsModal: () => null }));
-import { discoverCard, toDisplayCard } from '@/lib/api-client';
+import { discoverCard, getCatalogue, toDisplayCard } from '@/lib/api-client';
 const request = vi.fn();
 const row = (pageId: number, wikiTitle: string) => ({
   pageId,
@@ -54,7 +55,7 @@ it('hydrates a signed-in selection once and reuses the loaded card', async () =>
   auth.signedIn = true;
   vi.mocked(discoverCard).mockResolvedValue({ card: { id: 'created' } } as never);
   vi.mocked(toDisplayCard).mockReturnValue({ displayTitle: 'Dune (novel)' } as never);
-  render(<IndexedCatalogView onWishlist={vi.fn()} />);
+  render(<IndexedCatalogView />);
   fireEvent.click(await screen.findByText('Dune (novel) DEF pending'));
   await waitFor(() => expect(discoverCard).toHaveBeenCalledWith('Dune (novel)'));
   fireEvent.click(await screen.findByText('Dune (novel)'));
@@ -66,7 +67,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 it('pages the full source catalog with its opaque cursor', async () => {
-  render(<IndexedCatalogView onWishlist={vi.fn()} />);
+  render(<IndexedCatalogView />);
   expect(await screen.findByText('Dune (novel) DEF pending')).toBeTruthy();
   request.mockResolvedValueOnce(Response.json(result([row(2, 'Dune Messiah')])));
   fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
@@ -75,7 +76,7 @@ it('pages the full source catalog with its opaque cursor', async () => {
   expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
 });
 it('never writes a new card for a guest and provides an accessible article preview', async () => {
-  render(<IndexedCatalogView onWishlist={vi.fn()} />);
+  render(<IndexedCatalogView />);
   fireEvent.click(await screen.findByText('Dune (novel) DEF pending'));
   expect(screen.getByRole('dialog', { name: 'Dune (novel)' })).toBeTruthy();
   expect(
@@ -86,7 +87,7 @@ it('never writes a new card for a guest and provides an accessible article previ
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 it('resets paging and chooses indexed name search after changing a title query', async () => {
-  render(<IndexedCatalogView onWishlist={vi.fn()} />);
+  render(<IndexedCatalogView />);
   await screen.findByText('Dune (novel) DEF pending');
   request.mockImplementation(() => Promise.resolve(Response.json(result([row(3, 'Alpha')]))));
   fireEvent.change(screen.getByRole('combobox', { name: 'Sort full catalog' }), {
@@ -96,4 +97,55 @@ it('resets paging and chooses indexed name search after changing a title query',
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Alpha' } });
   await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('sort=name-asc'));
   expect(request.mock.calls.at(-1)?.[0]).not.toContain('cursor=');
+});
+
+it('keeps the wishlist beside rarity filters, preserves filters, and updates matching counts', async () => {
+  auth.signedIn = true;
+  render(<IndexedCatalogView />);
+  await screen.findByText('2 cards found');
+  const wishlist = screen.getByRole('button', { name: 'Wishlist' });
+  const controls = screen.getByRole('group', { name: 'Catalog filters' });
+  expect(controls.contains(wishlist)).toBe(true);
+  expect(controls.contains(screen.getByRole('button', { name: 'Legendary' }))).toBe(true);
+
+  request.mockResolvedValueOnce(
+    Response.json({ ...result([]), totalCount: 1, countByRarity: { LEGENDARY: 1 } }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Legendary' }));
+  await screen.findByText('1 card found');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Moon' } });
+  await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('q=Moon'));
+
+  vi.mocked(getCatalogue).mockResolvedValue({
+    cards: [],
+    totalCount: 0,
+    countByRarity: {},
+    returnedCount: 0,
+    suggestions: [],
+  });
+  fireEvent.click(wishlist);
+  await screen.findByText('0 cards found');
+  expect(getCatalogue).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      wishlistOnly: true,
+      q: 'Moon',
+      rarities: ['LEGENDARY'],
+      offset: 0,
+    }),
+  );
+  expect(screen.getByRole('button', { name: 'Wishlist' })).toBe(wishlist);
+  expect(wishlist.getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Legendary' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  );
+  expect(screen.getByRole('searchbox').getAttribute('value')).toBe('Moon');
+
+  request.mockResolvedValueOnce(
+    Response.json({ ...result([]), totalCount: 3, countByRarity: { LEGENDARY: 3 } }),
+  );
+  fireEvent.click(wishlist);
+  await screen.findByText('3 cards found');
+  expect(screen.getByRole('button', { name: 'Wishlist' })).toBe(wishlist);
+  expect(request.mock.calls.at(-1)?.[0]).toContain('rarities=LEGENDARY');
+  expect(request.mock.calls.at(-1)?.[0]).toContain('q=Moon');
 });

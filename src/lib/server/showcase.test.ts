@@ -51,7 +51,7 @@ it('preserves sensitive flags and owned printing variants without loading full a
     userCardId: 'copy',
     snippet: 'Short summary',
     isSensitive: true,
-    variant: { isFullArt: true, isShiny: true },
+    variant: { isFullArt: false, isShiny: true },
     pageUrl: 'https://en.wikipedia.org/wiki/Example%20article',
   });
   expect(result.cards[0]).not.toHaveProperty('extract');
@@ -142,7 +142,7 @@ it('freezes attack, defense, rarity and shiny state while continuing to recheck 
         def: 50,
         rarity: 'RARE',
         isShiny: true,
-        isFullArt: false,
+        isFullArt: true,
         pinnedAt: '2026-10-14',
       },
     },
@@ -154,7 +154,7 @@ it('freezes attack, defense, rarity and shiny state while continuing to recheck 
     atk: 100,
     def: 50,
     rarity: 'RARE',
-    variant: { isShiny: true },
+    variant: { isShiny: true, isFullArt: false },
   });
   expect(resolveShowcase({ ...input, copies: [] }).cards).toEqual([]);
 });

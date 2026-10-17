@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DisplayCard } from '@/lib/card-types';
 import { ARTWORK_OVERRIDES } from '@/lib/artwork-overrides';
 import { WikiCard } from '@/components/wiki-card';
-import { FullArtCard, ShinyCard } from './card-variants';
+import { ShinyCard } from './card-variants';
 import { CardDetailsModal } from './card-details-modal';
 
 vi.mock('@/lib/api-client', () => {
@@ -732,15 +732,17 @@ describe('card variants', () => {
     expect(screen.queryByTestId('shiny-foil')).toBeNull();
   });
 
-  it('renders full art with its scrim badge and contrast overlay', () => {
+  it('renders an old Full Art payload as a standard card', () => {
     render(
       <WikiCard
         card={{ ...testCard(), rarity: 'SUPER_RARE', rarityLabel: 'Super Rare' }}
         variant={{ isFullArt: true, isShiny: false }}
       />,
     );
-    expect(screen.getByTestId('variant-full-art')).toBeDefined();
-    expect(screen.getByTestId('full-art-scrim')).toBeDefined();
+    expect(screen.queryByTestId('variant-full-art')).toBeNull();
+    expect(screen.queryByTestId('full-art-scrim')).toBeNull();
+    expect(screen.getByTestId('card-backplate')).toBeDefined();
+    expect(screen.getByTestId('card-body-scrim')).toBeDefined();
     expect(screen.queryByTestId('shiny-foil')).toBeNull();
   });
 
@@ -751,14 +753,17 @@ describe('card variants', () => {
     expect(screen.queryByTestId('full-art-scrim')).toBeNull();
   });
 
-  it('composes both treatments through the named pipelines', () => {
-    const card = { ...testCard(), imageUrl: 'https://example.com/art.jpg' };
-    render(<FullArtCard card={card} />);
-    expect(screen.getByTestId('variant-full-art')).toBeDefined();
-    cleanup();
+  it('retains shiny printing while ignoring an old full-art flag', () => {
+    const card = {
+      ...testCard(),
+      imageUrl: 'https://example.com/art.jpg',
+      variant: { isFullArt: true, isShiny: false },
+    };
     render(<ShinyCard card={card} />);
+    expect(screen.queryByTestId('variant-full-art')).toBeNull();
     expect(screen.getByTestId('variant-shiny')).toBeDefined();
     expect(screen.getByTestId('shiny-foil')).toBeDefined();
+    expect(screen.getByTestId('card-backplate')).toBeDefined();
   });
 
   it('reads the variant off the card when no prop is given', () => {

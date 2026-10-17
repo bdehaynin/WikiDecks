@@ -115,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // signup panel, no sidebar or top bars. Signed-in visitors never land
   // here (`/` redirects to `/pack`), so the chromeless frame only
   // ever wraps signed-out content.
-  if (pathname === '/' && status !== 'authenticated') {
+  if (['/', '/login', '/register'].includes(pathname) && status !== 'authenticated') {
     return <div className="min-h-screen">{children}</div>;
   }
 

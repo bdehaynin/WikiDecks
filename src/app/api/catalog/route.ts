@@ -106,7 +106,14 @@ export async function GET(request: Request) {
         select: CARD_FACE_SELECT,
       }),
       prisma.card.count({ where }),
-      catalogueCounts(),
+      search || wishlistOnly || rarities.length
+        ? prisma.card.groupBy({ by: ['rarity'], where, _count: { rarity: true } }).then((buckets) =>
+            buckets.map((bucket) => ({
+              rarity: bucket.rarity,
+              count: typeof bucket._count === 'object' ? (bucket._count.rarity ?? 0) : 0,
+            })),
+          )
+        : catalogueCounts(),
     ]);
 
     // Discovery: when the local catalogue runs thin on a real query,

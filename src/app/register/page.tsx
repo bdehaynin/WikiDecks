@@ -1,17 +1,13 @@
-import { Suspense } from 'react';
-
-import { AuthForm } from '@/components/auth-form';
+import { redirect } from 'next/navigation';
+import { authLandingUrl } from '@/lib/auth-entry';
 
 export const metadata = { title: 'Create an account' };
 
-/**
- * `useSearchParams` (inside AuthForm) requires a Suspense boundary during
- * static generation, otherwise Next refuses to prerender the route.
- */
-export default function RegisterPage() {
-  return (
-    <Suspense fallback={<div className="panel mx-auto max-w-md animate-pulse p-6" />}>
-      <AuthForm mode="register" />
-    </Suspense>
-  );
+export default async function RegisterPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+}) {
+  const { callbackUrl } = await searchParams;
+  redirect(authLandingUrl('register', callbackUrl));
 }

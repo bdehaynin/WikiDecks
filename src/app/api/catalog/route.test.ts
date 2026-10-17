@@ -34,6 +34,30 @@ beforeEach(() => {
 });
 
 describe('GET /api/catalog paging', () => {
+  it('groups counts using the same name, rarity, and wishlist filters as the card grid', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue('user-1');
+    mockedCount.mockResolvedValue(2);
+    mockedGroup.mockResolvedValue([{ rarity: 'LEGENDARY', _count: { rarity: 2 } }] as never);
+    const response = await GET(
+      new Request('http://localhost/api/catalog?q=moon&rarities=LEGENDARY&wishlistOnly=1'),
+    );
+    expect(mockedGroup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          rarity: { in: ['LEGENDARY'] },
+          profileWantedBy: { some: { userId: 'user-1' } },
+          OR: expect.any(Array),
+        },
+      }),
+    );
+    expect(mockedGroup.mock.calls[0]?.[0]?.where).toEqual(mockedFind.mock.calls[0]?.[0]?.where);
+    expect(await response.json()).toEqual(
+      expect.objectContaining({
+        totalCount: 2,
+        countByRarity: { COMMON: 0, PC: 0, RARE: 0, SUPER_RARE: 0, ULTRA_RARE: 0, LEGENDARY: 2 },
+      }),
+    );
+  });
   it('applies wishlist membership for the authenticated user, inclusive rarity filters, and stable stat ordering', async () => {
     vi.mocked(getCurrentUserId).mockResolvedValue('user-1');
     await GET(

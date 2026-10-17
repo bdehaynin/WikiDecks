@@ -54,6 +54,11 @@ describe('LandingHeroCarousel', () => {
     const strip = screen.getByRole('img', { name: /rotating showcase/i });
     expect(strip.textContent).toContain('Article card-1');
     expect(strip.textContent).toContain('Article card-12');
+    expect(strip.querySelector('.landing-carousel-card')?.className).toContain('w-[11.5rem]');
+    expect(strip.querySelector('.landing-carousel-card')?.className).toContain('sm:w-[13.8rem]');
+    const cardWrappers = [...strip.querySelectorAll('.landing-carousel-card')];
+    expect(cardWrappers).toHaveLength(CARDS.length * 2);
+    expect(new Set(cardWrappers.map((wrapper) => wrapper.className))).toHaveLength(1);
   });
 
   it('renders nothing without cards', () => {
@@ -87,6 +92,20 @@ describe('LandingFeatures', () => {
     ]) {
       expect(screen.getByRole('region', { name: title })).toBeTruthy();
     }
+  });
+
+  it('does not repeat a miniature when fewer than twelve cards are available', () => {
+    render(<LandingFeatures cards={CARDS.slice(0, 2)} />);
+    expect(screen.getAllByText('Article card-1')).toHaveLength(1);
+    expect(screen.getAllByText('Article card-2')).toHaveLength(1);
+  });
+
+  it('enlarges the pack-opening cards by 30 percent while keeping other miniatures compact', () => {
+    const { container } = render(<LandingFeatures cards={CARDS} />);
+    const packSection = screen.getByRole('region', { name: 'Open booster packs' });
+    expect(packSection.querySelectorAll('.landing-large-card')).toHaveLength(3);
+    expect(packSection.querySelector('.landing-large-card')?.className).toContain('w-[11.7rem]');
+    expect(container.querySelectorAll('.landing-large-card')).toHaveLength(3);
   });
 
   it('keeps marketing copy hyphen-only', () => {

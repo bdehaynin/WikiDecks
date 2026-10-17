@@ -91,6 +91,7 @@ describe('finalizePackLineup', () => {
     expect(final.cards).toHaveLength(5);
     expect(final.tiers).toHaveLength(5);
     expect(final.variants).toHaveLength(5);
+    expect(final.variants.every((variant) => !variant.isFullArt)).toBe(true);
     expect(isAscending(final.tiers)).toBe(true);
     // The Common cards kept their relative order through the sort.
     expect(final.cards.slice(0, 2)).toEqual(['b', 'e']);

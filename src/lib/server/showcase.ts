@@ -81,7 +81,7 @@ function toCardView(row: ShowcaseCopy, power: number): ShowcaseCardView {
     pageviews: row.card.pageviews,
     pageUrl:
       row.card.pageUrl ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(row.card.wikiTitle)}`,
-    variant: { isFullArt: row.isFullArt, isShiny: row.isShiny },
+    variant: { isFullArt: false, isShiny: row.isShiny },
     userCardId: row.id,
     displayTitle: row.card.displayTitle,
     imageUrl: art.url,
@@ -132,7 +132,7 @@ export function resolveShowcase(input: {
         rarity,
         rarityLabel: RARITY_LABELS[rarity],
         power: computePower(snapshot.atk, snapshot.def, rarity),
-        variant: { isShiny: snapshot.isShiny, isFullArt: snapshot.isFullArt },
+        variant: { isShiny: snapshot.isShiny, isFullArt: false },
       };
     })
     .filter((card) => card !== undefined);
@@ -254,7 +254,7 @@ export async function updateShowcase(
         def: copy.card.def,
         rarity: copy.card.rarity,
         isShiny: copy.isShiny,
-        isFullArt: copy.isFullArt,
+        isFullArt: false,
         pinnedAt: new Date().toISOString(),
       };
     });

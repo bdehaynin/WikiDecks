@@ -212,7 +212,7 @@ async function craftGroupReward(
     data: {
       userId: group[0]?.userId as string,
       cardId: picked.id,
-      isFullArt: variant.isFullArt,
+      isFullArt: false,
       isShiny: variant.isShiny,
     },
   });

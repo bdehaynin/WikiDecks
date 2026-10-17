@@ -133,4 +133,23 @@ describe('AppShell bottom navigation', () => {
     shell();
     expect(screen.queryByRole('navigation', { name: /primary/i })).toBeNull();
   });
+
+  it.each(['/', '/login', '/register'])(
+    'keeps %s free of site navigation for guests and while loading',
+    (path) => {
+      currentPath = path;
+      sessionState = { status: 'loading', data: null };
+      const view = shell();
+      expect(screen.queryByRole('navigation')).toBeNull();
+      expect(screen.queryByRole('button', { name: /search people/i })).toBeNull();
+      sessionState = { status: 'unauthenticated', data: null };
+      view.rerender(
+        <AppShell>
+          <p>page body</p>
+        </AppShell>,
+      );
+      expect(screen.queryByRole('navigation')).toBeNull();
+      expect(screen.getByText('page body')).toBeTruthy();
+    },
+  );
 });

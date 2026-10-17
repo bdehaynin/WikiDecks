@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { signIn } from 'next-auth/react';
+import { LandingAuthPanel } from './landing-auth-panel';
+
+const navigation = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  push: vi.fn(),
+  refresh: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => navigation.params,
+  useRouter: () => ({ push: navigation.push, refresh: navigation.refresh }),
+}));
+vi.mock('next-auth/react', () => ({ getProviders: vi.fn(async () => null), signIn: vi.fn() }));
+vi.mock('./turnstile-widget', () => ({
+  isTurnstileConfigured: false,
+  TurnstileWidget: () => null,
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  navigation.params = new URLSearchParams();
+});
+afterEach(cleanup);
+
+it('switches the actual form in place without navigating', () => {
+  render(<LandingAuthPanel />);
+  expect(screen.getByRole('heading', { name: 'Create your account' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy();
+  expect(screen.queryByLabelText('Username')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
+  expect(screen.getByRole('heading', { name: 'Create your account' })).toBeTruthy();
+  expect(navigation.push).not.toHaveBeenCalled();
+  expect(navigation.refresh).not.toHaveBeenCalled();
+});
+
+it('opens the login widget for legacy sign-in redirects and keeps the callback target', () => {
+  navigation.params = new URLSearchParams({ auth: 'login', callbackUrl: '/trades' });
+  render(<LandingAuthPanel />);
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
+  expect(navigation.params.get('callbackUrl')).toBe('/trades');
+});
+
+it('signs in with the preserved callback after changing widgets', async () => {
+  navigation.params = new URLSearchParams({ callbackUrl: '/trades' });
+  vi.mocked(signIn).mockResolvedValue({ error: null, status: 200, ok: true, url: '/trades' });
+  render(<LandingAuthPanel />);
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'player@example.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'example-password' } });
+  fireEvent.submit(screen.getByLabelText('Email').closest('form')!);
+  await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/trades'));
+  expect(signIn).toHaveBeenCalledWith(
+    'credentials',
+    expect.objectContaining({ callbackUrl: '/trades', redirect: false }),
+  );
+});
