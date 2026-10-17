@@ -94,9 +94,9 @@ export function GuildsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Find a guild</h2>
+          <h2 className="text-lg font-semibold text-white">Browse guilds</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Sign in to find a guild, meet other collectors, and play together.
+            Sign in to browse guilds and collect with other players.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -307,11 +307,11 @@ function GuildBrowser({
       ) : (
         <EmptyState
           icon={<Users className="h-9 w-9 text-slate-600" aria-hidden />}
-          title={search ? 'No guilds match that search' : 'No guilds yet'}
+          title={search ? 'No guilds found' : 'No guilds to join yet'}
           description={
             search
-              ? 'Try another search or create a guild.'
-              : 'Start a guild and invite your friends to join.'
+              ? 'Try a different search, or start a guild.'
+              : 'Start a guild and invite your friends.'
           }
           action={
             <button type="button" onClick={onCreate} className="btn-primary mt-1">
