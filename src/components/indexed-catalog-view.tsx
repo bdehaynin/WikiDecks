@@ -19,7 +19,12 @@ import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { ModalShell } from './modal-shell';
-import { CardGridSizeControl, cardGridClassName, useCardGridSize } from './card-grid-size';
+import {
+  CardGridSizeControl,
+  cardContentSize,
+  cardGridClassName,
+  useCardGridSize,
+} from './card-grid-size';
 
 function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
   if (article.card) return toDisplayCard(article.card);
@@ -246,7 +251,11 @@ export function IndexedCatalogView() {
       <ul className={cardGridClassName(gridSize)}>
         {articles.map((article) => (
           <li key={article.card?.id ?? article.pageId}>
-            <WikiCard card={indexedCard(article)} onSelect={() => void open(article)} />
+            <WikiCard
+              card={indexedCard(article)}
+              onSelect={() => void open(article)}
+              size={cardContentSize(gridSize)}
+            />
           </li>
         ))}
       </ul>

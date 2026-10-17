@@ -39,6 +39,7 @@ import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
 import { IndexedCatalogView } from './indexed-catalog-view';
 import {
   CardGridSizeControl,
+  cardContentSize,
   cardGridClassName,
   useCardGridSize,
 } from './card-grid-size';
@@ -217,7 +218,11 @@ export function CatalogView() {
           >
             {cards.map((card) => (
               <li key={card.id}>
-                <WikiCard card={toDisplayCard(card)} onSelect={setDetails} />
+                <WikiCard
+                  card={toDisplayCard(card)}
+                  onSelect={setDetails}
+                  size={cardContentSize(gridSize)}
+                />
               </li>
             ))}
           </ul>

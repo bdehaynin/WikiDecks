@@ -70,7 +70,12 @@ import { EmptyState } from './empty-state';
 import { CollectionOrganizer } from './collection-organizer';
 import { groupCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { CardGridSizeControl, cardGridClassName, useCardGridSize } from './card-grid-size';
+import {
+  CardGridSizeControl,
+  cardContentSize,
+  cardGridClassName,
+  useCardGridSize,
+} from './card-grid-size';
 
 const PAGE_LIMIT = 50;
 
@@ -646,6 +651,7 @@ export function CollectionView() {
                   <WikiCard
                     card={card}
                     onSelect={() => (multiSelect ? toggleStackSelection(stack) : setDetails(card))}
+                    size={cardContentSize(gridSize)}
                     action={
                       multiSelect ? (
                         <button

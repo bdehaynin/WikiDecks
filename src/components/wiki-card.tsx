@@ -148,12 +148,10 @@ interface WikiCardProps {
    */
   variant?: CardVariant;
   /**
-   * Face density. `md` (default) is the grid face: lead-or-summary body in
-   * two lines. `lg` is the detail face: when the card carries lead text it
-   * fills the available body with article text, clipping overflow;
-   * without lead text it renders the `md`
-   * body. Faces carry no single category line, so there is nothing to
-   * swap out - the one-liner slot doubles as the fallback.
+   * Face density. `md` (default) keeps grid cards concise. `lg` uses the
+   * available body space for article text when a lead is loaded, clipping
+   * only when it reaches the card footer. Without a lead it falls back to
+   * the concise summary.
    */
   size?: 'md' | 'lg';
 }
@@ -210,8 +208,8 @@ export function WikiCard({
   // Body copy: the article lead when the backend has loaded it, the
   // one-line summary until then (older rows predate the column).
   const bodyText = cardSummary(card.snippet, card.extract);
-  // Detail faces lead with the full excerpt; grid faces keep the compact
-  // two-liner. The blur decision never depends on this text: it reads the
+  // Expanded faces lead with the article excerpt; compact faces keep the
+  // one-line summary. The blur decision never depends on this text: it reads the
   // stored `isSensitive` flag (resolved server-side before first paint),
   // so late-arriving copy can neither blur nor unblur the artwork.
   const detailExcerpt = size === 'lg' && card.extract?.trim() ? card.extract : null;
