@@ -563,7 +563,7 @@ export function CollectionView() {
           </div>
 
           {userCollections.length > 0 ? (
-            <div className="min-w-0 max-w-full basis-full sm:basis-auto sm:flex-none">
+            <div className="min-w-0 max-w-full basis-full sm:flex-none sm:basis-auto">
               <label
                 htmlFor="collection-collection"
                 className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
@@ -632,10 +632,7 @@ export function CollectionView() {
         <>
           <ul
             className={cn(
-              cardGridClassName(
-                gridSize,
-                'transition-opacity',
-              ),
+              cardGridClassName(gridSize, 'transition-opacity'),
               // Dim rather than unmount while refetching, so the grid does not
               // collapse and reflow on every keystroke.
               isLoading && 'opacity-60',
@@ -652,6 +649,7 @@ export function CollectionView() {
                     card={card}
                     onSelect={() => (multiSelect ? toggleStackSelection(stack) : setDetails(card))}
                     size={cardContentSize(gridSize)}
+                    gridDensity={gridSize}
                     action={
                       multiSelect ? (
                         <button

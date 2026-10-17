@@ -116,6 +116,50 @@ function useTitleIsTall(title: string): {
 }
 
 /**
+ * Clamp the article lead to complete lines within the space left above the
+ * card footer. The fixed one-line initial clamp prevents a clipped first
+ * paint while dimensions are measured; ResizeObserver keeps the line count
+ * correct as responsive grid cards change width or height.
+ */
+function useFittingExcerptLines(
+  text: string,
+  density: 'small' | 'medium' | 'large',
+): {
+  ref: React.RefObject<HTMLParagraphElement | null>;
+  lines: number;
+} {
+  const ref = useRef<HTMLParagraphElement | null>(null);
+  const [lines, setLines] = useState(1);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+
+    const measure = () => {
+      const style = getComputedStyle(element);
+      const lineHeight = parseFloat(style.lineHeight);
+      const availableHeight = element.clientHeight;
+      if (!Number.isFinite(lineHeight) || lineHeight <= 0 || availableHeight <= 0) {
+        setLines(1);
+        return;
+      }
+      setLines(Math.max(1, Math.floor((availableHeight + 0.5) / lineHeight)));
+    };
+
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(element);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [density, text]);
+
+  return { ref, lines };
+}
+
+/**
  * Artwork anchor for card faces, matching the original game: portraits and
  * subjects sit high in Wikipedia images, so `center 28%` keeps faces in
  * frame where `center` decapitates them.
@@ -155,6 +199,8 @@ interface WikiCardProps {
    * the concise summary.
    */
   size?: 'md' | 'lg';
+  /** Grid density controls article readability independently of the card behavior. */
+  gridDensity?: 'small' | 'medium' | 'large';
 }
 
 /**
@@ -178,6 +224,7 @@ export function WikiCard({
   selectLabel,
   variant,
   size = 'md',
+  gridDensity = 'large',
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
   const treatment = normalizeCardVariant(variant ?? card.variant);
@@ -210,12 +257,7 @@ export function WikiCard({
     );
   const blurred = blurArtwork && sensitive && !revealed;
   useEffect(() => {
-    if (
-      size !== 'lg' ||
-      card.extract?.trim() ||
-      loadedArticleText.trim()
-    )
-      return;
+    if (size !== 'lg' || card.extract?.trim() || loadedArticleText.trim()) return;
 
     const element = articleRef.current;
     if (!element || typeof IntersectionObserver === 'undefined') {
@@ -271,6 +313,10 @@ export function WikiCard({
   // so late-arriving copy can neither blur nor unblur the artwork.
   const detailExcerpt = size === 'lg' && articleText.trim() ? articleText : null;
   const { ref: titleRef, tall: titleTall } = useTitleIsTall(card.displayTitle);
+  const { ref: excerptRef, lines: excerptLines } = useFittingExcerptLines(
+    detailExcerpt ?? '',
+    gridDensity,
+  );
 
   return (
     <article
@@ -426,7 +472,16 @@ export function WikiCard({
             {card.displayTitle}
           </h3>
           {detailExcerpt ? (
-            <p className="mt-1 min-h-0 flex-1 overflow-hidden px-0.5 text-left text-xs leading-relaxed text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)] sm:text-sm">
+            <p
+              ref={excerptRef}
+              className={cn(
+                'mt-1 line-clamp-1 min-h-0 flex-1 overflow-hidden px-0.5 text-left text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]',
+                gridDensity === 'medium'
+                  ? 'text-[11px] leading-[1.4] sm:text-xs'
+                  : 'text-xs leading-[1.45] sm:text-[13px]',
+              )}
+              style={{ WebkitLineClamp: excerptLines }}
+            >
               {detailExcerpt}
             </p>
           ) : bodyText ? (

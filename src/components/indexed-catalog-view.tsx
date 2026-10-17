@@ -255,6 +255,7 @@ export function IndexedCatalogView() {
               card={indexedCard(article)}
               onSelect={() => void open(article)}
               size={cardContentSize(gridSize)}
+              gridDensity={gridSize}
             />
           </li>
         ))}

@@ -169,6 +169,18 @@ describe('WikiCard detail size', () => {
     expect(body.className).toMatch(/overflow-hidden/);
     expect(body.className).not.toMatch(/overflow-y-auto|overflow-auto/);
     expect(body.className).toMatch(/text-xs/);
+    expect(body.className).toMatch(/line-clamp-1/);
+    expect((body as HTMLParagraphElement).style.webkitLineClamp).toBe('1');
+  });
+
+  it('uses smaller article text in medium grids and larger text in large grids', () => {
+    const { rerender } = render(
+      <WikiCard card={testCard({ extract: lead })} size="lg" gridDensity="medium" />,
+    );
+    expect(screen.getByText(lead).className).toMatch(/text-\[11px\].*sm:text-xs/);
+
+    rerender(<WikiCard card={testCard({ extract: lead })} size="lg" gridDensity="large" />);
+    expect(screen.getByText(lead).className).toMatch(/text-xs.*sm:text-\[13px\]/);
   });
 
   it('falls back to the compact body on lg faces without lead text', () => {

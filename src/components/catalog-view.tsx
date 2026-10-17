@@ -222,6 +222,7 @@ export function CatalogView() {
                   card={toDisplayCard(card)}
                   onSelect={setDetails}
                   size={cardContentSize(gridSize)}
+                  gridDensity={gridSize}
                 />
               </li>
             ))}
