@@ -101,29 +101,39 @@ export function useTheme(): ThemeContextValue {
 }
 
 /**
- * Discreet one-tap theme switch for the navigation: shows the mode a tap
- * switches to ("Light mode" while dark, and the reverse).
+ * Discreet two-square theme switch for the navigation: a sun and a moon
+ * side by side, the active one highlighted.
  */
-export function ThemeToggleButton({ className }: { className?: string }) {
+export function ThemeSwitch({ className }: { className?: string }) {
   const { resolved, setPreference } = useTheme();
-  const next: ThemePreference = resolved === 'dark' ? 'light' : 'dark';
+  const options: Array<{ value: ThemePreference; label: string; Icon: typeof Sun }> = [
+    { value: 'light', label: 'Light theme', Icon: Sun },
+    { value: 'dark', label: 'Dark theme', Icon: Moon },
+  ];
   return (
-    <button
-      type="button"
-      onClick={() => setPreference(next)}
-      aria-label={`Switch to ${next} theme`}
-      className={cn(
-        'inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-200',
-        className,
-      )}
-    >
-      {next === 'light' ? (
-        <Sun className="h-3.5 w-3.5" aria-hidden />
-      ) : (
-        <Moon className="h-3.5 w-3.5" aria-hidden />
-      )}
-      {next === 'light' ? 'Light mode' : 'Dark mode'}
-    </button>
+    <div role="group" aria-label="Theme" className={cn('inline-flex gap-1.5', className)}>
+      {options.map(({ value, label, Icon }) => {
+        const active = resolved === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setPreference(value)}
+            aria-label={label}
+            aria-pressed={active}
+            title={label}
+            className={cn(
+              'flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+              active
+                ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-inset ring-emerald-400/50'
+                : 'text-slate-500 ring-1 ring-inset ring-white/10 hover:bg-white/5 hover:text-slate-200',
+            )}
+          >
+            <Icon className="h-4 w-4" aria-hidden />
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

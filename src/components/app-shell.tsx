@@ -56,7 +56,7 @@ import { getUserAvatar } from '@/lib/api-client';
 
 import { usePlayer } from './player-provider';
 import { Logo } from './logo';
-import { ThemeToggleButton } from './theme-provider';
+import { ThemeSwitch } from './theme-provider';
 import { NotificationBell } from './notification-bell';
 import { UserAvatar } from './user-avatar';
 import { MobileInstallBanner } from './mobile-install-banner';
@@ -351,7 +351,7 @@ function SidebarBody({
       </nav>
 
       <div className="px-3 pb-2">
-        <ThemeToggleButton />
+        <ThemeSwitch />
       </div>
 
       <div className="space-y-2 border-t border-white/10 p-3">
