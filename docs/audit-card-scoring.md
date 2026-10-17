@@ -111,12 +111,11 @@ Recommended sequence:
 
 No stat implementation or persisted data was changed in this research. Existing scoring tests were run separately from battle tests; this does not constitute a live rebalance or production load test.
 
-## WikiMasters formulas applied — 2026-10-13
+## Implemented balance update — 2026-10-17
 
-- ATK now uses revision bytes, the six documented rarity multipliers, and the recovered rarity caps. Common remains uncapped because its cap is unknown.
-- DEF uses the rarity-independent concave curve, rounded to an integer. The stated formula yields 4,353 at Q=25; the source document's 4,352 example is not substituted for the formula.
-- English LiftWing GA+FA probabilities supply the recommended two-decimal quality approximation. The exact WikiMasters quality blend is still unknown; this implementation does not claim to have recovered it.
-- The model request and byte count use the same revision ID. Failed model inference uses Q=25 and records fallback provenance. Grid views never call LiftWing.
-- Cards store articleBytes, revisionId, qScore, qualitySource and statsVersion. Existing rarity thresholds, ownership, listings, coin rewards and in-progress battle snapshots are unchanged.
-- A versioned migration refreshes the 322 existing public catalogue titles from current revision inputs, with no quality fallbacks in the captured snapshot. It only updates legacy rows of matching title and rarity. The resumable cards:restat maintenance command covers other legacy rows without reseeding users.
-- Validation: full unit suite, same-revision API composition test, isolated Preview migration, typecheck, lint and optimized build. Release verification is recorded in the task response.
+The latest reverse-engineering note, docs/wiki-masters-stats.md from the user's reference workspace, confirms ATK and its six rarity multipliers but does not identify WikiMasters' exact DEF function. The implementation therefore uses the recovered parts and makes the remaining balance choice explicit.
+
+- ATK is round(min(10,000, round(868.5 × ln(articleBytes))) × rarityMultiplier). The 10,000 base cap applies to Common as well as the other tiers, yielding effective ceilings of 2,500 / 4,000 / 6,000 / 7,500 / 9,000 / 10,000.
+- DEF remains independent of rarity and follows the concave quality curve, with a 2,000-point baseline: round(2,000 + 8,000 × (Q / 100)^0.6). The baseline keeps low-quality cards useful as deck health while quality still increases defense. This is a WikiDecks balance choice, not a claimed recovery of the private WikiMasters formula.
+- English LiftWing GA+FA probabilities still supply Q. Missing or failed quality inference uses the existing Q=25 fallback, which now yields 5,482 DEF.
+- STATS_VERSION is 3. Existing rows can be refreshed incrementally with npm run cards:restat; that command re-fetches same-revision article metrics and quality, and can resume because each updated row records version 3. Production data must be re-statted separately after an explicitly approved release.

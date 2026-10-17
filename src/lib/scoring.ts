@@ -1,4 +1,4 @@
-/** Stat formulas documented in WIKIMASTERS_STATS_FORMULA.md. */
+/** Reference-inspired card stat formulas; exact WikiMasters DEF remains undisclosed. */
 import { rarityForPageviews, SPEC_RARITY_THRESHOLDS, type RarityThreshold } from './cards/rarity';
 
 /** Rarity tiers, ordered from most to least common. Legendary is the ceiling. */
@@ -75,7 +75,7 @@ export function isRarityAtLeast(rarity: RarityTier, minimum: RarityTier): boolea
 // ATK - derived from article length
 // ---------------------------------------------------------------------------
 
-export const STATS_VERSION = 2;
+export const STATS_VERSION = 3;
 export const DEFAULT_Q_SCORE = 25;
 export const ATK_MULTIPLIERS: Record<RarityTier, number> = {
   COMMON: 0.25,
@@ -85,16 +85,22 @@ export const ATK_MULTIPLIERS: Record<RarityTier, number> = {
   ULTRA_RARE: 0.9,
   LEGENDARY: 1,
 };
-/** Common has no recovered cap; do not invent one. */
-export const ATK_CAPS: Partial<Record<RarityTier, number>> = {
+/** The reference caps the logarithmic base before applying rarity. */
+export const ATK_BASE_CAP = 10_000;
+export const ATK_BASE_COEFFICIENT = 868.5;
+/** Effective ceilings after the base cap and rarity multiplier. */
+export const ATK_CAPS: Record<RarityTier, number> = {
+  COMMON: 2500,
   PC: 4000,
   RARE: 6000,
   SUPER_RARE: 7500,
   ULTRA_RARE: 9000,
   LEGENDARY: 10000,
 };
-export const DEF_MIN = 0;
+/** DEF has a 2,000-point floor so every card contributes useful starting HP. */
+export const DEF_MIN = 2000;
 export const DEF_MAX = 10000;
+export const DEF_QUALITY_EXPONENT = 0.6;
 
 // ---------------------------------------------------------------------------
 // Rarity - derived from 30-day pageviews
@@ -187,17 +193,21 @@ function sanitiseCount(value: number | undefined | null, fallback = 0): number {
   return value;
 }
 
-/** Recovered ATK formula; invalid/zero sizes safely produce zero. */
+/** Recovered ATK curve: cap the rounded byte-length base, then apply rarity. */
 export function computeAtk(articleBytes: number, rarity: RarityTier): number {
   const bytes = Math.max(1, sanitiseCount(articleBytes, 1));
-  const raw = Math.round(2000 * ATK_MULTIPLIERS[rarity] * Math.log10(bytes));
-  const cap = ATK_CAPS[rarity];
-  return cap === undefined ? raw : Math.min(raw, cap);
+  const base = Math.min(ATK_BASE_CAP, Math.round(ATK_BASE_COEFFICIENT * Math.log(bytes)));
+  return Math.round(base * ATK_MULTIPLIERS[rarity]);
 }
-/** Recovered rarity-independent DEF curve. */
+/**
+ * DEF is driven by article quality. The reference's exact curve is unresolved;
+ * this concave curve preserves the observed ordering and adds a 2,000-point
+ * baseline so low-quality cards still contribute useful starting HP.
+ */
 export function computeDef(qScore: number): number {
-  if (!Number.isFinite(qScore) || qScore <= 0) return 0;
-  return Math.round(DEF_MAX * (Math.min(100, qScore) / 100) ** 0.6);
+  if (!Number.isFinite(qScore)) return DEF_MIN;
+  const quality = clamp(qScore, 0, 100) / 100;
+  return Math.round(DEF_MIN + (DEF_MAX - DEF_MIN) * quality ** DEF_QUALITY_EXPONENT);
 }
 /** Recommended quality blend: English GA/FA correspond to French ba/adq. */
 export function computeQuality(pGood: number, pFeatured: number): number {
@@ -244,11 +254,10 @@ export function computeCardStats(metrics: WikipediaMetrics, thresholds?: readonl
     breakdown: {
       atk: {
         raw: metrics.sizeBytes,
-        beforeClamp: Math.round(
-          2000 *
-            ATK_MULTIPLIERS[rarity] *
-            Math.log10(Math.max(1, sanitiseCount(metrics.sizeBytes, 1))),
-        ),
+        beforeClamp:
+          Math.round(
+            ATK_BASE_COEFFICIENT * Math.log(Math.max(1, sanitiseCount(metrics.sizeBytes, 1))),
+          ) * ATK_MULTIPLIERS[rarity],
         min: 0,
         max: ATK_CAPS[rarity] ?? null,
         multiplier: ATK_MULTIPLIERS[rarity],

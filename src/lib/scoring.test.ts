@@ -20,10 +20,10 @@ describe('WikiMasters attack', () => {
   it.each([
     ['COMMON', 2000],
     ['PC', 3200],
-    ['RARE', 4800],
-    ['SUPER_RARE', 6000],
-    ['ULTRA_RARE', 7200],
-    ['LEGENDARY', 8000],
+    ['RARE', 4799],
+    ['SUPER_RARE', 5999],
+    ['ULTRA_RARE', 7199],
+    ['LEGENDARY', 7999],
   ] as const)('scores a 10 KB %s article as %i', (rarity, expected) => {
     expect(computeAtk(10000, rarity)).toBe(expected);
   });
@@ -37,21 +37,24 @@ describe('WikiMasters attack', () => {
     expect(computeAtk(100000, rarity)).toBe(cap);
     expect(computeAtk(1000000, rarity)).toBe(cap);
   });
-  it('does not invent a common cap', () => expect(computeAtk(1000000, 'COMMON')).toBe(3000));
-  it('rounds logarithmic values', () => expect(computeAtk(98088, 'RARE')).toBe(5990));
+  it('caps Common at 2,500 after the shared base cap', () => expect(computeAtk(1000000, 'COMMON')).toBe(2500));
+  it('caps the common base before applying the rarity multiplier', () => expect(computeAtk(1000000, 'RARE')).toBe(6000));
+  it('rounds logarithmic values', () => expect(computeAtk(98088, 'RARE')).toBe(5989));
   it.each([0, -1, NaN, Infinity])('handles invalid article size %s', (size) =>
     expect(computeAtk(size, 'RARE')).toBe(0),
   );
 });
 describe('WikiMasters defence', () => {
   it.each([
-    [0, 0],
-    [25, 4353],
-    [50, 6598],
+    [0, 2000],
+    [25, 5482],
+    [50, 7278],
     [100, 10000],
-    [0.1, 158],
+    [0.1, 2127],
   ])('maps quality %s to %s', (q, def) => expect(computeDef(q)).toBe(def));
-  it.each([NaN, Infinity, -5])('handles invalid quality %s', (q) => expect(computeDef(q)).toBe(0));
+  it.each([NaN, Infinity, -5])('handles invalid quality %s at the defensive floor', (q) =>
+    expect(computeDef(q)).toBe(DEF_MIN),
+  );
   it('caps quality at 100', () => expect(computeDef(200)).toBe(10000));
   it('blends GA/FA probabilities to two decimals', () =>
     expect(computeQuality(0.4342148266, 0.452804574)).toBe(88.7));
@@ -67,13 +70,13 @@ describe('card composition', () => {
   };
   it('determines rarity before applying its attack multiplier', () => {
     const card = computeCardStats(metrics);
-    expect(card).toMatchObject({ rarity: 'SUPER_RARE', atk: 6000, def: 6598, power: 12648 });
+    expect(card).toMatchObject({ rarity: 'SUPER_RARE', atk: 5999, def: 7278, power: 13327 });
     expect(card.breakdown.def).toEqual({ quality: 0.5, qScore: 50 });
   });
   it('defaults unavailable quality to 25', () =>
-    expect(computeCardStats({ ...metrics, qScore: undefined }).def).toBe(4353));
+    expect(computeCardStats({ ...metrics, qScore: undefined }).def).toBe(5482));
   it('keeps genuine zero quality', () =>
-    expect(computeCardStats({ ...metrics, qScore: 0 }).def).toBe(0));
+    expect(computeCardStats({ ...metrics, qScore: 0 }).def).toBe(DEF_MIN));
   it('does not use the old structural proxy', () =>
     expect(
       computeCardStats({
@@ -82,7 +85,7 @@ describe('card composition', () => {
         categoryCount: 100,
         internalLinkCount: 1000,
       }).def,
-    ).toBe(6598));
+    ).toBe(7278));
 });
 describe('computeRarity', () => {
   it.each([
