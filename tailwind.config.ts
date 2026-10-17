@@ -161,17 +161,18 @@ const config: Config = {
         // Stacked reveal stepping: the incoming card glides in from the
         // travel direction with a short fade. One-shot (`both` fill at the
         // call site); `motion-safe` gates it for reduced-motion players.
+        // Each card arrives turned ~3/4 away from the player (rotateY) and
+        // swings round to face them while it glides in. The call site's
+        // parent supplies the perspective.
         'stack-in-right': {
-          '0%': { transform: 'translateX(32px)', opacity: '0' },
-          '72%': { transform: 'translateX(0)', opacity: '1' },
-          '88%': { transform: 'translateX(0)', opacity: '1' },
-          '100%': { transform: 'translateX(0)', opacity: '1' },
+          '0%': { transform: 'translateX(32px) rotateY(-55deg)', opacity: '0' },
+          '30%': { opacity: '1' },
+          '80%, 100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
         },
         'stack-in-left': {
-          '0%': { transform: 'translateX(-32px)', opacity: '0' },
-          '72%': { transform: 'translateX(0)', opacity: '1' },
-          '88%': { transform: 'translateX(0)', opacity: '1' },
-          '100%': { transform: 'translateX(0)', opacity: '1' },
+          '0%': { transform: 'translateX(-32px) rotateY(55deg)', opacity: '0' },
+          '30%': { opacity: '1' },
+          '80%, 100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
         },
       },
       animation: {
@@ -183,8 +184,8 @@ const config: Config = {
         'sparkle-twinkle': 'sparkle-twinkle 1.8s ease-in-out infinite',
         'legendary-shake': 'legendary-shake 0.6s ease-in-out infinite',
         'legendary-pulse': 'legendary-pulse 2.2s ease-in-out infinite',
-        'stack-in-right': 'stack-in-right 520ms cubic-bezier(0.22, 1, 0.36, 1) both',
-        'stack-in-left': 'stack-in-left 520ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'stack-in-right': 'stack-in-right 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'stack-in-left': 'stack-in-left 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
   },

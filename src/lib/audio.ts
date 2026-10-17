@@ -24,6 +24,7 @@ import type { RarityTier } from './scoring';
 import { rarityRank } from './scoring';
 import { parseSoundPreference, SOUND_KEY, SOUND_CHANGED_EVENT } from './settings';
 const activeSounds = new Set<HTMLAudioElement>();
+const activeSources = new Set<AudioBufferSourceNode>();
 let listenersAttached = false;
 function attachMuteListener() {
   if (listenersAttached || typeof window === 'undefined') return;
@@ -41,6 +42,12 @@ export function stopAllSounds(): void {
     } catch {}
   }
   activeSounds.clear();
+  for (const source of activeSources) {
+    try {
+      source.stop();
+    } catch {}
+  }
+  activeSources.clear();
   stopBackgroundMusic();
 }
 
@@ -75,15 +82,81 @@ export type SoundName = keyof typeof AUDIO_PATHS;
  * as louder, not just longer.
  */
 const VOLUMES: Record<Exclude<SoundName, 'bgm'>, number> = {
-  packRipStandard: 0.5,
-  packRipRare: 0.5,
-  packRipUltra: 0.5,
-  cardFlipCommon: 0.35,
-  cardFlipRare: 0.35,
-  cardFlipSuperRare: 0.5,
-  cardFlipUltraRare: 0.5,
-  legendaryReveal: 0.45,
+  packRipStandard: 0.3,
+  packRipRare: 0.3,
+  packRipUltra: 0.3,
+  cardFlipCommon: 0.2,
+  cardFlipRare: 0.2,
+  cardFlipSuperRare: 0.3,
+  cardFlipUltraRare: 0.3,
+  legendaryReveal: 0.28,
 };
+
+/**
+ * One-shots go through Web Audio when available: decoded buffers start with
+ * no element/network latency (the foil rip lands on the tear, not after it)
+ * and a low-pass filter rounds off the synthesized WAVs' harsh top end.
+ * Without `AudioContext` (old browsers, tests) playback falls back to plain
+ * HTML5 `Audio` at the same volumes.
+ */
+const LOWPASS_HZ = 3200;
+let audioContext: AudioContext | null = null;
+const decodedBuffers = new Map<string, AudioBuffer>();
+const loadingBuffers = new Set<string>();
+
+function getAudioContext(): AudioContext | null {
+  if (audioContext) return audioContext;
+  try {
+    if (typeof window === 'undefined') return null;
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor || typeof fetch !== 'function') return null;
+    audioContext = new Ctor();
+    return audioContext;
+  } catch {
+    return null;
+  }
+}
+
+function loadBuffer(src: string): void {
+  const context = getAudioContext();
+  if (!context || decodedBuffers.has(src) || loadingBuffers.has(src)) return;
+  loadingBuffers.add(src);
+  void fetch(src)
+    .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error('fetch'))))
+    .then((data) => context.decodeAudioData(data))
+    .then((buffer) => {
+      decodedBuffers.set(src, buffer);
+    })
+    .catch(() => {
+      // Falls back to HTML5 Audio at play time.
+    })
+    .finally(() => loadingBuffers.delete(src));
+}
+
+function playBuffered(src: string, volume: number): boolean {
+  const context = audioContext;
+  const buffer = decodedBuffers.get(src);
+  if (!context || !buffer) return false;
+  try {
+    if (context.state === 'suspended') void context.resume();
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const filter = context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = LOWPASS_HZ;
+    const gain = context.createGain();
+    gain.gain.value = Math.min(1, Math.max(0, volume));
+    source.connect(filter).connect(gain).connect(context.destination);
+    activeSources.add(source);
+    source.addEventListener('ended', () => activeSources.delete(source), { once: true });
+    source.start();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** True unless the player muted sounds in settings. SSR-safe. */
 export function isSoundEnabled(): boolean {
@@ -119,6 +192,8 @@ export async function playSound(name: SoundName, volume = 1): Promise<boolean> {
     stopBackgroundMusic();
     return false;
   }
+  if (name !== 'bgm' && playBuffered(AUDIO_PATHS[name], volume)) return true;
+  if (name !== 'bgm') loadBuffer(AUDIO_PATHS[name]);
   const element = audioElement(AUDIO_PATHS[name], { volume });
   if (!element) return false;
   activeSounds.add(element);
@@ -183,6 +258,7 @@ export function preloadPackSounds(): void {
   if (typeof window === 'undefined' || typeof window.Audio === 'undefined') return;
   for (const [name, src] of Object.entries(AUDIO_PATHS)) {
     if (name === 'bgm') continue;
+    loadBuffer(src);
     try {
       const element = new window.Audio(src);
       element.preload = 'auto';
