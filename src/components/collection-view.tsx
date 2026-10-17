@@ -574,7 +574,7 @@ export function CollectionView() {
           </div>
 
           {userCollections.length > 0 ? (
-            <div className="min-w-0 max-w-full flex-1 sm:flex-none">
+            <div className="min-w-0 max-w-full basis-full sm:basis-auto sm:flex-none">
               <label
                 htmlFor="collection-collection"
                 className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
