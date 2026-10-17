@@ -383,7 +383,7 @@ wiki-masters-english/
 │   │       ├── messages/           Friends-only whispers (GET + POST)
 │   │       ├── messages/threads/   Latest conversation per partner
 │   │       ├── presence/heartbeat/ Stamp lastSeenAt (online status)
-│   │       ├── profile/            Caller's showcase (level, stats, completion)
+│   │       ├── profile/            Caller's showcase (stats, cards, completion)
 │   │       ├── users/profile/      Public showcase for leaderboards/rosters
 │   │       ├── catalog/            Global encyclopedia (public)
 │   │       ├── stripe/checkout/    Start coin/PRO checkout
@@ -826,7 +826,7 @@ a later scale step.
 - `GET` + `POST /api/messages` (`?with=`, thread oldest-first with read
   receipts) and `GET /api/messages/threads` — friends-only both ways.
 - `GET /api/profile` (self) and `GET /api/users/profile?userId=` (public) —
-  Dex level, lifetime stats, top-5 showcase, catalogue completion %.
+  lifetime stats, top-5 showcase, catalogue completion %.
 - `GET /api/wishlist?userId=` — public wanted-article list behind the
   profile Wishlist tab; `POST /api/wishlist/want` and
   `POST /api/wishlist/unwant` (`{"cardId"}`) curate it (signed-in, idempotent).

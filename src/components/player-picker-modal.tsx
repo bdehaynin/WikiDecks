@@ -235,7 +235,7 @@ function SearchResults({
                 {player.username}
               </span>
               <span className="block text-xs tabular-nums text-slate-500">
-                Lv {player.level} · {player.cards} card{player.cards === 1 ? '' : 's'}
+                {player.cards} card{player.cards === 1 ? '' : 's'}
               </span>
             </span>
             <span className="shrink-0 text-xs font-medium text-emerald-300">Trade →</span>

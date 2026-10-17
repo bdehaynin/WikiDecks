@@ -1040,7 +1040,6 @@ export interface PlayerSearchMatch {
   avatar: string | null;
   /** Card photo with its saved frame (null when never set). */
   avatarCard: AvatarCardView | null;
-  level: number;
   cards: number;
   relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
 }
@@ -1970,9 +1969,6 @@ export interface PlayerProfileView {
     /** Card photo with its saved frame (null when never set). */
     avatarCard: AvatarCardView | null;
   };
-  level: number;
-  levelProgress: { current: number; needed: number };
-  experience: number;
   stats: {
     cards: number;
     duelsPlayed: number;
@@ -2077,7 +2073,9 @@ export function getCardSummary(cardId: string): Promise<{ id: string; extract: s
 }
 
 /** Load a public Wikipedia article lead for an unminted indexed catalogue card. */
-export function getCatalogueArticleExtract(title: string): Promise<{ title: string; extract: string }> {
+export function getCatalogueArticleExtract(
+  title: string,
+): Promise<{ title: string; extract: string }> {
   return request<{ title: string; extract: string }>(
     `/api/catalog/article-extract?title=${encodeURIComponent(title)}`,
   );

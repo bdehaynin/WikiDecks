@@ -1,13 +1,9 @@
-/** Profile assembly: database-aggregated stats and experience, plus owned pinned copies. */
+/** Profile assembly: database-aggregated stats plus owned pinned copies. */
 
 import 'server-only';
 
 import { collectionStats } from './collection-tools';
 import type { AvatarCardView } from '@/lib/avatar';
-import { Prisma } from '@/generated/prisma/client';
-import { RARITY_POWER_BONUS } from '@/lib/scoring';
-import { DUEL_WIN_SCORE_POINTS } from '@/lib/guilds';
-import { levelForXp } from '@/lib/levels';
 import { prisma } from '@/lib/prisma';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { resolveShowcase, type ShowcaseCardView, type ShowcaseView } from './showcase';
@@ -34,9 +30,6 @@ export interface PlayerProfile {
   lastSeenAt: string | null;
   public: boolean;
   collectionStats: Awaited<ReturnType<typeof collectionStats>>;
-  level: number;
-  levelProgress: { current: number; needed: number };
-  experience: number;
   stats: ProfileStats;
   completion: { owned: number; total: number; percent: number };
   showcase: ShowcaseView;
@@ -78,16 +71,8 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     prisma.card.count(),
   ]);
 
-  const [stats, totals, copies] = await Promise.all([
+  const [stats, copies] = await Promise.all([
     collectionStats(userId),
-    prisma.$queryRaw<Array<{ power: bigint }>>(Prisma.sql`
-      SELECT COALESCE(SUM(c.atk + c.def + CASE c.rarity::text
-        WHEN 'COMMON' THEN ${RARITY_POWER_BONUS.COMMON} WHEN 'PC' THEN ${RARITY_POWER_BONUS.PC}
-        WHEN 'RARE' THEN ${RARITY_POWER_BONUS.RARE} WHEN 'SUPER_RARE' THEN ${RARITY_POWER_BONUS.SUPER_RARE}
-        WHEN 'ULTRA_RARE' THEN ${RARITY_POWER_BONUS.ULTRA_RARE} WHEN 'LEGENDARY' THEN ${RARITY_POWER_BONUS.LEGENDARY}
-        ELSE 0 END), 0)::bigint AS power
-      FROM user_cards uc JOIN cards c ON c.id = uc."cardId" WHERE uc."userId" = ${userId}
-    `),
     prisma.userCard.findMany({
       where: { userId, id: { in: user.showcaseCards.filter(Boolean) } },
       select: {
@@ -113,8 +98,6 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       },
     }),
   ]);
-  const experience = Number(totals[0]?.power ?? 0) + user._count.duelsWon * DUEL_WIN_SCORE_POINTS;
-  const { level, current, needed } = levelForXp(experience);
   const uniqueCardsOwned = stats.totalUnique;
 
   // Showcase uses only explicitly selected copies, in their stored slots.
@@ -141,9 +124,6 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
         avatar: user.avatar,
         avatarCard: toAvatarCardView(user),
       },
-      level,
-      levelProgress: { current, needed },
-      experience,
       stats: {
         cards: user._count.collection,
         duelsPlayed,

@@ -1,7 +1,7 @@
 /**
  * app/api/profile/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/profile` - the caller's showcase: level, lifetime stats,
+ * `GET /api/profile` - the caller's showcase: lifetime stats,
  * top-5 cards and catalogue completion.
  */
 

@@ -2,8 +2,8 @@
  * app/api/users/search/route.test.ts
  * ---------------------------------------------------------------------------
  * Route tests for player search: auth gating, query validation and the
- * relationship mapping. Prisma is mocked - matching and level math live in
- * the libraries they already cover.
+ * relationship mapping. Prisma is mocked - matching and relationship mapping
+ * live in the route.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,8 +26,6 @@ function userRow(id: string, username: string) {
     id,
     username,
     avatar: null,
-    collection: [],
-    duelsWon: [],
     _count: { collection: 0 },
   };
 }
@@ -66,14 +64,15 @@ describe('GET /api/users/search', () => {
 
     const res = await GET(new Request('http://localhost/api/users/search?q=zzz'));
     const body = (await res.json()) as {
-      players: Array<{ id: string; username: string; level: number; relationship: string }>;
+      players: Array<{ id: string; username: string; cards: number; relationship: string }>;
     };
     expect(body.players).toHaveLength(3);
     expect(body.players.find((player) => player.id === 'u-me')?.relationship).toBe('self');
     expect(body.players.find((player) => player.id === 'u-pal')?.relationship).toBe('none');
     expect(body.players.find((player) => player.id === 'u-x')?.relationship).toBe('pending_in');
+    expect(body.players[0]).not.toHaveProperty('level');
     expect(body.players[0]).toEqual(
-      expect.objectContaining({ username: expect.any(String), level: expect.any(Number) }),
+      expect.objectContaining({ username: expect.any(String), cards: expect.any(Number) }),
     );
   });
 });

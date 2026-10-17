@@ -242,7 +242,7 @@ export function FriendsView() {
                       {player.username}
                     </span>
                     <span className="block text-xs tabular-nums text-slate-500">
-                      Lv {player.level} · {player.cards} card{player.cards === 1 ? '' : 's'}
+                      {player.cards} card{player.cards === 1 ? '' : 's'}
                     </span>
                   </span>
                   <Link

@@ -3,8 +3,8 @@
 /**
  * components/profile-view.tsx
  * ---------------------------------------------------------------------------
- * The player showcase: Dex level with progress, lifetime stats, top-5 cards
- * and catalogue completion.
+ * The player showcase: collection summary, lifetime stats, featured cards and
+ * catalogue completion.
  *
  * Self view by default; `?userId=` opens another player's public showcase
  * (same shape - the builder never selects coins or email, so nothing private
@@ -17,6 +17,8 @@ import { useSession } from 'next-auth/react';
 import {
   BookMarked,
   Camera,
+  Eye,
+  EyeOff,
   Loader2,
   LogIn,
   Repeat,
@@ -73,6 +75,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const [focalY, setFocalY] = useState(50);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
 
   // Showcase curation (self only): edit modal over the frame, coin unlocks
   // for extra slots. Public visitors see the same frame read-only.
@@ -223,94 +226,128 @@ export function ProfileView({ userId }: { userId: string | null }) {
     );
   }
 
-  const progress =
-    profile.levelProgress.needed > 0
-      ? Math.round((profile.levelProgress.current / profile.levelProgress.needed) * 100)
-      : 100;
-
   return (
     <div className="space-y-6">
       {/* ------------------------------------------------------------ Header */}
-      <div className="panel flex flex-wrap items-center gap-4 p-4">
-        {' '}
-        <span className="relative shrink-0">
-          <UserAvatar
-            username={profile.user.username}
-            src={profile.user.avatar}
-            avatarCard={profile.user.avatarCard}
-            size={56}
-            roundedClass="rounded-2xl"
-            textClassName="text-2xl"
-          />
+      <div className="panel p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="relative shrink-0">
+            <UserAvatar
+              username={profile.user.username}
+              src={profile.user.avatar}
+              avatarCard={profile.user.avatarCard}
+              size={56}
+              roundedClass="rounded-2xl"
+              textClassName="text-2xl"
+            />
+            {isSelf ? (
+              <button
+                type="button"
+                onClick={() => void openPhotoPicker()}
+                title="Change profile photo"
+                aria-label="Change profile photo"
+                className="absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-slate-300 ring-1 ring-surface-border transition-colors hover:text-white"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            ) : null}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-xl font-bold text-white">{profile.user.username}</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              {formatNumber(profile.stats.cards)} cards
+              {profile.joinedAt
+                ? ` · Joined ${new Date(profile.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
+                : ''}
+              {profile.lastSeenAt && Date.now() - new Date(profile.lastSeenAt).getTime() < 300_000
+                ? ' · Online recently'
+                : ''}
+            </p>
+          </div>
           {isSelf ? (
-            <button
-              type="button"
-              onClick={() => void openPhotoPicker()}
-              title="Change profile photo"
-              aria-label="Change profile photo"
-              className="absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-slate-300 ring-1 ring-surface-border transition-colors hover:text-white"
-            >
-              <Camera className="h-3.5 w-3.5" aria-hidden />
-            </button>
-          ) : null}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg font-bold text-white">{profile.user.username}</h2>
-          <p className="font-mono text-xs tabular-nums text-slate-400">
-            Level {profile.level} · {formatNumber(profile.experience)} XP
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            {formatNumber(profile.stats.cards)} cards
-            {profile.joinedAt
-              ? ` · Joined ${new Date(profile.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
-              : ''}
-            {profile.lastSeenAt && Date.now() - new Date(profile.lastSeenAt).getTime() < 300_000
-              ? ' · Online recently'
-              : ''}
-          </p>
-          {isSelf ? (
-            <label className="mt-2 flex items-center gap-2 text-xs text-slate-300">
-              <input
-                type="checkbox"
-                checked={profile.public !== false}
-                onChange={async (e) => {
+            <div className="ml-auto flex items-center gap-3 sm:min-w-44 sm:justify-end">
+              <span className="text-right">
+                <span className="block text-sm font-medium text-slate-200">
+                  {profile.public === false ? 'Private profile' : 'Public profile'}
+                </span>
+                <span className="block text-xs text-slate-500">
+                  {profile.public === false ? 'Visible to friends' : 'Visible to everyone'}
+                </span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={profile.public !== false}
+                aria-label={
+                  profile.public === false ? 'Make profile public' : 'Make profile private'
+                }
+                disabled={isSavingPrivacy}
+                onClick={async () => {
+                  const nextPublic = profile.public === false;
+                  setIsSavingPrivacy(true);
                   try {
-                    await setProfileVisibility(e.target.checked);
-                    await load();
+                    await setProfileVisibility(nextPublic);
+                    setProfile((current) =>
+                      current ? { ...current, public: nextPublic } : current,
+                    );
+                    notify(
+                      nextPublic ? 'Your profile is now public.' : 'Your profile is now private.',
+                      'success',
+                    );
                   } catch (cause) {
                     notify(errorMessage(cause, 'Could not change visibility.'));
+                  } finally {
+                    setIsSavingPrivacy(false);
                   }
                 }}
-              />
-              {profile.public === false ? 'Friends only' : 'Visible to everyone'}
-            </label>
+                className={cn(
+                  'relative inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-wait disabled:opacity-60',
+                  profile.public === false ? 'bg-slate-700' : 'bg-emerald-500',
+                )}
+              >
+                <span
+                  className={cn(
+                    'flex h-6 w-6 items-center justify-center rounded-full bg-white text-slate-700 shadow transition-transform',
+                    profile.public === false ? 'translate-x-0' : 'translate-x-6',
+                  )}
+                >
+                  {profile.public === false ? (
+                    <EyeOff className="h-3.5 w-3.5" aria-hidden />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" aria-hidden />
+                  )}
+                </span>
+              </button>
+            </div>
           ) : null}
-          <div
-            className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-surface-sunken"
-            role="img"
-            aria-label={`Level ${profile.level}, ${progress}% to next`}
-          >
-            <div
-              className="h-full bg-gradient-to-r from-blue-500 to-violet-500"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
         </div>
-        <dl className="flex gap-5 text-sm">
-          <div className="text-center">
-            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Cards</dt>
-            <dd className="font-mono text-lg font-semibold tabular-nums text-white">
-              {formatNumber(profile.stats.cards)}
-            </dd>
+        {profile.collectionStats?.tagOptions.some((tag) => tag.cardCount > 0) ? (
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-surface-border pt-3">
+            {profile.collectionStats.tagOptions
+              .filter((tag) => tag.cardCount > 0)
+              .slice(0, 8)
+              .map((tag) => (
+                <span
+                  key={tag.name}
+                  className="rounded-full border px-2.5 py-1 text-xs font-medium"
+                  style={{ color: tag.color, borderColor: tag.color }}
+                >
+                  {tag.name} ×{tag.cardCount}
+                </span>
+              ))}
           </div>
-          <div className="text-center">
-            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Completion</dt>
-            <dd className="font-mono text-lg font-semibold tabular-nums text-amber-300">
-              {profile.completion.percent}%
-            </dd>
-          </div>
-        </dl>
+        ) : null}
       </div>
+
+      <section
+        className="panel flex min-h-24 flex-col items-center justify-center px-4 py-5 text-center"
+        aria-label="Unique cards collected"
+      >
+        <p className="font-mono text-3xl font-bold tabular-nums text-emerald-400">
+          {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)}
+        </p>
+        <p className="mt-1 text-sm text-slate-400">Unique cards collected</p>
+      </section>
 
       {/* --------------------------------------------- Showcase / collection */}
       {!isSelf && userId ? (
@@ -347,47 +384,6 @@ export function ProfileView({ userId }: { userId: string | null }) {
 
       {(isSelf || profileTab === 'showcase') && (
         <>
-          <section className="panel space-y-3 p-4" aria-label="Collection story">
-            <h3 className="font-semibold text-white">
-              {isSelf ? 'Your collection story' : 'Collection story'}
-            </h3>
-            <p className="text-sm text-slate-400">
-              {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)}{' '}
-              unique cards ·{' '}
-              {formatNumber(
-                Math.max(
-                  0,
-                  profile.stats.cards -
-                    (profile.collectionStats?.totalUnique ?? profile.completion.owned),
-                ),
-              )}{' '}
-              extra copies
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {profile.collectionStats?.tagOptions
-                .filter((t) => t.cardCount > 0)
-                .slice(0, 8)
-                .map((t) => (
-                  <span
-                    key={t.name}
-                    className="rounded-full border px-3 py-1 text-xs"
-                    style={{ color: t.color, borderColor: t.color }}
-                  >
-                    {t.name} ×{t.cardCount}
-                  </span>
-                ))}
-            </div>
-            {isSelf ? (
-              <div className="flex gap-3">
-                <Link href="/collection" className="btn-ghost">
-                  My collection
-                </Link>
-                <Link href="/friends" className="btn-ghost">
-                  My friends
-                </Link>
-              </div>
-            ) : null}
-          </section>
           {/* -------------------------------------------------------------- Stats */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <StatTile
@@ -463,6 +459,24 @@ export function ProfileView({ userId }: { userId: string | null }) {
               cards in the catalog
             </p>
           </section>
+          {isSelf ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Link
+                href="/collection"
+                className="panel flex min-h-24 flex-col items-center justify-center gap-2 text-sm font-medium text-slate-200 transition-colors hover:border-emerald-500/40 hover:text-white"
+              >
+                <BookMarked className="h-6 w-6 text-emerald-400" aria-hidden />
+                My Collection
+              </Link>
+              <Link
+                href="/friends"
+                className="panel flex min-h-24 flex-col items-center justify-center gap-2 text-sm font-medium text-slate-200 transition-colors hover:border-emerald-500/40 hover:text-white"
+              >
+                <UserRound className="h-6 w-6 text-emerald-400" aria-hidden />
+                My Friends
+              </Link>
+            </div>
+          ) : null}
         </>
       )}
 

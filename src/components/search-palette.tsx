@@ -138,7 +138,7 @@ export function SearchPalette() {
         kind: 'person',
         id: `person:${match.id}`,
         label: match.username,
-        detail: `Lv ${match.level} · ${match.cards} cards`,
+        detail: `${match.cards} cards`,
         match,
       })),
       ...cards.map((card): Suggestion => ({

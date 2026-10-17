@@ -41,7 +41,6 @@ const MATCH = {
   username: 'ujujujjspace',
   avatar: null,
   avatarCard: null,
-  level: 4,
   cards: 12,
   relationship: 'none' as const,
 };
