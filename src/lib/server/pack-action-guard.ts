@@ -62,7 +62,7 @@ export async function guardPackAction({
       allowed: false,
       status: 429,
       code: 'PACK_RATE_LIMITED',
-      message: 'You're opening packs too quickly. Please wait a minute, then try again.',
+      message: 'You’re opening packs too quickly. Please wait a minute, then try again.',
     };
   }
 
@@ -95,7 +95,7 @@ export async function guardPackAction({
       allowed: false,
       status: 403,
       code: 'TURNSTILE_FAILED',
-      message: 'We couldn't verify the check. Please try again.',
+      message: 'We couldn’t verify the check. Please try again.',
     };
   }
 

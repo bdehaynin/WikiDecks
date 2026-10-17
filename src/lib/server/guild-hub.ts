@@ -195,7 +195,7 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
                 });
                 await tx.guild.update({ where: { id: guildId }, data: { leaderId: targetId } });
               }
-            } else throw new GuildActionError('That action isn't available.');
+            } else throw new GuildActionError('That action isn’t available.');
           }
           return { ok: true };
         },
