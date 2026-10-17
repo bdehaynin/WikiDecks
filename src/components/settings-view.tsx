@@ -25,8 +25,6 @@ import {
   MessagesSquare,
   Palette,
   ShieldAlert,
-  Sparkles,
-  Store,
   Trash2,
   UserRound,
   Volume2,
@@ -51,9 +49,7 @@ import {
   AppearanceSwitch,
 } from '@/components/settings-account-controls';
 import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
-import { PLAY_MATS, ROOM_BACKGROUNDS, useStageCosmetics } from '@/lib/cosmetics';
 import { formatNumber } from '@/lib/format';
-import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -367,83 +363,8 @@ export function SettingsView() {
         </button>
       </section>
 
-      <CosmeticsSection />
-
       <DangerZone username={session.user.username} />
     </div>
-  );
-}
-
-function CosmeticsSection() {
-  // Shared with the reveal rails: signed-in picks equip server-side,
-  // guests pick device-local.
-  const { mat, room, selectMat, selectRoom } = useStageCosmetics();
-  return (
-    <section className="panel space-y-4 p-5 sm:p-6" aria-label="Pack opening cosmetics">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-          <Sparkles className="h-4 w-4 text-fuchsia-400" aria-hidden />
-          Pack opening cosmetics
-        </h2>
-        <Link href="/shop" className="btn-ghost">
-          <Store className="h-4 w-4" aria-hidden />
-          Full shop
-        </Link>
-      </div>
-      <div>
-        <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wider text-slate-500">
-          Play mat
-        </h3>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Play mat">
-          {PLAY_MATS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => selectMat(option.id)}
-              aria-pressed={mat.id === option.id}
-              title={option.blurb}
-              className={cn(
-                'rounded-xl border p-2 text-left transition-colors',
-                mat.id === option.id
-                  ? 'border-white/60 bg-white/10'
-                  : 'border-surface-border bg-surface-sunken hover:border-slate-500',
-              )}
-            >
-              <span aria-hidden className={cn('block h-10 rounded-lg', option.surface)} />
-              <span className="mt-1.5 block text-xs font-medium text-slate-200">{option.name}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div>
-        <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wider text-slate-500">
-          Room background
-        </h3>
-        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Room background">
-          {ROOM_BACKGROUNDS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => selectRoom(option.id)}
-              aria-pressed={room.id === option.id}
-              title={option.name}
-              className={cn(
-                'rounded-xl border p-2 text-left transition-colors',
-                room.id === option.id
-                  ? 'border-white/60 bg-white/10'
-                  : 'border-surface-border bg-surface-sunken hover:border-slate-500',
-              )}
-            >
-              <span aria-hidden className={cn('block h-10 rounded-lg', option.backdrop)} />
-              <span className="mt-1.5 block text-xs font-medium text-slate-200">{option.name}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <p className="text-xs text-slate-500">
-        Selected backgrounds apply to pack openings on this device.
-      </p>
-    </section>
   );
 }
 
@@ -471,7 +392,7 @@ function DangerZone({ username }: { username: string }) {
       className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/5 p-4"
       aria-label="Danger zone"
     >
-      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-red-300">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-red-300">
         <ShieldAlert className="h-4 w-4" aria-hidden />
         Danger zone
       </h2>
