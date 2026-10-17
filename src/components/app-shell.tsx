@@ -58,6 +58,7 @@ import { usePlayer } from './player-provider';
 import { NotificationBell } from './notification-bell';
 import { UserAvatar } from './user-avatar';
 import { MobileInstallBanner } from './mobile-install-banner';
+import { NotificationPrompt } from './notification-prompt';
 import { WikicoinIcon } from './wikicoin-icon';
 import { SearchPalette, openSearchPalette } from './search-palette';
 
@@ -202,6 +203,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Post-login mobile install sheet (self-gates on session + viewport). */}
       <MobileInstallBanner />
+      {/* Once installed to the home screen: offer to turn on push notifications. */}
+      <NotificationPrompt />
       {/* Global command-menu search (people, cards, collections). */}
       <SearchPalette />
       {/* Thumb travel for signed-in mobile players (desktop has the sidebar). */}

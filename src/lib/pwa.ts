@@ -99,6 +99,23 @@ export function snoozeInstallPrompt(now: number = Date.now()): void {
   writeLocal(INSTALL_SNOOZED_AT_KEY, String(now));
 }
 
+/** Dismissal timestamp for the post-install notifications prompt. */
+export const NOTIFY_SNOOZED_AT_KEY = 'wikidecks:pwa-notify-dismissed-at';
+
+/** True while a dismiss from the last 3 days still snoozes the notifications prompt. */
+export function isNotifyPromptSnoozed(now: number = Date.now()): boolean {
+  if (typeof window === 'undefined') return false;
+  const stamped = Number(readLocal(NOTIFY_SNOOZED_AT_KEY));
+  if (!Number.isFinite(stamped) || stamped <= 0) return false;
+  return now - stamped < INSTALL_SNOOZE_MS;
+}
+
+/** Snooze the notifications prompt for 3 days. */
+export function snoozeNotifyPrompt(now: number = Date.now()): void {
+  if (typeof window === 'undefined') return;
+  writeLocal(NOTIFY_SNOOZED_AT_KEY, String(now));
+}
+
 /** Fire the on-demand install sheet event. */
 export function openInstallPrompt(): void {
   if (typeof window === 'undefined') return;
