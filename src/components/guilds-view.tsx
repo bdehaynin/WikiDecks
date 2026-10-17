@@ -199,7 +199,7 @@ function GuildBrowser({
       notify('You joined the guild.', 'success');
       onJoined();
     } catch (cause) {
-      const message = errorMessage(cause, 'Couldn't join the guild.');
+      const message = errorMessage(cause, 'Couldn’t join the guild.');
       setJoinError(message);
       notify(message);
     } finally {
@@ -369,7 +369,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
       notify('Your guild is ready. Invite your friends to join.', 'success');
       onCreated();
     } catch (cause) {
-      const message = errorMessage(cause, 'Couldn't create the guild.');
+      const message = errorMessage(cause, 'Couldn’t create the guild.');
       setFeedback(message);
       notify(message);
     } finally {

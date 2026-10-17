@@ -35,7 +35,7 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
     try {
       setData(await getGuildHome());
     } catch (e) {
-      setError(errorMessage(e, 'Couldn't load guild invitations.'));
+      setError(errorMessage(e, 'Couldn’t load guild invitations.'));
     }
   }, []);
   useVisiblePolling(load, 30_000);
@@ -119,7 +119,7 @@ export function GuildHubDashboard({
       setData(next);
       if (!next.home) onChanged();
     } catch (e) {
-      setError(errorMessage(e, 'Couldn't load guild activity.'));
+      setError(errorMessage(e, 'Couldn’t load guild activity.'));
     }
   }, [onChanged]);
   useVisiblePolling(load, 15_000);
@@ -136,7 +136,7 @@ export function GuildHubDashboard({
       onChanged();
       setModal(null);
     } catch (e) {
-      setError(errorMessage(e, 'Couldn't update the guild.'));
+      setError(errorMessage(e, 'Couldn’t update the guild.'));
     } finally {
       setBusy(false);
     }
@@ -148,7 +148,7 @@ export function GuildHubDashboard({
       await giftWishlistCard(copyId, wishlistId);
       await load();
     } catch (e) {
-      setError(errorMessage(e, 'Couldn't send that card.'));
+      setError(errorMessage(e, 'Couldn’t send that card.'));
     } finally {
       setBusy(false);
     }
@@ -506,7 +506,7 @@ export function GuildHubDashboard({
                   );
                   setCopied(true);
                 } catch {
-                  setError('Couldn't copy the invite link.');
+                  setError('Couldn’t copy the invite link.');
                 }
               }}
             >
@@ -562,7 +562,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
         if (active) setCards(r.cards);
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e, 'Couldn't search the catalogue.'));
+        if (active) setError(errorMessage(e, 'Couldn’t search the catalogue.'));
       });
     return () => {
       active = false;
@@ -575,7 +575,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       await setGuildWishlist(id);
       onSaved();
     } catch (e) {
-      setError(errorMessage(e, 'Couldn't save your request.'));
+      setError(errorMessage(e, 'Couldn’t save your request.'));
     } finally {
       setBusy(false);
     }
