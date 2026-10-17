@@ -101,6 +101,33 @@ export function useTheme(): ThemeContextValue {
 }
 
 /**
+ * Discreet one-tap theme switch for the navigation: shows the mode a tap
+ * switches to ("Light mode" while dark, and the reverse).
+ */
+export function ThemeToggleButton({ className }: { className?: string }) {
+  const { resolved, setPreference } = useTheme();
+  const next: ThemePreference = resolved === 'dark' ? 'light' : 'dark';
+  return (
+    <button
+      type="button"
+      onClick={() => setPreference(next)}
+      aria-label={`Switch to ${next} theme`}
+      className={cn(
+        'inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-200',
+        className,
+      )}
+    >
+      {next === 'light' ? (
+        <Sun className="h-3.5 w-3.5" aria-hidden />
+      ) : (
+        <Moon className="h-3.5 w-3.5" aria-hidden />
+      )}
+      {next === 'light' ? 'Light mode' : 'Dark mode'}
+    </button>
+  );
+}
+
+/**
  * Light-first theme radio group for `/settings`. Order is the contract:
  * Light, then Dark - no System option.
  */
