@@ -158,6 +158,43 @@
     background-color: #ffffff;
   }
 
+  /*
+   * Translucent surface variants (the top/bottom bars and raised wells use
+   * opacity suffixes such as bg-surface/90). They are separate utilities from the solid ones
+   * above, so without these the bars stayed dark in the light theme.
+   */
+  html:not(.dark) .bg-surface\/90 {
+    background-color: rgb(255 255 255 / 0.9);
+  }
+
+  html:not(.dark) .bg-surface\/95 {
+    background-color: rgb(255 255 255 / 0.95);
+  }
+
+  html:not(.dark) .bg-surface-raised\/95 {
+    background-color: rgb(255 255 255 / 0.95);
+  }
+
+  html:not(.dark) .bg-surface-raised\/70 {
+    background-color: rgb(255 255 255 / 0.7);
+  }
+
+  html:not(.dark) .bg-surface-raised\/60 {
+    background-color: rgb(255 255 255 / 0.6);
+  }
+
+  html:not(.dark) .bg-surface-raised\/40 {
+    background-color: rgb(255 255 255 / 0.4);
+  }
+
+  html:not(.dark) .bg-surface-sunken\/90 {
+    background-color: rgb(232 237 243 / 0.9);
+  }
+
+  html:not(.dark) .bg-surface-sunken\/60 {
+    background-color: rgb(232 237 243 / 0.6);
+  }
+
   html:not(.dark) .border-surface-border,
   html:not(.dark) .divide-surface-border > * + *,
   html:not(.dark) .ring-surface-border {
