@@ -281,7 +281,7 @@ export function PackOpeningExperience({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-surface ring-1 ring-surface-border">
+    <div className="overflow-hidden">
       {use3D ? (
         phase === 'sealed' ? (
           <Pack3DStage
@@ -304,7 +304,7 @@ export function PackOpeningExperience({
 
       {phase === 'browser' && !imagesPending ? (
         <div className="space-y-3 px-4 py-5">
-          <div className="relative mx-auto max-w-xl rounded-2xl border border-surface-border bg-surface-raised/70 p-4">
+          <div className="relative mx-auto max-w-xl p-4">
             {rarePull ? <SparkleBurst seed={`${opening.seed}-stack`} /> : null}
             {legendaryActive ? <LegendaryAura seed={opening.seed} /> : null}
             {legendaryActive ? (
@@ -317,22 +317,10 @@ export function PackOpeningExperience({
                 Legendary pull
               </p>
             ) : null}
-            {/* Stacked deck: the active pull face-up on top, the next two
-                peeking from behind. Clicking it opens details - never a
-                flip. The key restarts the glide on every step. */}
+            {/* The active pull on its own, straight on the page background
+                (no deck behind it). Clicking it opens details - never a
+                flip. The key restarts the turn on every step. */}
             <div className="relative mx-auto w-48 sm:w-52" aria-live="polite">
-              {active + 2 < total ? (
-                <div
-                  aria-hidden
-                  className="absolute inset-0 translate-y-3 scale-[0.94] rounded-2xl bg-gradient-to-br from-blue-900/80 to-violet-900/80 ring-1 ring-white/10"
-                />
-              ) : null}
-              {active + 1 < total ? (
-                <div
-                  aria-hidden
-                  className="absolute inset-0 translate-y-1.5 scale-[0.97] rounded-2xl bg-gradient-to-br from-blue-800/90 to-violet-800/90 ring-1 ring-white/20"
-                />
-              ) : null}
               {activeCard ? (
                 <div
                   key={`${opening.seed}-${active}`}

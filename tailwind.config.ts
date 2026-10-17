@@ -158,21 +158,19 @@ const config: Config = {
           '0%, 100%': { transform: 'translateX(-50%) scale(1)', opacity: '0.7' },
           '50%': { transform: 'translateX(-50%) scale(1.12)', opacity: '1' },
         },
-        // Stacked reveal stepping: the incoming card glides in from the
-        // travel direction with a short fade. One-shot (`both` fill at the
-        // call site); `motion-safe` gates it for reduced-motion players.
-        // Each card arrives turned ~3/4 away from the player (rotateY) and
-        // swings round to face them while it glides in. The call site's
-        // parent supplies the perspective.
+        // One-shot (`both` fill at the call site); `motion-safe` gates it
+        // for reduced-motion players.
+        // Reveal turn, matched to the Wiki Masters capture: the incoming
+        // card starts nearly edge-on (~72deg) and dark, swings round to face
+        // the player with no sideways travel, and brightens as it turns.
+        // The call site's parent supplies the perspective.
         'stack-in-right': {
-          '0%': { transform: 'translateX(32px) rotateY(-55deg)', opacity: '0' },
-          '30%': { opacity: '1' },
-          '80%, 100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+          '0%': { transform: 'rotateY(72deg)', filter: 'brightness(0.35)' },
+          '100%': { transform: 'rotateY(0deg)', filter: 'brightness(1)' },
         },
         'stack-in-left': {
-          '0%': { transform: 'translateX(-32px) rotateY(55deg)', opacity: '0' },
-          '30%': { opacity: '1' },
-          '80%, 100%': { transform: 'translateX(0) rotateY(0deg)', opacity: '1' },
+          '0%': { transform: 'rotateY(-72deg)', filter: 'brightness(0.35)' },
+          '100%': { transform: 'rotateY(0deg)', filter: 'brightness(1)' },
         },
       },
       animation: {
@@ -184,8 +182,8 @@ const config: Config = {
         'sparkle-twinkle': 'sparkle-twinkle 1.8s ease-in-out infinite',
         'legendary-shake': 'legendary-shake 0.6s ease-in-out infinite',
         'legendary-pulse': 'legendary-pulse 2.2s ease-in-out infinite',
-        'stack-in-right': 'stack-in-right 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
-        'stack-in-left': 'stack-in-left 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'stack-in-right': 'stack-in-right 480ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'stack-in-left': 'stack-in-left 480ms cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
   },

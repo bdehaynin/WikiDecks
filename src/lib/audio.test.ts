@@ -16,6 +16,8 @@ import {
   playCardFlip,
   playLegendaryReveal,
   playPackOpen,
+  resetRipPity,
+  RIP_CHANCE,
   playSound,
   preloadPackSounds,
   startBackgroundMusic,
@@ -88,20 +90,40 @@ describe('playSound', () => {
 });
 
 describe('playPackOpen', () => {
-  it('maps the best delivered rarity to its tiered rip file', async () => {
-    await playPackOpen('COMMON');
-    await playPackOpen('PC');
-    await playPackOpen('RARE');
-    await playPackOpen('SUPER_RARE');
-    await playPackOpen('ULTRA_RARE');
-    await playPackOpen('LEGENDARY');
+  beforeEach(() => resetRipPity());
+
+  it('always plays the standard rip for Common and Uncommon pulls', async () => {
+    await playPackOpen('COMMON', () => 0);
+    await playPackOpen('PC', () => 0);
+    expect(played).toEqual([AUDIO_PATHS.packRipStandard, AUDIO_PATHS.packRipStandard]);
+  });
+
+  it('plays the tier rip only when the roll lands inside its chance', async () => {
+    await playPackOpen('SUPER_RARE', () => RIP_CHANCE.rare - 0.01);
+    await playPackOpen('SUPER_RARE', () => RIP_CHANCE.rare);
+    await playPackOpen('LEGENDARY', () => RIP_CHANCE.ultra - 0.01);
+    await playPackOpen('ULTRA_RARE', () => RIP_CHANCE.ultra);
+    expect(played).toEqual([
+      AUDIO_PATHS.packRipRare,
+      AUDIO_PATHS.packRipStandard,
+      AUDIO_PATHS.packRipUltra,
+      AUDIO_PATHS.packRipStandard,
+    ]);
+  });
+
+  it('forces the tier rip after three misses in a row, then resets', async () => {
+    const miss = () => 0.99;
+    await playPackOpen('RARE', miss);
+    await playPackOpen('RARE', miss);
+    await playPackOpen('RARE', miss);
+    await playPackOpen('RARE', miss);
+    await playPackOpen('RARE', miss);
     expect(played).toEqual([
       AUDIO_PATHS.packRipStandard,
       AUDIO_PATHS.packRipStandard,
+      AUDIO_PATHS.packRipStandard,
       AUDIO_PATHS.packRipRare,
-      AUDIO_PATHS.packRipRare,
-      AUDIO_PATHS.packRipUltra,
-      AUDIO_PATHS.packRipUltra,
+      AUDIO_PATHS.packRipStandard,
     ]);
   });
 });
