@@ -94,9 +94,9 @@ export function GuildsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to join a guild</h2>
+          <h2 className="text-lg font-semibold text-white">Join a guild</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Join a guild to chat and play with other collectors.
+            Sign in to find a guild, meet other collectors, and play together.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -196,10 +196,10 @@ function GuildBrowser({
     setJoinError(null);
     try {
       await joinGuild(guildId);
-      notify('Welcome to the guild.', 'success');
+      notify('You joined the guild.', 'success');
       onJoined();
     } catch (cause) {
-      const message = errorMessage(cause, 'Could not join the guild.');
+      const message = errorMessage(cause, 'Couldn't join the guild.');
       setJoinError(message);
       notify(message);
     } finally {
@@ -310,8 +310,8 @@ function GuildBrowser({
           title={search ? 'No guilds match that search' : 'No guilds yet'}
           description={
             search
-              ? 'Try another name or create a guild.'
-              : 'Create a guild to invite friends and play together.'
+              ? 'Try another search or create a guild.'
+              : 'Start a guild and invite your friends to join.'
           }
           action={
             <button type="button" onClick={onCreate} className="btn-primary mt-1">
@@ -366,10 +366,10 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
         tag: tag.trim(),
         ...(description.trim() ? { description: description.trim() } : {}),
       });
-      notify('Guild created. You are the leader.', 'success');
+      notify('Your guild is ready. Invite your friends to join.', 'success');
       onCreated();
     } catch (cause) {
-      const message = errorMessage(cause, 'Could not create the guild.');
+      const message = errorMessage(cause, 'Couldn't create the guild.');
       setFeedback(message);
       notify(message);
     } finally {
@@ -394,7 +394,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
           <div>
             <h2 className="text-base font-semibold text-white">Create a guild</h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Create a guild for free and invite your friends.
+              Start a guild for free and invite your friends.
             </p>
           </div>
           <button
@@ -454,7 +454,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               onChange={(event) => setDescription(event.target.value)}
               maxLength={200}
               rows={3}
-              placeholder="What does your guild stand for?"
+              placeholder="Tell players what your guild is about."
               className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
@@ -564,7 +564,7 @@ function GuildChat({ guildId }: { guildId: string }) {
             </div>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-slate-500">No messages yet.</p>
+          <p className="py-6 text-center text-xs text-slate-500">Be the first to say hello.</p>
         )}
         <div ref={bottomRef} />
       </div>
@@ -590,8 +590,8 @@ function GuildChat({ guildId }: { guildId: string }) {
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           maxLength={1000}
-          placeholder="Message your guild…"
-          aria-label="Message your guild"
+          placeholder="Write a message…"
+          aria-label="Message to your guild"
           className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         <button

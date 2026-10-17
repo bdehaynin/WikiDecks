@@ -35,7 +35,7 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
     try {
       setData(await getGuildHome());
     } catch (e) {
-      setError(errorMessage(e, 'Could not load invitations.'));
+      setError(errorMessage(e, 'Couldn't load guild invitations.'));
     }
   }, []);
   useVisiblePolling(load, 30_000);
@@ -73,7 +73,7 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
       {invitations.map((i) => (
         <section key={i.guildId} className="panel flex flex-wrap items-center gap-3 p-4">
           <p className="flex-1 text-sm text-white">
-            You have been invited to join <strong>{i.name}</strong>.
+            You’ve been invited to join <strong>{i.name}</strong>.
           </p>
           <button
             className="btn-primary"
@@ -119,7 +119,7 @@ export function GuildHubDashboard({
       setData(next);
       if (!next.home) onChanged();
     } catch (e) {
-      setError(errorMessage(e, 'Could not refresh the guild.'));
+      setError(errorMessage(e, 'Couldn't load guild activity.'));
     }
   }, [onChanged]);
   useVisiblePolling(load, 15_000);
@@ -136,7 +136,7 @@ export function GuildHubDashboard({
       onChanged();
       setModal(null);
     } catch (e) {
-      setError(errorMessage(e, 'Could not update the guild.'));
+      setError(errorMessage(e, 'Couldn't update the guild.'));
     } finally {
       setBusy(false);
     }
@@ -148,7 +148,7 @@ export function GuildHubDashboard({
       await giftWishlistCard(copyId, wishlistId);
       await load();
     } catch (e) {
-      setError(errorMessage(e, 'Could not give the card.'));
+      setError(errorMessage(e, 'Couldn't send that card.'));
     } finally {
       setBusy(false);
     }
@@ -157,7 +157,7 @@ export function GuildHubDashboard({
     if (
       !window.confirm(
         guild.memberCount === 1
-          ? 'Leaving will dissolve this guild. Continue?'
+          ? 'This guild will be disbanded if you leave. Continue?'
           : 'Leave the guild?',
       )
     )
@@ -206,7 +206,7 @@ export function GuildHubDashboard({
           {guild.description || 'Collect, compete and share cards together.'}
         </p>
         <p className="text-xs text-slate-500">
-          {guild.memberCount} members · {guild.role === 'LEADER' ? 'You are the leader' : 'Member'}
+          {guild.memberCount} members · {guild.role === 'LEADER' ? 'Your role: Leader' : 'Your role: Member'}
         </p>
         <nav aria-label="Guild sections" className="flex gap-2 overflow-x-auto">
           {TABS.map((t) => (
@@ -241,7 +241,7 @@ export function GuildHubDashboard({
                 This week · {formatNumber(score?.score ?? 0)} points
               </h3>
               <span className="text-xs text-slate-400">
-                Reset in {Math.floor(reset / 86_400_000)}d {Math.floor(reset / 3_600_000) % 24}h
+                Resets in {Math.floor(reset / 86_400_000)}d {Math.floor(reset / 3_600_000) % 24}h
               </span>
             </div>
             <table className="w-full text-left text-sm text-slate-300">
@@ -254,25 +254,25 @@ export function GuildHubDashboard({
               </thead>
               <tbody>
                 <tr>
-                  <td>Player wins (500 points)</td>
+                  <td>Duel wins</td>
                   <td>{(score?.battles ?? 0) * 500}</td>
                   <td>{mine('BATTLE')}</td>
                 </tr>
                 <tr>
-                  <td>Auction proceeds</td>
+                  <td>Auction earnings</td>
                   <td>{score?.auctions ?? 0}</td>
                   <td>{mine('AUCTION')}</td>
                 </tr>
                 <tr>
-                  <td>Gift influence</td>
+                  <td>Card-gift points</td>
                   <td>{score?.influence ?? 0}</td>
                   <td>{mine('GIFT')}</td>
                 </tr>
               </tbody>
             </table>
             <p className="text-xs text-slate-400">
-              {score?.gifts ?? 0} gifts this week · {formatNumber(home?.lifetimeInfluence ?? 0)}{' '}
-              lifetime influence
+              {score?.gifts ?? 0} card gifts this week · {formatNumber(home?.lifetimeInfluence ?? 0)}{' '}
+              total card-gift points
             </p>
             <p className="text-xs text-emerald-300">
               {home?.donors.map((d) => `${d.username}: ${d.points}`).join(' · ')}
@@ -282,12 +282,11 @@ export function GuildHubDashboard({
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-white">Wishlist</h3>
               <button className="btn-primary" onClick={() => setModal('wishlist')}>
-                Set my request
+                Request a card
               </button>
             </div>
             <p className="text-xs text-slate-400">
-              One request at a time. Receive one gift per UTC day. Green borders mean you have a
-              spare to give.
+              Each member can request one card at a time and receive one gift per day.
             </p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {home?.wishlist.map((w) => (
@@ -296,8 +295,8 @@ export function GuildHubDashboard({
                   className={`space-y-2 rounded-xl border p-3 ${w.copyId ? 'border-emerald-400 bg-emerald-400/5' : 'border-surface-border'}`}
                 >
                   <p className="text-xs text-slate-400">
-                    {w.userId === selfId ? 'My request' : w.username}
-                    {w.receivedToday ? ' · received today' : ''}
+                    {w.userId === selfId ? 'Your request' : w.username}
+                    {w.receivedToday ? ' · gift received today' : ''}
                   </p>
                   <Link
                     href={`/catalog?q=${encodeURIComponent(w.title)}`}
@@ -314,7 +313,7 @@ export function GuildHubDashboard({
                       disabled={busy}
                       onClick={() => void act({ action: 'clear-wishlist' })}
                     >
-                      Remove request
+                      Cancel request
                     </button>
                   ) : (
                     <button
@@ -322,14 +321,14 @@ export function GuildHubDashboard({
                       disabled={busy || !w.copyId}
                       onClick={() => w.copyId && void donate(w.copyId, w.id)}
                     >
-                      Give a spare
+                      Gift this card
                     </button>
                   )}
                 </article>
               ))}
             </div>
             {!home?.wishlist.length ? (
-              <p className="text-sm text-slate-500">No requests yet.</p>
+              <p className="text-sm text-slate-500">No card requests yet.</p>
             ) : null}
           </section>
           <section className="panel space-y-3 p-5">
@@ -350,7 +349,7 @@ export function GuildHubDashboard({
       ) : null}
       {tab === 'chat' ? chat : null}
       {tab === 'members' ? (
-        <section className="panel space-y-4 p-5" aria-label="Member roster">
+        <section className="panel space-y-4 p-5" aria-label="Guild members">
           {guild.roster.map((m) => (
             <div
               key={m.userId}
@@ -364,7 +363,7 @@ export function GuildHubDashboard({
                   {m.username}
                 </Link>
                 <p className="text-xs text-slate-500">
-                  {m.role} · Joined {new Date(m.joinedAt).toLocaleDateString()}
+                  {m.role === 'LEADER' ? 'Leader' : 'Member'} · Joined {new Date(m.joinedAt).toLocaleDateString()}
                 </p>
               </div>
               {m.userId !== selfId ? (
@@ -426,10 +425,10 @@ export function GuildHubDashboard({
           <details className="text-sm text-slate-400">
             <summary className="cursor-pointer">How it works</summary>
             <p className="mt-2">
-              Resets Monday at 00:00 UTC. Each player win earns 500 points, auction proceeds earn 1
-              point per coin, and gifts earn influence: C 100 · PC 200 · R 300 · SR 500 · UR 1,000 ·
-              L 2,000. The top three guilds receive 100 / 50 / 25 WikiCoins per member on Monday.
-              Collection power does not contribute.
+              The board resets every Monday at 00:00 UTC. Each duel win earns 500 points, auction sales earn 1
+              point per WikiCoin, and card gifts earn points by rarity: Common 100 · Uncommon 200 ·
+              Rare 300 · Super Rare 500 · Ultra Rare 1,000 · Legendary 2,000. The top three guilds
+              earn 100, 50, or 25 WikiCoins per member.
             </p>
           </details>
           <ol className="space-y-3">
@@ -507,7 +506,7 @@ export function GuildHubDashboard({
                   );
                   setCopied(true);
                 } catch {
-                  setError('Could not copy the invitation link.');
+                  setError('Couldn't copy the invite link.');
                 }
               }}
             >
@@ -527,11 +526,11 @@ export function GuildHubDashboard({
             ))}
             {!home?.friends.length ? (
               <p className="text-sm text-slate-400">
-                No friends to invite.{' '}
+                You don't have any friends to invite yet.{' '}
                 <Link href="/friends" className="text-blue-300">
                   Add friends
                 </Link>{' '}
-                first.
+                to invite them here.
               </p>
             ) : null}
           </div>
@@ -563,7 +562,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
         if (active) setCards(r.cards);
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e, 'Could not search the catalogue.'));
+        if (active) setError(errorMessage(e, 'Couldn't search the catalogue.'));
       });
     return () => {
       active = false;
@@ -576,7 +575,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       await setGuildWishlist(id);
       onSaved();
     } catch (e) {
-      setError(errorMessage(e, 'Could not save the request.'));
+      setError(errorMessage(e, 'Couldn't save your request.'));
     } finally {
       setBusy(false);
     }
@@ -609,7 +608,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
             </button>
           ))}
         </div>
-        {!cards.length ? <p className="text-sm text-slate-400">No matching cards.</p> : null}
+        {!cards.length ? <p className="text-sm text-slate-400">No cards match your search.</p> : null}
       </div>
     </ModalShell>
   );

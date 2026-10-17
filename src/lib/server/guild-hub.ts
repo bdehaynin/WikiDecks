@@ -138,7 +138,7 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
             return { ok: true };
           }
           const member = await tx.guildMember.findUnique({ where: { userId } });
-          if (!member) throw new GuildActionError('Join a guild first.', 403);
+          if (!member) throw new GuildActionError('Join a guild to use this feature.', 403);
           const guildId = member.guildId;
           if (action === 'clear-wishlist') {
             await tx.guildWishlist.deleteMany({ where: { guildId, userId } });
@@ -153,9 +153,9 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
               },
             });
             if (!friend || targetId === userId)
-              throw new GuildActionError('Choose one of your friends.');
+              throw new GuildActionError('Choose a friend to invite.');
             if (await tx.guildMember.findUnique({ where: { userId: targetId } }))
-              throw new GuildActionError('That friend already belongs to a guild.');
+              throw new GuildActionError('That friend is already in a guild.');
             await tx.guildInvitation.upsert({
               where: { guildId_inviteeId: { guildId, inviteeId: targetId } },
               create: { guildId, inviteeId: targetId, inviterId: userId },
@@ -163,7 +163,7 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
             });
           } else {
             if (member.role !== 'LEADER')
-              throw new GuildActionError('Only the leader can do that.', 403);
+              throw new GuildActionError('Only the guild leader can do that.', 403);
             if (action === 'edit') {
               const name = typeof body.name === 'string' ? body.name.trim() : '';
               const description =
@@ -195,7 +195,7 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
                 });
                 await tx.guild.update({ where: { id: guildId }, data: { leaderId: targetId } });
               }
-            } else throw new GuildActionError('Unknown guild action.');
+            } else throw new GuildActionError('That action isn't available.');
           }
           return { ok: true };
         },
