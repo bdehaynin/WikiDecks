@@ -55,7 +55,7 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
       await load();
       if (accept) onChanged();
     } catch (e) {
-      setError(errorMessage(e, 'Could not respond to the invitation.'));
+      setError(errorMessage(e, 'Couldn’t respond to the invitation.'));
     } finally {
       setBusy(false);
     }
@@ -168,7 +168,7 @@ export function GuildHubDashboard({
       await leaveGuild();
       onChanged();
     } catch (e) {
-      setError(errorMessage(e, 'Could not leave the guild.'));
+      setError(errorMessage(e, 'Couldn’t leave the guild.'));
     } finally {
       setBusy(false);
     }
@@ -203,10 +203,10 @@ export function GuildHubDashboard({
           </button>
         </div>
         <p className="text-sm text-slate-400">
-          {guild.description || 'Collect, compete and share cards together.'}
+          {guild.description || 'Collect cards, share with guildmates, and compete each week.'}
         </p>
         <p className="text-xs text-slate-500">
-          {guild.memberCount} members · {guild.role === 'LEADER' ? 'Your role: Leader' : 'Your role: Member'}
+          {guild.memberCount} members · {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
         <nav aria-label="Guild sections" className="flex gap-2 overflow-x-auto">
           {TABS.map((t) => (
@@ -248,8 +248,8 @@ export function GuildHubDashboard({
               <thead>
                 <tr>
                   <th>Activity</th>
-                  <th>Guild</th>
-                  <th>You</th>
+                  <th>Guild points</th>
+                  <th>Your points</th>
                 </tr>
               </thead>
               <tbody>
@@ -259,20 +259,20 @@ export function GuildHubDashboard({
                   <td>{mine('BATTLE')}</td>
                 </tr>
                 <tr>
-                  <td>Auction earnings</td>
+                  <td>Auction sales</td>
                   <td>{score?.auctions ?? 0}</td>
                   <td>{mine('AUCTION')}</td>
                 </tr>
                 <tr>
-                  <td>Card-gift points</td>
+                  <td>Gifted cards</td>
                   <td>{score?.influence ?? 0}</td>
                   <td>{mine('GIFT')}</td>
                 </tr>
               </tbody>
             </table>
             <p className="text-xs text-slate-400">
-              {score?.gifts ?? 0} card gifts this week · {formatNumber(home?.lifetimeInfluence ?? 0)}{' '}
-              total card-gift points
+              {score?.gifts ?? 0} cards gifted this week · {formatNumber(home?.lifetimeInfluence ?? 0)}{' '}
+              lifetime points from gifts
             </p>
             <p className="text-xs text-emerald-300">
               {home?.donors.map((d) => `${d.username}: ${d.points}`).join(' · ')}
@@ -286,7 +286,7 @@ export function GuildHubDashboard({
               </button>
             </div>
             <p className="text-xs text-slate-400">
-              Each member can request one card at a time and receive one gift per day.
+              Each member can request one card at a time and receive up to one gift per day.
             </p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {home?.wishlist.map((w) => (
@@ -296,7 +296,7 @@ export function GuildHubDashboard({
                 >
                   <p className="text-xs text-slate-400">
                     {w.userId === selfId ? 'Your request' : w.username}
-                    {w.receivedToday ? ' · gift received today' : ''}
+                    {w.receivedToday ? ' · received a gift today' : ''}
                   </p>
                   <Link
                     href={`/catalog?q=${encodeURIComponent(w.title)}`}
@@ -313,7 +313,7 @@ export function GuildHubDashboard({
                       disabled={busy}
                       onClick={() => void act({ action: 'clear-wishlist' })}
                     >
-                      Cancel request
+                      Remove request
                     </button>
                   ) : (
                     <button
@@ -328,11 +328,11 @@ export function GuildHubDashboard({
               ))}
             </div>
             {!home?.wishlist.length ? (
-              <p className="text-sm text-slate-500">No card requests yet.</p>
+              <p className="text-sm text-slate-500">No requests yet. Add a card to let your guild know what you’re looking for.</p>
             ) : null}
           </section>
           <section className="panel space-y-3 p-5">
-            <h3 className="font-semibold text-white">Recent activity</h3>
+            <h3 className="font-semibold text-white">Guild activity</h3>
             {home?.activity.map((a) => (
               <p key={a.id} className="text-sm text-slate-400">
                 <strong className="text-slate-200">{a.author.username}</strong> {a.content}{' '}
@@ -363,7 +363,7 @@ export function GuildHubDashboard({
                   {m.username}
                 </Link>
                 <p className="text-xs text-slate-500">
-                  {m.role === 'LEADER' ? 'Leader' : 'Member'} · Joined {new Date(m.joinedAt).toLocaleDateString()}
+                  {m.role === 'LEADER' ? 'Leader' : 'Member'} · Member since {new Date(m.joinedAt).toLocaleDateString()}
                 </p>
               </div>
               {m.userId !== selfId ? (
@@ -383,7 +383,7 @@ export function GuildHubDashboard({
                         className="btn-ghost"
                         disabled={busy}
                         onClick={() => {
-                          if (window.confirm(`Make ${m.username} the leader?`))
+                          if (window.confirm(`Make ${m.username} the guild leader?`))
                             void act({ action: 'transfer', userId: m.userId });
                         }}
                       >
@@ -393,11 +393,11 @@ export function GuildHubDashboard({
                         className="btn-ghost text-red-300"
                         disabled={busy}
                         onClick={() => {
-                          if (window.confirm(`Kick ${m.username} from the guild?`))
+                          if (window.confirm(`Remove ${m.username} from the guild?`))
                             void act({ action: 'kick', userId: m.userId });
                         }}
                       >
-                        Kick
+                        Remove member
                       </button>
                     </>
                   ) : null}
@@ -421,14 +421,14 @@ export function GuildHubDashboard({
       ) : null}
       {tab === 'leaderboard' ? (
         <section className="panel space-y-4 p-5">
-          <h3 className="font-semibold text-white">Weekly guild leaderboard</h3>
+          <h3 className="font-semibold text-white">Guild leaderboard this week</h3>
           <details className="text-sm text-slate-400">
-            <summary className="cursor-pointer">How it works</summary>
+            <summary className="cursor-pointer">How scoring works</summary>
             <p className="mt-2">
-              The board resets every Monday at 00:00 UTC. Each duel win earns 500 points, and auction sales earn 1
-              point per WikiCoin. Gifted cards earn points by rarity: Common 100 · Uncommon 200 · Rare 300 ·
-              Super Rare 500 · Ultra Rare 1,000 · Legendary 2,000. Collection power does not affect the score.
-              The top three guilds earn 100, 50, and 25 WikiCoins per member, respectively.
+              Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per duel win, 1 point for each WikiCoin
+              earned from auction sales, and points for each gifted card: Common 100 · Uncommon 200 · Rare 300 ·
+              Super Rare 500 · Ultra Rare 1,000 · Legendary 2,000. Collection power does not count. Each member
+              of the top three guilds receives 100, 50, or 25 WikiCoins, respectively.
             </p>
           </details>
           <ol className="space-y-3">
@@ -445,7 +445,7 @@ export function GuildHubDashboard({
             ))}
           </ol>
           {!data?.board.entries.length ? (
-            <p className="text-sm text-slate-500">No guild has scored this week yet.</p>
+            <p className="text-sm text-slate-500">No guilds have earned points this week yet.</p>
           ) : null}
         </section>
       ) : null}
