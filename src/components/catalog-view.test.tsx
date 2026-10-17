@@ -29,6 +29,7 @@ vi.mock('@/lib/api-client', () => ({
   getCatalogue: vi.fn(),
   getCatalogueSourceStats: vi.fn(),
   getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
+  getCatalogueArticleExtract: vi.fn(async () => ({ title: '', extract: '' })),
   discoverCard: vi.fn(),
   toDisplayCard: (card: Record<string, unknown>) => ({
     ...card,

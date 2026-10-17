@@ -32,6 +32,7 @@ vi.mock('@/lib/api-client', () => {
   return {
     ApiError,
     dustCard: vi.fn(),
+    getCatalogueArticleExtract: vi.fn(async () => ({ title: '', extract: '' })),
     getAuctionBids: vi.fn(),
     saveTagColor: vi.fn(async (name: string, color: string) => ({
       name: name.toLowerCase(),
