@@ -28,6 +28,7 @@ export function ModalShell({
   children,
   wide = false,
   sheet = false,
+  inContent = false,
   className,
 }: {
   title: string;
@@ -37,6 +38,13 @@ export function ModalShell({
   wide?: boolean;
   /** Bottom-sheet on mobile instead of a centered panel. */
   sheet?: boolean;
+  /**
+   * Center on the page content column instead of the whole viewport: on
+   * desktop the app shell reserves a 15rem sidebar (`lg:pl-60`), so the
+   * dialog shifts by the same amount and sits over what the player is
+   * looking at. The dimmed backdrop still covers the full screen.
+   */
+  inContent?: boolean;
   className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -99,6 +107,7 @@ export function ModalShell({
         sheet
           ? 'items-end justify-center sm:items-center sm:p-4'
           : 'items-center justify-center p-4',
+        inContent && 'lg:pl-[calc(15rem+1rem)]',
       )}
       onClick={onClose}
       role="presentation"
