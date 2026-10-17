@@ -1,3 +1,4 @@
+vi.mock('server-only', () => ({}));
 import { afterEach, expect, it, vi } from 'vitest';
 import { GET } from './route';
 
