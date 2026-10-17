@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { LeaderboardResponse } from '@/lib/api-client';
+import { formatReset, LeaderboardView } from './leaderboard-view';
+
+const mocks = vi.hoisted(() => ({ getLeaderboard: vi.fn(), userId: 'me' as string | null }));
+
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: mocks.userId ? { user: { id: mocks.userId } } : null }),
+}));
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => (
+    <a {...props}>{children}</a>
+  ),
+}));
+vi.mock('./user-avatar', () => ({ UserAvatar: () => null }));
+vi.mock('@/lib/api-client', () => ({
+  errorMessage: (cause: unknown, fallback: string) =>
+    cause instanceof Error ? cause.message : fallback,
+  getLeaderboard: mocks.getLeaderboard,
+}));
+
+function weeklyRow(rank: number, username: string, score: number, userId = username) {
+  return { rank, userId, username, avatar: null, avatarCard: null, score };
+}
+
+function board(overrides: Partial<LeaderboardResponse['weekly']> = {}): LeaderboardResponse {
+  return {
+    players: [
+      {
+        userId: 'old',
+        username: 'OldTimer',
+        avatar: null,
+        avatarCard: null,
+        cardCount: 900,
+        duelsWon: 12,
+        score: 99_000,
+        achievements: [],
+      },
+    ],
+    guilds: [{ guildId: 'g1', name: 'Keepers', memberCount: 4, cardCount: 80, score: 1500 }],
+    weekly: {
+      weekStart: '2026-10-12T00:00:00.000Z',
+      weekEnd: '2026-10-19T00:00:00.000Z',
+      resetInMs: 3 * 86_400_000 + 4 * 3_600_000,
+      totalPlayers: 40,
+      players: [weeklyRow(1, 'Ada', 2000), weeklyRow(2, 'Bo', 1500)],
+      me: null,
+      lastWeek: null,
+      ...overrides,
+    },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.userId = 'me';
+});
+afterEach(cleanup);
+
+describe('formatReset', () => {
+  it('shows days and hours, then hours and minutes, then minutes', () => {
+    expect(formatReset(3 * 86_400_000 + 4 * 3_600_000)).toBe('3d 4h');
+    expect(formatReset(5 * 3_600_000 + 20 * 60_000)).toBe('5h 20m');
+    expect(formatReset(12 * 60_000)).toBe('12m');
+  });
+});
+
+describe('LeaderboardView', () => {
+  it('opens on this week with the reset countdown and the reward rules', async () => {
+    mocks.getLeaderboard.mockResolvedValue(board());
+    render(<LeaderboardView />);
+    const weekly = await screen.findByRole('region', { name: 'Weekly players' });
+    expect(weekly.textContent).toContain('Resets in 3d 4h');
+    expect(within(weekly).getByText('Ada')).toBeTruthy();
+    expect(weekly.textContent).toContain('500 / 300 / 200');
+    expect(weekly.textContent).toContain('500 per duel won');
+    expect(weekly.textContent).toContain('What you own does not count');
+    expect(screen.queryByRole('region', { name: 'Hall of Fame' })).toBeNull();
+  });
+
+  it('shows my standing, projected reward, last week and my neighbours below the top', async () => {
+    mocks.getLeaderboard.mockResolvedValue(
+      board({
+        players: [
+          weeklyRow(1, 'Ada', 2000),
+          weeklyRow(30, 'Cy', 400),
+          weeklyRow(31, 'Me', 380, 'me'),
+        ],
+        me: { rank: 31, score: 380, total: 40, projectedCoins: 50, pointsToNextRank: 21 },
+        lastWeek: { weekKey: '2026-10-05', rank: 4, score: 1200, coins: 150 },
+      }),
+    );
+    render(<LeaderboardView />);
+    const weekly = await screen.findByRole('region', { name: 'Weekly players' });
+    expect(weekly.textContent).toContain('You are #31 of 40 with 380 points, 21 to pass');
+    expect(weekly.textContent).toContain('you would earn 50 WikiCoins');
+    expect(weekly.textContent).toContain('Last week you finished #4 with 1,200 points');
+    expect(weekly.textContent).toContain('earned 150 WikiCoins');
+    expect(within(weekly).getByText('You')).toBeTruthy();
+    // A gap marker separates the top from the viewer's neighbourhood.
+    expect(within(weekly).getAllByText('...').length).toBe(1);
+  });
+
+  it('invites a signed-in player with no points to get on the board', async () => {
+    mocks.getLeaderboard.mockResolvedValue(board());
+    render(<LeaderboardView />);
+    const weekly = await screen.findByRole('region', { name: 'Weekly players' });
+    expect(weekly.textContent).toContain('No points yet this week');
+  });
+
+  it('shows no personal panels when signed out', async () => {
+    mocks.userId = null;
+    mocks.getLeaderboard.mockResolvedValue(board());
+    render(<LeaderboardView />);
+    const weekly = await screen.findByRole('region', { name: 'Weekly players' });
+    expect(weekly.textContent).not.toContain('You are');
+    expect(weekly.textContent).not.toContain('No points yet');
+  });
+
+  it('switches to the Hall of Fame and explains the all-time score', async () => {
+    mocks.getLeaderboard.mockResolvedValue(board());
+    render(<LeaderboardView />);
+    await screen.findByRole('region', { name: 'Weekly players' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Hall of Fame' }));
+    const fame = screen.getByRole('region', { name: 'Hall of Fame' });
+    expect(within(fame).getByText('OldTimer')).toBeTruthy();
+    expect(fame.textContent).toContain('It never resets');
+    expect(screen.queryByRole('region', { name: 'Weekly players' })).toBeNull();
+  });
+
+  it('keeps the other boards when the weekly board is unavailable', async () => {
+    mocks.getLeaderboard.mockResolvedValue({ ...board(), weekly: null });
+    render(<LeaderboardView />);
+    const weekly = await screen.findByRole('region', { name: 'Weekly players' });
+    expect(weekly.textContent).toContain('unavailable');
+    expect(screen.getByRole('region', { name: 'Top guilds' })).toBeTruthy();
+  });
+
+  it('reports a failed load', async () => {
+    mocks.getLeaderboard.mockRejectedValue(new Error('Boom'));
+    render(<LeaderboardView />);
+    expect((await screen.findByRole('alert')).textContent).toBe('Boom');
+  });
+});

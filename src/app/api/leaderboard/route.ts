@@ -3,22 +3,35 @@
  * ---------------------------------------------------------------------------
  * `GET /api/leaderboard` - top players and top guilds by score.
  *
- * Public: rankings are the game's shop window. Score = collection power +
- * duel-win bounty per player, summed per guild. See `lib/guilds.ts` for the
- * formula and `lib/server/guilds.ts` for the candidate bound.
+ * Public: rankings are the game's shop window. `players` is the all-time
+ * Hall of Fame (collection power + duel-win bounty), `guilds` the weekly guild
+ * board, and `weekly` the weekly players board (activity points, reset every
+ * Monday) with the signed-in viewer's own standing. See `lib/guilds.ts` and
+ * `lib/weekly-board.ts`.
  */
 
 import { NextResponse } from 'next/server';
 
+import { getCurrentUserId } from '@/lib/auth/session';
 import { getLeaderboard } from '@/lib/server/guilds';
+import { getWeeklyPlayerBoard } from '@/lib/server/player-weekly';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const board = await getLeaderboard();
-    return NextResponse.json(board);
+    const viewerId = await getCurrentUserId();
+    const [board, weekly] = await Promise.all([
+      getLeaderboard(),
+      // A failure here must not take the whole page down: the other boards
+      // still load and the view shows the weekly board as unavailable.
+      getWeeklyPlayerBoard(viewerId).catch((error: unknown) => {
+        console.error('[leaderboard] weekly board failed:', error);
+        return null;
+      }),
+    ]);
+    return NextResponse.json({ ...board, weekly });
   } catch (error) {
     console.error('[leaderboard] failed:', error);
     return NextResponse.json({ error: 'Could not load the leaderboard.' }, { status: 500 });

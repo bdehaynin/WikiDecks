@@ -9,11 +9,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { settleGuildWeek } from '@/lib/server/guild-weekly';
+import { settlePlayerWeek } from '@/lib/server/player-weekly';
 import { GET, POST } from './route';
 
 vi.mock('@/lib/server/guild-weekly', () => ({ settleGuildWeek: vi.fn() }));
+vi.mock('@/lib/server/player-weekly', () => ({ settlePlayerWeek: vi.fn() }));
 
 const mockedReset = vi.mocked(settleGuildWeek);
+const mockedPlayers = vi.mocked(settlePlayerWeek);
 
 const SETTLED = {
   week: '2026-10-05',
@@ -31,6 +34,12 @@ function tick(method: 'GET' | 'POST', secret?: string): Request {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv('CRON_SECRET', '');
+  mockedPlayers.mockResolvedValue({
+    alreadySettled: false,
+    week: '2026-10-05',
+    participants: 3,
+    coins: 650,
+  });
 });
 
 afterEach(() => {
@@ -61,7 +70,13 @@ describe('GET /api/cron/guild-monthly-reset', () => {
 
     const res = await GET(tick('GET', 's3cret'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(expect.objectContaining({ week: '2026-10-05' }));
+    expect(await res.json()).toEqual(
+      expect.objectContaining({
+        week: '2026-10-05',
+        players: expect.objectContaining({ participants: 3, coins: 650 }),
+      }),
+    );
+    expect(mockedPlayers).toHaveBeenCalledOnce();
   });
 
   it('replays settled months instead of paying twice', async () => {

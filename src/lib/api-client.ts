@@ -1588,11 +1588,41 @@ export function postGuildMessage(
 }
 
 /** Top players and top guilds. */
-export function getLeaderboard(): Promise<{
+export interface WeeklyPlayerRow {
+  rank: number;
+  userId: string;
+  username: string;
+  avatar: string | null;
+  avatarCard: AvatarCardView | null;
+  score: number;
+}
+
+export interface WeeklyPlayerBoard {
+  weekStart: string;
+  weekEnd: string;
+  resetInMs: number;
+  totalPlayers: number;
+  /** Top of the board, then the viewer's neighbours when they rank lower. */
+  players: WeeklyPlayerRow[];
+  me: {
+    rank: number;
+    score: number;
+    total: number;
+    projectedCoins: number;
+    pointsToNextRank: number | null;
+  } | null;
+  lastWeek: { weekKey: string; rank: number; score: number; coins: number } | null;
+}
+
+export interface LeaderboardResponse {
   players: LeaderboardPlayer[];
   guilds: LeaderboardGuild[];
-}> {
-  return request<{ players: LeaderboardPlayer[]; guilds: LeaderboardGuild[] }>('/api/leaderboard');
+  /** Null when the weekly board could not be loaded. */
+  weekly: WeeklyPlayerBoard | null;
+}
+
+export function getLeaderboard(): Promise<LeaderboardResponse> {
+  return request<LeaderboardResponse>('/api/leaderboard');
 }
 
 // ---------------------------------------------------------------------------
