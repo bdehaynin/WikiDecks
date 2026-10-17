@@ -6,7 +6,7 @@ import { Eye, EyeOff, Puzzle, Shield, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
-import { hasHolographicBorder, STANDARD_VARIANT, type CardVariant } from '@/lib/cards/variants';
+import { hasHolographicBorder, normalizeCardVariant, type CardVariant } from '@/lib/cards/variants';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
 import { CARD_ARTWORK_SIZES } from '@/lib/card-artwork';
 import { HOLO_BORDER, rarityStyle } from '@/lib/rarity-styles';
@@ -181,19 +181,12 @@ export function WikiCard({
   size = 'md',
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
-  const treatment = variant ?? card.variant ?? STANDARD_VARIANT;
+  const treatment = normalizeCardVariant(variant ?? card.variant);
   const selectable = typeof onSelect === 'function';
 
-  // Full art spans the artwork across the whole face: the image becomes
-  // the background and every glyph sits on a scrim, so contrast holds
-  // (white on an 85%-black gradient foot clears WCAG AA) no matter how
-  // bright the source photo is. Shiny inverts the photo and sweeps a foil
-  // sheen across the frame; the two treatments compose freely.
-  const fullArt = treatment.isFullArt;
   const shiny = treatment.isShiny;
-  // Holographic border: full art, shiny, or base rarity SR and above. The
-  // ring/shadow accent comes from the per-tier map; the shimmer sweep below
-  // reuses the foil keyframes with the tier's own glow colour.
+  // Keep existing rarity border decoration and shiny treatment.
+  // The future illustrated-card holo printing has not been introduced.
   const holo = hasHolographicBorder(card.rarity, treatment);
   // Moderation preference: blur flagged card photos until the player opts
   // out globally or peeks at this one ("Click to reveal" toggles per
@@ -268,21 +261,17 @@ export function WikiCard({
         className,
       )}
     >
-      {/* Zoomed rarity backplate: full-bleed at 180% under everything on
-          standard printings (full art keeps its photo ground). Scaling past
-          the edges keeps the texture from reading as a flat wash. */}
-      {fullArt ? null : (
-        <div
-          aria-hidden
-          data-testid="card-backplate"
-          className="absolute inset-0 scale-[1.8]"
-          style={{
-            backgroundImage: `url("${cardBackgroundUrl(card.rarity)}")`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-          }}
-        />
-      )}
+      {/* Rarity backplate shared by every printing. */}
+      <div
+        aria-hidden
+        data-testid="card-backplate"
+        className="absolute inset-0 scale-[1.8]"
+        style={{
+          backgroundImage: `url("${cardBackgroundUrl(card.rarity)}")`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+      />
       {/* Holographic shimmer sweep in the tier's glow colour (CSS var,
           so one overlay serves every tier); the ring/shadow accent on the
           frame comes from the per-tier map above. */}
@@ -294,15 +283,10 @@ export function WikiCard({
           className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-[linear-gradient(115deg,transparent_30%,var(--rarity-glow)_50%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
         />
       ) : null}
-      {/* Photo band: a hard 45% split, no gradient - a flat 20%-black bed
-          seating the photo against the backplate. Full-art printings span
-          the whole face instead. */}
+      {/* Artwork occupies the upper 45% on all cards. */}
       <div
         data-testid="card-artwork"
-        className={cn(
-          'overflow-hidden',
-          fullArt ? 'absolute inset-0 z-20' : 'absolute inset-x-0 top-0 z-20 h-[45%] bg-black/20',
-        )}
+        className="absolute inset-x-0 top-0 z-20 h-[45%] overflow-hidden bg-black/20"
       >
         {card.imageUrl ? (
           <Image
@@ -318,19 +302,9 @@ export function WikiCard({
             )}
           />
         ) : (
-          // Full-art printings without a photo fall back to the tier's own
-          // background asset (not the grey placeholder), so the face keeps
-          // its rarity identity; the scrim below preserves readability.
-          <ArtworkFallback label={card.displayTitle} rarity={fullArt ? card.rarity : undefined} />
+          <ArtworkFallback label={card.displayTitle} />
         )}
 
-        {fullArt ? (
-          <div
-            aria-hidden
-            data-testid="full-art-scrim"
-            className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/25"
-          />
-        ) : null}
         {shiny ? (
           <div
             aria-hidden
@@ -381,22 +355,12 @@ export function WikiCard({
         </div>
       </div>
 
-      {/* Text plate: the lower 55%, absolutely positioned on standard
-          printings (full art keeps its in-flow transparent overlay over the
-          spacer). Slim, tight padding; the 55%-black overlay plus white
-          shadowed glyphs holds WCAG AA on every asset. */}
-      {fullArt ? <div aria-hidden className="h-[45%] w-full" /> : null}
+      {/* Text and stats retain the standard lower 55% plate. */}
       <div
         data-testid="card-body"
-        className={cn(
-          fullArt
-            ? 'relative z-30 flex flex-1 flex-col bg-transparent'
-            : 'absolute inset-x-0 bottom-0 top-[45%] z-20 flex flex-col',
-        )}
+        className="absolute inset-x-0 bottom-0 top-[45%] z-20 flex flex-col"
       >
-        {fullArt ? null : (
-          <div aria-hidden data-testid="card-body-scrim" className="absolute inset-0 bg-black/55" />
-        )}
+        <div aria-hidden data-testid="card-body-scrim" className="absolute inset-0 bg-black/55" />
         <div className="relative flex min-h-0 flex-1 flex-col px-2.5 pb-2.5 pt-1.5">
           <h3
             ref={titleRef}
@@ -455,15 +419,6 @@ export function WikiCard({
 export function VariantBadges({ treatment }: { treatment: CardVariant }) {
   return (
     <>
-      {treatment.isFullArt ? (
-        <span
-          data-testid="variant-full-art"
-          title="Full-art printing"
-          className="rounded-md bg-amber-400 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-black shadow-sm"
-        >
-          FULL ART
-        </span>
-      ) : null}
       {treatment.isShiny ? (
         <span
           data-testid="variant-shiny"
@@ -477,37 +432,8 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
   );
 }
 
-/**
- * Neutral puzzle-piece fallback shared by both card faces when Wikipedia
- * has no artwork for the article. Standard printings render a transparent
- * grey wash so the tier backplate shows through; full-art printings pass
- * their `rarity` so the face renders the tier's own background asset
- * instead - the dark overlay (plus the full-art scrim above it) keeps the
- * glyph and title readable.
- */
-export function ArtworkFallback({ label, rarity }: { label: string; rarity?: RarityTier }) {
-  if (rarity !== undefined) {
-    return (
-      <div
-        aria-label={`No artwork available for ${label}`}
-        role="img"
-        data-testid="artwork-fallback-rarity"
-        className="relative flex h-full items-center justify-center overflow-hidden"
-        style={{
-          backgroundImage: `url("${cardBackgroundUrl(rarity)}")`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }}
-      >
-        <div aria-hidden className="absolute inset-0 bg-black/45" />
-        <Puzzle
-          className="relative h-14 w-14 text-white/85 [filter:drop-shadow(0_1px_6px_rgba(0,0,0,0.8))]"
-          strokeWidth={1.5}
-          aria-hidden
-        />
-      </div>
-    );
-  }
+/** Neutral artwork placeholder; the standard rarity backplate remains behind it. */
+export function ArtworkFallback({ label }: { label: string }) {
   return (
     <div
       aria-label={`No artwork available for ${label}`}

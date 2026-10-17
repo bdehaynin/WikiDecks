@@ -47,7 +47,7 @@ describe('groupCopies', () => {
     expect(groups[0]?.representative.userCardId).toBe('a');
   });
 
-  it('splits distinct treatments into separate cells', () => {
+  it('stacks retired Full Art with standard copies and keeps shiny separate', () => {
     const groups = groupCopies(
       [
         copy('a', 'c-1'),
@@ -57,8 +57,8 @@ describe('groupCopies', () => {
       ],
       KEYS,
     );
-    expect(groups).toHaveLength(4);
-    expect(groups.map((group) => group.copies.length)).toEqual([1, 1, 1, 1]);
+    expect(groups).toHaveLength(3);
+    expect(groups.map((group) => group.copies.length)).toEqual([2, 1, 1]);
   });
 
   it('prefers an unlocked copy as representative', () => {
