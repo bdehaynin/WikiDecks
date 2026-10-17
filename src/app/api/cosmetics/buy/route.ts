@@ -15,7 +15,8 @@ import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { buyCosmetic } from '@/lib/server/cosmetics';
-import { getAppUrl, getStripe, STRIPE_CURRENCY } from '@/lib/stripe';
+import { getAppUrl, getStripe } from '@/lib/stripe';
+import { resolveCharge } from '@/lib/server/charge-currency';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,9 +31,9 @@ export async function POST(request: Request) {
     return fail('You must be signed in to buy cosmetics.', 401);
   }
 
-  let body: { cosmeticId?: unknown };
+  let body: { cosmeticId?: unknown; currency?: unknown; expectedMinor?: unknown };
   try {
-    body = (await request.json()) as { cosmeticId?: unknown };
+    body = (await request.json()) as typeof body;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -59,15 +60,16 @@ export async function POST(request: Request) {
         await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: customerId } });
       }
       const appUrl = getAppUrl(request.url);
+      const charge = await resolveCharge(item.priceCents, body.currency, body.expectedMinor);
       const session = await stripe.checkout.sessions.create({
         mode: 'payment',
-        adaptive_pricing: { enabled: true },
+        adaptive_pricing: { enabled: charge.currency === 'USD' },
         customer: customerId,
         line_items: [
           {
             price_data: {
-              currency: STRIPE_CURRENCY,
-              unit_amount: item.priceCents,
+              currency: charge.currency.toLowerCase(),
+              unit_amount: charge.minor,
               product_data: { name: `WikiDecks - ${item.name} (cosmetic)` },
             },
             quantity: 1,

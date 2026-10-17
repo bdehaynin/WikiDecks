@@ -51,7 +51,7 @@ export function StandardBoostersPanel({
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
 }) {
-  const { formatPrice } = usePrices();
+  const { formatPrice, formatUsd, chargeFor } = usePrices();
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
@@ -149,7 +149,12 @@ export function StandardBoostersPanel({
     setIsRecharging(true);
     setError(null);
     try {
-      const session = await startCheckout('packs');
+      const session = await startCheckout(
+        'packs',
+        undefined,
+        undefined,
+        chargeFor(PACK_RECHARGE_PRICE_CENTS),
+      );
       if (!session.url) throw new Error('Checkout started but returned no URL.');
       window.location.href = session.url;
     } catch (cause) {
@@ -196,7 +201,7 @@ export function StandardBoostersPanel({
                 href="/pro"
                 className="mt-3 inline-block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-amber-950 transition-transform hover:scale-[1.01]"
               >
-                Upgrade to PRO ({formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month)
+                Upgrade to PRO ({formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month)
               </Link>
             </div>
           )}

@@ -180,6 +180,9 @@ describe('StandardBoostersPanel exhausted state', () => {
     expect(cta.textContent).toContain('$1.99');
     fireEvent.click(cta);
     await act(async () => {});
-    expect(mockedCheckout).toHaveBeenCalledWith('packs');
+    expect(mockedCheckout).toHaveBeenCalledWith('packs', undefined, undefined, {
+      currency: 'USD',
+      expectedMinor: 199,
+    });
   });
 });

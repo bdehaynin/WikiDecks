@@ -66,7 +66,7 @@ const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
 const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
 
 export function SettingsView() {
-  const { formatPrice } = usePrices();
+  const { formatPrice, formatUsd, chargeFor } = usePrices();
   const { data: session, status, update } = useSession();
   const { coins, tier, isPro, refresh } = usePlayer();
   const { notify } = useToast();
@@ -128,11 +128,11 @@ export function SettingsView() {
   }
 
   const buyBundle = useCallback(
-    async (bundleId: string) => {
+    async (bundleId: string, priceCents: number) => {
       if (pendingCheckout) return;
       setPendingCheckout(bundleId);
       try {
-        const checkout = await startCheckout('coins', bundleId, '/settings');
+        const checkout = await startCheckout('coins', bundleId, '/settings', chargeFor(priceCents));
         if (!checkout.url) throw new Error('Checkout started but returned no URL.');
         window.location.href = checkout.url;
       } catch (cause) {
@@ -141,7 +141,7 @@ export function SettingsView() {
         setPendingCheckout(null);
       }
     },
-    [pendingCheckout, notify],
+    [pendingCheckout, notify, chargeFor],
   );
 
   if (status === 'loading') {
@@ -251,7 +251,7 @@ export function SettingsView() {
           <li>Full 30-day market history and price charts</li>
         </ul>
         <p className="text-sm text-slate-400">
-          {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month · billed by Stripe. Cancel in
+          {formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month · billed by Stripe. Cancel in
           the customer portal.
         </p>
         <button
@@ -296,7 +296,7 @@ export function SettingsView() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void buyBundle(bundle.id)}
+                  onClick={() => void buyBundle(bundle.id, bundle.priceCents)}
                   disabled={pendingCheckout !== null}
                   className="btn-primary"
                 >

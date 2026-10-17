@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { countryCurrency, localeCurrency, localPrice, parseExchangeRates } from './local-prices';
+import {
+  chargeAmount,
+  countryCurrency,
+  localeCurrency,
+  localPrice,
+  parseExchangeRates,
+} from './local-prices';
 
-describe('local price estimates', () => {
+describe('local prices', () => {
   it('uses explicit regions without inventing a country from language alone', () => {
     expect(localeCurrency('en-CA')).toBe('CAD');
     expect(localeCurrency('en-AU')).toBe('AUD');
@@ -13,16 +19,24 @@ describe('local price estimates', () => {
     expect(countryCurrency('ZZ')).toBeUndefined();
   });
 
-  it('converts EUR reference rates into USD rates and labels estimates', () => {
+  it('converts EUR reference rates into USD rates and shows exact amounts', () => {
     const data = parseExchangeRates(
       "<Cube time='2026-10-13'><Cube currency='USD' rate='1.2'/><Cube currency='CAD' rate='1.8'/><Cube currency='JPY' rate='180'/></Cube>",
       Date.parse('2026-10-14'),
     );
     expect(data.rates).toEqual({ EUR: 1 / 1.2, USD: 1, CAD: 1.5, JPY: 150 });
-    expect(localPrice(799, 'CAD', data.rates)).toBe('≈ CA$11.99 CAD');
-    expect(localPrice(799, 'JPY', data.rates)).toBe('≈ ¥1,199 JPY');
+    expect(localPrice(799, 'CAD', data.rates)).toBe('CA$11.99 CAD');
+    expect(localPrice(799, 'JPY', data.rates)).toBe('¥1,199 JPY');
     expect(localPrice(799, 'USD', data.rates)).toBe('$7.99 USD');
     expect(localPrice(799, 'EUR', data.rates, 'fr-FR')).toContain('6,66');
+  });
+
+  it('charges exactly what it shows, in the currency minor unit', () => {
+    const rates = { USD: 1, CAD: 1.4166, JPY: 150, IDR: 16000 };
+    expect(chargeAmount(199, 'CAD', rates)).toEqual({ currency: 'CAD', minor: 282 });
+    expect(localPrice(199, 'CAD', rates)).toBe('CA$2.82 CAD');
+    expect(chargeAmount(199, 'JPY', rates)).toEqual({ currency: 'JPY', minor: 299 });
+    expect(chargeAmount(199, 'IDR', rates)).toEqual({ currency: 'USD', minor: 199 });
   });
 
   it('falls back to USD for unavailable or invalid rates', () => {
