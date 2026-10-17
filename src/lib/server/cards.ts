@@ -38,7 +38,8 @@ import { createRandom, hashSeed } from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
 import { ensureCatalogueDerivedData } from './catalogue-maintenance';
 import { CARD_FACE_SELECT } from './card-face-select';
-import { LANDING_CARD_TITLES, selectLandingCards } from '@/lib/landing-cards';
+import { LANDING_CARD_TITLES, selectLandingShowcase } from '@/lib/landing-cards';
+import landingSnapshot from '@/data/landing-cards.json';
 import type { CardProfile } from '@/lib/wikipedia';
 import { getEnvironmentCardProfiles as getCardProfiles } from './environment-card-profiles';
 
@@ -272,19 +273,33 @@ export async function getCatalogueCards(limit: number): Promise<CardCollection> 
 }
 
 /** Curated marketing cards with genuine catalogue rarities, independent of popularity ranking. */
-export async function getLandingCards(): Promise<DisplayCard[]> {
-  if (!(await isDatabaseAvailable())) return [];
+export async function getLandingCards(): Promise<{
+  carousel: DisplayCard[];
+  features: DisplayCard[];
+}> {
+  // Public card faces verified on 2026-10-17, using the active source index.
+  // This editorial fallback keeps Preview and Production consistent even
+  // before every selected article has been created in both databases.
+  const fallback = landingSnapshot.map((row) =>
+    rowToDisplayCard({
+      ...row,
+      rarity: row.rarity as RarityTier,
+      isFavorite: false,
+      acquiredAt: null,
+    }),
+  );
+  if (!(await isDatabaseAvailable())) return selectLandingShowcase(fallback);
   try {
     const rows = await prisma.card.findMany({
-      where: { wikiTitle: { in: [...LANDING_CARD_TITLES] }, isSensitive: false },
+      where: { wikiTitle: { in: [...LANDING_CARD_TITLES] } },
       select: CARD_FACE_SELECT,
     });
-    return selectLandingCards(
-      rows.map((row) => rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null })),
-    );
+    const byTitle = new Map(fallback.map((card) => [card.wikiTitle, card]));
+    for (const row of rows)
+      byTitle.set(row.wikiTitle, rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null }));
+    return selectLandingShowcase([...byTitle.values()]);
   } catch {
-    // Omit the showcase rather than substitute an unreviewed subject or fabricated rarity.
-    return [];
+    return selectLandingShowcase(fallback);
   }
 }
 

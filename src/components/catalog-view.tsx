@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { BookOpen, Heart, Loader2, Search, Sparkles } from 'lucide-react';
+import { BookOpen, Loader2, Search, Sparkles } from 'lucide-react';
 
 import {
   discoverCard,
@@ -26,8 +26,7 @@ import {
   type WikipediaSuggestionView,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
-import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import { RARITY_TEXT } from '@/lib/rarity-styles';
+import { type RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -36,7 +35,7 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { EmptyState } from './empty-state';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { RarityFilters } from './rarity-filters';
+import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
 import { IndexedCatalogView } from './indexed-catalog-view';
 
 const PAGE_LIMIT = 60;
@@ -49,8 +48,6 @@ export function CatalogView() {
   const [cards, setCards] = useState<PurchasedCard[]>([]);
   const [countByRarity, setCountByRarity] = useState<Record<string, number>>({});
   const [totalCount, setTotalCount] = useState(0);
-  const [catalogueCount, setCatalogueCount] = useState(0);
-  const [sourceArticleCount, setSourceArticleCount] = useState<number | null>(null);
   const [sourceIndex, setSourceIndex] = useState<CatalogueSourceStats['index']>();
   const [suggestions, setSuggestions] = useState<WikipediaSuggestionView[]>([]);
   const [discovering, setDiscovering] = useState<string | null>(null);
@@ -62,14 +59,12 @@ export function CatalogView() {
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
   const [sort, setSort] = useState<CatalogueSort>('rarity');
   const [wishlistOnly, setWishlistOnly] = useState(false);
-  const [createdOnly, setCreatedOnly] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void getCatalogueSourceStats()
-      .then(({ articleCount, index }) => {
+      .then(({ index }) => {
         if (!cancelled) {
-          setSourceArticleCount(articleCount);
           setSourceIndex(index);
         }
       })
@@ -96,10 +91,6 @@ export function CatalogView() {
           offset: nextOffset,
         });
         if (id !== requestId.current) return;
-        setCatalogueCount(
-          result.catalogueCount ??
-            Object.values(result.countByRarity).reduce((sum, count) => sum + count, 0),
-        );
         setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
         setCountByRarity(result.countByRarity);
         setTotalCount(result.totalCount);
@@ -141,103 +132,11 @@ export function CatalogView() {
     }
   }
 
-  if (sourceIndex?.browseReady && !createdOnly)
-    return (
-      <IndexedCatalogView
-        onWishlist={() => {
-          setWishlistOnly(true);
-          setCreatedOnly(true);
-        }}
-      />
-    );
+  if (sourceIndex?.browseReady) return <IndexedCatalogView />;
 
   return (
     <div className="space-y-6">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
-        {sourceIndex?.browseReady ? (
-          <button
-            className="btn-ghost"
-            onClick={() => {
-              setWishlistOnly(false);
-              setCreatedOnly(false);
-            }}
-          >
-            Browse all indexed articles
-          </button>
-        ) : (
-          <span />
-        )}
-        <button
-          type="button"
-          onClick={() => setWishlistOnly((value) => !value)}
-          disabled={!session?.user}
-          aria-pressed={wishlistOnly}
-          aria-label="Show wishlist only"
-          title={
-            session?.user ? 'Show cards on your wishlist' : 'Sign in to filter your wishlist'
-          }
-          className={cn(
-            'btn-ghost',
-            wishlistOnly && 'border-rose-400/50 bg-rose-400/10 text-rose-300',
-          )}
-        >
-          <Heart className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />{' '}
-          Wishlist
-        </button>
-      </div>
-      <section className="panel p-4" aria-label="Catalog statistics">
-        {sourceArticleCount !== null || sourceIndex ? (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-surface-border pb-4">
-            <div>
-              <p className="font-mono text-3xl font-bold tabular-nums tracking-tight text-white sm:text-4xl">
-                {formatNumber(sourceArticleCount ?? sourceIndex!.eligibleArticles)}
-              </p>
-              <p className="mt-1 text-sm text-slate-300">
-                {sourceArticleCount !== null
-                  ? 'English Wikipedia articles to explore'
-                  : 'Eligible Wikipedia articles indexed'}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {sourceIndex
-                  ? `${formatNumber(sourceIndex.eligibleArticles)} eligible articles indexed by rarity.`
-                  : 'Discover articles to add new cards to the catalog.'}
-              </p>
-            </div>
-            <a
-              href="https://en.wikipedia.org/wiki/Special:Statistics"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm text-emerald-400 transition-colors hover:text-emerald-300"
-            >
-              Wikipedia statistics <span aria-hidden>↗</span>
-            </a>
-          </div>
-        ) : null}
-        <dl className="flex flex-wrap gap-x-5 gap-y-2">
-          {RARITY_TIERS.map((tier) => (
-            <div key={tier} className="flex items-baseline gap-1.5">
-              <dt className={cn('text-xs font-medium', RARITY_TEXT[tier])}>
-                {RARITY_LABELS[tier]}
-              </dt>
-              <dd className="font-mono text-sm font-bold tabular-nums text-white">
-                {formatNumber(sourceIndex?.countByRarity[tier] ?? countByRarity[tier] ?? 0)}
-              </dd>
-            </div>
-          ))}
-          <div className="flex items-baseline gap-1.5">
-            <dt className="text-xs font-medium text-slate-400">Cards in catalog</dt>
-            <dd className="font-mono text-sm font-bold tabular-nums text-white">
-              {formatNumber(catalogueCount)}
-            </dd>
-          </div>
-        </dl>
-        {sourceIndex ? (
-          <p className="mt-3 text-xs text-slate-500">
-            Source rarity counts use human pageviews from {sourceIndex.windowStart} to{' '}
-            {sourceIndex.windowEnd}. Cards are created as articles are discovered.
-          </p>
-        ) : null}
-      </section>
+      <CatalogStatistics counts={countByRarity} total={totalCount} busy={isLoading} />
 
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -270,7 +169,10 @@ export function CatalogView() {
             <option value="def-asc">Defense: lowest first</option>
           </select>
         </div>
-        <RarityFilters
+        <CatalogFilterBar
+          wishlistOnly={wishlistOnly}
+          canWishlist={Boolean(session?.user)}
+          onWishlist={() => setWishlistOnly((value) => !value)}
           selected={rarities}
           onClear={() => setRarities(new Set())}
           onToggle={(tier) =>

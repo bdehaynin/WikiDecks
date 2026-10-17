@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { DisplayCard } from './card-types';
-import { selectLandingCards } from './landing-cards';
+import {
+  LANDING_CARD_SELECTION,
+  LANDING_FEATURE_TITLES,
+  selectLandingCards,
+  selectLandingShowcase,
+} from './landing-cards';
 import { RARITY_TIERS, type RarityTier } from './scoring';
+import snapshot from '@/data/landing-cards.json';
 
-function card(wikiTitle: string, rarity: RarityTier): DisplayCard {
+function card(
+  wikiTitle: string,
+  rarity: RarityTier,
+  extra: Partial<DisplayCard> = {},
+): DisplayCard {
   return {
     id: wikiTitle,
     wikiTitle,
@@ -22,38 +32,111 @@ function card(wikiTitle: string, rarity: RarityTier): DisplayCard {
     isFavorite: false,
     acquiredAt: null,
     degraded: [],
+    ...extra,
   };
 }
 
+const RARITY_BY_TITLE: Record<string, RarityTier> = {
+  'Blue-throated hillstar': 'COMMON',
+  'NGC 3718': 'COMMON',
+  'North Pennines': 'PC',
+  'Venice Simplon-Orient-Express': 'RARE',
+  'Coral reef': 'SUPER_RARE',
+  Violin: 'SUPER_RARE',
+  Parthenon: 'ULTRA_RARE',
+  Zeus: 'ULTRA_RARE',
+  'Mona Lisa': 'LEGENDARY',
+  'Albert Einstein': 'LEGENDARY',
+  'Cyllene (horse)': 'PC',
+  Clownfish: 'SUPER_RARE',
+  Cleopatra: 'LEGENDARY',
+  Glacier: 'SUPER_RARE',
+  'Mary Anning': 'SUPER_RARE',
+  'TVR Tuscan Speed Six': 'RARE',
+  Jellyfish: 'ULTRA_RARE',
+  'The Great Wave off Kanagawa': 'ULTRA_RARE',
+  Croissant: 'ULTRA_RARE',
+  'Periodic table': 'LEGENDARY',
+  'Golden Gate Bridge': 'ULTRA_RARE',
+  Meteora: 'SUPER_RARE',
+  Sushi: 'ULTRA_RARE',
+  'Antikythera mechanism': 'ULTRA_RARE',
+};
+
+function fixtureCards(): DisplayCard[] {
+  return Object.entries(RARITY_BY_TITLE).map(([title, rarity]) => card(title, rarity));
+}
+
 describe('curated landing cards', () => {
-  it('interleaves every available rarity without altering real stats or filling with popular subjects', () => {
-    const titles = [
-      'Yellow-throated woodpecker',
-      'Blue-eyed black lemur',
-      'Haleakalā National Park',
-      'Coral reef',
-      'Saturn',
-      'Moon',
-    ];
-    const originals = titles.map((title, i) => card(title, RARITY_TIERS[i]!));
-    const result = selectLandingCards([
-      card('Donald Trump', 'LEGENDARY'),
-      ...[...originals].reverse(),
-      card('Jupiter', 'LEGENDARY'),
-      card('Aurora', 'ULTRA_RARE'),
-      card('Glacier', 'SUPER_RARE'),
-    ]);
-    expect(result.slice(0, 6).map((value) => value.rarity)).toEqual(RARITY_TIERS);
+  it('has verified illustrated public data for all 24 distinct showcase slots', () => {
+    const cards = snapshot.map((row) =>
+      card(row.wikiTitle, row.rarity as RarityTier, {
+        imageUrl: row.customImageUrl ?? row.imageUrl,
+        isSensitive: row.isSensitive,
+      }),
+    );
+    const { carousel, features } = selectLandingShowcase(cards);
+    expect(carousel).toHaveLength(12);
+    expect(features).toHaveLength(12);
+    expect(new Set([...carousel, ...features].map((entry) => entry.wikiTitle)).size).toBe(24);
+    for (const tier of RARITY_TIERS)
+      expect(carousel.filter((entry) => entry.rarity === tier)).toHaveLength(2);
+    expect([...carousel, ...features].every((entry) => entry.imageUrl && !entry.isSensitive)).toBe(
+      true,
+    );
+  });
+  it('shows exactly two illustrated cards per rarity with no matching neighbors, including the loop', () => {
+    const result = selectLandingCards(fixtureCards(), () => 0.42);
+    expect(result).toHaveLength(12);
+    expect(result.map((value) => value.rarity).sort()).toEqual(
+      RARITY_TIERS.flatMap((rarity) => [rarity, rarity]).sort(),
+    );
+    for (let index = 0; index < result.length; index += 1) {
+      expect(result[index]?.rarity).not.toBe(result[(index + 1) % result.length]?.rarity);
+    }
     expect(result.map((value) => value.wikiTitle)).not.toContain('Donald Trump');
-    originals.forEach((original) => expect(result).toContain(original));
-    expect(result.filter((value) => value.rarity === 'LEGENDARY')).toHaveLength(2);
+    expect(result.find((value) => value.wikiTitle === 'Parthenon')?.rarity).toBe('ULTRA_RARE');
   });
 
-  it('omits missing artwork and sensitive cards even on the editorial shortlist', () => {
-    const sensitive = { ...card('Moon', 'LEGENDARY'), isSensitive: true };
-    const noArt = { ...card('Saturn', 'ULTRA_RARE'), imageUrl: null };
+  it('randomizes the order without changing the selected cards or rarity counts', () => {
+    const cards = fixtureCards();
+    const first = selectLandingCards(cards, () => 0.2);
+    const second = selectLandingCards(cards, () => 0.8);
+    expect(first.map((value) => value.wikiTitle).sort()).toEqual(
+      second.map((value) => value.wikiTitle).sort(),
+    );
+    expect(first.map((value) => value.rarity)).not.toEqual(second.map((value) => value.rarity));
+  });
+
+  it('omits missing artwork and sensitive cards', () => {
     const allowed = card('Coral reef', 'SUPER_RARE');
-    expect(selectLandingCards([sensitive, noArt, allowed])).toEqual([allowed]);
+    const rows = [
+      card('Blue-throated hillstar', 'COMMON', { imageUrl: null }),
+      card('NGC 3718', 'COMMON', { isSensitive: true }),
+      allowed,
+    ];
+    expect(selectLandingCards(rows)).toEqual([allowed]);
     expect(selectLandingCards([])).toEqual([]);
+  });
+
+  it('keeps carousel and feature subjects distinct and shows all feature slots when available', () => {
+    const rows = fixtureCards();
+    const { carousel, features } = selectLandingShowcase(rows);
+    const all = [...carousel, ...features];
+    expect(carousel).toHaveLength(12);
+    expect(features).toHaveLength(LANDING_FEATURE_TITLES.length);
+    expect(new Set(all.map((value) => value.wikiTitle)).size).toBe(all.length);
+    expect(new Set(all.map((value) => value.rarity))).toEqual(new Set(RARITY_TIERS));
+  });
+
+  it('keeps the carousel editorial, uses only one bird, and excludes plants', () => {
+    expect(LANDING_CARD_SELECTION.some((entry) => /plant|tree/i.test(entry.group))).toBe(false);
+    expect(LANDING_CARD_SELECTION.map((entry) => entry.title)).not.toContain('Lonicera tatarica');
+    expect(LANDING_CARD_SELECTION.map((entry) => entry.title)).not.toContain('Juniperus communis');
+    expect(LANDING_CARD_SELECTION.filter((entry) => entry.group === 'birds')).toHaveLength(1);
+    for (const rejected of ['Donald Trump', 'Athena', 'Tough Call', 'Kitakami Mountains']) {
+      expect(LANDING_CARD_SELECTION.map((entry) => entry.title)).not.toContain(rejected);
+      expect(LANDING_FEATURE_TITLES).not.toContain(rejected);
+    }
   });
 });

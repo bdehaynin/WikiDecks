@@ -86,43 +86,24 @@ afterEach(() => {
 });
 
 describe('CatalogView paging', () => {
-  it('shows full indexed rarity populations without confusing them with minted totals', async () => {
-    vi.mocked(getCatalogueSourceStats).mockResolvedValue({
-      articleCount: 7_123_456,
-      index: {
-        eligibleArticles: 6_801_873,
-        windowStart: '2026-09-01',
-        windowEnd: '2026-09-30',
-        countByRarity: {
-          COMMON: 4_000_000,
-          PC: 1_000_000,
-          RARE: 700_000,
-          SUPER_RARE: 250_000,
-          ULTRA_RARE: 47_000,
-          LEGENDARY: 3000,
-        },
-      },
-    });
+  it('shows matching counts rather than overriding them with the global index', async () => {
+    vi.mocked(getCatalogueSourceStats).mockResolvedValue({ articleCount: 7_123_456 });
     mockedCatalogue.mockResolvedValue({
       ...EMPTY_BOARD,
       catalogueCount: 2246,
-      countByRarity: { LEGENDARY: 8 },
+      totalCount: 3,
+      countByRarity: { LEGENDARY: 2, RARE: 1 },
     });
     render(<CatalogView />);
-    expect(await screen.findByText('3,000')).toBeTruthy();
-    expect(screen.getByText('6,801,873 eligible articles indexed by rarity.')).toBeTruthy();
-    expect(await screen.findByText('2,246')).toBeTruthy();
+    expect(await screen.findByText('3 cards found')).toBeTruthy();
+    expect(screen.queryByText('2,246')).toBeNull();
+    expect(screen.queryByText('7,123,456')).toBeNull();
+    const wishlist = screen.getByRole('button', { name: 'Wishlist' });
     expect(
-      screen.getByText(/Source rarity counts use human pageviews from 2026-09-01/),
+      wishlist
+        .closest('[aria-label="Catalog filters"]')
+        ?.querySelector('[aria-label="Rarity filter"]'),
     ).toBeTruthy();
-  });
-  it('distinguishes the full Wikipedia library from minted catalog cards', async () => {
-    mockedCatalogue.mockResolvedValue({ ...EMPTY_BOARD, catalogueCount: 2246 });
-    render(<CatalogView />);
-    expect(await screen.findByText('7,123,456')).toBeTruthy();
-    expect(screen.getByText('English Wikipedia articles to explore')).toBeTruthy();
-    expect(await screen.findByText('2,246')).toBeTruthy();
-    expect(screen.getByText('Cards in catalog')).toBeTruthy();
   });
 
   it('keeps browsing available when Wikipedia statistics fail', async () => {

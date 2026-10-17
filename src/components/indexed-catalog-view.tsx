@@ -2,20 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Heart, Loader2, Search } from 'lucide-react';
+import { Loader2, Search } from 'lucide-react';
 import type { DisplayCard } from '@/lib/card-types';
 import type {
   IndexedCatalogueArticle,
   IndexedCataloguePage,
   IndexedCatalogueSort,
 } from '@/lib/catalogue-browse';
-import { discoverCard, errorMessage, toDisplayCard } from '@/lib/api-client';
-import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { discoverCard, errorMessage, getCatalogue, toDisplayCard } from '@/lib/api-client';
+import { RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { formatNumber } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { WikiCard } from './wiki-card';
-import { RarityFilters } from './rarity-filters';
+import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { ModalShell } from './modal-shell';
@@ -45,10 +45,11 @@ function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
   };
 }
 
-export function IndexedCatalogView({ onWishlist }: { onWishlist: () => void }) {
+export function IndexedCatalogView() {
   const { data: session } = useSession();
   const { isPro } = usePlayer();
   const [search, setSearch] = useState('');
+  const [wishlistOnly, setWishlistOnly] = useState(false);
   const q = useDebouncedValue(search);
   const [sort, setSort] = useState<IndexedCatalogueSort>('rarity');
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
@@ -61,23 +62,54 @@ export function IndexedCatalogView({ onWishlist }: { onWishlist: () => void }) {
   const [opening, setOpening] = useState<number | null>(null);
   const requestId = useRef(0);
   const openingId = useRef(0);
-  const effectiveSort = q.trim() && sort.startsWith('atk') ? 'name-asc' : sort;
+  const effectiveSort = !wishlistOnly && q.trim() && sort.startsWith('atk') ? 'name-asc' : sort;
   const load = useCallback(
     async (cursor: string | null = null) => {
       const id = ++requestId.current;
       setBusy(true);
       setError(null);
       try {
-        const params = new URLSearchParams({
-          q,
-          sort: effectiveSort,
-          rarities: [...rarities].join(','),
-          limit: '60',
-        });
-        if (cursor) params.set('cursor', cursor);
-        const response = await fetch(`/api/catalog/index?${params}`, { cache: 'no-store' });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? 'Could not load the catalog.');
+        let result: IndexedCataloguePage;
+        if (wishlistOnly) {
+          const offset = cursor ? Number(cursor) : 0;
+          const saved = await getCatalogue({
+            q,
+            sort: effectiveSort,
+            rarities: [...rarities],
+            wishlistOnly: true,
+            limit: 60,
+            offset,
+          });
+          result = {
+            snapshotId: 'wishlist',
+            totalCount: saved.totalCount,
+            countByRarity: saved.countByRarity as IndexedCataloguePage['countByRarity'],
+            articles: saved.cards.map((card, index) => ({
+              pageId: offset + index + 1,
+              wikiTitle: card.wikiTitle,
+              rarity: card.rarity,
+              atk: card.atk,
+              pageviews: card.pageviews,
+              card,
+            })),
+            nextCursor:
+              offset + saved.cards.length < saved.totalCount
+                ? String(offset + saved.cards.length)
+                : null,
+          };
+        } else {
+          const params = new URLSearchParams({
+            q,
+            sort: effectiveSort,
+            rarities: [...rarities].join(','),
+            limit: '60',
+          });
+          if (cursor) params.set('cursor', cursor);
+          const response = await fetch(`/api/catalog/index?${params}`, { cache: 'no-store' });
+          result = await response.json();
+          if (!response.ok)
+            throw new Error((result as { error?: string }).error ?? 'Could not load the catalog.');
+        }
         if (id !== requestId.current) return;
         setPage(result);
         setArticles((previous) => (cursor ? [...previous, ...result.articles] : result.articles));
@@ -87,7 +119,7 @@ export function IndexedCatalogView({ onWishlist }: { onWishlist: () => void }) {
         if (id === requestId.current) setBusy(false);
       }
     },
-    [q, effectiveSort, rarities],
+    [q, effectiveSort, rarities, wishlistOnly],
   );
   useEffect(() => {
     setArticles([]);
@@ -131,30 +163,11 @@ export function IndexedCatalogView({ onWishlist }: { onWishlist: () => void }) {
   }
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-400">Browse every eligible article in the pack pool.</p>
-        <button className="btn-ghost" onClick={onWishlist}>
-          <Heart className="h-4 w-4" aria-hidden /> Wishlist
-        </button>
-      </div>
-      <section className="panel space-y-3 p-4" aria-label="Full catalog statistics">
-        <p className="text-3xl font-bold tabular-nums text-white">
-          {page ? formatNumber(Object.values(page.countByRarity).reduce((a, b) => a + b, 0)) : '…'}{' '}
-          <span className="text-base font-normal text-slate-400">
-            {q ? 'matching articles' : 'eligible articles'}
-          </span>
-        </p>
-        <dl className="flex flex-wrap gap-x-5 gap-y-2">
-          {[...RARITY_TIERS].reverse().map((tier) => (
-            <div key={tier} className="flex gap-2">
-              <dt className={RARITY_TEXT[tier]}>{RARITY_LABELS[tier]}</dt>
-              <dd className="font-mono text-white">
-                {formatNumber(page?.countByRarity[tier] ?? 0)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      <CatalogStatistics
+        counts={page?.countByRarity ?? {}}
+        total={page?.totalCount ?? 0}
+        busy={busy || (!page && !error)}
+      />
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap gap-3">
           <label className="relative min-w-0 flex-1 basis-48">
@@ -163,7 +176,9 @@ export function IndexedCatalogView({ onWishlist }: { onWishlist: () => void }) {
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-white"
               type="search"
               aria-label="Search article titles"
-              placeholder="Search article titles from the beginning…"
+              placeholder={
+                wishlistOnly ? 'Search your wishlist…' : 'Search article titles from the beginning…'
+              }
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -177,7 +192,7 @@ export function IndexedCatalogView({ onWishlist }: { onWishlist: () => void }) {
             <option value="rarity">Rarity</option>
             <option value="name-asc">Name: A–Z</option>
             <option value="name-desc">Name: Z–A</option>
-            {!q.trim() ? (
+            {wishlistOnly || !q.trim() ? (
               <>
                 <option value="atk-desc">Attack: highest first</option>
                 <option value="atk-asc">Attack: lowest first</option>
@@ -185,7 +200,10 @@ export function IndexedCatalogView({ onWishlist }: { onWishlist: () => void }) {
             ) : null}
           </select>
         </div>
-        <RarityFilters
+        <CatalogFilterBar
+          wishlistOnly={wishlistOnly}
+          canWishlist={Boolean(session?.user)}
+          onWishlist={() => setWishlistOnly((value) => !value)}
           selected={rarities}
           onClear={() => setRarities(new Set())}
           onToggle={(tier) =>
@@ -224,7 +242,7 @@ export function IndexedCatalogView({ onWishlist }: { onWishlist: () => void }) {
       ) : null}
       <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
         {articles.map((article) => (
-          <li key={article.pageId}>
+          <li key={article.card?.id ?? article.pageId}>
             <WikiCard card={indexedCard(article)} onSelect={() => void open(article)} />
           </li>
         ))}

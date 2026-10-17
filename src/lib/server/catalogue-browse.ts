@@ -182,10 +182,13 @@ export async function browseCatalogue(options: {
   });
   const page = candidates.slice(0, limit);
   const last = page.at(-1);
+  const filteredCountByRarity = Object.fromEntries(
+    RARITY_TIERS.map((tier) => [tier, tiers.includes(tier) ? countByRarity[tier] : 0]),
+  ) as Record<RarityTier, number>;
   return {
     snapshotId: index.id,
-    countByRarity,
-    totalCount: tiers.reduce((sum, tier) => sum + countByRarity[tier], 0),
+    countByRarity: filteredCountByRarity,
+    totalCount: Object.values(filteredCountByRarity).reduce((sum, count) => sum + count, 0),
     articles: page.map(({ row, tier }) => ({
       pageId: row[1],
       wikiTitle: row[2],
