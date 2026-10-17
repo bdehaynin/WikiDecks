@@ -17,7 +17,7 @@
  * itself), which resets the cooldown for the next pack.
  *
  * Call to action (modelled on the Wiki Masters pull screen): an Open
- * action, the stock counter, a full-width restock button and, for FREE
+ * action, the stock counter, a full-width restock button (only at 0 packs) and, for FREE
  * players, a PRO card listing what the subscription unlocks. The pack art
  * itself is the carousel above. Open stays on screen at 0/10 (disabled) so
  * the page never jumps.
@@ -217,16 +217,18 @@ export function StandardBoostersPanel({
             )}
           </button>
           <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
-          <button
-            type="button"
-            onClick={() => void recharge()}
-            disabled={isRecharging}
-            className="w-full rounded-xl bg-emerald-500 px-4 py-3.5 text-base font-bold text-white transition-transform hover:scale-[1.01] disabled:opacity-50"
-          >
-            {isRecharging
-              ? 'Redirecting…'
-              : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
-          </button>
+          {stock.boosters <= 0 ? (
+            <button
+              type="button"
+              onClick={() => void recharge()}
+              disabled={isRecharging}
+              className="w-full rounded-xl bg-emerald-500 px-4 py-3.5 text-base font-bold text-white transition-transform hover:scale-[1.01] disabled:opacity-50"
+            >
+              {isRecharging
+                ? 'Redirecting…'
+                : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
+            </button>
+          ) : null}
           {isPro ? null : <ProCard price={formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))} />}
         </>
       )}

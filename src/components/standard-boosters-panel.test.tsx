@@ -144,8 +144,13 @@ describe('StandardBoostersPanel exhausted state', () => {
     expect(open.disabled).toBe(true);
   });
 
-  it('always offers the restock, with the exact price and no approximation', async () => {
+  it('offers the restock only at 0 packs, with the exact price and no approximation', async () => {
     mockedBoosters.mockResolvedValue(stock(4, 300_000));
+    const { unmount } = render(<StandardBoostersPanel />);
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: /restock 10 packs/i })).toBeNull();
+    unmount();
+    mockedBoosters.mockResolvedValue(stock(0, 300_000));
     render(<StandardBoostersPanel />);
     await act(async () => {});
     const cta = screen.getByRole('button', { name: /restock 10 packs/i });
