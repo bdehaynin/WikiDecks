@@ -12,7 +12,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { parseThemePreference, ThemeProvider, ThemeSelector } from './theme-provider';
+import {
+  parseThemePreference,
+  ThemeProvider,
+  ThemeSelector,
+  ThemeToggleButton,
+} from './theme-provider';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -72,5 +77,21 @@ describe('ThemeSelector', () => {
     expect(screen.getByRole('radio', { name: /dark/i }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('radio', { name: /light/i }));
     expect(screen.getByRole('radio', { name: /light/i }).getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('ThemeToggleButton', () => {
+  it('flips between dark and light with one tap and persists it', () => {
+    render(
+      <ThemeProvider>
+        <ThemeToggleButton />
+      </ThemeProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(window.localStorage.getItem('wikidex-theme')).toBe('light');
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(window.localStorage.getItem('wikidex-theme')).toBe('dark');
   });
 });
