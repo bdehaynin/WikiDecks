@@ -66,7 +66,6 @@ import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { TradeUpPanel } from './trade-up-panel';
-import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import { CollectionOrganizer } from './collection-organizer';
 import { groupCopies } from '@/lib/collection-groups';
@@ -78,7 +77,7 @@ const PAGE_LIMIT = 50;
 export function CollectionView() {
   const { data: session, status } = useSession();
   const { colors: tagColors } = useTagColors();
-  const { coins, setCoins } = usePlayer();
+  const { setCoins } = usePlayer();
 
   const [search, setSearch] = useState('');
   const [pageIndex, setPageIndex] = useState(0);
@@ -455,13 +454,6 @@ export function CollectionView() {
             )}
             {multiSelect ? 'Exit selection' : 'Select multiple'}
           </button>
-          <span className="flex items-center gap-1.5 text-slate-400">
-            <WikicoinIcon />
-            <span className="font-mono tabular-nums text-white">
-              {coins === null ? '-' : formatNumber(coins)}
-            </span>
-            <span className="text-xs text-slate-500">WikiCoins</span>
-          </span>
         </div>
       </div>
 

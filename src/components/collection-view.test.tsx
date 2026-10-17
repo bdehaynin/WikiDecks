@@ -61,6 +61,11 @@ beforeEach(() => {
   });
   mocks.discard.mockResolvedValue({ discarded: 72, coinsCredited: 72, coins: 82 });
 });
+it('does not repeat the WikiCoins balance beside the collection selection controls', async () => {
+  render(<CollectionView />);
+  expect(await screen.findByRole('button', { name: 'Select multiple' })).toBeTruthy();
+  expect(screen.queryByText('WikiCoins')).toBeNull();
+});
 async function openConfirmation() {
   render(<CollectionView />);
   const button = screen.getByRole('button', { name: 'Discard non-favorite Commons' });
