@@ -4,11 +4,20 @@
  * Shared modal frame: dimmed backdrop, titled panel, close button. Two
  * presentations: the centered panel (auction modals) and the mobile
  * bottom-sheet (profile photo flows).
+ *
+ * Rendered through a portal to `document.body` rather than in place. A
+ * `fixed inset-0` overlay is normally pinned to the viewport, but any
+ * ancestor with a `transform`, `filter` or `backdrop-filter` (the `.panel`
+ * utility carries `backdrop-blur-sm`) becomes its containing block instead,
+ * shrinking the "fullscreen" overlay down to that ancestor's own box and
+ * letting unrelated content stack on top of it. Portaling out from under
+ * whatever called this sidesteps the ancestor chain entirely.
  */
 
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
@@ -83,7 +92,7 @@ export function ModalShell({
       if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, []);
-  return (
+  return createPortal(
     <div
       className={cn(
         'fixed inset-0 z-[60] flex bg-black/70',
@@ -132,6 +141,7 @@ export function ModalShell({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
