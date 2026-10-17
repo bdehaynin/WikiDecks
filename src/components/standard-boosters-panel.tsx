@@ -17,8 +17,8 @@
  * itself), which resets the cooldown for the next pack.
  *
  * Call to action (modelled on the Wiki Masters pull screen): an Open
- * action, the stock counter, a full-width restock button (only at 0 packs) and, for FREE
- * players, a PRO card listing what the subscription unlocks. The pack art
+ * action, the stock counter, a full-width restock button and, for FREE players, a PRO card listing what the subscription unlocks (both only
+ * at 0 packs). The pack art
  * itself is the carousel above. Open stays on screen at 0/10 (disabled) so
  * the page never jumps.
  */
@@ -229,7 +229,9 @@ export function StandardBoostersPanel({
                 : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
             </button>
           ) : null}
-          {isPro ? null : <ProCard price={formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))} />}
+          {stock.boosters <= 0 && !isPro ? (
+            <ProCard price={formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))} />
+          ) : null}
         </>
       )}
 

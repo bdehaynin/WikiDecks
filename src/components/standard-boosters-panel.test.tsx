@@ -172,6 +172,13 @@ describe('StandardBoostersPanel exhausted state', () => {
     expect(cta.getAttribute('href')).toBe('/pro');
   });
 
+  it('shows the PRO card only at 0 packs', async () => {
+    mockedBoosters.mockResolvedValue(stock(4, 300_000, 10));
+    render(<StandardBoostersPanel />);
+    await act(async () => {});
+    expect(screen.queryByRole('region', { name: /wikidecks pro/i })).toBeNull();
+  });
+
   it('hides the PRO card for PRO members', async () => {
     mockedBoosters.mockResolvedValue(stock(0, 170_000, 3));
     render(<StandardBoostersPanel />);
