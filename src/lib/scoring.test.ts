@@ -34,8 +34,8 @@ describe('WikiMasters attack', () => {
     ['ULTRA_RARE', 9000],
     ['LEGENDARY', 10000],
   ] as const)('caps %s at %i', (rarity, cap) => {
-    expect(computeAtk(100000, rarity)).toBe(cap);
     expect(computeAtk(1000000, rarity)).toBe(cap);
+    expect(computeAtk(10000000, rarity)).toBe(cap);
   });
   it('caps Common at 2,500 after the shared base cap', () => expect(computeAtk(1000000, 'COMMON')).toBe(2500));
   it('caps the common base before applying the rarity multiplier', () => expect(computeAtk(1000000, 'RARE')).toBe(6000));

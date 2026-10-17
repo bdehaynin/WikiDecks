@@ -1,6 +1,6 @@
 # Card scoring and reference mechanics audit
 
-Research started 12 October and resumed 13 October 2026. This report distinguishes source-confirmed WikiDecks behavior, visible WikiMasters behavior, public client constants, and mathematical reconstruction. No existing card stats were retuned or migrated.
+Research started 12 October and resumed 13 October 2026. This report distinguishes source-confirmed WikiDecks behavior, visible WikiMasters behavior, public client constants, and mathematical reconstruction. The latest formula implementation is recorded in the 17 October update at the end of this document; the earlier sections preserve the original audit.
 
 ## What WikiDecks currently computes
 
@@ -109,7 +109,7 @@ Recommended sequence:
 4. Update all stored card stats together with power sorting, stat explanations, battle snapshots, economy assumptions and meaningful tests. Freeze auction/listing snapshots and active-match stats so rebalancing does not change already agreed transactions or attacks halfway through a match.
 5. Show users a concise explanation: article length sets attack, article sourcing/integration sets defense, readership sets rarity. Avoid representing reference counts or category counts as a guarantee of factual accuracy.
 
-No stat implementation or persisted data was changed in this research. Existing scoring tests were run separately from battle tests; this does not constitute a live rebalance or production load test.
+Historical note: the initial research did not change stat code or stored data. The 17 October update below changes the implementation but does not re-stat a live database; this is not a production rebalance or load test.
 
 ## Implemented balance update — 2026-10-17
 
