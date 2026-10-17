@@ -212,7 +212,6 @@ export function WikiCard({
   useEffect(() => {
     if (
       size !== 'lg' ||
-      !card.indexedOnly ||
       card.extract?.trim() ||
       loadedArticleText.trim()
     )
@@ -245,10 +244,10 @@ export function WikiCard({
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [card.extract, card.indexedOnly, loadedArticleText, size]);
+  }, [card.extract, loadedArticleText, size]);
 
   useEffect(() => {
-    if (!shouldLoadArticleText || !card.indexedOnly || card.extract?.trim() || loadedArticleText) return;
+    if (!shouldLoadArticleText || card.extract?.trim() || loadedArticleText) return;
     let cancelled = false;
     void getCatalogueArticleExtract(card.wikiTitle)
       .then(({ extract }) => {
@@ -260,7 +259,7 @@ export function WikiCard({
     return () => {
       cancelled = true;
     };
-  }, [card.extract, card.indexedOnly, card.wikiTitle, loadedArticleText, shouldLoadArticleText]);
+  }, [card.extract, card.wikiTitle, loadedArticleText, shouldLoadArticleText]);
 
   // Body copy: the article lead when the backend has loaded it, the
   // one-line summary until then (older rows predate the column).
