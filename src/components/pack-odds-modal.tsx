@@ -72,6 +72,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
           title="How does it work?"
           onClose={() => setOpen(false)}
           wide
+          inContent
           className="text-left"
         >
           <p className="text-sm leading-relaxed text-slate-400">
