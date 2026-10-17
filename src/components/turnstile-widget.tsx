@@ -25,7 +25,7 @@ export const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_S
 // no-op, so keep that test-only badge out of the interface.
 const isTurnstileTestKey = TURNSTILE_SITE_KEY === '1x00000000000000000000AA';
 const unavailableChallenge = async (): Promise<string> => {
-  throw new Error('Security verification is unavailable. Please try again later.');
+  throw new Error('Pack openings are temporarily unavailable. Please try again later.');
 };
 
 /** False in local development (no site key): the server bypasses verification. */
@@ -83,7 +83,7 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
   const requestTurnstileToken = useCallback(() => {
     if (!isTurnstileConfigured) {
       return Promise.reject(
-        new Error('Security verification is unavailable. Please try again later.'),
+        new Error('Pack openings are temporarily unavailable. Please try again later.'),
       );
     }
     if (resolveRef.current) {
@@ -101,7 +101,7 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
         rejectRef.current = null;
         executeIssuedRef.current = false;
         setIsChecking(false);
-        rejectPending?.(new Error('Security check timed out. Please try again.'));
+        rejectPending?.(new Error('The security check took too long. Please try again.'));
       }, 120_000);
       const finish = () => window.clearTimeout(timeout);
       const originalResolve = resolveRef.current;
@@ -135,10 +135,10 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
     executeIssuedRef.current = false;
     if (error) reject?.(error);
     else if (token) resolve?.(token);
-    else reject?.(new Error('Security check expired. Please try again.'));
+    else reject?.(new Error('Your security check expired. Please try again.'));
   }, []);
 
-  useEffect(() => () => rejectRef.current?.(new Error('Security check was cancelled.')), []);
+  useEffect(() => () => rejectRef.current?.(new Error('The security check was cancelled.')), []);
 
   return (
     <ChallengeContext.Provider value={{ requestTurnstileToken }}>
@@ -154,13 +154,12 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
         >
           {isChecking ? (
             <section
-              aria-label="Quick security check"
+              aria-label="Pack opening security check"
               className="panel flex w-full max-w-md flex-col items-center gap-3 p-6 text-center shadow-2xl"
             >
               <h2 className="text-base font-bold text-white">Quick security check</h2>
               <p role="status" className="text-sm text-slate-300">
-                We occasionally check browsers to protect pack openings. Please complete this check
-                to continue.
+                Complete this check to continue opening packs.
               </p>
               <div
                 className={
@@ -184,7 +183,7 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
                   onSuccess={(token) => settle(token)}
                   onExpire={() => settle(null)}
                   onError={() =>
-                    settle(null, new Error('Security check failed. Please try again.'))
+                    settle(null, new Error('We couldn’t complete the security check. Please try again.'))
                   }
                 />
               </div>

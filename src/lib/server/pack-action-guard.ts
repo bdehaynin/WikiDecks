@@ -62,7 +62,7 @@ export async function guardPackAction({
       allowed: false,
       status: 429,
       code: 'PACK_RATE_LIMITED',
-      message: 'Too many pack actions. Please wait a minute and try again.',
+      message: 'You’ve opened packs too quickly. Please wait one minute before trying again.',
     };
   }
 
@@ -76,7 +76,7 @@ export async function guardPackAction({
       allowed: false,
       status: 503,
       code: 'TURNSTILE_UNAVAILABLE',
-      message: 'Security verification is temporarily unavailable. Please try again later.',
+      message: 'Pack openings are temporarily unavailable. Please try again later.',
     };
   }
 
@@ -85,7 +85,7 @@ export async function guardPackAction({
       allowed: false,
       status: 428,
       code: 'TURNSTILE_REQUIRED',
-      message: 'Complete a quick browser security check to continue.',
+      message: 'Please complete the security check to continue opening packs.',
     };
   }
 
@@ -95,7 +95,7 @@ export async function guardPackAction({
       allowed: false,
       status: 403,
       code: 'TURNSTILE_FAILED',
-      message: 'Bot verification failed. Complete the challenge and try again.',
+      message: 'We couldn’t verify the security check. Please try again.',
     };
   }
 
