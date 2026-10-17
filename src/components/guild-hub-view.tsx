@@ -425,10 +425,10 @@ export function GuildHubDashboard({
           <details className="text-sm text-slate-400">
             <summary className="cursor-pointer">How it works</summary>
             <p className="mt-2">
-              The board resets every Monday at 00:00 UTC. Each duel win earns 500 points, auction sales earn 1
-              point per WikiCoin, and card gifts earn points by rarity: Common 100 · Uncommon 200 ·
-              Rare 300 · Super Rare 500 · Ultra Rare 1,000 · Legendary 2,000. The top three guilds
-              earn 100, 50, or 25 WikiCoins per member.
+              The board resets every Monday at 00:00 UTC. Each duel win earns 500 points, and auction sales earn 1
+              point per WikiCoin. Gifted cards earn points by rarity: Common 100 · Uncommon 200 · Rare 300 ·
+              Super Rare 500 · Ultra Rare 1,000 · Legendary 2,000. Collection power doesn't affect the score.
+              The top three guilds earn 100, 50, and 25 WikiCoins per member, respectively.
             </p>
           </details>
           <ol className="space-y-3">

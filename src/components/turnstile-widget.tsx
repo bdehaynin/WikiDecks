@@ -157,9 +157,9 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
               aria-label="Pack opening check"
               className="panel flex w-full max-w-md flex-col items-center gap-3 p-6 text-center shadow-2xl"
             >
-              <h2 className="text-base font-bold text-white">Quick check to keep packs fair</h2>
+              <h2 className="text-base font-bold text-white">Keep pack openings fair</h2>
               <p role="status" className="text-sm text-slate-300">
-                Please complete this quick check to help keep pack openings fair.
+                Complete this quick check to continue.
               </p>
               <div
                 className={

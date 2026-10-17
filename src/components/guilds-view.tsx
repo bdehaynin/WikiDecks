@@ -94,7 +94,7 @@ export function GuildsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Join a guild</h2>
+          <h2 className="text-lg font-semibold text-white">Find a guild</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Sign in to find a guild, meet other collectors, and play together.
           </p>
