@@ -76,7 +76,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
         <p className="mx-auto mt-1 max-w-xl text-sm text-slate-400">
           Top up WikiCoins for packs and auctions, or go PRO for{' '}
           <span className="font-mono tabular-nums text-white">
-            <LocalPrice usd cents={Math.round(PRO_PRICE_USD_MONTHLY * 100)} />
+            <LocalPrice cents={Math.round(PRO_PRICE_USD_MONTHLY * 100)} />
             /month
           </span>{' '}
           and unlock every perk below. Payments are processed by Stripe - card details never touch

@@ -28,12 +28,15 @@ let attempt: {
 } | null;
 const createSession = vi.fn();
 const retrieveSession = vi.fn();
+const expireSession = vi.fn();
 const listSubscriptions = vi.fn();
 const retrieveSubscription = vi.fn();
 const retrievePrice = vi.fn();
 const stripe = {
   prices: { retrieve: retrievePrice },
-  checkout: { sessions: { create: createSession, retrieve: retrieveSession } },
+  checkout: {
+    sessions: { create: createSession, retrieve: retrieveSession, expire: expireSession },
+  },
   subscriptions: { list: listSubscriptions, retrieve: retrieveSubscription },
 } as unknown as Stripe;
 const input = {
@@ -65,6 +68,7 @@ beforeEach(() => {
     active: true,
     currency: 'usd',
     unit_amount: 799,
+    product: 'prod_pro',
     livemode: false,
     recurring: { interval: 'month', interval_count: 1 },
   });
@@ -154,6 +158,46 @@ describe('persistent PRO checkout generations', () => {
     createSession.mockClear();
     expect((await getOrCreateProCheckout(input)).kind).toBe('processing');
     expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it('bills in the shown local currency on the same product, without adaptive pricing', async () => {
+    const result = await getOrCreateProCheckout({
+      ...input,
+      charge: { currency: 'CAD', minor: 1132 },
+    });
+    expect(result.kind).toBe('ready');
+    const parameters = createSession.mock.calls[0]![0];
+    expect(parameters.adaptive_pricing).toEqual({ enabled: false });
+    expect(parameters.line_items).toEqual([
+      {
+        price_data: {
+          currency: 'cad',
+          unit_amount: 1132,
+          recurring: { interval: 'month' },
+          product: 'prod_pro',
+        },
+        quantity: 1,
+      },
+    ]);
+  });
+
+  it('retires an unpaid frozen checkout when the shown currency or amount changes', async () => {
+    await getOrCreateProCheckout(input);
+    expect(createSession).toHaveBeenCalledTimes(1);
+    createSession.mockResolvedValueOnce({ id: 'cs2' });
+    retrieveSession.mockImplementation(async (id: string) => ({
+      id,
+      status: 'open',
+      url: `https://checkout.stripe.com/${id}`,
+    }));
+    const result = await getOrCreateProCheckout({
+      ...input,
+      charge: { currency: 'CAD', minor: 1132 },
+    });
+    expect(expireSession).toHaveBeenCalledWith('cs');
+    expect(createSession).toHaveBeenCalledTimes(2);
+    expect(createSession.mock.calls[1]![0].line_items[0].price_data.currency).toBe('cad');
+    expect(result.kind).toBe('ready');
   });
 
   it('replaces an expired session using a new generation', async () => {

@@ -25,38 +25,17 @@ export interface CoinBundle {
 
 export const COIN_BUNDLES: readonly CoinBundle[] = [
   {
-    id: 'coins-1000',
-    coins: 1_000,
-    priceCents: 249,
-    label: '1,000 WikiCoins',
-    blurb: 'Use for packs and auctions.',
-  },
-  {
     id: 'coins-2500',
     coins: 2_500,
-    priceCents: 499,
+    priceCents: 349,
     label: '2,500 WikiCoins',
     blurb: 'Use for packs and auctions.',
   },
   {
     id: 'coins-5000',
     coins: 5_000,
-    priceCents: 899,
+    priceCents: 649,
     label: '5,000 WikiCoins',
-    blurb: 'Use for packs and auctions.',
-  },
-  {
-    id: 'coins-5500',
-    coins: 5_500,
-    priceCents: 999,
-    label: '5,500 WikiCoins',
-    blurb: 'Use for packs and auctions.',
-  },
-  {
-    id: 'coins-13000',
-    coins: 13_000,
-    priceCents: 1999,
-    label: '13,000 WikiCoins',
     blurb: 'Use for packs and auctions.',
   },
 ];

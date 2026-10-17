@@ -44,7 +44,7 @@ function redirectToSession(url: string | null): void {
 }
 
 export function ProCheckout() {
-  const { formatPrice, formatUsd, chargeFor } = usePrices();
+  const { formatPrice, chargeFor } = usePrices();
   const { isPro } = usePlayer();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +72,12 @@ export function ProCheckout() {
 
   const subscribe = () =>
     run('pro', async () => {
-      const session = await startCheckout('pro');
+      const session = await startCheckout(
+        'pro',
+        undefined,
+        undefined,
+        chargeFor(Math.round(PRO_PRICE_USD_MONTHLY * 100)),
+      );
       redirectToSession(session.url);
     });
 
@@ -115,7 +120,7 @@ export function ProCheckout() {
           </h2>
           <p className="mt-1 text-sm text-slate-400">
             <span className="font-mono text-xl tabular-nums text-white">
-              {formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
+              {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
             </span>{' '}
             <span className="text-slate-500">per month. Cancel anytime in billing settings.</span>
           </p>

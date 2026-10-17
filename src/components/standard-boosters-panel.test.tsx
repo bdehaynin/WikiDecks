@@ -160,16 +160,21 @@ describe('StandardBoostersPanel exhausted state', () => {
     expect(stageText()).not.toMatch(/[—–]/);
   });
 
-  it('shows the PRO card with its perks and exact USD price for FREE players', async () => {
+  it('shows the PRO card with its perks and a price, and subscribes through checkout', async () => {
     mockedBoosters.mockResolvedValue(stock(0, 510_000, 10));
+    mockedCheckout.mockResolvedValue({ sessionId: 's-1', url: null });
     render(<StandardBoostersPanel />);
     await act(async () => {});
     const card = screen.getByRole('region', { name: /wikidecks pro/i });
     expect(card.textContent).toContain('every 3 minutes instead of 10');
     expect(card.textContent).toContain('$7.99 USD per month');
     expect(card.textContent).not.toContain('≈');
-    const cta = screen.getByRole('link', { name: /subscribe to pro/i });
-    expect(cta.getAttribute('href')).toBe('/pro');
+    fireEvent.click(within(card).getByRole('button', { name: /subscribe to pro/i }));
+    await act(async () => {});
+    expect(mockedCheckout).toHaveBeenCalledWith('pro', undefined, undefined, {
+      currency: 'USD',
+      expectedMinor: 799,
+    });
   });
 
   it('shows the PRO card only at 0 packs', async () => {

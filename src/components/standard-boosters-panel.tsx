@@ -24,7 +24,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import {
   Gift,
   Gavel,
@@ -63,7 +62,7 @@ export function StandardBoostersPanel({
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
 }) {
-  const { formatPrice, formatUsd, chargeFor } = usePrices();
+  const { formatPrice, chargeFor } = usePrices();
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
@@ -229,9 +228,7 @@ export function StandardBoostersPanel({
                 : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
             </button>
           ) : null}
-          {stock.boosters <= 0 && !isPro ? (
-            <ProCard price={formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))} />
-          ) : null}
+          {stock.boosters <= 0 && !isPro ? <ProCard /> : null}
         </>
       )}
 
@@ -281,7 +278,26 @@ const PRO_PERKS: Array<{ Icon: LucideIcon; lead: string; rest: string }> = [
 ];
 
 /** PRO upsell for FREE players: what it unlocks, the exact USD price, one button. */
-export function ProCard({ price, onSubscribe }: { price: string; onSubscribe?: () => void }) {
+export function ProCard() {
+  const { formatPrice, chargeFor } = usePrices();
+  const { notify } = useToast();
+  const [pending, setPending] = useState(false);
+  const cents = Math.round(PRO_PRICE_USD_MONTHLY * 100);
+  const price = formatPrice(cents);
+
+  async function subscribe() {
+    if (pending) return;
+    setPending(true);
+    try {
+      const session = await startCheckout('pro', undefined, undefined, chargeFor(cents));
+      if (!session.url) throw new Error('Checkout started but no redirect URL was returned.');
+      window.location.href = session.url;
+    } catch (cause) {
+      notify(errorMessage(cause, 'Checkout failed. Please try again.'));
+      setPending(false);
+    }
+  }
+
   return (
     <section
       aria-label="WikiDecks PRO"
@@ -319,13 +335,14 @@ export function ProCard({ price, onSubscribe }: { price: string; onSubscribe?: (
           </span>
         </li>
       </ul>
-      <Link
-        href="/pro"
-        onClick={onSubscribe}
-        className="mt-5 block w-full rounded-xl bg-violet-600 px-4 py-3.5 text-center text-base font-bold text-white transition-transform hover:scale-[1.01] hover:bg-violet-500"
+      <button
+        type="button"
+        onClick={() => void subscribe()}
+        disabled={pending}
+        className="mt-5 block w-full rounded-xl bg-violet-600 px-4 py-3.5 text-center text-base font-bold text-white transition-transform hover:scale-[1.01] hover:bg-violet-500 disabled:opacity-60"
       >
-        Subscribe to PRO
-      </Link>
+        {pending ? 'Opening checkout…' : 'Subscribe to PRO'}
+      </button>
     </section>
   );
 }

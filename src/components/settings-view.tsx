@@ -66,7 +66,7 @@ const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
 const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
 
 export function SettingsView() {
-  const { formatPrice, formatUsd, chargeFor } = usePrices();
+  const { formatPrice, chargeFor } = usePrices();
   const { data: session, status, update } = useSession();
   const { coins, tier, isPro, refresh } = usePlayer();
   const { notify } = useToast();
@@ -117,7 +117,12 @@ export function SettingsView() {
     try {
       const result = isPro
         ? await openBillingPortal('/settings')
-        : await startCheckout('pro', undefined, '/settings');
+        : await startCheckout(
+            'pro',
+            undefined,
+            '/settings',
+            chargeFor(Math.round(PRO_PRICE_USD_MONTHLY * 100)),
+          );
       if (!result.url) throw new Error('Billing returned no URL.');
       window.location.href = result.url;
     } catch (cause) {
@@ -251,7 +256,7 @@ export function SettingsView() {
           <li>Full 30-day market history and price charts</li>
         </ul>
         <p className="text-sm text-slate-400">
-          {formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month · billed by Stripe. Cancel in
+          {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month · billed by Stripe. Cancel in
           the customer portal.
         </p>
         <button
