@@ -99,6 +99,21 @@ export function snoozeInstallPrompt(now: number = Date.now()): void {
   writeLocal(INSTALL_SNOOZED_AT_KEY, String(now));
 }
 
+/** Set once the player declines the notifications prompt; it never returns. */
+export const NOTIFY_DECLINED_KEY = 'wikidecks:pwa-notify-declined';
+
+/** True once the player chose "No thanks" (they can still enable it in Settings). */
+export function hasDeclinedNotifyPrompt(): boolean {
+  if (typeof window === 'undefined') return false;
+  return readLocal(NOTIFY_DECLINED_KEY) === '1';
+}
+
+/** Remember "No thanks" permanently. */
+export function declineNotifyPrompt(): void {
+  if (typeof window === 'undefined') return;
+  writeLocal(NOTIFY_DECLINED_KEY, '1');
+}
+
 /** Fire the on-demand install sheet event. */
 export function openInstallPrompt(): void {
   if (typeof window === 'undefined') return;
