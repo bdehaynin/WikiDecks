@@ -1,8 +1,7 @@
 /**
  * app/api/auctions/create/route.test.ts
  * ---------------------------------------------------------------------------
- * Route tests for the favorite lock on listings: a starred copy is
- * refused at 400 with the shared message, before escrow or cap checks.
+ * Route tests for listing creation: auth and the battle-lock conflict.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,23 +31,9 @@ beforeEach(() => {
   mockedUserId.mockResolvedValue(null);
 });
 
-describe('POST /api/auctions/create favorite lock', () => {
+describe('POST /api/auctions/create', () => {
   it('requires sign-in', async () => {
     expect((await POST(post(LISTING))).status).toBe(401);
-  });
-
-  it('refuses favorited copies at 400 with the lock message', async () => {
-    mockedUserId.mockResolvedValue('u-1');
-    mockedCreate.mockResolvedValue({ kind: 'favorited' } as never);
-    const res = await POST(post(LISTING));
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual(
-      expect.objectContaining({
-        code: 'FAVORITE_LOCKED',
-        error: 'Favorited cards are locked and cannot be traded, sold, or discarded.',
-        userCardId: 'c-1',
-      }),
-    );
   });
 
   it('returns a specific conflict when a copy is fielded in battle', async () => {

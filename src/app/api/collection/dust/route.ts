@@ -7,14 +7,12 @@
  * coin credited together, so a retry can never credit twice for one copy
  * (the second attempt finds nothing and hears 404). Copies locked in an
  * ACTIVE auction or a PENDING trade are refused with 409 - deleting them
- * would strand someone else's escrow. Favorited copies are refused with
- * 400: the star is an explicit lock against accidental loss.
+ * would strand someone else's escrow.
  */
 
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { FAVORITE_LOCK_CODE, FAVORITE_LOCK_MESSAGE } from '@/lib/favorites';
 import { dustUserCard } from '@/lib/server/dusting';
 
 export const runtime = 'nodejs';
@@ -45,8 +43,6 @@ export async function POST(request: Request) {
     switch (result.kind) {
       case 'not_found':
         return fail('Card copy not found.', 404);
-      case 'favorited':
-        return fail(FAVORITE_LOCK_MESSAGE, 400, { code: FAVORITE_LOCK_CODE, userCardId });
       case 'locked':
         return fail(
           result.reason === 'IN_AUCTION'
