@@ -16,14 +16,26 @@
  * is the authority on accrual - the client never increments the count
  * itself), which resets the cooldown for the next pack.
  *
- * At 0/10 the open action gives way to a prominent PRO upgrade card (FREE
- * players only - PRO members already refill every 3 minutes) with the
- * one-time Stripe restock as the secondary action.
+ * Call to action (modelled on the Wiki Masters pull screen): an Open
+ * action, the stock counter, a full-width restock button and, for FREE
+ * players, a PRO card listing what the subscription unlocks. The pack art
+ * itself is the carousel above. Open stays on screen at 0/10 (disabled) so
+ * the page never jumps.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Loader2 } from 'lucide-react';
+import {
+  Gift,
+  Gavel,
+  Layers,
+  LineChart,
+  Loader2,
+  Sparkles,
+  Swords,
+  Timer,
+  type LucideIcon,
+} from 'lucide-react';
 
 import {
   errorMessage,
@@ -100,7 +112,6 @@ export function StandardBoostersPanel({
   }, [now, stock, load]);
 
   const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening;
-  const exhausted = !isLoading && stock !== null && stock.boosters <= 0;
   // PRO members refill every 3 minutes, so the upgrade card is only for
   // FREE players (unknown/absent tier reads as FREE, never hide the upsell).
   const isPro = stock?.refillMinutes === TIER_LIMITS.PRO.freePackCooldownMs / 60_000;
@@ -182,47 +193,12 @@ export function StandardBoostersPanel({
   return (
     <section
       aria-label="Standard booster"
-      className="mx-auto flex w-full max-w-xs flex-col items-center gap-4"
+      className="mx-auto flex w-full max-w-md flex-col items-center gap-4"
     >
       {isLoading || !stock ? (
         <p className="py-6 text-center text-sm text-slate-500" aria-busy="true">
           Checking your stockpile…
         </p>
-      ) : exhausted ? (
-        <>
-          {isPro ? null : (
-            <div className="w-full rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-center">
-              <p className="text-sm font-bold text-amber-300">Out of boosters</p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Go PRO and refill a pack every 3 minutes, claim a daily 15 card PRO pack, and unlock
-                more duels and auctions.
-              </p>
-              <Link
-                href="/pro"
-                className="mt-3 inline-block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-amber-950 transition-transform hover:scale-[1.01]"
-              >
-                Upgrade to PRO ({formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month)
-              </Link>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => void recharge()}
-            disabled={isRecharging}
-            className={
-              isPro
-                ? 'w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-50'
-                : 'w-full rounded-xl px-4 py-2 text-xs font-semibold text-slate-300 ring-1 ring-white/15 transition-colors hover:bg-white/5 disabled:opacity-50'
-            }
-          >
-            {isRecharging
-              ? 'Redirecting…'
-              : isPro
-                ? `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`
-                : `Or restock ${PACK_RECHARGE_PACKS} packs now for ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
-          </button>
-          <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
-        </>
       ) : (
         <>
           <button
@@ -241,6 +217,17 @@ export function StandardBoostersPanel({
             )}
           </button>
           <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
+          <button
+            type="button"
+            onClick={() => void recharge()}
+            disabled={isRecharging}
+            className="w-full rounded-xl bg-emerald-500 px-4 py-3.5 text-base font-bold text-white transition-transform hover:scale-[1.01] disabled:opacity-50"
+          >
+            {isRecharging
+              ? 'Redirecting…'
+              : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
+          </button>
+          {isPro ? null : <ProCard price={formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))} />}
         </>
       )}
 
@@ -259,6 +246,83 @@ export function StandardBoostersPanel({
     if (!stock) return 0;
     return new Date(stock.nextRefillAt).getTime() - now;
   }
+}
+
+const PRO_PERKS: Array<{ Icon: LucideIcon; lead: string; rest: string }> = [
+  {
+    Icon: Timer,
+    lead: 'Packs faster',
+    rest: `a new pack every ${TIER_LIMITS.PRO.freePackCooldownMs / 60_000} minutes instead of ${TIER_LIMITS.FREE.freePackCooldownMs / 60_000}.`,
+  },
+  {
+    Icon: Gift,
+    lead: 'A PRO pack every day',
+    rest: `${TIER_LIMITS.PRO.proDailyPackSize} cards of higher rarity, free once a day.`,
+  },
+  {
+    Icon: Swords,
+    lead: 'More duels',
+    rest: `up to ${TIER_LIMITS.PRO.dailyDuels} battles a day instead of ${TIER_LIMITS.FREE.dailyDuels}.`,
+  },
+  {
+    Icon: Gavel,
+    lead: 'More auctions',
+    rest: `${TIER_LIMITS.PRO.maxActiveAuctions} active auctions instead of ${TIER_LIMITS.FREE.maxActiveAuctions}.`,
+  },
+  {
+    Icon: LineChart,
+    lead: 'Market view',
+    rest: 'sales history, price chart and stats by rarity for every card.',
+  },
+];
+
+/** PRO upsell for FREE players: what it unlocks, the exact USD price, one button. */
+function ProCard({ price }: { price: string }) {
+  return (
+    <section
+      aria-label="WikiDecks PRO"
+      className="w-full rounded-2xl border border-violet-400/30 bg-violet-500/[0.07] p-5"
+    >
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/20 ring-1 ring-inset ring-violet-400/40"
+        >
+          <Sparkles className="h-5 w-5 text-violet-300" />
+        </span>
+        <div>
+          <h2 className="text-lg font-bold text-white">WikiDecks PRO</h2>
+          <p className="mt-1 text-sm leading-relaxed text-slate-400">
+            Unlock faster packs, a daily premium pack, the market view, more duels and more active
+            auctions.
+          </p>
+        </div>
+      </div>
+      <ul className="mt-4 space-y-3 text-sm leading-relaxed text-slate-300">
+        {PRO_PERKS.map(({ Icon, lead, rest }) => (
+          <li key={lead} className="flex items-start gap-3">
+            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden />
+            <span>
+              <strong className="font-semibold text-white">{lead}</strong>, {rest}
+            </span>
+          </li>
+        ))}
+        <li className="flex items-start gap-3">
+          <Layers className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden />
+          <span>
+            <strong className="font-semibold text-white">{price} per month</strong>, billed by
+            Stripe, cancel anytime from billing settings.
+          </span>
+        </li>
+      </ul>
+      <Link
+        href="/pro"
+        className="mt-5 block w-full rounded-xl bg-violet-600 px-4 py-3.5 text-center text-base font-bold text-white transition-transform hover:scale-[1.01] hover:bg-violet-500"
+      >
+        Subscribe to PRO
+      </Link>
+    </section>
+  );
 }
 
 /**

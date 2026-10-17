@@ -133,39 +133,45 @@ describe('StandardBoostersPanel minimalist layout', () => {
 });
 
 describe('StandardBoostersPanel exhausted state', () => {
-  it('badges 0/10 with the refill countdown and replaces the open action', async () => {
+  it('badges 0/10 with the refill countdown and disables Open without removing it', async () => {
     mockedBoosters.mockResolvedValue(stock(0, 510_000));
     render(<StandardBoostersPanel />);
     await act(async () => {});
     expect(screen.getByText(/packs available/i)).toBeTruthy();
     expect(screen.getByText(/next in/i)).toBeTruthy();
     expect(screen.getByText('8:30')).toBeTruthy();
-    // The open action is replaced, not merely dimmed.
-    expect(screen.queryByRole('button', { name: /^open$/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /open standard booster/i })).toBeNull();
+    const open = screen.getByRole('button', { name: /^open$/i }) as HTMLButtonElement;
+    expect(open.disabled).toBe(true);
   });
 
-  it('shows a prominent PRO upgrade CTA at 0/10 for FREE players', async () => {
-    mockedBoosters.mockResolvedValue(stock(0, 510_000, 10));
+  it('always offers the restock, with the exact price and no approximation', async () => {
+    mockedBoosters.mockResolvedValue(stock(4, 300_000));
     render(<StandardBoostersPanel />);
     await act(async () => {});
-    const cta = screen.getByRole('link', { name: /upgrade to pro/i });
-    expect(cta.getAttribute('href')).toBe('/pro');
-    expect(cta.textContent).toContain('$7.99 USD/month');
-    expect(screen.getByText(/out of boosters/i)).toBeTruthy();
-    expect(screen.getByText(/every 3 minutes/i)).toBeTruthy();
-    // The one-time restock stays as the secondary action.
-    expect(screen.getByRole('button', { name: /restock 10 packs/i })).toBeTruthy();
+    const cta = screen.getByRole('button', { name: /restock 10 packs/i });
+    expect(cta.textContent).toContain('$1.99 USD');
+    expect(stageText()).not.toContain('≈');
     // House style: no em/en dashes anywhere in player-facing copy.
     expect(stageText()).not.toMatch(/[—–]/);
   });
 
-  it('hides the PRO upsell for PRO members at 0/10', async () => {
+  it('shows the PRO card with its perks and exact USD price for FREE players', async () => {
+    mockedBoosters.mockResolvedValue(stock(0, 510_000, 10));
+    render(<StandardBoostersPanel />);
+    await act(async () => {});
+    const card = screen.getByRole('region', { name: /wikidecks pro/i });
+    expect(card.textContent).toContain('every 3 minutes instead of 10');
+    expect(card.textContent).toContain('$7.99 USD per month');
+    expect(card.textContent).not.toContain('≈');
+    const cta = screen.getByRole('link', { name: /subscribe to pro/i });
+    expect(cta.getAttribute('href')).toBe('/pro');
+  });
+
+  it('hides the PRO card for PRO members', async () => {
     mockedBoosters.mockResolvedValue(stock(0, 170_000, 3));
     render(<StandardBoostersPanel />);
     await act(async () => {});
-    expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
-    expect(screen.queryByText(/out of boosters/i)).toBeNull();
+    expect(screen.queryByRole('region', { name: /wikidecks pro/i })).toBeNull();
     expect(screen.getByRole('button', { name: /restock 10 packs/i })).toBeTruthy();
   });
 
@@ -175,8 +181,6 @@ describe('StandardBoostersPanel exhausted state', () => {
     render(<StandardBoostersPanel />);
     await act(async () => {});
     const cta = screen.getByRole('button', { name: /restock 10 packs/i });
-    // House style: no em/en dashes anywhere in player-facing copy.
-    expect(cta.textContent).not.toMatch(/[—–]/);
     expect(cta.textContent).toContain('$1.99');
     fireEvent.click(cta);
     await act(async () => {});
