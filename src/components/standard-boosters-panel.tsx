@@ -349,18 +349,14 @@ function StockCounter({
         <span className="text-slate-500"> / {cap}</span>
       </p>
       <p className="text-xs text-slate-500">packs available</p>
-      <p className="text-xs text-slate-400">
-        {full ? (
-          'Full stock'
-        ) : (
-          <>
-            Next in{' '}
-            <span className="font-mono tabular-nums text-emerald-300">
-              {formatCountdownShort(nextRefillInMs)}
-            </span>
-          </>
-        )}
-      </p>
+      {!full ? (
+        <p className="text-xs text-slate-400">
+          Next in{' '}
+          <span className="font-mono tabular-nums text-emerald-300">
+            {formatCountdownShort(nextRefillInMs)}
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 }
