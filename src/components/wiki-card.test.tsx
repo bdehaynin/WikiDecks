@@ -11,6 +11,14 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as ApiClient from '@/lib/api-client';
+
+const apiMocks = vi.hoisted(() => ({ getCatalogueArticleExtract: vi.fn() }));
+vi.mock('@/lib/api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof ApiClient>()),
+  getCatalogueArticleExtract: apiMocks.getCatalogueArticleExtract,
+}));
+
 import type { DisplayCard } from '@/lib/card-types';
 import { ARTWORK_BLUR_KEY } from '@/lib/settings';
 import { WikiCard } from './wiki-card';
@@ -51,6 +59,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe('WikiCard sensitive blur', () => {
@@ -110,6 +119,20 @@ describe('WikiCard body copy', () => {
   it('falls back to the one-liner when the lead is blank whitespace', () => {
     render(<WikiCard card={testCard({ extract: '   ' })} />);
     expect(screen.getByText('Pioneer of computing.')).toBeTruthy();
+  });
+
+  it('loads article text for visible expanded indexed cards', async () => {
+    const lead = 'Ada Lovelace wrote the first published algorithm for a machine.';
+    apiMocks.getCatalogueArticleExtract.mockResolvedValue({ title: 'Ada Lovelace', extract: lead });
+    vi.stubGlobal('IntersectionObserver', undefined);
+    render(<WikiCard card={testCard({ indexedOnly: true })} size="lg" />);
+    expect(await screen.findByText(lead)).toBeTruthy();
+    expect(apiMocks.getCatalogueArticleExtract).toHaveBeenCalledWith('Ada Lovelace');
+  });
+
+  it('does not load article text for compact indexed cards', () => {
+    render(<WikiCard card={testCard({ indexedOnly: true })} size="md" />);
+    expect(apiMocks.getCatalogueArticleExtract).not.toHaveBeenCalled();
   });
 });
 

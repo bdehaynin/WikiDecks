@@ -14,6 +14,7 @@ import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { DisplayCard } from '@/lib/card-types';
 import { cardSummary } from '@/lib/card-summary';
+import { getCatalogueArticleExtract } from '@/lib/api-client';
 import { CardFavoriteButton } from './cards/card-favorite-button';
 
 /**
@@ -195,6 +196,9 @@ export function WikiCard({
   const [blurArtwork] = useArtworkBlur();
   const [blockedWords] = useBlockedWords();
   const [revealed, setRevealed] = useState(false);
+  const [shouldLoadArticleText, setShouldLoadArticleText] = useState(false);
+  const [loadedArticleText, setLoadedArticleText] = useState('');
+  const articleRef = useRef<HTMLElement | null>(null);
   const sensitive =
     card.isSensitive === true ||
     matchesBlockedWords(
@@ -205,18 +209,62 @@ export function WikiCard({
       ...(card.categories ?? []),
     );
   const blurred = blurArtwork && sensitive && !revealed;
+  useEffect(() => {
+    if (
+      size !== 'lg' ||
+      !card.indexedOnly ||
+      card.extract?.trim() ||
+      loadedArticleText.trim()
+    )
+      return;
+
+    const element = articleRef.current;
+    if (!element || typeof IntersectionObserver === 'undefined') {
+      setShouldLoadArticleText(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        setShouldLoadArticleText(true);
+        observer.disconnect();
+      },
+      { rootMargin: '160px' },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [card.extract, card.indexedOnly, loadedArticleText, size]);
+
+  useEffect(() => {
+    if (!shouldLoadArticleText || !card.indexedOnly || card.extract?.trim() || loadedArticleText) return;
+    let cancelled = false;
+    void getCatalogueArticleExtract(card.wikiTitle)
+      .then(({ extract }) => {
+        if (!cancelled) setLoadedArticleText(extract);
+      })
+      .catch(() => {
+        // Keep the existing summary visible if Wikimedia text cannot load.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [card.extract, card.indexedOnly, card.wikiTitle, loadedArticleText, shouldLoadArticleText]);
+
   // Body copy: the article lead when the backend has loaded it, the
   // one-line summary until then (older rows predate the column).
   const bodyText = cardSummary(card.snippet, card.extract);
+  const articleText = card.extract?.trim() ? card.extract : loadedArticleText;
   // Expanded faces lead with the article excerpt; compact faces keep the
   // one-line summary. The blur decision never depends on this text: it reads the
   // stored `isSensitive` flag (resolved server-side before first paint),
   // so late-arriving copy can neither blur nor unblur the artwork.
-  const detailExcerpt = size === 'lg' && card.extract?.trim() ? card.extract : null;
+  const detailExcerpt = size === 'lg' && articleText.trim() ? articleText : null;
   const { ref: titleRef, tall: titleTall } = useTitleIsTall(card.displayTitle);
 
   return (
     <article
+      ref={articleRef}
       style={
         // Stagger pack reveals by passing an increasing delay per card.
         revealDelayMs !== undefined ? { animationDelay: `${revealDelayMs}ms` } : undefined

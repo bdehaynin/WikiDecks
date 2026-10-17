@@ -2076,6 +2076,13 @@ export function getCardSummary(cardId: string): Promise<{ id: string; extract: s
   );
 }
 
+/** Load a public Wikipedia article lead for an unminted indexed catalogue card. */
+export function getCatalogueArticleExtract(title: string): Promise<{ title: string; extract: string }> {
+  return request<{ title: string; extract: string }>(
+    `/api/catalog/article-extract?title=${encodeURIComponent(title)}`,
+  );
+}
+
 /** Store featured copies and/or the active theme (locked themes auto-buy when affordable). */
 export function updateShowcase(input: { cardIds?: string[]; themeId?: string }): Promise<{
   showcase: ProfileShowcaseView;
