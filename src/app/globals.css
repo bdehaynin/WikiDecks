@@ -224,6 +224,126 @@
     color: #0f172a;
   }
 
+  /*
+   * Accent text. The pastel 200-400 tones (amber, emerald, red, violet...)
+   * are made for dark surfaces and wash out on white, so the light theme
+   * swaps them for the deep 700-800 tone of the same hue. Elements on
+   * their own dark backgrounds keep the authored pastel text.
+   */
+  html:not(.dark) .text-amber-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-amber-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-amber-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-amber-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-amber-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-amber-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #92400e;
+  }
+
+  html:not(.dark) .text-yellow-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-yellow-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-yellow-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-yellow-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-yellow-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-yellow-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #854d0e;
+  }
+
+  html:not(.dark) .text-orange-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-orange-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-orange-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-orange-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-orange-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-orange-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #9a3412;
+  }
+
+  html:not(.dark) .text-emerald-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-emerald-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-emerald-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-emerald-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-emerald-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-emerald-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-blue-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-blue-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-blue-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-blue-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-blue-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-blue-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #047857;
+  }
+
+  html:not(.dark) .text-green-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-green-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-green-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-green-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-green-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-green-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #15803d;
+  }
+
+  html:not(.dark) .text-violet-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-violet-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-violet-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-violet-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-violet-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-violet-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-purple-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-purple-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-purple-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-purple-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-purple-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-purple-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #6d28d9;
+  }
+
+  html:not(.dark) .text-fuchsia-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-fuchsia-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-fuchsia-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-fuchsia-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-fuchsia-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-fuchsia-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #a21caf;
+  }
+
+  html:not(.dark) .text-pink-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-pink-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-pink-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-pink-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-pink-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-pink-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #be185d;
+  }
+
+  html:not(.dark) .text-rose-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-rose-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-rose-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-rose-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-rose-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-rose-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #be123c;
+  }
+
+  html:not(.dark) .text-red-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-red-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-red-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-red-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) .text-red-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
+  html:not(.dark) [class*='text-red-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+    color: #b91c1c;
+  }
+
+  /* Floating controls on a light surface (carousel arrows, round buttons):
+     dark icon and a visible hairline instead of the dark-theme pair. */
+  html:not(.dark) .bg-surface-sunken\/90 {
+    color: #0f172a;
+  }
+
+  html:not(.dark) .border-white\/10,
+  html:not(.dark) .border-white\/15,
+  html:not(.dark) .border-white\/20 {
+    border-color: rgb(15 23 42 / 0.18);
+  }
+
   /* Hairline rings tuned for dark chrome. */
   html:not(.dark) .ring-white\/10 {
     --tw-ring-color: rgb(15 23 42 / 0.14);
