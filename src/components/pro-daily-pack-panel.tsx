@@ -24,7 +24,7 @@ export function ProDailyPackPanel({
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
 }) {
-  const { formatUsd } = usePrices();
+  const { formatPrice } = usePrices();
   const { isPro, isLoading } = usePlayer();
   const { requestTurnstileToken } = useTurnstileChallenge();
   const inFlight = useRef(false);
@@ -156,7 +156,7 @@ export function ProDailyPackPanel({
         </button>
       ) : (
         <Link href="/pro" className="btn-primary mt-4 inline-flex">
-          Get PRO — {formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
+          Get PRO — {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
         </Link>
       )}
     </section>

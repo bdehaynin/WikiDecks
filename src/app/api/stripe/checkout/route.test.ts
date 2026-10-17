@@ -34,7 +34,7 @@ function request(kind: 'packs' | 'coins' = 'packs', extra: Record<string, unknow
   return new Request('https://wiki-decks.com/api/stripe/checkout', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ kind, bundleId: 'coins-1000', ...extra }),
+    body: JSON.stringify({ kind, bundleId: 'coins-2500', ...extra }),
   });
 }
 
@@ -62,7 +62,7 @@ describe('Stripe checkout customer identity', () => {
       const parameters = mocks.createCheckout.mock.calls[0]![0];
       expect(parameters.adaptive_pricing).toEqual({ enabled: true });
       expect(parameters.line_items[0].price_data.currency).toBe('usd');
-      expect(parameters.line_items[0].price_data.unit_amount).toBe(kind === 'packs' ? 199 : 249);
+      expect(parameters.line_items[0].price_data.unit_amount).toBe(kind === 'packs' ? 199 : 349);
       expect(parameters).not.toHaveProperty('payment_method_types');
     },
   );

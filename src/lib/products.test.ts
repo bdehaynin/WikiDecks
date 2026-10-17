@@ -14,10 +14,11 @@ import { describe, expect, it } from 'vitest';
 import { COIN_BUNDLES, formatCents, getCoinBundle } from './products';
 
 describe('COIN_BUNDLES', () => {
-  it('defines five bundles with unique ids, ordered by size', () => {
-    const ids = COIN_BUNDLES.map((bundle) => bundle.id);
-    expect(ids).toEqual(['coins-1000', 'coins-2500', 'coins-5000', 'coins-5500', 'coins-13000']);
-    expect(new Set(ids).size).toBe(ids.length);
+  it('sells exactly two bundles, 2,500 for $3.49 and 5,000 for $6.49', () => {
+    expect(COIN_BUNDLES.map((bundle) => [bundle.id, bundle.coins, bundle.priceCents])).toEqual([
+      ['coins-2500', 2_500, 349],
+      ['coins-5000', 5_000, 649],
+    ]);
   });
 
   it('charges a positive price for a positive coin amount', () => {
@@ -29,21 +30,18 @@ describe('COIN_BUNDLES', () => {
     }
   });
 
-  it('prices larger bundles below the pouch rate, vault best', () => {
-    // The $8.99 Hoard narrowly beats the legacy $9.99 Chest per coin, so
-    // strict monotonicity is not asserted - only that bulk beats the pouch
-    // and the vault beats everything.
-    const rates = COIN_BUNDLES.map((bundle) => bundle.priceCents / bundle.coins);
-    expect(rates.length).toBe(5);
-    const [pouch, ...rest] = rates as [number, ...number[]];
-    for (const rate of rest) expect(rate).toBeLessThan(pouch);
-    expect(Math.min(...rates)).toBe(rates[rates.length - 1]);
+  it('prices the larger bundle at a better rate per coin', () => {
+    const [small, large] = COIN_BUNDLES.map((bundle) => bundle.priceCents / bundle.coins) as [
+      number,
+      number,
+    ];
+    expect(large).toBeLessThan(small);
   });
 });
 
 describe('getCoinBundle', () => {
   it('returns the bundle for a known id', () => {
-    expect(getCoinBundle('coins-5500')?.coins).toBe(5_500);
+    expect(getCoinBundle('coins-5000')?.coins).toBe(5_000);
   });
 
   it('returns null for unknown ids', () => {
@@ -54,7 +52,7 @@ describe('getCoinBundle', () => {
 
 describe('formatCents', () => {
   it('formats USD amounts', () => {
-    expect(formatCents(249)).toBe('$2.49');
+    expect(formatCents(349)).toBe('$3.49');
     expect(formatCents(999)).toBe('$9.99');
     expect(formatCents(1999)).toBe('$19.99');
   });

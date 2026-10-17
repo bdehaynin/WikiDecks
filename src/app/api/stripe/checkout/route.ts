@@ -4,7 +4,7 @@
  * `POST /api/stripe/checkout` - start a Stripe Checkout Session.
  *
  * Body:
- *   { "kind": "coins", "bundleId": "coins-5500" }   one-time coin purchase
+ *   { "kind": "coins", "bundleId": "coins-2500" }   one-time coin purchase
  *   { "kind": "packs" }                             10 stockpiled boosters, $1.99 USD
  *   { "kind": "pro" }                               $7.99 USD/month subscription
  *
@@ -210,6 +210,11 @@ export async function POST(request: Request) {
       return fail('You already have an active PRO subscription.', 409);
     }
 
+    const charge = await resolveCharge(
+      Math.round(PRO_PRICE_USD_MONTHLY * 100),
+      body.currency,
+      body.expectedMinor,
+    );
     const checkout = await getOrCreateProCheckout({
       stripe,
       userId,
@@ -217,6 +222,7 @@ export async function POST(request: Request) {
       priceId: getProPriceId(),
       appUrl,
       returnPath,
+      charge,
     });
     if (checkout.kind === 'active')
       return fail(

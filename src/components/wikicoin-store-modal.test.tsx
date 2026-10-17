@@ -29,10 +29,10 @@ describe('WikicoinStoreModal', () => {
     render(<WikicoinStoreModal onClose={() => {}} />);
     expect(screen.getByRole('dialog', { name: 'Store' })).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: /buy 2,500 wikicoins for \$4\.99 usd/i }),
+      screen.getByRole('button', { name: /buy 2,500 wikicoins for \$3\.49 usd/i }),
     ).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: /buy 5,000 wikicoins for \$8\.99 usd/i }),
+      screen.getByRole('button', { name: /buy 5,000 wikicoins for \$6\.49 usd/i }),
     ).toBeTruthy();
     expect(screen.getByRole('region', { name: /wikidecks pro/i })).toBeTruthy();
     expect(document.body.textContent).not.toContain('≈');
@@ -51,16 +51,22 @@ describe('WikicoinStoreModal', () => {
     await waitFor(() =>
       expect(mocks.startCheckout).toHaveBeenCalledWith('coins', 'coins-2500', undefined, {
         currency: 'USD',
-        expectedMinor: 499,
+        expectedMinor: 349,
       }),
     );
     await waitFor(() => expect(mocks.notify).toHaveBeenCalled());
   });
 
-  it('closes from the close button and when subscribing', () => {
-    const onClose = vi.fn();
-    render(<WikicoinStoreModal onClose={onClose} />);
-    fireEvent.click(screen.getByRole('link', { name: /subscribe to pro/i }));
-    expect(onClose).toHaveBeenCalledOnce();
+  it('subscribes to PRO through Stripe checkout instead of the /pro page', async () => {
+    mocks.startCheckout.mockResolvedValue({ sessionId: 's', url: null });
+    render(<WikicoinStoreModal onClose={() => {}} />);
+    expect(screen.queryByRole('link', { name: /subscribe to pro/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /subscribe to pro/i }));
+    await waitFor(() =>
+      expect(mocks.startCheckout).toHaveBeenCalledWith('pro', undefined, undefined, {
+        currency: 'USD',
+        expectedMinor: 799,
+      }),
+    );
   });
 });

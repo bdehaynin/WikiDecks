@@ -7,7 +7,6 @@ const STORAGE_KEY = 'wikidecks.currency.v1';
 const DEFAULT_RATES = { USD: 1 };
 const PriceContext = createContext({
   formatPrice: (cents: number) => localPrice(cents),
-  formatUsd: (cents: number) => localPrice(cents),
   chargeFor: (cents: number): { currency: string; expectedMinor: number } => ({
     currency: 'USD',
     expectedMinor: cents,
@@ -65,7 +64,6 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
       currency,
       currencies: Object.keys(rates).sort(),
       formatPrice: (cents: number) => localPrice(cents, currency, rates, locale),
-      formatUsd: (cents: number) => localPrice(cents),
       chargeFor: (cents: number) => {
         const charge = chargeAmount(cents, currency, rates);
         return { currency: charge.currency, expectedMinor: charge.minor };
@@ -89,9 +87,8 @@ export function usePrices() {
   return useContext(PriceContext);
 }
 
-export function LocalPrice({ cents, usd = false }: { cents: number; usd?: boolean }) {
-  const { formatPrice, formatUsd } = usePrices();
-  return <>{usd ? formatUsd(cents) : formatPrice(cents)}</>;
+export function LocalPrice({ cents }: { cents: number }) {
+  return <>{usePrices().formatPrice(cents)}</>;
 }
 
 export function CurrencySelector() {

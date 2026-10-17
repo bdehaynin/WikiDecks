@@ -13,7 +13,6 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 import { errorMessage, startCheckout } from '@/lib/api-client';
-import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { COIN_BUNDLES } from '@/lib/products';
 
 import { ModalShell } from './modal-shell';
@@ -23,10 +22,8 @@ import { ProCard } from './standard-boosters-panel';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 
-const STORE_BUNDLE_IDS = ['coins-2500', 'coins-5000'] as const;
-
 export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
-  const { formatPrice, formatUsd, chargeFor } = usePrices();
+  const { formatPrice, chargeFor } = usePrices();
   const { isPro } = usePlayer();
   const { notify } = useToast();
   const [pending, setPending] = useState<string | null>(null);
@@ -44,9 +41,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const bundles = COIN_BUNDLES.filter((bundle) =>
-    (STORE_BUNDLE_IDS as readonly string[]).includes(bundle.id),
-  );
+  const bundles = COIN_BUNDLES;
 
   return (
     <ModalShell title="Store" onClose={onClose}>
@@ -91,9 +86,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       </section>
-      {isPro ? null : (
-        <ProCard price={formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))} onSubscribe={onClose} />
-      )}
+      {isPro ? null : <ProCard />}
     </ModalShell>
   );
 }

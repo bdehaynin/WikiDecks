@@ -8,6 +8,19 @@ type Result =
   | { kind: 'ready'; session: Stripe.Checkout.Session }
   | { kind: 'active' | 'processing' | 'needs_reconciliation' };
 
+function sameLineItem(
+  a: Stripe.Checkout.SessionCreateParams.LineItem | undefined,
+  b: Stripe.Checkout.SessionCreateParams.LineItem,
+): boolean {
+  if (!a) return false;
+  if (a.price || b.price) return a.price === b.price;
+  return (
+    a.price_data?.currency === b.price_data?.currency &&
+    a.price_data?.unit_amount === b.price_data?.unit_amount &&
+    a.price_data?.product === b.price_data?.product
+  );
+}
+
 /** One persisted generation freezes all request parameters across retries/deploys. */
 export async function getOrCreateProCheckout({
   stripe,
@@ -16,6 +29,7 @@ export async function getOrCreateProCheckout({
   priceId,
   appUrl,
   returnPath = '/pro',
+  charge = { currency: 'USD', minor: Math.round(PRO_PRICE_USD_MONTHLY * 100) },
 }: {
   stripe: Stripe;
   userId: string;
@@ -23,6 +37,12 @@ export async function getOrCreateProCheckout({
   priceId: string;
   appUrl: string;
   returnPath?: '/pro' | '/settings';
+  /**
+   * What the player was shown. USD uses the dashboard price (`priceId`);
+   * any other currency is an inline monthly price in that currency on the
+   * same Stripe product, fixed for the life of the subscription.
+   */
+  charge?: { currency: string; minor: number };
 }): Promise<Result> {
   const price = await stripe.prices.retrieve(priceId);
   if (
@@ -36,6 +56,19 @@ export async function getOrCreateProCheckout({
   ) {
     return { kind: 'needs_reconciliation' };
   }
+  const productId = typeof price.product === 'string' ? price.product : price.product.id;
+  const local = charge.currency !== 'USD';
+  const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = local
+    ? {
+        price_data: {
+          currency: charge.currency.toLowerCase(),
+          unit_amount: charge.minor,
+          recurring: { interval: 'month' },
+          product: productId,
+        },
+        quantity: 1,
+      }
+    : { price: priceId, quantity: 1 };
   // Backstop a missed/delayed activation webhook: never sell a second active
   // subscription just because the local entitlement has not caught up yet.
   const subscriptions = await stripe.subscriptions.list({
@@ -63,9 +96,9 @@ export async function getOrCreateProCheckout({
     const parameters: Stripe.Checkout.SessionCreateParams = {
       integration_identifier: `wikidecks_pro_${suffix}`,
       mode: 'subscription',
-      adaptive_pricing: { enabled: true },
+      adaptive_pricing: { enabled: !local },
       customer: customerId,
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: [lineItem],
       metadata: { userId, kind: 'pro', checkoutGeneration: generation },
       subscription_data: { metadata: { userId, kind: 'pro' } },
       success_url: `${appUrl}${returnPath}?session_id={CHECKOUT_SESSION_ID}`,
@@ -78,7 +111,30 @@ export async function getOrCreateProCheckout({
     const attempt = await prisma.proCheckoutAttempt.findUnique({ where: { userId } });
     if (!attempt) continue;
     const frozen = attempt.parameters as unknown as Stripe.Checkout.SessionCreateParams;
-    if (frozen.line_items?.[0]?.price !== priceId) return { kind: 'needs_reconciliation' };
+    const frozenLine = frozen.line_items?.[0];
+    if (!local && frozenLine?.price && frozenLine.price !== priceId) {
+      return { kind: 'needs_reconciliation' };
+    }
+    if (!sameLineItem(frozenLine, lineItem)) {
+      // The player now sees a different currency or amount than the frozen
+      // attempt: retire an unpaid session and start a fresh generation, so
+      // the price shown is the price charged. A paid one is left alone.
+      if (attempt.stripeSessionId) {
+        const prior = await stripe.checkout.sessions.retrieve(attempt.stripeSessionId);
+        if (prior.status === 'complete') return { kind: 'processing' };
+        if (prior.status === 'open') {
+          try {
+            await stripe.checkout.sessions.expire(prior.id);
+          } catch {
+            // Already expired or completing: the fresh generation is still safe.
+          }
+        }
+      }
+      await prisma.proCheckoutAttempt.deleteMany({
+        where: { userId, generation: attempt.generation },
+      });
+      continue;
+    }
 
     // Stripe may prune idempotency records after 24h. An unresolved attempt
     // older than 23h must be reconciled, never blindly submitted a second time.
