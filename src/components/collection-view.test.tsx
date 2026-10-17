@@ -15,7 +15,26 @@ vi.mock('next-auth/react', () => ({
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ coins: 10, setCoins: mocks.coins }) }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 vi.mock('./tag-color-provider', () => ({ useTagColors: () => ({ colors: {} }) }));
-vi.mock('./trade-up-panel', () => ({ TradeUpPanel: () => null }));
+vi.mock('./trade-up-panel', () => ({
+  // The discard action lives in the trade-up panel now; render just that button.
+  TradeUpPanel: ({
+    onDiscardCommons,
+    discardCommonsBusy,
+    discardCommonsDisabled,
+  }: {
+    onDiscardCommons?: () => void;
+    discardCommonsBusy?: boolean;
+    discardCommonsDisabled?: boolean;
+  }) => (
+    <button
+      type="button"
+      onClick={onDiscardCommons}
+      disabled={discardCommonsBusy || discardCommonsDisabled}
+    >
+      Discard non-favorite Commons
+    </button>
+  ),
+}));
 vi.mock('./wiki-card', () => ({ WikiCard: () => null }));
 vi.mock('@/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof ApiClient>()),
