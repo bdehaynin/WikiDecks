@@ -10,19 +10,26 @@ export function RarityFilterChip({
   label,
   tier,
   onClick,
+  compact = false,
+  ariaLabel,
 }: {
   active: boolean;
   label: string;
   tier?: RarityTier;
   onClick: () => void;
+  compact?: boolean;
+  ariaLabel?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      aria-label={ariaLabel}
+      title={ariaLabel}
       className={cn(
-        'inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+        'inline-flex items-center rounded-full py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+        compact ? 'min-w-7 justify-center px-2' : 'px-3',
         active
           ? 'bg-white/10 text-white ring-slate-400'
           : 'bg-surface-raised/60 ring-surface-border hover:text-slate-200',

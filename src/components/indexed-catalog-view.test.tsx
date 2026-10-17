@@ -106,12 +106,12 @@ it('keeps the wishlist beside rarity filters, preserves filters, and updates mat
   const wishlist = screen.getByRole('button', { name: 'Wishlist' });
   const controls = screen.getByRole('group', { name: 'Catalog filters' });
   expect(controls.contains(wishlist)).toBe(true);
-  expect(controls.contains(screen.getByRole('button', { name: 'Legendary' }))).toBe(true);
+  expect(controls.contains(screen.getByRole('button', { name: 'Legendary rarity' }))).toBe(true);
 
   request.mockResolvedValueOnce(
     Response.json({ ...result([]), totalCount: 1, countByRarity: { LEGENDARY: 1 } }),
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Legendary' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Legendary rarity' }));
   await screen.findByText('1 card found');
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Moon' } });
   await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('q=Moon'));
@@ -135,9 +135,9 @@ it('keeps the wishlist beside rarity filters, preserves filters, and updates mat
   );
   expect(screen.getByRole('button', { name: 'Wishlist' })).toBe(wishlist);
   expect(wishlist.getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByRole('button', { name: 'Legendary' }).getAttribute('aria-pressed')).toBe(
-    'true',
-  );
+  expect(
+    screen.getByRole('button', { name: 'Legendary rarity' }).getAttribute('aria-pressed'),
+  ).toBe('true');
   expect(screen.getByRole('searchbox').getAttribute('value')).toBe('Moon');
 
   request.mockResolvedValueOnce(

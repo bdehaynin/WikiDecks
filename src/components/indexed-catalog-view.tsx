@@ -19,7 +19,7 @@ import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { ModalShell } from './modal-shell';
-import { CardGridSizeControl, cardGridClassName, useCardGridSize } from './card-grid-size';
+import { cardGridClassName, useCardGridSize } from './card-grid-size';
 
 function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
   if (article.card) return toDisplayCard(article.card);
@@ -164,14 +164,14 @@ export function IndexedCatalogView() {
     }
   }
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 sm:space-y-4">
       <CatalogStatistics
         counts={page?.countByRarity ?? {}}
         total={page?.totalCount ?? 0}
         busy={busy || (!page && !error)}
       />
-      <div className="panel space-y-4 p-4">
-        <div className="flex flex-wrap gap-3">
+      <div className="panel space-y-3 p-3 sm:p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:gap-3">
           <label className="relative min-w-0 flex-1 basis-48">
             <Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
             <input
@@ -189,7 +189,7 @@ export function IndexedCatalogView() {
             aria-label="Sort full catalog"
             value={effectiveSort}
             onChange={(event) => setSort(event.target.value as IndexedCatalogueSort)}
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-white"
+            className="max-w-36 rounded-lg border border-surface-border bg-surface-sunken px-2.5 py-2 text-sm text-white sm:max-w-none sm:px-3"
           >
             <option value="rarity">Rarity</option>
             <option value="name-asc">Name: A–Z</option>
@@ -216,8 +216,9 @@ export function IndexedCatalogView() {
               return next;
             })
           }
+          size={gridSize}
+          onSizeChange={setGridSize}
         />
-        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
       {error ? (
         <p role="alert" className="panel border-red-400/40 p-4 text-red-200">

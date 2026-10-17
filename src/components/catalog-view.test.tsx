@@ -104,6 +104,8 @@ describe('CatalogView paging', () => {
         .closest('[aria-label="Catalog filters"]')
         ?.querySelector('[aria-label="Rarity filter"]'),
     ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Legendary rarity' }).textContent).toBe('L');
+    expect(screen.getByRole('button', { name: 'Uncommon rarity' }).textContent).toBe('U');
   });
 
   it('keeps browsing available when Wikipedia statistics fail', async () => {

@@ -37,11 +37,7 @@ import { EmptyState } from './empty-state';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
 import { IndexedCatalogView } from './indexed-catalog-view';
-import {
-  CardGridSizeControl,
-  cardGridClassName,
-  useCardGridSize,
-} from './card-grid-size';
+import { cardGridClassName, useCardGridSize } from './card-grid-size';
 
 const PAGE_LIMIT = 60;
 
@@ -141,11 +137,11 @@ export function CatalogView() {
   if (sourceIndex?.browseReady) return <IndexedCatalogView />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 sm:space-y-4">
       <CatalogStatistics counts={countByRarity} total={totalCount} busy={isLoading} />
 
-      <div className="panel space-y-4 p-4">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="panel space-y-3 p-3 sm:p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:gap-3">
           <div className="relative min-w-0 flex-1 basis-48">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -164,7 +160,7 @@ export function CatalogView() {
             value={sort}
             onChange={(event) => setSort(event.target.value as CatalogueSort)}
             aria-label="Sort catalog"
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100"
+            className="max-w-36 rounded-lg border border-surface-border bg-surface-sunken px-2.5 py-2 text-sm text-slate-100 sm:max-w-none sm:px-3"
           >
             <option value="rarity">Rarity</option>
             <option value="name-asc">Name: A–Z</option>
@@ -189,8 +185,9 @@ export function CatalogView() {
               return next;
             })
           }
+          size={gridSize}
+          onSizeChange={setGridSize}
         />
-        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
 
       {error ? (
