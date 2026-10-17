@@ -214,16 +214,44 @@ export async function playSound(name: SoundName, volume = 1): Promise<boolean> {
 }
 
 /**
- * Foil tear when the booster opens, tiered by the best card it holds: a
- * bigger pull earns a bigger tear, same as the card-flip stings below.
+ * Chance that a pack's rip plays its tier sound instead of the standard one.
+ * Rare packs are not guaranteed their special rip: a rip that always matches
+ * the pull stops being a surprise. Rarer pulls hit more often, and a miss
+ * streak is capped (`PITY_MISSES`) so a player never goes a long stretch of
+ * good pulls without ever hearing one.
  */
-export function playPackOpen(best: RarityTier): Promise<boolean> {
-  const name =
+export const RIP_CHANCE = { rare: 0.4, ultra: 0.6 } as const;
+const PITY_MISSES = 3;
+let ripMisses = 0;
+
+export function resetRipPity(): void {
+  ripMisses = 0;
+}
+
+/**
+ * Foil tear when the booster opens. A Rare+ pull earns its bigger rip only
+ * some of the time (see `RIP_CHANCE`); otherwise the standard rip plays.
+ * `random` is injectable for tests.
+ */
+export function playPackOpen(
+  best: RarityTier,
+  random: () => number = Math.random,
+): Promise<boolean> {
+  const tier =
     rarityRank(best) >= rarityRank('ULTRA_RARE')
-      ? 'packRipUltra'
+      ? 'ultra'
       : rarityRank(best) >= rarityRank('RARE')
-        ? 'packRipRare'
-        : 'packRipStandard';
+        ? 'rare'
+        : null;
+  let name: 'packRipStandard' | 'packRipRare' | 'packRipUltra' = 'packRipStandard';
+  if (tier) {
+    if (ripMisses >= PITY_MISSES || random() < RIP_CHANCE[tier]) {
+      name = tier === 'ultra' ? 'packRipUltra' : 'packRipRare';
+      ripMisses = 0;
+    } else {
+      ripMisses += 1;
+    }
+  }
   return playSound(name, VOLUMES[name]);
 }
 
