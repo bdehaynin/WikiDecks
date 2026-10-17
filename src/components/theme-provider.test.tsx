@@ -12,7 +12,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { parseThemePreference, ThemeProvider, ThemeSelector, ThemeSwitch } from './theme-provider';
+import {
+  parseThemePreference,
+  ThemeProvider,
+  ThemeSelector,
+  ThemeIconButton,
+} from './theme-provider';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -75,22 +80,21 @@ describe('ThemeSelector', () => {
   });
 });
 
-describe('ThemeSwitch', () => {
-  it('shows a sun and a moon, highlights the active one and switches on tap', () => {
+describe('ThemeIconButton', () => {
+  it('shows the applied theme (moon in dark, sun in light) and flips it on tap', () => {
     render(
       <ThemeProvider>
-        <ThemeSwitch />
+        <ThemeIconButton />
       </ThemeProvider>,
     );
-    const light = screen.getByRole('button', { name: 'Light theme' });
-    const dark = screen.getByRole('button', { name: 'Dark theme' });
-    expect(dark.getAttribute('aria-pressed')).toBe('true');
-    expect(light.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(light);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }));
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(window.localStorage.getItem('wikidex-theme')).toBe('light');
-    expect(light.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(dark);
+    expect(screen.getByRole('button', { name: 'Switch to dark theme' }).title).toMatch(
+      /light theme/i,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(window.localStorage.getItem('wikidex-theme')).toBe('dark');
   });

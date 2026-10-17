@@ -248,6 +248,7 @@ export function WikiCard({
       tabIndex={selectable ? 0 : undefined}
       aria-label={selectable ? (selectLabel ?? `View details for ${card.displayTitle}`) : undefined}
       title={selectable ? 'View details' : undefined}
+      data-wiki-card=""
       className={cn(
         'group relative flex aspect-[5/7] flex-col overflow-hidden rounded-2xl border-2 shadow-card',
         skin.body,

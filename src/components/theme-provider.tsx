@@ -101,39 +101,26 @@ export function useTheme(): ThemeContextValue {
 }
 
 /**
- * Discreet two-square theme switch for the navigation: a sun and a moon
- * side by side, the active one highlighted.
+ * One square button, same size as the notification bell: shows the theme
+ * currently applied (sun in light, moon in dark) and flips it on tap.
  */
-export function ThemeSwitch({ className }: { className?: string }) {
+export function ThemeIconButton({ className }: { className?: string }) {
   const { resolved, setPreference } = useTheme();
-  const options: Array<{ value: ThemePreference; label: string; Icon: typeof Sun }> = [
-    { value: 'light', label: 'Light theme', Icon: Sun },
-    { value: 'dark', label: 'Dark theme', Icon: Moon },
-  ];
+  const next: ThemePreference = resolved === 'dark' ? 'light' : 'dark';
+  const Icon = resolved === 'dark' ? Moon : Sun;
   return (
-    <div role="group" aria-label="Theme" className={cn('inline-flex gap-1.5', className)}>
-      {options.map(({ value, label, Icon }) => {
-        const active = resolved === value;
-        return (
-          <button
-            key={value}
-            type="button"
-            onClick={() => setPreference(value)}
-            aria-label={label}
-            aria-pressed={active}
-            title={label}
-            className={cn(
-              'flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
-              active
-                ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-inset ring-emerald-400/50'
-                : 'text-slate-500 ring-1 ring-inset ring-white/10 hover:bg-white/5 hover:text-slate-200',
-            )}
-          >
-            <Icon className="h-4 w-4" aria-hidden />
-          </button>
-        );
-      })}
-    </div>
+    <button
+      type="button"
+      onClick={() => setPreference(next)}
+      aria-label={`Switch to ${next} theme`}
+      title={`${resolved === 'dark' ? 'Dark' : 'Light'} theme (tap for ${next})`}
+      className={cn(
+        'rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white',
+        className,
+      )}
+    >
+      <Icon className="h-5 w-5" aria-hidden />
+    </button>
   );
 }
 
