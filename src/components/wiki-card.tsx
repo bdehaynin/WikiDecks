@@ -224,6 +224,17 @@ export function WikiCard({
       return;
     }
 
+    // IntersectionObserver can miss an element that was already visible when
+    // the card size changed (for example, after selecting Large). Start the
+    // request directly for cards already in or near the viewport, and keep
+    // observing off-screen cards so the catalog does not fetch every page at
+    // once.
+    const bounds = element.getBoundingClientRect();
+    if (bounds.top <= window.innerHeight + 160 && bounds.bottom >= -160) {
+      setShouldLoadArticleText(true);
+      return;
+    }
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return;

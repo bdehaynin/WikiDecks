@@ -130,6 +130,21 @@ describe('WikiCard body copy', () => {
     expect(apiMocks.getCatalogueArticleExtract).toHaveBeenCalledWith('Ada Lovelace');
   });
 
+  it('loads article text for cards already visible when an observer is available', async () => {
+    const lead = 'Ada Lovelace wrote the first published algorithm for a machine.';
+    apiMocks.getCatalogueArticleExtract.mockResolvedValue({ title: 'Ada Lovelace', extract: lead });
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    render(<WikiCard card={testCard({ indexedOnly: true })} size="lg" />);
+    expect(await screen.findByText(lead)).toBeTruthy();
+    expect(apiMocks.getCatalogueArticleExtract).toHaveBeenCalledWith('Ada Lovelace');
+  });
+
   it('does not load article text for compact indexed cards', () => {
     render(<WikiCard card={testCard({ indexedOnly: true })} size="md" />);
     expect(apiMocks.getCatalogueArticleExtract).not.toHaveBeenCalled();
