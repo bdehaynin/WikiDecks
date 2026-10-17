@@ -18,4 +18,11 @@ export async function recordGuildActivity(
       AND EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND NOT "guildScoringDisabled")
     ON CONFLICT ("sourceKey") DO NOTHING RETURNING id
   `);
+  // The weekly players board scores every player, guild or not. Same source
+  // key as the guild row, so a retried transaction cannot score twice.
+  await tx.$queryRaw(Prisma.sql`
+    INSERT INTO player_activities (id, "userId", "sourceKey", kind, points, "createdAt")
+    VALUES (${randomUUID()}, ${userId}, ${sourceKey}, ${kind}, ${points}, ${at})
+    ON CONFLICT ("sourceKey") DO NOTHING RETURNING id
+  `);
 }

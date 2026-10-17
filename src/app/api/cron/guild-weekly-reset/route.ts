@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { settleGuildWeek } from '@/lib/server/guild-weekly';
+import { settlePlayerWeek } from '@/lib/server/player-weekly';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -9,7 +10,9 @@ export async function GET(request: Request) {
   if (request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`)
     return NextResponse.json({ error: 'Not authorized.' }, { status: 401 });
   try {
-    return NextResponse.json(await settleGuildWeek());
+    const guilds = await settleGuildWeek();
+    const players = await settlePlayerWeek();
+    return NextResponse.json({ ...guilds, players });
   } catch (error) {
     console.error('[guild-weekly-reset]', error);
     return NextResponse.json({ error: 'Could not settle the guild week.' }, { status: 500 });
