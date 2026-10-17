@@ -15,8 +15,8 @@
  * modal. No flip gestures, no tray, no summary grid: the stack IS the
  * reveal, so the sequence fits a phone viewport with no scrolling.
  *
- * The play-mat picker is intentionally off right now (see `lib/cosmetics`
- * for the shelved catalogue) - the room-background picker still works.
+ * There are no cosmetic pickers and no pre-reveal rarity hints: nothing on
+ * screen gives away the pulls before the player steps to them.
  *
  * ## Data
  *
@@ -33,8 +33,7 @@ import type { PackOpening } from '@/lib/packs';
 import { STANDARD_BOOSTER_CARD_COUNT, STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
-import { RARITY_LABELS, rarityRank } from '@/lib/scoring';
-import { ROOM_BACKGROUNDS, useStageCosmetics } from '@/lib/cosmetics';
+import { rarityRank } from '@/lib/scoring';
 import {
   playCardFlip,
   playLegendaryReveal,
@@ -113,10 +112,6 @@ export function PackOpeningExperience({
   const [listing, setListing] = useState<number | null>(null);
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const { isPro } = usePlayer();
-  // Server slots when signed in, device-local picks for guests. The play
-  // mat is shelved for now (see the file doc comment); only the room
-  // background still reads from here.
-  const { room, selectRoom } = useStageCosmetics();
   const completed = useRef(false);
   const resumedInBrowser = useRef(false);
 
@@ -286,34 +281,7 @@ export function PackOpeningExperience({
   }
 
   return (
-    <div className={cn('overflow-hidden rounded-2xl ring-1 ring-surface-border', room.backdrop)}>
-      {/* Cosmetic rails */}
-      <div className="flex flex-wrap items-center gap-2 px-4 pt-4">
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Room background"
-        >
-          {ROOM_BACKGROUNDS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => selectRoom(option.id)}
-              aria-pressed={room.id === option.id}
-              title={option.name}
-              className={cn(
-                'h-6 w-6 rounded-full ring-2 ring-offset-2 ring-offset-transparent transition-transform hover:scale-110',
-                room.id === option.id ? 'ring-white' : 'ring-transparent',
-                option.backdrop,
-              )}
-            >
-              <span className="sr-only">{option.name}</span>
-            </button>
-          ))}
-        </div>
-        <span className="ml-auto text-[11px] text-slate-500">{room.name}</span>
-      </div>
-
+    <div className="overflow-hidden rounded-2xl bg-surface ring-1 ring-surface-border">
       {use3D ? (
         phase === 'sealed' ? (
           <Pack3DStage
@@ -458,10 +426,6 @@ export function PackOpeningExperience({
       {listing !== null && opening.cards[listing] ? (
         <PackQuickListModal card={cardAt(listing)!} onClose={() => setListing(null)} />
       ) : null}
-
-      <p className="px-4 pb-4 text-center text-[11px] text-slate-600">
-        {opening.pack.name} · {total} cards · best pull {bestPullLabel(opening)}
-      </p>
     </div>
   );
 }
@@ -545,11 +509,6 @@ function bestDeliveredRarity(rarities: readonly RarityTier[]): RarityTier | null
     if (!best || rarityRank(rarity) > rarityRank(best)) best = rarity;
   }
   return best;
-}
-
-function bestPullLabel(opening: PackOpening): string {
-  const best = bestDeliveredRarity(opening.deliveredRarities);
-  return best ? RARITY_LABELS[best] : '-';
 }
 
 /**

@@ -265,12 +265,12 @@ describe('PackOpeningExperience', () => {
     }
   });
 
-  it('starts sealed with an auto-cutting pack and a room-background picker', () => {
+  it('starts sealed with an auto-cutting pack, no cosmetic pickers and no best-pull hint', () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     expect(screen.getByRole('img', { name: /opening starter folio/i })).toBeDefined();
-    expect(screen.getByRole('group', { name: /room background/i })).toBeDefined();
-    // The play-mat picker is shelved for now.
+    expect(screen.queryByRole('group', { name: /room background/i })).toBeNull();
     expect(screen.queryByRole('group', { name: /play mat/i })).toBeNull();
+    expect(screen.queryByText(/best pull/i)).toBeNull();
   });
 
   it('auto-advances sealed into the stacked browser with no gestures', async () => {
@@ -353,12 +353,6 @@ describe('PackOpeningExperience', () => {
     expect(screen.queryByRole('link', { name: /view in collection/i })).toBeNull();
     // One face-up card at a time, not a grid of big cards.
     expect(screen.getAllByRole('button', { name: /view details for/i })).toHaveLength(1);
-  });
-
-  it('equips a room background persistently', () => {
-    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /spotlight/i }));
-    expect(window.localStorage.getItem('wikidecks:background')).toBe('spotlight');
   });
 
   it('bursts golden sparkles for SR+ pulls and stays quiet otherwise', async () => {
