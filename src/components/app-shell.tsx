@@ -56,7 +56,7 @@ import { getUserAvatar } from '@/lib/api-client';
 
 import { usePlayer } from './player-provider';
 import { Logo } from './logo';
-import { ThemeSwitch } from './theme-provider';
+import { ThemeIconButton } from './theme-provider';
 import { NotificationBell } from './notification-bell';
 import { UserAvatar } from './user-avatar';
 import { MobileInstallBanner } from './mobile-install-banner';
@@ -138,6 +138,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Menu className="h-5 w-5" aria-hidden />
         </button>
         <Logo size={36} markOnly />
+        <ThemeIconButton />
         {!desktopLayout && !drawerOpen ? <NotificationBell /> : null}
         <div className="ml-auto flex items-center gap-1">
           <SearchButton />
@@ -161,6 +162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-surface-border bg-surface">
             <div className="flex items-center gap-2 px-4 pb-2 pt-4">
               <Logo size={34} />
+              <ThemeIconButton />
               <NotificationBell />
               <button
                 type="button"
@@ -321,6 +323,7 @@ function SidebarBody({
       {showBrand ? (
         <div className="flex items-center gap-2 px-4 pb-2 pt-4">
           <Logo size={34} />
+          <ThemeIconButton />
           <NotificationBell />
         </div>
       ) : null}
@@ -349,10 +352,6 @@ function SidebarBody({
           );
         })}
       </nav>
-
-      <div className="px-3 pb-2">
-        <ThemeSwitch />
-      </div>
 
       <div className="space-y-2 border-t border-white/10 p-3">
         {status === 'loading' ? (

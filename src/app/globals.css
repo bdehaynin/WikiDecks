@@ -230,105 +230,105 @@
    * swaps them for the deep 700-800 tone of the same hue. Elements on
    * their own dark backgrounds keep the authored pastel text.
    */
-  html:not(.dark) .text-amber-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-amber-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-amber-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-amber-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-amber-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-amber-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-amber-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-amber-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-amber-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-amber-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-amber-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-amber-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #92400e;
   }
 
-  html:not(.dark) .text-yellow-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-yellow-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-yellow-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-yellow-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-yellow-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-yellow-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-yellow-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-yellow-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-yellow-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-yellow-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-yellow-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-yellow-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #854d0e;
   }
 
-  html:not(.dark) .text-orange-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-orange-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-orange-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-orange-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-orange-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-orange-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-orange-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-orange-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-orange-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-orange-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-orange-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-orange-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #9a3412;
   }
 
-  html:not(.dark) .text-emerald-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-emerald-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-emerald-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-emerald-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-emerald-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-emerald-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-blue-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-blue-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-blue-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-blue-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-blue-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-blue-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-emerald-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-emerald-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-emerald-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-emerald-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-emerald-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-emerald-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-blue-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-blue-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-blue-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-blue-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-blue-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-blue-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #047857;
   }
 
-  html:not(.dark) .text-green-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-green-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-green-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-green-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-green-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-green-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-green-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-green-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-green-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-green-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-green-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-green-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #15803d;
   }
 
-  html:not(.dark) .text-violet-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-violet-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-violet-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-violet-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-violet-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-violet-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-purple-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-purple-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-purple-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-purple-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-purple-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-purple-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-violet-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-violet-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-violet-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-violet-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-violet-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-violet-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-purple-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-purple-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-purple-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-purple-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-purple-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-purple-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #6d28d9;
   }
 
-  html:not(.dark) .text-fuchsia-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-fuchsia-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-fuchsia-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-fuchsia-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-fuchsia-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-fuchsia-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-fuchsia-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-fuchsia-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-fuchsia-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-fuchsia-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-fuchsia-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-fuchsia-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #a21caf;
   }
 
-  html:not(.dark) .text-pink-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-pink-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-pink-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-pink-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-pink-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-pink-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-pink-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-pink-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-pink-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-pink-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-pink-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-pink-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #be185d;
   }
 
-  html:not(.dark) .text-rose-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-rose-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-rose-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-rose-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-rose-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-rose-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-rose-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-rose-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-rose-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-rose-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-rose-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-rose-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #be123c;
   }
 
-  html:not(.dark) .text-red-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-red-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-red-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-red-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) .text-red-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']),
-  html:not(.dark) [class*='text-red-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']) {
+  html:not(.dark) .text-red-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-red-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-red-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-red-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) .text-red-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
+  html:not(.dark) [class*='text-red-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
     color: #b91c1c;
   }
 
@@ -355,6 +355,10 @@
   }
 
   /*
+   * Cards keep their authored dark-scrim styling in both themes: every text
+   * remap below skips anything inside a `[data-wiki-card]` face.
+   */
+  /*
    * Text sitting on inherited (now light) surfaces. Elements painting
    * their own background (`bg-*`, gradients, overlays) keep their
    * authored light text - white-on-colour pairings (buttons, pills,
@@ -362,18 +366,18 @@
    * (`hover:bg-*`) never match: the `bg-` must start the attribute or
    * follow a space.
    */
-  html:not(.dark) .text-white:not([class^='bg-']):not([class*=' bg-']),
-  html:not(.dark) .text-slate-100:not([class^='bg-']):not([class*=' bg-']),
-  html:not(.dark) .text-slate-200:not([class^='bg-']):not([class*=' bg-']) {
+  html:not(.dark) .text-white:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *),
+  html:not(.dark) .text-slate-100:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *),
+  html:not(.dark) .text-slate-200:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *) {
     color: #0f172a;
   }
 
-  html:not(.dark) .text-slate-300:not([class^='bg-']):not([class*=' bg-']) {
+  html:not(.dark) .text-slate-300:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *) {
     color: #334155;
   }
 
-  html:not(.dark) .text-slate-400:not([class^='bg-']):not([class*=' bg-']),
-  html:not(.dark) .text-slate-500:not([class^='bg-']):not([class*=' bg-']) {
+  html:not(.dark) .text-slate-400:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *),
+  html:not(.dark) .text-slate-500:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *) {
     color: #5b6b80;
   }
 }
