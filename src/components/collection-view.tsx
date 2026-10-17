@@ -71,6 +71,7 @@ import { EmptyState } from './empty-state';
 import { CollectionOrganizer } from './collection-organizer';
 import { groupCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { CardGridSizeControl, cardGridClassName, useCardGridSize } from './card-grid-size';
 
 const PAGE_LIMIT = 50;
 
@@ -98,6 +99,7 @@ export function CollectionView() {
   const [collection, setCollection] = useState<string | null>(null);
   const [tagEditor, setTagEditor] = useState<CollectionCard | null>(null);
   const [details, setDetails] = useState<CollectionCard | null>(null);
+  const [gridSize, setGridSize] = useCardGridSize();
 
   const [data, setData] = useState<CollectionResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -436,14 +438,6 @@ export function CollectionView() {
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <button
             type="button"
-            className="btn-ghost text-red-300"
-            disabled={commonBusy || bulkBusy || ownedCount === 0}
-            onClick={() => void reviewCommonDiscard()}
-          >
-            {commonBusy ? 'Checking cards…' : 'Discard non-favorite Commons'}
-          </button>
-          <button
-            type="button"
             onClick={() => {
               setMultiSelect((active) => !active);
               setSelectedIds(new Set());
@@ -572,7 +566,7 @@ export function CollectionView() {
           </div>
 
           {userCollections.length > 0 ? (
-            <div>
+            <div className="min-w-0 max-w-full basis-full sm:basis-auto sm:flex-none">
               <label
                 htmlFor="collection-collection"
                 className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
@@ -583,7 +577,7 @@ export function CollectionView() {
                 id="collection-collection"
                 value={collection ?? ''}
                 onChange={(event) => setCollection(event.target.value || null)}
-                className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full min-w-0 max-w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto"
               >
                 <option value="">All collections</option>
                 {userCollections.map((entry) => (
@@ -603,11 +597,16 @@ export function CollectionView() {
           ) : null}
         </div>
 
-        <RarityFilters
-          selected={rarities}
-          onToggle={toggleRarity}
-          onClear={() => setRarities(new Set())}
-        />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1">
+            <RarityFilters
+              selected={rarities}
+              onToggle={toggleRarity}
+              onClear={() => setRarities(new Set())}
+            />
+          </div>
+          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+        </div>
       </div>
 
       {error ? (
@@ -636,7 +635,10 @@ export function CollectionView() {
         <>
           <ul
             className={cn(
-              'grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+              cardGridClassName(
+                gridSize,
+                'transition-opacity',
+              ),
               // Dim rather than unmount while refetching, so the grid does not
               // collapse and reflow on every keystroke.
               isLoading && 'opacity-60',
@@ -997,7 +999,12 @@ export function CollectionView() {
         </div>
       ) : null}
 
-      <TradeUpPanel onCrafted={() => void load()} />
+      <TradeUpPanel
+        onCrafted={() => void load()}
+        onDiscardCommons={() => void reviewCommonDiscard()}
+        discardCommonsBusy={commonBusy}
+        discardCommonsDisabled={bulkBusy || ownedCount === 0}
+      />
 
       {details ? (
         <CardDetailsModal

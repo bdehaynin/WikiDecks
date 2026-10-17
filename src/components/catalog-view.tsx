@@ -37,6 +37,11 @@ import { EmptyState } from './empty-state';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
 import { IndexedCatalogView } from './indexed-catalog-view';
+import {
+  CardGridSizeControl,
+  cardGridClassName,
+  useCardGridSize,
+} from './card-grid-size';
 
 const PAGE_LIMIT = 60;
 
@@ -59,6 +64,7 @@ export function CatalogView() {
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
   const [sort, setSort] = useState<CatalogueSort>('rarity');
   const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [gridSize, setGridSize] = useCardGridSize();
 
   useEffect(() => {
     let cancelled = false;
@@ -184,6 +190,7 @@ export function CatalogView() {
             })
           }
         />
+        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
 
       {error ? (
@@ -204,7 +211,7 @@ export function CatalogView() {
         <>
           <ul
             className={cn(
-              'grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+              cardGridClassName(gridSize, 'transition-opacity'),
               isLoading && 'opacity-60',
             )}
           >
