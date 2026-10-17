@@ -30,6 +30,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { getOrCreateProCheckout } from '@/lib/server/pro-checkout';
+import { PriceChangedError, resolveCharge } from '@/lib/server/charge-currency';
 import {
   getAppUrl,
   getCheckoutIntegrationIdentifier,
@@ -40,7 +41,6 @@ import {
   PACK_RECHARGE_LABEL,
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
-  STRIPE_CURRENCY,
 } from '@/lib/stripe';
 
 export const runtime = 'nodejs';
@@ -50,6 +50,8 @@ interface CheckoutBody {
   returnTo?: unknown;
   kind?: unknown;
   bundleId?: unknown;
+  currency?: unknown;
+  expectedMinor?: unknown;
 }
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
@@ -134,16 +136,17 @@ export async function POST(request: Request) {
         });
       }
 
+      const charge = await resolveCharge(bundle.priceCents, body.currency, body.expectedMinor);
       const session = await stripe.checkout.sessions.create({
         integration_identifier: getCheckoutIntegrationIdentifier(),
         mode: 'payment',
-        adaptive_pricing: { enabled: true },
+        adaptive_pricing: { enabled: charge.currency === 'USD' },
         customer: customerId,
         line_items: [
           {
             price_data: {
-              currency: STRIPE_CURRENCY,
-              unit_amount: bundle.priceCents,
+              currency: charge.currency.toLowerCase(),
+              unit_amount: charge.minor,
               product_data: { name: `WikiDecks - ${bundle.label} (${bundle.coins} coins)` },
             },
             quantity: 1,
@@ -164,16 +167,21 @@ export async function POST(request: Request) {
       // Priced inline via `price_data` (like the coin bundles) so no
       // dashboard price id is needed; the pack count credited comes from
       // `PACK_RECHARGE_PACKS` in the webhook, never from the request.
+      const charge = await resolveCharge(
+        PACK_RECHARGE_PRICE_CENTS,
+        body.currency,
+        body.expectedMinor,
+      );
       const session = await stripe.checkout.sessions.create({
         integration_identifier: getCheckoutIntegrationIdentifier(),
         mode: 'payment',
-        adaptive_pricing: { enabled: true },
+        adaptive_pricing: { enabled: charge.currency === 'USD' },
         customer: customerId,
         line_items: [
           {
             price_data: {
-              currency: STRIPE_CURRENCY,
-              unit_amount: PACK_RECHARGE_PRICE_CENTS,
+              currency: charge.currency.toLowerCase(),
+              unit_amount: charge.minor,
               product_data: {
                 name: `WikiDecks - ${PACK_RECHARGE_LABEL} (${PACK_RECHARGE_PACKS} boosters)`,
               },
@@ -238,6 +246,9 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof PriceChangedError) {
+      return fail(error.message, 409, { code: 'PRICE_CHANGED' });
+    }
     console.error('[stripe/checkout] failed:', stripeErrorSummary(error));
     return fail('Could not start checkout. Please try again.', 502);
   }

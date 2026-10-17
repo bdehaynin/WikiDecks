@@ -50,6 +50,7 @@ export function ShopView() {
   const { data: session, status } = useSession();
   const { setCoins, isPro } = usePlayer();
   const { notify } = useToast();
+  const { chargeFor } = usePrices();
 
   const [items, setItems] = useState<CosmeticStoreItem[] | null>(null);
   const [equipped, setEquipped] = useState<{ matId: string | null; roomBgId: string | null }>({
@@ -78,7 +79,10 @@ export function ShopView() {
     if (busy) return;
     setBusy(`buy:${item.id}`);
     try {
-      const result = await buyCosmetic(item.id);
+      const result = await buyCosmetic(
+        item.id,
+        (item.priceCents ?? 0) > 0 ? chargeFor(item.priceCents ?? 0) : undefined,
+      );
       if (result.url) {
         window.location.href = result.url;
         return;

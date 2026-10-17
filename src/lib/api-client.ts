@@ -447,10 +447,17 @@ export function getAuctionBids(auctionId: string): Promise<{
 }
 
 /** Start a Stripe Checkout Session for coins, pack recharges or PRO. */
+/** The currency and minor-unit amount the player was shown (checked server-side). */
+export interface ChargeQuote {
+  currency: string;
+  expectedMinor: number;
+}
+
 export function startCheckout(
   kind: 'coins' | 'packs' | 'pro',
   bundleId?: string,
   returnTo?: '/settings',
+  charge?: ChargeQuote,
 ): Promise<CheckoutResult> {
   return request<CheckoutResult>('/api/stripe/checkout', {
     method: 'POST',
@@ -459,6 +466,7 @@ export function startCheckout(
       kind,
       ...(bundleId ? { bundleId } : {}),
       ...(returnTo ? { returnTo } : {}),
+      ...(charge ? charge : {}),
     }),
   });
 }
@@ -1727,7 +1735,10 @@ export function getCosmetics(): Promise<CosmeticsStore> {
 }
 
 /** Buy with coins, or start a Stripe Checkout for real-money items. */
-export function buyCosmetic(cosmeticId: string): Promise<{
+export function buyCosmetic(
+  cosmeticId: string,
+  charge?: ChargeQuote,
+): Promise<{
   cosmeticId?: string;
   coinsRemaining?: number;
   sessionId?: string;
@@ -1736,7 +1747,7 @@ export function buyCosmetic(cosmeticId: string): Promise<{
   return request('/api/cosmetics/buy', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cosmeticId }),
+    body: JSON.stringify({ cosmeticId, ...(charge ? charge : {}) }),
   });
 }
 

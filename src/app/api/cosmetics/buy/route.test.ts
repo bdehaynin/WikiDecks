@@ -12,6 +12,10 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { buyCosmetic } from '@/lib/server/cosmetics';
 import { POST } from './route';
 
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/exchange-rates', () => ({
+  getExchangeRates: async () => ({ date: '2026-10-16', rates: { USD: 1, CAD: 1.4166 } }),
+}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/cosmetics', () => ({ buyCosmetic: vi.fn() }));
 const checkoutMocks = vi.hoisted(() => ({ create: vi.fn(), user: vi.fn() }));

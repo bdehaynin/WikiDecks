@@ -1,12 +1,17 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { localPrice, localeCurrency } from '@/lib/local-prices';
+import { chargeAmount, isChargeableCurrency, localPrice, localeCurrency } from '@/lib/local-prices';
 
 const STORAGE_KEY = 'wikidecks.currency.v1';
 const DEFAULT_RATES = { USD: 1 };
 const PriceContext = createContext({
   formatPrice: (cents: number) => localPrice(cents),
+  formatUsd: (cents: number) => localPrice(cents),
+  chargeFor: (cents: number): { currency: string; expectedMinor: number } => ({
+    currency: 'USD',
+    expectedMinor: cents,
+  }),
   currency: 'USD',
   currencies: ['USD'],
   setCurrency: (_currency: string) => {},
@@ -42,6 +47,9 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
             )
               valid[code] = rate;
           }
+          for (const code of Object.keys(valid)) {
+            if (!isChargeableCurrency(code, valid)) delete valid[code];
+          }
           setRates(valid);
         }
         if (typeof data.currency === 'string') setDetected(data.currency);
@@ -57,6 +65,11 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
       currency,
       currencies: Object.keys(rates).sort(),
       formatPrice: (cents: number) => localPrice(cents, currency, rates, locale),
+      formatUsd: (cents: number) => localPrice(cents),
+      chargeFor: (cents: number) => {
+        const charge = chargeAmount(cents, currency, rates);
+        return { currency: charge.currency, expectedMinor: charge.minor };
+      },
       setCurrency: (next: string) => {
         if (!rates[next]) return;
         setPreferred(next);
@@ -76,8 +89,9 @@ export function usePrices() {
   return useContext(PriceContext);
 }
 
-export function LocalPrice({ cents }: { cents: number }) {
-  return <>{usePrices().formatPrice(cents)}</>;
+export function LocalPrice({ cents, usd = false }: { cents: number; usd?: boolean }) {
+  const { formatPrice, formatUsd } = usePrices();
+  return <>{usd ? formatUsd(cents) : formatPrice(cents)}</>;
 }
 
 export function CurrencySelector() {
@@ -99,8 +113,8 @@ export function CurrencySelector() {
         </select>
       </label>
       <p>
-        Converted prices marked ≈ are estimates. Stripe shows the final amount and available
-        currencies before you pay, including any conversion fee.
+        Packs, coins and cosmetics are charged in {currency} at exactly the price shown. PRO is
+        billed in USD.
       </p>
     </div>
   );

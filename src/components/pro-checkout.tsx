@@ -44,7 +44,7 @@ function redirectToSession(url: string | null): void {
 }
 
 export function ProCheckout() {
-  const { formatPrice } = usePrices();
+  const { formatPrice, formatUsd, chargeFor } = usePrices();
   const { isPro } = usePlayer();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,9 +64,9 @@ export function ProCheckout() {
     }
   }
 
-  const buyBundle = (bundleId: string) =>
+  const buyBundle = (bundleId: string, priceCents: number) =>
     run(`bundle:${bundleId}`, async () => {
-      const session = await startCheckout('coins', bundleId);
+      const session = await startCheckout('coins', bundleId, undefined, chargeFor(priceCents));
       redirectToSession(session.url);
     });
 
@@ -78,7 +78,12 @@ export function ProCheckout() {
 
   const recharge = () =>
     run('packs', async () => {
-      const session = await startCheckout('packs');
+      const session = await startCheckout(
+        'packs',
+        undefined,
+        undefined,
+        chargeFor(PACK_RECHARGE_PRICE_CENTS),
+      );
       redirectToSession(session.url);
     });
 
@@ -110,7 +115,7 @@ export function ProCheckout() {
           </h2>
           <p className="mt-1 text-sm text-slate-400">
             <span className="font-mono text-xl tabular-nums text-white">
-              {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
+              {formatUsd(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
             </span>{' '}
             <span className="text-slate-500">per month. Cancel anytime in billing settings.</span>
           </p>
@@ -183,7 +188,7 @@ export function ProCheckout() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => void buyBundle(bundle.id)}
+                  onClick={() => void buyBundle(bundle.id, bundle.priceCents)}
                   disabled={pending !== null}
                   className="btn-primary mt-4 w-full"
                 >

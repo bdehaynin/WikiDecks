@@ -8,6 +8,10 @@ const mocks = vi.hoisted(() => ({
   createCheckout: vi.fn(),
 }));
 
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/exchange-rates', () => ({
+  getExchangeRates: async () => ({ date: '2026-10-16', rates: { USD: 1, CAD: 1.4166 } }),
+}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: async () => 'user_test' }));
 vi.mock('@/lib/prisma', () => ({
   prisma: { user: { findUnique: mocks.user, update: mocks.update } },
@@ -26,11 +30,11 @@ vi.mock('@/lib/stripe', async (importOriginal) => {
 
 import { POST } from './route';
 
-function request(kind: 'packs' | 'coins' = 'packs') {
+function request(kind: 'packs' | 'coins' = 'packs', extra: Record<string, unknown> = {}) {
   return new Request('https://wiki-decks.com/api/stripe/checkout', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ kind, bundleId: 'coins-1000' }),
+    body: JSON.stringify({ kind, bundleId: 'coins-1000', ...extra }),
   });
 }
 
@@ -62,6 +66,22 @@ describe('Stripe checkout customer identity', () => {
       expect(parameters).not.toHaveProperty('payment_method_types');
     },
   );
+  it('charges exactly the displayed local amount when the quote matches', async () => {
+    const response = await POST(request('packs', { currency: 'CAD', expectedMinor: 282 }));
+    expect(response.status).toBe(201);
+    const parameters = mocks.createCheckout.mock.calls[0]![0];
+    expect(parameters.adaptive_pricing).toEqual({ enabled: false });
+    expect(parameters.line_items[0].price_data.currency).toBe('cad');
+    expect(parameters.line_items[0].price_data.unit_amount).toBe(282);
+  });
+
+  it('refuses a checkout whose displayed amount no longer matches', async () => {
+    const response = await POST(request('packs', { currency: 'CAD', expectedMinor: 300 }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'PRICE_CHANGED' });
+    expect(mocks.createCheckout).not.toHaveBeenCalled();
+  });
+
   it('uses the same Stripe idempotency key when concurrent first checkouts create a customer', async () => {
     const results = await Promise.all([POST(request()), POST(request())]);
     expect(results.map((response) => response.status)).toEqual([201, 201]);

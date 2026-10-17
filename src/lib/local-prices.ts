@@ -1,4 +1,8 @@
-/** Display-only estimates. Checkout always calculates the final payment quote. */
+/**
+ * Local-currency pricing. One-time purchases are charged in the shown
+ * currency at exactly the shown amount (`chargeAmount` is used for both the
+ * label and the Stripe session), so the price on screen is the price paid.
+ */
 export interface ExchangeRates {
   date: string;
   rates: Record<string, number>;
@@ -105,19 +109,55 @@ export function parseExchangeRates(xml: string, now = Date.now()): ExchangeRates
   };
 }
 
+/**
+ * Currencies whose Stripe minor-unit rules differ from the standard
+ * decimal-exponent convention; they are charged in USD instead.
+ */
+const NOT_CHARGEABLE = new Set(['IDR', 'HUF', 'ISK']);
+
+function validRate(rates: Record<string, number>, currency: string): number | null {
+  const rate = rates[currency];
+  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
+export function isChargeableCurrency(currency: string, rates: Record<string, number>): boolean {
+  return (
+    currency === 'USD' || (!NOT_CHARGEABLE.has(currency) && validRate(rates, currency) !== null)
+  );
+}
+
+function exponent(currency: string): number {
+  return (
+    new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2
+  );
+}
+
+/** The exact amount (in the currency's minor unit) that a USD price is charged as. */
+export function chargeAmount(
+  usdCents: number,
+  currency = 'USD',
+  rates: Record<string, number> = { USD: 1 },
+): { currency: string; minor: number } {
+  const rate = validRate(rates, currency);
+  if (currency === 'USD' || rate === null || !isChargeableCurrency(currency, rates)) {
+    return { currency: 'USD', minor: usdCents };
+  }
+  const digits = exponent(currency);
+  const minor = Math.round((usdCents / 100) * rate * 10 ** digits);
+  return { currency, minor: Math.max(1, minor) };
+}
+
 export function localPrice(
   cents: number,
   currency = 'USD',
   rates: Record<string, number> = { USD: 1 },
   locale = 'en-US',
 ): string {
-  const rate = rates[currency];
-  const supported = typeof rate === 'number' && Number.isFinite(rate) && rate > 0;
-  const actualCurrency = supported ? currency : 'USD';
-  const amount = (cents / 100) * (supported ? rate : 1);
+  const charge = chargeAmount(cents, currency, rates);
   const formatted = new Intl.NumberFormat(locale, {
     style: 'currency',
-    currency: actualCurrency,
-  }).format(amount);
-  return `${actualCurrency === 'USD' ? '' : '≈ '}${formatted} ${actualCurrency}`;
+    currency: charge.currency,
+  }).format(charge.minor / 10 ** exponent(charge.currency));
+  return `${formatted} ${charge.currency}`;
 }
