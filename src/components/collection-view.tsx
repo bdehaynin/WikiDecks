@@ -641,7 +641,7 @@ export function CollectionView() {
             className={cn(
               cardGridClassName(
                 gridSize,
-                cn('transition-opacity', gridSize === 'large' && 'grid-cols-2'),
+                'transition-opacity',
               ),
               // Dim rather than unmount while refetching, so the grid does not
               // collapse and reflow on every keystroke.

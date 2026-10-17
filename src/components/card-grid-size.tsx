@@ -5,27 +5,28 @@ import { cn } from '@/lib/cn';
 
 export type CardGridSize = 'small' | 'medium' | 'large';
 
-const STORAGE_KEY = 'wikidecks:card-grid-size:v1';
+const STORAGE_KEY = 'wikidecks:card-grid-size:v2';
 
 const GRID_CLASSES: Record<CardGridSize, string> = {
-  small: 'grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6',
-  medium: 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
-  large: 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+  small: 'grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7',
+  medium: 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6',
+  large: 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
 };
 
 const OPTIONS: CardGridSize[] = ['small', 'medium', 'large'];
+const GRID_DENSITY: Record<CardGridSize, number> = { small: 4, medium: 3, large: 2 };
 
 function readSavedSize(): CardGridSize {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    return saved === 'small' || saved === 'medium' || saved === 'large' ? saved : 'large';
+    return saved === 'small' || saved === 'medium' || saved === 'large' ? saved : 'medium';
   } catch {
-    return 'large';
+    return 'medium';
   }
 }
 
 export function useCardGridSize(): [CardGridSize, (size: CardGridSize) => void] {
-  const [size, setSizeState] = useState<CardGridSize>('large');
+  const [size, setSizeState] = useState<CardGridSize>('medium');
 
   useEffect(() => {
     setSizeState(readSavedSize());
@@ -55,8 +56,7 @@ export function CardGridSizeControl({
   onChange: (size: CardGridSize) => void;
 }) {
   return (
-    <div className="flex items-center justify-end gap-2" role="group" aria-label="Card size">
-      <span className="text-xs text-slate-400">Card size</span>
+    <div className="flex items-center justify-end" role="group" aria-label="Card size">
       <div className="inline-flex rounded-lg border border-surface-border bg-surface-sunken p-1">
         {OPTIONS.map((option) => (
           <button
@@ -64,14 +64,35 @@ export function CardGridSizeControl({
             type="button"
             onClick={() => onChange(option)}
             aria-pressed={size === option}
+            aria-label={`${option.charAt(0).toUpperCase()}${option.slice(1)} card view`}
+            title={`${option.charAt(0).toUpperCase()}${option.slice(1)} card view`}
             className={cn(
-              'rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors',
+              'grid size-9 place-items-center rounded-md border transition-colors',
               size === option
-                ? 'bg-emerald-400 text-slate-950'
-                : 'text-slate-400 hover:text-slate-100',
+                ? 'border-emerald-300/70 bg-emerald-400 text-slate-950 shadow-sm'
+                : 'border-transparent text-slate-400 hover:border-surface-border hover:text-slate-100',
             )}
           >
-            {option}
+            <svg aria-hidden="true" viewBox="0 0 18 18" className="size-5 fill-current">
+              {Array.from({ length: (GRID_DENSITY[option] ?? 3) ** 2 }, (_, index) => {
+                const count = GRID_DENSITY[option] ?? 3;
+                const gap = 1.5;
+                const cellSize = (18 - 2 - gap * (count - 1)) / count;
+                const column = index % count;
+                const row = Math.floor(index / count);
+
+                return (
+                  <rect
+                    key={index}
+                    x={1 + column * (cellSize + gap)}
+                    y={1 + row * (cellSize + gap)}
+                    width={cellSize}
+                    height={cellSize}
+                    rx="0.6"
+                  />
+                );
+              })}
+            </svg>
           </button>
         ))}
       </div>
