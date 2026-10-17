@@ -574,7 +574,7 @@ export function CollectionView() {
           </div>
 
           {userCollections.length > 0 ? (
-            <div>
+            <div className="min-w-0 max-w-full flex-1 sm:flex-none">
               <label
                 htmlFor="collection-collection"
                 className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
@@ -585,7 +585,7 @@ export function CollectionView() {
                 id="collection-collection"
                 value={collection ?? ''}
                 onChange={(event) => setCollection(event.target.value || null)}
-                className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full min-w-0 max-w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto"
               >
                 <option value="">All collections</option>
                 {userCollections.map((entry) => (
@@ -639,7 +639,10 @@ export function CollectionView() {
         <>
           <ul
             className={cn(
-              cardGridClassName(gridSize, 'transition-opacity'),
+              cardGridClassName(
+                gridSize,
+                cn('transition-opacity', gridSize === 'large' && 'grid-cols-2'),
+              ),
               // Dim rather than unmount while refetching, so the grid does not
               // collapse and reflow on every keystroke.
               isLoading && 'opacity-60',
