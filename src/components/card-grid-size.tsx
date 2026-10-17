@@ -56,8 +56,8 @@ export function CardGridSizeControl({
   onChange: (size: CardGridSize) => void;
 }) {
   return (
-    <div className="flex items-center justify-end" role="group" aria-label="Card size">
-      <div className="inline-flex rounded-lg border border-surface-border bg-surface-sunken p-1">
+    <div className="flex items-center" role="group" aria-label="Card size">
+      <div className="inline-flex rounded-md border border-surface-border bg-surface-sunken p-0.5">
         {OPTIONS.map((option) => (
           <button
             key={option}
@@ -67,13 +67,13 @@ export function CardGridSizeControl({
             aria-label={`${option.charAt(0).toUpperCase()}${option.slice(1)} card view`}
             title={`${option.charAt(0).toUpperCase()}${option.slice(1)} card view`}
             className={cn(
-              'grid size-9 place-items-center rounded-md border transition-colors',
+              'grid size-7 place-items-center rounded border transition-colors',
               size === option
                 ? 'border-emerald-300/70 bg-emerald-400 text-slate-950 shadow-sm'
                 : 'border-transparent text-slate-400 hover:border-surface-border hover:text-slate-100',
             )}
           >
-            <svg aria-hidden="true" viewBox="0 0 18 18" className="size-5 fill-current">
+            <svg aria-hidden="true" viewBox="0 0 18 18" className="size-4 fill-current">
               {Array.from({ length: (GRID_DENSITY[option] ?? 3) ** 2 }, (_, index) => {
                 const count = GRID_DENSITY[option] ?? 3;
                 const gap = 1.5;

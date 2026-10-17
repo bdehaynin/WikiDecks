@@ -438,14 +438,6 @@ export function CollectionView() {
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <button
             type="button"
-            className="btn-ghost text-red-300"
-            disabled={commonBusy || bulkBusy || ownedCount === 0}
-            onClick={() => void reviewCommonDiscard()}
-          >
-            {commonBusy ? 'Checking cards…' : 'Discard non-favorite Commons'}
-          </button>
-          <button
-            type="button"
             onClick={() => {
               setMultiSelect((active) => !active);
               setSelectedIds(new Set());
@@ -605,12 +597,14 @@ export function CollectionView() {
           ) : null}
         </div>
 
-        <RarityFilters
-          selected={rarities}
-          onToggle={toggleRarity}
-          onClear={() => setRarities(new Set())}
-        />
-        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <RarityFilters
+            selected={rarities}
+            onToggle={toggleRarity}
+            onClear={() => setRarities(new Set())}
+          />
+          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+        </div>
       </div>
 
       {error ? (
@@ -1003,7 +997,12 @@ export function CollectionView() {
         </div>
       ) : null}
 
-      <TradeUpPanel onCrafted={() => void load()} />
+      <TradeUpPanel
+        onCrafted={() => void load()}
+        onDiscardCommons={() => void reviewCommonDiscard()}
+        discardCommonsBusy={commonBusy}
+        discardCommonsDisabled={bulkBusy || ownedCount === 0}
+      />
 
       {details ? (
         <CardDetailsModal

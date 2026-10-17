@@ -65,7 +65,17 @@ function craftCountFor(tier: string): number {
 /** Exported for the drift test in `lib/server/crafting.test.ts`. */
 export const TRADE_UP_PANEL = { counts: CRAFT_COUNTS, successors: SUCCESSORS };
 
-export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
+export function TradeUpPanel({
+  onCrafted,
+  onDiscardCommons,
+  discardCommonsBusy = false,
+  discardCommonsDisabled = false,
+}: {
+  onCrafted: () => void;
+  onDiscardCommons?: () => void;
+  discardCommonsBusy?: boolean;
+  discardCommonsDisabled?: boolean;
+}) {
   const { notify } = useToast();
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
   const [tier, setTier] = useState<RarityTier>('COMMON');
@@ -342,6 +352,16 @@ export function TradeUpPanel({ onCrafted }: { onCrafted: () => void }) {
           )}
           Trade up non-favorites ({nonFavorites.length})
         </button>
+        {onDiscardCommons ? (
+          <button
+            type="button"
+            onClick={onDiscardCommons}
+            disabled={discardCommonsBusy || discardCommonsDisabled || isBulking || isCrafting}
+            className="btn-ghost text-red-300"
+          >
+            {discardCommonsBusy ? 'Checking cards…' : 'Discard non-favorite Commons'}
+          </button>
+        ) : null}
       </div>
 
       {error ? (
