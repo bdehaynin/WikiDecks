@@ -3,17 +3,27 @@
 /**
  * components/pack-odds-modal.tsx
  * ---------------------------------------------------------------------------
- * Drop-odds overlay for the packs page: per-card tables on demand instead of
- * a permanent wall of numbers in the middle of the screen.
+ * "How does it work?" dialog for the packs page (same shape as the Wiki
+ * Masters one): where cards come from, what sets their rarity, how packs
+ * stock and refill, then the per-card drop odds of every pack.
  *
- * Per-card probabilities only - every column sums to 100% by construction.
- * All probabilities are computed server-side and passed in as plain data -
- * this component only toggles visibility. Tables cover every paid pack plus
- * the standard booster on its official rates.
+ * Only the Standard Booster's odds are validated so far; the other packs
+ * are listed behind a selector and marked provisional. All probabilities
+ * are computed server-side and passed in as plain data - this component
+ * only presents them. Per-card probabilities only: every table sums to 100%.
  */
 
 import { useState } from 'react';
-import { CircleHelp, X } from 'lucide-react';
+import { CircleHelp } from 'lucide-react';
+
+import { BOOSTER_CAP } from '@/lib/boosters';
+import { STANDARD_BOOSTER_CARD_COUNT, STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
+import { TIER_LIMITS } from '@/lib/pro';
+import { RARITY_CODES, RARITY_PAGEVIEW_THRESHOLDS, RARITY_LABELS } from '@/lib/scoring';
+import { formatNumber } from '@/lib/format';
+
+import { ModalShell } from './modal-shell';
+import { cardSkin } from './wiki-card';
 
 export interface OddsRow {
   tier: string;
@@ -33,8 +43,18 @@ function pct(value: number): string {
   return `${value.toFixed(value < 1 && value > 0 ? 2 : 1)}%`;
 }
 
+const minutes = (ms: number) => ms / 60_000;
+
 export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
   const [open, setOpen] = useState(false);
+  const ordered = [
+    ...tables.filter((table) => table.id === STANDARD_BOOSTER_DEFINITION.id),
+    ...tables.filter((table) => table.id !== STANDARD_BOOSTER_DEFINITION.id),
+  ];
+  const [selectedId, setSelectedId] = useState(ordered[0]?.id ?? '');
+  const selected = ordered.find((table) => table.id === selectedId) ?? ordered[0];
+  const validated = selected?.id === STANDARD_BOOSTER_DEFINITION.id;
+  const ladder = [...RARITY_PAGEVIEW_THRESHOLDS].reverse();
 
   return (
     <>
@@ -44,88 +64,133 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
         className="inline-flex items-center gap-1.5 text-sm text-emerald-300/90 transition-colors hover:text-emerald-200"
       >
         <CircleHelp className="h-4 w-4" aria-hidden />
-        View pack odds
+        How does it work?
       </button>
 
       {open ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-          onClick={() => setOpen(false)}
-          role="presentation"
+        <ModalShell
+          title="How does it work?"
+          onClose={() => setOpen(false)}
+          wide
+          className="text-left"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Drop odds"
-            className="panel max-h-[85dvh] w-full max-w-2xl space-y-5 overflow-y-auto p-4 sm:p-6"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-white">Pack odds</h2>
-                <p className="mt-1 text-xs text-slate-400">
-                  The chance of each rarity for a single card.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close"
-                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-            </div>
+          <p className="text-sm leading-relaxed text-slate-400">
+            Every card is generated from a real Wikipedia article. Its{' '}
+            <strong className="text-white">rarity</strong> depends mostly on how popular the article
+            is (see below).
+          </p>
 
-            <p className="rounded-xl border border-surface-border bg-surface-sunken p-3 text-sm leading-relaxed text-slate-300">
-              These are the base odds for each card before any guaranteed rarity is applied.
-              Standard boosters include at least one Rare or higher. Results are set when you open
-              the pack.
+          <section aria-label="Rarity" className="space-y-2">
+            <h3 className="text-sm font-bold text-white">Rarity</h3>
+            <p className="text-sm leading-relaxed text-slate-400">
+              Determined by the number of <strong className="text-white">monthly views</strong> of
+              the article on Wikipedia. The more an article is read, the rarer its card.
             </p>
+            <ul className="grid grid-cols-2 gap-2">
+              {ladder.map((entry, index) => {
+                const next = ladder[index + 1];
+                return (
+                  <li
+                    key={entry.rarity}
+                    className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2.5 text-xs text-slate-400"
+                  >
+                    <span
+                      title={RARITY_LABELS[entry.rarity]}
+                      className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold ${cardSkin(entry.rarity).pill}`}
+                    >
+                      {RARITY_CODES[entry.rarity]}
+                    </span>
+                    {entry.minPageviews === 0 && next
+                      ? `< ${formatNumber(next.minPageviews)} views/month`
+                      : `${formatNumber(entry.minPageviews)}+ views/month`}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
 
-            {tables.map((table) => (
-              <section key={table.id} aria-label={`${table.name} odds`}>
-                <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold text-white">
-                  {table.name}
-                  <span className="font-normal text-slate-500">
-                    {table.cardCount} cards per pack
-                  </span>
-                </h3>
-                {table.note ? <p className="mt-0.5 text-xs text-slate-500">{table.note}</p> : null}
-                <table className="mt-2 w-full overflow-hidden rounded-xl text-sm">
-                  <thead>
-                    <tr className="border-b border-surface-border text-left text-[11px] uppercase tracking-wider text-slate-500">
-                      <th scope="col" className="bg-white/[.03] py-2.5 pl-3 pr-4 font-medium">
-                        Rarity
-                      </th>
-                      <th scope="col" className="bg-white/[.03] py-2.5 pr-3 text-right font-medium">
-                        Per card
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {table.rows.map((row) => (
-                      <tr
-                        key={row.tier}
-                        className="border-b border-surface-border/40 last:border-0 even:bg-white/[.02]"
-                      >
-                        <th
-                          scope="row"
-                          className="py-2.5 pl-3 pr-4 text-left font-medium text-slate-300"
-                        >
-                          {row.label}
-                        </th>
-                        <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-white">
-                          {pct(row.perCard)}
-                        </td>
-                      </tr>
+          <section aria-label="Packs" className="space-y-2">
+            <h3 className="text-sm font-bold text-white">Packs</h3>
+            <p className="text-sm leading-relaxed text-slate-400">
+              You hold up to <strong className="text-white">{BOOSTER_CAP} packs</strong> at a time.
+              Each Standard Booster holds{' '}
+              <strong className="text-white">{STANDARD_BOOSTER_CARD_COUNT} cards</strong>. A pack
+              refills every{' '}
+              <strong className="text-white">
+                {minutes(TIER_LIMITS.FREE.freePackCooldownMs)} minutes
+              </strong>{' '}
+              ({minutes(TIER_LIMITS.PRO.freePackCooldownMs)} with PRO).
+            </p>
+          </section>
+
+          {selected ? (
+            <section aria-label="Drop odds" className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-white">Drop odds</h3>
+                <label className="text-xs text-slate-400">
+                  <span className="sr-only">Pack</span>
+                  <select
+                    value={selected.id}
+                    onChange={(event) => setSelectedId(event.target.value)}
+                    className="rounded-lg border border-surface-border bg-surface-raised px-2 py-1 text-sm text-slate-200"
+                  >
+                    {ordered.map((table) => (
+                      <option key={table.id} value={table.id}>
+                        {table.name}
+                      </option>
                     ))}
-                  </tbody>
-                </table>
-              </section>
-            ))}
-          </div>
-        </div>
+                  </select>
+                </label>
+              </div>
+              <p className="text-xs text-slate-500">
+                The chance of each rarity for a single card, {selected.cardCount} cards per pack.
+                {selected.note ? ` ${selected.note}` : ''}
+              </p>
+              {validated ? null : (
+                <p
+                  role="note"
+                  className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200"
+                >
+                  These odds are provisional and may change before this pack is finalized.
+                </p>
+              )}
+              <table className="w-full overflow-hidden rounded-xl text-sm">
+                <thead>
+                  <tr className="border-b border-surface-border text-left text-[11px] uppercase tracking-wider text-slate-500">
+                    <th scope="col" className="bg-white/[.03] py-2.5 pl-3 pr-4 font-medium">
+                      Rarity
+                    </th>
+                    <th scope="col" className="bg-white/[.03] py-2.5 pr-3 text-right font-medium">
+                      Per card
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selected.rows.map((row) => (
+                    <tr
+                      key={row.tier}
+                      className="border-b border-surface-border/40 last:border-0 even:bg-white/[.02]"
+                    >
+                      <th
+                        scope="row"
+                        className="py-2.5 pl-3 pr-4 text-left font-medium text-slate-300"
+                      >
+                        {row.label}
+                      </th>
+                      <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-white">
+                        {pct(row.perCard)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ) : null}
+
+          <button type="button" onClick={() => setOpen(false)} className="btn-ghost w-full">
+            Got it!
+          </button>
+        </ModalShell>
       ) : null}
     </>
   );
