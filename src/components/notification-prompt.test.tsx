@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { NOTIFY_SNOOZED_AT_KEY } from '@/lib/pwa';
+import { NOTIFY_DECLINED_KEY } from '@/lib/pwa';
 import { NotificationPrompt } from './notification-prompt';
 
 const mocks = vi.hoisted(() => ({
@@ -79,16 +79,19 @@ describe('NotificationPrompt', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('stays hidden while snoozed, and Later snoozes it', async () => {
-    window.localStorage.setItem(NOTIFY_SNOOZED_AT_KEY, String(Date.now()));
+  it('stays hidden once declined, and No thanks declines for good', async () => {
+    window.localStorage.setItem(NOTIFY_DECLINED_KEY, '1');
     await showSheet();
     expect(screen.queryByRole('dialog')).toBeNull();
     cleanup();
     window.localStorage.clear();
     await showSheet();
-    fireEvent.click(screen.getByRole('button', { name: /later/i }));
+    fireEvent.click(screen.getByRole('button', { name: /no thanks/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(window.localStorage.getItem(NOTIFY_SNOOZED_AT_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(NOTIFY_DECLINED_KEY)).toBe('1');
+    cleanup();
+    await showSheet();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('enables web push from the button and closes', async () => {

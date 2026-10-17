@@ -11,7 +11,9 @@
  * browser), so the two never appear together. iOS only allows web push for
  * installed apps, which is why the prompt waits for the install. The
  * permission request runs directly inside the button tap (browsers require a
- * gesture). "Later" snoozes for 3 days; a granted or blocked permission, an
+ * gesture). "No thanks" (or the close button) is remembered for good, so a
+ * player who does not want notifications is never asked again (Settings
+ * still has the switch); a granted or blocked permission, an
  * unsupported browser or an unconfigured deployment never shows the sheet.
  */
 
@@ -19,7 +21,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Bell, X } from 'lucide-react';
 
-import { isNotifyPromptSnoozed, isStandaloneDisplay, snoozeNotifyPrompt } from '@/lib/pwa';
+import { declineNotifyPrompt, hasDeclinedNotifyPrompt, isStandaloneDisplay } from '@/lib/pwa';
 import { getMobileOs, isCapacitorNative } from '@/lib/platform';
 import { enableWebPush, getWebPushState, supportsWebPush } from '@/lib/web-push';
 
@@ -36,7 +38,7 @@ export function NotificationPrompt() {
       return;
     }
     if (!supportsWebPush() || Notification.permission !== 'default') return;
-    if (isNotifyPromptSnoozed()) return;
+    if (hasDeclinedNotifyPrompt()) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void getWebPushState()
@@ -52,7 +54,7 @@ export function NotificationPrompt() {
   }, [status]);
 
   const dismiss = useCallback(() => {
-    snoozeNotifyPrompt();
+    declineNotifyPrompt();
     setVisible(false);
   }, []);
 
@@ -127,7 +129,7 @@ export function NotificationPrompt() {
           onClick={dismiss}
           className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
         >
-          Later
+          No thanks
         </button>
       </div>
     </div>

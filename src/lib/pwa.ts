@@ -99,21 +99,19 @@ export function snoozeInstallPrompt(now: number = Date.now()): void {
   writeLocal(INSTALL_SNOOZED_AT_KEY, String(now));
 }
 
-/** Dismissal timestamp for the post-install notifications prompt. */
-export const NOTIFY_SNOOZED_AT_KEY = 'wikidecks:pwa-notify-dismissed-at';
+/** Set once the player declines the notifications prompt; it never returns. */
+export const NOTIFY_DECLINED_KEY = 'wikidecks:pwa-notify-declined';
 
-/** True while a dismiss from the last 3 days still snoozes the notifications prompt. */
-export function isNotifyPromptSnoozed(now: number = Date.now()): boolean {
+/** True once the player chose "No thanks" (they can still enable it in Settings). */
+export function hasDeclinedNotifyPrompt(): boolean {
   if (typeof window === 'undefined') return false;
-  const stamped = Number(readLocal(NOTIFY_SNOOZED_AT_KEY));
-  if (!Number.isFinite(stamped) || stamped <= 0) return false;
-  return now - stamped < INSTALL_SNOOZE_MS;
+  return readLocal(NOTIFY_DECLINED_KEY) === '1';
 }
 
-/** Snooze the notifications prompt for 3 days. */
-export function snoozeNotifyPrompt(now: number = Date.now()): void {
+/** Remember "No thanks" permanently. */
+export function declineNotifyPrompt(): void {
   if (typeof window === 'undefined') return;
-  writeLocal(NOTIFY_SNOOZED_AT_KEY, String(now));
+  writeLocal(NOTIFY_DECLINED_KEY, '1');
 }
 
 /** Fire the on-demand install sheet event. */
