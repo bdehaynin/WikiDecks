@@ -5,7 +5,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { getLandingCards } from '@/lib/server/cards';
 
-import { AuthForm } from '@/components/auth-form';
+import { LandingAuthPanel } from '@/components/landing-auth-panel';
 import {
   LandingBrand,
   LandingFeatures,
@@ -59,12 +59,12 @@ export default async function HomePage() {
       </section>
 
       <aside
-        aria-label="Create your account"
+        aria-label="Account"
         className="flex min-w-0 items-center justify-center border-t border-white/15 bg-[#090c0a] px-5 py-10 sm:px-8 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-10 lg:py-16"
       >
         <div className="w-full max-w-md">
           <Suspense fallback={<div className="panel mx-auto max-w-md animate-pulse p-6" />}>
-            <AuthForm mode="register" />
+            <LandingAuthPanel />
           </Suspense>
         </div>
       </aside>

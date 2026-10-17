@@ -28,6 +28,7 @@ export type AuthMode = 'login' | 'register';
 
 interface AuthFormProps {
   mode: AuthMode;
+  onModeChange?: (mode: AuthMode) => void;
 }
 
 /**
@@ -42,7 +43,7 @@ export function safeCallbackUrl(raw: string | null | undefined): string {
   return '/pack';
 }
 
-export function AuthForm({ mode }: AuthFormProps) {
+export function AuthForm({ mode, onModeChange }: AuthFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'));
@@ -245,20 +246,23 @@ export function AuthForm({ mode }: AuthFormProps) {
       ) : null}
 
       <p className="mt-5 text-center text-sm text-slate-400">
-        {isRegister ? (
-          <>
-            Already have an account?{' '}
-            <Link href="/login" className="text-blue-400 hover:text-blue-300">
-              Sign in
-            </Link>
-          </>
+        {isRegister ? 'Already have an account? ' : 'New here? '}
+        {onModeChange ? (
+          <button
+            type="button"
+            disabled={pending || googlePending}
+            onClick={() => onModeChange(isRegister ? 'login' : 'register')}
+            className="text-blue-400 hover:text-blue-300 disabled:opacity-50"
+          >
+            {isRegister ? 'Sign in' : 'Create an account'}
+          </button>
         ) : (
-          <>
-            New here?{' '}
-            <Link href="/register" className="text-blue-400 hover:text-blue-300">
-              Create an account
-            </Link>
-          </>
+          <Link
+            href={isRegister ? '/login' : '/register'}
+            className="text-blue-400 hover:text-blue-300"
+          >
+            {isRegister ? 'Sign in' : 'Create an account'}
+          </Link>
         )}
       </p>
     </div>

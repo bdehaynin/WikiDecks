@@ -1,0 +1,6 @@
+/** Legacy auth URLs and protected-page redirects enter the same landing-page widget. */
+export function authLandingUrl(mode: 'login' | 'register', callbackUrl?: string | string[]) {
+  const params = new URLSearchParams({ auth: mode });
+  if (typeof callbackUrl === 'string') params.set('callbackUrl', callbackUrl);
+  return `/?${params}`;
+}
