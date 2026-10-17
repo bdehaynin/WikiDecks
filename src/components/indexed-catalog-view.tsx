@@ -19,6 +19,7 @@ import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { ModalShell } from './modal-shell';
+import { CardGridSizeControl, cardGridClassName, useCardGridSize } from './card-grid-size';
 
 function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
   if (article.card) return toDisplayCard(article.card);
@@ -59,6 +60,7 @@ export function IndexedCatalogView() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<DisplayCard | null>(null);
   const [guest, setGuest] = useState<DisplayCard | null>(null);
+  const [gridSize, setGridSize] = useCardGridSize();
   const [opening, setOpening] = useState<number | null>(null);
   const requestId = useRef(0);
   const openingId = useRef(0);
@@ -215,6 +217,7 @@ export function IndexedCatalogView() {
             })
           }
         />
+        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
       {error ? (
         <p role="alert" className="panel border-red-400/40 p-4 text-red-200">
@@ -240,7 +243,7 @@ export function IndexedCatalogView() {
           No matching articles. Try a different title or rarity.
         </p>
       ) : null}
-      <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+      <ul className={cardGridClassName(gridSize)}>
         {articles.map((article) => (
           <li key={article.card?.id ?? article.pageId}>
             <WikiCard card={indexedCard(article)} onSelect={() => void open(article)} />

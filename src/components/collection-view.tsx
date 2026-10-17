@@ -71,6 +71,7 @@ import { EmptyState } from './empty-state';
 import { CollectionOrganizer } from './collection-organizer';
 import { groupCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { CardGridSizeControl, cardGridClassName, useCardGridSize } from './card-grid-size';
 
 const PAGE_LIMIT = 50;
 
@@ -98,6 +99,7 @@ export function CollectionView() {
   const [collection, setCollection] = useState<string | null>(null);
   const [tagEditor, setTagEditor] = useState<CollectionCard | null>(null);
   const [details, setDetails] = useState<CollectionCard | null>(null);
+  const [gridSize, setGridSize] = useCardGridSize();
 
   const [data, setData] = useState<CollectionResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -608,6 +610,7 @@ export function CollectionView() {
           onToggle={toggleRarity}
           onClear={() => setRarities(new Set())}
         />
+        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
 
       {error ? (
@@ -636,7 +639,7 @@ export function CollectionView() {
         <>
           <ul
             className={cn(
-              'grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+              cardGridClassName(gridSize, 'transition-opacity'),
               // Dim rather than unmount while refetching, so the grid does not
               // collapse and reflow on every keystroke.
               isLoading && 'opacity-60',
