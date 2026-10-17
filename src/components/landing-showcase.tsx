@@ -22,9 +22,9 @@ import {
 } from 'lucide-react';
 
 import type { DisplayCard } from '@/lib/card-types';
-import { APP_NAME } from '@/lib/brand';
 import { cn } from '@/lib/cn';
 
+import { Logo } from './logo';
 import { WikiCard } from './wiki-card';
 
 /** Rotating strip of catalogue cards across the top of the landing page. */
@@ -62,19 +62,9 @@ export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }
   );
 }
 
-/** Small brand mark above the card showcase. */
+/** Brand logo above the card showcase. */
 export function LandingBrand() {
-  return (
-    <p className="flex items-center gap-2 text-sm font-semibold text-white">
-      <span
-        aria-hidden
-        className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 font-bold text-white shadow-card"
-      >
-        W
-      </span>
-      {APP_NAME}
-    </p>
-  );
+  return <Logo size={40} />;
 }
 
 /** Headline and supporting copy below the carousel. */
