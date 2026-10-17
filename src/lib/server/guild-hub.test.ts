@@ -30,13 +30,13 @@ describe('guild leader and invite permissions', () => {
     tx.guildMember.findUnique.mockResolvedValue({ guildId: 'g', role: 'MEMBER' });
     tx.friendship.findFirst.mockResolvedValue(null);
     await expect(manageGuild('member', { action: 'invite', userId: 'stranger' })).rejects.toThrow(
-      'friends',
+      'Choose a friend to invite.',
     );
     await expect(manageGuild('member', { action: 'kick', userId: 'friend' })).rejects.toThrow(
-      'leader',
+      'guild leader',
     );
     await expect(manageGuild('member', { action: 'edit', name: 'Changed' })).rejects.toThrow(
-      'leader',
+      'guild leader',
     );
     expect(tx.guild.update).not.toHaveBeenCalled();
   });
