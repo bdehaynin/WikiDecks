@@ -279,7 +279,7 @@ const PRO_PERKS: Array<{ Icon: LucideIcon; lead: string; rest: string }> = [
 ];
 
 /** PRO upsell for FREE players: what it unlocks, the exact USD price, one button. */
-function ProCard({ price }: { price: string }) {
+export function ProCard({ price, onSubscribe }: { price: string; onSubscribe?: () => void }) {
   return (
     <section
       aria-label="WikiDecks PRO"
@@ -319,6 +319,7 @@ function ProCard({ price }: { price: string }) {
       </ul>
       <Link
         href="/pro"
+        onClick={onSubscribe}
         className="mt-5 block w-full rounded-xl bg-violet-600 px-4 py-3.5 text-center text-base font-bold text-white transition-transform hover:scale-[1.01] hover:bg-violet-500"
       >
         Subscribe to PRO

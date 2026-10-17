@@ -59,6 +59,7 @@ import { NotificationBell } from './notification-bell';
 import { UserAvatar } from './user-avatar';
 import { MobileInstallBanner } from './mobile-install-banner';
 import { WikicoinIcon } from './wikicoin-icon';
+import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
 
 const NAV_ITEMS = [
@@ -428,23 +429,30 @@ function SidebarBody({
 function TopCoins() {
   const { data: session, status } = useSession();
   const { coins, isLoading } = usePlayer();
+  const [storeOpen, setStoreOpen] = useState(false);
 
   if (status === 'loading' || !session?.user) return null;
 
   return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-slate-300 ring-1 ring-surface-border"
-      title="WikiCoin balance"
-    >
-      <WikicoinIcon />
-      {isLoading && coins === null ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden />
-      ) : (
-        <span className="font-mono tabular-nums text-white">
-          {coins === null ? '-' : formatNumber(coins)}
-        </span>
-      )}
-      <span className="sr-only">WikiCoins</span>
-    </span>
+    <>
+      <button
+        type="button"
+        onClick={() => setStoreOpen(true)}
+        aria-haspopup="dialog"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-slate-300 ring-1 ring-surface-border transition-colors hover:ring-slate-500"
+        title="WikiCoin balance - open the store"
+      >
+        <WikicoinIcon />
+        {isLoading && coins === null ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden />
+        ) : (
+          <span className="font-mono tabular-nums text-white">
+            {coins === null ? '-' : formatNumber(coins)}
+          </span>
+        )}
+        <span className="sr-only">WikiCoins, open the store</span>
+      </button>
+      {storeOpen ? <WikicoinStoreModal onClose={() => setStoreOpen(false)} /> : null}
+    </>
   );
 }
