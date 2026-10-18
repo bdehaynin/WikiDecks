@@ -360,7 +360,7 @@ export function PackOpeningExperience({
               onClick={() => step(-1)}
               disabled={active === 0 || pendingPosition !== null}
               aria-label="Previous card"
-              className="rounded-full border border-surface-border bg-surface-raised/60 p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+              className="bg-surface-raised/60 rounded-full border border-surface-border p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden />
             </button>
@@ -387,7 +387,7 @@ export function PackOpeningExperience({
               onClick={next}
               disabled={pendingPosition !== null}
               aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
-              className="rounded-full border border-surface-border bg-surface-raised/60 p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
+              className="bg-surface-raised/60 rounded-full border border-surface-border p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-ink"
             >
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>

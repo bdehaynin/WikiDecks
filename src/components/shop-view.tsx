@@ -204,7 +204,7 @@ function ShopSection({
                 className={cn('h-20 rounded-lg ring-1 ring-surface-border', previewClasses(item))}
               />
               <div className="mt-3 flex min-w-0 flex-1 flex-col">
-                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                   <span className="truncate">{item.name}</span>
                   {item.isProExclusive ? (
                     <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">

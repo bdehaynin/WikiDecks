@@ -48,15 +48,13 @@ export function WikiBattleParty({ code }: { code: string }) {
   return (
     <BattleGate>
       <div className="space-y-5">
-        <Link href="/battle" className="text-sm text-slate-400 hover:text-white">
+        <Link href="/battle" className="text-sm text-slate-400 hover:text-ink">
           ← Back to battles
         </Link>
         <header className="flex flex-wrap items-center gap-3">
           <div className="flex-1">
             <p className="text-xs uppercase tracking-widest text-blue-300">Group battle</p>
-            <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-white">
-              {code}
-            </h1>
+            <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-ink">{code}</h1>
           </div>
           <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
             <Copy className="h-4 w-4" aria-hidden />
@@ -78,7 +76,7 @@ export function WikiBattleParty({ code }: { code: string }) {
               <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
                 <section className="panel space-y-4 p-6">
                   <div className="flex justify-between gap-3">
-                    <h2 className="text-xl font-semibold text-white">Waiting room</h2>
+                    <h2 className="text-xl font-semibold text-ink">Waiting room</h2>
                     <span className="text-sm text-slate-400">
                       {view.players.length}/300 players
                     </span>
@@ -111,7 +109,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                               <Crown className="h-4 w-4 text-amber-300" aria-label="Host" />
                             ) : null}
                             <div className="min-w-0">
-                              <p className="truncate text-sm text-white">
+                              <p className="truncate text-sm text-ink">
                                 {p.username}
                                 {p.id === userId ? ' (you)' : ''}
                               </p>
@@ -158,7 +156,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                 </section>
                 {me ? (
                   <aside className="panel space-y-4 p-5">
-                    <h2 className="font-semibold text-white">Your card</h2>
+                    <h2 className="font-semibold text-ink">Your card</h2>
                     {me.card ? (
                       <BattleCardFace card={me.card} />
                     ) : (
@@ -200,7 +198,7 @@ export function WikiBattleParty({ code }: { code: string }) {
             ) : null}
             {view.phase === 'finished' || (me && view.phase !== 'lobby') ? (
               <section className="panel space-y-4 p-6">
-                <h2 className="flex items-center gap-2 text-xl font-semibold text-white">
+                <h2 className="flex items-center gap-2 text-xl font-semibold text-ink">
                   <Trophy className="h-5 w-5 text-amber-300" aria-hidden />
                   {view.phase === 'finished' ? 'Final ranking' : 'Leaderboard'}
                 </h2>
@@ -237,7 +235,7 @@ export function WikiBattleParty({ code }: { code: string }) {
               </section>
             ) : null}
             <details className="panel p-4 text-sm text-slate-400">
-              <summary className="cursor-pointer text-slate-200">How to score points</summary>
+              <summary className="cursor-pointer text-ink-body">How to score points</summary>
               <p className="mt-3">
                 Everyone gets the same question and 15 seconds to answer. A correct answer earns
                 points based on how many players got it right:
@@ -299,7 +297,7 @@ function PartyQuiz({
           <p className="text-xs uppercase tracking-widest text-blue-300">
             Question {view.index + 1}/{view.total}
           </p>
-          <h2 className="mt-2 text-lg font-semibold text-white">{question.card.title}</h2>
+          <h2 className="mt-2 text-lg font-semibold text-ink">{question.card.title}</h2>
           <p className="mt-1 text-xs text-slate-500">
             {question.proposedBy ? `Proposed by ${question.proposedBy}` : 'From the catalogue'}
           </p>
@@ -312,7 +310,7 @@ function PartyQuiz({
           {seconds}s
         </div>
       </div>
-      <p className="text-xl text-white">{question.quiz.prompt}</p>
+      <p className="text-xl text-ink">{question.quiz.prompt}</p>
       <QuizOptions
         options={question.quiz.options}
         chosen={view.myAnswer}

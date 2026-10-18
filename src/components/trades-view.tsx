@@ -96,7 +96,7 @@ export function TradesView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <ArrowLeftRight className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to trade cards</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to trade cards</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Trade proposals and swaps live on your account.
           </p>
@@ -128,8 +128,8 @@ export function TradesView() {
             className={cn(
               'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors',
               tab === entry.id
-                ? 'bg-surface-raised text-white ring-1 ring-surface-border'
-                : 'text-slate-400 hover:bg-surface-raised/60 hover:text-slate-200',
+                ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
+                : 'hover:bg-surface-raised/60 text-slate-400 hover:text-ink-body',
             )}
           >
             {entry.id === 'incoming' ? (
@@ -334,7 +334,7 @@ function TradeCard({
   return (
     <article className="panel space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold text-white">
+        <h2 className="text-sm font-semibold text-ink">
           {isSender ? (
             <>
               Offer to <span className="text-blue-300">{other}</span>
@@ -456,7 +456,7 @@ function SideColumn({
             key={slot.userCardId}
             className="flex items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-1.5 text-sm ring-1 ring-surface-border"
           >
-            <span className="min-w-0 flex-1 truncate text-slate-200">{slot.card.displayTitle}</span>
+            <span className="min-w-0 flex-1 truncate text-ink-body">{slot.card.displayTitle}</span>
             <RarityBadge rarity={slot.card.rarity as RarityTier} />
             <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
               {slot.card.atk}/{slot.card.def}

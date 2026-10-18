@@ -98,7 +98,7 @@ export function CurrencySelector() {
       <label className="inline-flex items-center gap-2">
         Display currency
         <select
-          className="rounded border border-surface-border bg-surface-raised px-2 py-1 text-slate-200"
+          className="rounded border border-surface-border bg-surface-raised px-2 py-1 text-ink-body"
           value={currency}
           onChange={(event) => setCurrency(event.target.value)}
         >

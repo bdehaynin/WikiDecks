@@ -23,7 +23,7 @@ export default async function MessagesPage({
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Messages</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Messages</h1>
       </header>
 
       <MessagesView initialWith={initialWith} />

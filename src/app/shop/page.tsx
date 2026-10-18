@@ -20,7 +20,7 @@ export default function ShopPage({
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Cosmetics Shop</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Cosmetics Shop</h1>
       </header>
 
       <ShopSuccess searchParams={searchParams} />

@@ -25,6 +25,7 @@ import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
 
 import { Logo } from './logo';
+import { ThemeIconButton } from './theme-provider';
 import { WikiCard } from './wiki-card';
 
 /** Rotating strip of catalogue cards across the top of the landing page. */
@@ -59,33 +60,38 @@ export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }
       </div>
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-[#090c0a] via-[#090c0a]/70 to-transparent sm:w-20"
+        className="via-[var(--panel-solid)]/70 pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-[var(--panel-solid)] to-transparent sm:w-20"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[#090c0a] via-[#090c0a]/70 to-transparent sm:w-20"
+        className="via-[var(--panel-solid)]/70 pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[var(--panel-solid)] to-transparent sm:w-20"
       />
     </div>
   );
 }
 
-/** Brand logo above the card showcase. */
+/** Brand logo above the card showcase, with the theme toggle alongside it. */
 export function LandingBrand() {
-  return <Logo size={40} />;
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <Logo size={40} />
+      <ThemeIconButton />
+    </div>
+  );
 }
 
 /** Headline and supporting copy below the carousel. */
 export function LandingHero() {
   return (
     <div className="max-w-2xl">
-      <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+      <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
         The encyclopedia becomes your playground.
       </h1>
-      <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-400">
+      <p className="mt-3 max-w-xl text-base leading-relaxed text-ink-secondary">
         Every card comes from a real article. Its readership sets its rarity, its length its attack,
         its quality its defense.
       </p>
-      <p className="mt-4 text-xs text-slate-600">
+      <p className="mt-4 text-xs text-ink-muted">
         Free. Encyclopedia content from Wikipedia, under free license (CC BY-SA).
       </p>
     </div>
@@ -157,7 +163,7 @@ const FEATURES: readonly Feature[] = [
 /** One scroll row per game feature, each with a small card-based visual. */
 export function LandingFeatures({ cards }: { cards: readonly DisplayCard[] }) {
   return (
-    <div className="divide-y divide-white/5">
+    <div className="divide-y divide-[var(--border)]">
       {FEATURES.map((feature) => (
         <section
           key={feature.kind}
@@ -165,11 +171,11 @@ export function LandingFeatures({ cards }: { cards: readonly DisplayCard[] }) {
           className="grid min-w-0 grid-cols-1 gap-6 py-10 sm:py-12 lg:grid-cols-2 lg:items-center"
         >
           <div className="max-w-md">
-            <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-white">
-              <feature.icon className="h-5 w-5 text-emerald-300" aria-hidden />
+            <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-ink">
+              <feature.icon className="h-5 w-5 text-sky-500" aria-hidden />
               {feature.title}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-400">{feature.description}</p>
+            <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{feature.description}</p>
           </div>
           <FeatureVisual kind={feature.kind} cards={cards} />
         </section>
@@ -263,7 +269,7 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
       return (
         <div aria-hidden className="flex items-center justify-center gap-2">
           <MiniCard card={at(cards, 9)} className="-rotate-3" />
-          <span className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/20">
+          <span className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--well)] text-ink ring-1 ring-[var(--border2)]">
             <ArrowLeftRight className="h-4 w-4" />
           </span>
           <MiniCard card={at(cards, 10)} className="rotate-3" />
@@ -273,13 +279,13 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
       return (
         <div aria-hidden className="flex items-start justify-center gap-3">
           <MiniCard card={at(cards, 11)} className="-rotate-2" />
-          <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-            <p className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--well)] px-4 py-3">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
               Live auction
             </p>
             <p className="mt-1 font-mono text-lg font-bold tabular-nums text-amber-300">1 240</p>
-            <p className="text-[11px] text-slate-500">7 bids</p>
-            <p className="mt-2 border-t border-white/10 pt-2 font-mono text-xs tabular-nums text-slate-300">
+            <p className="text-[11px] text-ink-muted">7 bids</p>
+            <p className="mt-2 border-t border-[var(--border)] pt-2 font-mono text-xs tabular-nums text-ink-body">
               02:14:09
             </p>
           </div>
@@ -289,10 +295,10 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
       return (
         <div
           aria-hidden
-          className="mx-auto w-64 rounded-xl border border-white/10 bg-white/[0.03] p-4"
+          className="mx-auto w-64 rounded-xl border border-[var(--border)] bg-[var(--well)] p-4"
         >
-          <p className="text-sm font-semibold text-white">The Encyclopedists</p>
-          <p className="text-[11px] text-slate-500">12 members</p>
+          <p className="text-sm font-semibold text-ink">The Encyclopedists</p>
+          <p className="text-[11px] text-ink-muted">12 members</p>
           <ul className="mt-3 space-y-2 text-xs">
             {[
               ['E', 'Encyclo', '412', 'bg-violet-500/30 text-violet-200'],
@@ -308,8 +314,8 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
                 >
                   {initial}
                 </span>
-                <span className="flex-1 text-slate-300">{name}</span>
-                <span className="font-mono tabular-nums text-slate-500">{score}</span>
+                <span className="flex-1 text-ink-body">{name}</span>
+                <span className="font-mono tabular-nums text-ink-muted">{score}</span>
               </li>
             ))}
           </ul>
@@ -318,13 +324,13 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
     case 'chat':
       return (
         <div aria-hidden className="mx-auto flex w-72 flex-col gap-2 text-xs">
-          <p className="max-w-[85%] rounded-xl rounded-bl-sm bg-white/10 px-3 py-2 text-slate-200">
+          <p className="max-w-[85%] rounded-xl rounded-bl-sm bg-[var(--well)] px-3 py-2 text-ink-body">
             Do you have Cleopatra VII as a duplicate?
           </p>
           <p className="max-w-[85%] self-end rounded-xl rounded-br-sm bg-emerald-600/80 px-3 py-2 text-white">
             Yes! Would you trade your Marie Curie?
           </p>
-          <p className="max-w-[85%] rounded-xl rounded-bl-sm bg-white/10 px-3 py-2 text-slate-200">
+          <p className="max-w-[85%] rounded-xl rounded-bl-sm bg-[var(--well)] px-3 py-2 text-ink-body">
             Deal!
           </p>
         </div>
@@ -333,7 +339,7 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
       return (
         <div
           aria-hidden
-          className="mx-auto w-72 overflow-hidden rounded-xl border border-white/10 text-sm"
+          className="mx-auto w-72 overflow-hidden rounded-xl border border-[var(--border)] text-sm"
         >
           {(
             [
@@ -346,10 +352,10 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
               key={name}
               className={cn(
                 'flex items-center gap-3 px-4 py-2.5',
-                first === true ? 'bg-amber-400/10 font-semibold text-white' : 'text-slate-300',
+                first === true ? 'bg-amber-400/10 font-semibold text-ink' : 'text-ink-body',
               )}
             >
-              <span className="w-4 font-mono tabular-nums text-slate-500">{rank}</span>
+              <span className="w-4 font-mono tabular-nums text-ink-muted">{rank}</span>
               <span className="flex-1">{name}</span>
               <span className="font-mono tabular-nums">{score}</span>
             </p>

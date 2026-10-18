@@ -134,7 +134,7 @@ export function PackPurchasePanel({
       <div className="panel flex flex-col items-center gap-4 px-6 py-12 text-center">
         <PackageOpen className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to open packs</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to open packs</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
             Create an account to open free packs and save your cards.
           </p>
@@ -170,7 +170,7 @@ export function PackPurchasePanel({
     <div className="panel p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-white">{pack.name}</h2>
+          <h2 className="text-lg font-semibold text-ink">{pack.name}</h2>
           <p className="mt-0.5 text-sm text-slate-400">
             {pack.cardCount} cards · {pack.description}
           </p>
@@ -178,7 +178,7 @@ export function PackPurchasePanel({
 
         <div className="text-right">
           <p className="text-[11px] uppercase tracking-wider text-slate-500">Your balance</p>
-          <p className="flex items-center justify-end gap-1 font-mono text-xl tabular-nums text-white">
+          <p className="flex items-center justify-end gap-1 font-mono text-xl tabular-nums text-ink">
             <WikicoinIcon />
             {coins === null ? '-' : formatNumber(coins)}
           </p>

@@ -115,11 +115,11 @@ export function ThemeIconButton({ className }: { className?: string }) {
       aria-label={`Switch to ${next} theme`}
       title={`${resolved === 'dark' ? 'Dark' : 'Light'} theme (tap for ${next})`}
       className={cn(
-        'rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white',
+        'inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-[var(--text2)] shadow-[var(--shadow-btn)] transition-colors hover:text-[var(--ink)]',
         className,
       )}
     >
-      <Icon className="h-5 w-5" aria-hidden />
+      <Icon className="h-4 w-4" aria-hidden />
     </button>
   );
 }
@@ -183,7 +183,7 @@ function ThemeOption({
     >
       <span className={cn(active ? 'text-blue-300' : 'text-slate-500')}>{icon}</span>
       <span>
-        <span className="block text-sm font-medium text-white">{label}</span>
+        <span className="block text-sm font-medium text-ink">{label}</span>
         <span className="block text-[11px] text-slate-500">{hint}</span>
       </span>
     </button>

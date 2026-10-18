@@ -85,7 +85,7 @@ export function ProfileAvatarPickerModal({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search for a card..."
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
           />
         </div>
       </div>
@@ -132,7 +132,7 @@ export function ProfileAvatarPickerModal({
                       </span>
                     )}
                   </span>
-                  <span className="block px-3 pb-1 pt-2 text-center text-sm font-semibold leading-tight text-slate-100">
+                  <span className="block px-3 pb-1 pt-2 text-center text-sm font-semibold leading-tight text-ink-body">
                     {card.displayTitle}
                   </span>
                   {card.snippet ? (
@@ -270,7 +270,7 @@ export function ProfileAvatarCropModal({
             type="button"
             onClick={onBack}
             className={cn(
-              'rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15',
+              'rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-body ring-1 ring-inset ring-white/15',
               'transition-colors hover:bg-white/5',
             )}
           >

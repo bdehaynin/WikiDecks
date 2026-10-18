@@ -140,7 +140,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Layers className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to see collection sets</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to see collection sets</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Set completion is tracked per account.
           </p>
@@ -203,7 +203,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search collections…"
             aria-label="Search collections"
-            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
       </div>
@@ -228,7 +228,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 aria-label={`${set.category}: view ${set.owned} of ${set.total} cards, ${set.percent}% complete`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-white">
+                  <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">
                     {set.category}
                   </h2>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-300 ring-1 ring-inset ring-amber-400/30">
@@ -314,13 +314,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
  * rest silhouetted. Auto-loads several pages up front so the owned-first
  * sort reflects the whole set rather than just the first page.
  */
-function SetCardsPopup({
-  set,
-  onClose,
-}: {
-  set: CollectionSetView;
-  onClose: () => void;
-}) {
+function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () => void }) {
   const [cards, setCards] = useState<SetCardView[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -383,7 +377,7 @@ function SetCardsPopup({
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Find a card in this collection"
             aria-label="Search this collection's cards"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
         <RarityFilters
@@ -407,7 +401,7 @@ function SetCardsPopup({
                   'flex min-w-0 items-center gap-3 rounded-lg p-2.5 ring-1 ring-inset',
                   card.owned
                     ? 'bg-surface-sunken ring-surface-border'
-                    : 'bg-black/30 ring-surface-border/70',
+                    : 'ring-surface-border/70 bg-black/30',
                 )}
               >
                 {card.imageUrl ? (
@@ -434,7 +428,7 @@ function SetCardsPopup({
                   <span
                     className={cn(
                       'block truncate text-xs font-medium',
-                      card.owned ? 'text-slate-100' : 'text-slate-500',
+                      card.owned ? 'text-ink-body' : 'text-slate-500',
                     )}
                   >
                     {card.displayTitle}

@@ -131,9 +131,7 @@ export function ModalShell({
         <div
           className={cn('flex items-center justify-between', sheet ? 'px-4 pb-1 pt-4' : undefined)}
         >
-          <h2
-            className={cn('text-base text-white', sheet ? 'font-bold' : 'truncate font-semibold')}
-          >
+          <h2 className={cn('text-base text-ink', sheet ? 'font-bold' : 'truncate font-semibold')}>
             {title}
           </h2>
           <button
@@ -141,7 +139,7 @@ export function ModalShell({
             onClick={onClose}
             aria-label="Close"
             className={cn(
-              'rounded-lg p-1.5 text-slate-400 transition-colors hover:text-slate-100',
+              'rounded-lg p-1.5 text-slate-400 transition-colors hover:text-ink-body',
               sheet ? 'hover:bg-white/10' : 'hover:bg-surface-raised',
             )}
           >

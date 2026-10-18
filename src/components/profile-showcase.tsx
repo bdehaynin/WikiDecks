@@ -68,7 +68,7 @@ export function ProfileShowcaseComponent({
         style={showcaseFrameStyle(theme)}
       >
         <div className="flex items-center justify-between gap-3">
-          <h3 className="font-semibold text-white">Card showcase</h3>
+          <h3 className="font-semibold text-ink">Card showcase</h3>
         </div>
         <p className="text-xs text-slate-400">
           Stats and printing are saved when a card is pinned. One four-card gallery per 5,000
@@ -98,7 +98,7 @@ export function ProfileShowcaseComponent({
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="rounded-lg bg-surface-sunken px-3 py-2 text-sm text-white"
+                    className="rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink"
                   />
                   <button className="btn-primary" disabled={saving}>
                     Save name
@@ -109,7 +109,7 @@ export function ProfileShowcaseComponent({
                 </form>
               ) : (
                 <>
-                  <h4 className="font-medium text-white">{gallery.name}</h4>
+                  <h4 className="font-medium text-ink">{gallery.name}</h4>
                   {isSelf && onRename ? (
                     <button
                       className="btn-ghost"
@@ -228,12 +228,12 @@ export function ProfileShowcaseEditModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 pb-1 pt-4">
-          <h2 className="text-base font-bold text-white">Edit showcase</h2>
+          <h2 className="text-base font-bold text-ink">Edit showcase</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-ink"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
@@ -265,7 +265,7 @@ export function ProfileShowcaseEditModal({
                         className={cn('block h-12 w-full bg-gradient-to-br', entry.swatchClass)}
                       />
                       <span className="block bg-surface-sunken px-2.5 py-1.5">
-                        <span className="block truncate text-xs font-semibold text-slate-100">
+                        <span className="block truncate text-xs font-semibold text-ink-body">
                           {entry.name}
                         </span>
                         <span className="block text-[11px] text-slate-500">
@@ -290,7 +290,7 @@ export function ProfileShowcaseEditModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
+              className="rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-body ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
             >
               Cancel
             </button>

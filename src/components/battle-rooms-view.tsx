@@ -97,7 +97,7 @@ export function BattleRoomsView() {
                   onClick={() => setOpenId(room.id)}
                   className="flex w-full items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-left ring-1 ring-surface-border transition-colors hover:border-slate-500"
                 >
-                  <span className="font-mono text-sm font-bold tabular-nums text-white">
+                  <span className="font-mono text-sm font-bold tabular-nums text-ink">
                     {room.code}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-xs text-slate-400">
@@ -153,7 +153,7 @@ function CopyPicker({
         value={value}
         onChange={(event) => onPick(event.target.value)}
         aria-label={label}
-        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
       >
         <option value="">Pick a card…</option>
         {cards.map((card) => (
@@ -189,7 +189,7 @@ function CreateRoomCard({ onCreated }: { onCreated: (roomId: string) => void }) 
 
   return (
     <section aria-label="Create a room" className="panel space-y-3 p-4">
-      <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+      <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
         <Crown className="h-4 w-4 text-amber-400" aria-hidden />
         Host a group battle
       </h3>
@@ -236,7 +236,7 @@ function JoinRoomCard({ onJoined }: { onJoined: (roomId: string) => void }) {
 
   return (
     <section aria-label="Join a room" className="panel space-y-3 p-4">
-      <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+      <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
         <DoorOpen className="h-4 w-4 text-blue-400" aria-hidden />
         Join with a code
       </h3>
@@ -251,7 +251,7 @@ function JoinRoomCard({ onJoined }: { onJoined: (roomId: string) => void }) {
           placeholder="WK-XXXX"
           aria-label="Room code"
           maxLength={7}
-          className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm uppercase tabular-nums text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm uppercase tabular-nums text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
       </div>
       <CopyPicker cards={cards} value={copyId} onPick={setCopyId} label="Your card" />
@@ -301,8 +301,8 @@ function InvitesPanel({
             key={invite.id}
             className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
           >
-            <span className="min-w-0 flex-1 text-sm text-slate-200">
-              <span className="font-semibold text-white">{invite.inviter}</span> → lobby{' '}
+            <span className="min-w-0 flex-1 text-sm text-ink-body">
+              <span className="font-semibold text-ink">{invite.inviter}</span> → lobby{' '}
               <span className="font-mono tabular-nums">{invite.roomCode}</span>
             </span>
             <button
@@ -432,7 +432,7 @@ function RoomBoard({
   return (
     <section aria-label={`Room ${view.code}`} className="panel space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="font-mono text-lg font-bold tabular-nums text-white">{view.code}</h2>
+        <h2 className="font-mono text-lg font-bold tabular-nums text-ink">{view.code}</h2>
         <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] uppercase tracking-wider text-slate-400 ring-1 ring-inset ring-surface-border">
           {view.status} · {view.members.length}/15
         </span>
@@ -448,7 +448,7 @@ function RoomBoard({
             key={member.userId}
             className="flex items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
           >
-            <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
+            <span className="min-w-0 flex-1 truncate text-sm text-ink-body">
               {member.username}
               {member.isHost ? (
                 <span className="ml-1 text-[11px] text-amber-300">(host)</span>
@@ -519,7 +519,7 @@ function RoomBoard({
             onChange={(event) => setInviteName(event.target.value)}
             placeholder="Invite username…"
             aria-label="Invite username"
-            className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           <button
             type="button"
@@ -536,7 +536,7 @@ function RoomBoard({
       {/* Live round */}
       {view.status === 'ACTIVE' && round ? (
         <div className="space-y-3 rounded-xl bg-surface-sunken p-4 ring-1 ring-surface-border">
-          <h3 className="text-sm font-semibold text-white">
+          <h3 className="text-sm font-semibold text-ink">
             Round {round.index + 1}/{round.rounds}
             {round.attackCard ? (
               <span className="ml-2 text-xs font-normal text-slate-400">
@@ -554,7 +554,7 @@ function RoomBoard({
               <ol className="space-y-3">
                 {round.questions.map((question, index) => (
                   <li key={question.id}>
-                    <p className="text-sm text-slate-200">
+                    <p className="text-sm text-ink-body">
                       {index + 1}. {question.prompt}
                     </p>
                     <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
@@ -565,7 +565,7 @@ function RoomBoard({
                             'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-inset transition-colors',
                             answers[index] === optionIndex
                               ? 'bg-blue-500/15 text-white ring-blue-500/60'
-                              : 'bg-surface-raised/40 text-slate-300 ring-transparent hover:bg-surface-raised/70',
+                              : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-slate-300 ring-transparent',
                           )}
                         >
                           <input
@@ -601,7 +601,7 @@ function RoomBoard({
       {/* Final board */}
       {view.status === 'COMPLETED' ? (
         <div className="space-y-2">
-          <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-white">
+          <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
             <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
             Final standings
           </h3>
@@ -611,7 +611,7 @@ function RoomBoard({
                 <span className="w-8 shrink-0 font-mono tabular-nums text-slate-400">
                   #{entry.place}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-slate-100">
+                <span className="min-w-0 flex-1 truncate text-ink-body">
                   {entry.username}
                   {entry.userId === userId ? ' (you)' : ''}
                 </span>

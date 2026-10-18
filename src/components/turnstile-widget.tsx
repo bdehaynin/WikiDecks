@@ -183,7 +183,10 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
                     onSuccess={(token) => settle(token)}
                     onExpire={() => settle(null)}
                     onError={() =>
-                      settle(null, new Error('We couldn’t complete the security check. Please try again.'))
+                      settle(
+                        null,
+                        new Error('We couldn’t complete the security check. Please try again.'),
+                      )
                     }
                   />
                 </div>

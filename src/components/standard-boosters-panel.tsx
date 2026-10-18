@@ -311,7 +311,7 @@ export function ProCard() {
           <Sparkles className="h-5 w-5 text-violet-300" />
         </span>
         <div>
-          <h2 className="text-lg font-bold text-white">WikiDecks PRO</h2>
+          <h2 className="text-lg font-bold text-ink">WikiDecks PRO</h2>
           <p className="mt-1 text-sm leading-relaxed text-slate-400">
             Unlock faster packs, a daily premium pack, the market view, more duels and more active
             auctions.
@@ -323,15 +323,15 @@ export function ProCard() {
           <li key={lead} className="flex items-start gap-3">
             <Icon className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden />
             <span>
-              <strong className="font-semibold text-white">{lead}</strong>, {rest}
+              <strong className="font-semibold text-ink">{lead}</strong>, {rest}
             </span>
           </li>
         ))}
         <li className="flex items-start gap-3">
           <Layers className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden />
           <span>
-            <strong className="font-semibold text-white">{price} per month</strong>, billed by
-            Stripe, cancel anytime from billing settings.
+            <strong className="font-semibold text-ink">{price} per month</strong>, billed by Stripe,
+            cancel anytime from billing settings.
           </span>
         </li>
       </ul>

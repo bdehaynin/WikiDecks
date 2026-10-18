@@ -159,7 +159,7 @@ export function SettingsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to change settings</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to change settings</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Sign in to manage your settings.
           </p>
@@ -181,7 +181,7 @@ export function SettingsView() {
       ) : null}
       {/* -------------------------------------------------------------- Audio */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Audio">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
           {soundOn ? (
             <Volume2 className="h-4 w-4 text-emerald-400" aria-hidden />
           ) : (
@@ -190,7 +190,7 @@ export function SettingsView() {
           Audio
         </h2>
         <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2.5 ring-1 ring-surface-border">
-          <span className="text-sm text-slate-200">
+          <span className="text-sm text-ink-body">
             {soundOn ? 'Sounds enabled' : 'Sounds disabled'}
             <span className="block text-xs text-slate-500">Sound effects when opening packs.</span>
           </span>
@@ -208,7 +208,7 @@ export function SettingsView() {
 
       {/* -------------------------------------------------------- Account info */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Account info">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
           <UserRound className="h-4 w-4 text-blue-400" aria-hidden />
           Account info
         </h2>
@@ -240,7 +240,7 @@ export function SettingsView() {
 
       {/* ------------------------------------------------------------ PRO hub */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiDecks PRO">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
           <Crown className="h-4 w-4 text-amber-400" aria-hidden />
           WikiDecks PRO hub
         </h2>
@@ -273,7 +273,7 @@ export function SettingsView() {
 
       {/* --------------------------------------------------------- Wikicoin store */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiCoin store">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
           <WikicoinIcon />
           WikiCoin store
         </h2>
@@ -290,7 +290,7 @@ export function SettingsView() {
                 className="flex items-center gap-3 rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-white">{bundle.label}</p>
+                  <p className="text-sm font-semibold text-ink">{bundle.label}</p>
                   <p className="font-mono text-sm tabular-nums text-amber-300">
                     {formatPrice(bundle.priceCents)}
                   </p>
@@ -315,7 +315,7 @@ export function SettingsView() {
 
       {/* --------------------------------------- Community */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Community">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
           <MessagesSquare className="h-4 w-4 text-green-400" aria-hidden />
           Community
         </h2>
@@ -340,7 +340,7 @@ export function SettingsView() {
 
       {/* ---------------------------------------------- Appearance & account */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Appearance">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
           <Palette className="h-4 w-4 text-violet-400" aria-hidden />
           Appearance
         </h2>
@@ -406,7 +406,7 @@ function DangerZone({ username }: { username: string }) {
           <p className="text-xs text-slate-400">
             This erases your collection, auctions, trades and history. Active PRO subscriptions keep
             billing - cancel in the portal first. Type your exact username (
-            <span className="font-mono text-slate-200">{username}</span>) to confirm.
+            <span className="font-mono text-ink-body">{username}</span>) to confirm.
           </p>
           <div className="flex flex-wrap gap-2">
             <input
@@ -415,7 +415,7 @@ function DangerZone({ username }: { username: string }) {
               onChange={(event) => setConfirm(event.target.value)}
               placeholder={username}
               aria-label="Type your username to confirm"
-              className="min-w-[12rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-slate-100 placeholder:text-slate-600 focus:border-red-500 focus:outline-none"
+              className="min-w-[12rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-ink-body placeholder:text-slate-600 focus:border-red-500 focus:outline-none"
             />
             <button
               type="button"
@@ -459,7 +459,7 @@ function ProfileTile({
   return (
     <div className="rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border">
       <dt className="text-[11px] uppercase tracking-wider text-slate-500">{label}</dt>
-      <dd className="mt-1 flex items-center gap-1.5 truncate font-mono text-sm tabular-nums text-white">
+      <dd className="mt-1 flex items-center gap-1.5 truncate font-mono text-sm tabular-nums text-ink">
         {icon}
         <span className="truncate">{value}</span>
       </dd>

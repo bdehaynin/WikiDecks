@@ -75,7 +75,7 @@ export function CardGridSizeControl({
               'grid size-7 place-items-center rounded border transition-colors',
               size === option
                 ? 'border-emerald-300/70 bg-emerald-400 text-slate-950 shadow-sm'
-                : 'border-transparent text-slate-400 hover:border-surface-border hover:text-slate-100',
+                : 'border-transparent text-slate-400 hover:border-surface-border hover:text-ink-body',
             )}
           >
             <svg aria-hidden="true" viewBox="0 0 18 18" className="size-4 fill-current">

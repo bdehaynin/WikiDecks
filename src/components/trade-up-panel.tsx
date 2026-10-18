@@ -204,7 +204,7 @@ export function TradeUpPanel({
     <section aria-label="Trade-up crafting" className="panel space-y-4 p-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-[12rem] flex-1">
-          <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+          <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
             <FlaskConical className="h-4 w-4 text-violet-400" aria-hidden />
             Trade-up crafting
           </h2>
@@ -231,7 +231,7 @@ export function TradeUpPanel({
             {RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).map((entry) => (
               <tr key={entry}>
                 <td className="px-3 py-2 text-slate-300">
-                  <span className="font-mono tabular-nums text-white">{CRAFT_COUNTS[entry]}</span>{' '}
+                  <span className="font-mono tabular-nums text-ink">{CRAFT_COUNTS[entry]}</span>{' '}
                   {RARITY_LABELS[entry]} copies
                 </td>
                 <td className="px-3 py-2 font-medium text-emerald-300">
@@ -256,8 +256,8 @@ export function TradeUpPanel({
               className={cn(
                 'rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
                 active
-                  ? 'bg-white/10 text-white ring-slate-400'
-                  : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-slate-200',
+                  ? 'bg-white/10 text-ink ring-slate-400'
+                  : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-ink-body',
               )}
             >
               {RARITY_LABELS[entry]} ({count})
@@ -286,7 +286,7 @@ export function TradeUpPanel({
               {successor ? RARITY_LABELS[successor as RarityTier] : ''}{' '}
               {inherited ? (
                 <>
-                  from <span className="text-slate-200">{inherited}</span>
+                  from <span className="text-ink-body">{inherited}</span>
                 </>
               ) : (
                 'from the global pool'
@@ -401,7 +401,7 @@ export function TradeUpPanel({
           <p role="status" className="text-center text-sm text-slate-300">
             You traded {result.consumedCount} {RARITY_LABELS[tier]} card
             {result.consumedCount === 1 ? '' : 's'} for 1 {result.reward.rarityLabel} card:{' '}
-            <span className="font-semibold text-white">{result.reward.displayTitle}</span>{' '}
+            <span className="font-semibold text-ink">{result.reward.displayTitle}</span>{' '}
             <span className="font-mono tabular-nums text-amber-300">
               ({formatNumber(result.reward.power)} power)
             </span>

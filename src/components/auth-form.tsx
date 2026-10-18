@@ -151,7 +151,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
   return (
     <div className="panel mx-auto w-full max-w-md p-6">
-      <h1 className="text-xl font-semibold text-white">
+      <h1 className="text-xl font-semibold text-ink">
         {isRegister ? 'Create your account' : 'Sign in'}
       </h1>
       <p className="mt-1 text-sm text-slate-400">
@@ -321,7 +321,7 @@ function Field({ id, label, type, value, onChange, autoComplete, required, hint 
         required={required}
         autoComplete={autoComplete}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
       />
       {hint ? <p className="mt-1 text-[11px] text-slate-500">{hint}</p> : null}
     </div>

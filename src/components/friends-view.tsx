@@ -166,7 +166,7 @@ export function FriendsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to see friends</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to see friends</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Sign in to manage friends and requests.
           </p>
@@ -201,7 +201,7 @@ export function FriendsView() {
               placeholder="Search players…"
               aria-label="Search players"
               minLength={2}
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <button
@@ -238,7 +238,7 @@ export function FriendsView() {
                     />
                   </Link>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-slate-100">
+                    <span className="block truncate text-sm font-medium text-ink-body">
                       {player.username}
                     </span>
                     <span className="block text-xs tabular-nums text-slate-500">
@@ -277,7 +277,7 @@ export function FriendsView() {
           {/* ------------------------------------------------------ Incoming */}
           {incoming.length > 0 ? (
             <section className="panel space-y-2 p-4" aria-label="Incoming requests">
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-ink">
                 Friend requests ({incoming.length}
                 {nextCursors.incoming ? '+' : ''})
               </h2>
@@ -297,7 +297,7 @@ export function FriendsView() {
                         src={request.avatar}
                         avatarCard={request.avatarCard}
                       />
-                      <span className="min-w-0 flex-1 truncate text-sm text-slate-200 hover:text-white">
+                      <span className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink">
                         {request.username}
                       </span>
                     </Link>
@@ -333,7 +333,7 @@ export function FriendsView() {
           {/* ------------------------------------------------------ Roster */}
           <section className="panel space-y-2 p-4" aria-label="Friends">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-ink">
                 Friends ({friends.length}
                 {nextCursors.friends ? '+' : ''})
               </h2>
@@ -366,7 +366,7 @@ export function FriendsView() {
                           )}
                         />
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-sm text-slate-200 hover:text-white">
+                      <span className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink">
                         {friend.username}
                       </span>
                     </Link>
@@ -414,7 +414,7 @@ export function FriendsView() {
           {/* ------------------------------------------------------ Outgoing */}
           {outgoing.length > 0 ? (
             <section className="panel space-y-2 p-4" aria-label="Sent requests">
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-ink">
                 Sent requests ({outgoing.length}
                 {nextCursors.outgoing ? '+' : ''})
               </h2>
@@ -434,7 +434,7 @@ export function FriendsView() {
                         src={request.avatar}
                         avatarCard={request.avatarCard}
                       />
-                      <span className="min-w-0 flex-1 truncate hover:text-slate-200">
+                      <span className="min-w-0 flex-1 truncate hover:text-ink-body">
                         {request.username}
                       </span>
                     </Link>

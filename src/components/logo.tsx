@@ -1,85 +1,74 @@
+'use client';
+
+import Image from 'next/image';
 import Link from 'next/link';
 
 import { cn } from '@/lib/cn';
+import { useTheme } from './theme-provider';
 
 /**
  * components/logo.tsx
  * ---------------------------------------------------------------------------
- * The one WikiDecks logo: a portrait trading-card mark with a "W", followed
- * by the "WikiDecks" wordmark. Real markup (not an image) so "Wiki" follows
- * the theme foreground (`text-white`, which the light theme remaps) while
- * "Decks" stays the brand green. Static copies live in `public/brand/`.
+ * The WikiDecks logo: the `mark-13a` card mark (two layered, tilted cards -
+ * `public/brand/mark-13a-light.svg` / `-dark.svg`, swapped by theme), followed
+ * by the "WikiDecks" wordmark in Nunito 900. "Wiki" follows the theme ink
+ * colour; "Decks" stays the brand accent blue in both themes.
  *
- * Native design size is a 42x56 mark; `size` is the mark height in px and
- * everything else scales from it, so `size={56}` is the exact spec.
+ * Native mark is a 64x64 square; `size` is the mark's rendered height in px
+ * and the wordmark scales to match.
  */
 
-const NATIVE_HEIGHT = 56;
-const BRAND = '#4fe0a8';
-const INK = '#0b2a1f';
+const NATIVE_SIZE = 64;
+const ACCENT = '#0284C7';
 
 export function Logo({
-  size = NATIVE_HEIGHT,
+  size = 40,
   markOnly = false,
   href = '/',
   className,
 }: {
-  /** Height of the card mark in px; the whole logo scales proportionally. */
+  /** Height (and width) of the mark in px; the wordmark scales with it. */
   size?: number;
   /** Render just the card mark (compact headers, small screens). */
   markOnly?: boolean;
   href?: string;
   className?: string;
 }) {
-  const scale = size / NATIVE_HEIGHT;
-  const px = (value: number) => `${value * scale}px`;
-  const font = 'var(--font-nunito), Nunito, ui-sans-serif, system-ui, sans-serif';
+  const { resolved } = useTheme();
+  const scale = size / NATIVE_SIZE;
+  const wordmarkPx = 30 * scale;
+  const gapPx = 10 * scale;
+  const src = resolved === 'dark' ? '/brand/mark-13a-dark.svg' : '/brand/mark-13a-light.svg';
 
   return (
     <Link
       href={href}
       aria-label="WikiDecks home"
       className={cn('inline-flex items-center', className)}
-      style={{ gap: px(14) }}
+      style={{ gap: `${gapPx}px` }}
     >
-      <span
-        aria-hidden
-        className="relative inline-flex shrink-0 items-center justify-center"
-        style={{
-          width: px(42),
-          height: px(56),
-          borderRadius: px(9),
-          backgroundColor: BRAND,
-          color: INK,
-          fontFamily: font,
-          fontWeight: 900,
-          fontSize: px(26),
-          lineHeight: 1,
-        }}
-      >
-        <span
-          className="pointer-events-none absolute"
-          style={{
-            inset: px(3),
-            borderRadius: px(6),
-            border: `${px(2)} solid rgba(11,42,31,.25)`,
-          }}
-        />
-        W
-      </span>
+      <Image
+        src={src}
+        alt="WikiDecks"
+        width={size}
+        height={size}
+        priority
+        style={{ flex: 'none', width: size, height: size }}
+      />
       {markOnly ? null : (
         <span
           aria-hidden
-          className="whitespace-nowrap text-white"
+          className="whitespace-nowrap"
           style={{
-            fontFamily: font,
+            fontFamily: 'var(--font-nunito), Nunito, ui-sans-serif, system-ui, sans-serif',
             fontWeight: 900,
-            fontSize: px(30),
-            letterSpacing: px(-0.5),
+            fontSize: `${wordmarkPx}px`,
+            letterSpacing: `${-0.4 * scale}px`,
             lineHeight: 1,
+            color: 'var(--ink)',
           }}
         >
-          Wiki<span style={{ color: BRAND }}>Decks</span>
+          Wiki<span style={{ color: ACCENT }}>Decks</span>
         </span>
       )}
     </Link>

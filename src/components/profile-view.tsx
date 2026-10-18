@@ -199,7 +199,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to see your profile</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to see your profile</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Sign in to view your profile.
           </p>
@@ -243,14 +243,14 @@ export function ProfileView({ userId }: { userId: string | null }) {
                 onClick={() => void openPhotoPicker()}
                 title="Change profile photo"
                 aria-label="Change profile photo"
-                className="absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-slate-300 ring-1 ring-surface-border transition-colors hover:text-white"
+                className="absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-slate-300 ring-1 ring-surface-border transition-colors hover:text-ink"
               >
                 <Camera className="h-3.5 w-3.5" aria-hidden />
               </button>
             ) : null}
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-xl font-bold text-white">{profile.user.username}</h2>
+            <h2 className="truncate text-xl font-bold text-ink">{profile.user.username}</h2>
             <p className="mt-1 text-sm text-slate-400">
               {formatNumber(profile.stats.cards)} cards
               {profile.joinedAt
@@ -264,7 +264,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
           {isSelf ? (
             <div className="ml-auto flex items-center gap-3 sm:min-w-44 sm:justify-end">
               <span className="text-right">
-                <span className="block text-sm font-medium text-slate-200">
+                <span className="block text-sm font-medium text-ink-body">
                   {profile.public === false ? 'Private profile' : 'Public profile'}
                 </span>
                 <span className="block text-xs text-slate-500">
@@ -369,8 +369,8 @@ export function ProfileView({ userId }: { userId: string | null }) {
               className={cn(
                 'flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
                 profileTab === entry.id
-                  ? 'bg-surface-raised text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200',
+                  ? 'bg-surface-raised text-ink shadow'
+                  : 'text-slate-400 hover:text-ink-body',
               )}
             >
               {entry.label}
@@ -437,7 +437,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
 
           {/* --------------------------------------------------------- Completion */}
           <section className="panel space-y-2 p-4" aria-label="Collection completion">
-            <h3 className="text-sm font-semibold text-white">Collection completion</h3>
+            <h3 className="text-sm font-semibold text-ink">Collection completion</h3>
             <div
               className="h-3 overflow-hidden rounded-full bg-surface-sunken"
               role="img"
@@ -457,14 +457,14 @@ export function ProfileView({ userId }: { userId: string | null }) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Link
                 href="/collection"
-                className="panel flex min-h-24 flex-col items-center justify-center gap-2 text-sm font-medium text-slate-200 transition-colors hover:border-emerald-500/40 hover:text-white"
+                className="panel flex min-h-24 flex-col items-center justify-center gap-2 text-sm font-medium text-ink-body transition-colors hover:border-emerald-500/40 hover:text-ink"
               >
                 <BookMarked className="h-6 w-6 text-emerald-400" aria-hidden />
                 My Collection
               </Link>
               <Link
                 href="/friends"
-                className="panel flex min-h-24 flex-col items-center justify-center gap-2 text-sm font-medium text-slate-200 transition-colors hover:border-emerald-500/40 hover:text-white"
+                className="panel flex min-h-24 flex-col items-center justify-center gap-2 text-sm font-medium text-ink-body transition-colors hover:border-emerald-500/40 hover:text-ink"
               >
                 <UserRound className="h-6 w-6 text-emerald-400" aria-hidden />
                 My Friends
@@ -484,7 +484,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
 
       {isSelf && session?.user?.id ? (
         <section aria-label="Wishlist" className="space-y-3">
-          <h3 className="text-sm font-semibold text-white">Wishlist</h3>
+          <h3 className="text-sm font-semibold text-ink">Wishlist</h3>
           <ProfileWishlistTab userId={session.user.id} isSelf />
         </section>
       ) : null}
@@ -540,7 +540,7 @@ function StatTile({ icon, label, value }: { icon: React.ReactNode; label: string
     <div className="panel flex items-center gap-3 p-3">
       <span className="shrink-0">{icon}</span>
       <span>
-        <span className="block font-mono text-lg font-semibold tabular-nums text-white">
+        <span className="block font-mono text-lg font-semibold tabular-nums text-ink">
           {formatNumber(value)}
         </span>
         <span className="block text-[11px] uppercase tracking-wider text-slate-500">{label}</span>

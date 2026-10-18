@@ -154,7 +154,7 @@ export function AchievementsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Trophy className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to view achievements</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to view achievements</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Complete achievements to earn WikiCoins.
           </p>
@@ -248,7 +248,7 @@ function AchievementCard({
             )}
           </span>
           <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold text-white">{entry.name}</h3>
+            <h3 className="truncate text-sm font-semibold text-ink">{entry.name}</h3>
             <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{entry.description}</p>
           </div>
         </div>

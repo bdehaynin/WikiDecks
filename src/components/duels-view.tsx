@@ -249,7 +249,7 @@ export function DuelsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-12 text-center">
         <Swords className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to duel</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to duel</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
             Choose three cards to battle a bot or another player.
           </p>
@@ -367,7 +367,7 @@ function SetupStage(props: {
         <p className="flex items-center gap-2 text-sm text-slate-400">
           <Swords className="h-4 w-4 text-slate-500" aria-hidden />
           <span>
-            <span className="font-mono tabular-nums text-white">
+            <span className="font-mono tabular-nums text-ink">
               {Math.max(0, allowance.limit - allowance.used)}/{allowance.limit}
             </span>{' '}
             duels left today
@@ -385,7 +385,7 @@ function SetupStage(props: {
       ) : null}
 
       <section aria-labelledby="pick-deck">
-        <h2 id="pick-deck" className="mb-3 text-base font-semibold text-white">
+        <h2 id="pick-deck" className="mb-3 text-base font-semibold text-ink">
           1. Choose three cards
         </h2>
         <DeckSlots deckIds={deckIds} collection={collection} />
@@ -417,11 +417,11 @@ function SetupStage(props: {
                       'w-full rounded-xl border p-2 text-left transition-colors',
                       selected
                         ? 'border-blue-400 bg-blue-500/10 ring-1 ring-blue-400'
-                        : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
+                        : 'bg-surface-raised/60 border-surface-border hover:border-slate-500',
                     )}
                   >
                     <span className="flex items-center justify-between gap-1">
-                      <span className="block truncate text-xs font-semibold text-white">
+                      <span className="block truncate text-xs font-semibold text-ink">
                         {card.displayTitle}
                       </span>
                       {selected ? (
@@ -445,7 +445,7 @@ function SetupStage(props: {
       </section>
 
       <section aria-labelledby="pick-opponent">
-        <h2 id="pick-opponent" className="mb-3 text-base font-semibold text-white">
+        <h2 id="pick-opponent" className="mb-3 text-base font-semibold text-ink">
           2. Choose your opponent
         </h2>
         <div className="panel space-y-4 p-4">
@@ -458,8 +458,8 @@ function SetupStage(props: {
               className={cn(
                 'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors',
                 opponentTab === 'bot'
-                  ? 'bg-surface-raised text-white ring-1 ring-surface-border'
-                  : 'text-slate-400 hover:bg-surface-raised/60 hover:text-slate-200',
+                  ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
+                  : 'hover:bg-surface-raised/60 text-slate-400 hover:text-ink-body',
               )}
             >
               <Bot className="h-4 w-4" aria-hidden />
@@ -473,8 +473,8 @@ function SetupStage(props: {
               className={cn(
                 'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors',
                 opponentTab === 'player'
-                  ? 'bg-surface-raised text-white ring-1 ring-surface-border'
-                  : 'text-slate-400 hover:bg-surface-raised/60 hover:text-slate-200',
+                  ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
+                  : 'hover:bg-surface-raised/60 text-slate-400 hover:text-ink-body',
               )}
             >
               <Search className="h-4 w-4" aria-hidden />
@@ -499,7 +499,7 @@ function SetupStage(props: {
                   }}
                   placeholder="Player username…"
                   aria-label="Player username"
-                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 <button type="button" onClick={onLookup} disabled={lookingUp} className="btn-ghost">
                   {lookingUp ? (
@@ -574,7 +574,7 @@ function DeckSlots({ deckIds, collection }: { deckIds: string[]; collection: Dis
             </p>
             {card ? (
               <>
-                <p className="mt-0.5 truncate text-xs font-semibold text-white">
+                <p className="mt-0.5 truncate text-xs font-semibold text-ink">
                   {card.displayTitle}
                 </p>
                 <p className="mt-0.5 font-mono text-[10px] tabular-nums text-slate-400">
@@ -610,7 +610,7 @@ function VersusStage({
       <ol className="space-y-4">
         {match.rounds.map((round, index) => (
           <li key={index} className="panel space-y-3 p-4">
-            <h2 className="flex items-center justify-between text-sm font-semibold text-white">
+            <h2 className="flex items-center justify-between text-sm font-semibold text-ink">
               <span>Round {index + 1}</span>
               <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-300 ring-1 ring-inset ring-violet-500/40">
                 {round.questionCount} question{round.questionCount === 1 ? '' : 's'} ·{' '}
@@ -656,7 +656,7 @@ function MiniCard({ view }: { view: DuelCardView }) {
   return (
     <div className="flex items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-2 ring-1 ring-surface-border">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-semibold text-white">{view.displayTitle}</p>
+        <p className="truncate text-xs font-semibold text-ink">{view.displayTitle}</p>
         <p className="font-mono text-[11px] tabular-nums text-slate-400">
           {view.atk} ATK · {view.def} DEF
         </p>
@@ -750,7 +750,7 @@ function QuizStage({
     <div className="space-y-5">
       <div className="panel space-y-3 p-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-white">
+          <h2 className="text-base font-semibold text-ink">
             Round {roundIndex + 1} of {match.rounds.length}
           </h2>
           <span className="font-mono text-xs tabular-nums text-slate-400">
@@ -795,7 +795,7 @@ function QuizStage({
 
       {round.quiz.map((question, index) => (
         <fieldset key={question.id} className="panel p-4">
-          <legend className="px-1 text-sm font-semibold text-white">
+          <legend className="px-1 text-sm font-semibold text-ink">
             <span className="mr-2 font-mono tabular-nums text-slate-500">
               Q{index + 1}/{round.quiz.length}
             </span>
@@ -899,7 +899,7 @@ function ResultStage({
         ) : (
           <Swords className="h-12 w-12 text-slate-400" aria-hidden />
         )}
-        <h2 className="text-2xl font-bold tracking-tight text-white">
+        <h2 className="text-2xl font-bold tracking-tight text-ink">
           {won ? 'Victory!' : lost ? 'Defeat' : 'Draw'}
         </h2>
         {result.replayed ? (
@@ -907,7 +907,7 @@ function ResultStage({
         ) : null}
 
         <p
-          className="font-mono text-4xl tabular-nums text-white"
+          className="font-mono text-4xl tabular-nums text-ink"
           aria-label={`Final score ${result.challengerScore} to ${result.opponentScore}`}
         >
           {result.challengerScore}
@@ -926,7 +926,7 @@ function ResultStage({
 
       {/* Per-round breakdown */}
       <div className="panel mx-auto max-w-2xl space-y-2 p-4 text-left">
-        <h3 className="text-sm font-semibold text-white">Round by round</h3>
+        <h3 className="text-sm font-semibold text-ink">Round by round</h3>
         <ul className="divide-y divide-surface-border">
           {match.rounds.map((round, index) => {
             const scored = result.rounds[index];
@@ -935,7 +935,7 @@ function ResultStage({
                 <span className="w-14 shrink-0 font-mono text-xs tabular-nums text-slate-500">
                   R{index + 1}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-slate-200">
+                <span className="min-w-0 flex-1 truncate text-ink-body">
                   {round.challenger.displayTitle}
                   <span className="text-slate-600"> vs </span>
                   {round.opponent.displayTitle}
@@ -973,7 +973,7 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
   if (history.length === 0) return null;
   return (
     <section aria-labelledby="duel-history">
-      <h2 id="duel-history" className="mb-3 text-base font-semibold text-white">
+      <h2 id="duel-history" className="mb-3 text-base font-semibold text-ink">
         Recent duels
       </h2>
       <ul className="space-y-2">

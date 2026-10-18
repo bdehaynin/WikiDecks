@@ -25,7 +25,7 @@ import { ModalShell } from './modal-shell';
 import { WikiCard } from './wiki-card';
 
 const CONTROL =
-  'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-white';
+  'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink';
 const TABS = ['home', 'chat', 'members', 'leaderboard'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -75,7 +75,7 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
       ) : null}
       {invitations.map((i) => (
         <section key={i.guildId} className="panel flex flex-wrap items-center gap-3 p-4">
-          <p className="flex-1 text-sm text-white">
+          <p className="flex-1 text-sm text-ink">
             You’ve been invited to join <strong>{i.name}</strong>.
           </p>
           <button
@@ -188,7 +188,7 @@ export function GuildHubDashboard({
     <div className="space-y-4">
       <header className="panel space-y-3 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="flex-1 text-xl font-bold text-white">{guild.name}</h2>
+          <h2 className="flex-1 text-xl font-bold text-ink">{guild.name}</h2>
           {guild.role === 'LEADER' ? (
             <button
               className="btn-ghost"
@@ -240,7 +240,7 @@ export function GuildHubDashboard({
         <>
           <section className="panel space-y-3 p-5" aria-label="This week">
             <div className="flex justify-between gap-3">
-              <h3 className="font-semibold text-white">
+              <h3 className="font-semibold text-ink">
                 This week · {formatNumber(score?.score ?? 0)} points
               </h3>
               <span className="text-xs text-slate-400">
@@ -283,7 +283,7 @@ export function GuildHubDashboard({
           </section>
           <section className="panel space-y-3 p-5" aria-label="Guild wishlist">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-white">Wishlist</h3>
+              <h3 className="font-semibold text-ink">Wishlist</h3>
               <button className="btn-primary" onClick={() => setModal('wishlist')}>
                 Request a card
               </button>
@@ -303,7 +303,7 @@ export function GuildHubDashboard({
                   </p>
                   <Link
                     href={`/catalog?q=${encodeURIComponent(w.title)}`}
-                    className="font-medium text-white"
+                    className="font-medium text-ink"
                   >
                     {w.title}
                   </Link>
@@ -337,10 +337,10 @@ export function GuildHubDashboard({
             ) : null}
           </section>
           <section className="panel space-y-3 p-5">
-            <h3 className="font-semibold text-white">Guild activity</h3>
+            <h3 className="font-semibold text-ink">Guild activity</h3>
             {home?.activity.map((a) => (
               <p key={a.id} className="text-sm text-slate-400">
-                <strong className="text-slate-200">{a.author.username}</strong> {a.content}{' '}
+                <strong className="text-ink-body">{a.author.username}</strong> {a.content}{' '}
                 <time className="text-xs" dateTime={String(a.createdAt)}>
                   {new Date(a.createdAt).toLocaleString()}
                 </time>
@@ -363,7 +363,7 @@ export function GuildHubDashboard({
               <div className="flex-1">
                 <Link
                   href={`/profile?userId=${encodeURIComponent(m.userId)}`}
-                  className="font-medium text-white"
+                  className="font-medium text-ink"
                 >
                   {m.username}
                 </Link>
@@ -427,7 +427,7 @@ export function GuildHubDashboard({
       ) : null}
       {tab === 'leaderboard' ? (
         <section className="panel space-y-4 p-5">
-          <h3 className="font-semibold text-white">Guild leaderboard this week</h3>
+          <h3 className="font-semibold text-ink">Guild leaderboard this week</h3>
           <details className="text-sm text-slate-400">
             <summary className="cursor-pointer">How scoring works</summary>
             <p className="mt-2">
@@ -520,7 +520,7 @@ export function GuildHubDashboard({
               {copied ? 'Link copied' : 'Copy invite link'}
             </button>
             {home?.friends.map((f) => (
-              <div key={f.id} className="flex items-center justify-between text-sm text-white">
+              <div key={f.id} className="flex items-center justify-between text-sm text-ink">
                 <span>{f.username}</span>
                 <button
                   className="btn-ghost"

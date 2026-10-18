@@ -15,7 +15,7 @@ export default function LeaderboardPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Leaderboard</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Leaderboard</h1>
       </header>
 
       <LeaderboardView />

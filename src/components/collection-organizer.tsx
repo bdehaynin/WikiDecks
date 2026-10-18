@@ -106,8 +106,8 @@ export function CollectionOrganizer({
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset transition-colors',
                     isNew
-                      ? 'bg-white/10 text-white ring-slate-400'
-                      : 'bg-surface-raised/60 text-slate-300 ring-surface-border hover:text-white',
+                      ? 'bg-white/10 text-ink ring-slate-400'
+                      : 'bg-surface-raised/60 text-slate-300 ring-surface-border hover:text-ink',
                   )}
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden />
@@ -133,7 +133,7 @@ export function CollectionOrganizer({
                         }
                         className={cn(
                           'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
-                          active ? 'border-slate-400 bg-white/10 text-white' : 'hover:opacity-80',
+                          active ? 'border-slate-400 bg-white/10 text-ink' : 'hover:opacity-80',
                         )}
                       >
                         {stripTagHashes(t.name)}
@@ -148,7 +148,7 @@ export function CollectionOrganizer({
             </div>
 
             {/* Edit / create form. */}
-            <div className="space-y-3 rounded-xl border border-surface-border bg-surface-sunken/60 p-4">
+            <div className="bg-surface-sunken/60 space-y-3 rounded-xl border border-surface-border p-4">
               <div className="flex items-center gap-3">
                 <span
                   aria-hidden
@@ -163,7 +163,7 @@ export function CollectionOrganizer({
                   placeholder="Tag name"
                   onChange={(e) => setName(e.target.value)}
                   aria-label="Tag name"
-                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-raised px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-raised px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
 

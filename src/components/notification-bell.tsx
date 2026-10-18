@@ -176,7 +176,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
           onClick={toggle}
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
           aria-expanded={open}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition-colors hover:bg-white/5 hover:text-slate-100"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition-colors hover:bg-white/5 hover:text-ink-body"
         >
           <Bell className="h-[18px] w-[18px] shrink-0" aria-hidden />
           Notifications
@@ -196,13 +196,13 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
           onClick={toggle}
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
           aria-expanded={open}
-          className="relative rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+          className="relative inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-[var(--text2)] shadow-[var(--shadow-btn)] transition-colors hover:text-[var(--ink)]"
         >
-          <Bell className="h-5 w-5" aria-hidden />
+          <Bell className="h-4 w-4" aria-hidden />
           {unread > 0 ? (
             <span
               aria-hidden
-              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold tabular-nums text-white"
+              className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 font-mono text-[10px] font-bold tabular-nums text-white shadow-[0_0_0_2px_var(--panel-solid)]"
             >
               {unread > 9 ? '9+' : unread}
             </span>
@@ -221,7 +221,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                 className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111715] shadow-2xl shadow-black/60"
               >
                 <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
-                  <h2 className="text-base font-semibold text-slate-100">Notifications</h2>
+                  <h2 className="text-base font-semibold text-ink-body">Notifications</h2>
                   <button
                     type="button"
                     onClick={() => setSeen(writeWatermarkNow())}
@@ -263,7 +263,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                               <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
                                 {item.kind.replace('_', ' ')}
                               </span>
-                              <span className="mt-1 block text-sm leading-5 text-slate-100">
+                              <span className="mt-1 block text-sm leading-5 text-ink-body">
                                 {item.title}
                               </span>
                               <span className="mt-1 block text-xs leading-5 text-slate-400">

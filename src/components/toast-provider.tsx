@@ -91,7 +91,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               'pointer-events-auto flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm shadow-card ring-1 ring-inset backdrop-blur-md',
               toast.kind === 'error' && 'bg-red-950/90 text-red-100 ring-red-500/40',
               toast.kind === 'success' && 'bg-emerald-950/90 text-emerald-100 ring-emerald-500/40',
-              toast.kind === 'info' && 'bg-surface-raised/95 text-slate-200 ring-surface-border',
+              toast.kind === 'info' && 'bg-surface-raised/95 text-ink-body ring-surface-border',
             )}
           >
             {toast.kind === 'error' ? (

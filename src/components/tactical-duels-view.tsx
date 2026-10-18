@@ -128,7 +128,7 @@ function ChallengeForm({ onChallenged }: { onChallenged: (duelId: string) => voi
 
   return (
     <section aria-label="Challenge a player" className="panel space-y-3 p-4">
-      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
         <Swords className="h-4 w-4 text-red-400" aria-hidden />
         Challenge a player
       </h2>
@@ -144,7 +144,7 @@ function ChallengeForm({ onChallenged }: { onChallenged: (duelId: string) => voi
             onChange={(event) => setUsername(event.target.value)}
             placeholder="Rival username…"
             aria-label="Rival username"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <button
@@ -171,7 +171,7 @@ function ChallengeForm({ onChallenged }: { onChallenged: (duelId: string) => voi
                     'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ring-1 ring-inset transition-colors',
                     active
                       ? 'bg-red-500/15 text-white ring-red-500/60'
-                      : 'bg-surface-raised/40 text-slate-300 ring-transparent hover:bg-surface-raised/70',
+                      : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-slate-300 ring-transparent',
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">{card.displayTitle}</span>
@@ -270,9 +270,9 @@ function DuelInbox({
                 key={row.id}
                 className="rounded-lg bg-surface-sunken p-2.5 ring-1 ring-surface-border"
               >
-                <p className="text-sm text-slate-200">
-                  <span className="font-semibold text-white">{row.challenger.username}</span> wants
-                  to duel
+                <p className="text-sm text-ink-body">
+                  <span className="font-semibold text-ink">{row.challenger.username}</span> wants to
+                  duel
                 </p>
                 <div className="mt-2 flex gap-2">
                   <button
@@ -355,7 +355,7 @@ function DuelInbox({
                   onClick={() => onOpen(row.id)}
                   className="flex w-full items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-left ring-1 ring-surface-border transition-colors hover:border-slate-500"
                 >
-                  <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
+                  <span className="min-w-0 flex-1 truncate text-sm text-ink-body">
                     vs {row.opponent.username}
                   </span>
                   {row.turnMine ? (
@@ -399,7 +399,7 @@ function DeckPicker({
                 'flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs ring-1 ring-inset transition-colors',
                 active
                   ? 'bg-red-500/15 text-white ring-red-500/60'
-                  : 'bg-surface-raised/40 text-slate-300 ring-transparent hover:bg-surface-raised/70',
+                  : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-slate-300 ring-transparent',
               )}
             >
               <span className="min-w-0 flex-1 truncate">{card.displayTitle}</span>
@@ -516,7 +516,7 @@ function DuelBoard({
   return (
     <section aria-label="Duel board" className="panel space-y-4 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-white">
+        <h2 className="text-sm font-semibold text-ink">
           {view.challenger.username} vs {view.opponent.username}
         </h2>
         <button type="button" onClick={onClose} className="btn-ghost !px-3 !py-1.5 text-xs">
@@ -566,7 +566,7 @@ function DuelBoard({
                           : 'border-surface-border bg-surface-sunken',
                     )}
                   >
-                    <p className="truncate text-sm font-semibold text-white">
+                    <p className="truncate text-sm font-semibold text-ink">
                       {card.displayTitle} {used ? '(spent)' : ''}
                     </p>
                     <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-400">
@@ -591,7 +591,7 @@ function DuelBoard({
 
       {openTurn ? (
         <div className="space-y-3 rounded-xl bg-surface-sunken p-4 ring-1 ring-surface-border">
-          <h3 className="text-sm font-semibold text-white">
+          <h3 className="text-sm font-semibold text-ink">
             Defend against {openTurn.attackCard.displayTitle}
             <span className="ml-2 font-mono text-xs tabular-nums text-slate-400">
               Up to {formatNumber(openTurn.attackCard.atk)} damage · your HP{' '}
@@ -605,7 +605,7 @@ function DuelBoard({
           <ol className="space-y-3">
             {openTurn.questions.map((question, index) => (
               <li key={question.id}>
-                <p className="text-sm text-slate-200">
+                <p className="text-sm text-ink-body">
                   {index + 1}. {question.prompt}
                 </p>
                 <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
@@ -616,7 +616,7 @@ function DuelBoard({
                         'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-inset transition-colors',
                         answers[index] === optionIndex
                           ? 'bg-blue-500/15 text-white ring-blue-500/60'
-                          : 'bg-surface-raised/40 text-slate-300 ring-transparent hover:bg-surface-raised/70',
+                          : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-slate-300 ring-transparent',
                       )}
                     >
                       <input
@@ -662,7 +662,7 @@ function HpBar({ label, hp, maxHp }: { label: string; hp: number; maxHp: number 
     <div className="rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
       <div className="flex items-baseline justify-between">
         <span className="text-xs font-medium uppercase tracking-wider text-slate-500">{label}</span>
-        <span className="font-mono text-sm font-bold tabular-nums text-white">
+        <span className="font-mono text-sm font-bold tabular-nums text-ink">
           {formatNumber(hp)} HP
         </span>
       </div>

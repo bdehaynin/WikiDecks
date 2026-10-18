@@ -16,7 +16,7 @@ export default function AuctionsPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Auction House</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Auction House</h1>
       </header>
 
       <MarketplaceView />
