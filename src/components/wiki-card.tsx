@@ -150,25 +150,18 @@ function useFittingExcerptLines(
       if (!active) return;
       const style = getComputedStyle(element);
       const lineHeight = parseFloat(style.lineHeight);
-      const contentStyle = getComputedStyle(content);
-      const padding =
-        (parseFloat(contentStyle.paddingTop) || 0) + (parseFloat(contentStyle.paddingBottom) || 0);
-      const marginTop = parseFloat(style.marginTop) || 0;
-      const availableHeight =
-        content.clientHeight -
-        padding -
-        title.getBoundingClientRect().height -
-        footer.getBoundingClientRect().height -
-        (tags?.getBoundingClientRect().height ?? 0) -
-        (tags ? parseFloat(getComputedStyle(tags).marginTop) || 0 : 0) -
-        marginTop;
+      // Layout offsets, not getBoundingClientRect: the detail card sits inside a
+      // tilt/scale transform, and transformed rects would misjudge the space.
+      const limit = tags ?? footer;
+      const limitGap = tags ? parseFloat(getComputedStyle(tags).marginTop) || 0 : 0;
+      const availableHeight = limit.offsetTop - limitGap - element.offsetTop;
       if (!Number.isFinite(lineHeight) || lineHeight <= 0 || availableHeight <= 0) {
         setLines(1);
         return;
       }
       // Leave a pixel of slack for sub-pixel rounding so the final line can
       // never be clipped vertically by the stats footer.
-      setLines(Math.max(1, Math.floor((availableHeight - 1) / lineHeight)));
+      setLines(Math.max(1, Math.floor((availableHeight - 2) / lineHeight)));
     };
 
     measure();
