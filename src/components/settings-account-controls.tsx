@@ -8,6 +8,7 @@ import { parseBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
 import { OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
+import { Switch } from '@/components/switch';
 import { useTheme } from '@/components/theme-provider';
 import { useToast } from '@/components/toast-provider';
 
@@ -184,23 +185,21 @@ export function ContentPreferences() {
         <EyeOff className="h-4 w-4 text-violet-300" aria-hidden />
         Sensitive content
       </h2>
-      <label className="flex cursor-pointer items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-4">
         <span className="text-sm text-ink-body">
           {blur ? 'Sensitive images blurred' : 'Sensitive images visible'}
           <span className="mt-1 block text-xs leading-relaxed text-slate-400">
             Blur flagged card artwork and images matching your blocked words. Saved to your account.
           </span>
         </span>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-label="Blur sensitive card artwork"
+        <Switch
+          label="Blur sensitive card artwork"
           checked={blur}
           disabled={busy}
-          onChange={(e) => void persist({ blurArtwork: e.target.checked })}
-          className="h-5 w-5 accent-blue-500"
+          onChange={() => void persist({ blurArtwork: !blur })}
+          onTrackClassName="bg-blue-500"
         />
-      </label>
+      </div>
       <div className="border-t border-surface-border pt-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium text-ink-body">Blocked words</h3>
@@ -352,7 +351,7 @@ export function AppearanceSwitch() {
   const { preference, setPreference } = useTheme();
   const dark = preference === 'dark';
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-ink-body">
+    <div className="flex items-center justify-between gap-3 text-sm text-ink-body">
       <span className="inline-flex items-center gap-2">
         {dark ? (
           <Moon className="h-4 w-4 text-violet-300" aria-hidden />
@@ -362,14 +361,12 @@ export function AppearanceSwitch() {
         {dark ? 'Dark mode' : 'Light mode'}
         <span className="text-xs text-slate-500">Saved on this device</span>
       </span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label="Dark mode"
+      <Switch
+        label="Dark mode"
         checked={dark}
         onChange={() => setPreference(dark ? 'light' : 'dark')}
-        className="h-5 w-5 accent-violet-500"
+        onTrackClassName="bg-violet-500"
       />
-    </label>
+    </div>
   );
 }

@@ -52,6 +52,7 @@ import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
 import { formatNumber } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
+import { Switch } from './switch';
 import { useToast } from './toast-provider';
 import { CurrencySelector, usePrices } from './price-provider';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -189,20 +190,13 @@ export function SettingsView() {
           )}
           Audio
         </h2>
-        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2.5 ring-1 ring-surface-border">
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2.5 ring-1 ring-surface-border">
           <span className="text-sm text-ink-body">
             {soundOn ? 'Sounds enabled' : 'Sounds disabled'}
             <span className="block text-xs text-slate-500">Sound effects when opening packs.</span>
           </span>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label="Sound effects"
-            checked={soundOn}
-            onChange={(event) => setSoundOn(event.target.checked)}
-            className="h-5 w-5 accent-emerald-500"
-          />
-        </label>
+          <Switch label="Sound effects" checked={soundOn} onChange={() => setSoundOn(!soundOn)} />
+        </div>
         <p className="text-xs text-slate-500">Saved on this device.</p>
       </section>
 
