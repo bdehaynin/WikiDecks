@@ -392,7 +392,7 @@ export function CollectionView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <BookMarked className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to see your collection</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to see your collection</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Your cards are saved to your account.
           </p>
@@ -417,7 +417,7 @@ export function CollectionView() {
         <p className="text-sm text-slate-400">
           {ownedCount > 0 ? (
             <>
-              <span className="font-mono tabular-nums text-white">{formatNumber(ownedCount)}</span>{' '}
+              <span className="font-mono tabular-nums text-ink">{formatNumber(ownedCount)}</span>{' '}
               card{ownedCount === 1 ? '' : 's'} collected
             </>
           ) : (
@@ -475,7 +475,7 @@ export function CollectionView() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search card names or summaries…"
-                className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
           </div>
@@ -491,7 +491,7 @@ export function CollectionView() {
               id="collection-tag"
               value={tag ?? ''}
               onChange={(event) => setTag(event.target.value || null)}
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             >
               <option value="">All tags</option>
               <option value="__UNTAGGED__">Untagged</option>
@@ -520,7 +520,7 @@ export function CollectionView() {
               id="collection-sort"
               value={sortBy}
               onChange={(event) => setSortBy(event.target.value as typeof sortBy)}
-              className="min-w-36 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="min-w-36 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             >
               <option value="rarity">Rarity</option>
               <option value="name">Name</option>
@@ -541,7 +541,7 @@ export function CollectionView() {
                 id="collection-collection"
                 value={collection ?? ''}
                 onChange={(event) => setCollection(event.target.value || null)}
-                className="w-full min-w-0 max-w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto"
+                className="w-full min-w-0 max-w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto"
               >
                 <option value="">All collections</option>
                 {userCollections.map((entry) => (
@@ -839,7 +839,7 @@ export function CollectionView() {
             className="panel w-full max-w-md space-y-4 p-5"
             onClick={(event) => event.stopPropagation()}
           >
-            <h2 id="discard-common-title" className="text-lg font-semibold text-white">
+            <h2 id="discard-common-title" className="text-lg font-semibold text-ink">
               Discard non-favorite Common cards?
             </h2>
             <p id="discard-common-description" className="text-sm leading-6 text-slate-300">
@@ -896,12 +896,12 @@ export function CollectionView() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-white">Discard selected cards?</h2>
+              <h2 className="text-base font-semibold text-ink">Discard selected cards?</h2>
               <button
                 type="button"
                 onClick={() => setConfirmBulkDust(false)}
                 aria-label="Close"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-slate-100"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-ink-body"
               >
                 <X className="h-4 w-4" aria-hidden />
               </button>
@@ -1028,14 +1028,14 @@ function BulkTagModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-white">
+          <h2 className="text-base font-semibold text-ink">
             {mode === 'add' ? 'Add a tag to selected cards' : 'Remove a tag from selected cards'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-slate-100"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
@@ -1055,7 +1055,7 @@ function BulkTagModal({
               maxLength={TAG_MAX_LENGTH}
               placeholder="Enter a tag"
               aria-label="Tag name"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           ) : (
             <select
@@ -1063,7 +1063,7 @@ function BulkTagModal({
               value={value}
               onChange={(event) => setValue(event.target.value)}
               aria-label="Tag to remove"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             >
               {tags.map((tag) => (
                 <option key={tag} value={tag}>

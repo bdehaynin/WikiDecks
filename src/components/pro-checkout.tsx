@@ -114,12 +114,12 @@ export function ProCheckout() {
       {/* ------------------------------------------------------- PRO plan */}
       <section aria-labelledby="pro-plan" className="panel overflow-hidden">
         <div className="bg-gradient-to-r from-amber-400/15 to-yellow-500/5 px-6 py-5">
-          <h2 id="pro-plan" className="flex items-center gap-2 text-lg font-semibold text-white">
+          <h2 id="pro-plan" className="flex items-center gap-2 text-lg font-semibold text-ink">
             <Crown className="h-5 w-5 text-amber-400" aria-hidden />
             WikiDecks PRO
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            <span className="font-mono text-xl tabular-nums text-white">
+            <span className="font-mono text-xl tabular-nums text-ink">
               {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
             </span>{' '}
             <span className="text-slate-500">per month. Cancel anytime in billing settings.</span>
@@ -167,7 +167,7 @@ export function ProCheckout() {
 
       {/* ---------------------------------------------------- Wikicoin bundles */}
       <section aria-labelledby="coin-bundles">
-        <h2 id="coin-bundles" className="mb-3 text-lg font-semibold text-white">
+        <h2 id="coin-bundles" className="mb-3 text-lg font-semibold text-ink">
           Buy WikiCoins
         </h2>{' '}
         <p className="mb-4 text-sm text-slate-400">
@@ -180,7 +180,7 @@ export function ProCheckout() {
             const busy = pending === actionId;
             return (
               <li key={bundle.id} className="panel flex flex-col p-5">
-                <h3 className="text-base font-semibold text-white">{bundle.label}</h3>
+                <h3 className="text-base font-semibold text-ink">{bundle.label}</h3>
                 <p className="mt-0.5 text-xs text-slate-500">{bundle.blurb}</p>
                 <p className="mt-3 flex items-baseline gap-2">
                   <span className="flex items-center gap-1 font-mono text-lg tabular-nums text-amber-300">
@@ -208,7 +208,7 @@ export function ProCheckout() {
 
       {/* --------------------------------------------- Booster recharge */}
       <section aria-labelledby="booster-recharge">
-        <h2 id="booster-recharge" className="mb-3 text-lg font-semibold text-white">
+        <h2 id="booster-recharge" className="mb-3 text-lg font-semibold text-ink">
           Instant booster recharge
         </h2>
         <p className="mb-4 text-sm text-slate-400">
@@ -216,7 +216,7 @@ export function ProCheckout() {
         </p>
         <div className="panel flex flex-col p-5 sm:flex-row sm:items-center sm:gap-6">
           <div className="flex-1">
-            <h3 className="text-base font-semibold text-white">{PACK_RECHARGE_LABEL}</h3>
+            <h3 className="text-base font-semibold text-ink">{PACK_RECHARGE_LABEL}</h3>
             <p className="mt-0.5 text-xs text-slate-500">{PACK_RECHARGE_BLURB}</p>
             <p className="mt-3 flex items-baseline gap-2">
               <span className="font-mono text-lg tabular-nums text-emerald-300">

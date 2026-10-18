@@ -70,12 +70,10 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           <Crown className="h-3.5 w-3.5" aria-hidden />
           Membership
         </p>
-        <h1 className="text-2xl font-bold tracking-tight text-white">
-          WikiCoins and WikiDecks PRO
-        </h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">WikiCoins and WikiDecks PRO</h1>
         <p className="mx-auto mt-1 max-w-xl text-sm text-slate-400">
           Top up WikiCoins for packs and auctions, or go PRO for{' '}
-          <span className="font-mono tabular-nums text-white">
+          <span className="font-mono tabular-nums text-ink">
             <LocalPrice cents={Math.round(PRO_PRICE_USD_MONTHLY * 100)} />
             /month
           </span>{' '}
@@ -124,8 +122,8 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           </thead>
           <tbody>
             {perks.map((perk) => (
-              <tr key={perk.label} className="border-b border-surface-border/40 last:border-0">
-                <th scope="row" className="px-5 py-3 text-left font-medium text-slate-200">
+              <tr key={perk.label} className="border-surface-border/40 border-b last:border-0">
+                <th scope="row" className="px-5 py-3 text-left font-medium text-ink-body">
                   {perk.label}
                 </th>
                 <td className="px-5 py-3 text-slate-400">
@@ -134,7 +132,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
                     {perk.free}
                   </span>
                 </td>
-                <td className="px-5 py-3 text-slate-200">
+                <td className="px-5 py-3 text-ink-body">
                   <span className="inline-flex items-center gap-1.5">
                     <Check className="h-3.5 w-3.5 text-green-400" aria-hidden />
                     {perk.pro}

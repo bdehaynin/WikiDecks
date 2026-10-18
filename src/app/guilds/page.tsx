@@ -16,7 +16,7 @@ export default function GuildsPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Guilds</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Guilds</h1>
       </header>
 
       <GuildsView />

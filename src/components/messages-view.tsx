@@ -93,7 +93,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <MessageCircle className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to send messages</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to send messages</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Sign in to message your friends.
           </p>
@@ -110,7 +110,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_1fr]">
       {/* -------------------------------------------------------- Threads */}
       <section className="panel space-y-2 p-3" aria-label="Conversations">
-        <h2 className="px-1 text-sm font-semibold text-white">Conversations</h2>
+        <h2 className="px-1 text-sm font-semibold text-ink">Conversations</h2>
         {isLoading ? (
           <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -128,10 +128,10 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                     'w-full rounded-lg px-3 py-2 text-left ring-1 ring-inset transition-colors',
                     activeId === thread.userId
                       ? 'bg-blue-500/10 ring-blue-500/50'
-                      : 'bg-surface-sunken ring-transparent hover:bg-surface-raised/60',
+                      : 'hover:bg-surface-raised/60 bg-surface-sunken ring-transparent',
                   )}
                 >
-                  <span className="flex items-center gap-2 text-sm text-slate-200">
+                  <span className="flex items-center gap-2 text-sm text-ink-body">
                     <UserAvatar
                       username={thread.username}
                       src={thread.avatar}
@@ -240,7 +240,7 @@ function Conversation({
       className="panel flex min-h-96 flex-col p-4"
       aria-label={`Conversation with ${username}`}
     >
-      <h2 className="mb-3 text-sm font-semibold text-white">{username}</h2>
+      <h2 className="mb-3 text-sm font-semibold text-ink">{username}</h2>
       <div
         className="mb-3 flex max-h-96 min-h-48 flex-1 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
         role="log"
@@ -258,7 +258,7 @@ function Conversation({
                   'break-words rounded-xl px-3 py-1.5',
                   message.isMine
                     ? 'bg-blue-600/80 text-white'
-                    : 'bg-surface-raised text-slate-200 ring-1 ring-surface-border',
+                    : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
                 )}
               >
                 {message.content}
@@ -285,7 +285,7 @@ function Conversation({
           maxLength={1000}
           placeholder={`Message ${username}…`}
           aria-label="Message text"
-          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         <button
           type="submit"

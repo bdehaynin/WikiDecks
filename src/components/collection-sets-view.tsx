@@ -140,7 +140,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Layers className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to see collection sets</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to see collection sets</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Set completion is tracked per account.
           </p>
@@ -206,7 +206,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search collections…"
             aria-label="Search collections"
-            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
       </div>
@@ -232,7 +232,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-base font-semibold text-white">{set.category}</h2>
+                    <h2 className="truncate text-base font-semibold text-ink">{set.category}</h2>
                     <span className="mt-1 inline-flex rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
                       {set.difficultyTier}
                     </span>
@@ -391,7 +391,7 @@ function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () =
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Find a card in this collection"
             aria-label="Search this collection's cards"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
         <RarityFilters
@@ -415,7 +415,7 @@ function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () =
                   'flex min-w-0 items-center gap-3 rounded-lg p-2.5 ring-1 ring-inset',
                   card.owned
                     ? 'bg-surface-sunken ring-surface-border'
-                    : 'bg-black/30 ring-surface-border/70',
+                    : 'ring-surface-border/70 bg-black/30',
                 )}
               >
                 {card.imageUrl ? (
@@ -442,7 +442,7 @@ function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () =
                   <span
                     className={cn(
                       'block truncate text-xs font-medium',
-                      card.owned ? 'text-slate-100' : 'text-slate-500',
+                      card.owned ? 'text-ink-body' : 'text-slate-500',
                     )}
                   >
                     {card.displayTitle}

@@ -255,7 +255,7 @@ export function TradeProposalModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 className="truncate text-base font-semibold text-white">
+          <h2 className="truncate text-base font-semibold text-ink">
             {isCounter ? 'Counter ' : 'Trade with '}
             <span className="text-blue-300">{receiverUsername}</span>
           </h2>
@@ -263,7 +263,7 @@ export function TradeProposalModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
@@ -316,7 +316,7 @@ export function TradeProposalModal({
                     'border-b-2 px-3 py-2 text-sm font-medium transition-colors',
                     tab === entry.id
                       ? 'border-emerald-400 text-emerald-300'
-                      : 'border-transparent text-slate-400 hover:text-slate-200',
+                      : 'border-transparent text-slate-400 hover:text-ink-body',
                   )}
                 >
                   {entry.label}
@@ -341,7 +341,7 @@ export function TradeProposalModal({
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search…"
                   aria-label={`Search ${tab === 'mine' ? 'my cards' : `${receiverUsername}'s cards`}`}
-                  className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
               <RarityFilters
@@ -373,7 +373,7 @@ export function TradeProposalModal({
                     : setTheirCoins(event.target.value)
                 }
                 placeholder="0"
-                className="w-28 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 font-mono text-sm tabular-nums text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-28 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 font-mono text-sm tabular-nums text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
               {tab === 'mine' ? (
                 <span className="text-xs tabular-nums text-slate-500">
@@ -415,7 +415,7 @@ export function TradeProposalModal({
                 onChange={(event) => setNote(event.target.value)}
                 maxLength={280}
                 placeholder="Why is this a fair swap?"
-                className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
 

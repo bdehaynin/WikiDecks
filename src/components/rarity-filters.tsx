@@ -24,8 +24,8 @@ export function RarityFilterChip({
       className={cn(
         'inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
         active
-          ? 'bg-white/10 text-white ring-slate-400'
-          : 'bg-surface-raised/60 ring-surface-border hover:text-slate-200',
+          ? 'bg-white/10 text-ink ring-slate-400'
+          : 'bg-surface-raised/60 ring-surface-border hover:text-ink-body',
         !active && tier ? RARITY_CHIP[tier] : undefined,
         !active && tier ? RARITY_TEXT[tier] : undefined,
       )}

@@ -388,7 +388,7 @@ export function MarketplaceView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Store className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Sign in to enter the auction house</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to enter the auction house</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Auctions, bidding and market history live on your account.
           </p>
@@ -486,7 +486,7 @@ export function MarketplaceView() {
                       onChange={(event) => setSearch(event.target.value)}
                       placeholder="Search auctions"
                       aria-label="Search auctions"
-                      className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     />
                   </div>
                 </div>
@@ -497,7 +497,7 @@ export function MarketplaceView() {
                     onChange={(event) =>
                       setSort(event.target.value as 'ending' | 'recent' | 'lowest' | 'highest')
                     }
-                    className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     aria-label="Sort auctions"
                   >
                     <option value="ending">Ending soon</option>
@@ -680,7 +680,7 @@ function SectionTab({
       onClick={onClick}
       className={cn(
         'flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-        active ? 'bg-surface-raised text-white shadow' : 'text-slate-400 hover:text-slate-200',
+        active ? 'bg-surface-raised text-ink shadow' : 'text-slate-400 hover:text-ink-body',
       )}
     >
       {label}
@@ -707,7 +707,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
             <Timer className="h-3 w-3" aria-hidden />
             Time left
           </p>
-          <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-100">
+          <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink-body">
             {timeLeft(auction.expiresAt, now)}
           </p>
         </div>
@@ -823,7 +823,7 @@ function MyListingsPanel({
       </div>
       <div className="panel flex flex-wrap items-center gap-3 p-4">
         <div className="min-w-[12rem] flex-1">
-          <h2 className="text-sm font-semibold text-white">
+          <h2 className="text-sm font-semibold text-ink">
             {showingSales ? 'Past sales' : 'Active listings'}
           </h2>
           <p className="text-xs text-slate-500">
@@ -966,7 +966,7 @@ function LiveBidsSection({
                       <Timer className="h-3 w-3" aria-hidden />
                       Time left
                     </p>
-                    <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-100">
+                    <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink-body">
                       {timeLeft(bid.expiresAt, now)}
                     </p>
                   </div>
@@ -1315,7 +1315,7 @@ function AuctionPage({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-slate-100"
+        className="inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-ink-body"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Back to the market
@@ -1333,7 +1333,7 @@ function AuctionPage({
 
         <div className="min-w-0 space-y-4">
           <div>
-            <h1 className="text-2xl font-bold text-white">{auction.card.displayTitle}</h1>
+            <h1 className="text-2xl font-bold text-ink">{auction.card.displayTitle}</h1>
             <p className="mt-1 text-sm text-slate-400">
               {auction.isSeller ? (
                 'Your listing'
@@ -1361,7 +1361,7 @@ function AuctionPage({
                 <Timer className="h-4 w-4" aria-hidden />
                 Time left
               </span>
-              <span className="font-mono font-semibold tabular-nums text-slate-100">
+              <span className="font-mono font-semibold tabular-nums text-ink-body">
                 {timeLeft(auction.expiresAt, now)}
               </span>
             </div>
@@ -1390,7 +1390,7 @@ function AuctionPage({
               <div className="flex items-center justify-between gap-3 text-sm text-slate-400">
                 <span>
                   Your balance:{' '}
-                  <span className="font-semibold text-slate-100">
+                  <span className="font-semibold text-ink-body">
                     {balance === null ? '-' : formatNumber(balance)}
                   </span>{' '}
                   WikiCoins
@@ -1404,7 +1404,7 @@ function AuctionPage({
                     type="button"
                     aria-label="Lower your bid"
                     onClick={() => step(-1)}
-                    className="text-xl text-slate-400 transition hover:bg-white/5 hover:text-white"
+                    className="text-xl text-slate-400 transition hover:bg-white/5 hover:text-ink"
                   >
                     −
                   </button>
@@ -1416,13 +1416,13 @@ function AuctionPage({
                     step={1}
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
-                    className="min-w-0 bg-transparent py-3 text-center font-mono text-lg tabular-nums text-slate-100 focus:outline-none"
+                    className="min-w-0 bg-transparent py-3 text-center font-mono text-lg tabular-nums text-ink-body focus:outline-none"
                   />
                   <button
                     type="button"
                     aria-label="Raise your bid"
                     onClick={() => step(1)}
-                    className="text-xl text-slate-400 transition hover:bg-white/5 hover:text-white"
+                    className="text-xl text-slate-400 transition hover:bg-white/5 hover:text-ink"
                   >
                     +
                   </button>
@@ -1452,7 +1452,7 @@ function AuctionPage({
                   value={maxBid}
                   onChange={(event) => setMaxBid(event.target.value)}
                   placeholder={`At least ${formatNumber(minimum)}`}
-                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   Automatically raises your bid, up to this limit, when another player bids.

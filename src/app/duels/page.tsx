@@ -19,7 +19,7 @@ export default function DuelsPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Duels</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Duels</h1>
       </header>
 
       <Suspense>
@@ -28,7 +28,7 @@ export default function DuelsPage() {
 
       <section aria-label="Tactical duels" className="space-y-4">
         <div>
-          <h2 className="text-lg font-semibold text-white">Tactical duels</h2>
+          <h2 className="text-lg font-semibold text-ink">Tactical duels</h2>
           <p className="mt-0.5 text-sm text-slate-400">
             Challenge another player with a team of three cards.
           </p>
@@ -38,7 +38,7 @@ export default function DuelsPage() {
 
       <section aria-label="Group battles" className="space-y-4">
         <div>
-          <h2 className="text-lg font-semibold text-white">Group battles</h2>
+          <h2 className="text-lg font-semibold text-ink">Group battles</h2>
           <p className="mt-0.5 text-sm text-slate-400">Play quiz rounds with up to 15 players.</p>
         </div>
         <BattleRoomsView />

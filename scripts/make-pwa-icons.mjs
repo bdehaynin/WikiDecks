@@ -4,9 +4,13 @@
  * Rasterises the WikiDecks install icons (180/192/512 PNG) with zero
  * dependencies: raw RGBA buffer + zlib deflate + hand-packed PNG chunks.
  *
- * The mark is deliberately geometric (rounded dark tile, emerald ring,
- * white "W" polyline) so it needs no font files: home-screen icons render
- * tiny, where a bold geometric W reads better than letterforms anyway.
+ * The mark is deliberately geometric (rounded dark tile, sky-blue accent
+ * ring, white "W" polyline) so it needs no font files: home-screen icons
+ * render tiny, where a bold geometric W reads better than letterforms
+ * anyway. Colours match the new theme's dark-panel tone and accent blue
+ * (`#0284C7` family - see `src/app/globals.css`'s `--panel-solid` /
+ * `--accent-text` tokens), kept literal here since this script has no
+ * access to CSS custom properties.
  *
  *   node scripts/make-pwa-icons.mjs
  *
@@ -21,8 +25,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'icons');
 
-const BG = [11, 18, 32, 255]; // #0b1220 surface
-const RING = [16, 185, 129, 255]; // emerald-500
+const BG = [52, 59, 66, 255]; // #343b42 dark panel
+const RING = [2, 132, 199, 255]; // #0284C7 accent blue
 const INK = [255, 255, 255, 255]; // white W
 
 const CRC_TABLE = (() => {

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Nunito } from 'next/font/google';
+import { DM_Sans, JetBrains_Mono, Nunito, Outfit } from 'next/font/google';
 
 import { AuthProvider } from '@/components/auth-provider';
 import { PlayerProvider } from '@/components/player-provider';
@@ -24,6 +24,30 @@ const nunito = Nunito({
   display: 'swap',
 });
 
+// Body copy.
+const dmSans = DM_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-dm-sans',
+  display: 'swap',
+});
+
+// Headings and titles.
+const outfit = Outfit({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-outfit',
+  display: 'swap',
+});
+
+// Numbers, counters and prices.
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-jetbrains-mono',
+  display: 'swap',
+});
+
 const DISPLAY_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? APP_NAME;
 
 export const metadata: Metadata = {
@@ -40,7 +64,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/brand/wikidecks-mark.svg', type: 'image/svg+xml' },
+      { url: '/brand/mark-13a-light.svg', type: 'image/svg+xml' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
@@ -61,7 +85,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0c0d0c',
+  // Matches the canvas gradient's mid-tone in each theme (see globals.css).
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#e2e8fb' },
+    { media: '(prefers-color-scheme: dark)', color: '#2a3036' },
+  ],
   // Edge-to-edge on notched phones: content extends under the notch and
   // home indicator, so the shell pads its bars with safe-area insets.
   // Pinch-zoom stays enabled on purpose (blocking it is an a11y problem).
@@ -70,7 +98,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={nunito.variable}>
+    <html
+      lang="en"
+      className={`${nunito.variable} ${dmSans.variable} ${outfit.variable} ${jetbrainsMono.variable}`}
+    >
       <body className="min-h-screen font-sans">
         {/*
           AuthProvider must wrap PlayerProvider: the latter reads the session to

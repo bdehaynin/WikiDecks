@@ -17,7 +17,7 @@ export default function CollectionPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Collection</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Collection</h1>
       </header>
 
       <CollectionView />

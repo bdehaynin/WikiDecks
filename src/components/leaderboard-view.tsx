@@ -167,7 +167,7 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
   return (
     <section className="panel space-y-3 p-4" aria-label="Weekly players">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
           <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
           Top players this week
         </h2>
@@ -190,9 +190,9 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
 
       {selfId && me ? (
         <p className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs text-slate-300 ring-1 ring-inset ring-blue-500/30">
-          You are <strong className="text-white">#{formatNumber(me.rank)}</strong> of{' '}
+          You are <strong className="text-ink">#{formatNumber(me.rank)}</strong> of{' '}
           {formatNumber(me.total)} with{' '}
-          <strong className="text-white">{formatNumber(me.score)}</strong> points
+          <strong className="text-ink">{formatNumber(me.score)}</strong> points
           {me.pointsToNextRank !== null
             ? `, ${formatNumber(me.pointsToNextRank)} to pass the next player`
             : ', in the lead'}
@@ -232,7 +232,7 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
                     src={player.avatar}
                     avatarCard={player.avatarCard}
                   />
-                  <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm text-slate-200">
+                  <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm text-ink-body">
                     {player.username}
                     {isSelf ? (
                       <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-300">
@@ -281,7 +281,7 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
 function GuildsBoard({ guilds }: { guilds: LeaderboardResponse['guilds'] }) {
   return (
     <section className="panel space-y-3 p-4" aria-label="Top guilds">
-      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
         <Users className="h-4 w-4 text-blue-400" aria-hidden />
         Top guilds this week
       </h2>
@@ -291,7 +291,7 @@ function GuildsBoard({ guilds }: { guilds: LeaderboardResponse['guilds'] }) {
             <li key={guild.guildId} className="flex items-center gap-3 px-3 py-2">
               <RankCell rank={index + 1} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-slate-200">{guild.name}</p>
+                <p className="truncate text-sm text-ink-body">{guild.name}</p>
                 <p className="text-[11px] tabular-nums text-slate-500">
                   {formatNumber(guild.memberCount)} members · {formatNumber(guild.cardCount)} cards
                 </p>
@@ -334,7 +334,7 @@ function HallOfFame({
 }) {
   return (
     <section className="panel space-y-3 p-4" aria-label="Hall of Fame">
-      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
         <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
         Hall of Fame
       </h2>
@@ -357,7 +357,7 @@ function HallOfFame({
                   avatarCard={player.avatarCard}
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-1.5 truncate text-sm text-slate-200">
+                  <p className="flex flex-wrap items-center gap-1.5 truncate text-sm text-ink-body">
                     {player.username}
                     {isSelf ? (
                       <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-300">

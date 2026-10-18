@@ -86,7 +86,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
             >
               <Swords className="h-4 w-4 text-slate-500" aria-hidden />
-              <span className="flex-1 font-medium text-white">vs {b.opponent}</span>
+              <span className="flex-1 font-medium text-ink">vs {b.opponent}</span>
               <time className="text-xs text-slate-500" dateTime={b.createdAt}>
                 {new Date(b.createdAt).toLocaleDateString()}
               </time>
@@ -119,7 +119,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
     <BattleGate>
       <div className="space-y-6">
         <header className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-bold text-white">Battle</h1>
+          <h1 className="text-3xl font-bold text-ink">Battle</h1>
           <span className="rounded border border-blue-400/30 px-2 py-0.5 text-[10px] tracking-widest text-blue-300">
             BETA
           </span>
@@ -136,9 +136,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           <p className="mb-2 text-xs uppercase tracking-widest text-blue-300">
             Knowledge is your defense
           </p>
-          <h2 className="text-xl font-semibold text-white">
-            Your cards. Your knowledge. Your move.
-          </h2>
+          <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
           <p className="mt-2 max-w-xl text-sm text-slate-400">
             Challenge a friend with three cards, or bring everyone together for a live Wikipedia
             quiz.
@@ -176,12 +174,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         {hub ? (
           <>
             <section className="panel p-5">
-              <h2 className="text-lg font-semibold text-white">Live battles</h2>
+              <h2 className="text-lg font-semibold text-ink">Live battles</h2>
               {rows(live)}
             </section>
             {hub.parties.length ? (
               <section className="panel p-5">
-                <h2 className="mb-3 font-semibold text-white">Your groups</h2>
+                <h2 className="mb-3 font-semibold text-ink">Your groups</h2>
                 <div className="flex flex-wrap gap-3">
                   {hub.parties.map((p) => (
                     <Link
@@ -199,7 +197,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               </section>
             ) : null}
             <section className="panel p-5">
-              <h2 className="text-lg font-semibold text-white">Battle history</h2>
+              <h2 className="text-lg font-semibold text-ink">Battle history</h2>
               {rows(history)}
             </section>
           </>
@@ -246,7 +244,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search friends…"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken p-3 text-white"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken p-3 text-ink"
             />
             <ul className="max-h-80 space-y-2 overflow-y-auto">
               {friends
@@ -256,7 +254,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                     key={f.userId}
                     className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken p-3"
                   >
-                    <span className="text-white">{f.username}</span>
+                    <span className="text-ink">{f.username}</span>
                     <button
                       type="button"
                       disabled={busy || !hub || hub.challengeQuota.used >= hub.challengeQuota.limit}
@@ -310,7 +308,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ''))}
                 placeholder="ABC234"
-                className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken p-3 font-mono tracking-[0.3em] text-white"
+                className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken p-3 font-mono tracking-[0.3em] text-ink"
               />
               <button className="btn-primary" disabled={code.length !== 6}>
                 Join

@@ -218,14 +218,14 @@ export function AuctionListingModal({
         <form onSubmit={submit} className="space-y-4">
           <div className="flex items-center justify-between gap-3 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2">
             <div>
-              <p className="font-semibold text-white">List a card for auction</p>
+              <p className="font-semibold text-ink">List a card for auction</p>
               <p className="mt-0.5 text-xs text-slate-400">
                 Your card stays reserved until the auction ends.
               </p>
             </div>
             <span className="shrink-0 text-xs text-slate-400">
               Active listings:{' '}
-              <span className="font-semibold text-slate-200">
+              <span className="font-semibold text-ink-body">
                 {activeCount ?? contextActiveCount ?? '…'}/{listingLimit}
               </span>
             </span>
@@ -242,7 +242,7 @@ export function AuctionListingModal({
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate text-lg font-bold text-white">
+                  <p className="truncate text-lg font-bold text-ink">
                     {selectedCard?.displayTitle ?? 'Choose a card'}
                   </p>
                   {selectedCard ? (
@@ -297,7 +297,7 @@ export function AuctionListingModal({
                     id="listing-card"
                     value={selectedId}
                     onChange={(event) => setSelectedId(event.target.value)}
-                    className="w-full rounded-lg border border-surface-border bg-surface-raised px-3 py-2.5 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                    className="w-full rounded-lg border border-surface-border bg-surface-raised px-3 py-2.5 text-sm text-ink-body focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
                   >
                     {listable.map((card) => (
                       <option key={card.userCardId} value={card.userCardId}>
@@ -346,7 +346,7 @@ export function AuctionListingModal({
                   step={1}
                   value={startingBid}
                   onChange={(event) => setStartingBid(event.target.value)}
-                  className="w-28 bg-transparent py-2.5 text-center text-lg font-semibold tabular-nums text-white [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  className="w-28 bg-transparent py-2.5 text-center text-lg font-semibold tabular-nums text-ink [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
               </div>
               <button
@@ -377,7 +377,7 @@ export function AuctionListingModal({
                     'rounded-full border px-3 py-1.5 text-sm transition-colors',
                     durationHours === hours
                       ? 'border-emerald-400 bg-emerald-400 text-slate-950'
-                      : 'border-surface-border text-slate-400 hover:border-slate-500 hover:text-white',
+                      : 'border-surface-border text-slate-400 hover:border-slate-500 hover:text-ink',
                   )}
                 >
                   {hours < 1 ? `${Math.round(hours * 60)} min` : `${hours} h`}
@@ -390,7 +390,7 @@ export function AuctionListingModal({
             <button
               type="button"
               onClick={() => setShowBuyout((value) => !value)}
-              className="text-xs text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-slate-200"
+              className="text-xs text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-ink-body"
             >
               {showBuyout ? 'Hide instant-buy price' : 'Add an optional instant-buy price'}
             </button>
@@ -410,7 +410,7 @@ export function AuctionListingModal({
                   value={buyout}
                   placeholder="Leave empty for auction only"
                   onChange={(event) => setBuyout(event.target.value)}
-                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-slate-100 [appearance:textfield] placeholder:font-sans placeholder:text-xs placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-ink-body [appearance:textfield] placeholder:font-sans placeholder:text-xs placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   You receive 95% of the final price; the remaining 5% is the market fee.
