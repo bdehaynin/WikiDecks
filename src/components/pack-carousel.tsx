@@ -346,7 +346,14 @@ export function PackCarousel({
             onClick={() => step(-1)}
             disabled={items.length < 2}
             aria-label="Previous booster"
-            className="absolute left-0 top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
+            // Halfway between the track's edge and the neighboring cover's
+            // near edge, not flush against the edge. The neighbor's near
+            // edge sits at ~(track width)/4 - 126px from this edge (derived
+            // from the cards' own offset/scale transform below), so half of
+            // that gap is (track width)/4 - 126px minus half this button's
+            // width; clamped at 0 so it never drifts past the edge on a
+            // narrow track.
+            className="absolute left-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden />
           </button>
@@ -355,7 +362,7 @@ export function PackCarousel({
             onClick={() => step(1)}
             disabled={items.length < 2}
             aria-label="Next booster"
-            className="absolute right-0 top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
+            className="absolute right-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
           >
             <ChevronRight className="h-5 w-5" aria-hidden />
           </button>
