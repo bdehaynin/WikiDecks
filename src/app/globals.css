@@ -31,6 +31,8 @@
     --panel: rgba(255, 255, 255, 0.9);
     --panel-solid: #ffffff;
     --stage-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(238, 244, 254, 0.88));
+    --stage-glow: rgba(125, 211, 252, 0.35);
+    --stage-split: rgba(165, 180, 252, 0.14);
 
     /* Borders and controls */
     --border: rgba(226, 232, 240, 0.8);
@@ -63,7 +65,6 @@
     --nav-active-shadow:
       inset 3px 0 0 #0ea5e9, inset 4px 1px 0 rgba(255, 255, 255, 0.9),
       0 1px 0 rgba(2, 132, 199, 0.25), 0 3px 8px -3px rgba(2, 132, 199, 0.3);
-
   }
 
   html.dark {
@@ -78,6 +79,8 @@
     --panel: rgba(52, 59, 66, 0.9);
     --panel-solid: #343b42;
     --stage-bg: linear-gradient(160deg, rgba(50, 57, 64, 0.96), rgba(44, 51, 58, 0.96));
+    --stage-glow: rgba(125, 211, 252, 0.16);
+    --stage-split: rgba(129, 140, 248, 0.14);
 
     --border: rgba(255, 255, 255, 0.08);
     --border2: rgba(255, 255, 255, 0.12);
@@ -106,7 +109,6 @@
     --nav-active-shadow:
       inset 3px 0 0 #38bdf8, inset 4px 1px 0 rgba(255, 255, 255, 0.05), 0 1px 0 rgba(0, 0, 0, 0.45),
       0 3px 8px -2px rgba(0, 0, 0, 0.45);
-
   }
 
   html {

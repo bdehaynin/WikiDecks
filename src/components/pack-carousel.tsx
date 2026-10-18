@@ -236,7 +236,22 @@ export function PackCarousel({
   }
 
   return (
-    <div className="relative mx-auto w-full max-w-4xl" role="group" aria-label="Choose a booster">
+    <div
+      className="relative mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--stage-bg)] shadow-[var(--shadow-raised-lg)] sm:rounded-3xl"
+      role="group"
+      aria-label="Choose a booster"
+    >
+      {/* Top-left glow plus the theme's diagonal lavender split, same recipe
+          as the rest of the stage chrome (see globals.css's --stage-split). */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(520px 300px at 50% 38%, var(--stage-glow), transparent 70%),' +
+            'linear-gradient(115deg, transparent 52%, var(--stage-split) 52%, var(--stage-split) 100%)',
+        }}
+      />
       {items.length === 0 ? null : (
         <>
           <div
@@ -314,7 +329,7 @@ export function PackCarousel({
                   <span
                     className={cn(
                       'mt-2 block w-full truncate text-xs font-bold sm:text-sm',
-                      active ? 'text-white' : 'text-slate-300',
+                      active ? 'text-ink' : 'text-ink-secondary',
                     )}
                   >
                     {item.name}
@@ -331,7 +346,7 @@ export function PackCarousel({
             onClick={() => step(-1)}
             disabled={items.length < 2}
             aria-label="Previous booster"
-            className="absolute left-0 top-[42%] z-30 rounded-full border border-white/15 bg-surface-sunken/90 p-2 text-slate-200 shadow-lg backdrop-blur transition-colors hover:border-white/40 hover:text-white disabled:opacity-30 sm:p-3"
+            className="absolute left-0 top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden />
           </button>
@@ -340,7 +355,7 @@ export function PackCarousel({
             onClick={() => step(1)}
             disabled={items.length < 2}
             aria-label="Next booster"
-            className="absolute right-0 top-[42%] z-30 rounded-full border border-white/15 bg-surface-sunken/90 p-2 text-slate-200 shadow-lg backdrop-blur transition-colors hover:border-white/40 hover:text-white disabled:opacity-30 sm:p-3"
+            className="absolute right-0 top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
           >
             <ChevronRight className="h-5 w-5" aria-hidden />
           </button>
@@ -518,19 +533,19 @@ export function PackShowcase({
             role="dialog"
             aria-modal="true"
             aria-labelledby="pack-purchase-confirm-title"
-            className="w-full max-w-md rounded-2xl border border-white/15 bg-surface-raised p-6 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-surface-raised p-6 shadow-2xl"
             onKeyDown={(event) => {
               if (event.key === 'Escape') setConfirmingPack(null);
             }}
           >
-            <h2 id="pack-purchase-confirm-title" className="text-lg font-bold text-white">
+            <h2 id="pack-purchase-confirm-title" className="text-lg font-bold text-ink">
               Confirm pack purchase
             </h2>
-            <p className="mt-2 text-sm text-slate-300">
-              Open <span className="font-semibold text-white">{confirmingPack.name}</span> for{' '}
+            <p className="mt-2 text-sm text-ink-secondary">
+              Open <span className="font-semibold text-ink">{confirmingPack.name}</span> for{' '}
               <span className="font-semibold text-amber-300">{formatWikicoins(price)}</span>?
             </p>
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-xs text-ink-muted">
               {sessionStatus === 'unauthenticated'
                 ? 'Sign in to view your WikiCoins balance.'
                 : `Your balance: ${coins === null ? 'checking…' : formatWikicoins(coins)}`}
@@ -585,7 +600,7 @@ export function PackStageArt({
     <div className="flex flex-col items-center gap-2 text-center md:gap-3">
       {hideCaption ? null : (
         <div>
-          <p className="text-base font-bold text-white md:text-lg">{title}</p>
+          <p className="text-base font-bold text-ink md:text-lg">{title}</p>
           {subtitle ? (
             <p className="font-mono text-[11px] uppercase tabular-nums text-slate-400 md:text-xs">
               {subtitle}

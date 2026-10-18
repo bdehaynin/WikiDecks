@@ -94,7 +94,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                 return (
                   <li
                     key={entry.rarity}
-                    className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2.5 text-xs text-slate-400"
+                    className="flex items-center gap-2 rounded-xl bg-[var(--well)] px-3 py-2.5 text-xs text-ink-muted"
                   >
                     <span
                       title={RARITY_LABELS[entry.rarity]}
@@ -162,10 +162,10 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
               <table className="w-full overflow-hidden rounded-xl text-sm">
                 <thead>
                   <tr className="border-b border-surface-border text-left text-[11px] uppercase tracking-wider text-slate-500">
-                    <th scope="col" className="bg-white/[.03] py-2.5 pl-3 pr-4 font-medium">
+                    <th scope="col" className="bg-[var(--well)] py-2.5 pl-3 pr-4 font-medium">
                       Rarity
                     </th>
-                    <th scope="col" className="bg-white/[.03] py-2.5 pr-3 text-right font-medium">
+                    <th scope="col" className="bg-[var(--well)] py-2.5 pr-3 text-right font-medium">
                       Per card
                     </th>
                   </tr>
@@ -174,7 +174,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                   {selected.rows.map((row) => (
                     <tr
                       key={row.tier}
-                      className="border-surface-border/40 border-b last:border-0 even:bg-white/[.02]"
+                      className="border-surface-border/40 border-b last:border-0 even:bg-[var(--well)]"
                     >
                       <th
                         scope="row"
