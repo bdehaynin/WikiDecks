@@ -14,6 +14,8 @@ import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { DisplayCard } from '@/lib/card-types';
 import { cardSummary } from '@/lib/card-summary';
+import { tagColorStyle } from '@/lib/tag-colors';
+import { stripTagHashes } from '@/lib/tags';
 import { getCatalogueArticleExtract } from '@/lib/api-client';
 import { CardFavoriteButton } from './cards/card-favorite-button';
 
@@ -124,6 +126,10 @@ function useTitleIsTall(title: string): {
 function useFittingExcerptLines(
   text: string,
   density: 'small' | 'medium' | 'large',
+  contentRef: React.RefObject<HTMLDivElement | null>,
+  titleRef: React.RefObject<HTMLHeadingElement | null>,
+  footerRef: React.RefObject<HTMLDivElement | null>,
+  tagsRef: React.RefObject<HTMLDivElement | null>,
 ): {
   ref: React.RefObject<HTMLParagraphElement | null>;
   lines: number;
@@ -133,28 +139,52 @@ function useFittingExcerptLines(
 
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    const content = contentRef.current;
+    const title = titleRef.current;
+    const footer = footerRef.current;
+    const tags = tagsRef.current;
+    if (!element || !content || !title || !footer) return;
+    let active = true;
 
     const measure = () => {
+      if (!active) return;
       const style = getComputedStyle(element);
       const lineHeight = parseFloat(style.lineHeight);
-      const availableHeight = element.clientHeight;
+      const contentStyle = getComputedStyle(content);
+      const padding =
+        (parseFloat(contentStyle.paddingTop) || 0) + (parseFloat(contentStyle.paddingBottom) || 0);
+      const marginTop = parseFloat(style.marginTop) || 0;
+      const availableHeight =
+        content.clientHeight -
+        padding -
+        title.getBoundingClientRect().height -
+        footer.getBoundingClientRect().height -
+        (tags?.getBoundingClientRect().height ?? 0) -
+        (tags ? parseFloat(getComputedStyle(tags).marginTop) || 0 : 0) -
+        marginTop;
       if (!Number.isFinite(lineHeight) || lineHeight <= 0 || availableHeight <= 0) {
         setLines(1);
         return;
       }
-      setLines(Math.max(1, Math.floor((availableHeight + 0.5) / lineHeight)));
+      // Leave a pixel of slack for sub-pixel rounding so the final line can
+      // never be clipped vertically by the stats footer.
+      setLines(Math.max(1, Math.floor((availableHeight - 1) / lineHeight)));
     };
 
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(element);
+    observer?.observe(content);
+    observer?.observe(title);
+    observer?.observe(footer);
+    if (tags) observer?.observe(tags);
     window.addEventListener('resize', measure);
+    void document.fonts?.ready.then(measure);
     return () => {
+      active = false;
       observer?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [density, text]);
+  }, [contentRef, density, footerRef, tagsRef, text, titleRef]);
 
   return { ref, lines };
 }
@@ -201,6 +231,9 @@ interface WikiCardProps {
   size?: 'md' | 'lg';
   /** Grid density controls article readability independently of the card behavior. */
   gridDensity?: 'small' | 'medium' | 'large';
+  /** User-assigned collection tags shown on the card face. */
+  tags?: string[];
+  tagColors?: Record<string, string>;
 }
 
 /**
@@ -225,6 +258,8 @@ export function WikiCard({
   variant,
   size = 'md',
   gridDensity = 'large',
+  tags = [],
+  tagColors = {},
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
   const treatment = normalizeCardVariant(variant ?? card.variant);
@@ -313,9 +348,16 @@ export function WikiCard({
   // so late-arriving copy can neither blur nor unblur the artwork.
   const detailExcerpt = size === 'lg' && articleText.trim() ? articleText : null;
   const { ref: titleRef, tall: titleTall } = useTitleIsTall(card.displayTitle);
+  const bodyContentRef = useRef<HTMLDivElement | null>(null);
+  const footerRef = useRef<HTMLDivElement | null>(null);
+  const tagsRef = useRef<HTMLDivElement | null>(null);
   const { ref: excerptRef, lines: excerptLines } = useFittingExcerptLines(
     detailExcerpt ?? '',
     gridDensity,
+    bodyContentRef,
+    titleRef,
+    footerRef,
+    tagsRef,
   );
 
   return (
@@ -464,7 +506,10 @@ export function WikiCard({
         className="absolute inset-x-0 bottom-0 top-[45%] z-20 flex flex-col"
       >
         <div aria-hidden data-testid="card-body-scrim" className="absolute inset-0 bg-black/55" />
-        <div className="relative flex min-h-0 flex-1 flex-col px-2.5 pb-2.5 pt-1.5">
+        <div
+          ref={bodyContentRef}
+          className="relative flex min-h-0 flex-1 flex-col px-2.5 pb-2.5 pt-1.5"
+        >
           <h3
             ref={titleRef}
             className="line-clamp-2 shrink-0 text-center text-sm font-bold leading-snug text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]"
@@ -487,7 +532,7 @@ export function WikiCard({
           ) : bodyText ? (
             <p
               className={cn(
-                'mt-0.5 min-h-0 overflow-hidden px-0.5 text-center text-[11px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]',
+                'mt-0.5 min-h-0 overflow-hidden px-0.5 text-left text-[11px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]',
                 titleTall ? 'line-clamp-2' : 'line-clamp-3',
               )}
             >
@@ -495,26 +540,44 @@ export function WikiCard({
             </p>
           ) : null}
 
-          {/* Raw Wikipedia categories stay in the data model (sets,
-              search, quiz content) but off the physical card face. */}
+          {tags.length > 0 ? (
+            <div
+              ref={tagsRef}
+              aria-label="Card tags"
+              className="mt-1 flex max-h-[2.75rem] shrink-0 flex-wrap content-start gap-1 overflow-hidden px-0.5"
+            >
+              {tags.map((entry) => (
+                <span
+                  key={entry}
+                  style={tagColorStyle(entry, tagColors)}
+                  className="rounded-full border px-2 py-0.5 text-[9px] font-medium leading-tight sm:text-[10px]"
+                >
+                  {stripTagHashes(entry)}
+                </span>
+              ))}
+            </div>
+          ) : null}
 
-          <div className="mt-auto flex shrink-0 items-center justify-between border-t border-white/25 px-1 pb-0.5 pt-2 font-mono text-xs font-bold tabular-nums">
+          <div
+            ref={footerRef}
+            className="mt-auto flex shrink-0 items-center justify-between border-t border-black/15 bg-white/65 px-1 pb-0.5 pt-2 font-sans text-xs font-bold tabular-nums"
+          >
             <span
-              className="inline-flex items-center gap-1 text-red-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
+              className="inline-flex items-center gap-1 text-slate-950"
               title={`Attack ${card.atk}`}
             >
-              <Swords className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
+              <Swords className="h-3.5 w-3.5 text-red-700" aria-hidden strokeWidth={2.25} />
               {card.atk}
             </span>
             <span
-              className="inline-flex items-center gap-1 text-blue-300 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]"
+              className="inline-flex items-center gap-1 text-slate-950"
               title={
                 card.indexedOnly
                   ? 'Defense is measured when card details are loaded'
                   : `Defense ${card.def}`
               }
             >
-              <Shield className="h-3.5 w-3.5" aria-hidden fill="currentColor" />
+              <Shield className="h-3.5 w-3.5 text-blue-700" aria-hidden strokeWidth={2.25} />
               {card.indexedOnly ? '—' : card.def}
             </span>
           </div>

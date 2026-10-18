@@ -190,22 +190,27 @@ export function IndexedCatalogView() {
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
-          <select
-            aria-label="Sort full catalog"
-            value={effectiveSort}
-            onChange={(event) => setSort(event.target.value as IndexedCatalogueSort)}
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-white"
-          >
-            <option value="rarity">Rarity</option>
-            <option value="name-asc">Name: A–Z</option>
-            <option value="name-desc">Name: Z–A</option>
-            {wishlistOnly || !q.trim() ? (
-              <>
-                <option value="atk-desc">Attack: highest first</option>
-                <option value="atk-asc">Attack: lowest first</option>
-              </>
-            ) : null}
-          </select>
+          <div className="flex flex-col gap-2">
+            <select
+              aria-label="Sort full catalog"
+              value={effectiveSort}
+              onChange={(event) => setSort(event.target.value as IndexedCatalogueSort)}
+              className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-white"
+            >
+              <option value="rarity">Rarity</option>
+              <option value="name-asc">Name: A–Z</option>
+              <option value="name-desc">Name: Z–A</option>
+              {wishlistOnly || !q.trim() ? (
+                <>
+                  <option value="atk-desc">Attack: highest first</option>
+                  <option value="atk-asc">Attack: lowest first</option>
+                </>
+              ) : null}
+            </select>
+            <div className="flex justify-end">
+              <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+            </div>
+          </div>
         </div>
         <CatalogFilterBar
           wishlistOnly={wishlistOnly}
@@ -222,7 +227,6 @@ export function IndexedCatalogView() {
             })
           }
         />
-        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
       {error ? (
         <p role="alert" className="panel border-red-400/40 p-4 text-red-200">

@@ -1,5 +1,3 @@
-import Link from 'next/link';
-
 import { CollectionView } from '@/components/collection-view';
 
 export const metadata = {
@@ -18,13 +16,8 @@ export const metadata = {
 export default function CollectionPage() {
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Collection</h1>
-        </div>
-        <Link href="/collection/sets" className="btn-ghost">
-          Category sets & rewards
-        </Link>
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-white">Collection</h1>
       </header>
 
       <CollectionView />

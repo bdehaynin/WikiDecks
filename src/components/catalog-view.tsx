@@ -161,20 +161,25 @@ export function CatalogView() {
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
-          <select
-            value={sort}
-            onChange={(event) => setSort(event.target.value as CatalogueSort)}
-            aria-label="Sort catalog"
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100"
-          >
-            <option value="rarity">Rarity</option>
-            <option value="name-asc">Name: A–Z</option>
-            <option value="name-desc">Name: Z–A</option>
-            <option value="atk-desc">Attack: highest first</option>
-            <option value="atk-asc">Attack: lowest first</option>
-            <option value="def-desc">Defense: highest first</option>
-            <option value="def-asc">Defense: lowest first</option>
-          </select>
+          <div className="flex flex-col gap-2">
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as CatalogueSort)}
+              aria-label="Sort catalog"
+              className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100"
+            >
+              <option value="rarity">Rarity</option>
+              <option value="name-asc">Name: A–Z</option>
+              <option value="name-desc">Name: Z–A</option>
+              <option value="atk-desc">Attack: highest first</option>
+              <option value="atk-asc">Attack: lowest first</option>
+              <option value="def-desc">Defense: highest first</option>
+              <option value="def-asc">Defense: lowest first</option>
+            </select>
+            <div className="flex justify-end">
+              <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+            </div>
+          </div>
         </div>
         <CatalogFilterBar
           wishlistOnly={wishlistOnly}
@@ -191,7 +196,6 @@ export function CatalogView() {
             })
           }
         />
-        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
 
       {error ? (

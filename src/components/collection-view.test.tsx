@@ -66,6 +66,38 @@ it('does not repeat the WikiCoins balance beside the collection selection contro
   expect(await screen.findByRole('button', { name: 'Select multiple' })).toBeTruthy();
   expect(screen.queryByText('WikiCoins')).toBeNull();
 });
+it('keeps collection actions together and offers tag filters in a dropdown', async () => {
+  mocks.load.mockResolvedValueOnce({
+    cards: [],
+    totalCount: 100,
+    filteredCount: 0,
+    coins: 10,
+    userTags: ['Animals', 'Gaming'],
+    userCollections: [],
+    stats: {
+      total: 100,
+      totalUnique: 90,
+      rarityCounts: {},
+      tagOptions: [
+        { name: 'Animals', color: '#f59e0b', cardCount: 12 },
+        { name: 'Gaming', color: '#22c55e', cardCount: 6 },
+      ],
+    },
+  });
+  render(<CollectionView />);
+
+  const select = await screen.findByRole('combobox', { name: 'Tag' });
+  expect(select.querySelectorAll('option')).toHaveLength(4);
+  expect(screen.getByRole('option', { name: '#Animals (12)' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: '#Gaming (6)' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Category sets & rewards' }).parentElement).toBe(
+    screen.getByRole('button', { name: 'Select multiple' }).parentElement,
+  );
+  fireEvent.change(select, { target: { value: '__UNTAGGED__' } });
+  await waitFor(() =>
+    expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ untagged: true })),
+  );
+});
 async function openConfirmation() {
   render(<CollectionView />);
   const button = screen.getByRole('button', { name: 'Discard non-favorite Commons' });
@@ -137,7 +169,9 @@ it('pages in groups of 50 and resets to the first page when filtering untagged c
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(await screen.findByText('Page 2 / 3')).toBeTruthy();
   expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Untagged' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Tag' }), {
+    target: { value: '__UNTAGGED__' },
+  });
   await waitFor(() =>
     expect(mocks.load).toHaveBeenLastCalledWith(
       expect.objectContaining({ untagged: true, offset: 0 }),

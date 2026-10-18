@@ -1,13 +1,11 @@
 /**
  * lib/artwork-overrides.ts
  * ---------------------------------------------------------------------------
- * Legal image overrides for card artwork.
+ * Curated image overrides for card artwork.
  *
- * Wikipedia lead images for fictional characters, films and pop culture are
- * frequently non-free fair-use files (movie posters, promo stills). Hot-linking
- * those as game art is exactly the kind of redistribution fair use does *not*
- * cover, so these titles get freely-licensed cosplay photography from Wikimedia
- * Commons instead.
+ * Some Wikipedia lead images are incorrect for the card subject; others for
+ * fictional characters, films and pop culture are non-free fair-use files.
+ * This map pins those cards to verified, freely reusable artwork from Commons.
  *
  * ## Precedence (see `resolveCardImage`)
  *
@@ -43,6 +41,13 @@ export interface ArtworkOverride {
  * because a near-miss would silently put the wrong character on a card.
  */
 export const ARTWORK_OVERRIDES: Readonly<Record<string, ArtworkOverride>> = {
+  'Mona Lisa': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6a/Mona_Lisa.jpg/960px-Mona_Lisa.jpg',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Mona_Lisa.jpg',
+    license: 'Public domain',
+    licenseUrl: 'https://creativecommons.org/publicdomain/mark/1.0/',
+    credit: 'Mona Lisa by Leonardo da Vinci (public domain, via Wikimedia Commons)',
+  },
   Pokémon: {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Cosplay_of_Pikachu_from_Pokemon_at_GalaxyCon_Richmond_2020_%2849666784027%29.jpg/960px-Cosplay_of_Pikachu_from_Pokemon_at_GalaxyCon_Richmond_2020_%2849666784027%29.jpg',
     sourceUrl:

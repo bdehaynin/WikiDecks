@@ -48,9 +48,9 @@ export function cardGridClassName(size: CardGridSize, className?: string): strin
   return cn(GRID_CLASSES[size], className);
 }
 
-/** Small faces stay concise; medium and large faces use the available room for article text. */
+/** Medium faces stay concise; only large faces show the longer article lead. */
 export function cardContentSize(size: CardGridSize): 'md' | 'lg' {
-  return size === 'small' ? 'md' : 'lg';
+  return size === 'large' ? 'lg' : 'md';
 }
 
 export function CardGridSizeControl({

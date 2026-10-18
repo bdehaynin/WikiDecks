@@ -239,9 +239,17 @@ export function WikiBattleParty({ code }: { code: string }) {
             <details className="panel p-4 text-sm text-slate-400">
               <summary className="cursor-pointer text-slate-200">How to score points</summary>
               <p className="mt-3">
-                Everyone gets 15 seconds for the same question. Correct: 10 points. At most half
-                correct: 20 points. Fewer than 10% correct: 30 points. Wrong or unanswered: 0. Speed
-                and rarity do not affect your score. Groups award points and rank only.
+                Everyone gets the same question and 15 seconds to answer. A correct answer earns
+                points based on how many players got it right:
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                <li>Fewer than 10% correct: 30 points</li>
+                <li>10% to 50% correct: 20 points</li>
+                <li>More than 50% correct: 10 points</li>
+              </ul>
+              <p className="mt-2">
+                A wrong or unanswered question earns 0 points. Answer speed and card rarity do not
+                change your score. Group battles affect points and rankings only.
               </p>
             </details>
           </>

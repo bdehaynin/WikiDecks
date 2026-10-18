@@ -49,13 +49,13 @@ const RARITY_BY_TITLE: Record<string, RarityTier> = {
   'Albert Einstein': 'LEGENDARY',
   'Cyllene (horse)': 'PC',
   Clownfish: 'SUPER_RARE',
-  Cleopatra: 'LEGENDARY',
+  'Michael Jackson': 'LEGENDARY',
   Glacier: 'SUPER_RARE',
-  'Mary Anning': 'SUPER_RARE',
+  'Taj Mahal': 'LEGENDARY',
+  'Mount Everest': 'LEGENDARY',
   'TVR Tuscan Speed Six': 'RARE',
-  Jellyfish: 'ULTRA_RARE',
   'The Great Wave off Kanagawa': 'ULTRA_RARE',
-  Croissant: 'ULTRA_RARE',
+  'The Beatles': 'LEGENDARY',
   'Periodic table': 'LEGENDARY',
   'Golden Gate Bridge': 'ULTRA_RARE',
   Meteora: 'SUPER_RARE',
@@ -127,6 +127,9 @@ describe('curated landing cards', () => {
     expect(features).toHaveLength(LANDING_FEATURE_TITLES.length);
     expect(new Set(all.map((value) => value.wikiTitle)).size).toBe(all.length);
     expect(new Set(all.map((value) => value.rarity))).toEqual(new Set(RARITY_TIERS));
+    expect(features.filter((value) => value.rarity === 'ULTRA_RARE')).toHaveLength(4);
+    expect(features.map((value) => value.wikiTitle)).toContain('The Great Wave off Kanagawa');
+    expect(features.map((value) => value.wikiTitle)).not.toContain('Cleopatra');
   });
 
   it('keeps the carousel editorial, uses only one bird, and excludes plants', () => {

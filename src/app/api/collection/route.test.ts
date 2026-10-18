@@ -97,16 +97,30 @@ describe('GET /api/collection rarity filter', () => {
     expect(second.skip).toBe(0);
   });
 
-  it('sorts the owned collection by name or rarity while retaining date-added as the default', async () => {
+  it('sorts by rarity, favorites and name by default, with explicit sort overrides', async () => {
     await GET(new Request('http://localhost/api/collection?sort=name'));
     expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
       orderBy: [{ card: { displayTitle: 'asc' } }, { id: 'asc' }],
     });
     await GET(new Request('http://localhost/api/collection?sort=rarity'));
     expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
-      orderBy: [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }],
+      orderBy: [
+        { card: { rarity: 'desc' } },
+        { isFavorite: 'desc' },
+        { card: { displayTitle: 'asc' } },
+        { id: 'asc' },
+      ],
     });
     await GET(new Request('http://localhost/api/collection'));
+    expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
+      orderBy: [
+        { card: { rarity: 'desc' } },
+        { isFavorite: 'desc' },
+        { card: { displayTitle: 'asc' } },
+        { id: 'asc' },
+      ],
+    });
+    await GET(new Request('http://localhost/api/collection?sort=date-added'));
     expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
       orderBy: [{ acquiredAt: 'desc' }, { id: 'desc' }],
     });

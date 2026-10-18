@@ -23,6 +23,7 @@ import {
 describe('ARTWORK_OVERRIDES', () => {
   it('covers the expected pop-culture titles', () => {
     for (const title of [
+      'Mona Lisa',
       'Pokémon',
       'Harry Potter',
       'Star Wars',
@@ -32,7 +33,7 @@ describe('ARTWORK_OVERRIDES', () => {
     ]) {
       expect(ARTWORK_OVERRIDES[title], `missing override for ${title}`).toBeDefined();
     }
-    expect(OVERRIDE_COUNT).toBeGreaterThanOrEqual(6);
+    expect(OVERRIDE_COUNT).toBeGreaterThanOrEqual(7);
   });
 
   it('gives every entry a complete attribution set', () => {
@@ -49,6 +50,7 @@ describe('ARTWORK_OVERRIDES', () => {
 
   it('names the verified creator for every current override', () => {
     const creators: Record<string, string> = {
+      'Mona Lisa': 'Leonardo da Vinci',
       Pokémon: 'Super Festivals',
       'Harry Potter': 'GabboT',
       'Star Wars': 'Bob B. Brown',
@@ -96,6 +98,14 @@ describe('resolveCardImage', () => {
     expect(resolved.url).toBe(ARTWORK_OVERRIDES['Star Wars']?.url);
     expect(resolved.isCustom).toBe(true);
     expect(resolved.credit).toContain('Wikimedia Commons');
+  });
+
+  it('replaces the incorrect stored Mona Lisa portrait with the verified painting', () => {
+    const wrongPortrait =
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Baldassare_Castiglione.jpg/1280px-Baldassare_Castiglione.jpg';
+    const resolved = resolveCardImage({ wikiTitle: 'Mona Lisa', imageUrl: wrongPortrait });
+    expect(resolved.url).toBe(ARTWORK_OVERRIDES['Mona Lisa']?.url);
+    expect(resolved.credit).toContain('public domain');
   });
 
   it('falls back to Wikipedia art for ordinary titles', () => {

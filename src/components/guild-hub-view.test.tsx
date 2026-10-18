@@ -2,7 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
-import { getGuildHome, giftWishlistCard, manageGuild, joinGuild } from '@/lib/api-client';
+import {
+  getGuildHome,
+  giftWishlistCard,
+  manageGuild,
+  joinGuild,
+  getCatalogue,
+  setGuildWishlist,
+} from '@/lib/api-client';
 
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { id: 'self' } } }) }));
 vi.mock('@/lib/api-client', () => ({
@@ -11,9 +18,30 @@ vi.mock('@/lib/api-client', () => ({
   giftWishlistCard: vi.fn(async () => ({})),
   joinGuild: vi.fn(async () => ({})),
   getCatalogue: vi.fn(async () => ({ cards: [] })),
+  toDisplayCard: (card: Record<string, unknown>) => ({
+    ...card,
+    isFavorite: false,
+    acquiredAt: null,
+    degraded: [],
+  }),
   setGuildWishlist: vi.fn(),
   leaveGuild: vi.fn(),
   errorMessage: (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback),
+}));
+vi.mock('./wiki-card', () => ({
+  WikiCard: ({
+    card,
+    onSelect,
+    selectLabel,
+  }: {
+    card: { displayTitle: string };
+    onSelect: () => void;
+    selectLabel?: string;
+  }) => (
+    <button type="button" aria-label={selectLabel} onClick={onSelect}>
+      {card.displayTitle}
+    </button>
+  ),
 }));
 
 const guild = {
@@ -129,6 +157,49 @@ describe('guild dashboard flows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Leaderboard' }));
     expect(await screen.findByText('500 pts')).toBeTruthy();
     expect(screen.getByText(/receives 100, 50, or 25 WikiCoins/)).toBeTruthy();
+  });
+
+  it('opens a searchable visual catalog and confirms the selected wishlist card', async () => {
+    vi.mocked(getCatalogue).mockResolvedValue({
+      cards: [
+        {
+          id: 'card-earth',
+          wikiTitle: 'Earth',
+          displayTitle: 'Earth',
+          snippet: 'Third planet from the Sun.',
+          imageUrl: null,
+          rarity: 'RARE',
+          rarityLabel: 'Rare',
+          raritySlug: 'rare',
+          atk: 100,
+          def: 200,
+          power: 300,
+          pageviews: 1000,
+          categories: [],
+          pageUrl: 'https://en.wikipedia.org/wiki/Earth',
+        },
+      ],
+      totalCount: 1,
+      returnedCount: 1,
+      countByRarity: { RARE: 1 },
+      suggestions: [],
+    } as never);
+    vi.mocked(setGuildWishlist).mockResolvedValue({} as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Request a card' }));
+    expect(await screen.findByRole('dialog', { name: 'Choose a card' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Select Earth' })).toBeTruthy();
+    expect(getCatalogue).toHaveBeenCalledWith({ q: '', sort: 'rarity', limit: 30, offset: 0 });
+
+    const confirm = screen.getByRole('button', { name: 'Confirm request' });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Select Earth' }));
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(setGuildWishlist).toHaveBeenCalledWith('card-earth'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Choose a card' })).toBeNull());
   });
 
   it('accepts an invitation link and clears it from the URL', async () => {

@@ -62,9 +62,12 @@ export async function GET(request: Request) {
   const category = searchParams.get('category')?.trim() ?? '';
   const requestedSort = searchParams.get('sort');
   const sort =
-    requestedSort === 'name' || requestedSort === 'rarity' || requestedSort === 'favorites'
+    requestedSort === 'name' ||
+    requestedSort === 'rarity' ||
+    requestedSort === 'favorites' ||
+    requestedSort === 'date-added'
       ? requestedSort
-      : 'date-added';
+      : 'rarity';
 
   // Inclusive-OR rarity filter: `rarities=RARE,SUPER_RARE` matches either.
   // The legacy single `rarity=` param still works and merges in.
@@ -143,7 +146,12 @@ export async function GET(request: Request) {
           : sort === 'name'
             ? [{ card: { displayTitle: 'asc' } }, { id: 'asc' }]
             : sort === 'rarity'
-              ? [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }]
+              ? [
+                  { card: { rarity: 'desc' } },
+                  { isFavorite: 'desc' },
+                  { card: { displayTitle: 'asc' } },
+                  { id: 'asc' },
+                ]
               : [{ acquiredAt: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: limit,

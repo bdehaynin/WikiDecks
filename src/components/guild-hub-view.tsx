@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import { Check, Loader2 } from 'lucide-react';
 import {
   getGuildHome,
   manageGuild,
@@ -12,6 +13,7 @@ import {
   joinGuild,
   leaveGuild,
   errorMessage,
+  toDisplayCard,
   type GuildHome,
   type MyGuild,
   type PurchasedCard,
@@ -20,6 +22,7 @@ import { formatNumber } from '@/lib/format';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { ModalShell } from './modal-shell';
+import { WikiCard } from './wiki-card';
 
 const CONTROL =
   'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-white';
@@ -271,8 +274,8 @@ export function GuildHubDashboard({
               </tbody>
             </table>
             <p className="text-xs text-slate-400">
-              {score?.gifts ?? 0} cards gifted this week · {formatNumber(home?.lifetimeInfluence ?? 0)}{' '}
-              lifetime points from gifts
+              {score?.gifts ?? 0} cards gifted this week ·{' '}
+              {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
             </p>
             <p className="text-xs text-emerald-300">
               {home?.donors.map((d) => `${d.username}: ${d.points}`).join(' · ')}
@@ -328,7 +331,9 @@ export function GuildHubDashboard({
               ))}
             </div>
             {!home?.wishlist.length ? (
-              <p className="text-sm text-slate-500">No requests yet. Add a card to let your guild know what you’re looking for.</p>
+              <p className="text-sm text-slate-500">
+                No requests yet. Add a card to let your guild know what you’re looking for.
+              </p>
             ) : null}
           </section>
           <section className="panel space-y-3 p-5">
@@ -363,7 +368,8 @@ export function GuildHubDashboard({
                   {m.username}
                 </Link>
                 <p className="text-xs text-slate-500">
-                  {m.role === 'LEADER' ? 'Leader' : 'Member'} · Member since {new Date(m.joinedAt).toLocaleDateString()}
+                  {m.role === 'LEADER' ? 'Leader' : 'Member'} · Member since{' '}
+                  {new Date(m.joinedAt).toLocaleDateString()}
                 </p>
               </div>
               {m.userId !== selfId ? (
@@ -425,10 +431,11 @@ export function GuildHubDashboard({
           <details className="text-sm text-slate-400">
             <summary className="cursor-pointer">How scoring works</summary>
             <p className="mt-2">
-              Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per duel win, 1 point for each WikiCoin
-              earned from auction sales, and points for each gifted card: Common 100 · Uncommon 200 · Rare 300 ·
-              Super Rare 500 · Ultra Rare 1,000 · Legendary 2,000. Collection power does not count. Each member
-              of the top three guilds receives 100, 50, or 25 WikiCoins, respectively.
+              Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per duel win, 1 point
+              for each WikiCoin earned from auction sales, and points for each gifted card: Common
+              100 · Uncommon 200 · Rare 300 · Super Rare 500 · Ultra Rare 1,000 · Legendary 2,000.
+              Collection power does not count. Each member of the top three guilds receives 100, 50,
+              or 25 WikiCoins, respectively.
             </p>
           </details>
           <ol className="space-y-3">
@@ -552,63 +559,172 @@ export function GuildHubDashboard({
 function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search);
+  const [sort, setSort] = useState<'rarity' | 'name-asc'>('rarity');
   const [cards, setCards] = useState<PurchasedCard[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [totalCount, setTotalCount] = useState(0);
+  const [selected, setSelected] = useState<PurchasedCard | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    void getCatalogue({ q, limit: 30 })
+    setLoading(true);
+    setError('');
+    setCards([]);
+    void getCatalogue({ q, sort, limit: 30, offset: 0 })
       .then((r) => {
-        if (active) setCards(r.cards);
+        if (active) {
+          setCards(r.cards);
+          setTotalCount(r.totalCount);
+        }
       })
       .catch((e) => {
         if (active) setError(errorMessage(e, 'Couldn’t search the catalogue.'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [q]);
-  async function select(id: string) {
-    setBusy(true);
+  }, [q, sort]);
+  async function loadMore() {
+    setLoadingMore(true);
     setError('');
     try {
-      await setGuildWishlist(id);
+      const next = await getCatalogue({ q, sort, limit: 30, offset: cards.length });
+      setCards((previous) => [...previous, ...next.cards]);
+      setTotalCount(next.totalCount);
+    } catch (e) {
+      setError(errorMessage(e, 'Couldn’t load more cards.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+  async function confirmSelection() {
+    if (!selected) return;
+    setSaving(true);
+    setError('');
+    try {
+      await setGuildWishlist(selected.id);
       onSaved();
     } catch (e) {
       setError(errorMessage(e, 'Couldn’t save your request.'));
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
   return (
-    <ModalShell title="Request a card" onClose={onClose}>
-      <div className="space-y-3">
-        <input
-          className={CONTROL}
-          aria-label="Search cards to request"
-          placeholder="Search the catalogue…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+    <ModalShell
+      title="Choose a card"
+      onClose={onClose}
+      wide
+      sheet
+      className="h-[min(92vh,900px)] max-h-[92vh] max-w-[min(96vw,1280px)]"
+    >
+      <div className="border-y border-surface-border px-4 py-3 sm:px-5">
+        <p className="mb-3 text-sm text-slate-400">Add one card to your guild’s wishlist.</p>
+        <div className="flex flex-wrap gap-2">
+          <input
+            className={`${CONTROL} min-w-0 flex-1 basis-64`}
+            aria-label="Search cards to request"
+            placeholder="Search the catalogue…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            className={CONTROL + ' w-auto min-w-36'}
+            aria-label="Sort request catalog"
+            value={sort}
+            onChange={(event) => setSort(event.target.value as typeof sort)}
+          >
+            <option value="rarity">Rarity</option>
+            <option value="name-asc">Name: A–Z</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
         {error ? (
-          <p role="alert" className="text-sm text-red-300">
+          <p role="alert" className="mb-3 text-sm text-red-300">
             {error}
           </p>
         ) : null}
-        <div className="max-h-80 space-y-2 overflow-y-auto">
-          {cards.map((c) => (
-            <button
-              key={c.id}
-              className="flex w-full justify-between rounded-lg bg-surface-raised p-3 text-left text-sm text-white"
-              disabled={busy}
-              onClick={() => void select(c.id)}
-            >
-              <span>{c.displayTitle}</span>
-              <span className="text-slate-400">{c.rarity}</span>
-            </button>
-          ))}
+        {loading ? (
+          <p
+            role="status"
+            className="flex items-center justify-center gap-2 py-12 text-sm text-slate-400"
+          >
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Loading cards…
+          </p>
+        ) : cards.length > 0 ? (
+          <>
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+              {cards.map((card) => {
+                const isSelected = selected?.id === card.id;
+                return (
+                  <li key={card.id}>
+                    <WikiCard
+                      card={toDisplayCard(card)}
+                      interactive={false}
+                      onSelect={() => setSelected(card)}
+                      selectLabel={`${isSelected ? 'Selected' : 'Select'} ${card.displayTitle}`}
+                      className={
+                        isSelected
+                          ? 'ring-2 ring-emerald-300 ring-offset-2 ring-offset-zinc-950'
+                          : ''
+                      }
+                      action={
+                        isSelected ? (
+                          <span className="grid h-7 w-7 place-items-center rounded-full bg-emerald-400 text-slate-950 shadow">
+                            <Check className="h-4 w-4" aria-hidden />
+                          </span>
+                        ) : null
+                      }
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+            {cards.length < totalCount ? (
+              <div className="mt-4 text-center">
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  disabled={loadingMore}
+                  onClick={() => void loadMore()}
+                >
+                  {loadingMore
+                    ? 'Loading…'
+                    : `Load more cards (${totalCount - cards.length} remaining)`}
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <p className="py-12 text-center text-sm text-slate-400">No cards match your search.</p>
+        )}
+      </div>
+
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-surface-border px-4 py-3 sm:px-5">
+        <p className="min-w-0 truncate text-sm text-slate-400" aria-live="polite">
+          {selected ? `Selected: ${selected.displayTitle}` : 'Select a card to continue'}
+        </p>
+        <div className="flex shrink-0 gap-2">
+          <button type="button" className="btn-ghost" disabled={saving} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={!selected || saving}
+            onClick={() => void confirmSelection()}
+          >
+            {saving ? 'Saving…' : 'Confirm request'}
+          </button>
         </div>
-        {!cards.length ? <p className="text-sm text-slate-400">No cards match your search.</p> : null}
       </div>
     </ModalShell>
   );

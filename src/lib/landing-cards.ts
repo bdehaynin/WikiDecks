@@ -20,12 +20,12 @@ export const LANDING_CARD_SELECTION = [
 /** Feature illustrations never reuse a subject shown in the carousel. */
 export const LANDING_FEATURE_TITLES = [
   'Clownfish',
-  'Cleopatra',
+  'Michael Jackson',
   'Glacier',
-  'Mary Anning',
-  'Jellyfish',
+  'Taj Mahal',
+  'Mount Everest',
   'The Great Wave off Kanagawa',
-  'Croissant',
+  'The Beatles',
   'Periodic table',
   'Golden Gate Bridge',
   'Meteora',

@@ -198,6 +198,21 @@ describe('WikiCard detail size', () => {
   });
 });
 
+describe('WikiCard collection face details', () => {
+  it('places colored user tags above black stat values with colored icons', () => {
+    render(<WikiCard card={testCard()} tags={['History']} tagColors={{ history: '#f59e0b' }} />);
+    const tag = screen.getByText('History');
+    const attack = screen.getByTitle('Attack 80');
+    const defense = screen.getByTitle('Defense 127');
+    expect(tag.parentElement?.getAttribute('aria-label')).toBe('Card tags');
+    expect(tag.parentElement?.nextElementSibling).toBe(attack.parentElement);
+    expect(attack.className).toContain('text-slate-950');
+    expect(attack.querySelector('svg')?.className.baseVal).toContain('text-red-700');
+    expect(defense.className).toContain('text-slate-950');
+    expect(defense.querySelector('svg')?.className.baseVal).toContain('text-blue-700');
+  });
+});
+
 describe('WikiCard artwork viewport', () => {
   it('renders the illustration at 45% of the face', () => {
     render(<WikiCard card={testCard()} />);
@@ -215,7 +230,7 @@ describe('WikiCard artwork viewport', () => {
   it('squeezes the body to two lines when the title wraps', () => {
     const observe = vi.fn((target: unknown) => {
       Object.defineProperty(target as HTMLElement, 'clientHeight', {
-        value: 40,
+        value: 60,
         configurable: true,
       });
     });
