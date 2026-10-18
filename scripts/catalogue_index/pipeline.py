@@ -18,6 +18,8 @@ from .download import atomic_json, log
 
 PAGE_PREFIX = re.compile(rb"^\((\d+),(-?\d+),'((?:[^'\\]|\\.)*)',([01]),")
 PROP_PREFIX = re.compile(rb"^\((\d+),'((?:[^'\\]|\\.)*)',")
+CATEGORY_PREFIX = re.compile(rb"^\((\d+),")
+TARGET_PREFIX = re.compile(rb"^\((\d+),(-?\d+),'((?:[^'\\]|\\.)*)'\)")
 MYSQL_ESCAPES = {ord("0"): b"\0", ord("n"): b"\n", ord("r"): b"\r", ord("t"): b"\t",
                  ord("b"): b"\b", ord("Z"): b"\x1a"}
 CHUNK_SIZE = 4096
@@ -65,6 +67,17 @@ def connect(root):
         page_id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE,
         article_bytes INTEGER NOT NULL, views INTEGER NOT NULL DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS category_links (
+        page_id INTEGER NOT NULL, category TEXT NOT NULL,
+        PRIMARY KEY (page_id, category)
+      );
+      CREATE INDEX IF NOT EXISTS category_links_category ON category_links(category, page_id);
+      CREATE TABLE IF NOT EXISTS category_counts (
+        category TEXT PRIMARY KEY, member_count INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS link_targets (
+        target_id INTEGER PRIMARY KEY, namespace INTEGER NOT NULL, title TEXT NOT NULL
+      );
     """)
     return db
 
@@ -88,7 +101,10 @@ def sql_records(path, table, checkpoint):
     expected = (["page_id", "page_namespace", "page_title", "page_is_redirect", "page_is_new",
                  "page_random", "page_touched", "page_links_updated", "page_latest", "page_len",
                  "page_content_model", "page_lang"] if table == "page" else
-                ["pp_page", "pp_propname", "pp_value", "pp_sortkey"])
+                ["pp_page", "pp_propname", "pp_value", "pp_sortkey"] if table == "page_props" else
+                ["lt_id", "lt_namespace", "lt_title"] if table == "linktarget" else
+                ["cl_from", "cl_sortkey", "cl_timestamp", "cl_sortkey_prefix", "cl_type",
+                 "cl_collation_id", "cl_target_id"])
     with gzip.open(path, "rb") as stream:
         for line_number, line in enumerate(stream, 1):
             if line.startswith(f"CREATE TABLE `{table}`".encode()):
@@ -162,6 +178,111 @@ def import_properties(db, root, source):
     set_meta(db, "properties_complete", True)
     db.commit()
     log(stage="properties", status="complete", eligible=db.execute("SELECT count(*) FROM articles").fetchone()[0])
+
+
+def parse_category_link(line):
+    """Read the direct page/link-target pair from a normalized categorylinks tuple."""
+    match = CATEGORY_PREFIX.match(line)
+    if not match:
+        raise ValueError("Unexpected category-links tuple format")
+    # cl_sortkey is binary and can contain commas/quotes that do not follow
+    # SQL string escaping, so do not attempt to split the full row.
+    target = re.search(rb",(\d+)\)\s*[,;]?$", line)
+    if not target:
+        raise ValueError("Category-links row has no normalized target ID")
+    return int(match[1]), int(target[1])
+
+
+def parse_link_target(line):
+    """Read a category title from the normalized linktarget table."""
+    match = TARGET_PREFIX.match(line)
+    if not match:
+        raise ValueError("Unexpected link-target tuple format")
+    title = mysql_text(match[3]).replace("_", " ").strip()
+    return int(match[1]), int(match[2]), title
+
+
+def import_link_targets(db, root, source):
+    """Stage normalized MediaWiki link targets so categorylinks IDs can be resolved."""
+    if meta(db, "link_targets_complete", False):
+        return
+    checkpoint = meta(db, "link_targets_line", 0)
+    pending = []
+    processed = 0
+    for line_number, line in sql_records(root / source["name"], "linktarget", checkpoint):
+        target_id, namespace, title = parse_link_target(line)
+        if namespace == 14:
+            if not title or any(char in title for char in "\t\r\n\0"):
+                raise ValueError("Invalid category link-target title")
+            pending.append((target_id, namespace, title))
+        processed += 1
+        if processed % 100_000 == 0:
+            db.executemany("INSERT OR REPLACE INTO link_targets(target_id,namespace,title) VALUES (?,?,?)", pending)
+            set_meta(db, "link_targets_line", line_number)
+            db.commit()
+            pending.clear()
+    if pending:
+        db.executemany("INSERT OR REPLACE INTO link_targets(target_id,namespace,title) VALUES (?,?,?)", pending)
+    set_meta(db, "link_targets_complete", True)
+    db.commit()
+    log(stage="link-targets", status="complete",
+        categoryTargets=db.execute("SELECT count(*) FROM link_targets").fetchone()[0])
+
+
+def import_category_links(db, root, source):
+    """Import direct category labels for eligible articles from categorylinks.sql."""
+    if meta(db, "categories_complete", False):
+        return
+    checkpoint = meta(db, "categories_line", 0)
+    pending = []
+    processed = 0
+    db.execute("CREATE TEMP TABLE IF NOT EXISTS pending_category_links (page_id INTEGER, target_id INTEGER)")
+
+    def flush(line_number):
+        db.executemany("INSERT INTO pending_category_links(page_id,target_id) VALUES (?,?)", pending)
+        db.execute("""
+          INSERT OR IGNORE INTO category_links(page_id,category)
+          SELECT p.page_id,replace(t.title,'_',' ') FROM pending_category_links p
+          JOIN articles a ON a.page_id=p.page_id
+          JOIN link_targets t ON t.target_id=p.target_id AND t.namespace=14
+        """)
+        db.execute("DELETE FROM pending_category_links")
+        set_meta(db, "categories_line", line_number)
+        db.commit()
+        pending.clear()
+
+    for line_number, line in sql_records(root / source["name"], "categorylinks", checkpoint):
+        page_id, target_id = parse_category_link(line)
+        pending.append((page_id, target_id))
+        processed += 1
+        if processed % 100_000 == 0:
+            flush(line_number)
+            if processed % 5_000_000 == 0:
+                log(stage="categories", sqlLine=line_number,
+                    memberships=db.execute("SELECT count(*) FROM category_links").fetchone()[0])
+    if pending:
+        flush(meta(db, "categories_line", checkpoint) if processed == 0 else line_number)
+    set_meta(db, "categories_complete", True)
+    db.commit()
+    log(stage="categories", status="complete",
+        memberships=db.execute("SELECT count(*) FROM category_links").fetchone()[0])
+
+
+def build_category_counts(db):
+    """Persist full-snapshot direct category sizes for deterministic curation."""
+    if meta(db, "category_counts_complete", False):
+        return
+    db.execute("DELETE FROM category_counts")
+    db.execute("""
+      INSERT INTO category_counts(category,member_count)
+      SELECT category,COUNT(*) FROM category_links GROUP BY category
+    """)
+    count = db.execute("SELECT count(*) FROM category_counts").fetchone()[0]
+    qualifying = db.execute("SELECT count(*) FROM category_counts WHERE member_count>=20").fetchone()[0]
+    set_meta(db, "category_counts_complete", True)
+    db.commit()
+    log(stage="category-counts", status="complete", distinctCategories=count,
+        qualifyingCategories=qualifying)
 
 
 def parse_traffic(line):
@@ -312,6 +433,22 @@ def build_index(root, manifest):
         atomic_json(root / "histogram.json", histogram)
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         log(stage="index", status="complete", eligibleArticles=eligible, trafficBuckets=len(buckets))
+    finally:
+        db.close()
+
+
+def build_categories(root, manifest):
+    """Add full-catalog direct category links to an already verified eligible index."""
+    db = connect(root)
+    try:
+        if not all(meta(db, f"{phase}_complete", False) for phase in ("pages", "properties")):
+            raise ValueError("Build and verify article eligibility before importing categories")
+        sources = {source["kind"]: source for source in manifest["sources"]}
+        if not {"categorylinkstable", "linktargettable"}.issubset(sources):
+            raise ValueError("Full-catalog collection sets require categorylinks and linktarget sources")
+        import_link_targets(db, root, sources["linktargettable"])
+        import_category_links(db, root, sources["categorylinkstable"])
+        build_category_counts(db)
     finally:
         db.close()
 

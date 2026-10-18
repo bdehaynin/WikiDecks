@@ -5,10 +5,10 @@
  * ---------------------------------------------------------------------------
  * Category collections: one row per category with a progress bar, a
  * owned/total counter and the coin reward claim. Clicking a row opens a
- * popup checklist of every card in that category - owned cards render in
- * full colour, unowned ones render greyed out (title and rarity still
- * show; no image fallback shows a "?" if none exists) - ordered owned
- * first, then rarest-to-commonest, then alphabetically.
+ * popup checklist of playable cards in that category - owned cards render
+ * in full colour, unowned ones render greyed out - ordered owned first,
+ * then rarest-to-commonest, then alphabetically. Full-source totals also
+ * include set members that are not playable yet.
  *
  * `scope` controls which categories the top list shows:
  * `'started'` (the Collection page) keeps only categories with at least one
@@ -179,7 +179,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       <EmptyState
         icon={<Layers className="h-9 w-9 text-slate-600" aria-hidden />}
         title="No collections started yet"
-        description="Open a pack or two, then come back - every category you own at least one card from will show up here."
+        description="A collection appears here once you own a card from a topic with at least 20 cards in the catalogue."
       />
     );
   }
@@ -217,7 +217,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       ) : null}
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {visibleSets.map((set) => {
-          const missing = Math.max(set.total - set.owned, 0);
+          const missing = Math.max(set.available - set.owned, 0);
           return (
             <li key={set.category} className="panel space-y-3 p-4">
               <button
@@ -238,6 +238,9 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 </div>
                 <p className="mt-1 font-mono text-xs tabular-nums text-slate-400">
                   View {set.owned} / {set.total} cards · {set.percent}%
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {set.available.toLocaleString()} currently playable
                 </p>
                 <div
                   className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-sunken"
@@ -288,14 +291,14 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                     onClick={() => void addMissingToWishlist(set.category)}
                     disabled={wishlisting !== null}
                     className="btn-ghost !px-3 !py-1.5 text-xs"
-                    title={`Add ${missing} unowned cards to your wishlist`}
+                    title={`Add ${missing} playable, unowned cards to your wishlist`}
                   >
                     {wishlisting === set.category ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                     ) : (
                       <Heart className="h-3.5 w-3.5" aria-hidden />
                     )}
-                    Add {missing} to wishlist
+                    Wishlist {missing} available
                   </button>
                 ) : null}
               </div>
@@ -314,13 +317,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
  * rest silhouetted. Auto-loads several pages up front so the owned-first
  * sort reflects the whole set rather than just the first page.
  */
-function SetCardsPopup({
-  set,
-  onClose,
-}: {
-  set: CollectionSetView;
-  onClose: () => void;
-}) {
+function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () => void }) {
   const [cards, setCards] = useState<SetCardView[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -370,7 +367,7 @@ function SetCardsPopup({
     <ModalShell title={set.category} onClose={onClose} wide>
       <div className="space-y-3">
         <p className="font-mono text-xs tabular-nums text-slate-400">
-          {set.owned} / {set.total} collected · {set.percent}%
+          {set.owned} / {set.total} collected · {set.available} currently playable · {set.percent}%
         </p>
         <label className="relative block">
           <Search

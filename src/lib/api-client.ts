@@ -1645,6 +1645,7 @@ export interface CollectionSetView {
   category: string;
   owned: number;
   total: number;
+  available: number;
   percent: number;
   complete: boolean;
   reward: number;

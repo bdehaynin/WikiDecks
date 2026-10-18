@@ -1,0 +1,1491 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "wiki": "enwiki",
+    "wikiDate": "20261001",
+    "eligibleArticles": 6801873,
+    "membership": "direct category only"
+  },
+  "minimumSetSize": 20,
+  "maximumSetSize": 500,
+  "setCount": 197,
+  "excludedOversizedSets": [
+    {
+      "title": "Olympic medalists in basketball",
+      "memberCount": 640,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in boxing",
+      "memberCount": 831,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in canoeing",
+      "memberCount": 772,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in equestrian",
+      "memberCount": 533,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in fencing",
+      "memberCount": 1029,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in gymnastics",
+      "memberCount": 1353,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in judo",
+      "memberCount": 544,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in rowing",
+      "memberCount": 2061,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in sailing",
+      "memberCount": 912,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in shooting",
+      "memberCount": 759,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Olympic medalists in wrestling",
+      "memberCount": 1008,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Butterflies of North America",
+      "memberCount": 550,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Reptiles of Mexico",
+      "memberCount": 508,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Fish of the Atlantic Ocean",
+      "memberCount": 517,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Fish of the Pacific Ocean",
+      "memberCount": 858,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Mountains of Switzerland",
+      "memberCount": 1490,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Rivers of France",
+      "memberCount": 782,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Rivers of Germany",
+      "memberCount": 3064,
+      "reason": "above curated 500-member target"
+    },
+    {
+      "title": "Dinosaur genera",
+      "memberCount": 1404,
+      "reason": "above curated 500-member target"
+    }
+  ],
+  "sets": [
+    {
+      "title": "American cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "American cuisine",
+      "sourceCategoryCount": 80,
+      "memberCount": 80
+    },
+    {
+      "title": "Argentine cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Argentine cuisine",
+      "sourceCategoryCount": 27,
+      "memberCount": 27
+    },
+    {
+      "title": "Australian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Australian cuisine",
+      "sourceCategoryCount": 77,
+      "memberCount": 77
+    },
+    {
+      "title": "Austrian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Austrian cuisine",
+      "sourceCategoryCount": 82,
+      "memberCount": 82
+    },
+    {
+      "title": "Bangladeshi cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Bangladeshi cuisine",
+      "sourceCategoryCount": 71,
+      "memberCount": 71
+    },
+    {
+      "title": "Belgian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Belgian cuisine",
+      "sourceCategoryCount": 50,
+      "memberCount": 50
+    },
+    {
+      "title": "Brazilian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Brazilian cuisine",
+      "sourceCategoryCount": 63,
+      "memberCount": 63
+    },
+    {
+      "title": "British cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "British cuisine",
+      "sourceCategoryCount": 117,
+      "memberCount": 117
+    },
+    {
+      "title": "Burmese cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Burmese cuisine",
+      "sourceCategoryCount": 58,
+      "memberCount": 58
+    },
+    {
+      "title": "Canadian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Canadian cuisine",
+      "sourceCategoryCount": 85,
+      "memberCount": 85
+    },
+    {
+      "title": "Caribbean cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Caribbean cuisine",
+      "sourceCategoryCount": 75,
+      "memberCount": 75
+    },
+    {
+      "title": "Chinese cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Chinese cuisine",
+      "sourceCategoryCount": 145,
+      "memberCount": 145
+    },
+    {
+      "title": "Colombian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Colombian cuisine",
+      "sourceCategoryCount": 94,
+      "memberCount": 94
+    },
+    {
+      "title": "Egyptian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Egyptian cuisine",
+      "sourceCategoryCount": 49,
+      "memberCount": 49
+    },
+    {
+      "title": "Ethiopian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Ethiopian cuisine",
+      "sourceCategoryCount": 43,
+      "memberCount": 43
+    },
+    {
+      "title": "Filipino cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Filipino cuisine",
+      "sourceCategoryCount": 142,
+      "memberCount": 142
+    },
+    {
+      "title": "French cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "French cuisine",
+      "sourceCategoryCount": 224,
+      "memberCount": 224
+    },
+    {
+      "title": "German cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "German cuisine",
+      "sourceCategoryCount": 134,
+      "memberCount": 134
+    },
+    {
+      "title": "Greek cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Greek cuisine",
+      "sourceCategoryCount": 119,
+      "memberCount": 119
+    },
+    {
+      "title": "Indian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Indian cuisine",
+      "sourceCategoryCount": 270,
+      "memberCount": 270
+    },
+    {
+      "title": "Indonesian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Indonesian cuisine",
+      "sourceCategoryCount": 126,
+      "memberCount": 126
+    },
+    {
+      "title": "Iranian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Iranian cuisine",
+      "sourceCategoryCount": 111,
+      "memberCount": 111
+    },
+    {
+      "title": "Italian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Italian cuisine",
+      "sourceCategoryCount": 156,
+      "memberCount": 156
+    },
+    {
+      "title": "Japanese cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Japanese cuisine",
+      "sourceCategoryCount": 180,
+      "memberCount": 180
+    },
+    {
+      "title": "Korean cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Korean cuisine",
+      "sourceCategoryCount": 87,
+      "memberCount": 87
+    },
+    {
+      "title": "Lebanese cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Lebanese cuisine",
+      "sourceCategoryCount": 80,
+      "memberCount": 80
+    },
+    {
+      "title": "Malaysian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Malaysian cuisine",
+      "sourceCategoryCount": 99,
+      "memberCount": 99
+    },
+    {
+      "title": "Mexican cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Mexican cuisine",
+      "sourceCategoryCount": 204,
+      "memberCount": 204
+    },
+    {
+      "title": "Moroccan cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Moroccan cuisine",
+      "sourceCategoryCount": 61,
+      "memberCount": 61
+    },
+    {
+      "title": "Nepalese cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Nepalese cuisine",
+      "sourceCategoryCount": 86,
+      "memberCount": 86
+    },
+    {
+      "title": "New Zealand cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "New Zealand cuisine",
+      "sourceCategoryCount": 49,
+      "memberCount": 49
+    },
+    {
+      "title": "Nigerian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Nigerian cuisine",
+      "sourceCategoryCount": 47,
+      "memberCount": 47
+    },
+    {
+      "title": "Pakistani cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Pakistani cuisine",
+      "sourceCategoryCount": 64,
+      "memberCount": 64
+    },
+    {
+      "title": "Peruvian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Peruvian cuisine",
+      "sourceCategoryCount": 81,
+      "memberCount": 81
+    },
+    {
+      "title": "Polish cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Polish cuisine",
+      "sourceCategoryCount": 54,
+      "memberCount": 54
+    },
+    {
+      "title": "Portuguese cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Portuguese cuisine",
+      "sourceCategoryCount": 78,
+      "memberCount": 78
+    },
+    {
+      "title": "Russian cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Russian cuisine",
+      "sourceCategoryCount": 76,
+      "memberCount": 76
+    },
+    {
+      "title": "Singaporean cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Singaporean cuisine",
+      "sourceCategoryCount": 81,
+      "memberCount": 81
+    },
+    {
+      "title": "South African cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "South African cuisine",
+      "sourceCategoryCount": 77,
+      "memberCount": 77
+    },
+    {
+      "title": "Spanish cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Spanish cuisine",
+      "sourceCategoryCount": 118,
+      "memberCount": 118
+    },
+    {
+      "title": "Swedish cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Swedish cuisine",
+      "sourceCategoryCount": 78,
+      "memberCount": 78
+    },
+    {
+      "title": "Thai cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Thai cuisine",
+      "sourceCategoryCount": 114,
+      "memberCount": 114
+    },
+    {
+      "title": "Turkish cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Turkish cuisine",
+      "sourceCategoryCount": 171,
+      "memberCount": 171
+    },
+    {
+      "title": "Vietnamese cuisine",
+      "family": "Food & drink",
+      "sourceCategory": "Vietnamese cuisine",
+      "sourceCategoryCount": 80,
+      "memberCount": 80
+    },
+    {
+      "title": "Blue cheeses",
+      "family": "Food & drink",
+      "sourceCategory": "Blue cheeses",
+      "sourceCategoryCount": 46,
+      "memberCount": 46
+    },
+    {
+      "title": "Cheese desserts",
+      "family": "Food & drink",
+      "sourceCategory": "Cheese desserts",
+      "sourceCategoryCount": 42,
+      "memberCount": 42
+    },
+    {
+      "title": "Cheese dishes",
+      "family": "Food & drink",
+      "sourceCategory": "Cheese dishes",
+      "sourceCategoryCount": 123,
+      "memberCount": 123
+    },
+    {
+      "title": "Cheese sandwiches",
+      "family": "Food & drink",
+      "sourceCategory": "Cheese sandwiches",
+      "sourceCategoryCount": 39,
+      "memberCount": 39
+    },
+    {
+      "title": "Cow's-milk cheeses",
+      "family": "Food & drink",
+      "sourceCategory": "Cow's-milk cheeses",
+      "sourceCategoryCount": 344,
+      "memberCount": 344
+    },
+    {
+      "title": "English cheeses",
+      "family": "Food & drink",
+      "sourceCategory": "English cheeses",
+      "sourceCategoryCount": 48,
+      "memberCount": 48
+    },
+    {
+      "title": "French cheeses",
+      "family": "Food & drink",
+      "sourceCategory": "French cheeses",
+      "sourceCategoryCount": 75,
+      "memberCount": 75
+    },
+    {
+      "title": "Goat's-milk cheeses",
+      "family": "Food & drink",
+      "sourceCategory": "Goat's-milk cheeses",
+      "sourceCategoryCount": 92,
+      "memberCount": 92
+    },
+    {
+      "title": "Italian cheeses",
+      "family": "Food & drink",
+      "sourceCategory": "Italian cheeses",
+      "sourceCategoryCount": 34,
+      "memberCount": 34
+    },
+    {
+      "title": "Sheep's-milk cheeses",
+      "family": "Food & drink",
+      "sourceCategory": "Sheep's-milk cheeses",
+      "sourceCategoryCount": 109,
+      "memberCount": 109
+    },
+    {
+      "title": "Smoked cheeses",
+      "family": "Food & drink",
+      "sourceCategory": "Smoked cheeses",
+      "sourceCategoryCount": 27,
+      "memberCount": 27
+    },
+    {
+      "title": "Swiss cheeses",
+      "family": "Food & drink",
+      "sourceCategory": "Swiss cheeses",
+      "sourceCategoryCount": 26,
+      "memberCount": 26
+    },
+    {
+      "title": "Chocolate bars",
+      "family": "Food & drink",
+      "sourceCategory": "Chocolate bars",
+      "sourceCategoryCount": 143,
+      "memberCount": 143
+    },
+    {
+      "title": "Chocolate desserts",
+      "family": "Food & drink",
+      "sourceCategory": "Chocolate desserts",
+      "sourceCategoryCount": 86,
+      "memberCount": 86
+    },
+    {
+      "title": "National dishes",
+      "family": "Food & drink",
+      "sourceCategory": "National dishes",
+      "sourceCategoryCount": 323,
+      "memberCount": 323
+    },
+    {
+      "title": "Types of pasta",
+      "family": "Food & drink",
+      "sourceCategory": "Types of pasta",
+      "sourceCategoryCount": 89,
+      "memberCount": 89
+    },
+    {
+      "title": "World Heritage Sites in Argentina",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Argentina",
+      "sourceCategoryCount": 21,
+      "memberCount": 21
+    },
+    {
+      "title": "World Heritage Sites in Belgium",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Belgium",
+      "sourceCategoryCount": 48,
+      "memberCount": 48
+    },
+    {
+      "title": "World Heritage Sites in Brazil",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Brazil",
+      "sourceCategoryCount": 41,
+      "memberCount": 41
+    },
+    {
+      "title": "World Heritage Sites in Canada",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Canada",
+      "sourceCategoryCount": 29,
+      "memberCount": 29
+    },
+    {
+      "title": "World Heritage Sites in Chile",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Chile",
+      "sourceCategoryCount": 25,
+      "memberCount": 25
+    },
+    {
+      "title": "World Heritage Sites in China",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in China",
+      "sourceCategoryCount": 113,
+      "memberCount": 113
+    },
+    {
+      "title": "World Heritage Sites in Croatia",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Croatia",
+      "sourceCategoryCount": 23,
+      "memberCount": 23
+    },
+    {
+      "title": "World Heritage Sites in England",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in England",
+      "sourceCategoryCount": 31,
+      "memberCount": 31
+    },
+    {
+      "title": "World Heritage Sites in Ethiopia",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Ethiopia",
+      "sourceCategoryCount": 22,
+      "memberCount": 22
+    },
+    {
+      "title": "World Heritage Sites in France",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in France",
+      "sourceCategoryCount": 191,
+      "memberCount": 191
+    },
+    {
+      "title": "World Heritage Sites in Germany",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Germany",
+      "sourceCategoryCount": 124,
+      "memberCount": 124
+    },
+    {
+      "title": "World Heritage Sites in Greece",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Greece",
+      "sourceCategoryCount": 46,
+      "memberCount": 46
+    },
+    {
+      "title": "World Heritage Sites in India",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in India",
+      "sourceCategoryCount": 91,
+      "memberCount": 91
+    },
+    {
+      "title": "World Heritage Sites in Indonesia",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Indonesia",
+      "sourceCategoryCount": 25,
+      "memberCount": 25
+    },
+    {
+      "title": "World Heritage Sites in Iran",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Iran",
+      "sourceCategoryCount": 61,
+      "memberCount": 61
+    },
+    {
+      "title": "World Heritage Sites in Israel",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Israel",
+      "sourceCategoryCount": 29,
+      "memberCount": 29
+    },
+    {
+      "title": "World Heritage Sites in Italy",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Italy",
+      "sourceCategoryCount": 219,
+      "memberCount": 219
+    },
+    {
+      "title": "World Heritage Sites in Japan",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Japan",
+      "sourceCategoryCount": 133,
+      "memberCount": 133
+    },
+    {
+      "title": "World Heritage Sites in Mexico",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Mexico",
+      "sourceCategoryCount": 57,
+      "memberCount": 57
+    },
+    {
+      "title": "World Heritage Sites in Poland",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Poland",
+      "sourceCategoryCount": 48,
+      "memberCount": 48
+    },
+    {
+      "title": "World Heritage Sites in Portugal",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Portugal",
+      "sourceCategoryCount": 26,
+      "memberCount": 26
+    },
+    {
+      "title": "World Heritage Sites in Russia",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Russia",
+      "sourceCategoryCount": 69,
+      "memberCount": 69
+    },
+    {
+      "title": "World Heritage Sites in Slovakia",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Slovakia",
+      "sourceCategoryCount": 36,
+      "memberCount": 36
+    },
+    {
+      "title": "World Heritage Sites in South Africa",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in South Africa",
+      "sourceCategoryCount": 21,
+      "memberCount": 21
+    },
+    {
+      "title": "World Heritage Sites in South Korea",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in South Korea",
+      "sourceCategoryCount": 22,
+      "memberCount": 22
+    },
+    {
+      "title": "World Heritage Sites in Spain",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Spain",
+      "sourceCategoryCount": 90,
+      "memberCount": 90
+    },
+    {
+      "title": "World Heritage Sites in Sweden",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Sweden",
+      "sourceCategoryCount": 25,
+      "memberCount": 25
+    },
+    {
+      "title": "World Heritage Sites in Switzerland",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Switzerland",
+      "sourceCategoryCount": 41,
+      "memberCount": 41
+    },
+    {
+      "title": "World Heritage Sites in Turkey",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in Turkey",
+      "sourceCategoryCount": 45,
+      "memberCount": 45
+    },
+    {
+      "title": "World Heritage Sites in the United States",
+      "family": "World heritage",
+      "sourceCategory": "World Heritage Sites in the United States",
+      "sourceCategoryCount": 37,
+      "memberCount": 37
+    },
+    {
+      "title": "Aztec gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Aztec gods",
+      "sourceCategoryCount": 49,
+      "memberCount": 49
+    },
+    {
+      "title": "Aztec goddesses",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Aztec goddesses",
+      "sourceCategoryCount": 24,
+      "memberCount": 24
+    },
+    {
+      "title": "Chinese gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Chinese gods",
+      "sourceCategoryCount": 200,
+      "memberCount": 200
+    },
+    {
+      "title": "Chinese goddesses",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Chinese goddesses",
+      "sourceCategoryCount": 69,
+      "memberCount": 69
+    },
+    {
+      "title": "Celtic gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Celtic gods",
+      "sourceCategoryCount": 22,
+      "memberCount": 22
+    },
+    {
+      "title": "Celtic goddesses",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Celtic goddesses",
+      "sourceCategoryCount": 24,
+      "memberCount": 24
+    },
+    {
+      "title": "Egyptian gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Egyptian gods",
+      "sourceCategoryCount": 92,
+      "memberCount": 92
+    },
+    {
+      "title": "Egyptian goddesses",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Egyptian goddesses",
+      "sourceCategoryCount": 62,
+      "memberCount": 62
+    },
+    {
+      "title": "Greek gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Greek gods",
+      "sourceCategoryCount": 116,
+      "memberCount": 116
+    },
+    {
+      "title": "Greek goddesses",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Greek goddesses",
+      "sourceCategoryCount": 135,
+      "memberCount": 135
+    },
+    {
+      "title": "Hindu gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Hindu gods",
+      "sourceCategoryCount": 88,
+      "memberCount": 88
+    },
+    {
+      "title": "Hindu goddesses",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Hindu goddesses",
+      "sourceCategoryCount": 206,
+      "memberCount": 206
+    },
+    {
+      "title": "Japanese gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Japanese gods",
+      "sourceCategoryCount": 81,
+      "memberCount": 81
+    },
+    {
+      "title": "Japanese goddesses",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Japanese goddesses",
+      "sourceCategoryCount": 32,
+      "memberCount": 32
+    },
+    {
+      "title": "Maya gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Maya gods",
+      "sourceCategoryCount": 21,
+      "memberCount": 21
+    },
+    {
+      "title": "Mesopotamian gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Mesopotamian gods",
+      "sourceCategoryCount": 147,
+      "memberCount": 147
+    },
+    {
+      "title": "Mesopotamian goddesses",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Mesopotamian goddesses",
+      "sourceCategoryCount": 135,
+      "memberCount": 135
+    },
+    {
+      "title": "Norse gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Norse gods",
+      "sourceCategoryCount": 38,
+      "memberCount": 38
+    },
+    {
+      "title": "Roman gods",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Roman gods",
+      "sourceCategoryCount": 87,
+      "memberCount": 87
+    },
+    {
+      "title": "Roman goddesses",
+      "family": "Mythologies & pantheons",
+      "sourceCategory": "Roman goddesses",
+      "sourceCategoryCount": 116,
+      "memberCount": 116
+    },
+    {
+      "title": "Battles of World War I involving France",
+      "family": "Wars & battles",
+      "sourceCategory": "Battles of World War I involving France",
+      "sourceCategoryCount": 160,
+      "memberCount": 160
+    },
+    {
+      "title": "Battles of World War I involving Germany",
+      "family": "Wars & battles",
+      "sourceCategory": "Battles of World War I involving Germany",
+      "sourceCategoryCount": 404,
+      "memberCount": 404
+    },
+    {
+      "title": "Battles of World War I involving the Ottoman Empire",
+      "family": "Wars & battles",
+      "sourceCategory": "Battles of World War I involving the Ottoman Empire",
+      "sourceCategoryCount": 164,
+      "memberCount": 164
+    },
+    {
+      "title": "Battles of World War I involving the United Kingdom",
+      "family": "Wars & battles",
+      "sourceCategory": "Battles of World War I involving the United Kingdom",
+      "sourceCategoryCount": 274,
+      "memberCount": 274
+    },
+    {
+      "title": "Battles of World War II involving France",
+      "family": "Wars & battles",
+      "sourceCategory": "Battles of World War II involving France",
+      "sourceCategoryCount": 53,
+      "memberCount": 53
+    },
+    {
+      "title": "Battles of World War II involving Germany",
+      "family": "Wars & battles",
+      "sourceCategory": "Battles of World War II involving Germany",
+      "sourceCategoryCount": 357,
+      "memberCount": 357
+    },
+    {
+      "title": "Battles of World War II involving Japan",
+      "family": "Wars & battles",
+      "sourceCategory": "Battles of World War II involving Japan",
+      "sourceCategoryCount": 190,
+      "memberCount": 190
+    },
+    {
+      "title": "Battles of World War II involving the United Kingdom",
+      "family": "Wars & battles",
+      "sourceCategory": "Battles of World War II involving the United Kingdom",
+      "sourceCategoryCount": 67,
+      "memberCount": 67
+    },
+    {
+      "title": "Battles of World War II involving the United States",
+      "family": "Wars & battles",
+      "sourceCategory": "Battles of World War II involving the United States",
+      "sourceCategoryCount": 242,
+      "memberCount": 242
+    },
+    {
+      "title": "Naval battles of World War I involving Germany",
+      "family": "Wars & battles",
+      "sourceCategory": "Naval battles of World War I involving Germany",
+      "sourceCategoryCount": 58,
+      "memberCount": 58
+    },
+    {
+      "title": "Naval battles of World War I involving the United Kingdom",
+      "family": "Wars & battles",
+      "sourceCategory": "Naval battles of World War I involving the United Kingdom",
+      "sourceCategoryCount": 53,
+      "memberCount": 53
+    },
+    {
+      "title": "Naval battles of World War II involving Germany",
+      "family": "Wars & battles",
+      "sourceCategory": "Naval battles of World War II involving Germany",
+      "sourceCategoryCount": 115,
+      "memberCount": 115
+    },
+    {
+      "title": "Naval battles of World War II involving Japan",
+      "family": "Wars & battles",
+      "sourceCategory": "Naval battles of World War II involving Japan",
+      "sourceCategoryCount": 77,
+      "memberCount": 77
+    },
+    {
+      "title": "Naval battles of World War II involving the United Kingdom",
+      "family": "Wars & battles",
+      "sourceCategory": "Naval battles of World War II involving the United Kingdom",
+      "sourceCategoryCount": 172,
+      "memberCount": 172
+    },
+    {
+      "title": "Naval battles of World War II involving the United States",
+      "family": "Wars & battles",
+      "sourceCategory": "Naval battles of World War II involving the United States",
+      "sourceCategoryCount": 100,
+      "memberCount": 100
+    },
+    {
+      "title": "Wars involving France",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving France",
+      "sourceCategoryCount": 119,
+      "memberCount": 76
+    },
+    {
+      "title": "Wars involving Germany",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving Germany",
+      "sourceCategoryCount": 39,
+      "memberCount": 25
+    },
+    {
+      "title": "Wars involving India",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving India",
+      "sourceCategoryCount": 46,
+      "memberCount": 23
+    },
+    {
+      "title": "Wars involving Japan",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving Japan",
+      "sourceCategoryCount": 37,
+      "memberCount": 21
+    },
+    {
+      "title": "Wars involving Poland",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving Poland",
+      "sourceCategoryCount": 101,
+      "memberCount": 58
+    },
+    {
+      "title": "Wars involving Portugal",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving Portugal",
+      "sourceCategoryCount": 115,
+      "memberCount": 67
+    },
+    {
+      "title": "Wars involving Russia",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving Russia",
+      "sourceCategoryCount": 25,
+      "memberCount": 20
+    },
+    {
+      "title": "Wars involving Spain",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving Spain",
+      "sourceCategoryCount": 119,
+      "memberCount": 83
+    },
+    {
+      "title": "Wars involving the Ottoman Empire",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving the Ottoman Empire",
+      "sourceCategoryCount": 108,
+      "memberCount": 75
+    },
+    {
+      "title": "Wars involving the Roman Empire",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving the Roman Empire",
+      "sourceCategoryCount": 56,
+      "memberCount": 34
+    },
+    {
+      "title": "Wars involving the Roman Republic",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving the Roman Republic",
+      "sourceCategoryCount": 53,
+      "memberCount": 40
+    },
+    {
+      "title": "Wars involving the United Kingdom",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving the United Kingdom",
+      "sourceCategoryCount": 143,
+      "memberCount": 99
+    },
+    {
+      "title": "Wars involving the United States",
+      "family": "Wars & battles",
+      "sourceCategory": "Wars involving the United States",
+      "sourceCategoryCount": 116,
+      "memberCount": 73
+    },
+    {
+      "title": "Olympic medalists in alpine skiing",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in alpine skiing",
+      "sourceCategoryCount": 305,
+      "memberCount": 305
+    },
+    {
+      "title": "Olympic medalists in archery",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in archery",
+      "sourceCategoryCount": 218,
+      "memberCount": 218
+    },
+    {
+      "title": "Olympic medalists in badminton",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in badminton",
+      "sourceCategoryCount": 146,
+      "memberCount": 146
+    },
+    {
+      "title": "Olympic medalists in cycling",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in cycling",
+      "sourceCategoryCount": 444,
+      "memberCount": 444
+    },
+    {
+      "title": "Olympic medalists in diving",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in diving",
+      "sourceCategoryCount": 215,
+      "memberCount": 215
+    },
+    {
+      "title": "Olympic medalists in figure skating",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in figure skating",
+      "sourceCategoryCount": 280,
+      "memberCount": 280
+    },
+    {
+      "title": "Olympic medalists in ski jumping",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in ski jumping",
+      "sourceCategoryCount": 180,
+      "memberCount": 180
+    },
+    {
+      "title": "Olympic medalists in snowboarding",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in snowboarding",
+      "sourceCategoryCount": 113,
+      "memberCount": 113
+    },
+    {
+      "title": "Olympic medalists in speed skating",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in speed skating",
+      "sourceCategoryCount": 319,
+      "memberCount": 319
+    },
+    {
+      "title": "Olympic medalists in table tennis",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in table tennis",
+      "sourceCategoryCount": 105,
+      "memberCount": 105
+    },
+    {
+      "title": "Olympic medalists in tennis",
+      "family": "Olympic sports",
+      "sourceCategory": "Olympic medalists in tennis",
+      "sourceCategoryCount": 97,
+      "memberCount": 97
+    },
+    {
+      "title": "Butterflies of Australia",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Butterflies of Australia",
+      "sourceCategoryCount": 279,
+      "memberCount": 279
+    },
+    {
+      "title": "Butterflies of Europe",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Butterflies of Europe",
+      "sourceCategoryCount": 427,
+      "memberCount": 427
+    },
+    {
+      "title": "Birds of Australia",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Birds of Australia",
+      "sourceCategoryCount": 128,
+      "memberCount": 128
+    },
+    {
+      "title": "Birds of North America",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Birds of North America",
+      "sourceCategoryCount": 159,
+      "memberCount": 159
+    },
+    {
+      "title": "Mammals of Africa",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Mammals of Africa",
+      "sourceCategoryCount": 54,
+      "memberCount": 54
+    },
+    {
+      "title": "Mammals of Asia",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Mammals of Asia",
+      "sourceCategoryCount": 136,
+      "memberCount": 136
+    },
+    {
+      "title": "Mammals of North America",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Mammals of North America",
+      "sourceCategoryCount": 42,
+      "memberCount": 42
+    },
+    {
+      "title": "Reptiles of Europe",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Reptiles of Europe",
+      "sourceCategoryCount": 49,
+      "memberCount": 49
+    },
+    {
+      "title": "Reptiles of the United States",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Reptiles of the United States",
+      "sourceCategoryCount": 379,
+      "memberCount": 379
+    },
+    {
+      "title": "Mountains of Argentina",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Mountains of Argentina",
+      "sourceCategoryCount": 115,
+      "memberCount": 115
+    },
+    {
+      "title": "Mountains of Italy",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Mountains of Italy",
+      "sourceCategoryCount": 148,
+      "memberCount": 148
+    },
+    {
+      "title": "Rivers of Japan",
+      "family": "Wildlife & nature",
+      "sourceCategory": "Rivers of Japan",
+      "sourceCategoryCount": 240,
+      "memberCount": 240
+    },
+    {
+      "title": "Art movements",
+      "family": "Art & culture",
+      "sourceCategory": "Art movements",
+      "sourceCategoryCount": 165,
+      "memberCount": 165
+    },
+    {
+      "title": "Contemporary art movements",
+      "family": "Art & culture",
+      "sourceCategory": "Contemporary art movements",
+      "sourceCategoryCount": 92,
+      "memberCount": 92
+    },
+    {
+      "title": "20th-century art movements",
+      "family": "Art & culture",
+      "sourceCategory": "20th-century art movements",
+      "sourceCategoryCount": 56,
+      "memberCount": 56
+    },
+    {
+      "title": "French art movements",
+      "family": "Art & culture",
+      "sourceCategory": "French art movements",
+      "sourceCategoryCount": 35,
+      "memberCount": 35
+    },
+    {
+      "title": "Paintings by J. M. W. Turner",
+      "family": "Art & culture",
+      "sourceCategory": "Paintings by J. M. W. Turner",
+      "sourceCategoryCount": 185,
+      "memberCount": 185
+    },
+    {
+      "title": "Paintings by Vincent van Gogh",
+      "family": "Art & culture",
+      "sourceCategory": "Paintings by Vincent van Gogh",
+      "sourceCategoryCount": 139,
+      "memberCount": 139
+    },
+    {
+      "title": "Paintings by Rembrandt",
+      "family": "Art & culture",
+      "sourceCategory": "Paintings by Rembrandt",
+      "sourceCategoryCount": 92,
+      "memberCount": 92
+    },
+    {
+      "title": "Paintings by El Greco",
+      "family": "Art & culture",
+      "sourceCategory": "Paintings by El Greco",
+      "sourceCategoryCount": 79,
+      "memberCount": 79
+    },
+    {
+      "title": "Paintings by Caravaggio",
+      "family": "Art & culture",
+      "sourceCategory": "Paintings by Caravaggio",
+      "sourceCategoryCount": 71,
+      "memberCount": 71
+    },
+    {
+      "title": "Paintings by Claude Monet",
+      "family": "Art & culture",
+      "sourceCategory": "Paintings by Claude Monet",
+      "sourceCategoryCount": 66,
+      "memberCount": 66
+    },
+    {
+      "title": "Paintings by Pablo Picasso",
+      "family": "Art & culture",
+      "sourceCategory": "Paintings by Pablo Picasso",
+      "sourceCategoryCount": 66,
+      "memberCount": 66
+    },
+    {
+      "title": "Early musical instruments",
+      "family": "Art & culture",
+      "sourceCategory": "Early musical instruments",
+      "sourceCategoryCount": 130,
+      "memberCount": 130
+    },
+    {
+      "title": "Electronic musical instruments",
+      "family": "Art & culture",
+      "sourceCategory": "Electronic musical instruments",
+      "sourceCategoryCount": 130,
+      "memberCount": 130
+    },
+    {
+      "title": "Musical instruments",
+      "family": "Art & culture",
+      "sourceCategory": "Musical instruments",
+      "sourceCategoryCount": 44,
+      "memberCount": 44
+    },
+    {
+      "title": "Music festivals in London",
+      "family": "Art & culture",
+      "sourceCategory": "Music festivals in London",
+      "sourceCategoryCount": 70,
+      "memberCount": 70
+    },
+    {
+      "title": "Music festivals in France",
+      "family": "Art & culture",
+      "sourceCategory": "Music festivals in France",
+      "sourceCategoryCount": 41,
+      "memberCount": 41
+    },
+    {
+      "title": "Music festivals in Germany",
+      "family": "Art & culture",
+      "sourceCategory": "Music festivals in Germany",
+      "sourceCategoryCount": 47,
+      "memberCount": 47
+    },
+    {
+      "title": "Independence movements",
+      "family": "History & movements",
+      "sourceCategory": "Independence movements",
+      "sourceCategoryCount": 153,
+      "memberCount": 153
+    },
+    {
+      "title": "19th-century revolutions",
+      "family": "History & movements",
+      "sourceCategory": "19th-century revolutions",
+      "sourceCategoryCount": 61,
+      "memberCount": 61
+    },
+    {
+      "title": "Revolutions of 1917–1923",
+      "family": "History & movements",
+      "sourceCategory": "Revolutions of 1917–1923",
+      "sourceCategoryCount": 63,
+      "memberCount": 63
+    },
+    {
+      "title": "Revolutions of 1848",
+      "family": "History & movements",
+      "sourceCategory": "Revolutions of 1848",
+      "sourceCategoryCount": 36,
+      "memberCount": 36
+    },
+    {
+      "title": "Revolutions of 1989",
+      "family": "History & movements",
+      "sourceCategory": "Revolutions of 1989",
+      "sourceCategoryCount": 26,
+      "memberCount": 26
+    },
+    {
+      "title": "Egyptian revolution of 2011",
+      "family": "History & movements",
+      "sourceCategory": "Egyptian revolution of 2011",
+      "sourceCategoryCount": 41,
+      "memberCount": 41
+    },
+    {
+      "title": "Hungarian Revolution of 1956",
+      "family": "History & movements",
+      "sourceCategory": "Hungarian Revolution of 1956",
+      "sourceCategoryCount": 40,
+      "memberCount": 40
+    },
+    {
+      "title": "Anti-war protests",
+      "family": "History & movements",
+      "sourceCategory": "Anti-war protests",
+      "sourceCategoryCount": 39,
+      "memberCount": 39
+    },
+    {
+      "title": "Environmental protests",
+      "family": "History & movements",
+      "sourceCategory": "Environmental protests",
+      "sourceCategoryCount": 34,
+      "memberCount": 34
+    },
+    {
+      "title": "Civil rights protests in the United States",
+      "family": "History & movements",
+      "sourceCategory": "Civil rights protests in the United States",
+      "sourceCategoryCount": 60,
+      "memberCount": 60
+    },
+    {
+      "title": "Protests against results of elections",
+      "family": "History & movements",
+      "sourceCategory": "Protests against results of elections",
+      "sourceCategoryCount": 65,
+      "memberCount": 65
+    },
+    {
+      "title": "Protests in India",
+      "family": "History & movements",
+      "sourceCategory": "Protests in India",
+      "sourceCategoryCount": 105,
+      "memberCount": 105
+    },
+    {
+      "title": "Cat breeds",
+      "family": "Animal favorites",
+      "sourceCategory": "Cat breeds",
+      "sourceCategoryCount": 94,
+      "memberCount": 94
+    },
+    {
+      "title": "Horse breeds",
+      "family": "Animal favorites",
+      "sourceCategory": "Horse breeds",
+      "sourceCategoryCount": 460,
+      "memberCount": 460
+    },
+    {
+      "title": "Dinosaur species",
+      "family": "Animal favorites",
+      "sourceCategory": "Dinosaur species",
+      "sourceCategoryCount": 43,
+      "memberCount": 43
+    },
+    {
+      "title": "Baleen whales",
+      "family": "Animal favorites",
+      "sourceCategory": "Baleen whales",
+      "sourceCategoryCount": 35,
+      "memberCount": 35
+    },
+    {
+      "title": "Prehistoric toothed whales",
+      "family": "Animal favorites",
+      "sourceCategory": "Prehistoric toothed whales",
+      "sourceCategoryCount": 59,
+      "memberCount": 59
+    },
+    {
+      "title": "Sperm whales",
+      "family": "Animal favorites",
+      "sourceCategory": "Sperm whales",
+      "sourceCategoryCount": 24,
+      "memberCount": 24
+    },
+    {
+      "title": "Dog breeds originating in England",
+      "family": "Animal favorites",
+      "sourceCategory": "Dog breeds originating in England",
+      "sourceCategoryCount": 63,
+      "memberCount": 63
+    }
+  ],
+  "membershipCount": 20309
+}

@@ -103,6 +103,7 @@ describe('SearchPalette', () => {
           category: 'Alice literature',
           owned: 2,
           total: 9,
+          available: 7,
           percent: 22,
           complete: false,
           reward: 200,

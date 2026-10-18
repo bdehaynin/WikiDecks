@@ -7,7 +7,7 @@
  * that lives only in migration SQL: plpgsql functions, triggers and data
  * backfills. A pushed database therefore serves cards while reporting an
  * empty catalogue to packs (`pack_draw_slots`/`pack_draw_counters` stay
- * empty), blank collection sets (`category_set_stats` stays empty) and
+ * empty), blank collection set counters (`category_set_stats` stays empty) and
  * empty themed pools (`categoryKeys` stays `[]`) - and future card writes
  * silently stop maintaining those rows without the triggers.
  *
@@ -28,8 +28,8 @@ const EXPECTED_CARD_TRIGGERS = [
   'cards_pack_draw_slots_update',
   'cards_pack_draw_slots_delete',
   'cards_normalize_category_keys',
-  'cards_category_set_stats_insert_delete',
-  'cards_category_set_stats_update',
+  'cards_collection_topic_stats_insert_delete',
+  'cards_collection_topic_stats_update',
 ] as const;
 
 const PACK_SLOTS_FUNCTION = `
@@ -162,22 +162,70 @@ $$;
 `;
 
 const MAINTAIN_SET_STATS_FUNCTION = `
-CREATE OR REPLACE FUNCTION maintain_category_set_stats()
+CREATE OR REPLACE FUNCTION is_collection_set_category(p_category TEXT)
+RETURNS BOOLEAN
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+  SELECT p_category IS NOT NULL
+    AND btrim(p_category) <> ''
+    AND NOT (
+      lower(p_category) LIKE ANY (ARRAY[
+        '%articles %', '%all %', '%pages %', '%use %', '%cs1:%',
+        '%articles with%', '%cs1%', '%births%', '%deaths%', '%established in%',
+        '%disestablished in%', '%use dmy dates%', '%use british english%',
+        '%use american english%', '%commons category%', '%commons link%',
+        '%coordinates on wikidata%', '%biography with signature%',
+        '%official website%', '%short description%', '%year of birth missing%',
+        '%place of birth missing%', '%source attribution%', '%nrisref%',
+        '%potentially dated statements%', '%living people%', '%template %', '%deprecated %',
+        '%webarchive%', '%all articles%', '%pages with%', '%pages using%',
+        '%good articles%', '%featured articles%', '%spoken articles%',
+        '%articles needing%', '%articles lacking%', '%wikipedia %'
+      ])
+    )
+    AND NOT (
+      lower(p_category) ~ '(^|[^a-z])jews?([^a-z]|$)'
+      OR lower(p_category) ~ '(^|[^a-z])jewish people([^a-z]|$)'
+      OR lower(p_category) ~ '(^|[^a-z])(christians?|muslims?|hindus?|buddhists?|sikhs?|atheists?|agnostics?)([^a-z]|$)'
+      OR lower(p_category) ~ '(^|[^a-z])people of .+ descent([^a-z]|$)'
+      OR lower(p_category) ~ '(^|[^a-z])ethnic groups?([^a-z]|$)'
+      OR lower(p_category) ~ '(^|[^a-z])ethnic minorities([^a-z]|$)'
+    )
+$$;
+
+CREATE OR REPLACE FUNCTION adjust_card_collection_topic_stats(p_categories TEXT[], p_rarity TEXT, p_delta INTEGER)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE p_category TEXT;
+BEGIN
+  FOR p_category IN
+    SELECT DISTINCT btrim(raw_category)
+    FROM unnest(COALESCE(p_categories, ARRAY[]::TEXT[])) AS category_rows(raw_category)
+    WHERE is_collection_set_category(raw_category)
+  LOOP
+    PERFORM adjust_category_set_stat(p_category, p_rarity, p_delta);
+  END LOOP;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION maintain_collection_topic_stats()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    PERFORM adjust_category_set_stat(NEW."primaryCategory", NEW.rarity::TEXT, 1);
+    PERFORM adjust_card_collection_topic_stats(NEW.categories, NEW.rarity::TEXT, 1);
     RETURN NEW;
   ELSIF TG_OP = 'DELETE' THEN
-    PERFORM adjust_category_set_stat(OLD."primaryCategory", OLD.rarity::TEXT, -1);
+    PERFORM adjust_card_collection_topic_stats(OLD.categories, OLD.rarity::TEXT, -1);
     RETURN OLD;
   ELSIF TG_OP = 'UPDATE' THEN
-    IF OLD."primaryCategory" IS DISTINCT FROM NEW."primaryCategory"
+    IF OLD.categories IS DISTINCT FROM NEW.categories
        OR OLD.rarity IS DISTINCT FROM NEW.rarity THEN
-      PERFORM adjust_category_set_stat(OLD."primaryCategory", OLD.rarity::TEXT, -1);
-      PERFORM adjust_category_set_stat(NEW."primaryCategory", NEW.rarity::TEXT, 1);
+      PERFORM adjust_card_collection_topic_stats(OLD.categories, OLD.rarity::TEXT, -1);
+      PERFORM adjust_card_collection_topic_stats(NEW.categories, NEW.rarity::TEXT, 1);
     END IF;
     RETURN NEW;
   END IF;
@@ -209,12 +257,14 @@ async function createRoutines(execute: (sql: string) => Promise<unknown>): Promi
     'CREATE TRIGGER "cards_normalize_category_keys" BEFORE INSERT OR UPDATE OF "categories" ON "cards" FOR EACH ROW EXECUTE FUNCTION normalize_card_category_keys()',
   );
   await execute('DROP TRIGGER IF EXISTS cards_category_set_stats_insert_delete ON cards');
-  await execute(
-    'CREATE TRIGGER cards_category_set_stats_insert_delete AFTER INSERT OR DELETE ON cards FOR EACH ROW EXECUTE FUNCTION maintain_category_set_stats()',
-  );
   await execute('DROP TRIGGER IF EXISTS cards_category_set_stats_update ON cards');
+  await execute('DROP TRIGGER IF EXISTS cards_collection_topic_stats_insert_delete ON cards');
   await execute(
-    'CREATE TRIGGER cards_category_set_stats_update AFTER UPDATE OF "primaryCategory", rarity ON cards FOR EACH ROW EXECUTE FUNCTION maintain_category_set_stats()',
+    'CREATE TRIGGER cards_collection_topic_stats_insert_delete AFTER INSERT OR DELETE ON cards FOR EACH ROW EXECUTE FUNCTION maintain_collection_topic_stats()',
+  );
+  await execute('DROP TRIGGER IF EXISTS cards_collection_topic_stats_update ON cards');
+  await execute(
+    'CREATE TRIGGER cards_collection_topic_stats_update AFTER UPDATE OF categories, rarity ON cards FOR EACH ROW EXECUTE FUNCTION maintain_collection_topic_stats()',
   );
 }
 
@@ -226,24 +276,28 @@ async function createRoutines(execute: (sql: string) => Promise<unknown>): Promi
  */
 export async function ensureCatalogueDerivedData(): Promise<void> {
   try {
-    const [slotCount, cardCount, unkeyedCount, statCount, categorizedCount, triggers] =
-      await Promise.all([
-        prisma.packDrawSlot.count(),
-        prisma.card.count(),
-        prisma.card.count({ where: { categoryKeys: { isEmpty: true } } }),
-        prisma.categorySetStat.count(),
-        prisma.card.count({ where: { NOT: { primaryCategory: null } } }),
-        prisma.$queryRaw<Array<{ tgname: string }>>`
+    const [slotCount, cardCount, unkeyedCount, statCount, triggers] = await Promise.all([
+      prisma.packDrawSlot.count(),
+      prisma.card.count(),
+      prisma.card.count({ where: { categoryKeys: { isEmpty: true } } }),
+      prisma.categorySetStat.count(),
+      prisma.$queryRaw<Array<{ tgname: string }>>`
           SELECT tgname FROM pg_trigger
           WHERE NOT tgisinternal AND tgrelid = 'cards'::regclass
         `,
-      ]);
+    ]);
     const routinesOk = EXPECTED_CARD_TRIGGERS.every((name) =>
       triggers.some((trigger) => trigger.tgname === name),
     );
     const needsSlots = cardCount > 0 && slotCount === 0;
     const needsKeys = unkeyedCount > 0;
-    const needsStats = categorizedCount > 0 && statCount === 0;
+    const topicStatsReady =
+      triggers.some((trigger) => trigger.tgname === 'cards_collection_topic_stats_insert_delete') &&
+      triggers.some((trigger) => trigger.tgname === 'cards_collection_topic_stats_update');
+    // Missing topic triggers mean this database still has legacy primary
+    // category counters, so rebuild once. A zero counter table with existing
+    // pack slots also signals a pushed catalogue whose routines never ran.
+    const needsStats = !topicStatsReady || (statCount === 0 && slotCount > 0);
     if (routinesOk && !needsSlots && !needsKeys && !needsStats) return;
 
     await prisma.$transaction(async (tx) => {
@@ -289,12 +343,17 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
         `;
       }
       if (needsStats) {
+        await tx.$executeRaw`TRUNCATE TABLE category_set_stats`;
         await tx.$executeRaw`
           INSERT INTO category_set_stats (category, rarity, total)
-          SELECT "primaryCategory", rarity, COUNT(*)::INTEGER
-          FROM cards
-          WHERE "primaryCategory" IS NOT NULL
-          GROUP BY "primaryCategory", rarity
+          SELECT topic.category, c.rarity::TEXT, COUNT(*)::INTEGER
+          FROM cards c
+          CROSS JOIN LATERAL (
+            SELECT DISTINCT btrim(raw_category) AS category
+            FROM unnest(COALESCE(c.categories, ARRAY[]::TEXT[])) AS category_rows(raw_category)
+            WHERE is_collection_set_category(raw_category)
+          ) topic
+          GROUP BY topic.category, c.rarity
           ON CONFLICT DO NOTHING
         `;
       }
