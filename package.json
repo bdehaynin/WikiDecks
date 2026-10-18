@@ -22,8 +22,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "node scripts/run-vitest.mjs run",
+    "test:watch": "node scripts/run-vitest.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:generate": "prisma generate",
@@ -34,7 +34,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "cards:preview": "tsx scripts/preview-cards.ts",
     "verify": "npm run typecheck && npm run lint && npm run format:check",
-    "cards:restat": "tsx scripts/restat-cards.ts"
+    "cards:restat": "tsx scripts/restat-cards.ts",
+    "cards:themed-taxonomy": "tsx scripts/load-themed-pack-taxonomy.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

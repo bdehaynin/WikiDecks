@@ -94,7 +94,16 @@ export interface SourceIndexArticle {
   views: number;
   articleBytes: number;
 }
+export interface ThemedSourceIndexArticle extends SourceIndexArticle {
+  rarity: RarityTier;
+  themeRank: number;
+  sourceRank: number;
+}
 const chunkCache = new Map<string, SourceIndexArticle[]>();
+const themedCountsCache = new Map<
+  string,
+  { expires: number; counts: Partial<Record<RarityTier, number>> }
+>();
 
 export function decodeSourceIndexChunk(
   payload: Uint8Array,
@@ -139,13 +148,12 @@ export function decodeSourceIndexChunk(
   return articles;
 }
 
-export async function sampleSourceIndexArticle(
+export async function getSourceIndexArticleAtRank(
   rarity: RarityTier,
-  chooseRank = randomInt,
+  rank: number,
 ): Promise<SourceIndexArticle | null> {
   const index = await getActiveSourceIndex();
   if (!index) return null;
-  const rank = chooseRank(index.counts[rarity]);
   if (!Number.isInteger(rank) || rank < 0 || rank >= index.counts[rarity])
     throw new Error('Invalid source rank.');
   const chunkIndex = Math.floor(rank / index.chunkSize);
@@ -167,4 +175,107 @@ export async function sampleSourceIndexArticle(
   const article = articles[rank % index.chunkSize];
   if (!article) throw new Error('Ready source index is missing an article rank.');
   return article;
+}
+
+export async function sampleSourceIndexArticle(
+  rarity: RarityTier,
+  chooseRank = randomInt,
+): Promise<SourceIndexArticle | null> {
+  const index = await getActiveSourceIndex();
+  if (!index) return null;
+  return getSourceIndexArticleAtRank(rarity, chooseRank(index.counts[rarity]));
+}
+
+/** Number of indexed source articles currently assigned to a themed pack. */
+export async function getThemedSourceIndexCounts(
+  packSlug: string,
+): Promise<Partial<Record<RarityTier, number>>> {
+  const index = await getActiveSourceIndex();
+  if (!index) return {};
+  const branchKey = getSourceIndexBranchKey();
+  if (!branchKey) return {};
+  const cacheKey = `${index.id}:${packSlug}`;
+  const cachedCounts = themedCountsCache.get(cacheKey);
+  if (cachedCounts && cachedCounts.expires > Date.now()) return cachedCounts.counts;
+  const rows = await prisma.$queryRaw<Array<{ rarity: RarityTier; count: number }>>`
+    SELECT counts.rarity, counts."articleCount" AS count
+    FROM "themed_pack_taxonomy_state" AS state
+    JOIN "themed_pack_source_counts" AS counts
+      ON counts.version = state."activeVersion"
+     AND counts."snapshotId" = ${index.id}
+     AND counts."packSlug" = ${packSlug}
+    JOIN catalogue_index_state AS source_state
+      ON source_state.id = 1 AND source_state.branch_key = ${branchKey}
+     AND source_state.active_snapshot_id = counts."snapshotId"
+    WHERE state.id = 1
+  `;
+  const counts: Partial<Record<RarityTier, number>> = {};
+  for (const row of rows) counts[row.rarity] = Number(row.count);
+  if (themedCountsCache.size >= 256) themedCountsCache.delete(themedCountsCache.keys().next().value!);
+  themedCountsCache.set(cacheKey, { expires: Date.now() + 60_000, counts });
+  return counts;
+}
+
+/** Sample a random article uniformly from one theme's complete source pool. */
+export async function sampleThemedSourceIndexArticle(
+  packSlug: string,
+  random: () => number = Math.random,
+  usedRanks: Set<string> = new Set(),
+): Promise<ThemedSourceIndexArticle | null> {
+  const index = await getActiveSourceIndex();
+  if (!index) return null;
+  const counts = await getThemedSourceIndexCounts(packSlug);
+  const usedByRarity = new Map<RarityTier, number[]>();
+  for (const key of usedRanks) {
+    const [rarity, rankText] = key.split(':');
+    if (!RARITY_TIERS.includes(rarity as RarityTier)) continue;
+    const ranks = usedByRarity.get(rarity as RarityTier) ?? [];
+    ranks.push(Number(rankText));
+    usedByRarity.set(rarity as RarityTier, ranks);
+  }
+  for (const ranks of usedByRarity.values()) ranks.sort((a, b) => a - b);
+
+  const availableCounts = RARITY_TIERS.map((rarity) => ({
+    rarity,
+    count: Math.max(0, (counts[rarity] ?? 0) - (usedByRarity.get(rarity)?.length ?? 0)),
+  }));
+  const total = availableCounts.reduce((sum, entry) => sum + entry.count, 0);
+  if (total === 0) return null;
+  let position = Math.min(Math.floor(random() * total), total - 1);
+  let rarity: RarityTier = 'COMMON';
+  let themeRank = 0;
+  for (const entry of availableCounts) {
+    if (position >= entry.count) {
+      position -= entry.count;
+      continue;
+    }
+    rarity = entry.rarity;
+    themeRank = position;
+    for (const used of usedByRarity.get(rarity) ?? []) {
+      if (used <= themeRank) themeRank += 1;
+      else break;
+    }
+    break;
+  }
+  const branchKey = getSourceIndexBranchKey();
+  if (!branchKey) return null;
+  const rows = await prisma.$queryRaw<Array<{ sourceRank: number }>>`
+    SELECT themed."sourceRank" AS "sourceRank"
+    FROM "themed_pack_source_articles" AS themed
+    JOIN "themed_pack_taxonomy_state" AS state
+      ON state.id = 1 AND state."activeVersion" = themed.version
+    JOIN catalogue_index_state AS source_state
+      ON source_state.id = 1 AND source_state.branch_key = ${branchKey}
+     AND source_state.active_snapshot_id = themed."snapshotId"
+    WHERE themed."snapshotId" = ${index.id}
+      AND themed."packSlug" = ${packSlug}
+      AND themed.rarity = ${rarity}::"Rarity"
+      AND themed."themeRank" = ${themeRank}
+    LIMIT 1
+  `;
+  const sourceRank = rows[0]?.sourceRank;
+  if (sourceRank === undefined) return null;
+  usedRanks.add(`${rarity}:${themeRank}`);
+  const article = await getSourceIndexArticleAtRank(rarity, sourceRank);
+  return article ? { ...article, rarity, themeRank, sourceRank } : null;
 }

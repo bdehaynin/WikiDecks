@@ -103,6 +103,7 @@ export function toPackDisplayCard(card: {
 export async function mintCardForTier(
   tier: RarityTier,
   usedWikiTitles: Set<string>,
+  chooseRank = randomInt,
 ): Promise<DisplayCard | null> {
   let titles: string[];
   try {
@@ -110,7 +111,7 @@ export async function mintCardForTier(
     if (source) {
       titles = [];
       for (let attempt = 0; attempt < 3; attempt += 1) {
-        const article = await sampleSourceIndexArticle(tier);
+        const article = await sampleSourceIndexArticle(tier, chooseRank);
         if (article && !usedWikiTitles.has(article.wikiTitle)) titles.push(article.wikiTitle);
       }
     } else {

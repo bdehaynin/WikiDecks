@@ -9,6 +9,11 @@ const mocks = vi.hoisted(() => ({
   createCopies: vi.fn(),
   createPurchase: vi.fn(),
   findUser: vi.fn(),
+  repairCatalogue: vi.fn(),
+  themedCounts: vi.fn(),
+  sampleThemedArticle: vi.fn(),
+  resolveCard: vi.fn(),
+  toPackDisplayCard: vi.fn((card) => card),
 }));
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: mocks.session }));
@@ -16,6 +21,15 @@ vi.mock('@/lib/server/pack-action-guard', () => ({ guardPackAction: mocks.guard 
 vi.mock('@/lib/prisma', () => ({
   prisma: { $queryRaw: mocks.query, $transaction: mocks.transaction },
 }));
+vi.mock('@/lib/server/catalogue-maintenance', () => ({
+  ensureCatalogueDerivedData: mocks.repairCatalogue,
+}));
+vi.mock('@/lib/server/catalogue-source-index', () => ({
+  getThemedSourceIndexCounts: mocks.themedCounts,
+  sampleThemedSourceIndexArticle: mocks.sampleThemedArticle,
+}));
+vi.mock('@/lib/server/wiki-card-resolver', () => ({ getOrCreateWikiCard: mocks.resolveCard }));
+vi.mock('@/lib/server/pack-resolver', () => ({ toPackDisplayCard: mocks.toPackDisplayCard }));
 
 import { POST } from './route';
 
@@ -50,6 +64,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.session.mockResolvedValue('player');
   mocks.guard.mockResolvedValue({ allowed: true });
+  mocks.repairCatalogue.mockResolvedValue(undefined);
+  mocks.themedCounts.mockResolvedValue({});
+  mocks.toPackDisplayCard.mockImplementation((card) => card);
   mocks.query.mockResolvedValue(
     Array.from({ length: 5 }, (_, index) => card(`card-${index}`, index)),
   );
@@ -72,13 +89,13 @@ beforeEach(() => {
 describe('POST /api/packs/open-themed', () => {
   it('requires sign-in before querying the catalogue', async () => {
     mocks.session.mockResolvedValue(null);
-    const response = await POST(post({ theme: 'science-tech' }));
+    const response = await POST(post({ theme: 'science-technology' }));
     expect(response.status).toBe(401);
     expect(mocks.query).not.toHaveBeenCalled();
   });
 
-  it('uses indexed normalized categories and returns only a seeded bounded sample', async () => {
-    const response = await POST(post({ theme: 'science-tech' }));
+  it('uses indexed themed memberships and returns only a seeded bounded sample', async () => {
+    const response = await POST(post({ theme: 'science-technology' }));
     const body = await response.json();
 
     expect(response.status).toBe(201);
@@ -87,23 +104,67 @@ describe('POST /api/packs/open-themed', () => {
 
     const template = mocks.query.mock.calls[0]?.[0] as TemplateStringsArray;
     const sql = template.join('?');
-    expect(sql).toContain('"categoryKeys" &&');
+    expect(sql).toContain('"themedPackKeys" @>');
     expect(sql).toContain('ORDER BY md5(card."id" || ?), card."id"');
     expect(sql).not.toContain('SELECT * FROM "cards"');
-    expect(mocks.query.mock.calls[0]).toContainEqual([
-      'science',
-      'technology',
-      'physics',
-      'computer science',
-    ]);
+    expect(mocks.query.mock.calls[0]).toContain('science-technology');
     expect(mocks.query.mock.calls[0]).toContain(5);
+  });
+
+  it('materializes selected articles from the complete themed source index', async () => {
+    let sample = 0;
+    mocks.themedCounts.mockResolvedValue({ COMMON: 100 });
+    mocks.sampleThemedArticle.mockImplementation(async () => {
+      sample += 1;
+      return {
+        pageId: sample,
+        wikiTitle: `Indexed themed article ${sample}`,
+        views: 100,
+        articleBytes: 1000,
+        rarity: 'COMMON',
+        themeRank: sample - 1,
+        sourceRank: sample - 1,
+      };
+    });
+    mocks.resolveCard.mockImplementation(async (wikiTitle) => ({
+      kind: 'ok',
+      created: true,
+      card: {
+        id: `card-${wikiTitle}`,
+        wikiTitle: String(wikiTitle),
+        displayTitle: String(wikiTitle),
+        snippet: 'Source article description.',
+        isSensitive: false,
+        imageUrl: null,
+        pageUrl: null,
+        rarity: 'COMMON',
+        rarityLabel: 'Common',
+        atk: 40,
+        def: 35,
+        power: 75,
+        pageviews: 100,
+        categories: ['Physics'],
+      },
+    }) as never);
+
+    const response = await POST(post({ theme: 'science-technology' }));
+    const body = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(body.slots).toHaveLength(5);
+    expect(mocks.sampleThemedArticle).toHaveBeenCalledTimes(5);
+    expect(mocks.resolveCard).toHaveBeenCalledTimes(5);
+    expect(mocks.resolveCard.mock.calls.map(([title]) => title)).toEqual(
+      Array.from({ length: 5 }, (_, index) => `Indexed themed article ${index + 1}`),
+    );
+    expect(mocks.query).not.toHaveBeenCalled();
   });
 
   it('preserves the too-small-pool response without charging', async () => {
     mocks.query.mockResolvedValue(
       Array.from({ length: 4 }, (_, index) => ({ ...card(`small-${index}`, index), poolSize: 4 })),
     );
-    const response = await POST(post({ theme: 'science-tech' }));
+    const response = await POST(post({ theme: 'science-technology' }));
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: 'THEME_POOL_TOO_SMALL', poolSize: 4 });
     expect(mocks.transaction).not.toHaveBeenCalled();
