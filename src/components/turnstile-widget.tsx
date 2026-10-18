@@ -142,55 +142,56 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
 
   return (
     <ChallengeContext.Provider value={{ requestTurnstileToken }}>
-      {children}
-      {isTurnstileConfigured ? (
-        <div
-          className={
-            isChecking
-              ? 'fixed inset-0 z-[100] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-sm'
-              : 'pointer-events-none fixed left-[-10000px] top-0 h-px w-px overflow-hidden'
-          }
-          aria-live="polite"
-        >
-          {isChecking ? (
-            <section
-              aria-label="Pack opening security check"
-              className="panel flex w-full max-w-md flex-col items-center gap-3 p-6 text-center shadow-2xl"
-            >
-              <h2 className="text-base font-bold text-white">Quick security check</h2>
-              <p role="status" className="text-sm text-slate-300">
-                Complete this check to continue opening packs.
-              </p>
-              <div
-                className={
-                  isTurnstileTestKey
-                    ? 'pointer-events-none fixed left-[-10000px] top-0 h-px w-px overflow-hidden'
-                    : 'min-h-16'
-                }
+      <div className="relative">
+        {children}
+        {isTurnstileConfigured ? (
+          <div
+            className={
+              isChecking
+                ? 'absolute inset-0 z-[100] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-sm'
+                : 'pointer-events-none fixed left-[-10000px] top-0 h-px w-px overflow-hidden'
+            }
+            aria-live="polite"
+          >
+            {isChecking ? (
+              <section
+                aria-label="Pack opening security check"
+                className="panel flex w-full max-w-md flex-col items-center gap-3 p-6 text-center shadow-2xl"
               >
-                <Turnstile
-                  ref={widgetRef}
-                  siteKey={TURNSTILE_SITE_KEY}
-                  options={{
-                    theme: 'dark',
-                    appearance: 'interaction-only',
-                    execution: 'execute',
-                    action: 'pack_open',
-                  }}
-                  onWidgetLoad={() => {
-                    setIsWidgetReady(true);
-                  }}
-                  onSuccess={(token) => settle(token)}
-                  onExpire={() => settle(null)}
-                  onError={() =>
-                    settle(null, new Error('We couldn’t complete the security check. Please try again.'))
+                <p role="status" className="text-sm text-slate-300">
+                  Quick security check after several pack openings. This only takes a few seconds.
+                </p>
+                <div
+                  className={
+                    isTurnstileTestKey
+                      ? 'pointer-events-none fixed left-[-10000px] top-0 h-px w-px overflow-hidden'
+                      : 'min-h-16'
                   }
-                />
-              </div>
-            </section>
-          ) : null}
-        </div>
-      ) : null}
+                >
+                  <Turnstile
+                    ref={widgetRef}
+                    siteKey={TURNSTILE_SITE_KEY}
+                    options={{
+                      theme: 'dark',
+                      appearance: 'interaction-only',
+                      execution: 'execute',
+                      action: 'pack_open',
+                    }}
+                    onWidgetLoad={() => {
+                      setIsWidgetReady(true);
+                    }}
+                    onSuccess={(token) => settle(token)}
+                    onExpire={() => settle(null)}
+                    onError={() =>
+                      settle(null, new Error('We couldn’t complete the security check. Please try again.'))
+                    }
+                  />
+                </div>
+              </section>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </ChallengeContext.Provider>
   );
 }

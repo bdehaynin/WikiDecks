@@ -464,22 +464,22 @@ export function PackShowcase({
   }
 
   return (
-    <TurnstileChallengeProvider>
-      <div className={isOpening ? '' : 'space-y-4 md:space-y-6'}>
-        {isOpening ? null : (
-          <PackCarousel
-            items={selections}
-            index={index}
-            onIndex={selectPack}
-            onOpen={() => requestOpen(current)}
-          />
-        )}
+    <div className={isOpening ? '' : 'space-y-4 md:space-y-6'}>
+      {isOpening ? null : (
+        <PackCarousel
+          items={selections}
+          index={index}
+          onIndex={selectPack}
+          onOpen={() => requestOpen(current)}
+        />
+      )}
 
-        {/* ------------------------------------------------------ Central stage */}
-        <section
-          aria-label={`${current.name} stage`}
-          className={isOpening ? '' : 'space-y-3 md:space-y-4'}
-        >
+      {/* ------------------------------------------------------ Central stage */}
+      <section
+        aria-label={`${current.name} stage`}
+        className={`relative ${isOpening ? '' : 'space-y-3 md:space-y-4'}`}
+      >
+        <TurnstileChallengeProvider>
           {current.kind === 'free' ? (
             <StandardBoostersPanel
               key="free"
@@ -505,64 +505,64 @@ export function PackShowcase({
           ) : (
             <ProDailyPackPanel onOpeningChange={setIsOpening} openRequest={openRequest} />
           )}
-        </section>
-        {confirmingPack ? (
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setConfirmingPack(null);
+        </TurnstileChallengeProvider>
+      </section>
+      {confirmingPack ? (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setConfirmingPack(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pack-purchase-confirm-title"
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-surface-raised p-6 shadow-2xl"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setConfirmingPack(null);
             }}
           >
-            <section
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="pack-purchase-confirm-title"
-              className="w-full max-w-md rounded-2xl border border-white/15 bg-surface-raised p-6 shadow-2xl"
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') setConfirmingPack(null);
-              }}
-            >
-              <h2 id="pack-purchase-confirm-title" className="text-lg font-bold text-white">
-                Confirm pack purchase
-              </h2>
-              <p className="mt-2 text-sm text-slate-300">
-                Open <span className="font-semibold text-white">{confirmingPack.name}</span> for{' '}
-                <span className="font-semibold text-amber-300">{formatWikicoins(price)}</span>?
+            <h2 id="pack-purchase-confirm-title" className="text-lg font-bold text-white">
+              Confirm pack purchase
+            </h2>
+            <p className="mt-2 text-sm text-slate-300">
+              Open <span className="font-semibold text-white">{confirmingPack.name}</span> for{' '}
+              <span className="font-semibold text-amber-300">{formatWikicoins(price)}</span>?
+            </p>
+            <p className="mt-2 text-xs text-slate-400">
+              {sessionStatus === 'unauthenticated'
+                ? 'Sign in to view your WikiCoins balance.'
+                : `Your balance: ${coins === null ? 'checking…' : formatWikicoins(coins)}`}
+            </p>
+            {coins !== null && !canAfford ? (
+              <p role="alert" className="mt-3 text-sm text-amber-300">
+                You need {formatWikicoins(price - coins)} more to open this pack.
               </p>
-              <p className="mt-2 text-xs text-slate-400">
-                {sessionStatus === 'unauthenticated'
-                  ? 'Sign in to view your WikiCoins balance.'
-                  : `Your balance: ${coins === null ? 'checking…' : formatWikicoins(coins)}`}
-              </p>
-              {coins !== null && !canAfford ? (
-                <p role="alert" className="mt-3 text-sm text-amber-300">
-                  You need {formatWikicoins(price - coins)} more to open this pack.
-                </p>
-              ) : null}
-              <div className="mt-6 flex justify-end gap-3">
-                <button type="button" onClick={() => setConfirmingPack(null)} className="btn-ghost">
-                  Cancel
+            ) : null}
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={() => setConfirmingPack(null)} className="btn-ghost">
+                Cancel
+              </button>
+              {sessionStatus === 'unauthenticated' ? (
+                <Link href="/login?callbackUrl=/pack" className="btn-primary">
+                  Sign in to open
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={confirmOpen}
+                  disabled={!canAfford || coins === null || sessionStatus === 'loading'}
+                  className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Open for {formatWikicoins(price)}
                 </button>
-                {sessionStatus === 'unauthenticated' ? (
-                  <Link href="/login?callbackUrl=/pack" className="btn-primary">
-                    Sign in to open
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={confirmOpen}
-                    disabled={!canAfford || coins === null || sessionStatus === 'loading'}
-                    className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Open for {formatWikicoins(price)}
-                  </button>
-                )}
-              </div>
-            </section>
-          </div>
-        ) : null}
-      </div>
-    </TurnstileChallengeProvider>
+              )}
+            </div>
+          </section>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

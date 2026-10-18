@@ -41,16 +41,12 @@ export function showcaseFrameStyle(theme: ShowcaseTheme): React.CSSProperties {
 export function ProfileShowcaseComponent({
   showcase,
   isSelf,
-  onEdit,
   onPickSlot,
   onRemoveSlot,
   onRename,
 }: {
   showcase: ProfileShowcaseView;
   isSelf: boolean;
-  isUnlocking: boolean;
-  onEdit: () => void;
-  onUnlock: () => void;
   onPickSlot?: (slot: number) => void;
   onRemoveSlot?: (slot: number) => void;
   onRename?: (index: number, name: string) => Promise<void>;
@@ -73,11 +69,6 @@ export function ProfileShowcaseComponent({
       >
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-semibold text-white">Card showcase</h3>
-          {isSelf ? (
-            <button className="btn-ghost" onClick={onEdit}>
-              Appearance
-            </button>
-          ) : null}
         </div>
         <p className="text-xs text-slate-400">
           Stats and printing are saved when a card is pinned. One four-card gallery per 5,000
@@ -170,7 +161,7 @@ export function ProfileShowcaseComponent({
                       ) : isSelf ? (
                         <button
                           className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 text-slate-400 hover:border-emerald-400 hover:text-emerald-300"
-                          onClick={() => (onPickSlot ? onPickSlot(index) : onEdit())}
+                          onClick={() => onPickSlot?.(index)}
                           aria-label={`Choose card for showcase slot ${index + 1}`}
                         >
                           <Plus className="h-6 w-6" />

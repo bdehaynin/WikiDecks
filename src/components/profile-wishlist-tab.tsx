@@ -25,6 +25,7 @@ import {
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 import { EmptyState } from './empty-state';
+import { cardGridClassName } from './card-grid-size';
 
 export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf: boolean }) {
   const { notify } = useToast();
@@ -105,10 +106,14 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
         {cards.length} wanted card{cards.length === 1 ? '' : 's'}
         {isSelf ? ' — visible to players viewing your profile.' : null}
       </p>
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <ul className={cardGridClassName('medium')}>
         {cards.map((row) => (
           <li key={row.cardId} className="relative">
-            <WikiCard card={toDisplayCardFromWishlist(row)} />
+            <WikiCard
+              card={toDisplayCardFromWishlist(row)}
+              size="md"
+              gridDensity="medium"
+            />
             {isSelf ? (
               <button
                 type="button"
