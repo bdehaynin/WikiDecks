@@ -64,6 +64,13 @@ import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { PLAYER_AUCTION_SALE_EVENT, usePlayer } from './player-provider';
+import {
+  CardGridSizeControl,
+  cardContentSize,
+  cardGridClassName,
+  useCardGridSize,
+  type CardGridSize,
+} from './card-grid-size';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
@@ -178,6 +185,7 @@ export function MarketplaceView() {
   const setCoinsRef = useRef(setCoins);
   setCoinsRef.current = setCoins;
 
+  const [gridSize, setGridSize] = useCardGridSize();
   const [auctions, setAuctions] = useState<AuctionListing[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -399,7 +407,8 @@ export function MarketplaceView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
         <button
           type="button"
           onClick={() => {
@@ -502,10 +511,12 @@ export function MarketplaceView() {
               <span className="sr-only">Loading auctions</span>
             </div>
           ) : auctions.length > 0 ? (
-            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <ul className={cardGridClassName(gridSize)}>
               {auctions.map((auction) => (
                 <li key={auction.id} className="flex flex-col gap-2">
                   <WikiCard
+                    size={cardContentSize(gridSize)}
+                    gridDensity={gridSize}
                     card={toDisplayCardFromAuctionCard(auction.card)}
                     onSelect={() => setDetails(auction)}
                   />
@@ -530,6 +541,7 @@ export function MarketplaceView() {
 
       {tab === 'listings' ? (
         <MyListingsPanel
+          gridSize={gridSize}
           listings={myListings}
           pastSales={pastSales ?? []}
           view={listingView}
@@ -546,6 +558,7 @@ export function MarketplaceView() {
 
       {tab === 'bids' ? (
         <LiveBidsSection
+          gridSize={gridSize}
           bids={bids?.active ?? null}
           isLoading={bidsLoading}
           hasMore={Boolean(bids?.activeCursor)}
@@ -558,6 +571,7 @@ export function MarketplaceView() {
 
       {tab === 'won' ? (
         <WonBidsSection
+          gridSize={gridSize}
           bids={bids === null ? null : wonBids(bids)}
           isLoading={bidsLoading}
           hasMore={Boolean(bids?.historyCursor)}
@@ -569,6 +583,7 @@ export function MarketplaceView() {
 
       {tab === 'history' ? (
         <BidHistorySection
+          gridSize={gridSize}
           bids={bids?.history ?? null}
           isLoading={bidsLoading}
           hasMore={Boolean(bids?.historyCursor)}
@@ -773,6 +788,7 @@ function AuctionMeta({
 // ---------------------------------------------------------------------------
 
 function MyListingsPanel({
+  gridSize,
   listings,
   pastSales,
   view,
@@ -785,6 +801,7 @@ function MyListingsPanel({
   onCancel,
   onOpenDetails,
 }: {
+  gridSize: CardGridSize;
   listings: AuctionListing[];
   pastSales: AuctionListing[];
   view: 'active' | 'sales';
@@ -838,10 +855,12 @@ function MyListingsPanel({
           </span>
         </div>
       ) : showingSales && pastSales.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className={cardGridClassName(gridSize)}>
           {pastSales.map((auction) => (
             <li key={auction.id} className="flex flex-col gap-2">
               <WikiCard
+                size={cardContentSize(gridSize)}
+                gridDensity={gridSize}
                 card={toDisplayCardFromAuctionCard(auction.card)}
                 onSelect={() => onOpenDetails(auction)}
               />
@@ -856,10 +875,12 @@ function MyListingsPanel({
           ))}
         </ul>
       ) : !showingSales && listings.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className={cardGridClassName(gridSize)}>
           {listings.map((auction) => (
             <li key={auction.id} className="flex flex-col gap-2">
               <WikiCard
+                size={cardContentSize(gridSize)}
+                gridDensity={gridSize}
                 card={toDisplayCardFromAuctionCard(auction.card)}
                 onSelect={() => onOpenDetails(auction)}
               />
@@ -899,6 +920,7 @@ function BidsLoading() {
 }
 
 function LiveBidsSection({
+  gridSize,
   bids,
   isLoading,
   hasMore,
@@ -907,6 +929,7 @@ function LiveBidsSection({
   now,
   onOpenBid,
 }: {
+  gridSize: CardGridSize;
   bids: MyBid[] | null;
   isLoading: boolean;
   hasMore: boolean;
@@ -928,10 +951,15 @@ function LiveBidsSection({
   return (
     <div className="space-y-5">
       {bids && bids.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className={cardGridClassName(gridSize)}>
           {bids.map((bid) => (
             <li key={bid.auctionId} className="flex flex-col gap-2">
-              <WikiCard card={myBidFace(bid)} interactive={false} />
+              <WikiCard
+                card={myBidFace(bid)}
+                interactive={false}
+                size={cardContentSize(gridSize)}
+                gridDensity={gridSize}
+              />
               <div className="space-y-1.5">
                 <p className="truncate text-center text-xs text-slate-500">
                   Listed by <span className="text-slate-300">{bid.seller.username}</span> · ends in{' '}
@@ -974,6 +1002,7 @@ function LiveBidsSection({
 }
 
 function WonBidsSection({
+  gridSize,
   bids,
   isLoading,
   hasMore,
@@ -981,6 +1010,7 @@ function WonBidsSection({
   onLoadMore,
   onOpenDetails,
 }: {
+  gridSize: CardGridSize;
   bids: MyBid[] | null;
   isLoading: boolean;
   hasMore: boolean;
@@ -1001,10 +1031,15 @@ function WonBidsSection({
   return (
     <div className="space-y-5">
       {bids && bids.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className={cardGridClassName(gridSize)}>
           {bids.map((bid) => (
             <li key={bid.auctionId} className="flex flex-col gap-2">
-              <WikiCard card={myBidFace(bid)} onSelect={() => onOpenDetails(bid)} />
+              <WikiCard
+                card={myBidFace(bid)}
+                size={cardContentSize(gridSize)}
+                gridDensity={gridSize}
+                onSelect={() => onOpenDetails(bid)}
+              />
               <p className="text-center font-mono text-xs tabular-nums text-slate-400">
                 Won for <span className="text-amber-300">{formatNumber(bid.currentBid)}</span>
               </p>
@@ -1022,6 +1057,7 @@ function WonBidsSection({
 }
 
 function BidHistorySection({
+  gridSize,
   bids,
   isLoading,
   hasMore,
@@ -1029,6 +1065,7 @@ function BidHistorySection({
   onLoadMore,
   onOpenDetails,
 }: {
+  gridSize: CardGridSize;
   bids: MyBid[] | null;
   isLoading: boolean;
   hasMore: boolean;
@@ -1049,10 +1086,15 @@ function BidHistorySection({
   return (
     <div className="space-y-5">
       {bids && bids.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className={cardGridClassName(gridSize)}>
           {bids.map((bid) => (
             <li key={bid.auctionId} className="flex flex-col gap-2">
-              <WikiCard card={myBidFace(bid)} onSelect={() => onOpenDetails(bid)} />
+              <WikiCard
+                card={myBidFace(bid)}
+                size={cardContentSize(gridSize)}
+                gridDensity={gridSize}
+                onSelect={() => onOpenDetails(bid)}
+              />
               <p className="flex items-center justify-center gap-2 text-xs">
                 <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-400 ring-1 ring-inset ring-surface-border">
                   {bid.status === 'COMPLETED' ? (bid.winning ? 'Won' : 'Lost') : bid.status}

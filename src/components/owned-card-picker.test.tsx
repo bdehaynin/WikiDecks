@@ -92,4 +92,35 @@ describe('shared owned-card picker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear this slot' }));
     expect(clear).toHaveBeenCalledTimes(1);
   });
+  it('stacks duplicate copies when selling and shows how many you own', async () => {
+    collection.mockResolvedValue(
+      result([
+        card('copy-1', { id: 'einstein', displayTitle: 'Einstein' }),
+        card('copy-2', { id: 'einstein', displayTitle: 'Einstein' }),
+        card('copy-3', { id: 'einstein', displayTitle: 'Einstein' }),
+        card('solo', { id: 'turing', displayTitle: 'Turing' }),
+      ]),
+    );
+    const select = vi.fn();
+    render(<OwnedCardPicker forSale onClose={() => {}} onSelect={select} />);
+    const stack = await screen.findByRole('button', { name: 'Einstein' });
+    expect(screen.getAllByRole('button', { name: 'Einstein' })).toHaveLength(1);
+    expect(screen.getAllByTestId('copy-count').map((badge) => badge.textContent)).toEqual(['3']);
+    fireEvent.click(stack);
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({ userCardId: 'copy-1' }));
+  });
+
+  it('keeps every copy separate outside of selling and offers card sizes', async () => {
+    collection.mockResolvedValue(
+      result([
+        card('a', { id: 'x', displayTitle: 'Same' }),
+        card('b', { id: 'x', displayTitle: 'Same' }),
+      ]),
+    );
+    render(<OwnedCardPicker onClose={() => {}} onSelect={() => {}} />);
+    await screen.findAllByRole('button', { name: 'Same' });
+    expect(screen.getAllByRole('button', { name: 'Same' })).toHaveLength(2);
+    expect(screen.queryByTestId('copy-count')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Card size' })).toBeTruthy();
+  });
 });
