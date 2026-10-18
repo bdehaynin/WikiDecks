@@ -854,7 +854,7 @@ export function CardDetailsModal({
  * Bid rows are the escrow audit trail, so the table reads them directly:
  * username left, English timestamp middle, amount right.
  */
-function AuctionBidHistory({ auctionId }: { auctionId: string }) {
+export function AuctionBidHistory({ auctionId }: { auctionId: string }) {
   const [bids, setBids] = useState<AuctionBidView[] | null>(null);
   const [failed, setFailed] = useState(false);
 

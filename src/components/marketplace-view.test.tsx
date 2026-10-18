@@ -58,6 +58,16 @@ vi.mock('@/lib/api-client', () => {
     cancelAuction: vi.fn(),
     createAuction: vi.fn(),
     getAverageSalePrice: vi.fn().mockResolvedValue({ cardId: 'card-1', count: 0, average: 0 }),
+    getAuctionBids: vi.fn().mockResolvedValue({ auctionId: 'a1', bids: [] }),
+    getCatalogueArticleExtract: vi.fn().mockResolvedValue(''),
+    toDisplayCardFromAuctionCard: (card: Record<string, unknown>) => ({
+      ...card,
+      categories: [],
+      pageUrl: '',
+      isFavorite: false,
+      acquiredAt: null,
+      degraded: [],
+    }),
     getCollection: vi.fn(),
     getMarketHistory: vi.fn(),
     getMyBids: vi.fn(),
@@ -335,5 +345,56 @@ describe('MarketplaceView auction listing dialog', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
     await screen.findByText(/no matching cards/i);
     expect(screen.queryByRole('button', { name: /start auction/i })).toBeNull();
+  });
+});
+
+describe('Auction tiles and auction page', () => {
+  const auction = {
+    id: 'a1',
+    status: 'ACTIVE',
+    userCardId: 'uc-1',
+    startingBid: 10,
+    buyoutPrice: null,
+    currentBid: 0,
+    highestBidderId: null,
+    highestBidder: null,
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    createdAt: new Date().toISOString(),
+    bidsCount: 0,
+    seller: { id: 'u-other', username: 'Seller' },
+    isSeller: false,
+    isHighestBidder: false,
+    card: {
+      id: 'card-1',
+      wikiTitle: 'Albert_Einstein',
+      displayTitle: 'Albert Einstein',
+      snippet: 'Physicist',
+      extract: 'Physicist who developed relativity.',
+      imageUrl: null,
+      rarity: 'LEGENDARY',
+      rarityLabel: 'Legendary',
+      raritySlug: 'legendary',
+      atk: 10000,
+      def: 9302,
+      power: 19302,
+      pageviews: 1,
+    },
+  };
+
+  it('shows a compact tile without buttons and opens the auction page on click', async () => {
+    mockedList.mockResolvedValue({ auctions: [auction] } as never);
+    render(<MarketplaceView />);
+    const tile = await screen.findByRole('button', { name: /albert einstein/i });
+    expect(screen.getByText('Starting at')).toBeTruthy();
+    expect(screen.getByText(/sold by/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /bid|buy|cancel/i })).toBeNull();
+
+    fireEvent.click(tile);
+    expect(await screen.findByRole('button', { name: /back to the market/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Albert Einstein' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /place bid/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /back to the market/i }));
+    expect(await screen.findByRole('tab', { name: 'Market' })).toBeTruthy();
   });
 });
