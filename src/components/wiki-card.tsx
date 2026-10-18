@@ -560,24 +560,24 @@ export function WikiCard({
 
           <div
             ref={footerRef}
-            className="mt-auto flex shrink-0 items-center justify-between border-t border-black/15 bg-white/65 px-1 pb-0.5 pt-2 font-sans text-xs font-bold tabular-nums"
+            className="mt-auto flex shrink-0 items-center justify-between gap-2 px-0.5 pb-0.5 pt-2 text-xs font-extrabold tabular-nums"
           >
             <span
-              className="inline-flex items-center gap-1 text-slate-950"
+              className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-red-200 ring-1 ring-white/15 backdrop-blur-sm [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]"
               title={`Attack ${card.atk}`}
             >
-              <Swords className="h-3.5 w-3.5 text-red-700" aria-hidden strokeWidth={2.25} />
+              <Swords className="h-3.5 w-3.5 text-red-400" aria-hidden fill="currentColor" />
               {card.atk}
             </span>
             <span
-              className="inline-flex items-center gap-1 text-slate-950"
+              className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-sky-200 ring-1 ring-white/15 backdrop-blur-sm [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]"
               title={
                 card.indexedOnly
                   ? 'Defense is measured when card details are loaded'
                   : `Defense ${card.def}`
               }
             >
-              <Shield className="h-3.5 w-3.5 text-blue-700" aria-hidden strokeWidth={2.25} />
+              <Shield className="h-3.5 w-3.5 text-sky-400" aria-hidden fill="currentColor" />
               {card.indexedOnly ? '—' : card.def}
             </span>
           </div>
