@@ -22,15 +22,18 @@ import type { Prisma } from '@/generated/prisma/client';
 
 export interface SetCardView {
   cardId: string;
+  wikiTitle: string;
   displayTitle: string;
   imageUrl: string | null;
-  rarity: RarityTier;
-  rarityLabel: string;
+  /** Unknown until the full Wikipedia profile has been fetched and stored. */
+  rarity: RarityTier | null;
+  rarityLabel: string | null;
   raritySlug: string;
   atk: number;
   def: number;
   power: number;
   owned: boolean;
+  playable: boolean;
 }
 
 export interface CollectionSetView {
@@ -74,6 +77,7 @@ function toSetCard(
   });
   return {
     cardId: card.id,
+    wikiTitle: card.wikiTitle,
     displayTitle: card.displayTitle,
     imageUrl: art.url,
     rarity: card.rarity,
@@ -83,6 +87,7 @@ function toSetCard(
     def: card.def,
     power: computePower(card.atk, card.def, card.rarity),
     owned,
+    playable: true,
   };
 }
 
@@ -179,7 +184,7 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
 
 const SET_CARD_PAGE_SIZE = 60;
 
-function decodeSetCursor(raw: string | null): { pageviews: number; id: string } | null {
+function decodeSetCursor(raw: string | null): { pageviews: number; id: number } | null {
   if (!raw || raw.length > 256) return null;
   try {
     const value = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as {
@@ -189,9 +194,9 @@ function decodeSetCursor(raw: string | null): { pageviews: number; id: string } 
     if (
       typeof value.pageviews !== 'number' ||
       !Number.isSafeInteger(value.pageviews) ||
-      typeof value.id !== 'string' ||
-      value.id.length === 0 ||
-      value.id.length > 64
+      typeof value.id !== 'number' ||
+      !Number.isSafeInteger(value.id) ||
+      value.id <= 0
     ) {
       return null;
     }
@@ -220,30 +225,33 @@ export async function getCollectionSetCards(
   const search = options.search?.trim().slice(0, 80) ?? '';
   const cards = await prisma.$queryRaw<
     Array<{
-      id: string;
+      id: string | null;
+      pageId: number;
       displayTitle: string;
       imageUrl: string | null;
       customImageUrl: string | null;
       wikiTitle: string;
-      rarity: RarityTier;
-      atk: number;
-      def: number;
-      pageviews: number;
+      rarity: RarityTier | null;
+      atk: number | null;
+      def: number | null;
+      pageviews: number | null;
       owned: boolean;
     }>
   >`
-    SELECT c.id, c."displayTitle", c."imageUrl", c."customImageUrl", c."wikiTitle",
+    SELECT c.id, m.page_id AS "pageId",
+           COALESCE(c."displayTitle", m.wiki_title) AS "displayTitle",
+           c."imageUrl", c."customImageUrl", m.wiki_title AS "wikiTitle",
            c.rarity::text AS rarity, c.atk, c.def, c.pageviews,
            EXISTS (SELECT 1 FROM user_cards uc WHERE uc."cardId"=c.id AND uc."userId"=${userId}) AS owned
     FROM collection_set_state state
     JOIN collection_set_members m ON m.snapshot_id=state.active_snapshot_id AND m.set_title=${category}
-    JOIN cards c ON c."wikiTitle"=m.wiki_title
+    LEFT JOIN cards c ON c."wikiTitle"=m.wiki_title
     WHERE state.id=1
       AND (${options.rarity ?? null}::text IS NULL OR c.rarity::text=${options.rarity ?? null})
-      AND (${search}='' OR c."displayTitle" ILIKE ('%' || ${search} || '%') OR c."wikiTitle" ILIKE ('%' || ${search} || '%'))
-      AND (${cursor?.pageviews ?? null}::int IS NULL OR c.pageviews < ${cursor?.pageviews ?? null}
-        OR (c.pageviews=${cursor?.pageviews ?? null} AND c.id < ${cursor?.id ?? ''}))
-    ORDER BY c.pageviews DESC, c.id DESC
+      AND (${search}='' OR COALESCE(c."displayTitle", m.wiki_title) ILIKE ('%' || ${search} || '%') OR m.wiki_title ILIKE ('%' || ${search} || '%'))
+      AND (${cursor?.pageviews ?? null}::int IS NULL OR COALESCE(c.pageviews, 0) < ${cursor?.pageviews ?? null}
+        OR (COALESCE(c.pageviews, 0)=${cursor?.pageviews ?? null} AND m.page_id < ${cursor?.id ?? 0}))
+    ORDER BY COALESCE(c.pageviews, 0) DESC, m.page_id DESC
     LIMIT ${SET_CARD_PAGE_SIZE + 1}
   `;
   const hasMore = cards.length > SET_CARD_PAGE_SIZE;
@@ -251,13 +259,30 @@ export async function getCollectionSetCards(
   const last = page.at(-1);
   const nextCursor =
     hasMore && last
-      ? Buffer.from(JSON.stringify({ pageviews: last.pageviews, id: last.id }), 'utf8').toString(
+      ? Buffer.from(JSON.stringify({ pageviews: last.pageviews ?? 0, id: last.pageId }), 'utf8').toString(
           'base64url',
         )
       : null;
 
   return {
-    cards: page.map((card) => toSetCard(card, card.owned)),
+    cards: page.map((card) =>
+      card.id
+        ? toSetCard({ ...card, id: card.id, rarity: card.rarity!, atk: card.atk!, def: card.def! }, card.owned)
+        : {
+            cardId: `wiki-page-${card.pageId}`,
+            wikiTitle: card.wikiTitle,
+            displayTitle: card.displayTitle,
+            imageUrl: null,
+            rarity: null,
+            rarityLabel: null,
+            raritySlug: '',
+            atk: 0,
+            def: 0,
+            power: 0,
+            owned: false,
+            playable: false,
+          },
+    ),
     nextCursor,
   };
 }

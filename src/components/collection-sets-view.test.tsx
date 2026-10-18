@@ -6,12 +6,14 @@ import { CollectionSetsView } from './collection-sets-view';
 
 const mocks = vi.hoisted(() => ({
   claimSetReward: vi.fn(),
+  discoverCard: vi.fn(),
   errorMessage: vi.fn((_cause: unknown, fallback: string) => fallback),
   listCollectionSetCards: vi.fn(),
   listCollectionSets: vi.fn(),
   wantCollectionMissingCards: vi.fn(),
   notify: vi.fn(),
   setCoins: vi.fn(),
+  toDisplayCard: vi.fn((card: { displayTitle: string }) => card),
 }));
 
 vi.mock('next-auth/react', () => ({
@@ -30,10 +32,17 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('@/lib/api-client', () => ({
   claimSetReward: mocks.claimSetReward,
+  discoverCard: mocks.discoverCard,
   errorMessage: mocks.errorMessage,
   listCollectionSetCards: mocks.listCollectionSetCards,
   listCollectionSets: mocks.listCollectionSets,
+  toDisplayCard: mocks.toDisplayCard,
   wantCollectionMissingCards: mocks.wantCollectionMissingCards,
+}));
+vi.mock('./cards/card-details-modal', () => ({
+  CardDetailsModal: ({ card }: { card: { displayTitle: string } }) => (
+    <div role="dialog" aria-label="Card details">{card.displayTitle}</div>
+  ),
 }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ setCoins: mocks.setCoins }) }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
@@ -72,6 +81,7 @@ beforeEach(() => {
     cards: [
       {
         cardId: 'c-1',
+        wikiTitle: 'Atom',
         displayTitle: 'Atom',
         imageUrl: null,
         rarity: 'COMMON',
@@ -81,9 +91,11 @@ beforeEach(() => {
         def: 10,
         power: 20,
         owned: false,
+        playable: true,
       },
       {
         cardId: 'c-2',
+        wikiTitle: 'Zinc',
         displayTitle: 'Zinc',
         imageUrl: null,
         rarity: 'RARE',
@@ -93,6 +105,7 @@ beforeEach(() => {
         def: 10,
         power: 30,
         owned: true,
+        playable: true,
       },
     ],
     nextCursor: null,
@@ -137,6 +150,42 @@ describe('CollectionSetsView popup checklist', () => {
     expect(items[0]?.textContent).toContain('Owned');
     expect(items[1]?.textContent).toContain('Atom');
     expect(items[1]?.textContent).toContain('Missing');
+  });
+
+  it('shows unloaded members as clickable placeholders and persists them on demand', async () => {
+    mocks.listCollectionSetCards.mockResolvedValueOnce({
+      cards: [
+        {
+          cardId: 'wiki-page-123',
+          wikiTitle: 'New Wikipedia Topic',
+          displayTitle: 'New Wikipedia Topic',
+          imageUrl: null,
+          rarity: null,
+          rarityLabel: null,
+          raritySlug: '',
+          atk: 0,
+          def: 0,
+          power: 0,
+          owned: false,
+          playable: false,
+        },
+      ],
+      nextCursor: null,
+    });
+    mocks.discoverCard.mockResolvedValue({ card: { displayTitle: 'New Wikipedia Topic' }, created: true });
+
+    render(<CollectionSetsView />);
+    await screen.findByText('Pantheons of the World');
+    fireEvent.click(screen.getByRole('button', { name: /Pantheons of the World/ }));
+    const loadButton = await screen.findByRole('button', {
+      name: 'Load New Wikipedia Topic from Wikipedia',
+    });
+    expect(screen.getByText('Not playable yet · rarity loads with details')).toBeTruthy();
+
+    fireEvent.click(loadButton);
+    await waitFor(() => expect(mocks.discoverCard).toHaveBeenCalledWith('New Wikipedia Topic'));
+    expect(await screen.findByRole('dialog', { name: 'Card details' })).toBeTruthy();
+    expect(mocks.listCollectionSetCards).toHaveBeenCalledTimes(2);
   });
 
   it('adds all missing set cards with one category request, independent of the popup', async () => {

@@ -103,6 +103,7 @@ describe('collection set browsing', () => {
     mockedQueryRaw.mockResolvedValue(
       Array.from({ length: 61 }, (_, index) => ({
         id: `card-${index}`,
+        pageId: index + 1,
         displayTitle: `Card ${index}`,
         imageUrl: null,
         customImageUrl: null,
@@ -115,7 +116,7 @@ describe('collection set browsing', () => {
       })) as never,
     );
 
-    const cursor = Buffer.from(JSON.stringify({ pageviews: 900, id: 'card-99' })).toString(
+    const cursor = Buffer.from(JSON.stringify({ pageviews: 900, id: 99 })).toString(
       'base64url',
     );
     const result = await getCollectionSetCards('owner', {
@@ -132,7 +133,47 @@ describe('collection set browsing', () => {
     expect(query).toContain('collection_set_members');
     expect(query).toContain('ILIKE');
     expect(query).toContain('c.pageviews');
+    expect(query).toContain('LEFT JOIN cards');
     expect(query).toContain('LIMIT');
+  });
+
+  it('returns set members without playable cards as title-only placeholders', async () => {
+    mockedQueryRaw.mockResolvedValue([
+      {
+        id: null,
+        pageId: 987,
+        displayTitle: 'Unloaded Wikipedia Article',
+        imageUrl: null,
+        customImageUrl: null,
+        wikiTitle: 'Unloaded Wikipedia Article',
+        rarity: null,
+        atk: null,
+        def: null,
+        pageviews: null,
+        owned: false,
+      },
+    ] as never);
+
+    const result = await getCollectionSetCards('owner', {
+      category: 'Pantheons of the World',
+    });
+
+    expect(result.cards).toEqual([
+      {
+        cardId: 'wiki-page-987',
+        wikiTitle: 'Unloaded Wikipedia Article',
+        displayTitle: 'Unloaded Wikipedia Article',
+        imageUrl: null,
+        rarity: null,
+        rarityLabel: null,
+        raritySlug: '',
+        atk: 0,
+        def: 0,
+        power: 0,
+        owned: false,
+        playable: false,
+      },
+    ]);
   });
 
   it('rejects malformed cursors before querying the catalogue', async () => {

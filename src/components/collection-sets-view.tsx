@@ -27,9 +27,11 @@ import { Award, Check, Heart, Layers, Loader2, LogIn, Search } from 'lucide-reac
 
 import {
   claimSetReward,
+  discoverCard,
   errorMessage,
   listCollectionSetCards,
   listCollectionSets,
+  toDisplayCard,
   wantCollectionMissingCards,
   type SetCardView,
   type CollectionSetView,
@@ -37,6 +39,7 @@ import {
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { rarityRank, type RarityTier } from '@/lib/scoring';
+import type { DisplayCard } from '@/lib/card-types';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -45,12 +48,13 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import { ModalShell } from './modal-shell';
 import { RarityFilters } from './rarity-filters';
+import { CardDetailsModal } from './cards/card-details-modal';
 
 /** Owned first, then rarest-to-commonest, then alphabetical by title. */
 function sortSetCards(cards: SetCardView[]): SetCardView[] {
   return [...cards].sort((a, b) => {
     if (a.owned !== b.owned) return a.owned ? -1 : 1;
-    const rarityDelta = rarityRank(b.rarity as RarityTier) - rarityRank(a.rarity as RarityTier);
+    const rarityDelta = (b.rarity ? rarityRank(b.rarity) : -1) - (a.rarity ? rarityRank(a.rarity) : -1);
     if (rarityDelta !== 0) return rarityDelta;
     return a.displayTitle.localeCompare(b.displayTitle);
   });
@@ -63,7 +67,7 @@ const AUTO_LOAD_PAGES = 8;
 
 export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all' }) {
   const { data: session, status } = useSession();
-  const { setCoins } = usePlayer();
+  const { setCoins, isPro } = usePlayer();
   const { notify } = useToast();
 
   const [sets, setSets] = useState<CollectionSetView[]>([]);
@@ -318,7 +322,14 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
         })}
       </ul>
 
-      {open ? <SetCardsPopup set={open} onClose={() => setOpen(null)} /> : null}
+      {open ? (
+        <SetCardsPopup
+          set={open}
+          isPro={isPro}
+          onClose={() => setOpen(null)}
+          onDiscovered={() => void refresh()}
+        />
+      ) : null}
     </div>
   );
 }
@@ -328,13 +339,26 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
  * rest silhouetted. Auto-loads several pages up front so the owned-first
  * sort reflects the whole set rather than just the first page.
  */
-function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () => void }) {
+function SetCardsPopup({
+  set,
+  isPro,
+  onClose,
+  onDiscovered,
+}: {
+  set: CollectionSetView;
+  isPro: boolean;
+  onClose: () => void;
+  onDiscovered: () => void;
+}) {
   const [cards, setCards] = useState<SetCardView[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [discovering, setDiscovering] = useState<string | null>(null);
+  const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const requestVersion = useRef(0);
 
   const load = useCallback(
@@ -374,11 +398,30 @@ function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () =
 
   const sorted = sortSetCards(cards);
 
+  async function loadCard(wikiTitle: string) {
+    if (discovering) return;
+    setDiscovering(wikiTitle);
+    setError(null);
+    try {
+      const result = await discoverCard(wikiTitle);
+      setDetails(toDisplayCard(result.card));
+      await load(null, false);
+      onDiscovered();
+    } catch (cause) {
+      setError(errorMessage(cause, `Could not load ${wikiTitle} from Wikipedia.`));
+    } finally {
+      setDiscovering(null);
+    }
+  }
+
   return (
     <ModalShell title={set.category} onClose={onClose} wide>
       <div className="space-y-3">
         <p className="font-mono text-xs tabular-nums text-slate-400">
-          {set.owned} / {set.total} collected · {set.available} currently playable · {set.percent}%
+          {set.owned} / {set.total} collected · {set.percent}%
+        </p>
+        <p className="text-xs text-slate-500">
+          Missing catalog entries appear as placeholders. Select one to fetch its details and rarity from Wikipedia and add it to the catalog.
         </p>
         <label className="relative block">
           <Search
@@ -401,6 +444,12 @@ function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () =
           label="Filter this collection by rarity"
         />
 
+        {error ? (
+          <p role="alert" className="rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-200">
+            {error}
+          </p>
+        ) : null}
+
         {isLoading ? (
           <div className="flex items-center gap-2 py-8 text-sm text-slate-400" aria-busy="true">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -413,9 +462,11 @@ function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () =
                 key={card.cardId}
                 className={cn(
                   'flex min-w-0 items-center gap-3 rounded-lg p-2.5 ring-1 ring-inset',
-                  card.owned
-                    ? 'bg-surface-sunken ring-surface-border'
-                    : 'ring-surface-border/70 bg-black/30',
+                  !card.playable
+                    ? 'border-l-2 border-slate-500/60 bg-gradient-to-r from-slate-500/10 to-surface-sunken ring-surface-border/70'
+                    : card.owned
+                      ? 'bg-surface-sunken ring-surface-border'
+                      : 'ring-surface-border/70 bg-black/30',
                 )}
               >
                 {card.imageUrl ? (
@@ -438,27 +489,49 @@ function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () =
                     ?
                   </span>
                 )}
-                <span className="min-w-0 flex-1">
-                  <span
-                    className={cn(
-                      'block truncate text-xs font-medium',
-                      card.owned ? 'text-ink-body' : 'text-slate-500',
-                    )}
-                  >
-                    {card.displayTitle}
-                  </span>
-                  <span className="mt-1 flex items-center gap-2">
-                    <RarityBadge rarity={card.rarity as RarityTier} />
-                    <span className="font-mono text-[10px] tabular-nums text-slate-500">
-                      {card.power} power
+                {card.playable ? (
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={cn(
+                        'block truncate text-xs font-medium',
+                        card.owned ? 'text-ink-body' : 'text-slate-500',
+                      )}
+                    >
+                      {card.displayTitle}
+                    </span>
+                    <span className="mt-1 flex items-center gap-2">
+                      {card.rarity ? <RarityBadge rarity={card.rarity} /> : null}
+                      <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                        {card.power} power
+                      </span>
                     </span>
                   </span>
-                </span>
-                {card.owned ? (
-                  <span className="shrink-0 text-[11px] font-medium text-emerald-300">Owned</span>
                 ) : (
-                  <span className="shrink-0 text-[11px] font-medium text-slate-500">Missing</span>
+                  <button
+                    type="button"
+                    onClick={() => void loadCard(card.wikiTitle)}
+                    disabled={discovering !== null}
+                    aria-label={`${discovering === card.wikiTitle ? 'Loading' : 'Load'} ${card.displayTitle} from Wikipedia`}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-semibold text-ink-body">{card.displayTitle}</span>
+                      <span className="mt-1 block text-[10px] text-slate-500">Not playable yet · rarity loads with details</span>
+                    </span>
+                    <span className="shrink-0 text-[11px] font-medium text-emerald-300">
+                      {discovering === card.wikiTitle ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                      ) : (
+                        'Load card'
+                      )}
+                    </span>
+                  </button>
                 )}
+                {card.playable && card.owned ? (
+                  <span className="shrink-0 text-[11px] font-medium text-emerald-300">Owned</span>
+                ) : card.playable ? (
+                  <span className="shrink-0 text-[11px] font-medium text-slate-500">Missing</span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -478,6 +551,15 @@ function SetCardsPopup({ set, onClose }: { set: CollectionSetView; onClose: () =
           </button>
         ) : null}
       </div>
+      {details ? (
+        <CardDetailsModal
+          card={details}
+          owner={null}
+          isPro={isPro}
+          onClose={() => setDetails(null)}
+          onChanged={() => void load(null, false)}
+        />
+      ) : null}
     </ModalShell>
   );
 }

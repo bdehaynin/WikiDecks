@@ -1631,14 +1631,17 @@ export function getLeaderboard(): Promise<LeaderboardResponse> {
 
 export interface SetCardView {
   cardId: string;
+  wikiTitle: string;
   displayTitle: string;
   imageUrl: string | null;
-  rarity: RarityTier;
-  rarityLabel: string;
+  /** Null until a placeholder has been fetched from Wikipedia. */
+  rarity: RarityTier | null;
+  rarityLabel: string | null;
   atk: number;
   def: number;
   power: number;
   owned: boolean;
+  playable: boolean;
 }
 
 export interface CollectionSetView {
