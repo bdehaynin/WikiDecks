@@ -23,7 +23,7 @@ import { CardFavoriteButton } from './cards/card-favorite-button';
  * Saturated pastel skins per tier: the frame carries a strong saturated
  * border and the code pill a deep tone of the same hue. The body tint shows
  * only while the tier's PNG background (see `lib/card-backgrounds.ts`)
- * loads - text always renders white-on-scrim. Common runs cool mint; heat
+ * loads - text renders in dark ink straight on the artwork. Common runs cool mint; heat
  * climbs the ladder to the Legendary gold edge.
  */
 const CARD_SKIN: Record<RarityTier, CardSkin> = {
@@ -498,14 +498,13 @@ export function WikiCard({
         data-testid="card-body"
         className="absolute inset-x-0 bottom-0 top-[45%] z-20 flex flex-col"
       >
-        <div aria-hidden data-testid="card-body-scrim" className="absolute inset-0 bg-black/55" />
         <div
           ref={bodyContentRef}
           className="relative flex min-h-0 flex-1 flex-col px-2.5 pb-2.5 pt-1.5"
         >
           <h3
             ref={titleRef}
-            className="line-clamp-2 shrink-0 text-center text-sm font-bold leading-snug text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]"
+            className="line-clamp-2 shrink-0 text-center text-sm font-bold leading-snug text-slate-900"
           >
             {card.displayTitle}
           </h3>
@@ -513,19 +512,21 @@ export function WikiCard({
             <p
               ref={excerptRef}
               className={cn(
-                'mt-1 line-clamp-1 min-h-0 flex-1 overflow-hidden px-0.5 text-left text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]',
+                'mt-1 line-clamp-1 min-h-0 flex-1 overflow-hidden px-0.5 text-left text-slate-800',
                 gridDensity === 'medium'
                   ? 'text-[11px] leading-[1.4] sm:text-xs'
                   : 'text-xs leading-[1.45] sm:text-[13px]',
               )}
-              style={{ WebkitLineClamp: excerptLines }}
+              // maxHeight in line units guarantees whole lines even where the
+              // line-clamp box is not applied to a flex item.
+              style={{ WebkitLineClamp: excerptLines, maxHeight: `${excerptLines}lh` }}
             >
               {detailExcerpt}
             </p>
           ) : bodyText ? (
             <p
               className={cn(
-                'mt-0.5 min-h-0 overflow-hidden px-0.5 text-left text-[11px] leading-snug text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]',
+                'mt-0.5 min-h-0 overflow-hidden px-0.5 text-left text-[11px] leading-snug text-slate-800',
                 titleTall ? 'line-clamp-2' : 'line-clamp-3',
               )}
             >
@@ -553,24 +554,32 @@ export function WikiCard({
 
           <div
             ref={footerRef}
-            className="mt-auto flex shrink-0 items-center justify-between gap-2 px-0.5 pb-0.5 pt-2 text-xs font-extrabold tabular-nums"
+            className={cn(
+              'mt-auto flex shrink-0 items-center justify-between border-t border-black/20 px-0.5 pb-0.5 pt-2 font-bold tabular-nums text-slate-900',
+              gridDensity === 'small' ? 'text-[10px]' : 'text-xs',
+            )}
           >
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-red-200 ring-1 ring-white/15 backdrop-blur-sm [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]"
-              title={`Attack ${card.atk}`}
-            >
-              <Swords className="h-3.5 w-3.5 text-red-400" aria-hidden fill="currentColor" />
+            <span className="inline-flex items-center gap-1" title={`Attack ${card.atk}`}>
+              <Swords
+                className={cn(gridDensity === 'small' ? 'h-3 w-3' : 'h-3.5 w-3.5', 'text-red-700')}
+                aria-hidden
+                strokeWidth={2.25}
+              />
               {card.atk}
             </span>
             <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-sky-200 ring-1 ring-white/15 backdrop-blur-sm [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]"
+              className="inline-flex items-center gap-1"
               title={
                 card.indexedOnly
                   ? 'Defense is measured when card details are loaded'
                   : `Defense ${card.def}`
               }
             >
-              <Shield className="h-3.5 w-3.5 text-sky-400" aria-hidden fill="currentColor" />
+              <Shield
+                className={cn(gridDensity === 'small' ? 'h-3 w-3' : 'h-3.5 w-3.5', 'text-blue-700')}
+                aria-hidden
+                strokeWidth={2.25}
+              />
               {card.indexedOnly ? '—' : card.def}
             </span>
           </div>

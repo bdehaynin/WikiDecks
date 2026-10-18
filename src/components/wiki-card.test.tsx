@@ -199,17 +199,17 @@ describe('WikiCard detail size', () => {
 });
 
 describe('WikiCard collection face details', () => {
-  it('places colored user tags above the stat chips with colored icons', () => {
+  it('places colored user tags above plain stat values with colored icons', () => {
     render(<WikiCard card={testCard()} tags={['History']} tagColors={{ history: '#f59e0b' }} />);
     const tag = screen.getByText('History');
     const attack = screen.getByTitle('Attack 80');
     const defense = screen.getByTitle('Defense 127');
     expect(tag.parentElement?.getAttribute('aria-label')).toBe('Card tags');
     expect(tag.parentElement?.nextElementSibling).toBe(attack.parentElement);
-    expect(attack.className).toContain('rounded-full');
-    expect(attack.querySelector('svg')?.className.baseVal).toContain('text-red-400');
-    expect(defense.className).toContain('rounded-full');
-    expect(defense.querySelector('svg')?.className.baseVal).toContain('text-sky-400');
+    expect(attack.className).not.toContain('rounded-full');
+    expect(attack.querySelector('svg')?.className.baseVal).toContain('text-red-700');
+    expect(defense.className).not.toContain('rounded-full');
+    expect(defense.querySelector('svg')?.className.baseVal).toContain('text-blue-700');
   });
 });
 

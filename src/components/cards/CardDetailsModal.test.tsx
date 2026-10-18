@@ -743,7 +743,7 @@ describe('card variants', () => {
     expect(screen.queryByTestId('variant-full-art')).toBeNull();
     expect(screen.queryByTestId('full-art-scrim')).toBeNull();
     expect(screen.getByTestId('card-backplate')).toBeDefined();
-    expect(screen.getByTestId('card-body-scrim')).toBeDefined();
+    expect(screen.queryByTestId('card-body-scrim')).toBeNull();
     expect(screen.queryByTestId('shiny-foil')).toBeNull();
   });
 
@@ -802,12 +802,12 @@ describe('card variants', () => {
 });
 
 describe('card backgrounds', () => {
-  it('paints the zoomed backplate under the face with a contrast scrim', () => {
+  it('paints the zoomed backplate under the face without darkening it', () => {
     render(<WikiCard card={{ ...testCard(), rarity: 'ULTRA_RARE', rarityLabel: 'Ultra Rare' }} />);
     const backplate = screen.getByTestId('card-backplate');
     expect(backplate.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.png');
     expect(backplate.className).toMatch(/scale-\[1\.8\]/);
-    expect(screen.getByTestId('card-body-scrim')).toBeDefined();
+    expect(screen.queryByTestId('card-body-scrim')).toBeNull();
   });
 
   it('maps every rarity to its own asset', () => {
