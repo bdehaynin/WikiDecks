@@ -243,8 +243,12 @@ export function PackCarousel({
     // card (see `app/pack/page.tsx`), which now provides the glow/split
     // backdrop for the whole stage, not just this strip. `flex-1` lets the
     // track grow into whatever room the page has beyond the header and the
-    // selected-pack panel below, instead of a guessed fixed height.
-    <div className="relative flex min-h-0 flex-1 flex-col" role="group" aria-label="Choose a booster">
+    // selected-pack panel below, instead of a guessed fixed height. No
+    // `min-h-0` here deliberately: this root must stay free to size itself
+    // off the track's own min-height below it, or the track (which refuses
+    // to shrink past its min-height) spills out past a too-short parent
+    // and overlaps whatever comes after it instead of pushing it down.
+    <div className="relative flex flex-1 flex-col" role="group" aria-label="Choose a booster">
       {items.length === 0 ? null : (
         <>
           <div
