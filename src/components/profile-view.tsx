@@ -47,7 +47,7 @@ import { UserAvatar } from './user-avatar';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
-import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
+import { ProfileShowcaseComponent } from './profile-showcase';
 import { OwnedCardPicker } from './owned-card-picker';
 import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
 
@@ -77,10 +77,8 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const [isRemoving, setIsRemoving] = useState(false);
   const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
 
-  // Showcase curation (self only): edit modal over the frame, coin unlocks
-  // for extra slots. Public visitors see the same frame read-only.
+  // Showcase curation (self only); public visitors see the same frame read-only.
   const [showcaseSlot, setShowcaseSlot] = useState<number | null>(null);
-  const [showcaseEditing, setShowcaseEditing] = useState(false);
   const [isSavingShowcase, setIsSavingShowcase] = useState(false);
 
   // Public profiles split into tabs; the self view keeps its single scroll.
@@ -178,7 +176,6 @@ export function ProfileView({ userId }: { userId: string | null }) {
           : 'Showcase saved.',
         'success',
       );
-      setShowcaseEditing(false);
       setShowcaseSlot(null);
       await load();
     } catch (cause) {
@@ -417,12 +414,9 @@ export function ProfileView({ userId }: { userId: string | null }) {
           <ProfileShowcaseComponent
             showcase={profile.showcase}
             isSelf={isSelf}
-            isUnlocking={false}
             onPickSlot={(slot) => {
               if (!isSavingShowcase) setShowcaseSlot(slot);
             }}
-            onEdit={() => setShowcaseEditing(true)}
-            onUnlock={() => {}}
             onRemoveSlot={(slot) => {
               const picks = Array.from({ length: profile.showcase.slots }, () => '');
               profile.showcase.cards.forEach((c, i) => {
@@ -535,14 +529,6 @@ export function ProfileView({ userId }: { userId: string | null }) {
           onClose={() => setShowcaseSlot(null)}
           onSelect={(card) => pickShowcaseCard(card.userCardId)}
           onClear={() => pickShowcaseCard('')}
-        />
-      ) : null}
-      {isSelf && showcaseEditing ? (
-        <ProfileShowcaseEditModal
-          showcase={profile.showcase}
-          onSave={(cardIds, themeId) => void saveShowcase(cardIds, themeId)}
-          isSaving={isSavingShowcase}
-          onClose={() => setShowcaseEditing(false)}
         />
       ) : null}
     </div>

@@ -43,11 +43,9 @@ describe('profile showcase card presentation', () => {
       <ProfileShowcaseComponent
         showcase={showcase}
         isSelf={false}
-        isUnlocking={false}
-        onEdit={() => {}}
-        onUnlock={() => {}}
       />,
     );
+    expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
     expect(screen.getByText('Series of water waves')).toBeTruthy();
     expect(screen.getByTestId('card-backplate')).toBeTruthy();
     expect(container.querySelector('article')?.className).toContain('aspect-[5/7]');
@@ -68,9 +66,6 @@ it('opens the clicked empty slot and preserves a later occupied slot', () => {
         cards: showcase.cards.map((card) => ({ ...card, slotIndex: 2 })),
       }}
       isSelf
-      isUnlocking={false}
-      onEdit={() => {}}
-      onUnlock={() => {}}
       onPickSlot={pick}
     />,
   );
