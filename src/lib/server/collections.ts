@@ -35,6 +35,9 @@ export interface SetCardView {
 
 export interface CollectionSetView {
   category: string;
+  description: string;
+  targetCount: number;
+  difficultyTier: 'Medium' | 'Large' | 'Apex';
   owned: number;
   total: number;
   available: number;
@@ -96,6 +99,9 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
     prisma.$queryRaw<
       Array<{
         category: string;
+        description: string;
+        targetCount: number;
+        difficultyTier: 'Medium' | 'Large' | 'Apex';
         rarity: RarityTier | null;
         total: number;
         available: number;
@@ -103,6 +109,9 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
       }>
     >`
       SELECT d.title AS category,
+             d.description,
+             d.target_count::int AS "targetCount",
+             d.difficulty_tier AS "difficultyTier",
              c.rarity::text AS rarity,
              d.member_count::int AS total,
              COUNT(DISTINCT c.id)::int AS available,
@@ -114,7 +123,7 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
       LEFT JOIN cards c ON c."wikiTitle" = m.wiki_title
       LEFT JOIN user_cards uc ON uc."cardId" = c.id AND uc."userId" = ${userId}
       WHERE state.id = 1
-      GROUP BY d.title, d.member_count, c.rarity
+      GROUP BY d.title, d.description, d.target_count, d.difficulty_tier, d.member_count, c.rarity
     `,
     prisma.categoryRewardClaim.findMany({
       where: { userId },
@@ -143,6 +152,9 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
       const claimedAt = claimedBy.get(category) ?? null;
       return {
         category,
+        description: members[0]?.description ?? '',
+        targetCount: members[0]?.targetCount ?? 0,
+        difficultyTier: members[0]?.difficultyTier ?? 'Medium',
         owned: progress.owned,
         total: progress.total,
         available,

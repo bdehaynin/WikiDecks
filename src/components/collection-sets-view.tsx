@@ -186,7 +186,10 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
 
   const query = search.trim().toLocaleLowerCase();
   const visibleSets = scoped.filter(
-    (set) => !query || set.category.toLocaleLowerCase().includes(query),
+    (set) =>
+      !query ||
+      set.category.toLocaleLowerCase().includes(query) ||
+      set.description.toLocaleLowerCase().includes(query),
   );
 
   return (
@@ -228,15 +231,23 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 aria-label={`${set.category}: view ${set.owned} of ${set.total} cards, ${set.percent}% complete`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-white">
-                    {set.category}
-                  </h2>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-base font-semibold text-white">{set.category}</h2>
+                    <span className="mt-1 inline-flex rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                      {set.difficultyTier}
+                    </span>
+                    {set.description ? (
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-400">
+                        {set.description}
+                      </p>
+                    ) : null}
+                  </div>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-300 ring-1 ring-inset ring-amber-400/30">
                     <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                     {formatNumber(set.reward)}
                   </span>
                 </div>
-                <p className="mt-1 font-mono text-xs tabular-nums text-slate-400">
+                <p className="mt-2 font-mono text-xs tabular-nums text-slate-400">
                   View {set.owned} / {set.total} cards · {set.percent}%
                 </p>
                 <p className="mt-1 text-xs text-slate-500">

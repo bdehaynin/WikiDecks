@@ -889,12 +889,15 @@ model CollectionSetState {
 }
 
 model CollectionSetDefinition {
-  snapshotId  String                @map("snapshot_id") @db.VarChar(32)
-  title       String                @db.VarChar(255)
-  family      String                @db.VarChar(80)
-  memberCount Int                   @map("member_count")
-  snapshot    CollectionSetSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
-  members     CollectionSetMember[]
+  snapshotId     String                @map("snapshot_id") @db.VarChar(32)
+  title          String                @db.VarChar(255)
+  family         String                @db.VarChar(80)
+  memberCount    Int                   @map("member_count")
+  description    String                @default("") @db.Text
+  targetCount    Int                   @default(0) @map("target_count")
+  difficultyTier String                @default("Medium") @map("difficulty_tier") @db.VarChar(12)
+  snapshot       CollectionSetSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  members        CollectionSetMember[]
 
   @@id([snapshotId, title])
   @@index([snapshotId, family])

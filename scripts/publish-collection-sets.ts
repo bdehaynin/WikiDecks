@@ -26,6 +26,9 @@ const manifestSchema = z.object({
       title: z.string().min(1).max(255),
       family: z.string().min(1).max(80),
       memberCount: z.number().int().min(20).max(100_000),
+      description: z.string().default(''),
+      targetCount: z.number().int().min(0).max(100_000).default(0),
+      difficultyTier: z.enum(['Medium', 'Large', 'Apex']).default('Medium'),
     }),
   ),
 });
@@ -109,16 +112,20 @@ async function main() {
       ],
     );
     await client.query(
-      `INSERT INTO collection_set_definitions(snapshot_id,title,family,member_count)
-       SELECT $1,s.title,s.family,s.member_count FROM jsonb_to_recordset($2::jsonb) AS s(title text,family text,member_count int)
+      `INSERT INTO collection_set_definitions(snapshot_id,title,family,member_count,description,target_count,difficulty_tier)
+       SELECT $1,s.title,s.family,s.member_count,s.description,s.target_count,s.difficulty_tier
+       FROM jsonb_to_recordset($2::jsonb) AS s(title text,family text,member_count int,description text,target_count int,difficulty_tier text)
        ON CONFLICT(snapshot_id,title) DO NOTHING`,
       [
         snapshotId,
         JSON.stringify(
-          manifest.sets.map(({ title, family, memberCount }) => ({
+          manifest.sets.map(({ title, family, memberCount, description, targetCount, difficultyTier }) => ({
             title,
             family,
             member_count: memberCount,
+            description,
+            target_count: targetCount,
+            difficulty_tier: difficultyTier,
           })),
         ),
       ],

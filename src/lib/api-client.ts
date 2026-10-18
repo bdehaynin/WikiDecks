@@ -1643,6 +1643,9 @@ export interface SetCardView {
 
 export interface CollectionSetView {
   category: string;
+  description: string;
+  targetCount: number;
+  difficultyTier: 'Medium' | 'Large' | 'Apex';
   owned: number;
   total: number;
   available: number;

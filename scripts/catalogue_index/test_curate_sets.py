@@ -1,10 +1,74 @@
 import sqlite3
 import unittest
+import json
+from collections import Counter
+from pathlib import Path
 
 from .curate_sets import CURATED, curated_definitions, direct_set_members, thematic_members
 
 
 class CuratedSetTests(unittest.TestCase):
+    def test_generated_set_concepts_have_unique_names_and_valid_schema(self):
+        concepts = json.loads(
+            (Path(__file__).parents[2] / "data" / "collection-set-concepts.en.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(len(concepts), 158)
+        self.assertEqual(len({concept["setName"] for concept in concepts}), len(concepts))
+        self.assertEqual(
+            Counter(concept["tier"] for concept in concepts),
+            {"Medium": 80, "Large": 56, "Apex": 22},
+        )
+        for concept in concepts:
+            self.assertEqual(
+                set(concept), {"setName", "category", "cardCount", "tier", "description"}
+            )
+            self.assertIn(concept["category"], {"History", "Geography", "Food", "Nature", "Science", "Culture"})
+            self.assertGreaterEqual(concept["cardCount"], 20)
+            self.assertIn(concept["tier"], {"Medium", "Large", "Apex"})
+            bounds = {"Medium": (20, 50), "Large": (51, 200), "Apex": (201, None)}
+            minimum, maximum = bounds[concept["tier"]]
+            self.assertGreaterEqual(concept["cardCount"], minimum)
+            if maximum is not None:
+                self.assertLessEqual(concept["cardCount"], maximum)
+            self.assertTrue(concept["description"].strip())
+
+    def test_manual_article_picks_are_unique_nontrivial_and_match_known_concepts(self):
+        root = Path(__file__).parents[2]
+        concepts = json.loads(
+            (root / "data" / "collection-set-concepts.en.json").read_text(encoding="utf-8")
+        )
+        picks = json.loads(
+            (root / "data" / "collection-set-article-picks.en.json").read_text(encoding="utf-8")
+        )
+        names = {concept["setName"] for concept in concepts}
+        self.assertTrue(set(picks).issubset(names))
+        for title, article_titles in picks.items():
+            self.assertEqual(len(article_titles), len(set(article_titles)), title)
+            minimum = 1 if title == "Sovereign Nations of Earth" else 20
+            self.assertGreaterEqual(len(article_titles), minimum, title)
+
+    def test_generated_snapshot_replaces_old_placeholder_roster(self):
+        root = Path(__file__).parents[2]
+        manifest = json.loads(
+            (root / "data" / "collection-sets.en.json").read_text(encoding="utf-8")
+        )
+        concepts = json.loads(
+            (root / "data" / "collection-set-concepts.en.json").read_text(encoding="utf-8")
+        )
+        sets = manifest["sets"]
+        self.assertEqual(manifest["setCount"], 158)
+        self.assertEqual(len(sets), 158)
+        self.assertEqual({item["title"] for item in sets}, {item["setName"] for item in concepts})
+        self.assertEqual(manifest["membershipCount"], sum(item["memberCount"] for item in sets))
+        self.assertFalse(manifest["excludedUndersizedSets"])
+        self.assertFalse(manifest["excludedOversizedSets"])
+        for item in sets:
+            self.assertGreaterEqual(item["memberCount"], 20, item["title"])
+            self.assertLessEqual(item["memberCount"], item["targetCount"], item["title"])
+            self.assertLessEqual(item["memberCount"], 1_000, item["title"])
+
     def test_granularity_excludes_lists_museums_and_battles_from_wars(self):
         self.assertEqual(thematic_members("Cheeses", [
             (1, "Cheddar_cheese"), (2, "List_of_French_cheeses"), (3, "Nantwich_Museum"),
@@ -13,6 +77,12 @@ class CuratedSetTests(unittest.TestCase):
             (1, "World_War_II"), (2, "List_of_wars_involving_France"),
             (3, "Battle_of_France"), (4, "Siege_of_Warsaw"),
         ]), [(1, "World_War_II")])
+
+    def test_sovereign_nations_excludes_reference_pages(self):
+        self.assertEqual(thematic_members("Sovereign Nations of Earth", [
+            (1, "Member_states_of_the_United_Nations"),
+            (2, "Palestine"),
+        ]), [(2, "Palestine")])
 
     def test_battles_merge_every_country_and_battle_type_without_crossing_wars(self):
         sources = {

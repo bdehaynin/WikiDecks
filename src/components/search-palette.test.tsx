@@ -101,6 +101,9 @@ describe('SearchPalette', () => {
       sets: [
         {
           category: 'Alice literature',
+          description: 'Articles about Alice in fiction.',
+          targetCount: 20,
+          difficultyTier: 'Medium',
           owned: 2,
           total: 9,
           available: 7,

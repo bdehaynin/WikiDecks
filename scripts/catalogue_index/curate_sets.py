@@ -232,11 +232,17 @@ def thematic_members(category, rows):
             if re.search(r"\b(battle|siege|campaign|raid|invasion|front|theatre|theater|operation|"
                          r"expedition|occupation|rebellion|revolt|uprising|crisis)\b", label, re.IGNORECASE):
                 continue
+        if category == "Sovereign Nations of Earth" and re.match(
+            r"^(?:current )?member states of the United Nations$|^list of sovereign states$",
+            label,
+            re.IGNORECASE,
+        ):
+            continue
         result.append((page_id, title))
     return result
 
 
-def main():
+def legacy_main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--index", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
@@ -317,6 +323,18 @@ def main():
         print(f"{family}: {len(rows)} sets / {sum(row['memberCount'] for row in rows):,} memberships")
     print(f"Excluded {len(oversized)} categories over {MAX_SET_SIZE} members")
     db.close()
+
+
+def main():
+    """Delegate the legacy entry point to the current full-catalog curation."""
+    import sys
+
+    repository_root = str(Path(__file__).resolve().parents[2])
+    if repository_root not in sys.path:
+        sys.path.insert(0, repository_root)
+    from scripts.catalogue_index.curate_generated_sets import main as generate
+
+    generate()
 
 
 if __name__ == "__main__":
