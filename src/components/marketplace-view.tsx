@@ -727,6 +727,52 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
   );
 }
 
+/** Footer for auctions that already ended: what it sold for (or did not), and who by. */
+function EndedMeta({
+  sold,
+  soldLabel = 'Sold for',
+  amount,
+  byLine,
+}: {
+  sold: boolean;
+  soldLabel?: string;
+  amount: number;
+  byLine?: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5 px-1 text-xs">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            {sold ? soldLabel : 'Not sold'}
+          </p>
+          <p
+            className={cn(
+              'mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums',
+              sold ? 'text-emerald-300' : 'text-slate-400',
+            )}
+          >
+            <WikicoinIcon className="h-4 w-4" />
+            {formatNumber(amount)}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <Timer className="h-3 w-3" aria-hidden />
+            Duration
+          </p>
+          <p className="mt-0.5 text-sm font-semibold text-slate-300">Ended</p>
+        </div>
+      </div>
+      {byLine ? <p className="truncate text-slate-500">{byLine}</p> : null}
+    </div>
+  );
+}
+
+function isSoldBid(bid: MyBid): boolean {
+  return (bid.status === 'SOLD' || bid.status === 'COMPLETED') && bid.currentBid > 0;
+}
+
 // ---------------------------------------------------------------------------
 // My active listings and completed sales
 // ---------------------------------------------------------------------------
@@ -808,13 +854,18 @@ function MyListingsPanel({
                 card={toDisplayCardFromAuctionCard(auction.card)}
                 onSelect={() => onOpenDetails(auction)}
               />
-              <div className="panel flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                <span className="text-slate-400">Sold</span>
-                <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-emerald-300">
-                  <WikicoinIcon className="h-3.5 w-3.5" />
-                  {formatNumber(auction.currentBid)}
-                </span>
-              </div>
+              <EndedMeta
+                sold
+                amount={auction.currentBid}
+                byLine={
+                  auction.highestBidder ? (
+                    <>
+                      Sold to{' '}
+                      <span className="text-slate-300">{auction.highestBidder.username}</span>
+                    </>
+                  ) : null
+                }
+              />
             </li>
           ))}
         </ul>
@@ -895,35 +946,44 @@ function LiveBidsSection({
             <li key={bid.auctionId} className="flex flex-col gap-2">
               <WikiCard
                 card={myBidFace(bid)}
-                interactive={false}
                 size={cardContentSize(gridSize)}
                 gridDensity={gridSize}
+                onSelect={() => onOpenBid(bid)}
               />
-              <div className="space-y-1.5">
-                <p className="truncate text-center text-xs text-slate-500">
-                  Listed by <span className="text-slate-300">{bid.seller.username}</span> · ends in{' '}
-                  {timeLeft(bid.expiresAt, now)}
+              <div className="space-y-1.5 px-1 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Current bid
+                    </p>
+                    <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums text-emerald-300">
+                      <WikicoinIcon className="h-4 w-4" />
+                      {formatNumber(bid.currentBid)}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      <Timer className="h-3 w-3" aria-hidden />
+                      Time left
+                    </p>
+                    <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-100">
+                      {timeLeft(bid.expiresAt, now)}
+                    </p>
+                  </div>
+                </div>
+                <p className="flex items-center justify-between gap-2 text-slate-500">
+                  <span className="truncate">
+                    Your bid <span className="text-slate-300">{formatNumber(bid.myBid ?? 0)}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      'shrink-0 font-semibold',
+                      bid.winning ? 'text-emerald-300' : 'text-red-300',
+                    )}
+                  >
+                    {bid.winning ? 'Winning' : 'Outbid'}
+                  </span>
                 </p>
-                <p className="text-center font-mono text-xs tabular-nums text-slate-400">
-                  Standing <span className="text-amber-300">{formatNumber(bid.currentBid)}</span>
-                  {' · '}Yours{' '}
-                  <span className="text-slate-100">{formatNumber(bid.myBid ?? 0)}</span>
-                </p>
-                <p className="text-center">
-                  {bid.winning ? (
-                    <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
-                      Winning
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 ring-1 ring-inset ring-red-500/30">
-                      Outbid
-                    </span>
-                  )}
-                </p>
-                <button type="button" onClick={() => onOpenBid(bid)} className="btn-primary w-full">
-                  <Gavel className="h-4 w-4" aria-hidden />
-                  {bid.buyoutPrice ? 'Bid or buy' : 'Bid again'}
-                </button>
               </div>
             </li>
           ))}
@@ -979,9 +1039,16 @@ function WonBidsSection({
                 gridDensity={gridSize}
                 onSelect={() => onOpenDetails(bid)}
               />
-              <p className="text-center font-mono text-xs tabular-nums text-slate-400">
-                Won for <span className="text-amber-300">{formatNumber(bid.currentBid)}</span>
-              </p>
+              <EndedMeta
+                sold
+                soldLabel="Won for"
+                amount={bid.currentBid}
+                byLine={
+                  <>
+                    Sold by <span className="text-slate-300">{bid.seller.username}</span>
+                  </>
+                }
+              />
             </li>
           ))}
         </ul>
@@ -1034,14 +1101,16 @@ function BidHistorySection({
                 gridDensity={gridSize}
                 onSelect={() => onOpenDetails(bid)}
               />
-              <p className="flex items-center justify-center gap-2 text-xs">
-                <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-400 ring-1 ring-inset ring-surface-border">
-                  {bid.status === 'COMPLETED' ? (bid.winning ? 'Won' : 'Lost') : bid.status}
-                </span>
-                <span className="font-mono tabular-nums text-slate-400">
-                  {bid.currentBid > 0 ? `${formatNumber(bid.currentBid)} final` : 'no bids'}
-                </span>
-              </p>
+              <EndedMeta
+                sold={isSoldBid(bid)}
+                soldLabel={bid.winning ? 'Won for' : 'Sold for'}
+                amount={isSoldBid(bid) ? bid.currentBid : bid.startingBid}
+                byLine={
+                  <>
+                    Sold by <span className="text-slate-300">{bid.seller.username}</span>
+                  </>
+                }
+              />
             </li>
           ))}
         </ul>

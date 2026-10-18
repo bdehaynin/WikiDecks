@@ -231,7 +231,7 @@ describe('MarketplaceView bid sections', () => {
     expect(screen.queryByRole('heading', { name: /your bids/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /^refresh$/i })).toBeNull();
     expect(screen.getByText(/winning/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /bid again/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /bid again/i })).toBeNull();
     expect(mockedBids).toHaveBeenCalledTimes(1);
     // Counts land on the tabs once loaded.
     expect(screen.getByRole('tab', { name: /my bids \(1\)/i })).toBeTruthy();
@@ -250,9 +250,9 @@ describe('MarketplaceView bid sections', () => {
     expect(screen.getByRole('button', { name: /view details for ada lovelace/i })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: /history \(2\)/i }));
-    await screen.findByText(/no bids/i);
-    expect(screen.getByText('Won', { exact: true })).toBeTruthy();
-    expect(screen.getByText(/expired/i)).toBeTruthy();
+    await screen.findByText(/not sold/i);
+    expect(screen.getByText(/won for/i)).toBeTruthy();
+    expect(screen.getByText(/not sold/i)).toBeTruthy();
   });
 
   it('appends older settled rows from the history cursor without replacing the first page', async () => {
@@ -274,12 +274,12 @@ describe('MarketplaceView bid sections', () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
     fireEvent.click(screen.getByRole('tab', { name: /history/i }));
-    await screen.findByText(/expired/i);
+    await screen.findByText(/not sold/i);
     expect(screen.getByRole('tab', { name: /history \(3\)/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /load older auctions/i }));
 
-    await screen.findByText('SOLD', { exact: true });
-    expect(screen.getByText(/expired/i)).toBeTruthy();
+    await screen.findByText(/sold for/i);
+    expect(screen.getByText(/not sold/i)).toBeTruthy();
     expect(mockedBids).toHaveBeenNthCalledWith(1);
     expect(mockedBids).toHaveBeenNthCalledWith(2, { history: 'next-page' });
     expect(screen.queryByRole('button', { name: /load older auctions/i })).toBeNull();
