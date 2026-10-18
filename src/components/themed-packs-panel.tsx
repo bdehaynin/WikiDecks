@@ -161,7 +161,7 @@ export function ThemedPacksPanel({
               )}
             >
               <span
-                className={cn('text-sm font-semibold', isActive ? 'text-white' : 'text-slate-300')}
+                className={cn('text-sm font-semibold', isActive ? 'text-ink' : 'text-ink-secondary')}
               >
                 {pack.name}
               </span>
@@ -170,7 +170,7 @@ export function ThemedPacksPanel({
                   Featured this week
                 </span>
               ) : null}
-              <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
+              <span className="mt-1 block text-xs text-ink-muted">{pack.blurb}</span>
               <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
                 <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                 {formatWikicoins(pack.cost)} · {pack.cardCount} cards
@@ -181,12 +181,12 @@ export function ThemedPacksPanel({
       </div>
 
       <div className="panel flex flex-wrap items-center gap-3 p-4">
-        <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
-          Every card is guaranteed to belong to <span className="text-slate-300">{theme.name}</span>
+        <p className="min-w-[12rem] flex-1 text-xs text-ink-muted">
+          Every card is guaranteed to belong to <span className="text-ink-secondary">{theme.name}</span>
           . Targeting costs extra - random boosters give more rarity per WikiCoin.
         </p>
         {!isSignedIn ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
             <LogIn className="h-3.5 w-3.5" aria-hidden />
             Sign in to open packs
           </span>

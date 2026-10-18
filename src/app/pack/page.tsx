@@ -100,8 +100,8 @@ export default async function PackPage({
     // spaced layout.
     <div className="flex h-[calc(100dvh-5rem)] flex-col gap-2 overflow-hidden md:h-auto md:gap-0 md:space-y-8 md:overflow-visible">
       <header className="shrink-0 text-center">
-        <h1 className="text-xl font-bold tracking-tight text-white md:text-2xl">Open a Pack</h1>
-        <p className="mt-0.5 text-xs text-slate-400 md:mt-1 md:text-sm">
+        <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
+        <p className="mt-0.5 text-xs text-ink-secondary md:mt-1 md:text-sm">
           Choose a booster and discover your next cards
         </p>
         <div className="mt-1 md:mt-2">
