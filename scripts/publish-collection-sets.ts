@@ -25,7 +25,7 @@ const manifestSchema = z.object({
     z.object({
       title: z.string().min(1).max(255),
       family: z.string().min(1).max(80),
-      memberCount: z.number().int().min(20).max(500),
+      memberCount: z.number().int().min(20).max(100_000),
     }),
   ),
 });

@@ -46,14 +46,14 @@ describe('collection set browsing', () => {
     mockedQueryRaw.mockResolvedValue([
       { category: 'Roman pantheon', rarity: 'COMMON', total: 25, available: 2, owned: 1 },
       { category: 'Roman pantheon', rarity: 'SUPER_RARE', total: 25, available: 1, owned: 0 },
-      { category: 'French cheeses', rarity: 'RARE', total: 25, available: 25, owned: 25 },
+      { category: 'Cheeses', rarity: 'RARE', total: 25, available: 25, owned: 25 },
     ] as never);
     mockedClaims.mockResolvedValue([] as never);
 
     const { sets } = await getCollectionSets('owner');
     expect(sets).toEqual([
       expect.objectContaining({
-        category: 'French cheeses',
+        category: 'Cheeses',
         owned: 25,
         total: 25,
         available: 25,

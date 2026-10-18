@@ -119,7 +119,59 @@ CURATED = {
     ],
 }
 MIN_SET_SIZE = 20
-MAX_SET_SIZE = 500
+# A broad, coherent theme must not be discarded merely because it is popular.
+MAX_SET_SIZE = 100_000
+
+
+def curated_definitions(counts):
+    """Compose reviewed themes from all matching sources, including small ones.
+
+    Patterns select category labels, not article titles or arbitrary descendants.
+    Keep country cuisines/heritage as independent collecting interests.
+    """
+    definitions = {
+        family: dict(categories) if isinstance(categories, dict) else {
+            category: [category] for category in categories
+        } for family, categories in CURATED.items()
+    }
+    foods = definitions["Food & drink"]
+    for title in list(foods):
+        if "cheese" in title.lower():
+            del foods[title]
+    foods["Cheeses"] = sorted(category for category in counts
+                              if category.endswith(" cheeses")
+                              and not category.startswith("Lists of "))
+
+    wars = definitions["Wars & battles"]
+    war_sources = sorted(category for category in counts if category.startswith("Wars involving "))
+    wars.clear()
+    wars["Wars"] = war_sources
+    for numeral in ("I", "II"):
+        # Include every country and land/naval/air/tank variant. Do not match
+        # WWII when building WWI, or unrelated categories about wartime life.
+        pattern = re.compile(
+            rf"^(?:(?:Naval|Land|Tank|Aerial operations and|Naval aviation operations and|"
+            rf"Naval bombing operations and|Air-to-air combat operations and) )?"
+            rf"[Bb]attles of World War {numeral}(?:$| involving | between )"
+        )
+        wars[f"Battles of World War {numeral}"] = sorted(
+            category for category in counts if pattern.search(category))
+
+    animals = definitions["Animal favorites"]
+    animals.pop("Dinosaur genera")
+    animals.pop("Dinosaur species")
+    animals["Dinosaurs"] = ["Dinosaur genera", "Dinosaur species"]
+    art = definitions["Art & culture"]
+    for title in ("Art movements", "Contemporary art movements", "20th-century art movements",
+                  "French art movements"):
+        art.pop(title)
+    art["Art movements"] = ["Art movements", "Contemporary art movements",
+                            "20th-century art movements", "French art movements"]
+    for title in ("Early musical instruments", "Electronic musical instruments", "Musical instruments"):
+        art.pop(title)
+    art["Musical instruments"] = ["Early musical instruments", "Electronic musical instruments",
+                                  "Musical instruments"]
+    return definitions
 
 
 def direct_set_members(db, source_categories):
@@ -130,6 +182,25 @@ def direct_set_members(db, source_categories):
         "JOIN articles a ON a.page_id = l.page_id "
         f"WHERE l.category IN ({placeholders})", source_categories,
     ).fetchall()
+
+
+def thematic_members(category, rows):
+    """Keep articles at the theme's granularity, not lists of its members."""
+    result = []
+    for page_id, title in rows:
+        label = title.replace("_", " ")
+        if re.match(r"^(lists? of|index of|outline of|timeline of)\b", label, re.IGNORECASE):
+            continue
+        if category == "Cheeses" and re.search(r"\b(museum|festival|company|manufacturer)\b", label, re.IGNORECASE):
+            continue
+        if category == "Wars":
+            if not re.search(r"\bwars?\b", label, re.IGNORECASE):
+                continue
+            if re.search(r"\b(battle|siege|campaign|raid|invasion|front|theatre|theater|operation|"
+                         r"expedition|occupation|rebellion|revolt|uprising|crisis)\b", label, re.IGNORECASE):
+                continue
+        result.append((page_id, title))
+    return result
 
 
 def main():
@@ -152,26 +223,12 @@ def main():
     missing = []
     oversized = []
     member_rows = []
-    for family, categories in CURATED.items():
-        definitions = categories.items() if isinstance(categories, dict) else (
-            (category, [category]) for category in categories
-        )
-        for category, source_categories in definitions:
+    for family, categories in curated_definitions(counts).items():
+        for category, source_categories in categories.items():
             if any(source not in counts for source in source_categories):
                 missing.append((category, "missing source category"))
                 continue
-            page_rows = direct_set_members(db, source_categories)
-            if category.startswith("Wars involving "):
-                # These sets contain war-named articles only. Battles and other
-                # events sometimes inherit the same Wikipedia category.
-                is_war_title = re.compile(r"\bwar(s)?\b", re.IGNORECASE)
-                is_battle_or_event = re.compile(
-                    r"\b(battle|siege|campaign|raid|invasion|front|theatre|theater|operation|"
-                    r"expedition|occupation|rebellion|revolt|uprising|crisis)\b", re.IGNORECASE
-                )
-                page_rows = [(page_id, title) for page_id, title in page_rows
-                             if is_war_title.search(title.replace("_", " "))
-                             and not is_battle_or_event.search(title.replace("_", " "))]
+            page_rows = thematic_members(category, direct_set_members(db, source_categories))
             if len(page_rows) < MIN_SET_SIZE:
                 missing.append((category, len(page_rows)))
                 continue
@@ -201,7 +258,7 @@ def main():
         "setCount": len(entries),
         "membershipCount": len(member_rows),
         "excludedOversizedSets": [
-            {"title": category, "memberCount": count, "reason": "above curated 500-member target"}
+            {"title": category, "memberCount": count, "reason": "above technical membership ceiling"}
             for category, count in oversized
         ],
         "sets": entries,

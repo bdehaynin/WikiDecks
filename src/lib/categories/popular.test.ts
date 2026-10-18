@@ -45,14 +45,18 @@ describe('isCollectionSetCategory', () => {
     expect(isCollectionSetCategory('American people of Irish descent')).toBe(false);
     expect(isCollectionSetCategory('20th-century atheists')).toBe(false);
     expect(isCollectionSetCategory('20th-century Roman Catholics')).toBe(false);
-    expect(isCollectionSetCategory('French cheeses')).toBe(true);
+    expect(isCollectionSetCategory('Cheeses')).toBe(true);
+    expect(isCollectionSetCategory('French cheeses')).toBe(false);
+    expect(isCollectionSetCategory('Battles of World War II')).toBe(true);
+    expect(isCollectionSetCategory('Naval battles of World War II involving Japan')).toBe(false);
+    expect(isCollectionSetCategory('Dinosaurs')).toBe(true);
     expect(isCollectionSetCategory('Roman pantheon')).toBe(true);
     expect(isCollectionSetCategory('Science')).toBe(false);
     expect(isCollectionSetCategory('Roman pantheon ')).toBe(true);
     expect(isCollectionSetCategory('Celtic pantheon')).toBe(true);
     expect(isCollectionSetCategory('Celtic gods')).toBe(false);
     expect(isCollectionSetCategory('Celtic goddesses')).toBe(false);
-    expect(CURATED_COLLECTION_SET_TITLES).toHaveLength(188);
+    expect(CURATED_COLLECTION_SET_TITLES).toHaveLength(165);
   });
 });
 

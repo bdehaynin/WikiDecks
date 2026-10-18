@@ -43,31 +43,39 @@ include 323 articles in `National dishes`, 219 in `World Heritage Sites in
 Italy`, 116 in `Greek gods`, and 87 in `Roman gods`.
 
 The reviewed curation for this snapshot is stored in
-`data/collection-sets.en.json`. Curation version 2 contains 188 sets selected from nine
+`data/collection-sets.en.json`. Curation version 3 contains 165 sets selected from nine
 interest families: food and drink, World Heritage, mythologies and pantheons,
 wars and battles, Olympic sports, wildlife and nature, art and culture, history
 and movements, and popular animals. `data/collection-set-members.en.jsonl`
-contains the corresponding direct article memberships (20,311 set/article
+contains the corresponding direct article memberships (39,684 set/article
 memberships, with articles shared across relevant sets). Both files are
 generated reproducibly with:
 
 ```powershell
-python scripts/catalogue_index/curate_sets.py --index .cache/catalogue-index/2026-09-20261001/index.sqlite --wiki-date 20261001 --curation-version 2 --output data/collection-sets.en.json --members-output data/collection-set-members.en.jsonl --registry-output src/lib/categories/curated-sets.ts
+python scripts/catalogue_index/curate_sets.py --index .cache/catalogue-index/2026-09-20261001/index.sqlite --wiki-date 20261001 --curation-version 3 --output data/collection-sets.en.json --members-output data/collection-set-members.en.jsonl --registry-output src/lib/categories/curated-sets.ts
 ```
 
-The curated list keeps sets between 20 and 500 members. Larger raw topics are
-excluded for now so a single set does not become an overwhelming completion
-goal; they can be split into coherent subtopics in later curation. “Wars
-involving …” sets apply an extra article-title check and exclude battle,
-campaign, siege, invasion, and other event pages that happen to share the raw
-Wikipedia category. Battle sets remain separately named and scoped.
+The curated list has a 20-member minimum. The former 500-member cap was removed:
+coherent themes must not disappear because they contain more than 500 cards.
+A 100,000-member technical validation ceiling remains. The WWII and WWI battle
+sets each combine every country's land, naval, air, and tank battle categories.
+“Wars” combines all direct “Wars involving …” sources with an extra article-title
+check excluding battle, campaign, siege, invasion, and other event pages.
+
+“Cheeses” unions regional and cheese-type sources, including small categories.
+It excludes list categories, list articles, and museums and does not conflate cheeses with cheese-based
+dishes, sandwiches, or desserts. “Dinosaurs” combines genus and species article
+categories: 1,447 unique articles. The former 43-member species set omitted
+genus articles such as Tyrannosaurus; this is an article count, not the number
+of scientifically known species. Overlapping art-movement and musical-instrument
+sets are also merged. Country cuisines and heritage remain distinct interests.
 
 Each pantheon combines the direct gods and goddesses categories for its
 tradition, including source categories that are too small to form a separate
 set. An article appearing in both sources counts once. The 11 pantheons
 replace the former 20 deity sets; Celtic pantheon contains 46 unique articles.
 Changes to curation increment `curationVersion` without changing the source
-Wikipedia dump date. The publisher stores version 2 as `enwiki-20261001-v2`,
+Wikipedia dump date. The publisher stores version 3 as `enwiki-20261001-v3`,
 retains the prior snapshot, and switches the active pointer after verification.
 Use `--activate=false` to stage a revision before deploying its matching app
 code; activate it after the deployment is ready.
