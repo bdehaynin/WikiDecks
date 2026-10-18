@@ -26,7 +26,7 @@
  * their routes; `onChanged` lets the parent refresh afterwards.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -50,6 +50,7 @@ import {
   errorMessage,
   getAuctionBids,
   getCardSummary,
+  getCollection,
   getOwnedCardCount,
   getWishlistStatus,
   updateWishlistNotifications,
@@ -205,6 +206,45 @@ export function CardDetailsModal({
       cancelled = true;
     };
   }, [tagCopyId, owner?.tags, tagReadAttempt]);
+  // The player's whole tag vocabulary, fetched once per session so the "Add
+  // a tag" field can suggest tags already used elsewhere in the collection
+  // instead of only ever offering to create a brand new one.
+  const [existingTags, setExistingTags] = useState<string[]>([]);
+  const [tagSuggestOpen, setTagSuggestOpen] = useState(false);
+  useEffect(() => {
+    // Gated the same way as the tag section itself: a copy to tag always
+    // belongs to the signed-in viewer, so no separate session check is
+    // needed here (an unauthenticated fetch simply fails and is ignored).
+    if (!tagCopyId) return;
+    let cancelled = false;
+    void getCollection({ limit: 1 })
+      .then((result) => {
+        if (!cancelled) setExistingTags(result.userTags);
+      })
+      .catch(() => {
+        // A missing suggestion list never blocks typing a new tag.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tagCopyId]);
+  const tagSuggestions = useMemo(() => {
+    const query = newTag.trim().toLowerCase();
+    const used = new Set(tags.map((tag) => tag.toLowerCase()));
+    return existingTags
+      .filter((tag) => !used.has(tag.toLowerCase()))
+      .filter((tag) => !query || tag.toLowerCase().includes(query))
+      .slice(0, 8);
+  }, [existingTags, newTag, tags]);
+  function pickTagSuggestion(tag: string) {
+    if (tagCreateLock.current) return;
+    tagCreateLock.current = true;
+    setNewTag('');
+    setTagSuggestOpen(false);
+    void saveTags([...tags, tag]).finally(() => {
+      tagCreateLock.current = false;
+    });
+  }
   const configuredArtwork = getArtworkOverride(card.wikiTitle);
   // A separately curated DB image must never inherit another photo's credits.
   const artwork = configuredArtwork?.url === card.imageUrl ? configuredArtwork : null;
@@ -556,21 +596,60 @@ export function CardDetailsModal({
                       }}
                       className="space-y-2"
                     >
-                      <input
-                        id="card-new-tag"
-                        value={newTag}
-                        onChange={(event) => setNewTag(event.target.value)}
-                        placeholder="Add a tag…"
-                        maxLength={TAG_MAX_LENGTH}
-                        disabled={
-                          tagPending ||
-                          colorPending ||
-                          tagLoading ||
-                          tagReadFailed ||
-                          tags.length >= MAX_TAGS_PER_CARD
-                        }
-                        className="w-full min-w-0 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
-                      />
+                      <div className="relative">
+                        <input
+                          id="card-new-tag"
+                          value={newTag}
+                          onChange={(event) => setNewTag(event.target.value)}
+                          onFocus={() => setTagSuggestOpen(true)}
+                          onBlur={() => {
+                            // Let a suggestion's onClick fire before the list closes.
+                            window.setTimeout(() => setTagSuggestOpen(false), 120);
+                          }}
+                          placeholder="Add a tag…"
+                          maxLength={TAG_MAX_LENGTH}
+                          role="combobox"
+                          aria-expanded={tagSuggestOpen && tagSuggestions.length > 0}
+                          aria-controls="card-tag-suggestions"
+                          autoComplete="off"
+                          disabled={
+                            tagPending ||
+                            colorPending ||
+                            tagLoading ||
+                            tagReadFailed ||
+                            tags.length >= MAX_TAGS_PER_CARD
+                          }
+                          className="w-full min-w-0 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus-visible:ring-inset"
+                        />
+                        {tagSuggestOpen && tagSuggestions.length > 0 ? (
+                          <ul
+                            id="card-tag-suggestions"
+                            role="listbox"
+                            aria-label="Existing tags"
+                            className="absolute inset-x-0 top-full z-10 mt-1 max-h-48 overflow-y-auto rounded-xl border border-surface-border bg-surface-raised p-1 shadow-lg"
+                          >
+                            {tagSuggestions.map((tag) => (
+                              <li key={tag}>
+                                <button
+                                  type="button"
+                                  role="option"
+                                  aria-selected={false}
+                                  onMouseDown={(event) => event.preventDefault()}
+                                  onClick={() => pickTagSuggestion(tag)}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-slate-200 hover:bg-white/5"
+                                >
+                                  <span
+                                    aria-hidden
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: tagColor(tag, tagColors) }}
+                                  />
+                                  <span className="truncate">{tag}</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
                       {newTag.trim() ? (
                         <div className="flex items-center gap-2 rounded-xl border border-surface-border bg-emerald-500/5 px-3 py-1">
                           <button

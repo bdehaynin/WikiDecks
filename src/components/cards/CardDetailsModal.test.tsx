@@ -34,6 +34,16 @@ vi.mock('@/lib/api-client', () => {
     dustCard: vi.fn(),
     getCatalogueArticleExtract: vi.fn(async () => ({ title: '', extract: '' })),
     getAuctionBids: vi.fn(),
+    getCollection: vi.fn(async () => ({
+      cards: [],
+      totalCount: 0,
+      returnedCount: 0,
+      userTags: [],
+      userCollections: [],
+      coins: 0,
+      username: null,
+      subscriptionTier: 'FREE',
+    })),
     saveTagColor: vi.fn(async (name: string, color: string) => ({
       name: name.toLowerCase(),
       color,
@@ -89,6 +99,7 @@ import {
   saveTagColor,
   createAuction,
   getCardTags,
+  getCollection,
 } from '@/lib/api-client';
 
 const mockedDust = vi.mocked(dustCard);
@@ -409,6 +420,64 @@ it('saves the chosen tag color before adding the tag to the owned copy', async (
   expect(vi.mocked(saveTagColor).mock.invocationCallOrder.at(-1)).toBeLessThan(
     vi.mocked(setCardTags).mock.invocationCallOrder.at(-1)!,
   );
+});
+
+it("suggests the player's own tags and adds the exact one picked", async () => {
+  vi.mocked(getCollection).mockResolvedValue({
+    cards: [],
+    totalCount: 0,
+    returnedCount: 0,
+    userTags: ['Keep', 'Trade bait', 'Tournament'],
+    userCollections: [],
+    coins: 0,
+    username: null,
+    subscriptionTier: 'FREE',
+  } as never);
+  vi.mocked(setCardTags).mockResolvedValue({ userCardId: 'copy-1', tags: ['Trade bait'] });
+  render(
+    <CardDetailsModal
+      card={testCard()}
+      owner={{ ...OWNER, tags: ['Keep'] }}
+      isPro={false}
+      onClose={() => {}}
+      onChanged={() => {}}
+    />,
+  );
+  const input = screen.getByLabelText('Tags');
+  fireEvent.focus(input);
+  // Already-applied tags are not offered again.
+  await waitFor(() => expect(screen.getByRole('option', { name: 'Trade bait' })).toBeTruthy());
+  expect(screen.queryByRole('option', { name: 'Keep' })).toBeNull();
+  fireEvent.click(screen.getByRole('option', { name: 'Trade bait' }));
+  await waitFor(() => expect(setCardTags).toHaveBeenCalledWith('copy-1', ['Keep', 'Trade bait']));
+});
+
+it('narrows tag suggestions as the player types', async () => {
+  vi.mocked(getCollection).mockResolvedValue({
+    cards: [],
+    totalCount: 0,
+    returnedCount: 0,
+    userTags: ['Keep', 'Trade bait'],
+    userCollections: [],
+    coins: 0,
+    username: null,
+    subscriptionTier: 'FREE',
+  } as never);
+  render(
+    <CardDetailsModal
+      card={testCard()}
+      owner={{ ...OWNER, tags: [] }}
+      isPro={false}
+      onClose={() => {}}
+      onChanged={() => {}}
+    />,
+  );
+  const input = screen.getByLabelText('Tags');
+  fireEvent.focus(input);
+  await waitFor(() => expect(screen.getByRole('option', { name: 'Keep' })).toBeTruthy());
+  fireEvent.change(input, { target: { value: 'tra' } });
+  expect(screen.queryByRole('option', { name: 'Keep' })).toBeNull();
+  expect(screen.getByRole('option', { name: 'Trade bait' })).toBeTruthy();
 });
 
 describe('CardDetailsModal wishlist', () => {
