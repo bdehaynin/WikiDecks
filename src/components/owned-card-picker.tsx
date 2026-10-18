@@ -5,6 +5,12 @@ import { Loader2 } from 'lucide-react';
 import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import {
+  CardGridSizeControl,
+  cardContentSize,
+  cardGridClassName,
+  useCardGridSize,
+} from './card-grid-size';
 import { ModalShell } from './modal-shell';
 import { WikiCard } from './wiki-card';
 
@@ -12,6 +18,18 @@ const PAGE_SIZE = 60;
 const CONTROL =
   'min-h-11 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400';
 const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+/** Collapse copies of the same card into one entry that keeps the first copy. */
+function stackCopies(cards: CollectionCard[]): { card: CollectionCard; count: number }[] {
+  const stacks = new Map<string, { card: CollectionCard; count: number }>();
+  for (const card of cards) {
+    const key = card.id || card.userCardId;
+    const stack = stacks.get(key);
+    if (stack) stack.count += 1;
+    else stacks.set(key, { card, count: 1 });
+  }
+  return [...stacks.values()];
+}
 
 /** Shared, paginated inventory picker for showcase slots and auction listings. */
 export function OwnedCardPicker({
@@ -46,6 +64,7 @@ export function OwnedCardPicker({
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [gridSize, setGridSize] = useCardGridSize();
   const generation = useRef(0);
   const [retry, setRetry] = useState(0);
 
@@ -121,6 +140,9 @@ export function OwnedCardPicker({
       (!rareOrHigher || ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'].includes(card.rarity)) &&
       (!forSale || (!card.inAuction && !card.isFavorite)),
   );
+  // Selling: identical copies collapse into one tile with a count; choosing it
+  // lists the first free copy.
+  const stacks = forSale ? stackCopies(visible) : visible.map((card) => ({ card, count: 1 }));
   return (
     <ModalShell
       title="Choose a card"
@@ -177,6 +199,7 @@ export function OwnedCardPicker({
           <option value="name">Name</option>
           <option value="date-added">Recently added</option>
         </select>
+        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
       {forSale ? (
         <p className="text-sm text-slate-400">
@@ -202,15 +225,26 @@ export function OwnedCardPicker({
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
         aria-busy={loading || busy}
       >
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {visible.map((card) => (
-            <li key={card.userCardId} className="min-w-0">
+        <ul className={cardGridClassName(gridSize)}>
+          {stacks.map(({ card, count }) => (
+            <li key={card.userCardId} className="relative min-w-0">
               <WikiCard
                 card={card}
                 action={null}
+                size={cardContentSize(gridSize)}
+                gridDensity={gridSize}
                 onSelect={busy ? undefined : () => onSelect(card)}
                 selectLabel={`Choose ${card.displayTitle}`}
               />
+              {count > 1 ? (
+                <span
+                  data-testid="copy-count"
+                  title={`You own ${count} copies`}
+                  className="pointer-events-none absolute right-1.5 top-1.5 z-30 grid min-w-6 place-items-center rounded-full bg-emerald-400 px-1.5 text-[11px] font-extrabold tabular-nums leading-6 text-slate-950 shadow ring-2 ring-black/40"
+                >
+                  {count}
+                </span>
+              ) : null}
               {card.tags.length ? (
                 <p className="mt-1 truncate text-xs text-slate-400">{card.tags.join(' · ')}</p>
               ) : null}

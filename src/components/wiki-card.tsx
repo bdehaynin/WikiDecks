@@ -339,6 +339,12 @@ export function WikiCard({
   // one-line summary. The blur decision never depends on this text: it reads the
   // stored `isSensitive` flag (resolved server-side before first paint),
   // so late-arriving copy can neither blur nor unblur the artwork.
+  const compactStats = gridDensity === 'small';
+  const statChip = cn(
+    'inline-flex items-center rounded-full bg-black/55 ring-1 ring-white/15 backdrop-blur-sm [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]',
+    compactStats ? 'gap-0.5 px-1.5 py-0.5 text-[10px]' : 'gap-1.5 px-2.5 py-1',
+  );
+  const statIcon = compactStats ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5';
   const detailExcerpt = size === 'lg' && articleText.trim() ? articleText : null;
   const { ref: titleRef, tall: titleTall } = useTitleIsTall(card.displayTitle);
   const bodyContentRef = useRef<HTMLDivElement | null>(null);
@@ -553,24 +559,21 @@ export function WikiCard({
 
           <div
             ref={footerRef}
-            className="mt-auto flex shrink-0 items-center justify-between gap-2 px-0.5 pb-0.5 pt-2 text-xs font-extrabold tabular-nums"
+            className="mt-auto flex shrink-0 items-center justify-between gap-1 px-0.5 pb-0.5 pt-2 text-xs font-extrabold tabular-nums"
           >
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-red-200 ring-1 ring-white/15 backdrop-blur-sm [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]"
-              title={`Attack ${card.atk}`}
-            >
-              <Swords className="h-3.5 w-3.5 text-red-400" aria-hidden fill="currentColor" />
+            <span className={cn(statChip, 'text-red-200')} title={`Attack ${card.atk}`}>
+              <Swords className={cn(statIcon, 'text-red-400')} aria-hidden fill="currentColor" />
               {card.atk}
             </span>
             <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-sky-200 ring-1 ring-white/15 backdrop-blur-sm [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]"
+              className={cn(statChip, 'text-sky-200')}
               title={
                 card.indexedOnly
                   ? 'Defense is measured when card details are loaded'
                   : `Defense ${card.def}`
               }
             >
-              <Shield className="h-3.5 w-3.5 text-sky-400" aria-hidden fill="currentColor" />
+              <Shield className={cn(statIcon, 'text-sky-400')} aria-hidden fill="currentColor" />
               {card.indexedOnly ? '—' : card.def}
             </span>
           </div>
