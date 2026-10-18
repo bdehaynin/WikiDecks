@@ -40,7 +40,8 @@ export interface OddsTable {
 }
 
 function pct(value: number): string {
-  return `${value.toFixed(value < 1 && value > 0 ? 2 : 1)}%`;
+  const precision = value < 0.1 && value > 0 ? 3 : value < 1 && value > 0 ? 2 : 1;
+  return `${value.toFixed(precision)}%`;
 }
 
 const minutes = (ms: number) => ms / 60_000;
@@ -144,7 +145,10 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                 </label>
               </div>
               <p className="text-xs text-slate-500">
-                The chance of each rarity for a single card, {selected.cardCount} cards per pack.
+                {validated
+                  ? 'Base rarity roll per card before the Uncommon-or-better guarantee.'
+                  : 'The chance of each rarity for a single card.'}{' '}
+                {selected.cardCount} cards per pack.
                 {selected.note ? ` ${selected.note}` : ''}
               </p>
               {validated ? null : (

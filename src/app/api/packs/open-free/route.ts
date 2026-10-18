@@ -13,8 +13,8 @@
  *
  * Body: optional `{ "turnstileToken": "…" }`. A shared per-user limiter
  * allows normal play and requests a Turnstile step-up only after a burst.
- * Each opening mints 5 cards on the official drop rates with a guaranteed
- * Rare-or-better floor.
+ * Each opening mints 5 cards on the configured rarity rates with a guaranteed
+ * Uncommon-or-better floor.
  *
  * The path keeps its legacy name (`open-free`) for API stability; the
  * display name is Standard Booster everywhere players read it.

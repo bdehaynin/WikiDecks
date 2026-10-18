@@ -144,11 +144,11 @@ describe('openStandardBooster dealing', () => {
       }
       expect(honorsRequests(opening.requestedRarities, opening.deliveredRarities)).toBe(true);
     }
-    // Published: 60% Common, 0.4% Legendary. Wide tolerance bands - the
-    // seeded stream is fixed, so these never flap, but they must stay far
-    // from the reported "more Legendary than Common" inversion.
+    // WikiMasters-matched base rates: 71.799% Common and 0.061% Legendary.
+    // The Uncommon floor can upgrade an all-Common lineup, so observed Common
+    // is slightly lower than its base rate; the seeded sample is deterministic.
     expect(commons / dealt).toBeGreaterThan(0.45);
-    expect(legendaries / dealt).toBeLessThan(0.03);
+    expect(legendaries / dealt).toBeLessThan(0.002);
     expect(commons).toBeGreaterThan(legendaries * 10);
   });
 

@@ -310,31 +310,32 @@ describe('highestRarity', () => {
 describe('OFFICIAL_DROP_WEIGHTS', () => {
   it('publishes the official percentages totalling 100', () => {
     expect(OFFICIAL_DROP_WEIGHTS).toEqual({
-      COMMON: 60,
-      PC: 22,
-      RARE: 11,
-      SUPER_RARE: 5,
-      ULTRA_RARE: 1.6,
-      LEGENDARY: 0.4,
+      COMMON: 71.799,
+      PC: 18.78,
+      RARE: 6.51,
+      SUPER_RARE: 2.41,
+      ULTRA_RARE: 0.44,
+      LEGENDARY: 0.061,
     });
     expect(totalWeight(OFFICIAL_DROP_WEIGHTS)).toBeCloseTo(100, 10);
   });
 
   it('hits exact cumulative boundaries with stubbed rolls', () => {
-    // Cumulative edges (percent of 100): 60 / 82 / 93 / 98 / 99.6 / 100.
+    // Cumulative edges (percent of 100): 71.799 / 90.579 / 97.089 /
+    // 99.499 / 99.939 / 100.
     // Interior points only: exact edges are binary-float ambiguous.
     const cases: Array<[number, RarityTier]> = [
       [0, 'COMMON'],
-      [0.59, 'COMMON'],
-      [0.61, 'PC'],
-      [0.81, 'PC'],
-      [0.83, 'RARE'],
-      [0.92, 'RARE'],
-      [0.94, 'SUPER_RARE'],
-      [0.97, 'SUPER_RARE'],
-      [0.985, 'ULTRA_RARE'],
-      [0.995, 'ULTRA_RARE'],
-      [0.997, 'LEGENDARY'],
+      [0.70, 'COMMON'],
+      [0.72, 'PC'],
+      [0.90, 'PC'],
+      [0.91, 'RARE'],
+      [0.96, 'RARE'],
+      [0.975, 'SUPER_RARE'],
+      [0.99, 'SUPER_RARE'],
+      [0.996, 'ULTRA_RARE'],
+      [0.9992, 'ULTRA_RARE'],
+      [0.9997, 'LEGENDARY'],
       [0.9999, 'LEGENDARY'],
     ];
     for (const [roll, expected] of cases) {
@@ -350,46 +351,45 @@ describe('OFFICIAL_DROP_WEIGHTS', () => {
       const tier = drawRarity(OFFICIAL_DROP_WEIGHTS, random);
       counts.set(tier, (counts.get(tier) ?? 0) + 1);
     }
-    // Generous bands (commons within 2 points, rares within 30% relative):
-    // distribution tests guard against table corruption, not RNG exactness.
-    expect((counts.get('COMMON') ?? 0) / draws).toBeGreaterThan(0.58);
-    expect((counts.get('COMMON') ?? 0) / draws).toBeLessThan(0.62);
-    expect((counts.get('PC') ?? 0) / draws).toBeGreaterThan(0.2);
-    expect((counts.get('PC') ?? 0) / draws).toBeLessThan(0.24);
-    expect((counts.get('RARE') ?? 0) / draws).toBeGreaterThan(0.09);
-    expect(counts.get('LEGENDARY') ?? 0).toBeGreaterThan(0);
-    expect((counts.get('SUPER_RARE') ?? 0) / draws).toBeGreaterThan(0.04);
+    // Broad deterministic bands guard against table corruption without
+    // treating a finite random sample as an exact forecast.
+    expect((counts.get('COMMON') ?? 0) / draws).toBeGreaterThan(0.70);
+    expect((counts.get('COMMON') ?? 0) / draws).toBeLessThan(0.74);
+    expect((counts.get('PC') ?? 0) / draws).toBeGreaterThan(0.17);
+    expect((counts.get('PC') ?? 0) / draws).toBeLessThan(0.20);
+    expect((counts.get('RARE') ?? 0) / draws).toBeGreaterThan(0.055);
+    expect((counts.get('RARE') ?? 0) / draws).toBeLessThan(0.075);
+    expect((counts.get('SUPER_RARE') ?? 0) / draws).toBeGreaterThan(0.018);
+    expect((counts.get('ULTRA_RARE') ?? 0) / draws).toBeGreaterThan(0.002);
+    expect((counts.get('LEGENDARY') ?? 0) / draws).toBeGreaterThan(0.0003);
+    expect((counts.get('LEGENDARY') ?? 0) / draws).toBeLessThan(0.001);
   });
 });
 
 describe('rollBoosterRarities and ensureMinimumRarity', () => {
   it('rolls five slots by default', () => {
     expect(STANDARD_BOOSTER_CARD_COUNT).toBe(5);
-    expect(STANDARD_BOOSTER_GUARANTEED_MINIMUM).toBe('RARE');
+    expect(STANDARD_BOOSTER_GUARANTEED_MINIMUM).toBe('PC');
     const rolled = rollBoosterRarities(5, createRandom(42));
     expect(rolled).toHaveLength(5);
   });
 
   it('leaves qualifying line-ups untouched', () => {
-    const line: RarityTier[] = ['COMMON', 'RARE', 'COMMON', 'PC', 'COMMON'];
-    expect(ensureMinimumRarity(line, 'RARE', () => 0.5)).toEqual(line);
+    const line: RarityTier[] = ['COMMON', 'PC', 'COMMON', 'COMMON', 'COMMON'];
+    expect(ensureMinimumRarity(line, 'PC', () => 0.5)).toEqual(line);
   });
 
   it('upgrades exactly one slot when nothing qualifies', () => {
-    const line: RarityTier[] = ['COMMON', 'PC', 'COMMON', 'PC', 'COMMON'];
+    const line: RarityTier[] = ['COMMON', 'COMMON', 'COMMON', 'COMMON', 'COMMON'];
     // random() = 0 picks slot 0.
-    expect(ensureMinimumRarity(line, 'RARE', () => 0)).toEqual([
-      'RARE',
-      'PC',
-      'COMMON',
-      'PC',
-      'COMMON',
+    expect(ensureMinimumRarity(line, 'PC', () => 0)).toEqual([
+      'PC', 'COMMON', 'COMMON', 'COMMON', 'COMMON',
     ]);
   });
 
   it('never downgrades and handles empties', () => {
-    expect(ensureMinimumRarity([], 'RARE', () => 0)).toEqual([]);
+    expect(ensureMinimumRarity([], 'PC', () => 0)).toEqual([]);
     const line: RarityTier[] = ['LEGENDARY', 'COMMON', 'COMMON', 'COMMON', 'COMMON'];
-    expect(ensureMinimumRarity(line, 'RARE', () => 0.99)).toEqual(line);
+    expect(ensureMinimumRarity(line, 'PC', () => 0.99)).toEqual(line);
   });
 });

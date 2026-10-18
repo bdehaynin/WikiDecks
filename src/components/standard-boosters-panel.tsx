@@ -7,8 +7,8 @@
  *
  * One booster accrues per period up to 10 (10 min standard, 3 min PRO - see
  * `lib/boosters.ts` and `TIER_LIMITS`); each
- * opening spends one and mints 5 cards on the official drop rates with a
- * guaranteed Rare-or-better floor. Openings carry a single-use Turnstile
+ * opening spends one and mints 5 cards on the configured rarity rates with a
+ * guaranteed Uncommon-or-better floor. Openings carry a single-use Turnstile
  * token like paid purchases - standard packs are the most farmable surface.
  *
  * The countdown ticks every second from the server-provided refill stamp.

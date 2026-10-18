@@ -155,7 +155,7 @@ export async function openPack(packId: string, seed: string = newPackSeed()): Pr
 }
 
 /**
- * Open the standard booster: official drop rates with the guaranteed minimum.
+ * Open the standard booster: WikiMasters-matched rates with the guaranteed minimum.
  *
  * The standard booster is not a member of `PACKS` (it is never sold), so it
  * opens through its own definition rather than `openPack`.

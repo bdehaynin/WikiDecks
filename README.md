@@ -737,7 +737,7 @@ The stockpiled free booster: 1 pack accrues per 10 minutes up to 10, no cron
 (the read reconciles from `lastPackRefillAt`; the clock parks at cap).
 Opening spends one under optimistic concurrency, requires a Turnstile token
 (`400` missing / `403` rejected), and mints 5 cards on the official drop
-rates below with a guaranteed Rare-or-better floor. `429` when empty (with
+rates below with a guaranteed Uncommon-or-better floor. `429` when empty (with
 `nextRefillAt`); the read-only view reports `{ boosters, cap, nextRefillAt }`.
 When the stored anchor is missing or unusable (pre-stockpile rows), the
 read persists the reconciled anchor best-effort - otherwise the timer
@@ -748,19 +748,20 @@ auctions) with the one-time Stripe restock as the secondary action. Balance
 and refill clock live in `users.freeBoosters` / `lastPackRefillAt`, written
 only by spends, recharges and signup (10/10) - no login path resets them.
 
-### Official drop rates (free booster, per card)
+### WikiMasters-matched drop rates (Standard Booster, per card)
 
-| C   | PC  | R   | SR  | UR   | L    |
-| --- | --- | --- | --- | ---- | ---- |
-| 60% | 22% | 11% | 5%  | 1.6% | 0.4% |
+| C       | PC      | R      | SR     | UR     | L       |
+| ------- | ------- | ------ | ------ | ------ | ------- |
+| 71.799% | 18.78%  | 6.51%  | 2.41%  | 0.44%  | 0.061%  |
 
-Paid boosters keep their own differentiated tables (the monetisation
-ladder); only the free booster rolls on this table, so its odds are exactly
-the published ones. The guarantee upgrades (never downgrades) one slot when
-nothing hits Rare, keeping every rate an honest lower bound. Draws pull from
-the whole catalogue bucketed by stored tier; an empty tier walks DOWN toward
-Common (flagged `downgraded`) and shortens the pack rather than upgrading -
-no delivered card ever outranks its roll.
+These per-card rates match the WikiMasters figures documented in
+`docs/wiki-masters-packs.md` §8. The Standard Booster also guarantees at least
+one Uncommon or better: if all five base rolls are Common, one is upgraded to
+Uncommon. That floor shifts the realized Common and Uncommon frequencies;
+Rare and higher base rates are unchanged. Paid boosters keep their own
+differentiated tables. Draws pull from the whole catalogue bucketed by stored
+tier; an empty tier walks DOWN toward Common (flagged `downgraded`) and shortens
+the pack rather than upgrading - no delivered card ever outranks its roll.
 
 ### Pack opening presentation
 

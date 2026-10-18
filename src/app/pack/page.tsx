@@ -78,7 +78,7 @@ export default async function PackPage({
       STANDARD_BOOSTER_DEFINITION.name,
       STANDARD_BOOSTER_CARD_COUNT,
       (tier) => (OFFICIAL_DROP_WEIGHTS[tier] / officialTotal) * 100,
-      'Every standard booster holds at least one Rare or better.',
+      'Every standard booster holds at least one Uncommon or better. One Common is upgraded if needed.',
     ),
   ];
 

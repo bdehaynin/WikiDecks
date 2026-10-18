@@ -16,8 +16,15 @@ const TABLES: OddsTable[] = [
     id: STANDARD_BOOSTER_DEFINITION.id,
     name: 'Standard Booster',
     cardCount: 5,
-    note: null,
-    rows: rows(90),
+    note: 'Every standard booster holds at least one Uncommon or better.',
+    rows: [
+      { tier: 'COMMON', label: 'Common', perCard: 71.799 },
+      { tier: 'PC', label: 'Uncommon', perCard: 18.78 },
+      { tier: 'RARE', label: 'Rare', perCard: 6.51 },
+      { tier: 'SUPER_RARE', label: 'Super Rare', perCard: 2.41 },
+      { tier: 'ULTRA_RARE', label: 'Ultra Rare', perCard: 0.44 },
+      { tier: 'LEGENDARY', label: 'Legendary', perCard: 0.061 },
+    ],
   },
 ];
 
@@ -46,7 +53,10 @@ describe('PackOddsModal', () => {
       'value',
       STANDARD_BOOSTER_DEFINITION.id,
     );
-    expect(within(odds).getByText('90.0%')).toBeTruthy();
+    expect(within(odds).getByText('71.8%')).toBeTruthy();
+    expect(within(odds).getByText('0.44%')).toBeTruthy();
+    expect(within(odds).getByText('0.061%')).toBeTruthy();
+    expect(odds.textContent).toMatch(/at least one Uncommon or better/i);
     expect(within(odds).queryByRole('note')).toBeNull();
     fireEvent.change(within(odds).getByRole('combobox'), { target: { value: 'pack-x' } });
     expect(within(odds).getByText('70.0%')).toBeTruthy();

@@ -133,26 +133,26 @@ export function getPack(packId: string): PackDefinition {
 // ---------------------------------------------------------------------------
 
 /**
- * Official per-card drop weights, in percent. Paid boosters keep their own
- * differentiated tables (that is the monetisation ladder); the free booster
- * rolls on this table so its odds are exactly the published ones.
+ * Per-card drop rates matching the WikiMasters figures documented in
+ * docs/wiki-masters-packs.md §8. Paid boosters keep their own differentiated
+ * tables; the Standard Booster uses these rates as its base rarity rolls.
  *
- *   C 60 / PC 22 / R 11 / SR 5 / UR 1.6 / L 0.40  (= 100)
+ *   C 71.799 / PC 18.78 / R 6.51 / SR 2.41 / UR 0.44 / L 0.061 (= 100)
  */
 export const OFFICIAL_DROP_WEIGHTS: Record<RarityTier, number> = {
-  COMMON: 60,
-  PC: 22,
-  RARE: 11,
-  SUPER_RARE: 5,
-  ULTRA_RARE: 1.6,
-  LEGENDARY: 0.4,
+  COMMON: 71.799,
+  PC: 18.78,
+  RARE: 6.51,
+  SUPER_RARE: 2.41,
+  ULTRA_RARE: 0.44,
+  LEGENDARY: 0.061,
 };
 
 /** Cards minted per standard booster opening. */
 export const STANDARD_BOOSTER_CARD_COUNT = 5;
 
 /** Floor of the guarantee: every booster holds at least this tier or better. */
-export const STANDARD_BOOSTER_GUARANTEED_MINIMUM: RarityTier = 'RARE';
+export const STANDARD_BOOSTER_GUARANTEED_MINIMUM: RarityTier = 'PC';
 
 /**
  * The standard-booster definition. Deliberately *not* a member of `PACKS`: it
@@ -166,7 +166,7 @@ export const STANDARD_BOOSTER_GUARANTEED_MINIMUM: RarityTier = 'RARE';
 export const STANDARD_BOOSTER_DEFINITION: PackDefinition = {
   id: 'free-booster',
   name: 'Standard Booster',
-  description: 'Five cards, including at least one Rare or higher.',
+  description: 'Five cards, including at least one Uncommon or higher.',
   cardCount: STANDARD_BOOSTER_CARD_COUNT,
   cost: 0,
   weights: OFFICIAL_DROP_WEIGHTS,
@@ -188,8 +188,9 @@ export function rollBoosterRarities(count: number, random: () => number): Rarity
  * Enforce the guaranteed minimum: if no slot rolled `minimum` or better, a
  * uniformly-chosen slot is upgraded to exactly `minimum`.
  *
- * Upgrading (never downgrading) keeps the published odds honest as lower
- * bounds: every tier's realised rate is *at least* its table rate.
+ * This guarantee only changes a five-Common lineup, replacing one Common
+ * with an Uncommon. Rates shown in the odds table are the base per-card rolls;
+ * the guarantee slightly shifts Common and Uncommon frequencies in practice.
  */
 export function ensureMinimumRarity(
   rolled: readonly RarityTier[],
