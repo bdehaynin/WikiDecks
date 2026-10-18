@@ -443,6 +443,7 @@ export function CardDetailsModal({
                 action={null}
                 interactive={false}
                 size="lg"
+                gridDensity="large"
               />
             </CardTilt>
           </div>

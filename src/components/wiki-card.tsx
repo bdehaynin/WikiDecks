@@ -65,6 +65,42 @@ const CARD_SKIN: Record<RarityTier, CardSkin> = {
   },
 };
 
+/**
+ * Type scale per card size selection. Body copy is deliberately larger than the
+ * original game's so a card can be read without opening it; the large setting
+ * is the "read me" size, small keeps cards dense.
+ */
+const CARD_TYPE: Record<
+  'small' | 'medium' | 'large',
+  { title: string; summary: string; excerpt: string; summaryLines: [number, number] }
+> = {
+  small: {
+    title: 'text-xs',
+    summary: 'text-[10px] leading-snug',
+    excerpt: 'text-[10px] leading-[1.4]',
+    summaryLines: [2, 2],
+  },
+  medium: {
+    title: 'text-sm',
+    summary: 'text-xs leading-snug',
+    excerpt: 'text-xs leading-[1.4] sm:text-[13px]',
+    summaryLines: [3, 2],
+  },
+  large: {
+    title: 'text-base',
+    summary: 'text-sm leading-snug',
+    excerpt: 'text-[13px] leading-[1.45] sm:text-[15px]',
+    summaryLines: [4, 3],
+  },
+};
+
+// Literal class names so Tailwind keeps them.
+const SUMMARY_CLAMP: Record<number, string> = {
+  2: 'line-clamp-2',
+  3: 'line-clamp-3',
+  4: 'line-clamp-4',
+};
+
 interface CardSkin {
   body: string;
   frame: string;
@@ -250,7 +286,7 @@ export function WikiCard({
   selectLabel,
   variant,
   size = 'md',
-  gridDensity = 'large',
+  gridDensity = 'medium',
   tags = [],
   tagColors = {},
 }: WikiCardProps) {
@@ -341,6 +377,8 @@ export function WikiCard({
   // so late-arriving copy can neither blur nor unblur the artwork.
   const detailExcerpt = size === 'lg' && articleText.trim() ? articleText : null;
   const { ref: titleRef, tall: titleTall } = useTitleIsTall(card.displayTitle);
+  const [summaryLinesFree, summaryLinesTall] = CARD_TYPE[gridDensity].summaryLines;
+  const summaryClamp = SUMMARY_CLAMP[titleTall ? summaryLinesTall : summaryLinesFree];
   const bodyContentRef = useRef<HTMLDivElement | null>(null);
   const footerRef = useRef<HTMLDivElement | null>(null);
   const tagsRef = useRef<HTMLDivElement | null>(null);
@@ -504,7 +542,10 @@ export function WikiCard({
         >
           <h3
             ref={titleRef}
-            className="line-clamp-2 shrink-0 text-center text-sm font-bold leading-snug text-slate-900"
+            className={cn(
+              'line-clamp-2 shrink-0 text-center font-bold leading-snug text-slate-900',
+              CARD_TYPE[gridDensity].title,
+            )}
           >
             {card.displayTitle}
           </h3>
@@ -513,9 +554,7 @@ export function WikiCard({
               ref={excerptRef}
               className={cn(
                 'mt-1 line-clamp-1 min-h-0 flex-1 overflow-hidden px-0.5 text-left text-slate-800',
-                gridDensity === 'medium'
-                  ? 'text-[11px] leading-[1.4] sm:text-xs'
-                  : 'text-xs leading-[1.45] sm:text-[13px]',
+                CARD_TYPE[gridDensity].excerpt,
               )}
               // maxHeight in line units guarantees whole lines even where the
               // line-clamp box is not applied to a flex item.
@@ -526,8 +565,9 @@ export function WikiCard({
           ) : bodyText ? (
             <p
               className={cn(
-                'mt-0.5 min-h-0 overflow-hidden px-0.5 text-left text-[11px] leading-snug text-slate-800',
-                titleTall ? 'line-clamp-2' : 'line-clamp-3',
+                'mt-0.5 min-h-0 overflow-hidden px-0.5 text-center text-slate-800',
+                CARD_TYPE[gridDensity].summary,
+                summaryClamp,
               )}
             >
               {bodyText}

@@ -177,10 +177,19 @@ describe('WikiCard detail size', () => {
     const { rerender } = render(
       <WikiCard card={testCard({ extract: lead })} size="lg" gridDensity="medium" />,
     );
-    expect(screen.getByText(lead).className).toMatch(/text-\[11px\].*sm:text-xs/);
+    expect(screen.getByText(lead).className).toMatch(/text-xs.*sm:text-\[13px\]/);
 
     rerender(<WikiCard card={testCard({ extract: lead })} size="lg" gridDensity="large" />);
-    expect(screen.getByText(lead).className).toMatch(/text-xs.*sm:text-\[13px\]/);
+    expect(screen.getByText(lead).className).toMatch(/text-\[13px\].*sm:text-\[15px\]/);
+  });
+
+  it('centres the summary and scales it with the card size', () => {
+    const { rerender } = render(<WikiCard card={testCard()} gridDensity="small" />);
+    const summary = () => screen.getByText('Pioneer of computing.');
+    expect(summary().className).toContain('text-center');
+    expect(summary().className).toContain('text-[10px]');
+    rerender(<WikiCard card={testCard()} gridDensity="large" />);
+    expect(summary().className).toContain('text-sm');
   });
 
   it('falls back to the compact body on lg faces without lead text', () => {
