@@ -46,13 +46,11 @@ CURATED = {
         "World Heritage Sites in Sweden", "World Heritage Sites in Switzerland",
         "World Heritage Sites in Turkey", "World Heritage Sites in the United States",
     ],
-    "Mythologies & pantheons": [
-        "Aztec gods", "Aztec goddesses", "Chinese gods", "Chinese goddesses",
-        "Celtic gods", "Celtic goddesses", "Egyptian gods", "Egyptian goddesses",
-        "Greek gods", "Greek goddesses", "Hindu gods", "Hindu goddesses",
-        "Japanese gods", "Japanese goddesses", "Maya gods", "Mesopotamian gods",
-        "Mesopotamian goddesses", "Norse gods", "Roman gods", "Roman goddesses",
-    ],
+    "Mythologies & pantheons": {
+        f"{tradition} pantheon": [f"{tradition} gods", f"{tradition} goddesses"]
+        for tradition in ("Aztec", "Chinese", "Celtic", "Egyptian", "Greek", "Hindu",
+                          "Japanese", "Maya", "Mesopotamian", "Norse", "Roman")
+    },
     "Wars & battles": [
         "Battles of World War I involving France",
         "Battles of World War I involving Germany",
@@ -124,13 +122,27 @@ MIN_SET_SIZE = 20
 MAX_SET_SIZE = 500
 
 
+def direct_set_members(db, source_categories):
+    """Union direct sources by article, including sources below the set minimum."""
+    placeholders = ",".join("?" for _ in source_categories)
+    return db.execute(
+        "SELECT DISTINCT a.page_id, a.title FROM category_links l "
+        "JOIN articles a ON a.page_id = l.page_id "
+        f"WHERE l.category IN ({placeholders})", source_categories,
+    ).fetchall()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--index", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--members-output", required=True, type=Path)
     parser.add_argument("--wiki-date", required=True)
+    parser.add_argument("--curation-version", type=int, default=1)
+    parser.add_argument("--registry-output", type=Path)
     args = parser.parse_args()
+    if not 1 <= args.curation_version <= 999:
+        parser.error("--curation-version must be between 1 and 999")
 
     db = sqlite3.connect(args.index)
     counts = dict(db.execute("SELECT category, member_count FROM category_counts"))
@@ -141,16 +153,14 @@ def main():
     oversized = []
     member_rows = []
     for family, categories in CURATED.items():
-        for category in categories:
-            count = counts.get(category)
-            if count is None or count < MIN_SET_SIZE:
-                missing.append((category, count))
+        definitions = categories.items() if isinstance(categories, dict) else (
+            (category, [category]) for category in categories
+        )
+        for category, source_categories in definitions:
+            if any(source not in counts for source in source_categories):
+                missing.append((category, "missing source category"))
                 continue
-            page_rows = db.execute(
-                "SELECT a.page_id, a.title FROM category_links l "
-                "JOIN articles a ON a.page_id = l.page_id WHERE l.category = ?",
-                (category,),
-            ).fetchall()
+            page_rows = direct_set_members(db, source_categories)
             if category.startswith("Wars involving "):
                 # These sets contain war-named articles only. Battles and other
                 # events sometimes inherit the same Wikipedia category.
@@ -168,8 +178,13 @@ def main():
             if len(page_rows) > MAX_SET_SIZE:
                 oversized.append((category, len(page_rows)))
                 continue
-            entry = {"title": category, "family": family, "sourceCategory": category,
-                     "sourceCategoryCount": count, "memberCount": len(page_rows)}
+            source_info = (
+                {"sourceCategory": source_categories[0], "sourceCategoryCount": counts[source_categories[0]]}
+                if len(source_categories) == 1 else
+                {"sourceCategories": source_categories,
+                 "sourceCategoryCounts": {source: counts[source] for source in source_categories}}
+            )
+            entry = {"title": category, "family": family, **source_info, "memberCount": len(page_rows)}
             entries.append(entry)
             member_rows.extend((page_id, title, category) for page_id, title in page_rows)
 
@@ -178,6 +193,7 @@ def main():
 
     document = {
         "schemaVersion": 1,
+        "curationVersion": args.curation_version,
         "source": {"wiki": "enwiki", "wikiDate": args.wiki_date,
                    "eligibleArticles": articles, "membership": "direct category only"},
         "minimumSetSize": MIN_SET_SIZE,
@@ -196,6 +212,15 @@ def main():
     with args.members_output.open("w", encoding="utf-8", newline="\n") as stream:
         for page_id, title, set_title in sorted(member_rows, key=lambda row: (row[2].casefold(), row[1].casefold())):
             stream.write(json.dumps({"pageId": page_id, "title": title, "set": set_title}, ensure_ascii=False) + "\n")
+    if args.registry_output:
+        titles = ",\n".join("  " + json.dumps(entry["title"], ensure_ascii=False) for entry in entries)
+        args.registry_output.write_text(
+            "/* Generated from data/collection-sets.en.json; keep titles aligned with the published snapshot. */\n"
+            "export const CURATED_COLLECTION_SET_TITLES = [\n" + titles + "\n] as const;\n\n"
+            "export const CURATED_COLLECTION_SET_TITLE_KEYS = new Set(\n"
+            "  CURATED_COLLECTION_SET_TITLES.map((title) => title.toLocaleLowerCase('en')),\n);\n",
+            encoding="utf-8",
+        )
     print(f"Wrote {len(entries)} curated sets from {articles:,} eligible articles to {args.output}")
     for family in CURATED:
         rows = [item for item in entries if item["family"] == family]

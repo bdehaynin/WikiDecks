@@ -43,16 +43,16 @@ include 323 articles in `National dishes`, 219 in `World Heritage Sites in
 Italy`, 116 in `Greek gods`, and 87 in `Roman gods`.
 
 The reviewed curation for this snapshot is stored in
-`data/collection-sets.en.json`. It contains 197 sets selected from nine
+`data/collection-sets.en.json`. Curation version 2 contains 188 sets selected from nine
 interest families: food and drink, World Heritage, mythologies and pantheons,
 wars and battles, Olympic sports, wildlife and nature, art and culture, history
 and movements, and popular animals. `data/collection-set-members.en.jsonl`
-contains the corresponding direct article memberships (20,309 set/article
+contains the corresponding direct article memberships (20,311 set/article
 memberships, with articles shared across relevant sets). Both files are
 generated reproducibly with:
 
 ```powershell
-python scripts/catalogue_index/curate_sets.py --index .cache/catalogue-index/2026-09-20261001/index.sqlite --wiki-date 20261001 --output data/collection-sets.en.json --members-output data/collection-set-members.en.jsonl
+python scripts/catalogue_index/curate_sets.py --index .cache/catalogue-index/2026-09-20261001/index.sqlite --wiki-date 20261001 --curation-version 2 --output data/collection-sets.en.json --members-output data/collection-set-members.en.jsonl --registry-output src/lib/categories/curated-sets.ts
 ```
 
 The curated list keeps sets between 20 and 500 members. Larger raw topics are
@@ -61,6 +61,16 @@ goal; they can be split into coherent subtopics in later curation. “Wars
 involving …” sets apply an extra article-title check and exclude battle,
 campaign, siege, invasion, and other event pages that happen to share the raw
 Wikipedia category. Battle sets remain separately named and scoped.
+
+Each pantheon combines the direct gods and goddesses categories for its
+tradition, including source categories that are too small to form a separate
+set. An article appearing in both sources counts once. The 11 pantheons
+replace the former 20 deity sets; Celtic pantheon contains 46 unique articles.
+Changes to curation increment `curationVersion` without changing the source
+Wikipedia dump date. The publisher stores version 2 as `enwiki-20261001-v2`,
+retains the prior snapshot, and switches the active pointer after verification.
+Use `--activate=false` to stage a revision before deploying its matching app
+code; activate it after the deployment is ready.
 
 The manifest and memberships are stored in `collection_set_snapshots`,
 `collection_set_definitions`, and `collection_set_members`. The collection

@@ -43,7 +43,7 @@ beforeEach(() => {
   mocks.listCollectionSets.mockResolvedValue({
     sets: [
       {
-        category: 'Roman gods',
+        category: 'Roman pantheon',
         owned: 1,
         total: 25,
         available: 3,
@@ -55,7 +55,7 @@ beforeEach(() => {
         rarities: ['COMMON', 'RARE'],
       },
       {
-        category: 'Greek gods',
+        category: 'Greek pantheon',
         owned: 0,
         total: 50,
         available: 0,
@@ -105,32 +105,32 @@ afterEach(() => cleanup());
 describe('CollectionSetsView scope', () => {
   it('shows every category by default and only started ones with scope="started"', async () => {
     const { unmount } = render(<CollectionSetsView />);
-    await screen.findByText('Roman gods');
-    expect(screen.getByText('Greek gods')).toBeTruthy();
+    await screen.findByText('Roman pantheon');
+    expect(screen.getByText('Greek pantheon')).toBeTruthy();
     unmount();
 
     render(<CollectionSetsView scope="started" />);
-    await screen.findByText('Roman gods');
-    expect(screen.queryByText('Greek gods')).toBeNull();
+    await screen.findByText('Roman pantheon');
+    expect(screen.queryByText('Greek pantheon')).toBeNull();
   });
 });
 
 describe('CollectionSetsView popup checklist', () => {
   it('opens a popup with the sorted card list: owned first, then rarity, then name', async () => {
     render(<CollectionSetsView />);
-    await screen.findByText('Roman gods');
+    await screen.findByText('Roman pantheon');
     expect(mocks.listCollectionSetCards).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Roman gods/ }));
-    await screen.findByRole('dialog', { name: 'Roman gods' });
+    fireEvent.click(screen.getByRole('button', { name: /Roman pantheon/ }));
+    await screen.findByRole('dialog', { name: 'Roman pantheon' });
     expect(mocks.listCollectionSetCards).toHaveBeenCalledWith({
-      category: 'Roman gods',
+      category: 'Roman pantheon',
       search: '',
       rarity: null,
       cursor: null,
     });
 
-    const dialog = screen.getByRole('dialog', { name: 'Roman gods' });
+    const dialog = screen.getByRole('dialog', { name: 'Roman pantheon' });
     const items = await within(dialog).findAllByRole('listitem');
     // Zinc is owned (sorts first); Atom is unowned (sorts after).
     expect(items[0]?.textContent).toContain('Zinc');
@@ -141,27 +141,27 @@ describe('CollectionSetsView popup checklist', () => {
 
   it('adds all missing set cards with one category request, independent of the popup', async () => {
     render(<CollectionSetsView />);
-    await screen.findByText('Roman gods');
+    await screen.findByText('Roman pantheon');
 
     fireEvent.click(screen.getByRole('button', { name: 'Wishlist 2 available' }));
     await waitFor(() => expect(mocks.wantCollectionMissingCards).toHaveBeenCalledOnce());
-    expect(mocks.wantCollectionMissingCards).toHaveBeenCalledWith('Roman gods');
+    expect(mocks.wantCollectionMissingCards).toHaveBeenCalledWith('Roman pantheon');
     expect(mocks.notify).toHaveBeenCalledWith('2 missing cards added to your wishlist.', 'success');
     expect(mocks.listCollectionSetCards).not.toHaveBeenCalled();
   });
 
   it('applies a typed filter to the popup card request', async () => {
     render(<CollectionSetsView />);
-    await screen.findByText('Roman gods');
-    fireEvent.click(screen.getByRole('button', { name: /Roman gods/ }));
-    await screen.findByRole('dialog', { name: 'Roman gods' });
+    await screen.findByText('Roman pantheon');
+    fireEvent.click(screen.getByRole('button', { name: /Roman pantheon/ }));
+    await screen.findByRole('dialog', { name: 'Roman pantheon' });
 
     fireEvent.change(screen.getByRole('searchbox', { name: /search this collection/i }), {
       target: { value: 'atom' },
     });
     await waitFor(() => {
       expect(mocks.listCollectionSetCards).toHaveBeenLastCalledWith({
-        category: 'Roman gods',
+        category: 'Roman pantheon',
         search: 'atom',
         rarity: null,
         cursor: null,
@@ -171,10 +171,10 @@ describe('CollectionSetsView popup checklist', () => {
 
   it('closes the popup', async () => {
     render(<CollectionSetsView />);
-    await screen.findByText('Roman gods');
-    fireEvent.click(screen.getByRole('button', { name: /Roman gods/ }));
-    await screen.findByRole('dialog', { name: 'Roman gods' });
+    await screen.findByText('Roman pantheon');
+    fireEvent.click(screen.getByRole('button', { name: /Roman pantheon/ }));
+    await screen.findByRole('dialog', { name: 'Roman pantheon' });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog', { name: 'Roman gods' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Roman pantheon' })).toBeNull();
   });
 });

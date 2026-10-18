@@ -13,6 +13,7 @@ const arg = (name: string) =>
   process.argv.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3);
 const manifestSchema = z.object({
   schemaVersion: z.literal(1),
+  curationVersion: z.number().int().positive().max(999).default(1),
   source: z.object({
     wiki: z.literal('enwiki'),
     wikiDate: z.string().regex(/^\d{8}$/),
@@ -37,6 +38,7 @@ type Membership = z.infer<typeof rowSchema> & { wikiTitle: string };
 
 async function main() {
   const target = z.enum(['preview', 'production']).parse(arg('target'));
+  const activate = z.enum(['true', 'false']).default('true').parse(arg('activate')) === 'true';
   const host = arg('expected-host');
   const directory = arg('directory');
   if (!host || !directory) throw new Error('--expected-host and --directory are required');
@@ -74,7 +76,7 @@ async function main() {
     if (counts.get(set.title) !== set.memberCount)
       throw new Error(`Member count differs for ${set.title}`);
   const contentSha256 = contentHash.digest('hex');
-  const snapshotId = `${manifest.source.wiki}-${manifest.source.wikiDate}`;
+  const snapshotId = `${manifest.source.wiki}-${manifest.source.wikiDate}${manifest.curationVersion > 1 ? `-v${manifest.curationVersion}` : ''}`;
   const client = new Client({
     connectionString: assertSourceIndexTarget(process.env, host, target),
     connectionTimeoutMillis: 15000,
@@ -148,15 +150,16 @@ async function main() {
     );
     if (verification.rows[0].rows !== membershipCount)
       throw new Error('Published membership count verification failed');
-    await client.query(
-      `INSERT INTO collection_set_state(id,active_snapshot_id,updated_at) VALUES(1,$1,NOW())
+    if (activate)
+      await client.query(
+        `INSERT INTO collection_set_state(id,active_snapshot_id,updated_at) VALUES(1,$1,NOW())
        ON CONFLICT(id) DO UPDATE SET active_snapshot_id=EXCLUDED.active_snapshot_id,updated_at=NOW()`,
-      [snapshotId],
-    );
+        [snapshotId],
+      );
     await client.query('COMMIT');
     process.stdout.write(
       JSON.stringify({
-        event: 'published',
+        event: activate ? 'published' : 'staged',
         target,
         snapshotId,
         eligibleArticles: manifest.source.eligibleArticles,

@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "curationVersion": 2,
   "source": {
     "wiki": "enwiki",
     "wikiDate": "20261001",
@@ -8,7 +9,8 @@
   },
   "minimumSetSize": 20,
   "maximumSetSize": 500,
-  "setCount": 197,
+  "setCount": 188,
+  "membershipCount": 20311,
   "excludedOversizedSets": [
     {
       "title": "Olympic medalists in basketball",
@@ -738,144 +740,114 @@
       "memberCount": 37
     },
     {
-      "title": "Aztec gods",
+      "title": "Aztec pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Aztec gods",
-      "sourceCategoryCount": 49,
-      "memberCount": 49
+      "sourceCategories": ["Aztec gods", "Aztec goddesses"],
+      "sourceCategoryCounts": {
+        "Aztec gods": 49,
+        "Aztec goddesses": 24
+      },
+      "memberCount": 72
     },
     {
-      "title": "Aztec goddesses",
+      "title": "Chinese pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Aztec goddesses",
-      "sourceCategoryCount": 24,
-      "memberCount": 24
+      "sourceCategories": ["Chinese gods", "Chinese goddesses"],
+      "sourceCategoryCounts": {
+        "Chinese gods": 200,
+        "Chinese goddesses": 69
+      },
+      "memberCount": 269
     },
     {
-      "title": "Chinese gods",
+      "title": "Celtic pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Chinese gods",
-      "sourceCategoryCount": 200,
-      "memberCount": 200
+      "sourceCategories": ["Celtic gods", "Celtic goddesses"],
+      "sourceCategoryCounts": {
+        "Celtic gods": 22,
+        "Celtic goddesses": 24
+      },
+      "memberCount": 46
     },
     {
-      "title": "Chinese goddesses",
+      "title": "Egyptian pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Chinese goddesses",
-      "sourceCategoryCount": 69,
-      "memberCount": 69
+      "sourceCategories": ["Egyptian gods", "Egyptian goddesses"],
+      "sourceCategoryCounts": {
+        "Egyptian gods": 92,
+        "Egyptian goddesses": 62
+      },
+      "memberCount": 154
     },
     {
-      "title": "Celtic gods",
+      "title": "Greek pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Celtic gods",
-      "sourceCategoryCount": 22,
-      "memberCount": 22
+      "sourceCategories": ["Greek gods", "Greek goddesses"],
+      "sourceCategoryCounts": {
+        "Greek gods": 116,
+        "Greek goddesses": 135
+      },
+      "memberCount": 251
     },
     {
-      "title": "Celtic goddesses",
+      "title": "Hindu pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Celtic goddesses",
-      "sourceCategoryCount": 24,
-      "memberCount": 24
+      "sourceCategories": ["Hindu gods", "Hindu goddesses"],
+      "sourceCategoryCounts": {
+        "Hindu gods": 88,
+        "Hindu goddesses": 206
+      },
+      "memberCount": 293
     },
     {
-      "title": "Egyptian gods",
+      "title": "Japanese pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Egyptian gods",
-      "sourceCategoryCount": 92,
-      "memberCount": 92
+      "sourceCategories": ["Japanese gods", "Japanese goddesses"],
+      "sourceCategoryCounts": {
+        "Japanese gods": 81,
+        "Japanese goddesses": 32
+      },
+      "memberCount": 111
     },
     {
-      "title": "Egyptian goddesses",
+      "title": "Maya pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Egyptian goddesses",
-      "sourceCategoryCount": 62,
-      "memberCount": 62
+      "sourceCategories": ["Maya gods", "Maya goddesses"],
+      "sourceCategoryCounts": {
+        "Maya gods": 21,
+        "Maya goddesses": 11
+      },
+      "memberCount": 30
     },
     {
-      "title": "Greek gods",
+      "title": "Mesopotamian pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Greek gods",
-      "sourceCategoryCount": 116,
-      "memberCount": 116
+      "sourceCategories": ["Mesopotamian gods", "Mesopotamian goddesses"],
+      "sourceCategoryCounts": {
+        "Mesopotamian gods": 147,
+        "Mesopotamian goddesses": 135
+      },
+      "memberCount": 271
     },
     {
-      "title": "Greek goddesses",
+      "title": "Norse pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Greek goddesses",
-      "sourceCategoryCount": 135,
-      "memberCount": 135
+      "sourceCategories": ["Norse gods", "Norse goddesses"],
+      "sourceCategoryCounts": {
+        "Norse gods": 38,
+        "Norse goddesses": 10
+      },
+      "memberCount": 48
     },
     {
-      "title": "Hindu gods",
+      "title": "Roman pantheon",
       "family": "Mythologies & pantheons",
-      "sourceCategory": "Hindu gods",
-      "sourceCategoryCount": 88,
-      "memberCount": 88
-    },
-    {
-      "title": "Hindu goddesses",
-      "family": "Mythologies & pantheons",
-      "sourceCategory": "Hindu goddesses",
-      "sourceCategoryCount": 206,
-      "memberCount": 206
-    },
-    {
-      "title": "Japanese gods",
-      "family": "Mythologies & pantheons",
-      "sourceCategory": "Japanese gods",
-      "sourceCategoryCount": 81,
-      "memberCount": 81
-    },
-    {
-      "title": "Japanese goddesses",
-      "family": "Mythologies & pantheons",
-      "sourceCategory": "Japanese goddesses",
-      "sourceCategoryCount": 32,
-      "memberCount": 32
-    },
-    {
-      "title": "Maya gods",
-      "family": "Mythologies & pantheons",
-      "sourceCategory": "Maya gods",
-      "sourceCategoryCount": 21,
-      "memberCount": 21
-    },
-    {
-      "title": "Mesopotamian gods",
-      "family": "Mythologies & pantheons",
-      "sourceCategory": "Mesopotamian gods",
-      "sourceCategoryCount": 147,
-      "memberCount": 147
-    },
-    {
-      "title": "Mesopotamian goddesses",
-      "family": "Mythologies & pantheons",
-      "sourceCategory": "Mesopotamian goddesses",
-      "sourceCategoryCount": 135,
-      "memberCount": 135
-    },
-    {
-      "title": "Norse gods",
-      "family": "Mythologies & pantheons",
-      "sourceCategory": "Norse gods",
-      "sourceCategoryCount": 38,
-      "memberCount": 38
-    },
-    {
-      "title": "Roman gods",
-      "family": "Mythologies & pantheons",
-      "sourceCategory": "Roman gods",
-      "sourceCategoryCount": 87,
-      "memberCount": 87
-    },
-    {
-      "title": "Roman goddesses",
-      "family": "Mythologies & pantheons",
-      "sourceCategory": "Roman goddesses",
-      "sourceCategoryCount": 116,
-      "memberCount": 116
+      "sourceCategories": ["Roman gods", "Roman goddesses"],
+      "sourceCategoryCounts": {
+        "Roman gods": 87,
+        "Roman goddesses": 116
+      },
+      "memberCount": 201
     },
     {
       "title": "Battles of World War I involving France",
@@ -1486,6 +1458,5 @@
       "sourceCategoryCount": 63,
       "memberCount": 63
     }
-  ],
-  "membershipCount": 20309
+  ]
 }

@@ -46,10 +46,13 @@ describe('isCollectionSetCategory', () => {
     expect(isCollectionSetCategory('20th-century atheists')).toBe(false);
     expect(isCollectionSetCategory('20th-century Roman Catholics')).toBe(false);
     expect(isCollectionSetCategory('French cheeses')).toBe(true);
-    expect(isCollectionSetCategory('Roman gods')).toBe(true);
+    expect(isCollectionSetCategory('Roman pantheon')).toBe(true);
     expect(isCollectionSetCategory('Science')).toBe(false);
-    expect(isCollectionSetCategory('Roman gods ')).toBe(true);
-    expect(CURATED_COLLECTION_SET_TITLES).toHaveLength(197);
+    expect(isCollectionSetCategory('Roman pantheon ')).toBe(true);
+    expect(isCollectionSetCategory('Celtic pantheon')).toBe(true);
+    expect(isCollectionSetCategory('Celtic gods')).toBe(false);
+    expect(isCollectionSetCategory('Celtic goddesses')).toBe(false);
+    expect(CURATED_COLLECTION_SET_TITLES).toHaveLength(188);
   });
 });
 

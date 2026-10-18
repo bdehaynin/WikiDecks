@@ -38,12 +38,12 @@ describe('POST /api/wishlist/want/category', () => {
   });
 
   it('inserts only missing cards in one idempotent SQL statement', async () => {
-    const response = await POST(post({ category: 'Roman gods' }));
+    const response = await POST(post({ category: 'Roman pantheon' }));
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ added: 7 });
     expect(mockedInsert).toHaveBeenCalledOnce();
     const call = mockedInsert.mock.calls[0];
-    expect(call?.slice(1)).toEqual(['u-1', 'Roman gods', 'u-1']);
+    expect(call?.slice(1)).toEqual(['u-1', 'Roman pantheon', 'u-1']);
     expect(call?.[0]).toBeInstanceOf(Array);
     expect(String(call?.[0])).toContain('collection_set_members');
     expect(String(call?.[0])).toContain('cards');
