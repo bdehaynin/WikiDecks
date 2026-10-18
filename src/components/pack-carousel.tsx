@@ -136,10 +136,7 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
 /** The Standard Booster uses its real validated art instead of a procedural cover. */
 function StandardBoosterCover() {
   return (
-    <div
-      aria-hidden
-      className="relative isolate aspect-[.64] w-full max-w-44 overflow-hidden sm:max-w-52"
-    >
+    <div aria-hidden className="relative isolate aspect-[.64] w-full max-w-44 overflow-hidden">
       <PackOpener3D
         frontSrc="/img/packs/standard-iridescent-front.png"
         backSrc="/img/packs/standard-iridescent-back.png"
@@ -162,7 +159,7 @@ function PackCover({ item }: { item: CarouselItem }) {
     <div
       aria-hidden
       className={cn(
-        'relative isolate aspect-[.64] w-full max-w-44 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:max-w-52 sm:rounded-2xl',
+        'relative isolate aspect-[.64] w-full max-w-44 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
         style.background,
       )}
     >
@@ -253,7 +250,7 @@ export function PackCarousel({
         <>
           <div
             ref={stageRef}
-            className="relative isolate min-h-[22rem] flex-1 touch-pan-y overflow-hidden sm:min-h-[26rem]"
+            className="relative isolate min-h-[14rem] flex-1 touch-pan-y overflow-hidden sm:min-h-[348px]"
             role="radiogroup"
             aria-label="Boosters"
             onTouchStart={(event) => {
@@ -314,7 +311,7 @@ export function PackCarousel({
                     transform: `translateX(calc(-50% + ${offset * 78}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
                   }}
                   className={cn(
-                    'absolute left-1/2 top-4 flex w-[42%] max-w-44 flex-col items-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] sm:top-6 sm:max-w-52',
+                    'absolute left-1/2 top-4 flex w-[42%] max-w-44 flex-col items-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] sm:top-6',
                     active
                       ? 'z-20 opacity-100'
                       : visible
@@ -476,7 +473,7 @@ export function PackShowcase({
   }
 
   return (
-    <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2 md:gap-3')}>
+    <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}>
       {isOpening ? null : (
         <PackCarousel
           items={selections}

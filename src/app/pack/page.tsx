@@ -114,18 +114,18 @@ export default async function PackPage({
           }}
         />
 
-        <header className="relative shrink-0 px-4 pt-4 text-center sm:px-6 sm:pt-6">
+        <header className="relative shrink-0 px-4 pt-3 text-center sm:px-6 sm:pt-4">
           <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
           <p className="mt-0.5 text-xs text-ink-secondary md:mt-1 md:text-sm">
             Choose a booster and discover your next cards
           </p>
-          <div className="mt-1 md:mt-2">
+          <div className="mt-1">
             <PackOddsModal tables={tables} />
           </div>
         </header>
 
         {/* -------------------------------------------------- Stage + carousel */}
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-3 sm:px-6 sm:pb-6 sm:pt-4">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-3 pt-2 sm:px-6 sm:pb-4 sm:pt-3">
           <PackShowcase
             packs={PACKS}
             themes={CORE_THEMED_PACKS}
