@@ -86,7 +86,6 @@ import { cn } from '@/lib/cn';
 import { TIER_LIMITS } from '@/lib/pro';
 import { MAX_TAGS_PER_CARD, TAG_MAX_LENGTH, parseTagList } from '@/lib/tags';
 
-import { CardOwnerFriends } from '../card-owner-friends';
 import { WikiCard } from '../wiki-card';
 import { CardTilt } from './card-tilt';
 import { CardFavoriteButton } from './card-favorite-button';
@@ -668,11 +667,7 @@ export function CardDetailsModal({
                 </dl>
                 {/* A freshly acquired card should be listed, not wished for. */}
                 {packOpening ? (
-                  <button
-                    type="button"
-                    onClick={onListOnMarket}
-                    className="btn-primary w-full"
-                  >
+                  <button type="button" onClick={onListOnMarket} className="btn-primary w-full">
                     <Gavel className="h-4 w-4" aria-hidden />
                     List on the market
                   </button>
@@ -815,14 +810,6 @@ export function CardDetailsModal({
               />
             )}
 
-            {tab === 'details' && session?.user ? (
-              <CardOwnerFriends
-                cardId={card.id}
-                disabled={
-                  !!owner?.inAuction || (!!owner?.lockReason && owner.lockReason !== 'Favorite')
-                }
-              />
-            ) : null}
             {feedback ? (
               <p role="status" className="text-xs text-slate-400">
                 {feedback}
