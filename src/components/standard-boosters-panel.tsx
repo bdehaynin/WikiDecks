@@ -308,27 +308,27 @@ export function ProCard() {
           aria-hidden
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/20 ring-1 ring-inset ring-violet-400/40"
         >
-          <Sparkles className="h-5 w-5 text-violet-300" />
+          <Sparkles className="h-5 w-5 text-[var(--violet-text)]" />
         </span>
         <div>
           <h2 className="text-lg font-bold text-ink">WikiDecks PRO</h2>
-          <p className="mt-1 text-sm leading-relaxed text-slate-400">
+          <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
             Unlock faster packs, a daily premium pack, the market view, more duels and more active
             auctions.
           </p>
         </div>
       </div>
-      <ul className="mt-4 space-y-3 text-sm leading-relaxed text-slate-300">
+      <ul className="mt-4 space-y-3 text-sm leading-relaxed text-ink-secondary">
         {PRO_PERKS.map(({ Icon, lead, rest }) => (
           <li key={lead} className="flex items-start gap-3">
-            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden />
+            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--violet-text)]" aria-hidden />
             <span>
               <strong className="font-semibold text-ink">{lead}</strong>, {rest}
             </span>
           </li>
         ))}
         <li className="flex items-start gap-3">
-          <Layers className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden />
+          <Layers className="mt-0.5 h-4 w-4 shrink-0 text-[var(--violet-text)]" aria-hidden />
           <span>
             <strong className="font-semibold text-ink">{price} per month</strong>, billed by Stripe,
             cancel anytime from billing settings.

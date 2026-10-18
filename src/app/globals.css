@@ -59,6 +59,10 @@
     --pro-text: #92400e;
     --pro-chip-bg: #fef3c7;
 
+    /* Violet accent (PRO perks, sensitive-content icon): same contrast-first
+       pairing as --pro-text - a readable dark shade on light panels. */
+    --violet-text: #6d28d9;
+
     /* Active sidebar/nav item: a sky tint tile with a left accent bar. */
     --nav-active-bg: linear-gradient(180deg, #f0f9ff, #e0f2fe);
     --nav-active-border: #7dd3fc;
@@ -103,6 +107,8 @@
     --pro-btn: #4a4332;
     --pro-text: #fcd34d;
     --pro-chip-bg: #4a4332;
+
+    --violet-text: #c4b5fd;
 
     --nav-active-bg: linear-gradient(180deg, rgba(56, 189, 248, 0.18), rgba(56, 189, 248, 0.1));
     --nav-active-border: rgba(125, 211, 252, 0.35);
