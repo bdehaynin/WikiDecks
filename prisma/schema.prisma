@@ -226,6 +226,12 @@ model Card {
   categories      String[] @default([])
   /// Trimmed, case-folded categories for indexed exact-membership queries.
   categoryKeys    String[] @default([])
+  /// Pack slugs assigned by the active category-graph taxonomy version.
+  themedPackKeys  String[] @default([])
+  /// Taxonomy version used to derive `themedPackKeys`; null when unassigned.
+  themeAssignmentVersion String?
+  /// Stable primary pack for reporting; openings use all `themedPackKeys`.
+  primaryThemedPackKey String?
   /// The card's single collection set: its most popular non-maintenance
   /// category (see `lib/categories/popular.ts`). Null when no category
   /// qualifies. Set by the seed; re-seeds recompute it from the batch.
@@ -258,7 +264,55 @@ model Card {
   @@index([pageviews])
   @@index([primaryCategory])
   @@index([categoryKeys], type: Gin, map: "cards_categoryKeys_gin_idx")
+  @@index([themedPackKeys], type: Gin, map: "cards_themedPackKeys_gin_idx")
+  @@index([primaryThemedPackKey])
   @@map("cards")
+}
+
+/// Versioned category-to-nearest-pack lookup used by the card assignment trigger.
+model ThemedPackCategoryLookup {
+  version     String
+  categoryKey String
+  distance    Int
+  packSlugs   String[]
+
+  @@id([version, categoryKey])
+  @@map("themed_pack_category_lookup")
+}
+
+/// The single lookup version currently used for new and updated card rows.
+model ThemedPackTaxonomyState {
+  id            Int     @id @default(1)
+  activeVersion String?
+
+  @@map("themed_pack_taxonomy_state")
+}
+
+/// Dense per-theme ranks into the rarity-separated source catalogue. The
+/// source rank resolves through catalogue_index_chunks without storing titles
+/// or duplicating the 6.8M-article catalogue.
+model ThemedPackSourceArticle {
+  version    String
+  snapshotId String
+  packSlug   String
+  rarity     Rarity
+  themeRank  Int
+  sourceRank Int
+
+  @@id([version, snapshotId, packSlug, rarity, themeRank])
+  @@map("themed_pack_source_articles")
+}
+
+/// Small per-theme rarity totals used to sample themed source ranks cheaply.
+model ThemedPackSourceCount {
+  version     String
+  snapshotId  String
+  packSlug    String
+  rarity      Rarity
+  articleCount Int
+
+  @@id([version, snapshotId, packSlug, rarity])
+  @@map("themed_pack_source_counts")
 }
 
 /// Dense, random-rank slots per rarity. Database triggers maintain these

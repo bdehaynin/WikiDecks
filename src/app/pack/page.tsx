@@ -7,7 +7,7 @@ import {
   getPack,
 } from '@/lib/packs';
 import { TIER_LIMITS } from '@/lib/pro';
-import { CORE_THEMED_PACKS, featuredTheme } from '@/lib/packs/themed';
+import { CORE_THEMED_PACKS } from '@/lib/packs/themed';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
 import { PackShowcase } from '@/components/pack-carousel';
@@ -114,7 +114,6 @@ export default async function PackPage({
         <PackShowcase
           packs={PACKS}
           themes={CORE_THEMED_PACKS}
-          featured={featuredTheme(Date.now())}
           initialPackId={initialPackId}
         />
       </div>

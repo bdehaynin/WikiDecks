@@ -16,6 +16,7 @@ vi.mock('@/lib/prisma', () => ({
     packDrawSlot: { count: vi.fn() },
     card: { count: vi.fn() },
     categorySetStat: { count: vi.fn() },
+    themedPackTaxonomyState: { findUnique: vi.fn().mockResolvedValue(null) },
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   },
@@ -24,6 +25,7 @@ vi.mock('@/lib/prisma', () => ({
 const mockedSlots = vi.mocked(prisma.packDrawSlot.count);
 const mockedCards = vi.mocked(prisma.card.count);
 const mockedStats = vi.mocked(prisma.categorySetStat.count);
+const mockedTaxonomyState = vi.mocked(prisma.themedPackTaxonomyState.findUnique);
 const mockedRaw = vi.mocked(prisma.$queryRaw);
 const mockedTransaction = vi.mocked(prisma.$transaction);
 
@@ -37,6 +39,7 @@ function healthyCounts() {
     { tgname: 'cards_pack_draw_slots_update' },
     { tgname: 'cards_pack_draw_slots_delete' },
     { tgname: 'cards_normalize_category_keys' },
+    { tgname: 'cards_assign_themed_pack_memberships' },
     { tgname: 'cards_category_set_stats_insert_delete' },
     { tgname: 'cards_category_set_stats_update' },
   ] as never);
@@ -44,6 +47,7 @@ function healthyCounts() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedTaxonomyState.mockResolvedValue(null);
 });
 
 describe('ensureCatalogueDerivedData', () => {
@@ -75,7 +79,7 @@ describe('ensureCatalogueDerivedData', () => {
     const joined = executed.join('\n');
     expect(joined).toContain('pack_draw_slots');
     expect(joined).toContain('maintain_pack_draw_slots');
-    expect(joined).toContain('normalize_card_category_keys');
+    expect(joined).toContain('assign_card_themed_pack_memberships');
     expect(joined).toContain('category_set_stats');
   });
 

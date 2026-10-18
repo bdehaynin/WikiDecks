@@ -21,6 +21,8 @@ import {
   restockPackCatalogue,
 } from '@/lib/server/pack-resolver';
 import { STANDARD_BOOSTER_DEFINITION, STANDARD_BOOSTER_CARD_COUNT } from '@/lib/packs';
+import { getActiveSourceIndex, getSourceIndexArticleAtRank } from './catalogue-source-index';
+import { getOrCreateWikiCard } from './wiki-card-resolver';
 import { openStandardBooster } from './pack-opener';
 
 vi.mock('@/lib/server/cards', () => ({ getPackDrawPool: vi.fn() }));
@@ -28,12 +30,21 @@ vi.mock('@/lib/server/pack-resolver', () => ({
   ensurePackStock: vi.fn(),
   mintPackDiscoveryCard: vi.fn(),
   restockPackCatalogue: vi.fn().mockResolvedValue(undefined),
+  toPackDisplayCard: vi.fn((card) => card),
 }));
+vi.mock('./catalogue-source-index', () => ({
+  getActiveSourceIndex: vi.fn().mockResolvedValue(null),
+  getSourceIndexArticleAtRank: vi.fn(),
+}));
+vi.mock('./wiki-card-resolver', () => ({ getOrCreateWikiCard: vi.fn() }));
 
 const mockedPool = vi.mocked(getPackDrawPool);
 const mockedTopUp = vi.mocked(ensurePackStock);
 const mockedDiscovery = vi.mocked(mintPackDiscoveryCard);
 const mockedRestock = vi.mocked(restockPackCatalogue);
+const mockedActiveSource = vi.mocked(getActiveSourceIndex);
+const mockedSourceArticle = vi.mocked(getSourceIndexArticleAtRank);
+const mockedResolveCard = vi.mocked(getOrCreateWikiCard);
 
 function poolCard(id: string, rarity: RarityTier): DisplayCard {
   return {
@@ -78,11 +89,54 @@ function honorsRequests(requested: RarityTier[], delivered: RarityTier[]): boole
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedActiveSource.mockResolvedValue(null);
   mockedTopUp.mockResolvedValue({ minted: [] } as never);
   mockedDiscovery.mockResolvedValue(null);
 });
 
 describe('openStandardBooster dealing', () => {
+  it('materializes each awarded title from the complete source index', async () => {
+    mockedActiveSource.mockResolvedValue({
+      id: 'snapshot',
+      eligibleArticles: 1000,
+      chunkSize: 4096,
+      counts: {
+        COMMON: 500,
+        PC: 200,
+        RARE: 150,
+        SUPER_RARE: 80,
+        ULTRA_RARE: 50,
+        LEGENDARY: 20,
+      },
+      thresholds: [],
+      windowStart: new Date('2026-01-01T00:00:00Z'),
+      windowEnd: new Date('2026-01-30T00:00:00Z'),
+    });
+    mockedSourceArticle.mockImplementation(async (rarity, rank) => ({
+      pageId: rank + 1,
+      wikiTitle: `Indexed ${rarity} ${rank}`,
+      views: 100,
+      articleBytes: 1000,
+    }));
+    mockedResolveCard.mockImplementation(async (title) => ({
+      kind: 'ok',
+      created: true,
+      card: {
+        ...poolCard(String(title), String(title).split(' ')[1] as RarityTier),
+        id: `db-${title}`,
+        wikiTitle: String(title),
+      },
+    }) as never);
+
+    const opening = await openStandardBooster('materialize-source-index');
+
+    expect(opening.cards).toHaveLength(STANDARD_BOOSTER_CARD_COUNT);
+    expect(mockedSourceArticle).toHaveBeenCalledTimes(STANDARD_BOOSTER_CARD_COUNT);
+    expect(mockedResolveCard).toHaveBeenCalledTimes(STANDARD_BOOSTER_CARD_COUNT);
+    expect(opening.cards.every((card) => card.wikiTitle.startsWith('Indexed '))).toBe(true);
+    expect(mockedPool).not.toHaveBeenCalled();
+  });
+
   it('scopes the seeded candidate window to this pack and its maximum slot count', async () => {
     mockedPool.mockResolvedValue(catalogue(poolOf([['COMMON', 5]])));
     await openStandardBooster('cursor-seed');

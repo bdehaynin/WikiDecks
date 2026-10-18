@@ -371,12 +371,10 @@ type StageSelection =
 export function PackShowcase({
   packs,
   themes,
-  featured,
   initialPackId,
 }: {
   packs: readonly PackDefinition[];
   themes: readonly ThemedPack[];
-  featured: ThemedPack;
   initialPackId: string | null;
 }) {
   const { coins } = usePlayer();
@@ -403,17 +401,6 @@ export function PackShowcase({
       meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
       theme,
     })),
-    ...(themes.some((theme) => theme.slug === featured.slug)
-      ? []
-      : [
-          {
-            kind: 'themed' as const,
-            id: `theme:${featured.slug}`,
-            name: `${featured.name} (Spotlight)`,
-            meta: `${featured.cardCount} cards · ${formatWikicoins(featured.cost)}`,
-            theme: featured,
-          },
-        ]),
     {
       kind: 'pro',
       id: 'pro',
