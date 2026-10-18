@@ -88,13 +88,7 @@ CURATED = {
         "Olympic medalists in tennis", "Olympic medalists in wrestling",
     ],
     "Wildlife & nature": [
-        "Butterflies of Australia", "Butterflies of Europe", "Butterflies of North America",
-        "Birds of Australia", "Birds of North America",
-        "Mammals of Africa", "Mammals of Asia",
-        "Mammals of North America", "Reptiles of Europe", "Reptiles of Mexico",
-        "Reptiles of the United States", "Fish of the Atlantic Ocean", "Fish of the Pacific Ocean",
-        "Mountains of Argentina", "Mountains of Italy", "Mountains of Switzerland",
-        "Rivers of France", "Rivers of Japan", "Rivers of Germany",
+        "Birds", "Mammals", "Reptiles", "Butterflies", "Fish", "Mountains", "Rivers",
     ],
     "Art & culture": [
         "Art movements", "Contemporary art movements", "20th-century art movements",
@@ -103,7 +97,7 @@ CURATED = {
         "Paintings by Rembrandt", "Paintings by El Greco", "Paintings by Caravaggio",
         "Paintings by Claude Monet", "Paintings by Pablo Picasso",
         "Early musical instruments", "Electronic musical instruments", "Musical instruments",
-        "Music festivals in London", "Music festivals in France", "Music festivals in Germany",
+        "Music festivals",
     ],
     "History & movements": [
         "Independence movements", "19th-century revolutions", "Revolutions of 1917–1923",
@@ -114,8 +108,7 @@ CURATED = {
     ],
     "Animal favorites": [
         "Cat breeds", "Horse breeds", "Dinosaur species", "Dinosaur genera",
-        "Baleen whales", "Prehistoric toothed whales", "Sperm whales",
-        "Dog breeds originating in England",
+        "Whales", "Dog breeds",
     ],
 }
 MIN_SET_SIZE = 20
@@ -141,6 +134,42 @@ def curated_definitions(counts):
     foods["Cheeses"] = sorted(category for category in counts
                               if category.endswith(" cheeses")
                               and not category.startswith("Lists of "))
+
+    def sources_matching(predicate):
+        return sorted(category for category in counts if predicate(category))
+
+    # Geographic and era categories describe slices of one collecting theme.
+    # Union their direct members so players can complete one global collection.
+    wildlife = definitions["Wildlife & nature"]
+    wildlife.clear()
+    for title, predicate in {
+        "Birds": lambda category: category.startswith("Birds of "),
+        "Mammals": lambda category: re.search(r"\bmammals of ", category, re.IGNORECASE) is not None,
+        "Reptiles": lambda category: re.search(r"\breptiles of ", category, re.IGNORECASE) is not None,
+        "Butterflies": lambda category: category.startswith("Butterflies of "),
+        "Fish": lambda category: re.search(r"(?:^| )fish(?:es)? of ", category, re.IGNORECASE) is not None,
+        "Mountains": lambda category: category.startswith(("Mountains of ", "International mountains of ")),
+        "Rivers": lambda category: category.startswith(("Rivers of ", "International rivers of ")),
+    }.items():
+        wildlife[title] = sources_matching(
+            lambda category, predicate=predicate: predicate(category)
+            and not category.startswith(("Lists of ", "List of "))
+        )
+
+    # Breed-origin, rarity, and era labels are facets of the same animal theme.
+    animals = definitions["Animal favorites"]
+    for title, phrase in (("Dog breeds", "dog breeds"), ("Cat breeds", "cat breeds"),
+                          ("Horse breeds", "horse breeds")):
+        animals[title] = sources_matching(
+            lambda category, phrase=phrase: phrase in category.casefold()
+            and not category.casefold().startswith(("lists of ", "list of ", "films about ", "books about "))
+        )
+    animals["Whales"] = sources_matching(
+        lambda category: category.casefold().endswith(" whales")
+        and not any(term in category.casefold() for term in (
+            "films about", "fiction", "sculptures", "songs about", "coats of arms", "chicago", "chinatrust",
+        ))
+    )
 
     wars = definitions["Wars & battles"]
     war_sources = sorted(category for category in counts if category.startswith("Wars involving "))
@@ -168,6 +197,13 @@ def curated_definitions(counts):
         art.pop(title)
     art["Musical instruments"] = ["Early musical instruments", "Electronic musical instruments",
                                   "Musical instruments"]
+    for title in ("Music festivals in London", "Music festivals in France", "Music festivals in Germany",
+                  "Music festivals"):
+        art.pop(title, None)
+    art["Music festivals"] = sources_matching(
+        lambda category: "music festivals" in category.casefold()
+        and not category.casefold().startswith(("books about ", "films about ", "documentary films about "))
+    )
     return definitions
 
 

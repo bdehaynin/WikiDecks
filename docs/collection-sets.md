@@ -43,16 +43,16 @@ include 323 articles in `National dishes`, 219 in `World Heritage Sites in
 Italy`, 116 in `Greek gods`, and 87 in `Roman gods`.
 
 The reviewed curation for this snapshot is stored in
-`data/collection-sets.en.json`. Curation version 4 contains 166 sets selected from nine
+`data/collection-sets.en.json`. Curation version 5 contains 150 sets selected from nine
 interest families: food and drink, World Heritage, mythologies and pantheons,
 wars and battles, Olympic sports, wildlife and nature, art and culture, history
 and movements, and popular animals. `data/collection-set-members.en.jsonl`
-contains the corresponding direct article memberships (39,684 set/article
+contains the corresponding direct article memberships (109,585 set/article
 memberships, with articles shared across relevant sets). Both files are
 generated reproducibly with:
 
 ```powershell
-python scripts/catalogue_index/curate_sets.py --index .cache/catalogue-index/2026-09-20261001/index.sqlite --wiki-date 20261001 --curation-version 4 --output data/collection-sets.en.json --members-output data/collection-set-members.en.jsonl --registry-output src/lib/categories/curated-sets.ts
+python scripts/catalogue_index/curate_sets.py --index .cache/catalogue-index/2026-09-20261001/index.sqlite --wiki-date 20261001 --curation-version 5 --output data/collection-sets.en.json --members-output data/collection-set-members.en.jsonl --registry-output src/lib/categories/curated-sets.ts
 ```
 
 The curated list has a 20-member minimum. The former 500-member cap was removed:
@@ -64,20 +64,25 @@ check excluding battle, campaign, siege, invasion, and other event pages.
 
 “Cheeses” unions regional and cheese-type sources, including small categories.
 It excludes list categories, list articles, and museums and does not conflate
-cheeses with cheese-based dishes, sandwiches, or desserts. Dinosaur genus and
-species articles are separate sets: 1,404 genera and 43 species articles. A
+cheeses with cheese-based dishes, sandwiches, or desserts. Geographic and
+regional variants of birds, mammals, reptiles, butterflies, fish, mountains,
+and rivers are combined into one subject set each. Whales of every era and type
+form one set; dog, cat, and horse breed origin and subtype categories likewise
+feed one set for each kind of breed. Music festivals are grouped together across
+locations, years, and genres. Dinosaur genus and species articles are separate
+sets: 1,404 genera and 43 species articles. A
 genus is a taxonomic rank above species; for example, Tyrannosaurus is a genus
 and Tyrannosaurus rex is a species. The 43 is the number of eligible articles
 in the pinned source category, not a count of all scientifically known species.
 Overlapping art-movement and musical-instrument sets are also merged. Country
-cuisines and heritage remain distinct interests.
+cuisines and World Heritage sets remain distinct collecting interests.
 
 Each pantheon combines the direct gods and goddesses categories for its
 tradition, including source categories that are too small to form a separate
 set. An article appearing in both sources counts once. The 11 pantheons
 replace the former 20 deity sets; Celtic pantheon contains 46 unique articles.
 Changes to curation increment `curationVersion` without changing the source
-Wikipedia dump date. The publisher stores version 4 as `enwiki-20261001-v4`,
+Wikipedia dump date. The publisher stores version 5 as `enwiki-20261001-v5`,
 retains the prior snapshot, and switches the active pointer after verification.
 Use `--activate=false` to stage a revision before deploying its matching app
 code; activate it after the deployment is ready.

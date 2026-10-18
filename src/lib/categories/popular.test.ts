@@ -58,7 +58,7 @@ describe('isCollectionSetCategory', () => {
     expect(isCollectionSetCategory('Celtic pantheon')).toBe(true);
     expect(isCollectionSetCategory('Celtic gods')).toBe(false);
     expect(isCollectionSetCategory('Celtic goddesses')).toBe(false);
-    expect(CURATED_COLLECTION_SET_TITLES).toHaveLength(166);
+    expect(CURATED_COLLECTION_SET_TITLES).toHaveLength(150);
   });
 });
 

@@ -42,6 +42,64 @@ class CuratedSetTests(unittest.TestCase):
         self.assertEqual(animals["Dinosaur species"], ["Dinosaur species"])
         self.assertEqual(animals["Dinosaur genera"], ["Dinosaur genera"])
 
+    def test_animal_breeds_and_whales_merge_location_and_era_facets(self):
+        definitions = curated_definitions({
+            "Dog breeds": 5,
+            "Dog breeds originating in England": 63,
+            "Dog breeds originating in Japan": 12,
+            "Rare dog breeds": 199,
+            "Cat breeds": 94,
+            "Cat breeds originating in France": 11,
+            "Horse breeds": 460,
+            "Horse breeds originating in France": 42,
+            "Baleen whales": 35,
+            "Prehistoric toothed whales": 59,
+            "Sperm whales": 24,
+            "Blue whales": 5,
+            "Films about whales": 17,
+            "Fictional whales": 15,
+        })["Animal favorites"]
+        self.assertEqual(set(definitions["Dog breeds"]), {
+            "Dog breeds", "Dog breeds originating in England", "Dog breeds originating in Japan",
+            "Rare dog breeds",
+        })
+        self.assertEqual(definitions["Cat breeds"], ["Cat breeds", "Cat breeds originating in France"])
+        self.assertEqual(definitions["Horse breeds"], ["Horse breeds", "Horse breeds originating in France"])
+        self.assertEqual(set(definitions["Whales"]), {
+            "Baleen whales", "Prehistoric toothed whales", "Sperm whales", "Blue whales",
+        })
+
+    def test_regional_nature_and_festival_sets_merge_by_subject(self):
+        definitions = curated_definitions({
+            "Birds of Australia": 20,
+            "Birds of North America": 30,
+            "Miocene mammals of Europe": 25,
+            "Mammals of Asia": 50,
+            "Reptiles of Mexico": 80,
+            "Butterflies of Africa": 90,
+            "Fish of the Pacific Ocean": 100,
+            "Catfish of Asia": 40,
+            "Mountains of Argentina": 30,
+            "International mountains of Europe": 25,
+            "Rivers of Japan": 35,
+            "International rivers of Asia": 45,
+            "Music festivals in London": 21,
+            "Music festivals in France": 22,
+            "Music festivals in Germany": 23,
+            "Films about music festivals": 24,
+        })
+        wildlife = definitions["Wildlife & nature"]
+        self.assertEqual(wildlife["Birds"], ["Birds of Australia", "Birds of North America"])
+        self.assertEqual(wildlife["Mammals"], ["Mammals of Asia", "Miocene mammals of Europe"])
+        self.assertEqual(wildlife["Fish"], ["Fish of the Pacific Ocean"])
+        self.assertEqual(wildlife["Mountains"], ["International mountains of Europe", "Mountains of Argentina"])
+        self.assertEqual(wildlife["Rivers"], ["International rivers of Asia", "Rivers of Japan"])
+        art = definitions["Art & culture"]
+        self.assertEqual(set(art["Music festivals"]), {
+            "Music festivals in London", "Music festivals in France", "Music festivals in Germany",
+        })
+        self.assertEqual(len(wildlife), 7)
+
     def test_pantheon_combines_all_direct_sources_without_duplicate_articles(self):
         with sqlite3.connect(":memory:") as db:
             db.executescript("""
