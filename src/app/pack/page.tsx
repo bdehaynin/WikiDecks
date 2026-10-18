@@ -93,12 +93,11 @@ export default async function PackPage({
    */
 
   return (
-    // Mobile-first stage: the pre-open experience fits one viewport height
-    // (sticky top bar accounted for) with no page scroll - header, swipe
-    // strip, artwork, action and counter stack compactly. Opened results
-    // scroll inside their own container instead. Desktop keeps the roomy
-    // spaced layout.
-    <div className="flex h-[calc(100dvh-5rem)] flex-col gap-2 overflow-hidden md:h-auto md:gap-0 md:space-y-8 md:overflow-visible">
+    // The pre-open experience fits one viewport height (sticky top bar /
+    // app-shell chrome accounted for) with no page scroll, at every size -
+    // header, carousel, action and counter stack compactly. Opened results
+    // scroll inside their own container instead.
+    <div className="flex h-[calc(100dvh-5rem)] flex-col gap-2 overflow-hidden lg:h-[calc(100dvh-7rem)]">
       <header className="shrink-0 text-center">
         <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
         <p className="mt-0.5 text-xs text-ink-secondary md:mt-1 md:text-sm">
@@ -110,7 +109,7 @@ export default async function PackPage({
       </header>
 
       {/* -------------------------------------------------- Stage + carousel */}
-      <div className="min-h-0 flex-1 overflow-y-auto md:overflow-visible">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <PackShowcase
           packs={PACKS}
           themes={CORE_THEMED_PACKS}

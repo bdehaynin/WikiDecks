@@ -192,7 +192,7 @@ export function StandardBoostersPanel({
   return (
     <section
       aria-label="Standard booster"
-      className="mx-auto flex w-full max-w-md flex-col items-center gap-4"
+      className="mx-auto flex w-full max-w-md flex-col items-center gap-2"
     >
       {isLoading || !stock ? (
         <p className="py-6 text-center text-sm text-slate-500" aria-busy="true">
