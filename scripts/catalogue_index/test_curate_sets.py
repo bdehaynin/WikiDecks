@@ -37,10 +37,10 @@ class CuratedSetTests(unittest.TestCase):
         self.assertEqual(foods["Cheeses"], ["Armenian cheeses", "French cheeses"])
         self.assertFalse(any("cheese" in title.lower() for title in foods if title != "Cheeses"))
 
-    def test_dinosaurs_include_genera_instead_of_only_species_pages(self):
+    def test_dinosaur_species_and_genera_are_separate_sets(self):
         animals = curated_definitions({})["Animal favorites"]
-        self.assertEqual(animals["Dinosaurs"], ["Dinosaur genera", "Dinosaur species"])
-        self.assertNotIn("Dinosaur species", animals)
+        self.assertEqual(animals["Dinosaur species"], ["Dinosaur species"])
+        self.assertEqual(animals["Dinosaur genera"], ["Dinosaur genera"])
 
     def test_pantheon_combines_all_direct_sources_without_duplicate_articles(self):
         with sqlite3.connect(":memory:") as db:

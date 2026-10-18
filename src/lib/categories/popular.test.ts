@@ -49,14 +49,16 @@ describe('isCollectionSetCategory', () => {
     expect(isCollectionSetCategory('French cheeses')).toBe(false);
     expect(isCollectionSetCategory('Battles of World War II')).toBe(true);
     expect(isCollectionSetCategory('Naval battles of World War II involving Japan')).toBe(false);
-    expect(isCollectionSetCategory('Dinosaurs')).toBe(true);
+    expect(isCollectionSetCategory('Dinosaur species')).toBe(true);
+    expect(isCollectionSetCategory('Dinosaur genera')).toBe(true);
+    expect(isCollectionSetCategory('Dinosaurs')).toBe(false);
     expect(isCollectionSetCategory('Roman pantheon')).toBe(true);
     expect(isCollectionSetCategory('Science')).toBe(false);
     expect(isCollectionSetCategory('Roman pantheon ')).toBe(true);
     expect(isCollectionSetCategory('Celtic pantheon')).toBe(true);
     expect(isCollectionSetCategory('Celtic gods')).toBe(false);
     expect(isCollectionSetCategory('Celtic goddesses')).toBe(false);
-    expect(CURATED_COLLECTION_SET_TITLES).toHaveLength(165);
+    expect(CURATED_COLLECTION_SET_TITLES).toHaveLength(166);
   });
 });
 

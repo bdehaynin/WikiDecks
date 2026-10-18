@@ -160,11 +160,12 @@ export const CURATED_COLLECTION_SET_TITLES = [
   'Protests in India',
   'Cat breeds',
   'Horse breeds',
+  'Dinosaur species',
+  'Dinosaur genera',
   'Baleen whales',
   'Prehistoric toothed whales',
   'Sperm whales',
   'Dog breeds originating in England',
-  'Dinosaurs',
 ] as const;
 
 export const CURATED_COLLECTION_SET_TITLE_KEYS = new Set(

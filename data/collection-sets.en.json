@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "curationVersion": 3,
+  "curationVersion": 4,
   "source": {
     "wiki": "enwiki",
     "wikiDate": "20261001",
@@ -9,7 +9,7 @@
   },
   "minimumSetSize": 20,
   "maximumSetSize": 100000,
-  "setCount": 165,
+  "setCount": 166,
   "membershipCount": 39684,
   "excludedOversizedSets": [],
   "sets": [
@@ -2439,6 +2439,20 @@
       "memberCount": 458
     },
     {
+      "title": "Dinosaur species",
+      "family": "Animal favorites",
+      "sourceCategory": "Dinosaur species",
+      "sourceCategoryCount": 43,
+      "memberCount": 43
+    },
+    {
+      "title": "Dinosaur genera",
+      "family": "Animal favorites",
+      "sourceCategory": "Dinosaur genera",
+      "sourceCategoryCount": 1404,
+      "memberCount": 1404
+    },
+    {
       "title": "Baleen whales",
       "family": "Animal favorites",
       "sourceCategory": "Baleen whales",
@@ -2465,16 +2479,6 @@
       "sourceCategory": "Dog breeds originating in England",
       "sourceCategoryCount": 63,
       "memberCount": 62
-    },
-    {
-      "title": "Dinosaurs",
-      "family": "Animal favorites",
-      "sourceCategories": ["Dinosaur genera", "Dinosaur species"],
-      "sourceCategoryCounts": {
-        "Dinosaur genera": 1404,
-        "Dinosaur species": 43
-      },
-      "memberCount": 1447
     }
   ]
 }

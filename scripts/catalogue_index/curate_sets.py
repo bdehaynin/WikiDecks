@@ -113,7 +113,7 @@ CURATED = {
         "Protests in India",
     ],
     "Animal favorites": [
-        "Cat breeds", "Horse breeds", "Dinosaur genera", "Dinosaur species",
+        "Cat breeds", "Horse breeds", "Dinosaur species", "Dinosaur genera",
         "Baleen whales", "Prehistoric toothed whales", "Sperm whales",
         "Dog breeds originating in England",
     ],
@@ -158,9 +158,6 @@ def curated_definitions(counts):
             category for category in counts if pattern.search(category))
 
     animals = definitions["Animal favorites"]
-    animals.pop("Dinosaur genera")
-    animals.pop("Dinosaur species")
-    animals["Dinosaurs"] = ["Dinosaur genera", "Dinosaur species"]
     art = definitions["Art & culture"]
     for title in ("Art movements", "Contemporary art movements", "20th-century art movements",
                   "French art movements"):
