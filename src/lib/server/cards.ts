@@ -38,7 +38,7 @@ import { createRandom, hashSeed } from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
 import { ensureCatalogueDerivedData } from './catalogue-maintenance';
 import { CARD_FACE_SELECT } from './card-face-select';
-import { LANDING_CARD_TITLES, selectLandingShowcase } from '@/lib/landing-cards';
+import { selectLandingShowcase } from '@/lib/landing-cards';
 import landingSnapshot from '@/data/landing-cards.json';
 import type { CardProfile } from '@/lib/wikipedia';
 import { getEnvironmentCardProfiles as getCardProfiles } from './environment-card-profiles';
@@ -277,9 +277,9 @@ export async function getLandingCards(): Promise<{
   carousel: DisplayCard[];
   features: DisplayCard[];
 }> {
-  // Public card faces verified on 2026-10-17, using the active source index.
-  // This editorial fallback keeps Preview and Production consistent even
-  // before every selected article has been created in both databases.
+  // The landing page is a public marketing surface. Its curated static
+  // snapshot keeps first paint independent of database availability and
+  // latency; the card catalog remains the source of truth in signed-in views.
   const fallback = landingSnapshot.map((row) =>
     rowToDisplayCard({
       ...row,
@@ -288,19 +288,7 @@ export async function getLandingCards(): Promise<{
       acquiredAt: null,
     }),
   );
-  if (!(await isDatabaseAvailable())) return selectLandingShowcase(fallback);
-  try {
-    const rows = await prisma.card.findMany({
-      where: { wikiTitle: { in: [...LANDING_CARD_TITLES] } },
-      select: CARD_FACE_SELECT,
-    });
-    const byTitle = new Map(fallback.map((card) => [card.wikiTitle, card]));
-    for (const row of rows)
-      byTitle.set(row.wikiTitle, rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null }));
-    return selectLandingShowcase([...byTitle.values()]);
-  } catch {
-    return selectLandingShowcase(fallback);
-  }
+  return selectLandingShowcase(fallback);
 }
 
 /** Highest-impact cards for the home dashboard. */

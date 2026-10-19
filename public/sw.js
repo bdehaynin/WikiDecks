@@ -37,7 +37,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(message.title, {
       body: message.body,
       tag: message.tag,
-      icon: '/icons/icon-192.png',
+      icon: '/icons/icon-192.png?v=2',
       data: {
         url:
           typeof message.url === 'string' &&

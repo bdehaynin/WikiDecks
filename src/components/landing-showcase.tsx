@@ -40,12 +40,12 @@ export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }
       aria-label="A rotating showcase of collectible cards"
     >
       <div className="landing-marquee flex w-max gap-4 py-2">
-        {row.map((card) => (
+        {row.map((card, index) => (
           <div
             key={card.id}
             className="landing-carousel-card aspect-[5/7] w-[11.5rem] shrink-0 sm:w-[13.8rem] [&>article]:h-full [&>article]:min-h-0 [&>article]:w-full"
           >
-            <WikiCard card={card} interactive={false} action={null} />
+            <WikiCard card={card} interactive={false} action={null} priority={index < 4} />
           </div>
         ))}
         {row.map((card) => (
@@ -214,7 +214,7 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
       return (
         <div
           aria-hidden
-          className="relative mx-auto h-[22rem] w-full max-w-[30rem] overflow-hidden"
+          className="relative mx-auto h-[22rem] w-full max-w-[30rem] overflow-visible"
         >
           <MiniCard
             size="large"

@@ -105,6 +105,9 @@ describe('LandingFeatures', () => {
     const packSection = screen.getByRole('region', { name: 'Open booster packs' });
     expect(packSection.querySelectorAll('.landing-large-card')).toHaveLength(3);
     expect(packSection.querySelector('.landing-large-card')?.className).toContain('w-[11.7rem]');
+    expect(packSection.querySelector('.landing-large-card')?.parentElement?.className).toContain(
+      'overflow-visible',
+    );
     expect(container.querySelectorAll('.landing-large-card')).toHaveLength(3);
   });
 

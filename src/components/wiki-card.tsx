@@ -260,6 +260,8 @@ interface WikiCardProps {
   size?: 'md' | 'lg';
   /** Grid density controls article readability independently of the card behavior. */
   gridDensity?: 'small' | 'medium' | 'large';
+  /** Preload a small number of above-the-fold marketing card images. */
+  priority?: boolean;
   /** User-assigned collection tags shown on the card face. */
   tags?: string[];
   tagColors?: Record<string, string>;
@@ -287,6 +289,7 @@ export function WikiCard({
   variant,
   size = 'md',
   gridDensity = 'medium',
+  priority = false,
   tags = [],
   tagColors = {},
 }: WikiCardProps) {
@@ -470,6 +473,7 @@ export function WikiCard({
             src={card.imageUrl}
             alt={card.displayTitle}
             fill
+            priority={priority}
             sizes={CARD_ARTWORK_SIZES}
             style={{ objectPosition: ARTWORK_POSITION }}
             className={cn(
