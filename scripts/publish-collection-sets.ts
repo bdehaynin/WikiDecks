@@ -16,7 +16,10 @@ const manifestSchema = z.object({
   curationVersion: z.number().int().positive().max(999).default(1),
   source: z.object({
     wiki: z.literal('enwiki'),
-    wikiDate: z.string().regex(/^\d{8}$/),
+    wikiDate: z
+      .string()
+      .regex(/^(?:\d{8}|\d{4}-\d{2}-\d{2})$/)
+      .transform((value) => value.replaceAll('-', '')),
     eligibleArticles: z.number().int().positive(),
   }),
   setCount: z.number().int().positive(),
@@ -119,14 +122,16 @@ async function main() {
       [
         snapshotId,
         JSON.stringify(
-          manifest.sets.map(({ title, family, memberCount, description, targetCount, difficultyTier }) => ({
-            title,
-            family,
-            member_count: memberCount,
-            description,
-            target_count: targetCount,
-            difficulty_tier: difficultyTier,
-          })),
+          manifest.sets.map(
+            ({ title, family, memberCount, description, targetCount, difficultyTier }) => ({
+              title,
+              family,
+              member_count: memberCount,
+              description,
+              target_count: targetCount,
+              difficulty_tier: difficultyTier,
+            }),
+          ),
         ),
       ],
     );
