@@ -167,8 +167,8 @@ export function PackPurchasePanel({
 
   // ------------------------------------------------------------------ buy form
   return (
-    <div className="panel p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="panel p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-ink">{pack.name}</h2>
           <p className="mt-0.5 text-sm text-slate-400">
@@ -178,7 +178,7 @@ export function PackPurchasePanel({
 
         <div className="text-right">
           <p className="text-[11px] uppercase tracking-wider text-slate-500">Your balance</p>
-          <p className="flex items-center justify-end gap-1 font-mono text-xl tabular-nums text-ink">
+          <p className="flex items-center justify-end gap-1 font-mono text-lg tabular-nums text-ink">
             <WikicoinIcon />
             {coins === null ? '-' : formatNumber(coins)}
           </p>
@@ -189,7 +189,7 @@ export function PackPurchasePanel({
         type="button"
         onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
         disabled={isBuying || coins === null || !canAfford}
-        className="btn-primary mt-5 w-full sm:w-auto"
+        className="btn-primary mt-3 w-full sm:w-auto"
       >
         {isBuying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <WikicoinIcon />}
         {isBuying ? 'Opening pack…' : `Buy for ${formatWikicoins(pack.cost)}`}
