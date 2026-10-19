@@ -75,7 +75,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
                 onClick={() => void buy(bundle.id, bundle.priceCents)}
                 disabled={pending !== null}
                 aria-label={`Buy ${bundle.label} for ${formatPrice(bundle.priceCents)}`}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-400/20 px-3 py-2 text-sm font-bold text-[var(--pro-text)] ring-1 ring-inset ring-amber-400/40 transition-colors hover:bg-amber-400/30 disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--pro-action-bg)] px-3 py-2 text-sm font-bold text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] transition-colors hover:bg-[var(--pro-action-hover)] disabled:opacity-50"
               >
                 {pending === bundle.id ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

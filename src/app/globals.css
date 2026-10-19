@@ -55,9 +55,17 @@
 
     /* PRO card */
     --pro-bg: linear-gradient(180deg, #fffdf5, #fff);
-    --pro-btn: #fffbeb;
+    --pro-btn: #fbbf24;
     --pro-text: #92400e;
     --pro-chip-bg: #fef3c7;
+    --pro-action-bg: #fbbf24;
+    --pro-action-hover: #f59e0b;
+    --pro-action-text: #422006;
+    --pro-action-border: #b45309;
+    --pro-link-bg: #fbbf24;
+    --profile-chip-shadow: var(--shadow-raised);
+    --profile-chip-bg: #e2e8f0;
+    --profile-chip-border: #cbd5e1;
 
     /* Violet accent (PRO perks, sensitive-content icon): same contrast-first
        pairing as --pro-text - a readable dark shade on light panels. */
@@ -107,6 +115,14 @@
     --pro-btn: #4a4332;
     --pro-text: #fcd34d;
     --pro-chip-bg: #4a4332;
+    --pro-action-bg: rgba(251, 191, 36, 0.2);
+    --pro-action-hover: rgba(251, 191, 36, 0.3);
+    --pro-action-text: #fcd34d;
+    --pro-action-border: rgba(251, 191, 36, 0.4);
+    --pro-link-bg: transparent;
+    --profile-chip-shadow: var(--shadow-well);
+    --profile-chip-bg: var(--well);
+    --profile-chip-border: transparent;
 
     --violet-text: #c4b5fd;
 

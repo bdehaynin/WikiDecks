@@ -8,8 +8,8 @@
  *
  * ## Layout contract
  *
- * - Desktop (`lg:` and up): `w-60` sidebar fixed to the viewport edge on a
- *   near-black background; content is offset with `lg:pl-60`.
+ * - Desktop (`xl:` and up): `w-60` sidebar fixed to the viewport edge on a
+ *   near-black background; content is offset with `xl:pl-[16.5rem]`.
  * - Mobile: a slim top bar (logo, coins) sits above the content. A fixed
  *   bottom tab bar (Packs, Collection, Trade, Market, More) gives thumbs
  *   one-tap travel; More opens a compact menu for everything else.
@@ -88,14 +88,14 @@ const BOTTOM_NAV_ITEMS = [
 
 function subscribeDesktopLayout(onChange: () => void) {
   if (typeof window.matchMedia !== 'function') return () => {};
-  const media = window.matchMedia('(min-width: 1024px)');
+  const media = window.matchMedia('(min-width: 1280px)');
   media.addEventListener('change', onChange);
   return () => media.removeEventListener('change', onChange);
 }
 
 function desktopLayoutSnapshot() {
   return (
-    typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches
+    typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1280px)').matches
   );
 }
 
@@ -122,12 +122,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop sidebar: a floating glass panel, inset from the viewport
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
-      <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl lg:flex">
+      <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl xl:flex">
         {desktopLayout ? <SidebarBody onNavigate={() => undefined} /> : null}
       </aside>
 
       {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
-      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md lg:hidden">
+      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md xl:hidden">
         <Logo size={32} markOnly />
         <ThemeIconButton />
         {!desktopLayout ? <NotificationBell /> : null}
@@ -140,7 +140,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Compact mobile More menu, positioned above its bottom-right tab. */}
       {drawerOpen && !desktopLayout ? (
         <div
-          className="fixed inset-0 z-50 lg:hidden"
+          className="fixed inset-0 z-50 xl:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="More navigation"
@@ -158,9 +158,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       ) : null}
 
       {/* Content: offset for the desktop sidebar, coins pinned top-right. */}
-      <div className="lg:pl-[16.5rem]">
+      <div className="xl:pl-[16.5rem]">
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="hidden items-center justify-end gap-2 pt-5 lg:flex">
+          <div className="hidden items-center justify-end gap-2 pt-5 xl:flex">
             <SearchButton />
             <TopCoins />
           </div>
@@ -208,7 +208,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="grid grid-cols-5">
@@ -313,7 +313,7 @@ function SidebarBody({
         'flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
         isPro
           ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
-          : 'text-[var(--pro-text)] ring-1 ring-inset ring-amber-400/30 hover:opacity-80 hover:ring-amber-400/60',
+          : 'bg-[var(--pro-link-bg)] text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] hover:opacity-80',
       )}
       title={isPro ? 'WikiDecks PRO - manage subscription' : 'Get WikiDecks PRO'}
     >
@@ -427,7 +427,7 @@ function SidebarBody({
           ) : (
             <>
               {proLink}
-              <div className="flex items-center gap-2.5 rounded-lg bg-[var(--well)] px-2.5 py-2 shadow-[var(--shadow-well)]">
+              <div className="flex items-center gap-2.5 rounded-lg border border-[var(--profile-chip-border)] bg-[var(--profile-chip-bg)] px-2.5 py-2 shadow-[var(--profile-chip-shadow)]">
                 <UserAvatar
                   username={session.user.username}
                   src={session.user.avatar}

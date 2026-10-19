@@ -87,7 +87,7 @@ describe('AppShell bottom navigation', () => {
     shell();
     const nav = screen.getByRole('navigation', { name: /primary/i });
     expect(nav.className).toMatch(/fixed/);
-    expect(nav.className).toMatch(/lg:hidden/);
+    expect(nav.className).toMatch(/xl:hidden/);
     for (const label of ['Packs', 'Collection', 'Trades', 'Auctions']) {
       expect(bottomNav().getByRole('link', { name: new RegExp(`^${label}$`) })).toBeTruthy();
     }
