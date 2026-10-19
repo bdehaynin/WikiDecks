@@ -365,6 +365,7 @@ function SetCardsPopup({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [discovering, setDiscovering] = useState<string | null>(null);
   const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [marketSearchHref, setMarketSearchHref] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestVersion = useRef(0);
 
@@ -412,6 +413,9 @@ function SetCardsPopup({
     try {
       const result = await discoverCard(card.wikiTitle);
       setDetails(toDisplayCard(result.card));
+      setMarketSearchHref(
+        card.owned ? null : `/auctions?${new URLSearchParams({ q: card.displayTitle })}`,
+      );
       if (!card.playable) {
         await load(null, false);
         onDiscovered();
@@ -504,6 +508,7 @@ function SetCardsPopup({
           isPro={isPro}
           onClose={() => setDetails(null)}
           onChanged={() => void load(null, false)}
+          marketSearchHref={marketSearchHref}
         />
       ) : null}
     </ModalShell>

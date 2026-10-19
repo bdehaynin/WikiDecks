@@ -42,6 +42,7 @@ import {
   Recycle,
   Shield,
   Swords,
+  Store,
   X,
 } from 'lucide-react';
 
@@ -118,6 +119,7 @@ export function CardDetailsModal({
   onListOnMarket,
   onFavoriteChange,
   portal = false,
+  marketSearchHref,
 }: {
   card: DisplayCard;
   /** Null when the viewer does not own this copy (catalogue, others' listings). */
@@ -136,6 +138,8 @@ export function CardDetailsModal({
   onFavoriteChange?: (value: boolean) => void;
   /** Escape an ancestor dialog clip; places this inspector above other modals. */
   portal?: boolean;
+  /** Optional market search link, supplied by contexts such as collection sets. */
+  marketSearchHref?: string | null;
 }) {
   const { data: session } = useSession();
   const [tab, setTab] = useState<'details' | 'market'>('details');
@@ -570,6 +574,12 @@ export function CardDetailsModal({
             <p className="text-base leading-relaxed text-slate-300">
               {cardSummary(card.snippet, card.extract)}
             </p>
+            {marketSearchHref && !owner ? (
+              <Link href={marketSearchHref} className="btn-ghost w-fit">
+                <Store className="h-4 w-4" aria-hidden />
+                Find on market
+              </Link>
+            ) : null}
             {tab === 'details' ? (
               <>
                 {tagCopyId ? (

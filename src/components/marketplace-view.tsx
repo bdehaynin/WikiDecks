@@ -180,7 +180,7 @@ function myBidToListing(bid: MyBid): AuctionListing {
   };
 }
 
-export function MarketplaceView() {
+export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string } = {}) {
   const { data: session, status } = useSession();
   const { coins, setCoins, isPro } = usePlayer();
   const setCoinsRef = useRef(setCoins);
@@ -194,7 +194,7 @@ export function MarketplaceView() {
 
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [sort, setSort] = useState<'ending' | 'recent' | 'lowest' | 'highest'>('ending');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
   const debouncedSearch = useDebouncedValue(search);
 
   const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
