@@ -68,6 +68,7 @@ beforeEach(() => {
     sets: [
       {
         category: 'Pantheons of the World',
+        rewardTitle: 'Pantheon Tradition Keeper',
         description:
           'Collect gods, goddesses, and legendary figures from mythic traditions around the world.',
         targetCount: 25,
@@ -77,13 +78,14 @@ beforeEach(() => {
         available: 3,
         percent: 33,
         complete: false,
-        reward: 68,
+        reward: 100,
         claimed: false,
         claimedAt: null,
         rarities: ['COMMON', 'RARE'],
       },
       {
         category: 'Living Fossils',
+        rewardTitle: 'Living Fossil Species Sage',
         description: 'Explore species whose ancient lineages survive in the modern world.',
         targetCount: 50,
         difficultyTier: 'Medium',
@@ -92,7 +94,7 @@ beforeEach(() => {
         available: 0,
         percent: 0,
         complete: false,
-        reward: 80,
+        reward: 150,
         claimed: false,
         claimedAt: null,
         rarities: ['COMMON'],
@@ -236,7 +238,9 @@ describe('CollectionSetsView popup checklist', () => {
     render(<CollectionSetsView />);
     await screen.findByText('Pantheons of the World');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Wishlist 2 available' }));
+    expect(screen.getByText('Title reward: Pantheon Tradition Keeper')).toBeTruthy();
+    expect(screen.queryByText(/currently playable/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Wishlist 24 missing' }));
     await waitFor(() => expect(mocks.wantCollectionMissingCards).toHaveBeenCalledOnce());
     expect(mocks.wantCollectionMissingCards).toHaveBeenCalledWith('Pantheons of the World');
     expect(mocks.notify).toHaveBeenCalledWith('2 missing cards added to your wishlist.', 'success');

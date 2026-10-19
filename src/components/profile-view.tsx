@@ -251,6 +251,11 @@ export function ProfileView({ userId }: { userId: string | null }) {
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-xl font-bold text-ink">{profile.user.username}</h2>
+            {profile.user.profileTitle ? (
+              <p className="mt-0.5 text-sm font-medium text-amber-300">
+                {profile.user.profileTitle}
+              </p>
+            ) : null}
             <p className="mt-1 text-sm text-slate-400">
               {formatNumber(profile.stats.cards)} cards
               {profile.joinedAt

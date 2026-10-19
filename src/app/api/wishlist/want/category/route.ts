@@ -29,20 +29,19 @@ export async function POST(request: Request) {
   try {
     // Insert the whole missing set in Postgres. No unbounded card-ID list is
     // read into the function, and ON CONFLICT makes retries idempotent.
-    // Only currently playable cards can be wishlisted; the set itself still
-    // counts all full-catalog members for completion and progress.
     const added = await prisma.$executeRaw`
-      INSERT INTO profile_wishlist (id, "userId", "cardId", "createdAt", notify)
-      SELECT gen_random_uuid()::text, ${userId}, c.id, NOW(), TRUE
+      INSERT INTO profile_wishlist (id, "userId", "cardId", "wikiTitle", "createdAt", notify)
+      SELECT gen_random_uuid()::text, ${userId}, c.id, m.wiki_title, NOW(), TRUE
       FROM collection_set_state state
       JOIN collection_set_members m ON m.snapshot_id=state.active_snapshot_id AND m.set_title=${category}
-      JOIN cards c ON c."wikiTitle"=m.wiki_title
+      LEFT JOIN cards c ON c."wikiTitle"=m.wiki_title
       WHERE state.id=1
         AND NOT EXISTS (
           SELECT 1 FROM user_cards uc
-          WHERE uc."cardId" = c.id AND uc."userId" = ${userId}
+          JOIN cards owned_card ON owned_card.id = uc."cardId"
+          WHERE owned_card."wikiTitle" = m.wiki_title AND uc."userId" = ${userId}
         )
-      ON CONFLICT ("userId", "cardId") DO NOTHING
+      ON CONFLICT ("userId", "wikiTitle") DO NOTHING
     `;
     return NextResponse.json({ added }, { status: 201 });
   } catch (error) {

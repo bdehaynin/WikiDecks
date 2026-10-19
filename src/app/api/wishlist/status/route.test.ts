@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ session: vi.fn(), find: vi.fn(), update: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  cardFind: vi.fn(),
+  find: vi.fn(),
+  update: vi.fn(),
+}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: mocks.session }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { profileWishlist: { findUnique: mocks.find, updateMany: mocks.update } },
+  prisma: {
+    card: { findUnique: mocks.cardFind },
+    profileWishlist: { findUnique: mocks.find, updateMany: mocks.update },
+  },
 }));
 import { GET, PATCH } from './route';
 const patch = (body: unknown) =>
@@ -15,6 +23,7 @@ const patch = (body: unknown) =>
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.session.mockResolvedValue('owner');
+  mocks.cardFind.mockResolvedValue({ wikiTitle: 'Card title' });
   mocks.update.mockResolvedValue({ count: 1 });
 });
 describe('wishlist membership and notifications', () => {
@@ -25,14 +34,16 @@ describe('wishlist membership and notifications', () => {
     );
     expect(await response.json()).toEqual({ cardId: 'card', wished: true, notify: false });
     expect(mocks.find).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId_cardId: { userId: 'owner', cardId: 'card' } } }),
+      expect.objectContaining({
+        where: { userId_wikiTitle: { userId: 'owner', wikiTitle: 'Card title' } },
+      }),
     );
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
   });
   it('persists the current owner preference without changing another user', async () => {
     expect((await patch({ cardId: 'card', notify: false, userId: 'victim' })).status).toBe(200);
     expect(mocks.update).toHaveBeenCalledWith({
-      where: { userId: 'owner', cardId: 'card' },
+      where: { userId: 'owner', OR: [{ cardId: 'card' }, { wikiTitle: 'Card title' }] },
       data: { notify: false },
     });
   });

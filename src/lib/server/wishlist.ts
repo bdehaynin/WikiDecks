@@ -2,7 +2,7 @@
  * lib/server/wishlist.ts
  * ---------------------------------------------------------------------------
  * Public profile wishlists: article-level wants, one row per player per
- * article (`ProfileWishlist`, unique on `[userId, cardId]`).
+ * Wikipedia title. Entries can exist before an article is a playable card.
  *
  * This is the shareable source behind the profile Wishlist tab. The
  * client-local wishlist in `lib/card-details.ts` stays a per-device cache
@@ -15,6 +15,7 @@ import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
 
 export interface WishlistCardView {
   cardId: string;
+  playable: boolean;
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
@@ -35,6 +36,7 @@ export interface WishlistCardView {
 
 function toView(row: {
   createdAt: Date;
+  wikiTitle: string;
   card: {
     id: string;
     wikiTitle: string;
@@ -50,9 +52,29 @@ function toView(row: {
     def: number;
     pageviews: number;
     isSensitive: boolean;
-  };
+  } | null;
 }): WishlistCardView {
   const card = row.card;
+  if (!card) {
+    return {
+      cardId: `article:${row.wikiTitle}`,
+      playable: false,
+      wikiTitle: row.wikiTitle,
+      displayTitle: row.wikiTitle,
+      snippet: '',
+      imageUrl: null,
+      pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(row.wikiTitle.replace(/ /g, '_'))}`,
+      rarity: 'COMMON',
+      rarityLabel: 'Not yet available',
+      raritySlug: '',
+      atk: 0,
+      def: 0,
+      power: 0,
+      pageviews: 0,
+      isSensitive: false,
+      wantedAt: row.createdAt.toISOString(),
+    };
+  }
   const art = resolveCardImage({
     wikiTitle: card.wikiTitle,
     customImageUrl: card.customImageUrl,
@@ -60,6 +82,7 @@ function toView(row: {
   });
   return {
     cardId: card.id,
+    playable: true,
     wikiTitle: card.wikiTitle,
     displayTitle: card.displayTitle,
     snippet: card.snippet,
@@ -92,7 +115,19 @@ export async function listWishlist(
     include: { card: true },
     orderBy: { createdAt: 'desc' },
   });
-  return { user: { id: user.id, username: user.username }, cards: rows.map(toView) };
+  // Article-only wishlist rows can resolve to a full card later without a
+  // second write path. Match against the canonical Wikipedia title on read.
+  const unresolvedTitles = rows.filter((row) => !row.card).map((row) => row.wikiTitle);
+  const materialized = unresolvedTitles.length
+    ? await prisma.card.findMany({ where: { wikiTitle: { in: unresolvedTitles } } })
+    : [];
+  const byTitle = new Map(materialized.map((card) => [card.wikiTitle, card]));
+  return {
+    user: { id: user.id, username: user.username },
+    cards: rows.map((row) =>
+      toView({ ...row, card: row.card ?? byTitle.get(row.wikiTitle) ?? null }),
+    ),
+  };
 }
 
 /** Want an article. Idempotent: re-wanting resolves to the existing row. */
@@ -103,9 +138,9 @@ export async function addWishlist(
   const card = await prisma.card.findUnique({ where: { id: cardId } });
   if (!card) return { ok: false, reason: 'UNKNOWN_CARD' };
   const row = await prisma.profileWishlist.upsert({
-    where: { userId_cardId: { userId, cardId } },
-    create: { userId, cardId },
-    update: {},
+    where: { userId_wikiTitle: { userId, wikiTitle: card.wikiTitle } },
+    create: { userId, cardId, wikiTitle: card.wikiTitle },
+    update: { cardId },
     include: { card: true },
   });
   return { ok: true, card: toView(row) };
@@ -114,8 +149,13 @@ export async function addWishlist(
 /** Stop wanting an article. Removing a non-want still succeeds. */
 export async function removeWishlist(
   userId: string,
-  cardId: string,
+  input: { cardId?: string; wikiTitle?: string },
 ): Promise<{ removed: boolean }> {
-  const result = await prisma.profileWishlist.deleteMany({ where: { userId, cardId } });
+  const result = await prisma.profileWishlist.deleteMany({
+    where: {
+      userId,
+      ...(input.cardId ? { cardId: input.cardId } : { wikiTitle: input.wikiTitle }),
+    },
+  });
   return { removed: result.count > 0 };
 }

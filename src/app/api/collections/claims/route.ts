@@ -59,7 +59,12 @@ export async function POST(request: Request) {
         return fail('That reward was already claimed.', 409, { code: 'ALREADY_CLAIMED' });
       case 'ok':
         return NextResponse.json(
-          { category: result.category, reward: result.reward, coins: result.coins },
+          {
+            category: result.category,
+            reward: result.reward,
+            coins: result.coins,
+            rewardTitle: result.rewardTitle,
+          },
           { status: 201 },
         );
     }

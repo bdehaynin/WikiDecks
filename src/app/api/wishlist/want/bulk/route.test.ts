@@ -7,13 +7,13 @@ import { POST } from './route';
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    card: { count: vi.fn() },
+    card: { findMany: vi.fn() },
     profileWishlist: { createMany: vi.fn() },
   },
 }));
 
 const mockedUser = vi.mocked(getCurrentUserId);
-const mockedCount = vi.mocked(prisma.card.count);
+const mockedFindMany = vi.mocked(prisma.card.findMany);
 const mockedCreateMany = vi.mocked(prisma.profileWishlist.createMany);
 
 function post(body: unknown): Request {
@@ -34,22 +34,28 @@ describe('POST /api/wishlist/want/bulk', () => {
     expect((await POST(post({ cardIds: ['c-1'] }))).status).toBe(401);
     mockedUser.mockResolvedValue('u-1');
     expect((await POST(post({ cardIds: [] }))).status).toBe(400);
-    expect(mockedCount).not.toHaveBeenCalled();
+    expect(mockedFindMany).not.toHaveBeenCalled();
   });
 
   it('deduplicates ids, validates catalogue records and inserts idempotently', async () => {
     mockedUser.mockResolvedValue('u-1');
-    mockedCount.mockResolvedValue(2);
+    mockedFindMany.mockResolvedValue([
+      { id: 'c-1', wikiTitle: 'Ada Lovelace' },
+      { id: 'c-2', wikiTitle: 'Alan Turing' },
+    ] as never);
     mockedCreateMany.mockResolvedValue({ count: 1 } as never);
 
     const response = await POST(post({ cardIds: ['c-1', ' c-1 ', 'c-2'] }));
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ added: 1 });
-    expect(mockedCount).toHaveBeenCalledWith({ where: { id: { in: ['c-1', 'c-2'] } } });
+    expect(mockedFindMany).toHaveBeenCalledWith({
+      where: { id: { in: ['c-1', 'c-2'] } },
+      select: { id: true, wikiTitle: true },
+    });
     expect(mockedCreateMany).toHaveBeenCalledWith({
       data: [
-        { userId: 'u-1', cardId: 'c-1' },
-        { userId: 'u-1', cardId: 'c-2' },
+        { userId: 'u-1', cardId: 'c-1', wikiTitle: 'Ada Lovelace' },
+        { userId: 'u-1', cardId: 'c-2', wikiTitle: 'Alan Turing' },
       ],
       skipDuplicates: true,
     });

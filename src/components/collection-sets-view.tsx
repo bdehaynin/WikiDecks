@@ -110,7 +110,10 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     try {
       const result = await claimSetReward(category);
       setCoins(result.coins);
-      notify(`Set complete: +${formatWikicoins(result.reward)}.`, 'success');
+      notify(
+        `Set complete: +${formatWikicoins(result.reward)} and the “${result.rewardTitle}” title.`,
+        'success',
+      );
       await refresh();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not claim the reward.'));
@@ -230,7 +233,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       ) : null}
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {visibleSets.map((set) => {
-          const missing = Math.max(set.available - set.owned, 0);
+          const missing = Math.max(set.total - set.owned, 0);
           return (
             <li key={set.category} className="panel space-y-3 p-4">
               <button
@@ -247,8 +250,13 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       {set.difficultyTier}
                     </span>
                     {set.description ? (
-                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-400">
+                      <p className="mt-1 text-xs leading-relaxed text-slate-400">
                         {set.description}
+                      </p>
+                    ) : null}
+                    {set.rewardTitle ? (
+                      <p className="mt-1 text-xs font-medium text-amber-300">
+                        Title reward: {set.rewardTitle}
                       </p>
                     ) : null}
                   </div>
@@ -259,9 +267,6 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 </div>
                 <p className="mt-2 font-mono text-xs tabular-nums text-slate-400">
                   View {set.owned} / {set.total} cards · {set.percent}%
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {set.available.toLocaleString()} currently playable
                 </p>
                 <div
                   className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-sunken"
@@ -312,14 +317,14 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                     onClick={() => void addMissingToWishlist(set.category)}
                     disabled={wishlisting !== null}
                     className="btn-ghost !px-3 !py-1.5 text-xs"
-                    title={`Add ${missing} playable, unowned cards to your wishlist`}
+                    title={`Add all ${missing} unowned articles in this set to your wishlist`}
                   >
                     {wishlisting === set.category ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                     ) : (
                       <Heart className="h-3.5 w-3.5" aria-hidden />
                     )}
-                    Wishlist {missing} available
+                    Wishlist {missing} missing
                   </button>
                 ) : null}
               </div>

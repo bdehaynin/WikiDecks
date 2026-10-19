@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
+import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
 import { claimCategoryReward, getCollectionSetCards, getCollectionSets } from './collections';
 
 vi.mock('server-only', () => ({}));
@@ -17,7 +18,7 @@ const tx = {
   card: { groupBy: vi.fn(), count: vi.fn() },
   userCard: { count: vi.fn() },
   categoryRewardClaim: { findUnique: vi.fn(), create: vi.fn() },
-  user: { update: vi.fn() },
+  user: { findUnique: vi.fn(), update: vi.fn() },
 };
 const mockedQueryRaw = vi.mocked(prisma.$queryRaw);
 const mockedCards = vi.mocked(prisma.card.findMany);
@@ -34,6 +35,16 @@ beforeEach(() => {
   ]);
   tx.$queryRaw.mockResolvedValue([] as never);
   tx.categoryRewardClaim.findUnique.mockResolvedValue(null);
+  tx.user.findUnique.mockResolvedValue({
+    coins: 0,
+    profileTitle: null,
+    unlockedProfileTitles: [],
+  } as never);
+  tx.user.findUnique.mockResolvedValue({
+    coins: 0,
+    profileTitle: null,
+    unlockedProfileTitles: [],
+  } as never);
   tx.user.update.mockResolvedValue({ coins: 50 });
   mockedQueryRaw.mockResolvedValue([] as never);
   mockedCards.mockResolvedValue([] as never);
@@ -45,16 +56,34 @@ describe('collection set browsing', () => {
   it('aggregates overview progress in the database and counts distinct owned cards', async () => {
     mockedQueryRaw.mockResolvedValue([
       {
-        category: 'Pantheons of the World', description: 'A journey through the world’s mythic pantheons.',
-        targetCount: 40, difficultyTier: 'Medium', rarity: 'COMMON', total: 25, available: 2, owned: 1,
+        category: 'Pantheons of the World',
+        description: 'A journey through the world’s mythic pantheons.',
+        targetCount: 40,
+        difficultyTier: 'Medium',
+        rarity: 'COMMON',
+        total: 25,
+        available: 2,
+        owned: 1,
       },
       {
-        category: 'Pantheons of the World', description: 'A journey through the world’s mythic pantheons.',
-        targetCount: 40, difficultyTier: 'Medium', rarity: 'SUPER_RARE', total: 25, available: 1, owned: 0,
+        category: 'Pantheons of the World',
+        description: 'A journey through the world’s mythic pantheons.',
+        targetCount: 40,
+        difficultyTier: 'Medium',
+        rarity: 'SUPER_RARE',
+        total: 25,
+        available: 1,
+        owned: 0,
       },
       {
-        category: 'Cheeseboard of the World', description: 'Cheeseboard of the World from around the world.',
-        targetCount: 240, difficultyTier: 'Apex', rarity: 'RARE', total: 25, available: 25, owned: 25,
+        category: 'Cheeseboard of the World',
+        description: 'Cheeseboard of the World from around the world.',
+        targetCount: 240,
+        difficultyTier: 'Apex',
+        rarity: 'RARE',
+        total: 25,
+        available: 25,
+        owned: 25,
       },
     ] as never);
     mockedClaims.mockResolvedValue([] as never);
@@ -63,26 +92,26 @@ describe('collection set browsing', () => {
     expect(sets).toEqual([
       expect.objectContaining({
         category: 'Cheeseboard of the World',
+        rewardTitle: COLLECTION_SET_REWARDS_BY_NAME.get('Cheeseboard of the World')?.rewardTitle,
         description: 'Cheeseboard of the World from around the world.',
         targetCount: 240,
         difficultyTier: 'Apex',
         owned: 25,
         total: 25,
-        available: 25,
         complete: true,
-        reward: 469,
+        reward: COLLECTION_SET_REWARDS_BY_NAME.get('Cheeseboard of the World')?.rewardCoins,
         rarities: ['RARE'],
       }),
       expect.objectContaining({
         category: 'Pantheons of the World',
+        rewardTitle: COLLECTION_SET_REWARDS_BY_NAME.get('Pantheons of the World')?.rewardTitle,
         description: 'A journey through the world’s mythic pantheons.',
         targetCount: 40,
         difficultyTier: 'Medium',
         owned: 1,
         total: 25,
-        available: 3,
         complete: false,
-        reward: 563,
+        reward: COLLECTION_SET_REWARDS_BY_NAME.get('Pantheons of the World')?.rewardCoins,
         rarities: ['COMMON', 'SUPER_RARE'],
       }),
     ]);
@@ -116,9 +145,7 @@ describe('collection set browsing', () => {
       })) as never,
     );
 
-    const cursor = Buffer.from(JSON.stringify({ pageviews: 900, id: 99 })).toString(
-      'base64url',
-    );
+    const cursor = Buffer.from(JSON.stringify({ pageviews: 900, id: 99 })).toString('base64url');
     const result = await getCollectionSetCards('owner', {
       category: 'Pantheons of the World',
       search: 'atom',
@@ -178,7 +205,10 @@ describe('collection set browsing', () => {
 
   it('rejects malformed cursors before querying the catalogue', async () => {
     await expect(
-      getCollectionSetCards('owner', { category: 'Pantheons of the World', cursor: 'not-a-cursor' }),
+      getCollectionSetCards('owner', {
+        category: 'Pantheons of the World',
+        cursor: 'not-a-cursor',
+      }),
     ).rejects.toThrow('Invalid collection cursor.');
     expect(mockedQueryRaw).not.toHaveBeenCalled();
   });
@@ -202,31 +232,44 @@ describe('set reward ownership', () => {
     expect(tx.$queryRaw).not.toHaveBeenCalled();
     expect(tx.user.update).not.toHaveBeenCalled();
   });
-  it('credits a set only when each distinct member article is owned', async () => {
+  it('credits the configured coin reward and unlocks its title only when every article is owned', async () => {
     tx.$queryRaw.mockResolvedValue([
       { total: 20, available: 20, owned: 20, rarities: ['COMMON'] },
     ] as never);
-    expect(await claimCategoryReward('owner', 'Pantheons of the World')).toMatchObject({
+    expect(await claimCategoryReward('owner', 'The First Codebreakers')).toMatchObject({
       kind: 'ok',
-      reward: 300,
+      reward: 100,
+      rewardTitle: 'Cipher Savant',
     });
-    expect(tx.categoryRewardClaim.create).toHaveBeenCalledOnce();
+    expect(tx.categoryRewardClaim.create).toHaveBeenCalledWith({
+      data: { userId: 'owner', category: 'The First Codebreakers', reward: 100 },
+    });
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          profileTitle: 'Cipher Savant',
+          unlockedProfileTitles: ['Cipher Savant'],
+        }),
+      }),
+    );
   });
-  it('calculates a large set reward from grouped counts, not the number of rarity groups', async () => {
+  it('uses the configured apex reward rather than scaling from loaded-card counts', async () => {
     tx.$queryRaw.mockResolvedValue([
-      { total: 10000, available: 10000, owned: 10000, rarities: ['COMMON', 'LEGENDARY'] },
+      { total: 700, available: 700, owned: 700, rarities: ['COMMON', 'LEGENDARY'] },
     ] as never);
     expect(await claimCategoryReward('owner', 'Pantheons of the World')).toMatchObject({
       kind: 'ok',
-      reward: 300000,
+      reward: 500,
     });
     expect(tx.categoryRewardClaim.create).toHaveBeenCalledWith({
-      data: { userId: 'owner', category: 'Pantheons of the World', reward: 300000 },
+      data: { userId: 'owner', category: 'Pantheons of the World', reward: 500 },
     });
   });
   it('does not issue a reward for an empty category', async () => {
     tx.$queryRaw.mockResolvedValue([] as never);
-    expect(await claimCategoryReward('owner', 'Pantheons of the World')).toEqual({ kind: 'not_found' });
+    expect(await claimCategoryReward('owner', 'Pantheons of the World')).toEqual({
+      kind: 'not_found',
+    });
     expect(tx.user.update).not.toHaveBeenCalled();
   });
 });

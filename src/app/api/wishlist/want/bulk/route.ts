@@ -41,12 +41,15 @@ export async function POST(request: Request) {
   }
 
   try {
-    const found = await prisma.card.count({ where: { id: { in: cardIds } } });
-    if (found !== cardIds.length) {
+    const cards = await prisma.card.findMany({
+      where: { id: { in: cardIds } },
+      select: { id: true, wikiTitle: true },
+    });
+    if (cards.length !== cardIds.length) {
       return NextResponse.json({ error: 'One or more cards could not be found.' }, { status: 404 });
     }
     const result = await prisma.profileWishlist.createMany({
-      data: cardIds.map((cardId) => ({ userId, cardId })),
+      data: cards.map((card) => ({ userId, cardId: card.id, wikiTitle: card.wikiTitle })),
       skipDuplicates: true,
     });
     return NextResponse.json({ added: result.count }, { status: 201 });

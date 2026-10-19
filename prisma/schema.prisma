@@ -78,6 +78,9 @@ model User {
   /// Named four-slot galleries: snapshots freeze stats; capacity comes from collection size.
   /// Legacy slot/card fields remain readable for old clients and migrated pins.
   profilePublic         Boolean             @default(true)
+  /// Set-completion title shown beside the player's name.
+  profileTitle          String?
+  unlockedProfileTitles String[]            @default([])
   showcaseSnapshots     Json?
   showcaseGalleryNames  String[]            @default([])
   showcaseSlots         Int                 @default(4)
@@ -777,14 +780,16 @@ model GuildWishlist {
 model ProfileWishlist {
   id        String   @id @default(cuid())
   userId    String
-  cardId    String
+  cardId    String?
+  wikiTitle String   @db.VarChar(512)
   createdAt DateTime @default(now())
   notify    Boolean  @default(true)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  card Card? @relation(fields: [cardId], references: [id], onDelete: SetNull)
 
   @@unique([userId, cardId])
+  @@unique([userId, wikiTitle])
   @@index([userId])
   @@map("profile_wishlist")
 }

@@ -1649,11 +1649,11 @@ export interface SetCardView {
 export interface CollectionSetView {
   category: string;
   description: string;
+  rewardTitle: string;
   targetCount: number;
   difficultyTier: 'Medium' | 'Large' | 'Apex';
   owned: number;
   total: number;
-  available: number;
   percent: number;
   complete: boolean;
   reward: number;
@@ -1709,12 +1709,16 @@ export function claimSetReward(category: string): Promise<{
   category: string;
   reward: number;
   coins: number;
+  rewardTitle: string;
 }> {
-  return request<{ category: string; reward: number; coins: number }>('/api/collections/claims', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ category }),
-  });
+  return request<{ category: string; reward: number; coins: number; rewardTitle: string }>(
+    '/api/collections/claims',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category }),
+    },
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -2004,6 +2008,7 @@ export interface PlayerProfileView {
   user: {
     id: string;
     username: string;
+    profileTitle?: string | null;
     avatar: string | null;
     /** Card photo with its saved frame (null when never set). */
     avatarCard: AvatarCardView | null;
@@ -2033,6 +2038,7 @@ export function getPublicProfile(userId: string): Promise<{ profile: PlayerProfi
 
 export interface WishlistCardView {
   cardId: string;
+  playable?: boolean;
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
@@ -2073,12 +2079,18 @@ export function wantWishlistCard(
 }
 
 /** Stop wanting an article. */
-export function unwantWishlistCard(cardId: string): Promise<{ cardId: string; removed: boolean }> {
-  return request<{ cardId: string; removed: boolean }>('/api/wishlist/unwant', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cardId }),
-  });
+export function unwantWishlistCard(
+  cardId: string | null,
+  wikiTitle?: string,
+): Promise<{ cardId?: string; wikiTitle?: string; removed: boolean }> {
+  return request<{ cardId?: string; wikiTitle?: string; removed: boolean }>(
+    '/api/wishlist/unwant',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...(cardId ? { cardId } : {}), ...(wikiTitle ? { wikiTitle } : {}) }),
+    },
+  );
 }
 
 export function getWishlistStatus(cardId: string) {

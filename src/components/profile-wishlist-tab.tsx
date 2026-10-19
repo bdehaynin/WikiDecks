@@ -53,12 +53,12 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
     void load();
   }, [load]);
 
-  async function remove(cardId: string) {
+  async function remove(row: WishlistCardView) {
     if (removing) return;
-    setRemoving(cardId);
+    setRemoving(row.wikiTitle);
     try {
-      await unwantWishlistCard(cardId);
-      setCards((current) => current.filter((entry) => entry.cardId !== cardId));
+      await unwantWishlistCard(null, row.wikiTitle);
+      setCards((current) => current.filter((entry) => entry.wikiTitle !== row.wikiTitle));
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update your wishlist.'));
     } finally {
@@ -109,11 +109,22 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
       <ul className={cardGridClassName('medium')}>
         {cards.map((row) => (
           <li key={row.cardId} className="relative">
-            <WikiCard card={toDisplayCardFromWishlist(row)} size="md" gridDensity="medium" />
+            {row.playable === false ? (
+              <a
+                href={row.pageUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-h-36 items-center justify-center rounded-2xl border border-surface-border bg-surface-raised px-4 py-6 text-center text-sm font-semibold text-ink transition-colors hover:border-blue-400/50"
+              >
+                {row.displayTitle}
+              </a>
+            ) : (
+              <WikiCard card={toDisplayCardFromWishlist(row)} size="md" gridDensity="medium" />
+            )}
             {isSelf ? (
               <button
                 type="button"
-                onClick={() => void remove(row.cardId)}
+                onClick={() => void remove(row)}
                 disabled={removing !== null}
                 aria-label={`Remove ${row.displayTitle} from your wishlist`}
                 title="Remove from wishlist"

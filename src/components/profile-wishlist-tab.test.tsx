@@ -88,7 +88,7 @@ describe('ProfileWishlistTab', () => {
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /remove ada lovelace/i }));
     await act(async () => {});
-    expect(mockedUnwant).toHaveBeenCalledWith('c-1');
+    expect(mockedUnwant).toHaveBeenCalledWith(null, 'Ada Lovelace');
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
   });
 

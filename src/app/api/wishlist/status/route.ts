@@ -13,10 +13,16 @@ export async function GET(request: Request) {
   const cardId = new URL(request.url).searchParams.get('cardId')?.trim();
   if (!cardId) return NextResponse.json({ error: 'cardId is required.' }, { status: 400 });
   try {
-    const row = await prisma.profileWishlist.findUnique({
-      where: { userId_cardId: { userId, cardId } },
-      select: { cardId: true, notify: true },
+    const card = await prisma.card.findUnique({
+      where: { id: cardId },
+      select: { wikiTitle: true },
     });
+    const row = card
+      ? await prisma.profileWishlist.findUnique({
+          where: { userId_wikiTitle: { userId, wikiTitle: card.wikiTitle } },
+          select: { cardId: true, notify: true },
+        })
+      : null;
     return NextResponse.json(
       { cardId, wished: row !== null, notify: row?.notify ?? true },
       { headers: { 'Cache-Control': 'private, no-store' } },
@@ -53,8 +59,15 @@ export async function PATCH(request: Request) {
   }
   const cardId = body.cardId.trim();
   try {
+    const card = await prisma.card.findUnique({
+      where: { id: cardId },
+      select: { wikiTitle: true },
+    });
     const updated = await prisma.profileWishlist.updateMany({
-      where: { userId, cardId },
+      where: {
+        userId,
+        OR: [{ cardId }, ...(card ? [{ wikiTitle: card.wikiTitle }] : [])],
+      },
       data: { notify: body.notify },
     });
     if (updated.count === 0)

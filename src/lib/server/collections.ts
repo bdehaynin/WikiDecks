@@ -14,6 +14,7 @@ import 'server-only';
 
 import { isCollectionSetCategory, MIN_COLLECTION_SET_SIZE } from '@/lib/categories/popular';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { rarestInSet, setProgress, setReward } from '@/lib/collections';
 import { prisma } from '@/lib/prisma';
@@ -41,11 +42,11 @@ export interface SetCardView {
 export interface CollectionSetView {
   category: string;
   description: string;
+  rewardTitle: string;
   targetCount: number;
   difficultyTier: 'Medium' | 'Large' | 'Apex';
   owned: number;
   total: number;
-  available: number;
   percent: number;
   complete: boolean;
   reward: number;
@@ -104,8 +105,7 @@ function toSetCard(
  * percent descending, then name - the next payout is always on top.
  */
 export async function getCollectionSets(userId: string): Promise<{ sets: CollectionSetView[] }> {
-  // The curated snapshot includes every eligible source article. `available`
-  // counts only articles the worker has materialized as playable cards.
+  // The curated snapshot includes every eligible source article.
   const [groups, claims] = await Promise.all([
     prisma.$queryRaw<
       Array<{
@@ -115,7 +115,6 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
         difficultyTier: 'Medium' | 'Large' | 'Apex';
         rarity: RarityTier | null;
         total: number;
-        available: number;
         owned: number;
       }>
     >`
@@ -125,7 +124,6 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
              d.difficulty_tier AS "difficultyTier",
              c.rarity::text AS rarity,
              d.member_count::int AS total,
-             COUNT(DISTINCT c.id)::int AS available,
              COUNT(DISTINCT c.id) FILTER (WHERE uc."cardId" IS NOT NULL)::int AS owned
       FROM collection_set_state state
       JOIN collection_set_definitions d ON d.snapshot_id = state.active_snapshot_id
@@ -153,22 +151,24 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
   const sets: CollectionSetView[] = [...byCategory.entries()]
     .map(([category, members]) => {
       const total = members[0]?.total ?? 0;
-      const available = members.reduce((sum, group) => sum + group.available, 0);
       const owned = members.reduce((sum, group) => sum + group.owned, 0);
       const progress = setProgress(category, owned, total);
-      const reward = setReward(
-        total,
-        rarestInSet(members.flatMap((group) => (group.rarity ? [group.rarity] : []))),
-      );
+      const rewardInfo = COLLECTION_SET_REWARDS_BY_NAME.get(category);
+      const reward =
+        rewardInfo?.rewardCoins ??
+        setReward(
+          total,
+          rarestInSet(members.flatMap((group) => (group.rarity ? [group.rarity] : []))),
+        );
       const claimedAt = claimedBy.get(category) ?? null;
       return {
         category,
         description: members[0]?.description ?? '',
+        rewardTitle: rewardInfo?.rewardTitle ?? '',
         targetCount: members[0]?.targetCount ?? 0,
         difficultyTier: members[0]?.difficultyTier ?? 'Medium',
         owned: progress.owned,
         total: progress.total,
-        available,
         percent: progress.percent,
         complete: progress.complete,
         reward,
@@ -300,7 +300,7 @@ export async function getCollectionSetCards(
 }
 
 export type ClaimRewardResult =
-  | { kind: 'ok'; category: string; reward: number; coins: number }
+  | { kind: 'ok'; category: string; reward: number; coins: number; rewardTitle: string }
   | { kind: 'not_found' }
   | { kind: 'incomplete'; owned: number; total: number }
   | { kind: 'too_small'; total: number; minimum: number }
@@ -324,12 +324,9 @@ export async function claimCategoryReward(
 ): Promise<ClaimRewardResult> {
   if (!category.trim() || !isCollectionSetCategory(category)) return { kind: 'not_found' };
   return claimTransaction(async (tx) => {
-    const [set] = await tx.$queryRaw<
-      Array<{ total: number; available: number; owned: number; rarities: RarityTier[] }>
-    >`
-      SELECT d.member_count::int AS total, COUNT(DISTINCT c.id)::int AS available,
-             COUNT(DISTINCT c.id) FILTER (WHERE uc."cardId" IS NOT NULL)::int AS owned,
-             COALESCE(ARRAY_AGG(DISTINCT c.rarity::text) FILTER (WHERE c.id IS NOT NULL), ARRAY[]::text[]) AS rarities
+    const [set] = await tx.$queryRaw<Array<{ total: number; owned: number }>>`
+      SELECT d.member_count::int AS total,
+             COUNT(DISTINCT c.id) FILTER (WHERE uc."cardId" IS NOT NULL)::int AS owned
       FROM collection_set_state state
       JOIN collection_set_definitions d ON d.snapshot_id=state.active_snapshot_id AND d.title=${category}
       LEFT JOIN collection_set_members m ON m.snapshot_id=d.snapshot_id AND m.set_title=d.title
@@ -354,7 +351,10 @@ export async function claimCategoryReward(
     });
     if (existing) return { kind: 'already_claimed' } as const;
 
-    const reward = setReward(total, rarestInSet(set.rarities));
+    const metadata = COLLECTION_SET_REWARDS_BY_NAME.get(category);
+    if (!metadata) return { kind: 'not_found' } as const;
+    const reward = metadata.rewardCoins;
+    const rewardTitle = metadata.rewardTitle;
 
     // The unique pair is the double-claim backstop: a concurrent claim
     // collides here instead of paying twice (handled as already_claimed
@@ -362,12 +362,23 @@ export async function claimCategoryReward(
     await tx.categoryRewardClaim.create({
       data: { userId, category, reward },
     });
+    const player = await tx.user.findUnique({
+      where: { id: userId },
+      select: { coins: true, profileTitle: true, unlockedProfileTitles: true },
+    });
+    if (!player) return { kind: 'not_found' } as const;
     const updated = await tx.user.update({
       where: { id: userId },
-      data: { coins: { increment: reward } },
+      data: {
+        coins: { increment: reward },
+        profileTitle: player.profileTitle ?? rewardTitle,
+        unlockedProfileTitles: player.unlockedProfileTitles.includes(rewardTitle)
+          ? player.unlockedProfileTitles
+          : [...player.unlockedProfileTitles, rewardTitle],
+      },
       select: { coins: true },
     });
 
-    return { kind: 'ok', category, reward, coins: updated.coins } as const;
+    return { kind: 'ok', category, reward, coins: updated.coins, rewardTitle } as const;
   });
 }

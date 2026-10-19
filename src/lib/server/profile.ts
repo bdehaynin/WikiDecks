@@ -23,6 +23,7 @@ export interface PlayerProfile {
   user: {
     id: string;
     username: string;
+    profileTitle: string | null;
     avatar: string | null;
     avatarCard: AvatarCardView | null;
   };
@@ -41,6 +42,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     select: {
       id: true,
       username: true,
+      profileTitle: true,
       avatar: true,
       avatarCardId: true,
       avatarFocalX: true,
@@ -121,6 +123,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       user: {
         id: user.id,
         username: user.username,
+        profileTitle: user.profileTitle,
         avatar: user.avatar,
         avatarCard: toAvatarCardView(user),
       },

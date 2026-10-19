@@ -55,7 +55,7 @@ describe('GET /api/wishlist', () => {
 });
 
 describe('POST /api/wishlist/want', () => {
-  it('requires sign-in and a cardId', async () => {
+  it('requires sign-in and an article identifier', async () => {
     mockedUserId.mockResolvedValue(null);
     expect((await want(post({ cardId: 'c-1' }))).status).toBe(401);
     mockedUserId.mockResolvedValue('u-1');
@@ -88,6 +88,15 @@ describe('POST /api/wishlist/unwant', () => {
     const res = await unwant(post({ cardId: 'c-1' }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ cardId: 'c-1', removed: true });
-    expect(mockedRemove).toHaveBeenCalledWith('u-1', 'c-1');
+    expect(mockedRemove).toHaveBeenCalledWith('u-1', { cardId: 'c-1' });
+  });
+
+  it('removes wishlist entries created before an article is playable', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedRemove.mockResolvedValue({ removed: true });
+    const res = await unwant(post({ wikiTitle: 'Unloaded article' }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ wikiTitle: 'Unloaded article', removed: true });
+    expect(mockedRemove).toHaveBeenCalledWith('u-1', { wikiTitle: 'Unloaded article' });
   });
 });

@@ -37,7 +37,7 @@ describe('POST /api/wishlist/want/category', () => {
     expect(mockedInsert).not.toHaveBeenCalled();
   });
 
-  it('inserts only missing cards in one idempotent SQL statement', async () => {
+  it('inserts all unowned set articles, including unmaterialized cards, idempotently', async () => {
     const response = await POST(post({ category: 'Pantheons of the World' }));
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ added: 7 });
@@ -47,5 +47,7 @@ describe('POST /api/wishlist/want/category', () => {
     expect(call?.[0]).toBeInstanceOf(Array);
     expect(String(call?.[0])).toContain('collection_set_members');
     expect(String(call?.[0])).toContain('cards');
+    expect(String(call?.[0])).toContain('LEFT JOIN cards');
+    expect(String(call?.[0])).toContain('"wikiTitle"');
   });
 });
