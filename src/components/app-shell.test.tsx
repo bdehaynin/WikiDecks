@@ -129,6 +129,17 @@ describe('AppShell bottom navigation', () => {
     ]);
   });
 
+  it('fits the More destinations in a two-column menu without an internal scrollbar', () => {
+    shell();
+    fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
+    const menu = screen.getByRole('dialog', { name: /more navigation/i });
+    const menuNav = within(menu).getByRole('navigation', { name: 'Main' });
+    expect(menuNav.className).toMatch(/grid-cols-2/);
+    expect(menuNav.className).not.toMatch(/overflow-y-auto/);
+    expect(menuNav.parentElement?.className).toMatch(/overflow-hidden/);
+    expect(within(menu).getAllByRole('link')).toHaveLength(10);
+  });
+
   it('does not show a duplicate hamburger control in the mobile top bar', () => {
     shell();
     expect(screen.queryByRole('button', { name: /open navigation/i })).toBeNull();
