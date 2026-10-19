@@ -313,19 +313,30 @@ function SidebarBody({
         'relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
         isPro
           ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
-          : 'border border-amber-400/30 bg-gradient-to-br from-[#1b1530] via-[#241a3d] to-[#120f22] text-white shadow-[0_6px_16px_-8px_rgba(0,0,0,.6)] hover:border-amber-400/60',
+          : // Same holo-foil idea in both themes, but the base tone flips: a
+            // dark "special card" reads as premium on the dark theme, while
+            // that same dark pill looked like a mismatched island dropped
+            // onto the light theme, so light mode gets a pearly amber/violet
+            // tint instead of a black box.
+            'border border-amber-500/40 bg-gradient-to-br from-amber-50 via-white to-violet-50 text-[var(--ink)] shadow-[0_6px_16px_-10px_rgba(109,40,217,.3)] hover:border-amber-500/70 dark:border-amber-400/30 dark:from-[#1b1530] dark:via-[#241a3d] dark:to-[#120f22] dark:shadow-[0_6px_16px_-8px_rgba(0,0,0,.6)] dark:hover:border-amber-400/60',
       )}
       title={isPro ? 'WikiDecks PRO - manage subscription' : 'Get WikiDecks PRO'}
     >
-      {/* Same foil-sweep recipe as the PRO upsell card, so this button reads
-          as the same "special printing" rather than a plain text link. */}
+      {/* Same foil-sweep recipe as the PRO upsell card, tuned lighter for the
+          light-mode tint so it still reads on white instead of washing out. */}
       {!isPro ? (
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(252,211,77,.18)_45%,rgba(196,181,253,.22)_50%,rgba(252,211,77,.18)_55%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(217,119,6,.18)_45%,rgba(124,58,237,.18)_50%,rgba(217,119,6,.18)_55%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil dark:bg-[linear-gradient(115deg,transparent_30%,rgba(252,211,77,.18)_45%,rgba(196,181,253,.22)_50%,rgba(252,211,77,.18)_55%,transparent_70%)]"
         />
       ) : null}
-      <Crown className={cn('relative h-3.5 w-3.5', isPro ? 'text-black' : 'text-amber-300')} aria-hidden />
+      <Crown
+        className={cn(
+          'relative h-3.5 w-3.5',
+          isPro ? 'text-black' : 'text-amber-600 dark:text-amber-300',
+        )}
+        aria-hidden
+      />
       <span className="relative">{isPro ? 'Pro' : 'Go Pro'}</span>
     </Link>
   );
