@@ -21,8 +21,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { signOut, useSession } from 'next-auth/react';
-import { detachWebPushBeforeSignOut } from '@/lib/web-push';
+import { useSession } from 'next-auth/react';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
@@ -32,7 +31,6 @@ import {
   Crown,
   Loader2,
   LogIn,
-  LogOut,
   MessageCircle,
   MoreHorizontal,
   PackageOpen,
@@ -341,26 +339,6 @@ function SidebarBody({
       <span className="relative">{isPro ? 'Pro' : 'Go Pro'}</span>
     </Link>
   );
-  const signOutButton = (
-    <button
-      type="button"
-      onClick={() => void detachWebPushBeforeSignOut().then(() => signOut({ callbackUrl: '/' }))}
-      title="Sign out"
-      aria-label="Sign out"
-      className={cn(
-        'flex items-center justify-center gap-1.5 rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]',
-        mobileMore
-          ? 'min-h-11 w-full border border-[var(--border2)] bg-[var(--profile-chip-bg)] px-3 py-2 text-sm shadow-[var(--shadow-btn)]'
-          : sheet
-            ? 'min-h-11 border border-[var(--border2)] bg-[var(--surface)] px-3 py-2 text-sm'
-            : 'p-1.5',
-      )}
-    >
-      <LogOut className="h-4 w-4" aria-hidden />
-      {sheet ? 'Sign out' : null}
-    </button>
-  );
-
   return (
     <>
       {showBrand ? (
@@ -435,10 +413,7 @@ function SidebarBody({
         ) : session?.user ? (
           sheet ? (
             <>
-              <div className={cn('gap-2', mobileMore ? 'flex flex-col' : 'flex')}>
-                {proLink}
-                {signOutButton}
-              </div>
+              {proLink}
               {!mobileMore ? (
                 <p className="pt-1 text-[11.5px] leading-relaxed text-[var(--muted)]">
                   Card data derived from{' '}
@@ -468,7 +443,6 @@ function SidebarBody({
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ink)]">
                   {session.user.username}
                 </span>
-                {signOutButton}
               </div>
             </>
           )

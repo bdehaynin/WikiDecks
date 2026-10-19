@@ -137,7 +137,7 @@ describe('AppShell bottom navigation', () => {
     ]);
   });
 
-  it('fits the More destinations in one compact column without an internal scrollbar', () => {
+  it('fits the More destinations in one compact column without an internal scrollbar or sign-out action', () => {
     shell();
     fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
     const menu = screen.getByRole('dialog', { name: /more navigation/i });
@@ -149,13 +149,13 @@ describe('AppShell bottom navigation', () => {
     expect(within(menuNav).getByRole('link', { name: 'Profile' }).className).toMatch(/min-h-9/);
     expect(within(menu).getAllByRole('link')).toHaveLength(10);
 
-    const proLink = within(menu).getByRole('link', { name: /go pro/i });
-    const signOut = within(menu).getByRole('button', { name: 'Sign out' });
-    expect(proLink.parentElement?.className).toMatch(/flex-col/);
-    expect(
-      proLink.compareDocumentPosition(signOut) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(signOut.className).toMatch(/bg-\[var\(--profile-chip-bg\)\]/);
+    expect(within(menu).getByRole('link', { name: /go pro/i })).toBeTruthy();
+    expect(within(menu).queryByRole('button', { name: 'Sign out' })).toBeNull();
+  });
+
+  it('keeps sign out out of the sidebar account control', () => {
+    shell();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   });
 
   it('does not show a duplicate hamburger control in the mobile top bar', () => {

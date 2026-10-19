@@ -207,6 +207,9 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
     expect(screen.getByRole('group', { name: 'Card size' })).toBeTruthy();
+    expect(screen.getByLabelText('Filter by rarity')).toBeTruthy();
+    expect(screen.queryByLabelText(/note \(optional\)/i)).toBeNull();
+    expect(screen.queryByPlaceholderText(/add a note to the offer/i)).toBeNull();
   });
 
   it('loads inventory beyond the first 200 cards', async () => {
