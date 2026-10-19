@@ -426,6 +426,9 @@ function SetCardsPopup({
   return (
     <ModalShell title={set.category} onClose={onClose} wide className="max-w-6xl">
       <div className="space-y-3">
+        {set.description ? (
+          <p className="max-w-3xl text-sm leading-relaxed text-slate-300">{set.description}</p>
+        ) : null}
         <p className="font-mono text-xs tabular-nums text-slate-400">
           {set.owned} / {set.total} collected · {set.percent}%
         </p>

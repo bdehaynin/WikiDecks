@@ -56,6 +56,10 @@ beforeEach(() => {
     sets: [
       {
         category: 'Pantheons of the World',
+        description:
+          'Collect gods, goddesses, and legendary figures from mythic traditions around the world.',
+        targetCount: 25,
+        difficultyTier: 'Medium',
         owned: 1,
         total: 25,
         available: 3,
@@ -68,6 +72,9 @@ beforeEach(() => {
       },
       {
         category: 'Living Fossils',
+        description: 'Explore species whose ancient lineages survive in the modern world.',
+        targetCount: 50,
+        difficultyTier: 'Medium',
         owned: 0,
         total: 50,
         available: 0,
@@ -147,6 +154,11 @@ describe('CollectionSetsView popup checklist', () => {
     });
 
     const dialog = screen.getByRole('dialog', { name: 'Pantheons of the World' });
+    expect(
+      within(dialog).getByText(
+        'Collect gods, goddesses, and legendary figures from mythic traditions around the world.',
+      ),
+    ).toBeTruthy();
     const items = await within(dialog).findAllByRole('listitem');
     // Zinc is owned (sorts first); Atom is unowned (sorts after).
     expect(items[0]?.textContent).toContain('Zinc');
