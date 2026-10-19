@@ -8,9 +8,9 @@ export type CardGridSize = 'small' | 'medium' | 'large';
 const STORAGE_KEY = 'wikidecks:card-grid-size:v2';
 
 const GRID_CLASSES: Record<CardGridSize, string> = {
-  small: 'grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7',
-  medium: 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6',
-  large: 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
+  small: 'grid grid-cols-5 gap-1 sm:gap-2 lg:grid-cols-6 xl:grid-cols-7',
+  medium: 'grid grid-cols-4 gap-1.5 sm:gap-3 lg:grid-cols-5 xl:grid-cols-6',
+  large: 'grid grid-cols-3 gap-2 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5',
 };
 
 const OPTIONS: CardGridSize[] = ['small', 'medium', 'large'];

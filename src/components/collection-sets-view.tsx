@@ -559,19 +559,24 @@ export function CollectionSetCard({
           aria-label={`View details for ${card.displayTitle}`}
           onClick={onSelect}
           disabled={busy}
+          style={{ containerType: 'inline-size' }}
           className="relative flex aspect-[5/7] w-full flex-col overflow-hidden rounded-2xl border-2 border-slate-500/50 bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950 text-left shadow-card transition-transform hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
           <span
             aria-hidden="true"
             className="flex h-[45%] shrink-0 items-center justify-center bg-black/15 text-slate-400/50"
           >
-            <Layers className="size-12" strokeWidth={1} />
+            <Layers className="size-[30cqw] sm:size-12" strokeWidth={1} />
           </span>
-          <span className="flex flex-1 items-start justify-center px-3 pt-3">
+          <span className="flex flex-1 items-start justify-center px-[4cqw] pt-[4cqw] sm:px-3 sm:pt-3">
             <span
               className={cn(
                 'break-words text-center font-semibold leading-snug text-slate-100',
-                gridSize === 'small' ? 'text-xs' : gridSize === 'large' ? 'text-base' : 'text-sm',
+                gridSize === 'small'
+                  ? 'text-[clamp(6px,8cqw,12px)] sm:text-xs'
+                  : gridSize === 'large'
+                    ? 'text-[clamp(6px,8cqw,16px)] sm:text-base'
+                    : 'text-[clamp(6px,8cqw,14px)] sm:text-sm',
               )}
             >
               {card.displayTitle}

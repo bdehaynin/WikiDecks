@@ -75,21 +75,21 @@ const CARD_TYPE: Record<
   { title: string; summary: string; excerpt: string; summaryLines: [number, number] }
 > = {
   small: {
-    title: 'text-xs',
-    summary: 'text-[10px] leading-snug',
+    title: 'text-[clamp(6px,8cqw,12px)] sm:text-xs',
+    summary: 'text-[clamp(5px,6cqw,10px)] leading-snug sm:text-[10px]',
     excerpt: 'text-[10px] leading-[1.4]',
     summaryLines: [2, 2],
   },
   medium: {
-    title: 'text-sm',
-    summary: 'text-xs leading-snug',
+    title: 'text-[clamp(6px,8cqw,14px)] sm:text-sm',
+    summary: 'text-[clamp(5px,6cqw,12px)] leading-snug sm:text-xs',
     excerpt: 'text-xs leading-[1.4] sm:text-[13px]',
     summaryLines: [3, 2],
   },
   large: {
-    title: 'text-base',
-    summary: 'text-sm leading-snug',
-    excerpt: 'text-[13px] leading-[1.45] sm:text-[15px]',
+    title: 'text-[clamp(6px,8cqw,16px)] sm:text-base',
+    summary: 'text-[clamp(5px,6cqw,14px)] leading-snug sm:text-sm',
+    excerpt: 'text-[clamp(5px,6cqw,13px)] leading-[1.45] sm:text-[15px]',
     summaryLines: [4, 3],
   },
 };
@@ -394,10 +394,11 @@ export function WikiCard({
   return (
     <article
       ref={articleRef}
-      style={
+      style={{
+        containerType: 'inline-size',
         // Stagger pack reveals by passing an increasing delay per card.
-        revealDelayMs !== undefined ? { animationDelay: `${revealDelayMs}ms` } : undefined
-      }
+        ...(revealDelayMs !== undefined ? { animationDelay: `${revealDelayMs}ms` } : {}),
+      }}
       onClick={
         selectable
           ? (event) => {
@@ -505,11 +506,11 @@ export function WikiCard({
           </button>
         ) : null}
 
-        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-[3cqw] sm:p-2">
           <span className="flex flex-wrap items-center gap-1">
             <span
               className={cn(
-                'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums shadow-sm',
+                'rounded-md px-1 py-0.5 font-mono text-[clamp(6px,7cqw,11px)] font-bold tabular-nums shadow-sm sm:px-1.5 sm:text-[11px]',
                 skin.pill,
               )}
               title={card.rarityLabel}
@@ -538,7 +539,7 @@ export function WikiCard({
       >
         <div
           ref={bodyContentRef}
-          className="relative flex min-h-0 flex-1 flex-col px-2.5 pb-2.5 pt-1.5"
+          className="relative flex min-h-0 flex-1 flex-col px-[4cqw] pb-[3cqw] pt-[2cqw] sm:px-2.5 sm:pb-2.5 sm:pt-1.5"
         >
           <h3
             ref={titleRef}
@@ -578,13 +579,13 @@ export function WikiCard({
             <div
               ref={tagsRef}
               aria-label="Card tags"
-              className="mt-1 flex max-h-[2.75rem] shrink-0 flex-wrap content-start gap-1 overflow-hidden px-0.5"
+              className="mt-[1cqw] flex max-h-[18cqw] shrink-0 flex-wrap content-start gap-[1cqw] overflow-hidden px-0.5 sm:mt-1 sm:max-h-[2.75rem] sm:gap-1"
             >
               {tags.map((entry) => (
                 <span
                   key={entry}
                   style={tagColorStyle(entry, tagColors)}
-                  className="rounded-full border px-2 py-0.5 text-[9px] font-medium leading-tight sm:text-[10px]"
+                  className="rounded-full border px-[2cqw] py-[0.5cqw] text-[clamp(4px,5cqw,9px)] font-medium leading-tight sm:px-2 sm:py-0.5 sm:text-[10px]"
                 >
                   {stripTagHashes(entry)}
                 </span>
@@ -595,20 +596,30 @@ export function WikiCard({
           <div
             ref={footerRef}
             className={cn(
-              'mt-auto flex shrink-0 items-center justify-between border-t border-black/20 px-0.5 pb-0.5 pt-2 font-bold tabular-nums text-slate-900',
-              gridDensity === 'small' ? 'text-[10px]' : 'text-xs',
+              'mt-auto flex shrink-0 items-center justify-between border-t border-black/20 px-0.5 pb-0.5 pt-[2cqw] font-bold tabular-nums text-slate-900 sm:pt-2',
+              gridDensity === 'small'
+                ? 'text-[clamp(5px,6cqw,10px)] sm:text-[10px]'
+                : 'text-[clamp(5px,6cqw,12px)] sm:text-xs',
             )}
           >
-            <span className="inline-flex items-center gap-1" title={`Attack ${card.atk}`}>
+            <span
+              className="inline-flex items-center gap-[1cqw] sm:gap-1"
+              title={`Attack ${card.atk}`}
+            >
               <Swords
-                className={cn(gridDensity === 'small' ? 'h-3 w-3' : 'h-3.5 w-3.5', 'text-red-700')}
+                className={cn(
+                  gridDensity === 'small'
+                    ? 'h-[5cqw] w-[5cqw] sm:h-3 sm:w-3'
+                    : 'h-[5cqw] w-[5cqw] sm:h-3.5 sm:w-3.5',
+                  'text-red-700',
+                )}
                 aria-hidden
                 strokeWidth={2.25}
               />
               {card.atk}
             </span>
             <span
-              className="inline-flex items-center gap-1"
+              className="inline-flex items-center gap-[1cqw] sm:gap-1"
               title={
                 card.indexedOnly
                   ? 'Defense is measured when card details are loaded'
@@ -616,7 +627,12 @@ export function WikiCard({
               }
             >
               <Shield
-                className={cn(gridDensity === 'small' ? 'h-3 w-3' : 'h-3.5 w-3.5', 'text-blue-700')}
+                className={cn(
+                  gridDensity === 'small'
+                    ? 'h-[5cqw] w-[5cqw] sm:h-3 sm:w-3'
+                    : 'h-[5cqw] w-[5cqw] sm:h-3.5 sm:w-3.5',
+                  'text-blue-700',
+                )}
                 aria-hidden
                 strokeWidth={2.25}
               />
