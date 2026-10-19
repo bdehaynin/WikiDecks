@@ -146,7 +146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label="More navigation"
         >
           <div className="absolute inset-0" onClick={() => setDrawerOpen(false)} aria-hidden />
-          <div className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-10 max-h-[min(70vh,34rem)] w-56 overflow-y-auto rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] p-2 shadow-[var(--shadow-raised-lg)]">
+          <div className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-10 max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] w-[min(26rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] p-2 shadow-[var(--shadow-raised-lg)]">
             <SidebarBody
               onNavigate={() => setDrawerOpen(false)}
               showBrand={false}
@@ -370,7 +370,11 @@ function SidebarBody({
 
       <nav
         aria-label="Main"
-        className={cn('overflow-y-auto py-1', sheet ? 'space-y-0.5' : 'flex-1 space-y-0.5 px-0.5')}
+        className={cn(
+          mobileMore
+            ? 'grid grid-cols-2 gap-1 py-1'
+            : cn('overflow-y-auto py-1', sheet ? 'space-y-0.5' : 'flex-1 space-y-0.5 px-0.5'),
+        )}
       >
         {NAV_ITEMS.filter(
           (item) =>
