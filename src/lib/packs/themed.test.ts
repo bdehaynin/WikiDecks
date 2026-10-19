@@ -22,13 +22,13 @@ import {
 } from './themed';
 
 describe('themed catalogue', () => {
-  it('prices every theme at the premium and deals five', () => {
+  it('prices every theme at 50 WikiCoins and deals five', () => {
     expect(THEMED_PACKS.length).toBeGreaterThan(0);
     for (const pack of THEMED_PACKS) {
       expect(pack.cost).toBe(THEMED_PACK_COST);
       expect(pack.cardCount).toBe(THEMED_PACK_CARD_COUNT);
     }
-    expect(THEMED_PACK_COST).toBeGreaterThan(750); // above the random 5-card Frontier
+    expect(THEMED_PACK_COST).toBe(50);
   });
 
   it('resolves slugs and rejects unknown ones', () => {

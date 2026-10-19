@@ -7,9 +7,8 @@
  * token after a burst step-up. The theme must come from the permanent
  * catalogue; each dealt card has a precomputed category-graph membership.
  *
- * Pricing is the themed premium (`THEMED_PACK_COST`, above the random
- * 5-card Frontier) in coins, deducted atomically with the same
- * `coins >= cost` guard as the purchase route. Duplicates refund per slot
+ * Pricing is configured by `THEMED_PACK_COST` in coins, deducted atomically
+ * with the same `coins >= cost` guard as the purchase route. Duplicates refund per slot
  * like a normal purchase. Pool too small for a full distinct pack: 409 -
  * recycling near-duplicates would break the "every card belongs" promise
  * less than an empty slot would, but silently shrinking the pack breaks it
