@@ -102,14 +102,17 @@ export default async function PackPage({
     // surface filling the page section next to the sidebar.
     <div className="flex h-[calc(100dvh-5rem)] flex-col overflow-hidden lg:h-[calc(100dvh-7rem)]">
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--stage-bg)] shadow-[var(--shadow-raised-lg)] sm:rounded-3xl">
-        {/* Top-left glow plus the theme's diagonal lavender split, spanning
-            the full stage now instead of just the carousel strip. */}
+        {/* The theme's diagonal lavender split, spanning the full stage.
+            The radial glow lives in PackCarousel instead, scoped to the
+            carousel's own box - this card is much taller than that track
+            (it runs title-to-footer), so a glow positioned against the
+            whole card's height would drift off the actual booster covers
+            whenever the header or the panel below changes size. */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              'radial-gradient(640px 360px at 50% 22%, var(--stage-glow), transparent 70%),' +
               'linear-gradient(115deg, transparent 52%, var(--stage-split) 52%, var(--stage-split) 100%)',
           }}
         />

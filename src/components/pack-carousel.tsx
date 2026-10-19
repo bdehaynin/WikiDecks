@@ -280,6 +280,17 @@ export function PackCarousel({
               gesture.current = null;
             }}
           >
+            {/* Scoped to the track's own box (not the page's stage card,
+                which is taller and whose header pushes this off-center) so
+                the glow always lights up the booster covers themselves,
+                regardless of how much room the flexible stage gives them. */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: 'radial-gradient(60% 55% at 50% 40%, var(--stage-glow), transparent 70%)',
+              }}
+            />
             {items.map((item, i) => {
               const offset = packOffset(i, current, items.length);
               const active = offset === 0;
