@@ -167,7 +167,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <main className="pb-16 pt-4 lg:pt-2">{children}</main>
 
-          <footer className="border-t border-[var(--border)] py-8">
+          <footer className="border-t border-[var(--border)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-8 xl:pb-8">
             <p className="text-xs text-[var(--muted)]">
               Card data derived from{' '}
               <a
@@ -311,6 +311,7 @@ function SidebarBody({
       onClick={onNavigate}
       className={cn(
         'relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
+        mobileMore && 'w-full',
         isPro
           ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
           : // Same holo-foil idea in both themes, but the base tone flips: a
@@ -348,9 +349,11 @@ function SidebarBody({
       aria-label="Sign out"
       className={cn(
         'flex items-center justify-center gap-1.5 rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]',
-        sheet
-          ? 'min-h-11 border border-[var(--border2)] bg-[var(--surface)] px-3 py-2 text-sm'
-          : 'p-1.5',
+        mobileMore
+          ? 'min-h-11 w-full border border-[var(--border2)] bg-[var(--profile-chip-bg)] px-3 py-2 text-sm shadow-[var(--shadow-btn)]'
+          : sheet
+            ? 'min-h-11 border border-[var(--border2)] bg-[var(--surface)] px-3 py-2 text-sm'
+            : 'p-1.5',
       )}
     >
       <LogOut className="h-4 w-4" aria-hidden />
@@ -432,7 +435,7 @@ function SidebarBody({
         ) : session?.user ? (
           sheet ? (
             <>
-              <div className="flex gap-2">
+              <div className={cn('gap-2', mobileMore ? 'flex flex-col' : 'flex')}>
                 {proLink}
                 {signOutButton}
               </div>

@@ -109,6 +109,14 @@ describe('AppShell bottom navigation', () => {
     ).toBeNull();
   });
 
+  it('keeps the footer disclaimer above the fixed compact navigation', () => {
+    shell();
+    const disclaimer = screen.getByText(/Card data derived from/);
+    const footer = disclaimer.closest('footer');
+    expect(footer?.className).toMatch(/pb-\[calc\(5\.5rem\+env\(safe-area-inset-bottom\)\)\]/);
+    expect(footer?.className).toMatch(/xl:pb-8/);
+  });
+
   it('opens the compact overflow menu from More without duplicating tab destinations', () => {
     shell();
     expect(screen.queryByRole('dialog', { name: /more navigation/i })).toBeNull();
@@ -140,6 +148,14 @@ describe('AppShell bottom navigation', () => {
     expect(menuNav.parentElement?.className).toMatch(/overflow-hidden/);
     expect(within(menuNav).getByRole('link', { name: 'Profile' }).className).toMatch(/min-h-9/);
     expect(within(menu).getAllByRole('link')).toHaveLength(10);
+
+    const proLink = within(menu).getByRole('link', { name: /go pro/i });
+    const signOut = within(menu).getByRole('button', { name: 'Sign out' });
+    expect(proLink.parentElement?.className).toMatch(/flex-col/);
+    expect(
+      proLink.compareDocumentPosition(signOut) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(signOut.className).toMatch(/bg-\[var\(--profile-chip-bg\)\]/);
   });
 
   it('does not show a duplicate hamburger control in the mobile top bar', () => {

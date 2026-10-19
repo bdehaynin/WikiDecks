@@ -64,7 +64,18 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/brand/mark-13a-light.svg', type: 'image/svg+xml' },
+      {
+        url: '/brand/mark-13a-light.svg',
+        type: 'image/svg+xml',
+        sizes: 'any',
+        media: '(prefers-color-scheme: light)',
+      },
+      {
+        url: '/brand/mark-13a-dark.svg',
+        type: 'image/svg+xml',
+        sizes: 'any',
+        media: '(prefers-color-scheme: dark)',
+      },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
