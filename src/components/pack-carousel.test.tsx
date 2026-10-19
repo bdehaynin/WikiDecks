@@ -6,7 +6,7 @@
  * both directions, direct jumps and the position readout.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 
@@ -44,6 +44,25 @@ describe('PackCarousel', () => {
     ]);
     expect(options[0]?.getAttribute('aria-checked')).toBe('true');
     expect(screen.getByLabelText('Booster 1 of 3')).toBeTruthy();
+  });
+
+  it('keeps neighboring pack labels narrower so they do not overlap at compact widths', () => {
+    renderCarousel(0);
+    const radio = (name: string) => screen.getByRole('radio', { name: new RegExp(name) });
+    const label = (name: string, text: string) => within(radio(name)).getAllByText(text).at(-1)!;
+
+    expect(label('Free Booster', 'Free Booster').className).toMatch(/w-full/);
+    expect(label('Starter Folio', 'Starter Folio').className).toMatch(/w-3\/5/);
+    expect(label('Frontier Pack', 'Frontier Pack').className).toMatch(/w-3\/5/);
+    expect(
+      ['Free Booster', 'Starter Folio', 'Frontier Pack'].map(
+        (name) => label(name, '5 cards').className,
+      ),
+    ).toEqual([
+      expect.stringMatching(/w-full/),
+      expect.stringMatching(/w-3\/5/),
+      expect.stringMatching(/w-3\/5/),
+    ]);
   });
 
   it('steps forward and wraps past the last booster', () => {

@@ -334,13 +334,19 @@ export function PackCarousel({
                   <PackCover item={item} />
                   <span
                     className={cn(
-                      'mt-2 block w-full truncate text-xs font-bold sm:text-sm',
+                      'mt-2 block truncate text-xs font-bold sm:text-sm',
+                      active ? 'w-full' : 'w-3/5',
                       active ? 'text-ink' : 'text-ink-secondary',
                     )}
                   >
                     {item.name}
                   </span>
-                  <span className="mt-0.5 block w-full truncate font-mono text-[9px] uppercase tabular-nums text-slate-400 sm:text-[10px]">
+                  <span
+                    className={cn(
+                      'mt-0.5 block truncate font-mono text-[9px] uppercase tabular-nums text-slate-400 sm:text-[10px]',
+                      active ? 'w-full' : 'w-3/5',
+                    )}
+                  >
                     {item.meta}
                   </span>
                 </button>
