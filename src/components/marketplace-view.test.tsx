@@ -130,6 +130,17 @@ afterEach(() => {
 });
 
 describe('MarketplaceView tabs', () => {
+  it('uses a search query passed from the auction-house URL', async () => {
+    render(<MarketplaceView initialSearch="Ada Lovelace" />);
+
+    expect(
+      (screen.getByRole('searchbox', { name: 'Search auctions' }) as HTMLInputElement).value,
+    ).toBe('Ada Lovelace');
+    await waitFor(() =>
+      expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ q: 'Ada Lovelace' })),
+    );
+  });
+
   it('renders the five section tabs with live counts', async () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });

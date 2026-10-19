@@ -171,6 +171,24 @@ describe('WikiCard trigger', () => {
 // ---------------------------------------------------------------------------
 
 describe('CardDetailsModal details', () => {
+  it('can portal details above a clipped parent set dialog', () => {
+    render(
+      <div className="overflow-hidden">
+        <CardDetailsModal
+          card={testCard()}
+          owner={null}
+          isPro={false}
+          onClose={() => {}}
+          onChanged={() => {}}
+          portal
+        />
+      </div>,
+    );
+    const dialog = screen.getByRole('dialog', { name: /ada lovelace/i });
+    expect(dialog.parentElement?.parentElement).toBe(document.body);
+    expect(dialog.parentElement?.className).toContain('z-[70]');
+  });
+
   it('keeps the owned favorite action outside the tilted preview', () => {
     render(
       <CardDetailsModal
@@ -345,6 +363,37 @@ describe('CardDetailsModal lead excerpt', () => {
 // ---------------------------------------------------------------------------
 
 describe('CardDetailsModal market tab', () => {
+  it('shows an optional Find on market link for unowned set cards', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+        marketSearchHref="/auctions?q=Ada+Lovelace"
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: 'Find on market' }).getAttribute('href')).toBe(
+      '/auctions?q=Ada+Lovelace',
+    );
+  });
+
+  it('does not show Find on market without a set search link', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+
+    expect(screen.queryByRole('link', { name: 'Find on market' })).toBeNull();
+  });
+
   it('teases PRO for free players without fetching history', () => {
     render(
       <CardDetailsModal

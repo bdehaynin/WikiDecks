@@ -12,14 +12,21 @@ export const metadata: Metadata = {
  * refreshes after every bid, so - like the collection screen - it renders a
  * client component inside a static shell rather than fetching on the server.
  */
-export default function AuctionsPage() {
+export default async function AuctionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const initialSearch = typeof params.q === 'string' ? params.q.trim().slice(0, 512) : '';
+
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Auction House</h1>
       </header>
 
-      <MarketplaceView />
+      <MarketplaceView initialSearch={initialSearch} />
     </div>
   );
 }

@@ -41,9 +41,21 @@ vi.mock('@/lib/api-client', () => ({
   wantCollectionMissingCards: mocks.wantCollectionMissingCards,
 }));
 vi.mock('./cards/card-details-modal', () => ({
-  CardDetailsModal: ({ card }: { card: { displayTitle: string } }) => (
+  CardDetailsModal: ({
+    card,
+    marketSearchHref,
+    onClose,
+  }: {
+    card: { displayTitle: string };
+    marketSearchHref?: string | null;
+    onClose: () => void;
+  }) => (
     <div role="dialog" aria-label="Card details">
       {card.displayTitle}
+      {marketSearchHref ? <a href={marketSearchHref}>Find on market</a> : null}
+      <button type="button" onClick={onClose}>
+        Close card details
+      </button>
     </div>
   ),
 }));
@@ -56,6 +68,10 @@ beforeEach(() => {
     sets: [
       {
         category: 'Pantheons of the World',
+        description:
+          'Collect gods, goddesses, and legendary figures from mythic traditions around the world.',
+        targetCount: 25,
+        difficultyTier: 'Medium',
         owned: 1,
         total: 25,
         available: 3,
@@ -68,6 +84,9 @@ beforeEach(() => {
       },
       {
         category: 'Living Fossils',
+        description: 'Explore species whose ancient lineages survive in the modern world.',
+        targetCount: 50,
+        difficultyTier: 'Medium',
         owned: 0,
         total: 50,
         available: 0,
@@ -133,6 +152,7 @@ describe('CollectionSetsView scope', () => {
 
 describe('CollectionSetsView popup checklist', () => {
   it('opens a popup with the sorted card list: owned first, then rarity, then name', async () => {
+    mocks.discoverCard.mockResolvedValue({ card: { displayTitle: 'Atom' }, created: false });
     render(<CollectionSetsView />);
     await screen.findByText('Pantheons of the World');
     expect(mocks.listCollectionSetCards).not.toHaveBeenCalled();
@@ -147,6 +167,11 @@ describe('CollectionSetsView popup checklist', () => {
     });
 
     const dialog = screen.getByRole('dialog', { name: 'Pantheons of the World' });
+    expect(
+      within(dialog).getByText(
+        'Collect gods, goddesses, and legendary figures from mythic traditions around the world.',
+      ),
+    ).toBeTruthy();
     const items = await within(dialog).findAllByRole('listitem');
     // Zinc is owned (sorts first); Atom is unowned (sorts after).
     expect(items[0]?.textContent).toContain('Zinc');
@@ -154,6 +179,17 @@ describe('CollectionSetsView popup checklist', () => {
     expect(items[1]?.textContent).toContain('Atom');
     expect(within(items[1]!).getByRole('button', { name: 'View details for Atom' })).toBeTruthy();
     expect(within(dialog).queryByText(/power|Load card/i)).toBeNull();
+
+    fireEvent.click(within(items[1]!).getByRole('button', { name: 'View details for Atom' }));
+    const details = await screen.findByRole('dialog', { name: 'Card details' });
+    expect(within(details).getByRole('link', { name: 'Find on market' }).getAttribute('href')).toBe(
+      '/auctions?q=Atom',
+    );
+
+    fireEvent.click(within(details).getByRole('button', { name: 'Close card details' }));
+    fireEvent.click(within(items[0]!).getByRole('button', { name: 'View details for Zinc' }));
+    const ownedDetails = await screen.findByRole('dialog', { name: 'Card details' });
+    expect(within(ownedDetails).queryByRole('link', { name: 'Find on market' })).toBeNull();
   });
 
   it('shows unloaded members as clickable placeholders and persists them on demand', async () => {

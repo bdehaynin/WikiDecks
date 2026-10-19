@@ -23,6 +23,10 @@ interface Progress {
   cursor_key: string | null;
   incomplete_cursor_title: string | null;
   incomplete_backfill_complete: boolean;
+  set_backfill_snapshot_id: string | null;
+  set_backfill_cursor_title: string | null;
+  set_backfill_complete: boolean;
+  daily_is_current: boolean;
   daily_attempted: number;
   retry_at: Date | null;
 }
@@ -56,7 +60,9 @@ export async function runScheduledCatalogueEnrichment(
     maxArticles?: number;
     execution?: 'vercel' | 'external-worker';
     profiles?: (titles: readonly string[]) => Promise<Array<CardProfile | null>>;
-    persist?: (profile: CardProfile) => Promise<{ id: string; wikiTitle: string; isSensitive: boolean }>;
+    persist?: (
+      profile: CardProfile,
+    ) => Promise<{ id: string; wikiTitle: string; isSensitive: boolean }>;
     client?: Client;
   } = {},
 ): Promise<EnrichmentTickResult> {
@@ -135,6 +141,7 @@ export async function runScheduledCatalogueEnrichment(
     cursor: string | null,
     updated: number,
     incompleteCursorTitle: string | null,
+    setCursorTitle: string | null,
   ) {
     await client.query('BEGIN');
     try {
@@ -163,12 +170,24 @@ export async function runScheduledCatalogueEnrichment(
         inserted = rows.rows.filter((row) => row.inserted).length;
       }
       await client.query(
-        `UPDATE catalogue_enrichment_state SET card_tier_position=$2,card_cursor_key=$3,incomplete_cursor_title=$4,processed=processed+$5,inserted=inserted+$6,cards_inserted=cards_inserted+$7,cards_updated=cards_updated+$8,unavailable=unavailable+$9,status='running',retry_at=NULL,last_error=NULL,updated_at=NOW() WHERE snapshot_id=$1`,
-        [index!.id, progress.tier_position, cursor, incompleteCursorTitle, count, inserted, count - unavailable - updated, updated, unavailable],
+        `UPDATE catalogue_enrichment_state SET card_tier_position=$2,card_cursor_key=$3,incomplete_cursor_title=$4,set_backfill_cursor_title=$5,processed=processed+$6,inserted=inserted+$7,cards_inserted=cards_inserted+$8,cards_updated=cards_updated+$9,unavailable=unavailable+$10,status='running',retry_at=NULL,last_error=NULL,updated_at=NOW() WHERE snapshot_id=$1`,
+        [
+          index!.id,
+          progress.tier_position,
+          cursor,
+          incompleteCursorTitle,
+          setCursorTitle,
+          count,
+          inserted,
+          count - unavailable - updated,
+          updated,
+          unavailable,
+        ],
       );
       await client.query('COMMIT');
       progress.cursor_key = cursor;
       progress.incomplete_cursor_title = incompleteCursorTitle;
+      progress.set_backfill_cursor_title = setCursorTitle;
       result.newRows += count - unavailable - updated;
       result.updatedRows += updated;
       result.unavailable += unavailable;
@@ -226,12 +245,20 @@ export async function runScheduledCatalogueEnrichment(
       [index.id],
     );
     const state = await client.query<Progress>(
-      'SELECT card_tier_position AS tier_position,card_cursor_key AS cursor_key,incomplete_cursor_title,incomplete_backfill_complete,daily_attempted,retry_at FROM catalogue_enrichment_state WHERE snapshot_id=$1',
+      'SELECT card_tier_position AS tier_position,card_cursor_key AS cursor_key,incomplete_cursor_title,incomplete_backfill_complete,set_backfill_snapshot_id,set_backfill_cursor_title,set_backfill_complete,(daily_date=CURRENT_DATE) AS daily_is_current,daily_attempted,retry_at FROM catalogue_enrichment_state WHERE snapshot_id=$1',
       [index.id],
     );
     progress = state.rows[0]!;
     if (progress.retry_at && progress.retry_at.getTime() > Date.now())
       return { ...result, status: 'backoff', retryAt: progress.retry_at.toISOString() };
+    if (!progress.daily_is_current) {
+      progress.set_backfill_cursor_title = null;
+      progress.set_backfill_complete = false;
+      await client.query(
+        'UPDATE catalogue_enrichment_state SET set_backfill_cursor_title=NULL,set_backfill_complete=false,updated_at=NOW() WHERE snapshot_id=$1',
+        [index.id],
+      );
+    }
     await client.query(
       `UPDATE catalogue_enrichment_state SET daily_attempted=CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END,daily_date=CURRENT_DATE,status='running',last_error=NULL,updated_at=NOW() WHERE snapshot_id=$1`,
       [index.id],
@@ -260,7 +287,51 @@ export async function runScheduledCatalogueEnrichment(
       let candidates: CardImportCandidate[] = [];
       let cursor = progress.cursor_key;
       let incompleteCursorTitle = progress.incomplete_cursor_title;
-      if (!progress.incomplete_backfill_complete) {
+      let setCursorTitle = progress.set_backfill_cursor_title;
+      {
+        const activeSets = await client.query<{ active_snapshot_id: string | null }>(
+          'SELECT active_snapshot_id FROM collection_set_state WHERE id=1',
+        );
+        const activeSnapshotId = activeSets.rows[0]?.active_snapshot_id ?? null;
+        if (activeSnapshotId !== progress.set_backfill_snapshot_id) {
+          progress.set_backfill_snapshot_id = activeSnapshotId;
+          progress.set_backfill_cursor_title = null;
+          progress.set_backfill_complete = activeSnapshotId === null;
+          setCursorTitle = null;
+          await client.query(
+            'UPDATE catalogue_enrichment_state SET set_backfill_snapshot_id=$2,set_backfill_cursor_title=NULL,set_backfill_complete=$3,updated_at=NOW() WHERE snapshot_id=$1',
+            [index.id, activeSnapshotId, progress.set_backfill_complete],
+          );
+        }
+      }
+      if (!progress.set_backfill_complete && progress.set_backfill_snapshot_id) {
+        const setMembers = await client.query<{ wiki_title: string }>(
+          `SELECT DISTINCT member.wiki_title
+           FROM collection_set_members member
+           WHERE member.snapshot_id=$1
+             AND ($2::text IS NULL OR member.wiki_title>$2)
+             AND NOT EXISTS (
+               SELECT 1 FROM cards card
+               WHERE card."wikiTitle"=member.wiki_title AND card.snippet<>'' AND card.extract<>'' AND card."statsVersion">=2
+             )
+           ORDER BY member.wiki_title
+           LIMIT $3`,
+          [progress.set_backfill_snapshot_id, progress.set_backfill_cursor_title, remaining],
+        );
+        if (setMembers.rowCount) {
+          candidates = setMembers.rows.map((row) => ({ pageId: null, wikiTitle: row.wiki_title }));
+          setCursorTitle = candidates.at(-1)!.wikiTitle;
+        } else {
+          progress.set_backfill_complete = true;
+          progress.set_backfill_cursor_title = null;
+          setCursorTitle = null;
+          await client.query(
+            'UPDATE catalogue_enrichment_state SET set_backfill_complete=true,set_backfill_cursor_title=NULL,updated_at=NOW() WHERE snapshot_id=$1',
+            [index.id],
+          );
+        }
+      }
+      if (!candidates.length && !progress.incomplete_backfill_complete) {
         const incomplete = await client.query(
           `SELECT "wikiTitle" FROM cards WHERE (snippet='' OR extract='' OR "statsVersion"<2) AND ($1::text IS NULL OR "wikiTitle">$1) ORDER BY "wikiTitle" LIMIT $2`,
           [progress.incomplete_cursor_title, remaining],
@@ -337,19 +408,29 @@ export async function runScheduledCatalogueEnrichment(
         const candidate = candidates[cardProfiles.indexOf(profile)]!;
         return candidate.pageId === null
           ? []
-          : [{
-              pageId: candidate.pageId,
-              wikiTitle: profile.wikiTitle,
-              snippet: profile.description,
-              imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
-              isSensitive: saved[position]!.isSensitive,
-              artworkChecked: true,
-              revisionId: profile.revisionId ?? null,
-            }];
+          : [
+              {
+                pageId: candidate.pageId,
+                wikiTitle: profile.wikiTitle,
+                snippet: profile.description,
+                imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+                isSensitive: saved[position]!.isSensitive,
+                artworkChecked: true,
+                revisionId: profile.revisionId ?? null,
+              },
+            ];
       });
       const unavailable = candidates.length - available.length;
       const updated = available.filter((profile) => existingTitles.has(profile.wikiTitle)).length;
-      await commit(previews, candidates.length, unavailable, cursor, updated, incompleteCursorTitle);
+      await commit(
+        previews,
+        candidates.length,
+        unavailable,
+        cursor,
+        updated,
+        incompleteCursorTitle,
+        setCursorTitle,
+      );
     }
     return await pause('budget');
   } catch (error) {
