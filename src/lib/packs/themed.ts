@@ -47,14 +47,14 @@ function theme(slug: string, name: string, categories: string[], blurb: string):
 }
 
 /**
- * Permanent theme catalogue. Pool sizes are measured from taxonomy v1's
+ * Permanent theme catalogue. Pool sizes are measured from taxonomy v2's
  * category graph assignment and memberships overlap where themes tie.
  */
 export const CORE_THEMED_PACKS: readonly ThemedPack[] = [
   theme(
     'nature-environment',
     'Nature & Environment',
-    ['Animals', 'Plants', 'Fungi', 'Geology'],
+    ['Animals', 'Plants', 'Fungi', 'Geology', 'Zoos', 'Zoology', 'Wildlife conservation'],
     'Wildlife, living systems and the landscapes beneath them.',
   ),
   theme(

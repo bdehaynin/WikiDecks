@@ -303,6 +303,19 @@ model ThemedPackSourceArticle {
   @@map("themed_pack_source_articles")
 }
 
+/// Compact arrays of dense theme ranks into the rarity-separated source catalogue.
+model ThemedPackSourceChunk {
+  version     String
+  snapshotId  String
+  packSlug    String
+  rarity      Rarity
+  chunkIndex  Int
+  sourceRanks Int[]
+
+  @@id([version, snapshotId, packSlug, rarity, chunkIndex])
+  @@map("themed_pack_source_chunks")
+}
+
 /// Small per-theme rarity totals used to sample themed source ranks cheaply.
 model ThemedPackSourceCount {
   version     String

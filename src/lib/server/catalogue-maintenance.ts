@@ -295,17 +295,21 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
       !triggers.some((trigger) => trigger.tgname === 'cards_assign_themed_pack_memberships');
     if (routinesOk && !needsSlots && !needsKeys && !needsStats) return;
 
-    await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${MAINTENANCE_LOCK}))`;
-      await createRoutines((sql) => tx.$executeRawUnsafe(sql));
-      if (needsSlots) {
-        await tx.$executeRaw`
+    // The first repair can re-run category assignment across the full card
+    // catalogue. That backfill takes longer than Prisma's 5-second default
+    // transaction timeout on production-sized databases.
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${MAINTENANCE_LOCK}))`;
+        await createRoutines((sql) => tx.$executeRawUnsafe(sql));
+        if (needsSlots) {
+          await tx.$executeRaw`
           INSERT INTO "pack_draw_counters" ("rarity", "nextSlot")
           SELECT rarity::"Rarity", 0
           FROM unnest(enum_range(NULL::"Rarity")) AS rarity
           ON CONFLICT DO NOTHING
         `;
-        await tx.$executeRaw`
+          await tx.$executeRaw`
           WITH ranked AS (
             SELECT "id", "rarity", row_number() OVER (
               PARTITION BY "rarity" ORDER BY "id"
@@ -316,7 +320,7 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
           SELECT "rarity", slot::INTEGER, "id" FROM ranked
           ON CONFLICT DO NOTHING
         `;
-        await tx.$executeRaw`
+          await tx.$executeRaw`
           UPDATE "pack_draw_counters" counter
           SET "nextSlot" = counts.total
           FROM (
@@ -326,12 +330,12 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
           ) counts
           WHERE counter."rarity" = counts."rarity"
         `;
-      }
-      if (needsKeys || needsMemberships) {
-        await tx.$executeRaw`UPDATE "cards" SET "categories" = "categories"`;
-      }
-      if (needsStats) {
-        await tx.$executeRaw`
+        }
+        if (needsKeys || needsMemberships) {
+          await tx.$executeRaw`UPDATE "cards" SET "categories" = "categories"`;
+        }
+        if (needsStats) {
+          await tx.$executeRaw`
           INSERT INTO category_set_stats (category, rarity, total)
           SELECT "primaryCategory", rarity, COUNT(*)::INTEGER
           FROM cards
@@ -339,8 +343,10 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
           GROUP BY "primaryCategory", rarity
           ON CONFLICT DO NOTHING
         `;
-      }
-    });
+        }
+      },
+      { maxWait: 15_000, timeout: 30_000 },
+    );
   } catch (error) {
     console.warn('[catalogue-maintenance] repair skipped:', error);
   }
