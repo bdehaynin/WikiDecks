@@ -258,7 +258,7 @@ const PRO_PERKS: Array<{ Icon: LucideIcon; lead: string; rest: string }> = [
   {
     Icon: Gift,
     lead: 'A PRO pack every day',
-    rest: `${TIER_LIMITS.PRO.proDailyPackSize} cards of higher rarity, free once a day.`,
+    rest: `${TIER_LIMITS.PRO.proDailyPackSize} cards with boosted rarity odds, free once a day.`,
   },
   {
     Icon: Swords,
@@ -335,14 +335,20 @@ export function ProCard() {
       <ul className="relative mt-4 space-y-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
         {PRO_PERKS.map(({ Icon, lead, rest }) => (
           <li key={lead} className="flex items-start gap-3">
-            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
+            <Icon
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300"
+              aria-hidden
+            />
             <span>
               <strong className="font-semibold text-[var(--ink)]">{lead}</strong>, {rest}
             </span>
           </li>
         ))}
         <li className="flex items-start gap-3">
-          <Layers className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
+          <Layers
+            className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300"
+            aria-hidden
+          />
           <span>
             <strong className="font-semibold text-[var(--ink)]">{price} per month</strong>, billed
             by Stripe, cancel anytime from billing settings.

@@ -40,7 +40,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
     {
       label: 'Daily PRO pack',
       free: 'Not included',
-      pro: `${TIER_LIMITS.PRO.proDailyPackSize} high-rarity cards, daily`,
+      pro: `${TIER_LIMITS.PRO.proDailyPackSize} cards with boosted rarity odds, daily`,
       proWins: true,
     },
     {

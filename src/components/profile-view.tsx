@@ -17,8 +17,6 @@ import { useSession } from 'next-auth/react';
 import {
   BookMarked,
   Camera,
-  Eye,
-  EyeOff,
   Loader2,
   LogIn,
   Repeat,
@@ -309,16 +307,10 @@ export function ProfileView({ userId }: { userId: string | null }) {
               >
                 <span
                   className={cn(
-                    'flex h-6 w-6 items-center justify-center rounded-full bg-white text-slate-700 shadow transition-transform',
+                    'h-6 w-6 rounded-full bg-white shadow transition-transform',
                     profile.public === false ? 'translate-x-0' : 'translate-x-6',
                   )}
-                >
-                  {profile.public === false ? (
-                    <EyeOff className="h-3.5 w-3.5" aria-hidden />
-                  ) : (
-                    <Eye className="h-3.5 w-3.5" aria-hidden />
-                  )}
-                </span>
+                />
               </button>
             </div>
           ) : null}

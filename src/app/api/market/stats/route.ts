@@ -12,11 +12,10 @@
  *     min / max realised prices per rarity, and the most recent sales.
  *     Anything else gets a 403 with an upgrade hint.
  *
- * "Sold" means `status` in `('SOLD', 'COMPLETED')` with `currentBid > 0` as
- * the realised price. `SOLD` is the legacy settled state, `COMPLETED` what
- * `POST /api/auctions/settle` writes now - both count. Young markets have
- * few sales; empty buckets return zeros rather than errors, so the charts
- * render an honest flat line instead of breaking.
+ * Realised sale figures come from `market_sales`, the ledger written during
+ * settlement. Auction rows can be removed with a user's escrowed copy, but
+ * that must not rewrite historical market analytics. Young markets have few
+ * sales; empty buckets return zeros rather than errors.
  */
 
 import { NextResponse } from 'next/server';
@@ -114,22 +113,16 @@ export async function GET(request: Request) {
     }
 
     const since = new Date(Date.now() - HISTORY_DAYS * 86_400_000);
-    const sold = await prisma.auction.findMany({
+    const sold = await prisma.marketSale.findMany({
       where: {
-        status: { in: ['SOLD', 'COMPLETED'] },
-        updatedAt: { gte: since },
-        currentBid: { gt: 0 },
+        soldAt: { gte: since },
       },
       select: {
-        currentBid: true,
-        updatedAt: true,
-        userCard: {
-          select: {
-            card: { select: { wikiTitle: true, displayTitle: true, rarity: true } },
-          },
-        },
+        price: true,
+        soldAt: true,
+        card: { select: { wikiTitle: true, displayTitle: true, rarity: true } },
       },
-      orderBy: { updatedAt: 'desc' },
+      orderBy: { soldAt: 'desc' },
       take: RECENT_SALES_LIMIT,
     });
 
@@ -151,11 +144,9 @@ export async function GET(request: Request) {
         ROUND(AVG(a."currentBid"))::int AS "avgSold",
         MIN(a."currentBid")::int AS "minSold",
         MAX(a."currentBid")::int AS "maxSold"
-      FROM auctions a
-      JOIN user_cards uc ON uc.id = a."userCardId"
-      JOIN cards c ON c.id = uc."cardId"
-      WHERE a.status IN ('SOLD', 'COMPLETED')
-        AND a."updatedAt" >= ${since} AND a."currentBid" > 0
+      FROM market_sales ms
+      JOIN cards c ON c.id = ms."cardId"
+      WHERE ms."soldAt" >= ${since}
       GROUP BY c.rarity
     `;
     for (const bucket of aggregates) {
@@ -174,11 +165,11 @@ export async function GET(request: Request) {
         salesCount: aggregates.reduce((sum, bucket) => sum + bucket.count, 0),
         byRarity,
         recentSales: sold.map((sale) => ({
-          title: sale.userCard.card.displayTitle,
-          wikiTitle: sale.userCard.card.wikiTitle,
-          rarity: sale.userCard.card.rarity,
-          price: sale.currentBid,
-          soldAt: sale.updatedAt.toISOString(),
+          title: sale.card.displayTitle,
+          wikiTitle: sale.card.wikiTitle,
+          rarity: sale.card.rarity,
+          price: sale.price,
+          soldAt: sale.soldAt.toISOString(),
         })),
       },
     });

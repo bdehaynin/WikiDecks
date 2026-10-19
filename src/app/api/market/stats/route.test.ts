@@ -3,13 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   sales: vi.fn(),
+  auctionSales: vi.fn(),
   user: vi.fn(),
   session: vi.fn(),
 }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     $queryRaw: mocks.query,
-    auction: { findMany: mocks.sales },
+    auction: { findMany: mocks.auctionSales },
+    marketSale: { findMany: mocks.sales },
     user: { findUnique: mocks.user },
   },
 }));
@@ -47,9 +49,9 @@ describe('market statistics', () => {
     ]);
     mocks.sales.mockResolvedValue([
       {
-        currentBid: 400,
-        updatedAt: new Date('2026-10-12'),
-        userCard: { card: { displayTitle: 'Example', wikiTitle: 'Example', rarity: 'RARE' } },
+        price: 400,
+        soldAt: new Date('2026-10-12'),
+        card: { displayTitle: 'Example', wikiTitle: 'Example', rarity: 'RARE' },
       },
     ]);
     const response = await GET(new Request('https://wiki-decks.com/api/market/stats?detail=1'));
@@ -65,7 +67,9 @@ describe('market statistics', () => {
     expect(body.detail.recentSales).toHaveLength(1);
     expect(mocks.sales).toHaveBeenCalledWith(expect.objectContaining({ take: 20 }));
     const [strings, since] = mocks.query.mock.calls[1]!;
+    expect(strings.join('?')).toContain('FROM market_sales ms');
     expect(strings.join('?')).toContain('GROUP BY c.rarity');
     expect(since).toBeInstanceOf(Date);
+    expect(mocks.auctionSales).not.toHaveBeenCalled();
   });
 });

@@ -13,13 +13,8 @@
  * /api/auctions/settle` with no id): settlement is permissionless and
  * idempotent, which keeps the board fresh without a cron job.
  *
- * ## No analytics strip
- *
- * The auction house is a trading floor, not a dashboard: the page shows
- * live listings, bids and the sell flow, and nothing derived from realised
- * sales. Per-auction price history still lives behind the details modal
- * for PRO members (see `CardDetailsModal`), but the page itself carries no
- * summary tiles, no averages and no upgrade teaser.
+ * PRO members also get the trailing 30-day sales overview by rarity. Detailed
+ * price history for an individual card remains available from its inspector.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -46,6 +41,7 @@ import {
   errorMessage,
   getCollection,
   getMarketHistory,
+  getMarketStats,
   getMyBids,
   listAuctions,
   placeAuctionBid,
@@ -55,10 +51,11 @@ import {
   type MyBid,
   type MyBidsResult,
   type PriceHistory,
+  type MarketStats,
 } from '@/lib/api-client';
 import { minNextBid } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
-import { RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
+import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber, formatWikicoins } from '@/lib/format';
@@ -212,6 +209,10 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [bidsLoading, setBidsLoading] = useState(false);
   const [activeBidsLoadingMore, setActiveBidsLoadingMore] = useState(false);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [marketStats, setMarketStats] = useState<MarketStats | null>(null);
+  const [marketStatsError, setMarketStatsError] = useState<string | null>(null);
+  const [marketStatsLoading, setMarketStatsLoading] = useState(false);
+  const [marketStatsRetry, setMarketStatsRetry] = useState(0);
 
   const isSignedIn = Boolean(session?.user);
 
@@ -247,6 +248,26 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     const timer = setInterval(() => setNow(Date.now()), COUNTDOWN_TICK_MS);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (tab !== 'market' || !isPro || marketStats) return;
+    let cancelled = false;
+    setMarketStatsLoading(true);
+    setMarketStatsError(null);
+    void getMarketStats(true)
+      .then((result) => {
+        if (!cancelled) setMarketStats(result);
+      })
+      .catch((cause) => {
+        if (!cancelled) setMarketStatsError(errorMessage(cause, 'Could not load market stats.'));
+      })
+      .finally(() => {
+        if (!cancelled) setMarketStatsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, isPro, marketStats, marketStatsRetry]);
 
   const listedCopyIds = useMemo(() => new Set(auctions.map((a) => a.userCardId)), [auctions]);
   const { notify } = useToast();
@@ -472,6 +493,14 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'market' ? (
             <>
+              {isPro ? (
+                <MarketAnalytics
+                  stats={marketStats}
+                  loading={marketStatsLoading}
+                  error={marketStatsError}
+                  onRetry={() => setMarketStatsRetry((value) => value + 1)}
+                />
+              ) : null}
               {/* ---------------------------------------------------------- Toolbar */}
               <div className="panel flex flex-wrap items-end gap-3 p-4">
                 <div className="min-w-[13rem] flex-1">
@@ -1174,7 +1203,15 @@ function AuctionPage({
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
     null,
   );
-  const [history, setHistory] = useState<PriceHistory | null>(null);
+  const [historyState, setHistoryState] = useState<{
+    cardId: string;
+    status: 'loading' | 'loaded' | 'error';
+    history?: PriceHistory;
+    error?: string;
+  } | null>(null);
+  const historyStateRef = useRef(historyState);
+  historyStateRef.current = historyState;
+  const [historyRetry, setHistoryRetry] = useState(0);
   const { notify } = useToast();
 
   // Keep the floor in step if a rival bids while the modal is open.
@@ -1187,18 +1224,30 @@ function AuctionPage({
 
   useEffect(() => {
     if (!isPro) return;
+    const latestHistory = historyStateRef.current;
+    const current = latestHistory?.cardId === auction.card.id ? latestHistory : null;
+    if (current?.status === 'loaded' || current?.status === 'error') return;
     let cancelled = false;
-    void getMarketHistory(auction.card.id, 10)
+    setHistoryState({ cardId: auction.card.id, status: 'loading' });
+    void getMarketHistory(auction.card.id)
       .then((result) => {
-        if (!cancelled) setHistory(result);
+        if (!cancelled) {
+          setHistoryState({ cardId: auction.card.id, status: 'loaded', history: result });
+        }
       })
-      .catch(() => {
-        /* a missing chart must never block bidding */
+      .catch((cause) => {
+        if (!cancelled) {
+          setHistoryState({
+            cardId: auction.card.id,
+            status: 'error',
+            error: errorMessage(cause, 'Could not load price history.'),
+          });
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [isPro, auction.card.id]);
+  }, [isPro, auction.card.id, historyRetry]);
 
   async function buyout() {
     if (auction.buyoutPrice === null) return;
@@ -1506,7 +1555,13 @@ function AuctionPage({
       <AuctionBidHistory auctionId={auction.id} />
 
       {isPro ? (
-        <PriceHistoryBlock history={history} />
+        <PriceHistoryBlock
+          history={historyState?.cardId === auction.card.id ? historyState : null}
+          onRetry={() => {
+            setHistoryState(null);
+            setHistoryRetry((value) => value + 1);
+          }}
+        />
       ) : (
         <p className="rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500 ring-1 ring-surface-border">
           <Link href="/pro" className="font-medium text-amber-300 hover:text-amber-200">
@@ -1519,30 +1574,186 @@ function AuctionPage({
   );
 }
 
-function PriceHistoryBlock({ history }: { history: PriceHistory | null }) {
-  if (!history) {
+function MarketAnalytics({
+  stats,
+  loading,
+  error,
+  onRetry,
+}: {
+  stats: MarketStats | null;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  if (error && !stats) {
+    return (
+      <section className="panel flex flex-wrap items-center justify-between gap-3 p-4">
+        <p role="alert" className="text-sm text-red-300">
+          {error}
+        </p>
+        <button type="button" onClick={onRetry} className="btn-ghost min-h-9 px-3 text-xs">
+          Retry market stats
+        </button>
+      </section>
+    );
+  }
+  if (!stats && loading) {
+    return (
+      <section
+        className="panel flex min-h-24 items-center justify-center gap-2 p-4 text-sm text-slate-500"
+        aria-busy="true"
+      >
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+        Loading 30-day market stats…
+      </section>
+    );
+  }
+  if (!stats?.detail) return null;
+
+  const detail = stats.detail;
+  return (
+    <section aria-labelledby="market-analytics-title" className="panel space-y-4 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="market-analytics-title" className="font-semibold text-ink">
+          Market activity · last {detail.windowDays} days
+        </h2>
+        <p className="text-xs text-slate-500">{formatNumber(detail.salesCount)} completed sales</p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[28rem] text-left text-xs">
+          <thead className="text-[10px] uppercase tracking-wide text-slate-500">
+            <tr>
+              <th scope="col" className="py-2 pr-3 font-medium">
+                Rarity
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">
+                Sales
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">
+                Average
+              </th>
+              <th scope="col" className="py-2 pl-3 text-right font-medium">
+                Low–high
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {RARITY_TIERS.map((tier) => {
+              const bucket = detail.byRarity[tier];
+              return (
+                <tr key={tier} className="border-surface-border/60 border-t text-ink-body">
+                  <th scope="row" className="py-2 pr-3 font-medium">
+                    {RARITY_LABELS[tier]}
+                  </th>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {formatNumber(bucket?.count ?? 0)}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {bucket?.count ? formatWikicoins(bucket.avgSold) : '—'}
+                  </td>
+                  <td className="py-2 pl-3 text-right tabular-nums">
+                    {bucket?.count
+                      ? `${formatWikicoins(bucket.minSold)}–${formatWikicoins(bucket.maxSold)}`
+                      : '—'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {detail.recentSales.length ? (
+        <div className="border-t border-surface-border pt-3">
+          <h3 className="mb-2 text-xs font-semibold text-ink-body">Recent sales</h3>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {detail.recentSales.slice(0, 6).map((sale, index) => (
+              <li
+                key={`${sale.wikiTitle}-${sale.soldAt}-${index}`}
+                className="flex min-w-0 items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-xs"
+              >
+                <span className="min-w-0 truncate text-ink-body" title={sale.title}>
+                  {sale.title}
+                  <span className="ml-1.5 text-slate-500">
+                    {RARITY_LABELS[sale.rarity as RarityTier] ?? sale.rarity}
+                  </span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block font-mono tabular-nums text-amber-300">
+                    {formatWikicoins(sale.price)}
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    {new Date(sale.soldAt).toLocaleDateString()}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="border-t border-surface-border pt-3 text-xs text-slate-500">
+          No completed sales in this 30-day window yet.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function PriceHistoryBlock({
+  history,
+  onRetry,
+}: {
+  history: {
+    status: 'loading' | 'loaded' | 'error';
+    history?: PriceHistory;
+    error?: string;
+  } | null;
+  onRetry: () => void;
+}) {
+  if (history?.status === 'error') {
+    return (
+      <div className="rounded-lg bg-surface-sunken px-3 py-3 text-center ring-1 ring-surface-border">
+        <p role="alert" className="text-xs text-red-300">
+          {history.error}
+        </p>
+        <button type="button" onClick={onRetry} className="btn-ghost mt-2 min-h-9 px-3 text-xs">
+          Retry price history
+        </button>
+      </div>
+    );
+  }
+  if (!history || history.status === 'loading' || !history.history) {
     return (
       <p className="flex items-center justify-center gap-2 text-xs text-slate-500">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-        Loading sale prices…
+        Loading 30-day sale history…
       </p>
     );
   }
-  if (history.points.length === 0) {
+  const data = history.history;
+  if (data.points.length === 0) {
     return (
-      <p className="text-center text-xs text-slate-500">No completed sales for this card yet.</p>
+      <p className="text-center text-xs text-slate-500">
+        No completed sales for this card in the last 30 days.
+      </p>
     );
   }
-  const max = Math.max(...history.points.map((point) => point.price));
+  const max = Math.max(...data.points.map((point) => point.price));
   return (
     <div>
       <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
         <ChartColumn className="h-3.5 w-3.5" aria-hidden />
-        Last {history.points.length} sales · avg {formatNumber(history.stats.avgSold)}
+        30-day history · {formatNumber(data.stats.count)} sales · avg{' '}
+        {formatWikicoins(data.stats.avgSold)}
       </h3>
+      <p className="mb-2 text-[11px] text-slate-500">
+        Range {formatWikicoins(data.stats.minSold)}–{formatWikicoins(data.stats.maxSold)}
+      </p>
       <ul className="space-y-1.5">
-        {history.points.map((point) => (
-          <li key={`${point.soldAt}-${point.price}`} className="flex items-center gap-2 text-xs">
+        {data.points.map((point) => (
+          <li
+            key={`${point.wikiTitle}-${point.soldAt}-${point.price}`}
+            className="flex items-center gap-2 text-xs"
+          >
             <span className="w-16 shrink-0 font-mono tabular-nums text-amber-300">
               {formatNumber(point.price)}
             </span>

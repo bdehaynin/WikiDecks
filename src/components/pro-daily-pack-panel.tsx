@@ -122,7 +122,7 @@ export function ProDailyPackPanel({
         Daily PRO Pack
       </h2>
       <p className="mt-2 text-sm text-slate-300">
-        15 cards with premium drop rates, once every 24 hours.
+        15 cards with boosted rarity odds, once every 24 hours.
       </p>
       {error ? (
         <p role="alert" className="mt-3 text-sm text-red-300">

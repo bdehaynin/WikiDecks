@@ -5,7 +5,8 @@
  *
  * Query parameters:
  *   cardId=<id>   per-card history; omit for the global recent-sales feed
- *   limit=<n>     capped at 100, defaults to 30
+ *   limit=<n>     caps the global feed; per-card history returns the full
+ *                 trailing 30-day window regardless of this parameter
  *
  * Reads `market_sales` rows written by auction settlement, newest first, with
  * count / average / min / max aggregates so the marketplace chart can render
@@ -23,6 +24,7 @@ import { isProTier } from '@/lib/pro';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const HISTORY_DAYS = 30;
 const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
 
@@ -55,6 +57,7 @@ export async function GET(request: Request) {
   );
 
   try {
+    const since = new Date(Date.now() - HISTORY_DAYS * 86_400_000);
     if (cardId) {
       const card = await prisma.card.findUnique({
         where: { id: cardId },
@@ -66,14 +69,17 @@ export async function GET(request: Request) {
     }
 
     const sales = await prisma.marketSale.findMany({
-      where: cardId ? { cardId } : {},
+      where: {
+        ...(cardId ? { cardId } : {}),
+        soldAt: { gte: since },
+      },
       select: {
         price: true,
         soldAt: true,
         card: { select: { displayTitle: true, wikiTitle: true, rarity: true } },
       },
       orderBy: { soldAt: 'desc' },
-      take: limit,
+      ...(cardId ? {} : { take: limit }),
     });
 
     const prices = sales.map((sale) => sale.price);
@@ -81,6 +87,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       cardId,
+      windowDays: HISTORY_DAYS,
       stats: {
         count: sales.length,
         avgSold: sales.length > 0 ? Math.round(sum / sales.length) : 0,

@@ -13,7 +13,7 @@
  */
 
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertCircle, Crown, Loader2, PackageOpen, Settings2 } from 'lucide-react';
 
 import {
@@ -45,9 +45,32 @@ function redirectToSession(url: string | null): void {
 
 export function ProCheckout() {
   const { formatPrice, chargeFor } = usePrices();
-  const { isPro } = usePlayer();
+  const { isPro, refresh } = usePlayer();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Stripe can redirect back before its webhook has granted PRO. Re-read the
+  // server-backed entitlement for a short window so the plan button and nav
+  // update without asking the player to reload.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('session_id')) return;
+    let attempts = 0;
+    let refreshing = false;
+    const poll = async () => {
+      if (refreshing || attempts >= 15) return;
+      refreshing = true;
+      try {
+        await refresh();
+      } finally {
+        attempts += 1;
+        refreshing = false;
+        if (attempts >= 15) window.clearInterval(timer);
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 2_000);
+    void poll();
+    return () => window.clearInterval(timer);
+  }, [refresh]);
 
   async function run(actionId: string, task: () => Promise<void>) {
     if (pending) return;

@@ -91,13 +91,28 @@ export function SettingsView() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (!params.has('session_id') && !params.has('cancelled')) return;
+    const hasSession = params.has('session_id');
     setPurchaseBanner(
       params.has('cancelled')
         ? 'Checkout cancelled. No purchase was completed.'
         : 'Checkout returned successfully. Your balance updates after payment confirmation.',
     );
     void refresh();
-    const timer = setTimeout(() => setPurchaseBanner(''), 5000);
+    let attempts = 0;
+    let refreshing = false;
+    const refreshWhileStripeSettles = async () => {
+      if (!hasSession || refreshing || attempts >= 15) return;
+      refreshing = true;
+      try {
+        await refresh();
+      } finally {
+        attempts += 1;
+        refreshing = false;
+        if (attempts >= 15) window.clearInterval(interval);
+      }
+    };
+    const interval = window.setInterval(() => void refreshWhileStripeSettles(), 2_000);
+    const timer = setTimeout(() => setPurchaseBanner(''), hasSession ? 30_000 : 5_000);
     params.delete('session_id');
     params.delete('cancelled');
     window.history.replaceState(
@@ -105,7 +120,10 @@ export function SettingsView() {
       '',
       window.location.pathname + (params.size ? '?' + params.toString() : ''),
     );
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      window.clearInterval(interval);
+    };
   }, [refresh]);
 
   async function managePro() {

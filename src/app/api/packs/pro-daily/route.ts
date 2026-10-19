@@ -1,7 +1,8 @@
 /**
  * app/api/packs/pro-daily/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/packs/pro-daily` - the daily PRO pack: 15 high-rarity cards,
+ * `POST /api/packs/pro-daily` - the daily PRO pack: 15 cards with boosted
+ * rarity odds,
  * claimable once every 24 hours by players with a live PRO subscription.
  *
  * ## Gating

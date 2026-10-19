@@ -412,6 +412,7 @@ describe('CardDetailsModal market tab', () => {
   it('loads realised prices for PRO members', async () => {
     mockedHistory.mockResolvedValue({
       cardId: 'card-1',
+      windowDays: 30,
       stats: { count: 2, avgSold: 150, minSold: 100, maxSold: 200 },
       points: [
         {
@@ -440,7 +441,7 @@ describe('CardDetailsModal market tab', () => {
       />,
     );
     fireEvent.click(screen.getByRole('tab', { name: /market/i }));
-    expect(mockedHistory).toHaveBeenCalledWith('card-1', 10);
+    expect(mockedHistory).toHaveBeenCalledWith('card-1');
     await waitFor(() => expect(screen.getByText(/avg 150/)).toBeDefined());
   });
 });

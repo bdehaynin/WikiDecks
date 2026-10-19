@@ -148,8 +148,15 @@ export function CardDetailsModal({
       ? []
       : parseWishlist(window.localStorage.getItem(WISHLIST_STORAGE_KEY)),
   );
-  const [history, setHistory] = useState<PriceHistory | null>(null);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyState, setHistoryState] = useState<{
+    cardId: string;
+    status: 'loading' | 'loaded' | 'error';
+    history?: PriceHistory;
+    error?: string;
+  } | null>(null);
+  const historyStateRef = useRef(historyState);
+  historyStateRef.current = historyState;
+  const [historyRetry, setHistoryRetry] = useState(0);
   const [confirmingDust, setConfirmingDust] = useState(false);
   const [isDusting, setIsDusting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -318,26 +325,32 @@ export function CardDetailsModal({
     };
   }, [onClose]);
 
-  // PRO market data loads lazily on first tab open, never blocking details.
+  // PRO market data loads lazily on first tab open. Keep the result keyed to
+  // the card so a reused modal never shows a previous card's prices.
   useEffect(() => {
-    if (tab !== 'market' || !isPro || history || historyLoading) return;
-    setHistoryLoading(true);
+    if (tab !== 'market' || !isPro) return;
+    const latestHistory = historyStateRef.current;
+    const current = latestHistory?.cardId === card.id ? latestHistory : null;
+    if (current?.status === 'loaded' || current?.status === 'error') return;
     let cancelled = false;
-    void getMarketHistory(card.id, 10)
+    setHistoryState({ cardId: card.id, status: 'loading' });
+    void getMarketHistory(card.id)
       .then((result) => {
-        if (!cancelled) setHistory(result);
+        if (!cancelled) setHistoryState({ cardId: card.id, status: 'loaded', history: result });
       })
-      .catch(() => {
-        if (!cancelled) tell('Could not load price history.', 'error');
-      })
-      .finally(() => {
-        if (!cancelled) setHistoryLoading(false);
+      .catch((cause) => {
+        if (!cancelled) {
+          setHistoryState({
+            cardId: card.id,
+            status: 'error',
+            error: errorMessage(cause, 'Could not load price history.'),
+          });
+        }
       });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, isPro, card.id]);
+  }, [tab, isPro, card.id, historyRetry]);
 
   function persist(next: WishlistEntry[]) {
     setWishlist(next);
@@ -898,8 +911,17 @@ export function CardDetailsModal({
               <MarketPanel
                 displayTitle={card.displayTitle}
                 isPro={isPro}
-                history={history}
-                loading={historyLoading}
+                history={historyState?.cardId === card.id ? (historyState.history ?? null) : null}
+                loading={
+                  !historyState ||
+                  historyState.cardId !== card.id ||
+                  historyState.status === 'loading'
+                }
+                error={historyState?.cardId === card.id ? (historyState.error ?? null) : null}
+                onRetry={() => {
+                  setHistoryState(null);
+                  setHistoryRetry((value) => value + 1);
+                }}
               />
             )}
 
@@ -1052,11 +1074,15 @@ function MarketPanel({
   isPro,
   history,
   loading,
+  error,
+  onRetry,
 }: {
   displayTitle: string;
   isPro: boolean;
   history: PriceHistory | null;
   loading: boolean;
+  error: string | null;
+  onRetry: () => void;
 }) {
   if (!isPro) {
     return (
@@ -1076,11 +1102,24 @@ function MarketPanel({
     );
   }
 
+  if (error) {
+    return (
+      <div className="rounded-xl bg-surface-sunken p-4 text-center ring-1 ring-surface-border">
+        <p role="alert" className="text-xs text-red-300">
+          {error}
+        </p>
+        <button type="button" onClick={onRetry} className="btn-ghost mt-3 min-h-9 px-3 text-xs">
+          Retry price history
+        </button>
+      </div>
+    );
+  }
+
   if (loading || !history) {
     return (
       <p className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-        Loading sale prices…
+        Loading 30-day sale history…
       </p>
     );
   }
@@ -1088,7 +1127,7 @@ function MarketPanel({
   if (history.points.length === 0) {
     return (
       <p className="rounded-xl bg-surface-sunken px-4 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-        No recorded sales for {displayTitle} yet.
+        No sales for {displayTitle} in the last 30 days.
       </p>
     );
   }
@@ -1098,8 +1137,12 @@ function MarketPanel({
     <div>
       <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
         <ChartColumn className="h-3.5 w-3.5" aria-hidden />
-        Last {history.points.length} sales · avg {formatNumber(history.stats.avgSold)}
+        30-day history · {formatNumber(history.stats.count)} sales · avg{' '}
+        {formatWikicoins(history.stats.avgSold)}
       </h3>
+      <p className="mb-2 text-[11px] text-slate-500">
+        Range {formatWikicoins(history.stats.minSold)}–{formatWikicoins(history.stats.maxSold)}
+      </p>
       <ul className="space-y-1.5">
         {history.points.map((point) => (
           <li key={`${point.soldAt}-${point.price}`} className="flex items-center gap-2 text-xs">
