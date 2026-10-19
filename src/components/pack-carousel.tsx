@@ -105,7 +105,7 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
       background: 'from-cyan-200 via-blue-700 to-indigo-950',
       glow: 'bg-cyan-100/45',
       Icon: Atom,
-      label: 'THEMED BOOSTER',
+      label: 'THEMED BOOSTER PACK',
     };
   }
   if (/history|greece|civilization|ancient/i.test(item.name)) {
@@ -113,7 +113,7 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
       background: 'from-amber-200 via-orange-700 to-red-950',
       glow: 'bg-amber-100/45',
       Icon: Landmark,
-      label: 'THEMED BOOSTER',
+      label: 'THEMED BOOSTER PACK',
     };
   }
   if (/nature|universe|cheese/i.test(item.name)) {
@@ -121,14 +121,14 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
       background: 'from-lime-200 via-emerald-700 to-teal-950',
       glow: 'bg-lime-100/45',
       Icon: Leaf,
-      label: 'THEMED BOOSTER',
+      label: 'THEMED BOOSTER PACK',
     };
   }
   return {
     background: 'from-fuchsia-200 via-violet-700 to-indigo-950',
     glow: 'bg-fuchsia-100/45',
     Icon: Palette,
-    label: 'THEMED BOOSTER',
+    label: 'THEMED BOOSTER PACK',
   };
 }
 
