@@ -175,6 +175,84 @@ describe('TradeProposalModal', () => {
     expect(onCreated).toHaveBeenCalled();
   });
 
+  it('lets a player gift a card without requesting anything back', async () => {
+    mockedCreate.mockResolvedValue({ trade: { id: 't-gift' } });
+    const onCreated = vi.fn();
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={onCreated}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
+    await act(async () => {});
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ senderCardIds: ['copy-a'], receiverCardIds: [] }),
+    );
+    expect(onCreated).toHaveBeenCalled();
+  });
+
+  it('shows the card size selector in the trade picker', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    expect(screen.getByRole('group', { name: 'Card size' })).toBeTruthy();
+  });
+
+  it('loads inventory beyond the first 200 cards', async () => {
+    const firstPage = Array.from({ length: 200 }, (_, index) =>
+      ownCard(`page-${index}`, `Card ${index}`),
+    );
+    mockedCollection
+      .mockResolvedValueOnce({
+        cards: firstPage,
+        totalCount: 201,
+        returnedCount: 200,
+        userTags: [],
+        userCollections: [],
+        coins: 500,
+        username: 'me',
+        subscriptionTier: 'FREE',
+        isPro: false,
+      })
+      .mockResolvedValueOnce({
+        cards: [ownCard('later', 'Later Article')],
+        totalCount: 201,
+        returnedCount: 1,
+        userTags: [],
+        userCollections: [],
+        coins: 500,
+        username: 'me',
+        subscriptionTier: 'FREE',
+        isPro: false,
+      });
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /load more cards/i }));
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ offset: 200, limit: 200 }),
+    );
+    expect(screen.getByRole('button', { name: /later article/i })).toBeTruthy();
+  });
+
   it('counters with swapped prefill through the counter endpoint', async () => {
     mockedCounter.mockResolvedValue({ trade: { id: 't-2' } });
     const onCreated = vi.fn();

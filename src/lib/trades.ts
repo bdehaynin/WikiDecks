@@ -41,7 +41,6 @@ export type TradeSide = (typeof TRADE_SIDES)[number];
 export const COUNTER_NOTE = 'Countered with a new offer.';
 
 /** Bounds keeping proposals readable: no dust, no moving vans. */
-export const TRADE_MIN_CARDS_PER_SIDE = 1;
 export const TRADE_MAX_CARDS_PER_SIDE = 6;
 export const TRADE_NOTE_MAX_LENGTH = 280;
 
@@ -58,7 +57,7 @@ export interface TradeProposalInput {
 
 export type TradeProposalError =
   | { ok: false; reason: 'RECEIVER_REQUIRED' }
-  | { ok: false; reason: 'EMPTY_SIDE'; side: TradeSide }
+  | { ok: false; reason: 'EMPTY_OFFER' }
   | { ok: false; reason: 'TOO_MANY_CARDS'; side: TradeSide }
   | { ok: false; reason: 'DUPLICATE_CARD'; userCardId: string }
   | { ok: false; reason: 'NOTE_TOO_LONG' }
@@ -74,9 +73,10 @@ export function parseTradeCoins(value: unknown): number | null {
 /**
  * Parse and normalise a trade-proposal body.
  *
- * Both sides must offer at least one copy (gift trades are out of scope -
- * they need a different audit story), at most six each, with no copy on
- * both sides. Ids are de-duplicated silently within a side is *not* done:
+ * Either side may offer nothing, so players can gift a card or add coins
+ * without asking for something back. At least one card or coin must move;
+ * each side may include at most six cards, with no copy on both sides.
+ * Ids are de-duplicated silently within a side is *not* done:
  * repeats are rejected so a double-clicked picker cannot smuggle a copy in
  * twice. Coin stakes ride alongside: whole wikicoins, zero by default.
  */
@@ -102,12 +102,6 @@ export function parseTradeProposal(body: {
       )
     : [];
 
-  if (senderCardIds.length < TRADE_MIN_CARDS_PER_SIDE) {
-    return { ok: false, reason: 'EMPTY_SIDE', side: 'SENDER' };
-  }
-  if (receiverCardIds.length < TRADE_MIN_CARDS_PER_SIDE) {
-    return { ok: false, reason: 'EMPTY_SIDE', side: 'RECEIVER' };
-  }
   if (senderCardIds.length > TRADE_MAX_CARDS_PER_SIDE) {
     return { ok: false, reason: 'TOO_MANY_CARDS', side: 'SENDER' };
   }
@@ -134,6 +128,14 @@ export function parseTradeProposal(body: {
   if (senderCoins === null) return { ok: false, reason: 'BAD_COINS', side: 'SENDER' };
   const receiverCoins = parseTradeCoins(body.receiverCoins);
   if (receiverCoins === null) return { ok: false, reason: 'BAD_COINS', side: 'RECEIVER' };
+  if (
+    senderCardIds.length === 0 &&
+    receiverCardIds.length === 0 &&
+    senderCoins === 0 &&
+    receiverCoins === 0
+  ) {
+    return { ok: false, reason: 'EMPTY_OFFER' };
+  }
 
   return {
     ok: true,

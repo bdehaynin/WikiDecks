@@ -114,4 +114,12 @@ describe('TradesView incoming offers', () => {
     fireEvent.click(screen.getByRole('button', { name: /counter-offer/i }));
     expect(screen.getByTestId('counter-modal').getAttribute('data-trade')).toBe('t-1');
   });
+
+  it('opens a card preview when an offered card is selected', async () => {
+    render(<TradesView />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
+    expect(screen.getByRole('dialog', { name: 'Card details: Ada Lovelace' })).toBeTruthy();
+    expect(screen.getByText('A real Wikipedia article.')).toBeTruthy();
+  });
 });

@@ -41,13 +41,8 @@ export async function POST(request: Request) {
     switch (parsed.reason) {
       case 'RECEIVER_REQUIRED':
         return fail('receiverId is required.', 400);
-      case 'EMPTY_SIDE':
-        return fail(
-          parsed.side === 'SENDER'
-            ? 'Offer at least one of your cards.'
-            : 'Request at least one of their cards.',
-          400,
-        );
+      case 'EMPTY_OFFER':
+        return fail('Add a card or WikiCoins to at least one side of the offer.', 400);
       case 'TOO_MANY_CARDS':
         return fail('At most 6 cards per side.', 400);
       case 'DUPLICATE_CARD':

@@ -17,6 +17,8 @@ import { Check } from 'lucide-react';
 
 import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
+import type { CardGridSize } from './card-grid-size';
+import { cardContentSize } from './card-grid-size';
 
 import { WikiCard } from './wiki-card';
 
@@ -33,11 +35,13 @@ export function CardPickGrid({
   selected,
   onToggle,
   emptyHint,
+  size = 'medium',
 }: {
   entries: CardPickEntry[];
   selected: Set<string>;
   onToggle: (id: string) => void;
   emptyHint: string;
+  size?: CardGridSize;
 }) {
   if (entries.length === 0) {
     return (
@@ -47,7 +51,16 @@ export function CardPickGrid({
     );
   }
   return (
-    <ul className="grid max-h-96 grid-cols-2 gap-3 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border sm:grid-cols-3 lg:grid-cols-4">
+    <ul
+      className={cn(
+        'grid min-h-0 gap-3 rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border',
+        size === 'small'
+          ? 'grid-cols-4 sm:grid-cols-5 lg:grid-cols-6'
+          : size === 'large'
+            ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+            : 'grid-cols-3 sm:grid-cols-4 lg:grid-cols-5',
+      )}
+    >
       {entries.map((entry) => {
         const active = selected.has(entry.userCardId);
         return (
@@ -62,7 +75,13 @@ export function CardPickGrid({
                 active ? 'ring-emerald-400' : 'ring-transparent hover:ring-slate-500',
               )}
             >
-              <WikiCard card={entry.face} interactive={false} action={null} />
+              <WikiCard
+                card={entry.face}
+                interactive={false}
+                size={cardContentSize(size)}
+                gridDensity={size}
+                action={null}
+              />
             </button>
             {active ? (
               <span

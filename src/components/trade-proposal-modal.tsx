@@ -34,10 +34,12 @@ import { copyTags } from '@/lib/collection-groups';
 import { TRADE_MAX_CARDS_PER_SIDE } from '@/lib/trades';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { useToast } from './toast-provider';
 import { usePlayer } from './player-provider';
 import { CardPickGrid } from './card-pick-grid';
+import { CardGridSizeControl, useCardGridSize } from './card-grid-size';
 import { WikicoinIcon } from './wikicoin-icon';
 
 export interface CounterPrefill {
@@ -110,20 +112,33 @@ export function TradeProposalModal({
     new Set(counter?.theirCardIds ?? []),
   );
   const [tab, setTab] = useState<'mine' | 'theirs'>('mine');
+  const [cardSize, setCardSize] = useCardGridSize();
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [myCoins, setMyCoins] = useState(counter ? String(counter.myCoins) : '');
   const [theirCoins, setTheirCoins] = useState(counter ? String(counter.theirCoins) : '');
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const { notify } = useToast();
 
   const isCounter = counter !== undefined;
+  const debouncedSearch = useDebouncedValue(search, 250);
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([getCollection({ limit: 200 }), getPublicInventory(receiverId)])
+    setMine(null);
+    setTheirs(null);
+    void Promise.all([
+      getCollection({
+        q: debouncedSearch,
+        rarity: rarity ?? undefined,
+        sort: 'date-added',
+        limit: 200,
+      }),
+      getPublicInventory(receiverId, { q: debouncedSearch, sort: 'date-added', limit: 200 }),
+    ])
       .then(([collection, inventory]) => {
         if (cancelled) return;
         const mineTags = copyTags(
@@ -140,13 +155,6 @@ export function TradeProposalModal({
         );
         setMineTotal(collection.totalCount);
         setTheirsTotal(inventory.totalCount);
-        // Drop pre-filled ids that left either inventory since.
-        if (counter) {
-          const mineIds = new Set(collection.cards.map((card) => card.userCardId));
-          const theirsIds = new Set(inventory.cards.map((card) => card.userCardId));
-          setSelectedMine(new Set(counter.myCardIds.filter((id) => mineIds.has(id))));
-          setSelectedTheirs(new Set(counter.theirCardIds.filter((id) => theirsIds.has(id))));
-        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -158,9 +166,55 @@ export function TradeProposalModal({
     return () => {
       cancelled = true;
     };
-    // Counter prefill is fixed for the modal lifetime.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [receiverId]);
+    // Counter prefill is fixed for the modal lifetime; changing search never
+    // clears selected copies, even when they are outside the current page.
+  }, [receiverId, debouncedSearch, rarity]);
+
+  async function loadMore() {
+    const current = tab === 'mine' ? mine : theirs;
+    if (!current || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      if (tab === 'mine') {
+        const result = await getCollection({
+          q: debouncedSearch,
+          rarity: rarity ?? undefined,
+          sort: 'date-added',
+          limit: 200,
+          offset: current.length,
+        });
+        const tags = copyTags(
+          result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
+        );
+        setMine((previous) => [
+          ...(previous ?? []),
+          ...result.cards.map((card) => toEntry(card, tags.get(card.userCardId) ?? null)),
+        ]);
+        setMineTotal(result.totalCount);
+      } else {
+        const result = await getPublicInventory(receiverId, {
+          q: debouncedSearch,
+          sort: 'date-added',
+          limit: 200,
+          offset: current.length,
+        });
+        const tags = copyTags(
+          result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
+        );
+        setTheirs((previous) => [
+          ...(previous ?? []),
+          ...result.cards.map((card) => toEntry(card, tags.get(card.userCardId) ?? null)),
+        ]);
+        setTheirsTotal(result.totalCount);
+      }
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not load more cards. Try again.');
+      setFeedback(message);
+      notify(message);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }
 
   function toggle(selected: Set<string>, id: string, apply: (next: Set<string>) => void) {
     const next = new Set(selected);
@@ -184,16 +238,21 @@ export function TradeProposalModal({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (selectedMine.size === 0 || selectedTheirs.size === 0) {
-      setFeedback('Pick at least one card on each side.');
-      return;
-    }
     if (myCoinsValue === null || theirCoinsValue === null) {
       setFeedback('Coin stakes must be whole non-negative numbers.');
       return;
     }
     if (overBalance) {
       setFeedback('You cannot cover that WikiCoin stake with your balance.');
+      return;
+    }
+    if (
+      selectedMine.size === 0 &&
+      selectedTheirs.size === 0 &&
+      myCoinsValue === 0 &&
+      theirCoinsValue === 0
+    ) {
+      setFeedback('Add a card or WikiCoins to at least one side of the offer.');
       return;
     }
     setIsSubmitting(true);
@@ -239,7 +298,7 @@ export function TradeProposalModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2 sm:p-4"
       onClick={onClose}
       role="presentation"
     >
@@ -251,7 +310,7 @@ export function TradeProposalModal({
             ? `Counter ${receiverUsername}'s offer`
             : `Propose a trade to ${receiverUsername}`
         }
-        className="panel max-h-[90vh] w-full max-w-4xl space-y-4 overflow-y-auto p-5"
+        className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden p-3 sm:max-h-[90dvh] sm:p-5"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
@@ -269,7 +328,7 @@ export function TradeProposalModal({
           </button>
         </div>
 
-        <p className="text-center text-sm tabular-nums text-slate-400" role="status">
+        <p className="shrink-0 py-2 text-center text-sm tabular-nums text-slate-400" role="status">
           Me: {formatNumber(selectedMine.size)} card{selectedMine.size === 1 ? '' : 's'}
           {myCoinsValue !== null && myCoinsValue > 0 ? ` · ${formatWikicoins(myCoinsValue)}` : ''}
           {' ⇄ '}
@@ -286,7 +345,7 @@ export function TradeProposalModal({
             Loading inventories…
           </p>
         ) : (
-          <form onSubmit={submit} className="space-y-4">
+          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-3">
             <div
               className="grid grid-cols-2 border-b border-surface-border"
               role="tablist"
@@ -329,7 +388,7 @@ export function TradeProposalModal({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <div className="relative min-w-0 flex-1 basis-48">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -352,7 +411,7 @@ export function TradeProposalModal({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <label
                 htmlFor={tab === 'mine' ? 'trade-my-coins' : 'trade-their-coins'}
                 className="inline-flex items-center gap-1.5 text-xs text-slate-400"
@@ -386,22 +445,44 @@ export function TradeProposalModal({
               )}
             </div>
 
-            <CardPickGrid
-              entries={tab === 'mine' ? visibleMine : visibleTheirs}
-              selected={tab === 'mine' ? selectedMine : selectedTheirs}
-              onToggle={(id) =>
-                tab === 'mine'
-                  ? toggle(selectedMine, id, setSelectedMine)
-                  : toggle(selectedTheirs, id, setSelectedTheirs)
-              }
-              emptyHint={
-                tab === 'mine'
-                  ? `You hold ${formatNumber(mineTotal)} cards - nothing matches those filters.`
-                  : 'They own no cards yet, or nothing matches those filters.'
-              }
-            />
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="mb-2 flex shrink-0 items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">Select up to 6 cards for this side.</p>
+                <CardGridSizeControl size={cardSize} onChange={setCardSize} />
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto rounded-lg">
+                <CardPickGrid
+                  entries={tab === 'mine' ? visibleMine : visibleTheirs}
+                  selected={tab === 'mine' ? selectedMine : selectedTheirs}
+                  onToggle={(id) =>
+                    tab === 'mine'
+                      ? toggle(selectedMine, id, setSelectedMine)
+                      : toggle(selectedTheirs, id, setSelectedTheirs)
+                  }
+                  size={cardSize}
+                  emptyHint={
+                    tab === 'mine'
+                      ? `You hold ${formatNumber(mineTotal)} cards - nothing matches those filters.`
+                      : 'They own no cards yet, or nothing matches those filters.'
+                  }
+                />
+                {(tab === 'mine' ? (mine?.length ?? 0) : (theirs?.length ?? 0)) <
+                (tab === 'mine' ? mineTotal : theirsTotal) ? (
+                  <button
+                    type="button"
+                    onClick={() => void loadMore()}
+                    disabled={isLoadingMore}
+                    className="btn-ghost my-3 w-full justify-center"
+                  >
+                    {isLoadingMore
+                      ? 'Loading…'
+                      : `Load more cards (${formatNumber((tab === 'mine' ? mineTotal : theirsTotal) - (tab === 'mine' ? (mine?.length ?? 0) : (theirs?.length ?? 0)))} remaining)`}
+                  </button>
+                ) : null}
+              </div>
+            </div>
 
-            <div>
+            <div className="shrink-0">
               <label
                 htmlFor="trade-note"
                 className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
@@ -414,7 +495,7 @@ export function TradeProposalModal({
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 maxLength={280}
-                placeholder="Why is this a fair swap?"
+                placeholder="Add a note to the offer…"
                 className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
@@ -428,13 +509,19 @@ export function TradeProposalModal({
               </p>
             ) : null}
 
-            <div className="flex gap-2">
+            <div className="sticky bottom-0 -mx-3 flex shrink-0 gap-2 border-t border-surface-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5">
               <button type="button" onClick={onClose} className="btn-ghost flex-1">
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={
+                  isSubmitting ||
+                  (selectedMine.size === 0 &&
+                    selectedTheirs.size === 0 &&
+                    myCoinsValue === 0 &&
+                    theirCoinsValue === 0)
+                }
                 className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}

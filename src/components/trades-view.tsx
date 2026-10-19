@@ -15,9 +15,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import Image from 'next/image';
 import {
   ArrowLeftRight,
   Check,
+  Eye,
   Inbox,
   Loader2,
   LogIn,
@@ -289,6 +291,7 @@ function TradeCard({
 }) {
   const [isWorking, setIsWorking] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [previewCard, setPreviewCard] = useState<TradeView['offeredCards'][number] | null>(null);
   const { notify } = useToast();
 
   const isSender = trade.sender.id === selfId;
@@ -358,8 +361,20 @@ function TradeCard({
       ) : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <SideColumn title="You give" power={givePower} slots={give} coins={giveCoins} />
-        <SideColumn title="You receive" power={receivePower} slots={receive} coins={receiveCoins} />
+        <SideColumn
+          title="You give"
+          power={givePower}
+          slots={give}
+          coins={giveCoins}
+          onCardClick={setPreviewCard}
+        />
+        <SideColumn
+          title="You receive"
+          power={receivePower}
+          slots={receive}
+          coins={receiveCoins}
+          onCardClick={setPreviewCard}
+        />
       </div>
 
       {feedback ? (
@@ -427,6 +442,9 @@ function TradeCard({
           )}
         </div>
       ) : null}
+      {previewCard ? (
+        <TradeCardPreview slot={previewCard} onClose={() => setPreviewCard(null)} />
+      ) : null}
     </article>
   );
 }
@@ -436,11 +454,13 @@ function SideColumn({
   power,
   slots,
   coins,
+  onCardClick,
 }: {
   title: string;
   power: number;
   slots: TradeView['offeredCards'];
   coins: number;
+  onCardClick: (slot: TradeView['offeredCards'][number]) => void;
 }) {
   return (
     <div>
@@ -452,15 +472,22 @@ function SideColumn({
       </div>
       <ul className="space-y-1.5">
         {slots.map((slot) => (
-          <li
-            key={slot.userCardId}
-            className="flex items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-1.5 text-sm ring-1 ring-surface-border"
-          >
-            <span className="min-w-0 flex-1 truncate text-ink-body">{slot.card.displayTitle}</span>
-            <RarityBadge rarity={slot.card.rarity as RarityTier} />
-            <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
-              {slot.card.atk}/{slot.card.def}
-            </span>
+          <li key={slot.userCardId}>
+            <button
+              type="button"
+              onClick={() => onCardClick(slot)}
+              aria-label={`View card: ${slot.card.displayTitle}`}
+              className="flex w-full items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-1.5 text-left text-sm ring-1 ring-surface-border transition hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            >
+              <Eye className="h-4 w-4 shrink-0 text-blue-300" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-ink-body">
+                {slot.card.displayTitle}
+              </span>
+              <RarityBadge rarity={slot.card.rarity as RarityTier} />
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
+                {slot.card.atk}/{slot.card.def}
+              </span>
+            </button>
           </li>
         ))}
         {coins > 0 ? (
@@ -470,6 +497,66 @@ function SideColumn({
           </li>
         ) : null}
       </ul>
+      {slots.length === 0 && coins === 0 ? (
+        <p className="rounded-lg bg-surface-sunken px-3 py-3 text-sm text-slate-500 ring-1 ring-surface-border">
+          Nothing on this side
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function TradeCardPreview({
+  slot,
+  onClose,
+}: {
+  slot: TradeView['offeredCards'][number];
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+      role="presentation"
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Card details: ${slot.card.displayTitle}`}
+        className="panel w-full max-w-sm overflow-hidden p-4"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="truncate font-semibold text-ink">{slot.card.displayTitle}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close card details"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-ink-body"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+        {slot.card.imageUrl ? (
+          <Image
+            src={slot.card.imageUrl}
+            alt=""
+            width={600}
+            height={420}
+            unoptimized
+            className="mb-3 max-h-56 w-full rounded-lg bg-surface-sunken object-contain"
+          />
+        ) : null}
+        <div className="flex items-center justify-between gap-3">
+          <RarityBadge rarity={slot.card.rarity as RarityTier} />
+          <span className="font-mono text-xs tabular-nums text-slate-400">
+            ATK {formatNumber(slot.card.atk)} · DEF {formatNumber(slot.card.def)}
+          </span>
+        </div>
+        <p className="mt-3 text-sm leading-relaxed text-ink-body">
+          {slot.card.extract || slot.card.snippet || slot.card.wikiTitle}
+        </p>
+      </section>
     </div>
   );
 }

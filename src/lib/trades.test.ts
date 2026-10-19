@@ -50,17 +50,28 @@ describe('parseTradeProposal', () => {
     });
   });
 
-  it('requires a receiver and both sides non-empty', () => {
+  it('requires a receiver and at least one offered card or coin', () => {
     expect(parseTradeProposal({ senderCardIds: ['a'], receiverCardIds: ['b'] })).toEqual({
       ok: false,
       reason: 'RECEIVER_REQUIRED',
     });
     expect(
-      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: [], receiverCardIds: ['b'] }),
-    ).toEqual({ ok: false, reason: 'EMPTY_SIDE', side: 'SENDER' });
+      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: [], receiverCardIds: [] }),
+    ).toEqual({ ok: false, reason: 'EMPTY_OFFER' });
+  });
+
+  it('allows a one-sided card gift and coin-only offers', () => {
     expect(
-      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: ['a'], receiverCardIds: [] }),
-    ).toEqual({ ok: false, reason: 'EMPTY_SIDE', side: 'RECEIVER' });
+      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: ['gift'], receiverCardIds: [] }),
+    ).toMatchObject({ ok: true, input: { senderCardIds: ['gift'], receiverCardIds: [] } });
+    expect(
+      parseTradeProposal({
+        receiverId: RECEIVER,
+        senderCardIds: [],
+        receiverCardIds: [],
+        senderCoins: 5,
+      }),
+    ).toMatchObject({ ok: true, input: { senderCoins: 5 } });
   });
 
   it('caps each side independently', () => {
