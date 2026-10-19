@@ -3,43 +3,90 @@ import type { Config } from 'tailwindcss';
 /**
  * Rarity is the single most important visual signal in this game, so each tier
  * gets a dedicated token pair (`*-base` / `*-glow`) instead of being assembled
- * ad-hoc in components. The palette runs cool -> hot as rarity climbs.
+ * ad-hoc in components. The palette runs cool -> hot as rarity climbs, and
+ * matches each tier's card-frame colour in the design handoff (`WikiCard.dc.html`)
+ * so a rarity badge elsewhere in the app reads as the same colour as the card
+ * itself. Theme-invariant: cards keep one frame colour in light and dark.
  *
  * These values are mirrored by the `RARITY_*` constants in `src/lib/scoring.ts`,
  * which is the source of truth for tier names and ordering.
  */
 const rarityPalette = {
   common: {
-    base: '#64748b', // slate-500
-    glow: 'rgba(100, 116, 139, 0.35)',
+    base: '#4fae7c',
+    glow: 'rgba(79, 174, 124, 0.35)',
   },
   pc: {
-    base: '#10b981', // emerald-500
-    glow: 'rgba(16, 185, 129, 0.35)',
+    base: '#5ea2e8',
+    glow: 'rgba(94, 162, 232, 0.35)',
   },
   rare: {
-    base: '#3b82f6', // blue-500
-    glow: 'rgba(59, 130, 246, 0.4)',
+    base: '#9a7ff0',
+    glow: 'rgba(154, 127, 240, 0.4)',
   },
   'super-rare': {
-    base: '#8b5cf6', // violet-500
-    glow: 'rgba(139, 92, 246, 0.45)',
+    base: '#ec7fbf',
+    glow: 'rgba(236, 127, 191, 0.45)',
   },
   'ultra-rare': {
-    base: '#ec4899', // pink-500
-    glow: 'rgba(236, 72, 153, 0.5)',
+    base: '#eda72e',
+    glow: 'rgba(237, 167, 46, 0.5)',
   },
   legendary: {
-    base: '#f59e0b', // amber-500
-    glow: 'rgba(245, 158, 11, 0.55)',
+    base: '#e29a12',
+    glow: 'rgba(226, 154, 18, 0.55)',
   },
+} as const;
+
+/**
+ * The new accent is a single sky-blue family (Tailwind's own stock `sky`
+ * scale - the handoff's literal hex values, #0284C7/#0369a1/#7dd3fc/...,
+ * are exactly sky-600/700/300/...), used in both themes without change.
+ * `blue` was already the app's brand-accent alias; `emerald` carried it too
+ * in many components, so both point here now - the emerald accent and the
+ * near-black green palette it sat on are gone.
+ */
+const accentScale = {
+  50: '#f0f9ff',
+  100: '#e0f2fe',
+  200: '#bae6fd',
+  300: '#7dd3fc',
+  400: '#38bdf8',
+  500: '#0ea5e9',
+  600: '#0284c7',
+  700: '#0369a1',
+  800: '#075985',
+  900: '#0c4a6e',
+  950: '#082f49',
+} as const;
+
+/**
+ * Tailwind's own stock slate scale, literal and the same in both themes.
+ * `bg-slate-900`, `border-slate-700` and friends are mostly fixed-dark
+ * decoration (scrims, overlay chips, tooltips sitting on card art) that
+ * looks the same regardless of site theme, so backgrounds/borders/rings
+ * keep this literal palette - only `text-slate-*` themes (below).
+ */
+const slateLiteral = {
+  50: '#f8fafc',
+  100: '#f1f5f9',
+  200: '#e2e8f0',
+  300: '#cbd5e1',
+  400: '#94a3b8',
+  500: '#64748b',
+  600: '#475569',
+  700: '#334155',
+  800: '#1e293b',
+  900: '#0f172a',
+  950: '#020617',
 } as const;
 
 const config: Config = {
   content: ['./src/**/*.{ts,tsx,mdx}'],
   // Class-based dark mode: the `dark` class is managed by ThemeProvider.
-  // No `dark:` variants exist yet (the UI is dark-first), so this changes
-  // nothing visually today — it is the switch a future light theme flips.
+  // Light is the default (`:root` in globals.css); `html.dark` overrides
+  // every token, so the same classNames repaint for both themes without
+  // `dark:` variants anywhere.
   darkMode: 'class',
   theme: {
     extend: {
@@ -51,49 +98,67 @@ const config: Config = {
           ]),
         ),
         surface: {
-          DEFAULT: '#0c0d0c',
-          raised: '#131615',
-          sunken: '#090a09',
-          border: '#2e3431',
+          DEFAULT: 'var(--surface)',
+          raised: 'var(--panel-solid)',
+          sunken: 'var(--well)',
+          border: 'var(--border)',
         },
-        // Neutral scale re-tinted to the 1a ink palette (same keys => every
-        // text-slate-*/bg-slate-* usage across the app follows automatically).
-        slate: {
-          50: '#f6f8f7',
-          100: '#f2f4f3',
-          200: '#e1e5e3',
-          300: '#c3cac6',
-          400: '#9aa39e',
-          500: '#7c8680',
-          600: '#4f5753',
-          700: '#2e3431',
-          800: '#1b1f1d',
-          900: '#131615',
-          950: '#0c0d0c',
+        /**
+         * Explicitly theme-aware text. `text-white`/`text-slate-100` etc
+         * stay literal (both colours are also used for white-on-colour
+         * pairings - button labels, badges, card scrims - that must NOT
+         * flip with the theme), so a component whose copy needs to read on
+         * the page's own panel opts in by name instead: `text-ink` for
+         * headings, `text-ink-body`/`-secondary`/`-muted` for copy,
+         * `text-ink-accent` for links.
+         */
+        ink: {
+          DEFAULT: 'var(--ink)',
+          body: 'var(--text)',
+          secondary: 'var(--text2)',
+          muted: 'var(--muted)',
+          accent: 'var(--accent-text)',
         },
-        // "blue" was the brand accent; it becomes 1a's emerald.
-        blue: {
-          50: '#ecfdf5',
-          100: '#d1fae5',
-          200: '#a7f3d0',
-          300: '#6ee7b7',
-          400: '#34d399',
-          500: '#34d399',
-          600: '#34d399',
-          700: '#10b981',
-          800: '#047857',
-          900: '#064e3b',
-          950: '#022c22',
-        },
+        // bg-slate-*/border-slate-*/ring-slate-*: literal, theme-invariant
+        // (see `slateLiteral` above). text-slate-* is overridden below.
+        slate: slateLiteral,
+        // "blue" was already the brand-accent alias; it now carries the new
+        // sky accent directly (see `accentScale` above).
+        blue: accentScale,
+        // The emerald accent is retired; emerald-* classNames (buttons,
+        // focus rings, active states) now resolve to the same sky accent
+        // rather than being hunted down one component at a time.
+        emerald: accentScale,
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        display: ['Outfit', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        // Body copy. Self-hosted via next/font (see `src/app/layout.tsx`).
+        sans: ['var(--font-dm-sans)', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+        // Headings and titles.
+        display: [
+          'var(--font-outfit)',
+          'var(--font-dm-sans)',
+          'ui-sans-serif',
+          'system-ui',
+          'sans-serif',
+        ],
+        // Numbers, counters, prices.
+        mono: [
+          'var(--font-jetbrains-mono)',
+          'ui-monospace',
+          'SFMono-Regular',
+          'Menlo',
+          'monospace',
+        ],
+        // The "WikiDecks" wordmark only (weight 900).
+        wordmark: ['var(--font-nunito)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        card: '0 10px 30px -12px rgba(0, 0, 0, 0.8)',
-        'card-hover': '0 20px 50px -15px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(52, 211, 153, 0.2)',
+        // Card face shadow: a top-left highlight plus a soft drop, matching
+        // the new light model (`WikiCard.dc.html`). Per-rarity glow is added
+        // alongside this at the call site, not baked in here.
+        card: 'inset 1px 1px 0 rgba(255,255,255,.7), 8px 10px 22px -10px rgba(55,65,130,.38)',
+        'card-hover':
+          'inset 1px 1px 0 rgba(255,255,255,.7), 10px 14px 28px -12px rgba(55,65,130,.45)',
       },
       keyframes: {
         'reveal-card': {

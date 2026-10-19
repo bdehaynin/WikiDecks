@@ -94,21 +94,25 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search their collection…"
             aria-label="Search this collection"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <select
           value={sort}
           onChange={(event) => setSort(event.target.value as typeof sort)}
           aria-label="Sort profile collection"
-          className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         >
           <option value="rarity">Rarity</option>
           <option value="name">Name</option>
           <option value="date-added">Date added</option>
         </select>
         {userTags.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter by tag"
+          >
             <button
               type="button"
               onClick={() => setTag(null)}
@@ -116,8 +120,8 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
               className={cn(
                 'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
                 tag === null
-                  ? 'bg-white/10 text-white ring-slate-400'
-                  : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-slate-200',
+                  ? 'bg-white/10 text-ink ring-slate-400'
+                  : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-ink-body',
               )}
             >
               All tags
@@ -134,7 +138,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
                   className={cn(
                     'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
                     active
-                      ? 'bg-white/10 text-white ring-slate-400'
+                      ? 'bg-white/10 text-ink ring-slate-400'
                       : 'bg-surface-raised/60 ring-surface-border',
                   )}
                 >
@@ -149,7 +153,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             value={collection ?? ''}
             onChange={(event) => setCollection(event.target.value || null)}
             aria-label="Filter by collection"
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           >
             <option value="">All collections</option>
             {userCollections.map((entry) => (

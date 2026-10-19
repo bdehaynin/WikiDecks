@@ -62,7 +62,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 text-sm text-emerald-300/90 transition-colors hover:text-emerald-200"
+        className="inline-flex items-center gap-1.5 text-sm text-ink-accent transition-opacity hover:opacity-80"
       >
         <CircleHelp className="h-4 w-4" aria-hidden />
         How does it work?
@@ -78,15 +78,15 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
         >
           <p className="text-sm leading-relaxed text-slate-400">
             Every card is generated from a real Wikipedia article. Its{' '}
-            <strong className="text-white">rarity</strong> depends mostly on how popular the article
+            <strong className="text-ink">rarity</strong> depends mostly on how popular the article
             is (see below).
           </p>
 
           <section aria-label="Rarity" className="space-y-2">
-            <h3 className="text-sm font-bold text-white">Rarity</h3>
+            <h3 className="text-sm font-bold text-ink">Rarity</h3>
             <p className="text-sm leading-relaxed text-slate-400">
-              Determined by the number of <strong className="text-white">monthly views</strong> of
-              the article on Wikipedia. The more an article is read, the rarer its card.
+              Determined by the number of <strong className="text-ink">monthly views</strong> of the
+              article on Wikipedia. The more an article is read, the rarer its card.
             </p>
             <ul className="grid grid-cols-2 gap-2">
               {ladder.map((entry, index) => {
@@ -94,7 +94,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                 return (
                   <li
                     key={entry.rarity}
-                    className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2.5 text-xs text-slate-400"
+                    className="flex items-center gap-2 rounded-xl bg-[var(--well)] px-3 py-2.5 text-xs text-ink-muted"
                   >
                     <span
                       title={RARITY_LABELS[entry.rarity]}
@@ -112,13 +112,13 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
           </section>
 
           <section aria-label="Packs" className="space-y-2">
-            <h3 className="text-sm font-bold text-white">Packs</h3>
+            <h3 className="text-sm font-bold text-ink">Packs</h3>
             <p className="text-sm leading-relaxed text-slate-400">
-              You hold up to <strong className="text-white">{BOOSTER_CAP} packs</strong> at a time.
+              You hold up to <strong className="text-ink">{BOOSTER_CAP} packs</strong> at a time.
               Each Standard Booster holds{' '}
-              <strong className="text-white">{STANDARD_BOOSTER_CARD_COUNT} cards</strong>. A pack
+              <strong className="text-ink">{STANDARD_BOOSTER_CARD_COUNT} cards</strong>. A pack
               refills every{' '}
-              <strong className="text-white">
+              <strong className="text-ink">
                 {minutes(TIER_LIMITS.FREE.freePackCooldownMs)} minutes
               </strong>{' '}
               ({minutes(TIER_LIMITS.PRO.freePackCooldownMs)} with PRO).
@@ -128,13 +128,13 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
           {selected ? (
             <section aria-label="Drop odds" className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-white">Drop odds</h3>
+                <h3 className="text-sm font-bold text-ink">Drop odds</h3>
                 <label className="text-xs text-slate-400">
                   <span className="sr-only">Pack</span>
                   <select
                     value={selected.id}
                     onChange={(event) => setSelectedId(event.target.value)}
-                    className="rounded-lg border border-surface-border bg-surface-raised px-2 py-1 text-sm text-slate-200"
+                    className="rounded-lg border border-surface-border bg-surface-raised px-2 py-1 text-sm text-ink-body"
                   >
                     {ordered.map((table) => (
                       <option key={table.id} value={table.id}>
@@ -162,10 +162,10 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
               <table className="w-full overflow-hidden rounded-xl text-sm">
                 <thead>
                   <tr className="border-b border-surface-border text-left text-[11px] uppercase tracking-wider text-slate-500">
-                    <th scope="col" className="bg-white/[.03] py-2.5 pl-3 pr-4 font-medium">
+                    <th scope="col" className="bg-[var(--well)] py-2.5 pl-3 pr-4 font-medium">
                       Rarity
                     </th>
-                    <th scope="col" className="bg-white/[.03] py-2.5 pr-3 text-right font-medium">
+                    <th scope="col" className="bg-[var(--well)] py-2.5 pr-3 text-right font-medium">
                       Per card
                     </th>
                   </tr>
@@ -174,7 +174,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                   {selected.rows.map((row) => (
                     <tr
                       key={row.tier}
-                      className="border-b border-surface-border/40 last:border-0 even:bg-white/[.02]"
+                      className="border-surface-border/40 border-b last:border-0 even:bg-[var(--well)]"
                     >
                       <th
                         scope="row"
@@ -182,7 +182,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                       >
                         {row.label}
                       </th>
-                      <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-white">
+                      <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-ink">
                         {pct(row.perCard)}
                       </td>
                     </tr>

@@ -136,7 +136,10 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
 /** The Standard Booster uses its real validated art instead of a procedural cover. */
 function StandardBoosterCover() {
   return (
-    <div aria-hidden className="relative isolate aspect-[.64] w-full max-w-56 overflow-hidden">
+    <div
+      aria-hidden
+      className="relative isolate aspect-[.64] w-auto max-w-44 flex-1 min-h-0 max-h-[17.1875rem] overflow-hidden"
+    >
       <PackOpener3D
         frontSrc="/img/packs/standard-iridescent-front.png"
         backSrc="/img/packs/standard-iridescent-back.png"
@@ -159,7 +162,7 @@ function PackCover({ item }: { item: CarouselItem }) {
     <div
       aria-hidden
       className={cn(
-        'relative isolate aspect-[.64] w-full max-w-56 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
+        'relative isolate aspect-[.64] w-auto max-w-44 flex-1 min-h-0 max-h-[17.1875rem] overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
         style.background,
       )}
     >
@@ -236,12 +239,24 @@ export function PackCarousel({
   }
 
   return (
-    <div className="relative mx-auto w-full max-w-4xl" role="group" aria-label="Choose a booster">
+    // No background/border of its own - it sits inside the page's stage
+    // card (see `app/pack/page.tsx`), which now provides the glow/split
+    // backdrop for the whole stage, not just this strip. `flex-1` lets the
+    // track grow into whatever room the page has beyond the header and the
+    // selected-pack panel below. min-h-[10rem] is just a floor against a
+    // fully-collapsed track - it is NOT what keeps covers from clipping;
+    // the covers themselves are sized off the track's real height (see
+    // PackCover/StandardBoosterCover below), so there is no fixed height
+    // here to get wrong for a shorter-than-expected browser window. No
+    // `min-h-0` on this root deliberately: it must stay free to size
+    // itself off the track's own min-height, or the track spills out past
+    // a too-short parent and overlaps whatever comes after it.
+    <div className="relative flex flex-1 flex-col" role="group" aria-label="Choose a booster">
       {items.length === 0 ? null : (
         <>
           <div
             ref={stageRef}
-            className="relative isolate h-[18rem] touch-pan-y overflow-hidden sm:h-[27rem]"
+            className="relative isolate min-h-[10rem] flex-1 touch-pan-y overflow-hidden"
             role="radiogroup"
             aria-label="Boosters"
             onTouchStart={(event) => {
@@ -265,6 +280,17 @@ export function PackCarousel({
               gesture.current = null;
             }}
           >
+            {/* Scoped to the track's own box (not the page's stage card,
+                which is taller and whose header pushes this off-center) so
+                the glow always lights up the booster covers themselves,
+                regardless of how much room the flexible stage gives them. */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: 'radial-gradient(60% 55% at 50% 40%, var(--stage-glow), transparent 70%)',
+              }}
+            />
             {items.map((item, i) => {
               const offset = packOffset(i, current, items.length);
               const active = offset === 0;
@@ -302,7 +328,7 @@ export function PackCarousel({
                     transform: `translateX(calc(-50% + ${offset * 78}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
                   }}
                   className={cn(
-                    'absolute left-1/2 top-4 flex w-[42%] max-w-56 flex-col items-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] sm:top-6',
+                    'absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] sm:top-6 sm:h-[calc(100%-3rem)]',
                     active
                       ? 'z-20 opacity-100'
                       : visible
@@ -314,7 +340,7 @@ export function PackCarousel({
                   <span
                     className={cn(
                       'mt-2 block w-full truncate text-xs font-bold sm:text-sm',
-                      active ? 'text-white' : 'text-slate-300',
+                      active ? 'text-ink' : 'text-ink-secondary',
                     )}
                   >
                     {item.name}
@@ -331,7 +357,14 @@ export function PackCarousel({
             onClick={() => step(-1)}
             disabled={items.length < 2}
             aria-label="Previous booster"
-            className="absolute left-0 top-[42%] z-30 rounded-full border border-white/15 bg-surface-sunken/90 p-2 text-slate-200 shadow-lg backdrop-blur transition-colors hover:border-white/40 hover:text-white disabled:opacity-30 sm:p-3"
+            // Halfway between the track's edge and the neighboring cover's
+            // near edge, not flush against the edge. The neighbor's near
+            // edge sits at ~(track width)/4 - 126px from this edge (derived
+            // from the cards' own offset/scale transform below), so half of
+            // that gap is (track width)/4 - 126px minus half this button's
+            // width; clamped at 0 so it never drifts past the edge on a
+            // narrow track.
+            className="absolute left-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden />
           </button>
@@ -340,12 +373,12 @@ export function PackCarousel({
             onClick={() => step(1)}
             disabled={items.length < 2}
             aria-label="Next booster"
-            className="absolute right-0 top-[42%] z-30 rounded-full border border-white/15 bg-surface-sunken/90 p-2 text-slate-200 shadow-lg backdrop-blur transition-colors hover:border-white/40 hover:text-white disabled:opacity-30 sm:p-3"
+            className="absolute right-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
           >
             <ChevronRight className="h-5 w-5" aria-hidden />
           </button>
           <p
-            className="text-center font-mono text-[11px] tabular-nums text-slate-500"
+            className="shrink-0 pt-1 text-center font-mono text-[11px] tabular-nums text-ink-muted"
             aria-live="polite"
             aria-label={`Booster ${current + 1} of ${items.length}`}
           >
@@ -388,7 +421,7 @@ export function PackShowcase({
     setResumed(userId && pending ? { userId, opening: pending.opening } : null);
   }, [userId]);
   const selections: StageSelection[] = [
-    { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards · stockpiles to 10' },
+    { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards' },
     ...packs.map((pack) => ({
       kind: 'paid' as const,
       id: `pack:${pack.id}`,
@@ -464,7 +497,7 @@ export function PackShowcase({
   }
 
   return (
-    <div className={isOpening ? '' : 'space-y-4 md:space-y-6'}>
+    <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}>
       {isOpening ? null : (
         <PackCarousel
           items={selections}
@@ -477,7 +510,7 @@ export function PackShowcase({
       {/* ------------------------------------------------------ Central stage */}
       <section
         aria-label={`${current.name} stage`}
-        className={`relative ${isOpening ? '' : 'space-y-3 md:space-y-4'}`}
+        className={cn('relative min-h-0', isOpening ? 'flex-1' : 'shrink-0')}
       >
         <TurnstileChallengeProvider>
           {current.kind === 'free' ? (
@@ -518,19 +551,19 @@ export function PackShowcase({
             role="dialog"
             aria-modal="true"
             aria-labelledby="pack-purchase-confirm-title"
-            className="w-full max-w-md rounded-2xl border border-white/15 bg-surface-raised p-6 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-surface-raised p-6 shadow-2xl"
             onKeyDown={(event) => {
               if (event.key === 'Escape') setConfirmingPack(null);
             }}
           >
-            <h2 id="pack-purchase-confirm-title" className="text-lg font-bold text-white">
+            <h2 id="pack-purchase-confirm-title" className="text-lg font-bold text-ink">
               Confirm pack purchase
             </h2>
-            <p className="mt-2 text-sm text-slate-300">
-              Open <span className="font-semibold text-white">{confirmingPack.name}</span> for{' '}
+            <p className="mt-2 text-sm text-ink-secondary">
+              Open <span className="font-semibold text-ink">{confirmingPack.name}</span> for{' '}
               <span className="font-semibold text-amber-300">{formatWikicoins(price)}</span>?
             </p>
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-xs text-ink-muted">
               {sessionStatus === 'unauthenticated'
                 ? 'Sign in to view your WikiCoins balance.'
                 : `Your balance: ${coins === null ? 'checking…' : formatWikicoins(coins)}`}
@@ -585,7 +618,7 @@ export function PackStageArt({
     <div className="flex flex-col items-center gap-2 text-center md:gap-3">
       {hideCaption ? null : (
         <div>
-          <p className="text-base font-bold text-white md:text-lg">{title}</p>
+          <p className="text-base font-bold text-ink md:text-lg">{title}</p>
           {subtitle ? (
             <p className="font-mono text-[11px] uppercase tabular-nums text-slate-400 md:text-xs">
               {subtitle}

@@ -39,12 +39,7 @@ const showcase: ProfileShowcaseView = {
 };
 describe('profile showcase card presentation', () => {
   it('uses the shared rarity frame, summary and printing treatment while protecting sensitive artwork', async () => {
-    const { container } = render(
-      <ProfileShowcaseComponent
-        showcase={showcase}
-        isSelf={false}
-      />,
-    );
+    const { container } = render(<ProfileShowcaseComponent showcase={showcase} isSelf={false} />);
     expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
     expect(screen.getByText('Series of water waves')).toBeTruthy();
     expect(screen.getByTestId('card-backplate')).toBeTruthy();

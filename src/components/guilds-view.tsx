@@ -94,7 +94,7 @@ export function GuildsView() {
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-white">Browse guilds</h2>
+          <h2 className="text-lg font-semibold text-ink">Browse guilds</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Sign in to browse guilds and collect with other players.
           </p>
@@ -221,7 +221,7 @@ function GuildBrowser({
             onChange={(event) => onSearch(event.target.value)}
             placeholder="Search guilds…"
             aria-label="Search guilds"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-3 pl-9 pr-4 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-3 pl-9 pr-4 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <button type="button" onClick={onCreate} className="btn-primary w-full shrink-0 sm:w-auto">
@@ -246,7 +246,7 @@ function GuildBrowser({
               <div className="flex items-start gap-3">
                 <GuildBadge name={guild.name} iconUrl={guild.iconUrl} />
                 <div className="min-w-0">
-                  <h2 className="truncate text-base font-semibold text-white">{guild.name}</h2>
+                  <h2 className="truncate text-base font-semibold text-ink">{guild.name}</h2>
                   <p className="truncate text-xs text-slate-500">
                     Led by <span className="text-slate-300">{guild.leader}</span>
                   </p>
@@ -259,7 +259,7 @@ function GuildBrowser({
                 <div>
                   <dt className="sr-only">Members</dt>
                   <dd>
-                    <span className="font-mono tabular-nums text-slate-200">
+                    <span className="font-mono tabular-nums text-ink-body">
                       {formatNumber(guild.memberCount)} / {formatNumber(guild.maxMembers)}
                     </span>{' '}
                     members
@@ -268,7 +268,7 @@ function GuildBrowser({
                 <div>
                   <dt className="sr-only">Cards</dt>
                   <dd>
-                    <span className="font-mono tabular-nums text-slate-200">
+                    <span className="font-mono tabular-nums text-ink-body">
                       {formatNumber(guild.cardCount)}
                     </span>{' '}
                     cards
@@ -392,7 +392,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
       >
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-white">Create a guild</h2>
+            <h2 className="text-base font-semibold text-ink">Create a guild</h2>
             <p className="mt-0.5 text-xs text-slate-400">
               Start a guild for free and invite your friends.
             </p>
@@ -401,7 +401,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
@@ -421,7 +421,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               onChange={(event) => setName(event.target.value)}
               maxLength={30}
               placeholder="Lore Keepers"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
@@ -438,7 +438,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               onChange={(event) => setTag(event.target.value.toUpperCase())}
               maxLength={4}
               placeholder="LORE"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm uppercase text-slate-100 placeholder:normal-case placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm uppercase text-ink-body placeholder:normal-case placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
@@ -455,7 +455,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               maxLength={200}
               rows={3}
               placeholder="Tell players what your guild is about."
-              className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           {feedback ? (
@@ -536,7 +536,7 @@ function GuildChat({ guildId }: { guildId: string }) {
 
   return (
     <section className="panel flex flex-col p-4" aria-label="Guild chat">
-      <h3 className="mb-3 text-sm font-semibold text-white">Chat</h3>
+      <h3 className="mb-3 text-sm font-semibold text-ink">Chat</h3>
       <div
         className="mb-3 flex max-h-80 min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
         role="log"
@@ -560,7 +560,7 @@ function GuildChat({ guildId }: { guildId: string }) {
                   minute: '2-digit',
                 })}
               </span>
-              <p className="whitespace-pre-wrap break-words text-slate-200">{message.content}</p>
+              <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
             </div>
           ))
         ) : (
@@ -592,7 +592,7 @@ function GuildChat({ guildId }: { guildId: string }) {
           maxLength={1000}
           placeholder="Write a message…"
           aria-label="Message to your guild"
-          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         <button
           type="submit"

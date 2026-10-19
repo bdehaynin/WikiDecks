@@ -18,7 +18,7 @@ export default function CatalogPage() {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-white">Catalog</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Catalog</h1>
         <Link href="/catalog/sets" className="btn-ghost">
           All collections
         </Link>

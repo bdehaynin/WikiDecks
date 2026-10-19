@@ -93,30 +93,49 @@ export default async function PackPage({
    */
 
   return (
-    // Mobile-first stage: the pre-open experience fits one viewport height
-    // (sticky top bar accounted for) with no page scroll - header, swipe
-    // strip, artwork, action and counter stack compactly. Opened results
-    // scroll inside their own container instead. Desktop keeps the roomy
-    // spaced layout.
-    <div className="flex h-[calc(100dvh-5rem)] flex-col gap-2 overflow-hidden md:h-auto md:gap-0 md:space-y-8 md:overflow-visible">
-      <header className="shrink-0 text-center">
-        <h1 className="text-xl font-bold tracking-tight text-white md:text-2xl">Open a Pack</h1>
-        <p className="mt-0.5 text-xs text-slate-400 md:mt-1 md:text-sm">
-          Choose a booster and discover your next cards
-        </p>
-        <div className="mt-1 md:mt-2">
-          <PackOddsModal tables={tables} />
-        </div>
-      </header>
-
-      {/* -------------------------------------------------- Stage + carousel */}
-      <div className="min-h-0 flex-1 overflow-y-auto md:overflow-visible">
-        <PackShowcase
-          packs={PACKS}
-          themes={CORE_THEMED_PACKS}
-          featured={featuredTheme(Date.now())}
-          initialPackId={initialPackId}
+    // The pre-open experience fits one viewport height (sticky top bar /
+    // app-shell chrome accounted for) with no page scroll, at every size -
+    // header, carousel, action and counter stack compactly. Opened results
+    // scroll inside their own container instead. The stage background (the
+    // bordered, glowing card) now wraps the whole thing - title through
+    // stock counter - instead of just the carousel, so it reads as one
+    // surface filling the page section next to the sidebar.
+    <div className="flex h-[calc(100dvh-5rem)] flex-col overflow-hidden lg:h-[calc(100dvh-7rem)]">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--stage-bg)] shadow-[var(--shadow-raised-lg)] sm:rounded-3xl">
+        {/* The theme's diagonal lavender split, spanning the full stage.
+            The radial glow lives in PackCarousel instead, scoped to the
+            carousel's own box - this card is much taller than that track
+            (it runs title-to-footer), so a glow positioned against the
+            whole card's height would drift off the actual booster covers
+            whenever the header or the panel below changes size. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(115deg, transparent 52%, var(--stage-split) 52%, var(--stage-split) 100%)',
+          }}
         />
+
+        <header className="relative shrink-0 px-4 pt-3 text-center sm:px-6 sm:pt-4">
+          <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
+          <p className="mt-0.5 text-xs text-ink-secondary md:mt-1 md:text-sm">
+            Choose a booster and discover your next cards
+          </p>
+          <div className="mt-1">
+            <PackOddsModal tables={tables} />
+          </div>
+        </header>
+
+        {/* -------------------------------------------------- Stage + carousel */}
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-3 pt-2 sm:px-6 sm:pb-4 sm:pt-3">
+          <PackShowcase
+            packs={PACKS}
+            themes={CORE_THEMED_PACKS}
+            featured={featuredTheme(Date.now())}
+            initialPackId={initialPackId}
+          />
+        </div>
       </div>
     </div>
   );

@@ -109,11 +109,7 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
       <ul className={cardGridClassName('medium')}>
         {cards.map((row) => (
           <li key={row.cardId} className="relative">
-            <WikiCard
-              card={toDisplayCardFromWishlist(row)}
-              size="md"
-              gridDensity="medium"
-            />
+            <WikiCard card={toDisplayCardFromWishlist(row)} size="md" gridDensity="medium" />
             {isSelf ? (
               <button
                 type="button"

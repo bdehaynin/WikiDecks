@@ -27,8 +27,8 @@ export default async function HomePage() {
   const { carousel, features } = await getLandingCards();
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#090c0a] lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
-      <section className="min-w-0 bg-[#111815] px-5 pb-12 pt-7 sm:px-8 sm:pt-9 lg:px-[clamp(2.5rem,6vw,6rem)] lg:pb-16 lg:pt-10">
+    <div className="min-h-screen overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
+      <section className="min-w-0 px-5 pb-12 pt-7 sm:px-8 sm:pt-9 lg:px-[clamp(2.5rem,6vw,6rem)] lg:pb-16 lg:pt-10">
         <div className="mx-auto max-w-5xl">
           <LandingBrand />
         </div>
@@ -42,13 +42,13 @@ export default async function HomePage() {
           <div className="mt-10 sm:mt-14">
             <LandingFeatures cards={features} />
           </div>
-          <p className="mt-4 border-t border-white/10 pt-6 text-xs text-slate-500">
+          <p className="mt-4 border-t border-[var(--border)] pt-6 text-xs text-ink-muted">
             Card data derived from{' '}
             <a
               href="https://en.wikipedia.org"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-slate-300 underline underline-offset-2 hover:text-blue-300"
+              className="text-ink-secondary underline underline-offset-2 hover:text-ink-accent"
             >
               English Wikipedia
             </a>{' '}
@@ -60,7 +60,7 @@ export default async function HomePage() {
 
       <aside
         aria-label="Account"
-        className="flex min-w-0 items-center justify-center border-t border-white/15 bg-[#090c0a] px-5 py-10 sm:px-8 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-10 lg:py-16"
+        className="flex min-w-0 items-center justify-center border-t border-[var(--border)] bg-[var(--panel)] px-5 py-10 sm:px-8 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-10 lg:py-16"
       >
         <div className="w-full max-w-md">
           <Suspense fallback={<div className="panel mx-auto max-w-md animate-pulse p-6" />}>

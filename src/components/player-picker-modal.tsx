@@ -119,12 +119,12 @@ export function PlayerPickerModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-white">Choose a player</h2>
+          <h2 className="text-base font-semibold text-ink">Choose a player</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
@@ -141,7 +141,7 @@ export function PlayerPickerModal({
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search a nickname…"
             aria-label="Search players"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           {isSearching ? (
             <Loader2
@@ -165,7 +165,7 @@ export function PlayerPickerModal({
                     <button
                       type="button"
                       onClick={() => pick(friend)}
-                      className="flex w-full items-center gap-2.5 rounded-lg bg-surface-sunken px-3 py-2 text-left ring-1 ring-surface-border transition-colors hover:bg-surface-raised/60"
+                      className="hover:bg-surface-raised/60 flex w-full items-center gap-2.5 rounded-lg bg-surface-sunken px-3 py-2 text-left ring-1 ring-surface-border transition-colors"
                     >
                       <UserAvatar
                         username={friend.username}
@@ -173,7 +173,7 @@ export function PlayerPickerModal({
                         avatarCard={friend.avatarCard}
                         size={28}
                       />
-                      <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
+                      <span className="min-w-0 flex-1 truncate text-sm text-ink-body">
                         {friend.username}
                       </span>
                       <span
@@ -222,7 +222,7 @@ function SearchResults({
           <button
             type="button"
             onClick={() => onPick(player)}
-            className="flex w-full items-center gap-2.5 rounded-lg bg-surface-sunken px-3 py-2 text-left ring-1 ring-surface-border transition-colors hover:bg-surface-raised/60"
+            className="hover:bg-surface-raised/60 flex w-full items-center gap-2.5 rounded-lg bg-surface-sunken px-3 py-2 text-left ring-1 ring-surface-border transition-colors"
           >
             <UserAvatar
               username={player.username}
@@ -231,7 +231,7 @@ function SearchResults({
               size={28}
             />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium text-slate-100">
+              <span className="block truncate text-sm font-medium text-ink-body">
                 {player.username}
               </span>
               <span className="block text-xs tabular-nums text-slate-500">

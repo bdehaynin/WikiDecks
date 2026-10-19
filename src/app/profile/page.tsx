@@ -23,7 +23,7 @@ export default async function ProfilePage({
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Profile</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Profile</h1>
       </header>
 
       <ProfileView userId={userId} />

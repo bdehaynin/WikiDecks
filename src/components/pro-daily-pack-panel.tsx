@@ -117,7 +117,7 @@ export function ProDailyPackPanel({
       aria-label="WikiDecks PRO"
       className="rounded-2xl border border-violet-500/40 bg-gradient-to-br from-violet-600/20 via-surface to-surface p-5"
     >
-      <h2 className="inline-flex items-center gap-2 text-base font-bold text-white">
+      <h2 className="inline-flex items-center gap-2 text-base font-bold text-ink">
         <Crown className="h-5 w-5 text-amber-300" aria-hidden />
         Daily PRO Pack
       </h2>

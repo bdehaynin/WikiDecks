@@ -180,7 +180,7 @@ export function IndexedCatalogView() {
           <label className="relative min-w-0 flex-1 basis-48">
             <Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
             <input
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-white"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-ink"
               type="search"
               aria-label="Search article titles"
               placeholder={
@@ -195,7 +195,7 @@ export function IndexedCatalogView() {
               aria-label="Sort full catalog"
               value={effectiveSort}
               onChange={(event) => setSort(event.target.value as IndexedCatalogueSort)}
-              className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-white"
+              className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-ink"
             >
               <option value="rarity">Rarity</option>
               <option value="name-asc">Name: A–Z</option>

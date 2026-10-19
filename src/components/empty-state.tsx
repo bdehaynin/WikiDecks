@@ -24,7 +24,7 @@ export function EmptyState({
   return (
     <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
       {icon}
-      <h2 className="text-lg font-semibold text-white">{title}</h2>
+      <h2 className="text-lg font-semibold text-ink">{title}</h2>
       {description ? <p className="max-w-md text-sm text-slate-400">{description}</p> : null}
       {action}
     </div>

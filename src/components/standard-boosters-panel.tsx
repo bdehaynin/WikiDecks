@@ -192,7 +192,7 @@ export function StandardBoostersPanel({
   return (
     <section
       aria-label="Standard booster"
-      className="mx-auto flex w-full max-w-md flex-col items-center gap-4"
+      className="mx-auto flex w-full max-w-md flex-col items-center gap-2"
     >
       {isLoading || !stock ? (
         <p className="py-6 text-center text-sm text-slate-500" aria-busy="true">
@@ -308,30 +308,30 @@ export function ProCard() {
           aria-hidden
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/20 ring-1 ring-inset ring-violet-400/40"
         >
-          <Sparkles className="h-5 w-5 text-violet-300" />
+          <Sparkles className="h-5 w-5 text-[var(--violet-text)]" />
         </span>
         <div>
-          <h2 className="text-lg font-bold text-white">WikiDecks PRO</h2>
-          <p className="mt-1 text-sm leading-relaxed text-slate-400">
+          <h2 className="text-lg font-bold text-ink">WikiDecks PRO</h2>
+          <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
             Unlock faster packs, a daily premium pack, the market view, more duels and more active
             auctions.
           </p>
         </div>
       </div>
-      <ul className="mt-4 space-y-3 text-sm leading-relaxed text-slate-300">
+      <ul className="mt-4 space-y-3 text-sm leading-relaxed text-ink-secondary">
         {PRO_PERKS.map(({ Icon, lead, rest }) => (
           <li key={lead} className="flex items-start gap-3">
-            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden />
+            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--violet-text)]" aria-hidden />
             <span>
-              <strong className="font-semibold text-white">{lead}</strong>, {rest}
+              <strong className="font-semibold text-ink">{lead}</strong>, {rest}
             </span>
           </li>
         ))}
         <li className="flex items-start gap-3">
-          <Layers className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden />
+          <Layers className="mt-0.5 h-4 w-4 shrink-0 text-[var(--violet-text)]" aria-hidden />
           <span>
-            <strong className="font-semibold text-white">{price} per month</strong>, billed by
-            Stripe, cancel anytime from billing settings.
+            <strong className="font-semibold text-ink">{price} per month</strong>, billed by Stripe,
+            cancel anytime from billing settings.
           </span>
         </li>
       </ul>
@@ -362,16 +362,16 @@ function StockCounter({
 }) {
   const full = boosters >= cap;
   return (
-    <div className="mx-auto flex w-fit min-w-[200px] flex-col items-center gap-0.5 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-3 text-center">
+    <div className="mx-auto flex w-fit min-w-[200px] flex-col items-center gap-0.5 rounded-2xl border border-[var(--border)] bg-[var(--well)] px-6 py-3 text-center shadow-[var(--shadow-well)]">
       <p className="font-mono text-lg font-bold tabular-nums">
         <span className="text-emerald-400">{boosters}</span>
-        <span className="text-slate-500"> / {cap}</span>
+        <span className="text-ink-muted"> / {cap}</span>
       </p>
-      <p className="text-xs text-slate-500">packs available</p>
+      <p className="text-xs text-ink-muted">packs available</p>
       {!full ? (
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-ink-secondary">
           Next in{' '}
-          <span className="font-mono tabular-nums text-emerald-300">
+          <span className="font-mono tabular-nums text-emerald-400">
             {formatCountdownShort(nextRefillInMs)}
           </span>
         </p>

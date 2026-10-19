@@ -24,7 +24,7 @@ export function CatalogStatistics({
         {TIERS.map((tier) => (
           <div key={tier} className="flex items-baseline gap-2">
             <dt className={cn('text-sm', RARITY_TEXT[tier])}>{RARITY_LABELS[tier]}</dt>
-            <dd className="font-mono font-bold tabular-nums text-white">
+            <dd className="font-mono font-bold tabular-nums text-ink">
               {busy ? '…' : formatNumber(counts[tier] ?? 0)}
             </dd>
           </div>

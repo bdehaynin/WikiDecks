@@ -15,7 +15,7 @@ export default function FriendsPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Friends</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Friends</h1>
       </header>
 
       <FriendsView />

@@ -45,7 +45,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
   return (
     <BattleGate>
       <div className="space-y-5">
-        <Link href="/battle" className="text-sm text-slate-400 hover:text-white">
+        <Link href="/battle" className="text-sm text-slate-400 hover:text-ink">
           ← Back to battles
         </Link>
         {error ? (
@@ -62,7 +62,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
             <header className="flex items-center gap-3">
               <div className="flex-1">
                 <p className="text-xs uppercase tracking-widest text-blue-300">1v1 battle</p>
-                <h1 className="mt-1 text-2xl font-bold text-white">vs {other.username}</h1>
+                <h1 className="mt-1 text-2xl font-bold text-ink">vs {other.username}</h1>
               </div>
               {['active', 'deck_selection'].includes(view.status) ? (
                 <button
@@ -78,7 +78,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
             {view.status === 'pending' ? (
               <section className="panel space-y-4 p-8 text-center">
                 <Shield className="mx-auto h-10 w-10 text-blue-300" aria-hidden />
-                <h2 className="text-xl font-semibold text-white">
+                <h2 className="text-xl font-semibold text-ink">
                   {view.players[1]!.id === userId
                     ? `${other.username} challenges you to battle!`
                     : `Challenge sent to ${other.username}`}
@@ -119,7 +119,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
             ) : null}
             {view.status === 'deck_selection' ? (
               <section className="panel space-y-4 p-6">
-                <h2 className="text-xl font-semibold text-white">Select your deck</h2>
+                <h2 className="text-xl font-semibold text-ink">Select your deck</h2>
                 <p className="text-sm text-slate-400">
                   Choose three cards. Your starting HP is their combined DEF. Your deck cannot
                   change once locked.
@@ -170,7 +170,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <div className="flex flex-wrap items-center gap-4">
                       <p className="flex-1 text-sm text-slate-300">
                         Starting HP:{' '}
-                        <strong className="text-white">
+                        <strong className="text-ink">
                           {deck.reduce((sum, c) => sum + c.def, 0).toLocaleString()}
                         </strong>
                       </p>
@@ -206,7 +206,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         <span className="text-sm text-slate-300">
                           {p.id === userId ? 'You' : p.username}
                         </span>
-                        <span className="font-mono text-sm text-white">
+                        <span className="font-mono text-sm text-ink">
                           {p.hp.toLocaleString()} / {p.maxHp.toLocaleString()} HP
                         </span>
                       </div>
@@ -229,7 +229,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 {view.status === 'completed' ? (
                   <section className="panel space-y-4 bg-gradient-to-b from-amber-500/10 to-transparent p-8 text-center">
                     <Trophy className="mx-auto h-12 w-12 text-amber-300" aria-hidden />
-                    <h2 className="text-3xl font-bold text-white">
+                    <h2 className="text-3xl font-bold text-ink">
                       {view.winnerId === userId ? 'Victory!' : view.winnerId ? 'Defeat' : 'Draw'}
                     </h2>
                     <p className="text-sm text-slate-400">
@@ -242,7 +242,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <div className="grid gap-3 sm:grid-cols-2">
                       {view.players.map((p, i) => (
                         <div key={p.id} className="rounded-xl bg-surface-sunken p-4">
-                          <p className="font-semibold text-white">{p.username}</p>
+                          <p className="font-semibold text-ink">{p.username}</p>
                           <p className="mt-1 text-amber-300">
                             +{view.winnerId ? (p.id === view.winnerId ? 50 : 10) : 0} WikiCoins
                           </p>
@@ -265,7 +265,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 ) : null}
                 {view.status === 'active' && !view.pending ? (
                   <section className="panel space-y-4 p-5">
-                    <h2 className="font-semibold text-white">
+                    <h2 className="font-semibold text-ink">
                       {view.turnUserId === userId
                         ? 'Choose an unused card to attack'
                         : `Waiting for ${other.username} to attack…`}
@@ -311,7 +311,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 ) : null}
                 {view.history.length ? (
                   <section className="panel p-5">
-                    <h2 className="mb-3 font-semibold text-white">Turn history</h2>
+                    <h2 className="mb-3 font-semibold text-ink">Turn history</h2>
                     <ol className="space-y-2 text-sm text-slate-400">
                       {view.history.map((turn, i) => (
                         <li
@@ -319,7 +319,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           className="flex flex-wrap gap-x-3 rounded-lg bg-surface-sunken p-3"
                         >
                           <span className="text-slate-500">{i + 1}.</span>
-                          <span className="flex-1 text-slate-200">
+                          <span className="flex-1 text-ink-body">
                             {view.players.find((p) => p.id === turn.attackerId)?.username} ·{' '}
                             {turn.card.title}
                           </span>
@@ -412,7 +412,7 @@ function DefenseQuiz({
           <p className="text-xs uppercase tracking-widest text-blue-300">
             {defending ? 'Your defense' : `Live: ${defender.username} is answering`}
           </p>
-          <h2 className="mt-2 text-xl font-semibold text-white">{card.title}</h2>
+          <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-slate-400">
             Up to {card.atk.toLocaleString()} damage · answers save automatically
           </p>
@@ -421,7 +421,7 @@ function DefenseQuiz({
           Question {shown + 1}/{pending.questions.length}
         </span>
       </div>
-      <p className="text-lg text-white">{question.prompt}</p>
+      <p className="text-lg text-ink">{question.prompt}</p>
       <QuizOptions
         options={question.options}
         chosen={answered?.submitted ?? null}

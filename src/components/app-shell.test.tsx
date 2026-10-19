@@ -3,7 +3,7 @@
  * components/app-shell.test.tsx
  * ---------------------------------------------------------------------------
  * Mobile bottom navigation: signed-in players get a fixed thumb bar with
- * Packs, Collection, Trade and Market links plus a More button reopening
+ * Packs, Collection, Trades and Auctions links plus a More button opening
  * the drawer; the active destination is marked; guests see no bottom bar.
  */
 
@@ -87,7 +87,7 @@ describe('AppShell bottom navigation', () => {
     const nav = screen.getByRole('navigation', { name: /primary/i });
     expect(nav.className).toMatch(/fixed/);
     expect(nav.className).toMatch(/lg:hidden/);
-    for (const label of ['Packs', 'Collection', 'Trade', 'Market']) {
+    for (const label of ['Packs', 'Collection', 'Trades', 'Auctions']) {
       expect(bottomNav().getByRole('link', { name: new RegExp(`^${label}$`) })).toBeTruthy();
     }
     expect(bottomNav().getByRole('button', { name: /more navigation/i })).toBeTruthy();

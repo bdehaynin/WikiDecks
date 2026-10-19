@@ -8,6 +8,7 @@ import { parseBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
 import { OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
+import { Switch } from '@/components/switch';
 import { useTheme } from '@/components/theme-provider';
 import { useToast } from '@/components/toast-provider';
 
@@ -99,7 +100,7 @@ export function UsernameEditor({
               : '';
   return (
     <form onSubmit={(e) => void save(e)} className="space-y-2">
-      <label htmlFor="account-username" className="block text-sm font-medium text-slate-200">
+      <label htmlFor="account-username" className="block text-sm font-medium text-ink-body">
         Username
       </label>
       <div className="flex flex-wrap gap-2">
@@ -111,7 +112,7 @@ export function UsernameEditor({
           disabled={saving || cooldown}
           onChange={(e) => setDraft(e.target.value)}
           aria-describedby="username-feedback"
-          className="min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-white"
+          className="min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-ink"
         />
         <button
           type="submit"
@@ -180,30 +181,28 @@ export function ContentPreferences() {
   }
   return (
     <section className="panel space-y-5 p-5 sm:p-6" aria-label="Sensitive content">
-      <h2 className="flex items-center gap-2 font-semibold text-white">
-        <EyeOff className="h-4 w-4 text-violet-300" aria-hidden />
+      <h2 className="flex items-center gap-2 font-semibold text-ink">
+        <EyeOff className="h-4 w-4 text-[var(--violet-text)]" aria-hidden />
         Sensitive content
       </h2>
-      <label className="flex cursor-pointer items-center justify-between gap-4">
-        <span className="text-sm text-slate-200">
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-sm text-ink-body">
           {blur ? 'Sensitive images blurred' : 'Sensitive images visible'}
           <span className="mt-1 block text-xs leading-relaxed text-slate-400">
             Blur flagged card artwork and images matching your blocked words. Saved to your account.
           </span>
         </span>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-label="Blur sensitive card artwork"
+        <Switch
+          label="Blur sensitive card artwork"
           checked={blur}
           disabled={busy}
-          onChange={(e) => void persist({ blurArtwork: e.target.checked })}
-          className="h-5 w-5 accent-blue-500"
+          onChange={() => void persist({ blurArtwork: !blur })}
+          onTrackClassName="bg-blue-500"
         />
-      </label>
+      </div>
       <div className="border-t border-surface-border pt-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium text-slate-200">Blocked words</h3>
+          <h3 className="text-sm font-medium text-ink-body">Blocked words</h3>
           <span className="text-xs text-slate-500">{words.length}/200</span>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-slate-400">
@@ -217,7 +216,7 @@ export function ContentPreferences() {
             value={draft}
             disabled={busy || words.length >= 200}
             onChange={(e) => setDraft(e.target.value)}
-            className="min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-white"
+            className="min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-ink"
           />
           <button
             type="submit"
@@ -291,7 +290,7 @@ export function NotificationSettings() {
   if (state === 'unsupported') return null;
   return (
     <section className="panel space-y-3 p-5 sm:p-6" aria-label="Notifications">
-      <h2 className="flex items-center gap-2 font-semibold text-white">
+      <h2 className="flex items-center gap-2 font-semibold text-ink">
         <Bell className="h-4 w-4 text-blue-300" aria-hidden />
         Notifications
       </h2>
@@ -305,7 +304,7 @@ export function NotificationSettings() {
           Push notifications are not configured for this deployment yet.
         </p>
       ) : (
-        <label className="flex items-center justify-between gap-3 text-sm text-slate-200">
+        <label className="flex items-center justify-between gap-3 text-sm text-ink-body">
           <span>
             Battle, guild and marketplace alerts
             <span className="mt-1 block text-xs text-slate-400">
@@ -352,24 +351,22 @@ export function AppearanceSwitch() {
   const { preference, setPreference } = useTheme();
   const dark = preference === 'dark';
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-slate-200">
+    <div className="flex items-center justify-between gap-3 text-sm text-ink-body">
       <span className="inline-flex items-center gap-2">
         {dark ? (
-          <Moon className="h-4 w-4 text-violet-300" aria-hidden />
+          <Moon className="h-4 w-4 text-[var(--violet-text)]" aria-hidden />
         ) : (
-          <Sun className="h-4 w-4 text-amber-300" aria-hidden />
+          <Sun className="h-4 w-4 text-[var(--pro-text)]" aria-hidden />
         )}
         {dark ? 'Dark mode' : 'Light mode'}
         <span className="text-xs text-slate-500">Saved on this device</span>
       </span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label="Dark mode"
+      <Switch
+        label="Dark mode"
         checked={dark}
         onChange={() => setPreference(dark ? 'light' : 'dark')}
-        className="h-5 w-5 accent-violet-500"
+        onTrackClassName="bg-violet-500"
       />
-    </label>
+    </div>
   );
 }

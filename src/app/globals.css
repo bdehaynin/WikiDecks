@@ -1,77 +1,223 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /*
- * Design tokens for the card-game shell.
+ * Design tokens - light theme (default) and dark theme (`html.dark`).
  *
- * The `rarity-*` colours are defined in `tailwind.config.ts`; these are the
- * neutral surface tones that everything else sits on.
+ * Every token below is a CSS custom property, not a Tailwind literal, so the
+ * same `bg-surface-sunken` / `text-slate-400` / `bg-blue-500` classNames used
+ * throughout the app (see `tailwind.config.ts`, which points those palettes
+ * at these variables) resolve to a different value per theme automatically -
+ * no `html:not(.dark)` override layer, no per-component theme branching.
+ *
+ * Values are the WikiDecks theme handoff's exact numbers (`renderVals()` in
+ * the design reference `WikiDecks Desktop.dc.html`): a top-left light source
+ * drives every shadow, and accent blue (`#0284C7` family, Tailwind's stock
+ * `sky`) is the only accent colour - gold stays reserved for PRO/Legendary.
  */
 @layer base {
   :root {
+    color-scheme: light;
+
+    /* Text */
+    --ink: #0f172a;
+    --text: #1e293b;
+    --text2: #475569;
+    --muted: #64748b;
+    --accent-text: #0369a1;
+
+    /* Panels and the pack/reveal stage */
+    --panel: rgba(255, 255, 255, 0.9);
+    --panel-solid: #ffffff;
+    --stage-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(238, 244, 254, 0.88));
+    --stage-glow: rgba(125, 211, 252, 0.35);
+    --stage-split: rgba(165, 180, 252, 0.14);
+
+    /* Borders and controls */
+    --border: rgba(226, 232, 240, 0.8);
+    --border2: #d5dde8;
+    --surface: #ffffff;
+    --surface-hover: #f1f5f9;
+    --well: #f1f5f9;
+    --track: #dbe3ee;
+
+    /* Shadows - top-left light source */
+    --shadow-raised:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.95), 6px 8px 22px -12px rgba(67, 80, 140, 0.25),
+      1px 2px 4px rgba(67, 80, 140, 0.06);
+    --shadow-raised-lg:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.95), 8px 10px 28px -14px rgba(67, 80, 140, 0.28),
+      1px 2px 4px rgba(67, 80, 140, 0.06);
+    --shadow-btn: inset 1px 1px 0 #fff, 2px 3px 6px -3px rgba(67, 80, 140, 0.22);
+    --shadow-well:
+      inset 2px 2px 5px rgba(67, 80, 140, 0.13), inset -2px -2px 4px rgba(255, 255, 255, 0.9);
+
+    /* PRO card */
+    --pro-bg: linear-gradient(180deg, #fffdf5, #fff);
+    --pro-btn: #fffbeb;
+    --pro-text: #92400e;
+    --pro-chip-bg: #fef3c7;
+
+    /* Violet accent (PRO perks, sensitive-content icon): same contrast-first
+       pairing as --pro-text - a readable dark shade on light panels. */
+    --violet-text: #6d28d9;
+
+    /* Active sidebar/nav item: a sky tint tile with a left accent bar. */
+    --nav-active-bg: linear-gradient(180deg, #f0f9ff, #e0f2fe);
+    --nav-active-border: #7dd3fc;
+    --nav-active-shadow:
+      inset 3px 0 0 #0ea5e9, inset 4px 1px 0 rgba(255, 255, 255, 0.9),
+      0 1px 0 rgba(2, 132, 199, 0.25), 0 3px 8px -3px rgba(2, 132, 199, 0.3);
+  }
+
+  html.dark {
     color-scheme: dark;
+
+    --ink: #f1f5f9;
+    --text: #e2e8f0;
+    --text2: #b9c3d1;
+    --muted: #9aa7b8;
+    --accent-text: #7dd3fc;
+
+    --panel: rgba(52, 59, 66, 0.9);
+    --panel-solid: #343b42;
+    --stage-bg: linear-gradient(160deg, rgba(50, 57, 64, 0.96), rgba(44, 51, 58, 0.96));
+    --stage-glow: rgba(125, 211, 252, 0.16);
+    --stage-split: rgba(129, 140, 248, 0.14);
+
+    --border: rgba(255, 255, 255, 0.08);
+    --border2: rgba(255, 255, 255, 0.12);
+    --surface: #3d454d;
+    --surface-hover: #465059;
+    --well: #2a3036;
+    --track: #20262b;
+
+    --shadow-raised:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.07), 8px 10px 22px -10px rgba(0, 0, 0, 0.55),
+      1px 2px 4px rgba(0, 0, 0, 0.25);
+    --shadow-raised-lg:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.07), 10px 12px 28px -12px rgba(0, 0, 0, 0.6),
+      1px 2px 4px rgba(0, 0, 0, 0.25);
+    --shadow-btn: inset 1px 1px 0 rgba(255, 255, 255, 0.08), 2px 3px 6px -3px rgba(0, 0, 0, 0.5);
+    --shadow-well:
+      inset 2px 2px 5px rgba(0, 0, 0, 0.45), inset -2px -2px 4px rgba(255, 255, 255, 0.05);
+
+    --pro-bg: linear-gradient(180deg, #3b3a33, #343b42);
+    --pro-btn: #4a4332;
+    --pro-text: #fcd34d;
+    --pro-chip-bg: #4a4332;
+
+    --violet-text: #c4b5fd;
+
+    --nav-active-bg: linear-gradient(180deg, rgba(56, 189, 248, 0.18), rgba(56, 189, 248, 0.1));
+    --nav-active-border: rgba(125, 211, 252, 0.35);
+    --nav-active-shadow:
+      inset 3px 0 0 #38bdf8, inset 4px 1px 0 rgba(255, 255, 255, 0.05), 0 1px 0 rgba(0, 0, 0, 0.45),
+      0 3px 8px -2px rgba(0, 0, 0, 0.45);
   }
 
   html {
     -webkit-text-size-adjust: 100%;
   }
 
+  /* The page canvas: a soft diagonal wash plus a top-left glow, per theme. */
   body {
-    @apply bg-surface text-slate-100 antialiased;
-    background-image:
-      radial-gradient(ellipse 70% 45% at 85% -10%, rgba(52, 211, 153, 0.1), transparent),
-      radial-gradient(ellipse 50% 40% at 0% 20%, rgba(198, 167, 242, 0.06), transparent);
+    @apply text-slate-800 antialiased;
+    color: var(--text);
+    background:
+      radial-gradient(900px 600px at 10% -5%, rgba(255, 255, 255, 0.8), transparent 60%),
+      linear-gradient(155deg, #e8e6fb 0%, #e2e8fb 40%, #d9eaf8 100%);
     background-attachment: fixed;
   }
 
-  h1, h2, h3 {
+  html.dark body {
+    background:
+      radial-gradient(900px 600px at 10% -5%, rgba(125, 160, 200, 0.14), transparent 60%),
+      linear-gradient(155deg, #2c3238, #2a3036 45%, #272e35);
+  }
+
+  h1,
+  h2,
+  h3 {
     @apply font-display tracking-tight;
   }
 
-  /* Keyboard focus must always be visible - this is a keyboard-navigable game. */
+  /* Keyboard focus must always be visible - this is a keyboard-navigable
+     game. Inset: an element inside a scrolling panel (this app scrolls
+     vertically everywhere) can never need bleed room outside its own
+     border that the panel's forced horizontal clip would cut off. */
   :focus-visible {
-    @apply outline-none ring-2 ring-emerald-400 ring-offset-2 ring-offset-surface;
+    @apply outline-none ring-2 ring-inset ring-sky-500;
   }
 
   ::selection {
-    @apply bg-emerald-400/30 text-white;
+    background-color: rgba(2, 132, 199, 0.25);
+    color: var(--ink);
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.25);
+    border-radius: 8px;
   }
 }
 
 @layer components {
   /* Panel used for every raised block in the app. */
   .panel {
-    @apply rounded-2xl border border-surface-border bg-surface-raised/70 shadow-card backdrop-blur-sm;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    box-shadow: var(--shadow-raised-lg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   .panel-header {
-    @apply flex items-center justify-between gap-3 border-b border-surface-border px-5 py-4;
+    @apply flex items-center justify-between gap-3 px-5 py-4;
+    border-bottom: 1px solid var(--border);
   }
 
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  /* Sky gradient fill with a darker bottom rim, per the handoff. */
   .btn-primary {
-    @apply btn bg-emerald-400 text-slate-900 hover:bg-emerald-300;
+    @apply btn text-white;
+    font-weight: 600;
+    border: 1px solid #0369a1;
+    background: linear-gradient(180deg, #0284c7, #0276b6);
+    box-shadow:
+      0 1px 0 #075985,
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
   }
 
+  .btn-primary:hover {
+    background: linear-gradient(180deg, #0ea5e9, #0284c7);
+  }
+
+  /* Quiet surface button with a small raised shadow - never the gold or
+     primary treatment, which stay reserved for PRO/CTA and Go Pro. */
   .btn-ghost {
-    @apply btn border border-surface-border text-slate-300 hover:bg-surface-raised hover:text-white;
+    @apply btn;
+    color: var(--text2);
+    border: 1px solid var(--border2);
+    background: var(--surface);
+    box-shadow: var(--shadow-btn);
+  }
+
+  .btn-ghost:hover {
+    color: var(--ink);
+    background: var(--surface-hover);
   }
 }
 
 @layer utilities {
-  /* "blue" is now 1a's emerald, which is too light for white text to sit on. */
-  html.dark .bg-blue-500,
-  html.dark .bg-blue-600,
-  html:not(.dark) .bg-blue-500,
-  html:not(.dark) .bg-blue-600 {
-    color: #0f172a;
-  }
-
   /* Horizontal scroll strip that still works without JS. */
   .scrollbar-none {
     scrollbar-width: none;
@@ -100,285 +246,6 @@
     to {
       transform: translate3d(-50%, 0, 0);
     }
-  }
-}
-
-/*
- * Light chrome (`html` without the `dark` class): brighten the app shell
- * while collectibles keep their dark physical styling (cards, rarity
- * pills, badges and overlays paint their own backgrounds and keep their
- * authored text). Surfaces first, then the text scale for copy that sits
- * directly on those surfaces - elements carrying their own colourful
- * background are excluded so white-on-colour pairings survive.
- *
- * Lives in the `utilities` layer (not `base`): these selectors must beat
- * Tailwind's own utilities, and layers outrank specificity.
- */
-@layer utilities {
-  html:not(.dark) {
-    color-scheme: light;
-  }
-
-  html:not(.dark) body {
-    @apply bg-slate-100 text-slate-800;
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(52, 211, 153, 0.1), transparent),
-      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(52, 211, 153, 0.07), transparent);
-  }
-
-  html:not(.dark) :focus-visible {
-    @apply ring-offset-slate-100;
-  }
-
-  html:not(.dark) ::selection {
-    @apply bg-blue-500/25 text-slate-900;
-  }
-
-  html:not(.dark) .panel {
-    @apply border-slate-200 bg-white/90 text-slate-800 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.25)];
-  }
-
-  html:not(.dark) .btn-ghost {
-    @apply border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-900;
-  }
-
-  html:not(.dark) .bg-surface {
-    background-color: #f1f5f9;
-  }
-
-  html:not(.dark) .bg-surface-raised {
-    background-color: #ffffff;
-  }
-
-  html:not(.dark) .bg-surface-sunken {
-    background-color: #e8edf3;
-  }
-
-  html:not(.dark) .bg-zinc-950 {
-    background-color: #ffffff;
-  }
-
-  /*
-   * Translucent surface variants (the top/bottom bars and raised wells use
-   * opacity suffixes such as bg-surface/90). They are separate utilities from the solid ones
-   * above, so without these the bars stayed dark in the light theme.
-   */
-  html:not(.dark) .bg-surface\/90 {
-    background-color: rgb(255 255 255 / 0.9);
-  }
-
-  html:not(.dark) .bg-surface\/95 {
-    background-color: rgb(255 255 255 / 0.95);
-  }
-
-  html:not(.dark) .bg-surface-raised\/95 {
-    background-color: rgb(255 255 255 / 0.95);
-  }
-
-  html:not(.dark) .bg-surface-raised\/70 {
-    background-color: rgb(255 255 255 / 0.7);
-  }
-
-  html:not(.dark) .bg-surface-raised\/60 {
-    background-color: rgb(255 255 255 / 0.6);
-  }
-
-  html:not(.dark) .bg-surface-raised\/40 {
-    background-color: rgb(255 255 255 / 0.4);
-  }
-
-  html:not(.dark) .bg-surface-sunken\/90 {
-    background-color: rgb(232 237 243 / 0.9);
-  }
-
-  html:not(.dark) .bg-surface-sunken\/60 {
-    background-color: rgb(232 237 243 / 0.6);
-  }
-
-  html:not(.dark) .border-surface-border,
-  html:not(.dark) .divide-surface-border > * + *,
-  html:not(.dark) .ring-surface-border {
-    border-color: #d7dee8;
-  }
-
-  html:not(.dark) .ring-surface-sunken {
-    --tw-ring-color: #e8edf3;
-  }
-
-  /* Active/selected states that were tuned for dark wells: keep them
-     readable with their authored light text. */
-  html:not(.dark) .bg-white\/10 {
-    background-color: rgb(15 23 42 / 0.16);
-  }
-
-  html:not(.dark) .bg-blue-500\/10 {
-    background-color: rgb(59 130 246 / 0.16);
-  }
-
-  /* Selected tabs and raised selections: the surface turns light, so the
-     selection text must turn dark with it. */
-  html:not(.dark) .bg-surface-raised.text-white,
-  html:not(.dark) .bg-surface-sunken.text-white,
-  html:not(.dark) .bg-surface.text-white,
-  html:not(.dark) .bg-zinc-950.text-white {
-    color: #0f172a;
-  }
-
-  /*
-   * Accent text. The pastel 200-400 tones (amber, emerald, red, violet...)
-   * are made for dark surfaces and wash out on white, so the light theme
-   * swaps them for the deep 700-800 tone of the same hue. Elements on
-   * their own dark backgrounds keep the authored pastel text.
-   */
-  html:not(.dark) .text-amber-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-amber-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-amber-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-amber-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-amber-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-amber-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #92400e;
-  }
-
-  html:not(.dark) .text-yellow-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-yellow-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-yellow-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-yellow-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-yellow-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-yellow-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #854d0e;
-  }
-
-  html:not(.dark) .text-orange-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-orange-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-orange-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-orange-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-orange-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-orange-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #9a3412;
-  }
-
-  html:not(.dark) .text-emerald-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-emerald-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-emerald-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-emerald-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-emerald-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-emerald-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-blue-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-blue-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-blue-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-blue-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-blue-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-blue-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #047857;
-  }
-
-  html:not(.dark) .text-green-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-green-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-green-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-green-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-green-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-green-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #15803d;
-  }
-
-  html:not(.dark) .text-violet-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-violet-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-violet-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-violet-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-violet-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-violet-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-purple-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-purple-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-purple-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-purple-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-purple-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-purple-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #6d28d9;
-  }
-
-  html:not(.dark) .text-fuchsia-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-fuchsia-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-fuchsia-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-fuchsia-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-fuchsia-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-fuchsia-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #a21caf;
-  }
-
-  html:not(.dark) .text-pink-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-pink-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-pink-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-pink-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-pink-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-pink-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #be185d;
-  }
-
-  html:not(.dark) .text-rose-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-rose-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-rose-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-rose-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-rose-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-rose-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #be123c;
-  }
-
-  html:not(.dark) .text-red-200:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-red-200/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-red-300:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-red-300/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) .text-red-400:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *),
-  html:not(.dark) [class*='text-red-400/']:not([class*='bg-black']):not([class*='bg-slate-9']):not([class*='bg-slate-8']):not([class*='bg-zinc-9']):not([class*='bg-gradient']):not([data-wiki-card] *) {
-    color: #b91c1c;
-  }
-
-  /* Floating controls on a light surface (carousel arrows, round buttons):
-     dark icon and a visible hairline instead of the dark-theme pair. */
-  html:not(.dark) .bg-surface-sunken\/90 {
-    color: #0f172a;
-  }
-
-  html:not(.dark) .border-white\/10,
-  html:not(.dark) .border-white\/15,
-  html:not(.dark) .border-white\/20 {
-    border-color: rgb(15 23 42 / 0.18);
-  }
-
-  /* Hairline rings tuned for dark chrome. */
-  html:not(.dark) .ring-white\/10 {
-    --tw-ring-color: rgb(15 23 42 / 0.14);
-  }
-
-  html:not(.dark) .ring-white\/20,
-  html:not(.dark) .ring-white\/30 {
-    --tw-ring-color: rgb(15 23 42 / 0.22);
-  }
-
-  /*
-   * Cards keep their authored dark-scrim styling in both themes: every text
-   * remap below skips anything inside a `[data-wiki-card]` face.
-   */
-  /*
-   * Text sitting on inherited (now light) surfaces. Elements painting
-   * their own background (`bg-*`, gradients, overlays) keep their
-   * authored light text - white-on-colour pairings (buttons, pills,
-   * badges, scrims) survive untouched. Variant-only prefixes
-   * (`hover:bg-*`) never match: the `bg-` must start the attribute or
-   * follow a space.
-   */
-  html:not(.dark) .text-white:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *),
-  html:not(.dark) .text-slate-100:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *),
-  html:not(.dark) .text-slate-200:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *) {
-    color: #0f172a;
-  }
-
-  html:not(.dark) .text-slate-300:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *) {
-    color: #334155;
-  }
-
-  html:not(.dark) .text-slate-400:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *),
-  html:not(.dark) .text-slate-500:not([class^='bg-']):not([class*=' bg-']):not([data-wiki-card] *) {
-    color: #5b6b80;
   }
 }
 

@@ -113,7 +113,7 @@ export function BattleCardFace({
         </div>
       )}
       <div className="space-y-1 p-3">
-        <p className="truncate font-semibold text-white">{card.title}</p>
+        <p className="truncate font-semibold text-ink">{card.title}</p>
         <p className="text-[10px] uppercase tracking-widest text-slate-400">
           {card.rarity.replaceAll('_', ' ')}
         </p>
@@ -159,7 +159,7 @@ export function QuizOptions({
                 ? 'border-red-400 bg-red-500/20 text-red-100'
                 : chosen === i
                   ? 'border-blue-400 bg-blue-500/20 text-white'
-                  : 'border-surface-border bg-surface-sunken text-slate-200 enabled:hover:border-blue-400',
+                  : 'border-surface-border bg-surface-sunken text-ink-body enabled:hover:border-blue-400',
           )}
         >
           <span className="font-mono text-xs opacity-60">{String.fromCharCode(65 + i)}</span>

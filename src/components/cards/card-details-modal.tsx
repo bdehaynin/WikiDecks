@@ -491,7 +491,7 @@ export function CardDetailsModal({
           <div className="flex min-w-0 flex-col gap-4 md:max-h-[calc(92vh-2.5rem)] md:overflow-y-auto md:pr-1">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="truncate text-xl font-bold text-white">{card.displayTitle}</h2>
+                <h2 className="truncate text-xl font-bold text-ink">{card.displayTitle}</h2>
               </div>
               <div className="flex shrink-0 items-center gap-2 pr-8 md:pr-0">
                 {owner || card.userCardId ? (
@@ -521,7 +521,7 @@ export function CardDetailsModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close details"
-                  className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-slate-100 md:static"
+                  className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body md:static"
                 >
                   <X className="h-4 w-4" aria-hidden />
                 </button>
@@ -619,7 +619,7 @@ export function CardDetailsModal({
                             tagReadFailed ||
                             tags.length >= MAX_TAGS_PER_CARD
                           }
-                          className="w-full min-w-0 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus-visible:ring-inset"
+                          className="w-full min-w-0 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-ink placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus-visible:ring-inset"
                         />
                         {tagSuggestOpen && tagSuggestions.length > 0 ? (
                           <ul
@@ -636,7 +636,7 @@ export function CardDetailsModal({
                                   aria-selected={false}
                                   onMouseDown={(event) => event.preventDefault()}
                                   onClick={() => pickTagSuggestion(tag)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-slate-200 hover:bg-white/5"
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-ink-body hover:bg-white/5"
                                 >
                                   <span
                                     aria-hidden
@@ -963,7 +963,7 @@ export function AuctionBidHistory({ auctionId }: { auctionId: string }) {
               key={bid.id}
               className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-1.5 ring-1 ring-surface-border"
             >
-              <span className="min-w-0 flex-1 truncate text-sm text-slate-200">{bid.bidder}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-ink-body">{bid.bidder}</span>
               <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500">
                 {formatBidTime(bid.createdAt)}
               </span>
@@ -996,7 +996,7 @@ function PanelTab({
       onClick={onClick}
       className={cn(
         'flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
-        active ? 'bg-surface-raised text-white shadow' : 'text-slate-400 hover:text-slate-200',
+        active ? 'bg-surface-raised text-ink shadow' : 'text-slate-400 hover:text-ink-body',
       )}
     >
       {label}
@@ -1046,7 +1046,7 @@ function MarketPanel({
   if (!isPro) {
     return (
       <div className="space-y-2 rounded-xl bg-surface-sunken p-4 text-center ring-1 ring-surface-border">
-        <p className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-200">
+        <p className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-body">
           <ChartColumn className="h-4 w-4 text-blue-400" aria-hidden />
           Sale price history
         </p>
