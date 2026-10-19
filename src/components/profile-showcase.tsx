@@ -70,7 +70,7 @@ export function ProfileShowcaseComponent({
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-semibold text-ink">Card showcase</h3>
         </div>
-        <p className="text-xs text-slate-400">
+        <p className="bg-surface-raised/90 w-fit max-w-full rounded-lg px-3 py-2 text-xs text-ink-body ring-1 ring-inset ring-surface-border">
           Stats and printing are saved when a card is pinned. One four-card gallery per 5,000
           collected cards, up to ten galleries.
         </p>
@@ -180,10 +180,12 @@ export function ProfileShowcaseComponent({
           </div>
         ))}
         {!showcase.cards.length && !isSelf ? (
-          <p className="text-sm text-slate-400">No featured cards yet.</p>
+          <p className="bg-surface-raised/90 w-fit rounded-lg px-3 py-2 text-sm text-ink-body ring-1 ring-inset ring-surface-border">
+            No featured cards yet.
+          </p>
         ) : null}
         {isSelf && galleries.length < 10 ? (
-          <p className="text-xs text-slate-400">
+          <p className="bg-surface-raised/90 w-fit rounded-lg px-3 py-2 text-xs text-ink-body ring-1 ring-inset ring-surface-border">
             Next gallery unlocks at {(galleries.length * 5000 + 1).toLocaleString()} cards.
           </p>
         ) : null}

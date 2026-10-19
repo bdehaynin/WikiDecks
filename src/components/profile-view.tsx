@@ -74,6 +74,10 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
   const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
+  const [visibilityFeedback, setVisibilityFeedback] = useState<{
+    message: string;
+    kind: 'success' | 'error';
+  } | null>(null);
 
   // Showcase curation (self only); public visitors see the same frame read-only.
   const [showcaseSlot, setShowcaseSlot] = useState<number | null>(null);
@@ -84,6 +88,12 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const { setCoins } = usePlayer();
 
   const isSelf = !userId || userId === session?.user?.id;
+
+  useEffect(() => {
+    if (!visibilityFeedback) return;
+    const timeout = window.setTimeout(() => setVisibilityFeedback(null), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [visibilityFeedback]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -255,13 +265,17 @@ export function ProfileView({ userId }: { userId: string | null }) {
               </p>
             ) : null}
             <p className="mt-1 text-sm text-slate-400">
-              {formatNumber(profile.stats.cards)} cards
               {profile.joinedAt
-                ? ` · Joined ${new Date(profile.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
+                ? `Joined ${new Date(profile.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
                 : ''}
               {profile.lastSeenAt && Date.now() - new Date(profile.lastSeenAt).getTime() < 300_000
-                ? ' · Online recently'
+                ? `${profile.joinedAt ? ' · ' : ''}Online recently`
                 : ''}
+            </p>
+            <p className="mt-0.5 text-sm text-slate-400">
+              {formatNumber(profile.stats.cards)} cards ·{' '}
+              {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)}{' '}
+              unique cards collected
             </p>
           </div>
           {isSelf ? (
@@ -290,12 +304,17 @@ export function ProfileView({ userId }: { userId: string | null }) {
                     setProfile((current) =>
                       current ? { ...current, public: nextPublic } : current,
                     );
-                    notify(
-                      nextPublic ? 'Your profile is now public.' : 'Your profile is now private.',
-                      'success',
-                    );
+                    setVisibilityFeedback({
+                      message: nextPublic
+                        ? 'Your profile is now public.'
+                        : 'Your profile is now private.',
+                      kind: 'success',
+                    });
                   } catch (cause) {
-                    notify(errorMessage(cause, 'Could not change visibility.'));
+                    setVisibilityFeedback({
+                      message: errorMessage(cause, 'Could not change visibility.'),
+                      kind: 'error',
+                    });
                   } finally {
                     setIsSavingPrivacy(false);
                   }
@@ -324,24 +343,40 @@ export function ProfileView({ userId }: { userId: string | null }) {
                 <span
                   key={tag.name}
                   className="rounded-full border px-2.5 py-1 text-xs font-medium"
-                  style={{ color: tag.color, borderColor: tag.color }}
+                  style={{
+                    color: tag.color,
+                    borderColor: `${tag.color}90`,
+                    backgroundColor: `${tag.color}30`,
+                  }}
                 >
                   {tag.name} ×{tag.cardCount}
                 </span>
               ))}
           </div>
         ) : null}
+        {visibilityFeedback ? (
+          <div
+            className={cn(
+              'mt-4 flex justify-center',
+              visibilityFeedback.kind === 'success'
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : 'text-red-700 dark:text-red-300',
+            )}
+          >
+            <p
+              role={visibilityFeedback.kind === 'error' ? 'alert' : 'status'}
+              className={cn(
+                'rounded-lg border px-4 py-2 text-sm shadow-sm',
+                visibilityFeedback.kind === 'success'
+                  ? 'border-emerald-400/30 bg-emerald-500/10'
+                  : 'border-red-400/30 bg-red-500/10',
+              )}
+            >
+              {visibilityFeedback.message}
+            </p>
+          </div>
+        ) : null}
       </div>
-
-      <section
-        className="panel flex min-h-24 flex-col items-center justify-center px-4 py-5 text-center"
-        aria-label="Unique cards collected"
-      >
-        <p className="font-mono text-3xl font-bold tabular-nums text-emerald-400">
-          {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)}
-        </p>
-        <p className="mt-1 text-sm text-slate-400">Unique cards collected</p>
-      </section>
 
       {/* --------------------------------------------- Showcase / collection */}
       {!isSelf && userId ? (

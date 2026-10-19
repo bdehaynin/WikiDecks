@@ -240,17 +240,16 @@ export function PackCarousel({
   return (
     // No background/border of its own - it sits inside the page's stage
     // card (see `app/pack/page.tsx`), which now provides the glow/split
-    // backdrop for the whole stage, not just this strip. `flex-1` lets the
-    // track grow into whatever room the page has beyond the header and
-    // selected-pack panel below. A substantial minimum track height keeps
-    // covers full-sized when the panel gains restock or upgrade actions; the
-    // page and its stage background grow to fit those actions underneath.
-    <div className="relative flex flex-1 flex-col" role="group" aria-label="Choose a booster">
+    // backdrop for the whole stage, not just this strip. A fixed responsive
+    // track height keeps the covers close to the heading and the selected-pack
+    // actions below. Restock and upgrade actions extend the page without
+    // changing the cover size.
+    <div className="relative flex shrink-0 flex-col" role="group" aria-label="Choose a booster">
       {items.length === 0 ? null : (
         <>
           <div
             ref={stageRef}
-            className="relative isolate min-h-[22rem] flex-1 shrink-0 touch-pan-y overflow-hidden sm:min-h-[26rem] lg:min-h-[30rem]"
+            className="relative isolate h-[22rem] shrink-0 touch-pan-y overflow-hidden sm:h-[25rem] lg:h-[27rem]"
             role="radiogroup"
             aria-label="Boosters"
             onTouchStart={(event) => {
