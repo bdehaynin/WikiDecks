@@ -242,21 +242,16 @@ export function PackCarousel({
     // No background/border of its own - it sits inside the page's stage
     // card (see `app/pack/page.tsx`), which now provides the glow/split
     // backdrop for the whole stage, not just this strip. `flex-1` lets the
-    // track grow into whatever room the page has beyond the header and the
-    // selected-pack panel below. min-h-[10rem] is just a floor against a
-    // fully-collapsed track - it is NOT what keeps covers from clipping;
-    // the covers themselves are sized off the track's real height (see
-    // PackCover/StandardBoosterCover below), so there is no fixed height
-    // here to get wrong for a shorter-than-expected browser window. No
-    // `min-h-0` on this root deliberately: it must stay free to size
-    // itself off the track's own min-height, or the track spills out past
-    // a too-short parent and overlaps whatever comes after it.
+    // track grow into whatever room the page has beyond the header and
+    // selected-pack panel below. A substantial minimum track height keeps
+    // covers full-sized when the panel gains restock or upgrade actions; the
+    // page and its stage background grow to fit those actions underneath.
     <div className="relative flex flex-1 flex-col" role="group" aria-label="Choose a booster">
       {items.length === 0 ? null : (
         <>
           <div
             ref={stageRef}
-            className="relative isolate min-h-[10rem] flex-1 touch-pan-y overflow-hidden"
+            className="relative isolate min-h-[22rem] flex-1 shrink-0 touch-pan-y overflow-hidden sm:min-h-[26rem] lg:min-h-[30rem]"
             role="radiogroup"
             aria-label="Boosters"
             onTouchStart={(event) => {
@@ -326,7 +321,7 @@ export function PackCarousel({
                     }
                   }}
                   style={{
-                    transform: `translateX(calc(-50% + ${offset * 78}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
+                    transform: `translateX(calc(-50% + ${offset * 70}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
                   }}
                   className={cn(
                     'absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] sm:top-6 sm:h-[calc(100%-3rem)]',
