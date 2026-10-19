@@ -1634,6 +1634,8 @@ export interface SetCardView {
   wikiTitle: string;
   displayTitle: string;
   imageUrl: string | null;
+  snippet?: string;
+  isSensitive?: boolean;
   /** Null until a placeholder has been fetched from Wikipedia. */
   rarity: RarityTier | null;
   rarityLabel: string | null;

@@ -25,6 +25,8 @@ export interface SetCardView {
   wikiTitle: string;
   displayTitle: string;
   imageUrl: string | null;
+  snippet?: string;
+  isSensitive?: boolean;
   /** Unknown until the full Wikipedia profile has been fetched and stored. */
   rarity: RarityTier | null;
   rarityLabel: string | null;
@@ -64,6 +66,8 @@ function toSetCard(
     imageUrl: string | null;
     customImageUrl: string | null;
     wikiTitle: string;
+    snippet?: string | null;
+    isSensitive?: boolean | null;
     rarity: RarityTier;
     atk: number;
     def: number;
@@ -80,6 +84,8 @@ function toSetCard(
     wikiTitle: card.wikiTitle,
     displayTitle: card.displayTitle,
     imageUrl: art.url,
+    snippet: card.snippet ?? '',
+    isSensitive: card.isSensitive ?? false,
     rarity: card.rarity,
     rarityLabel: RARITY_LABELS[card.rarity],
     raritySlug: RARITY_SLUGS[card.rarity],
@@ -235,13 +241,15 @@ export async function getCollectionSetCards(
       atk: number | null;
       def: number | null;
       pageviews: number | null;
+      snippet: string | null;
+      isSensitive: boolean | null;
       owned: boolean;
     }>
   >`
     SELECT c.id, m.page_id AS "pageId",
            COALESCE(c."displayTitle", m.wiki_title) AS "displayTitle",
            c."imageUrl", c."customImageUrl", m.wiki_title AS "wikiTitle",
-           c.rarity::text AS rarity, c.atk, c.def, c.pageviews,
+           c.rarity::text AS rarity, c.atk, c.def, c.pageviews, c.snippet, c."isSensitive",
            EXISTS (SELECT 1 FROM user_cards uc WHERE uc."cardId"=c.id AND uc."userId"=${userId}) AS owned
     FROM collection_set_state state
     JOIN collection_set_members m ON m.snapshot_id=state.active_snapshot_id AND m.set_title=${category}
@@ -259,15 +267,19 @@ export async function getCollectionSetCards(
   const last = page.at(-1);
   const nextCursor =
     hasMore && last
-      ? Buffer.from(JSON.stringify({ pageviews: last.pageviews ?? 0, id: last.pageId }), 'utf8').toString(
-          'base64url',
-        )
+      ? Buffer.from(
+          JSON.stringify({ pageviews: last.pageviews ?? 0, id: last.pageId }),
+          'utf8',
+        ).toString('base64url')
       : null;
 
   return {
     cards: page.map((card) =>
       card.id
-        ? toSetCard({ ...card, id: card.id, rarity: card.rarity!, atk: card.atk!, def: card.def! }, card.owned)
+        ? toSetCard(
+            { ...card, id: card.id, rarity: card.rarity!, atk: card.atk!, def: card.def! },
+            card.owned,
+          )
         : {
             cardId: `wiki-page-${card.pageId}`,
             wikiTitle: card.wikiTitle,

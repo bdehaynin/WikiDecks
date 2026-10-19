@@ -5,8 +5,7 @@
  * ---------------------------------------------------------------------------
  * Category collections: one row per category with a progress bar, a
  * owned/total counter and the coin reward claim. Clicking a row opens a
- * popup checklist of playable cards in that category - owned cards render
- * in full colour, unowned ones render greyed out - ordered owned first,
+ * popup card grid of every member in that category, ordered owned first,
  * then rarest-to-commonest, then alphabetically. Full-source totals also
  * include set members that are not playable yet.
  *
@@ -21,7 +20,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useSession } from 'next-auth/react';
 import { Award, Check, Heart, Layers, Loader2, LogIn, Search } from 'lucide-react';
 
@@ -38,12 +36,12 @@ import {
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { rarityRank, type RarityTier } from '@/lib/scoring';
+import { rarityRank, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import type { DisplayCard } from '@/lib/card-types';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
-import { RarityBadge } from './rarity-badge';
+import { WikiCard } from './wiki-card';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import { ModalShell } from './modal-shell';
@@ -54,7 +52,8 @@ import { CardDetailsModal } from './cards/card-details-modal';
 function sortSetCards(cards: SetCardView[]): SetCardView[] {
   return [...cards].sort((a, b) => {
     if (a.owned !== b.owned) return a.owned ? -1 : 1;
-    const rarityDelta = (b.rarity ? rarityRank(b.rarity) : -1) - (a.rarity ? rarityRank(a.rarity) : -1);
+    const rarityDelta =
+      (b.rarity ? rarityRank(b.rarity) : -1) - (a.rarity ? rarityRank(a.rarity) : -1);
     if (rarityDelta !== 0) return rarityDelta;
     return a.displayTitle.localeCompare(b.displayTitle);
   });
@@ -398,30 +397,29 @@ function SetCardsPopup({
 
   const sorted = sortSetCards(cards);
 
-  async function loadCard(wikiTitle: string) {
+  async function openCard(card: SetCardView) {
     if (discovering) return;
-    setDiscovering(wikiTitle);
+    setDiscovering(card.wikiTitle);
     setError(null);
     try {
-      const result = await discoverCard(wikiTitle);
+      const result = await discoverCard(card.wikiTitle);
       setDetails(toDisplayCard(result.card));
-      await load(null, false);
-      onDiscovered();
+      if (!card.playable) {
+        await load(null, false);
+        onDiscovered();
+      }
     } catch (cause) {
-      setError(errorMessage(cause, `Could not load ${wikiTitle} from Wikipedia.`));
+      setError(errorMessage(cause, `Could not open ${card.displayTitle}. Please try again.`));
     } finally {
       setDiscovering(null);
     }
   }
 
   return (
-    <ModalShell title={set.category} onClose={onClose} wide>
+    <ModalShell title={set.category} onClose={onClose} wide className="max-w-6xl">
       <div className="space-y-3">
         <p className="font-mono text-xs tabular-nums text-slate-400">
           {set.owned} / {set.total} collected · {set.percent}%
-        </p>
-        <p className="text-xs text-slate-500">
-          Missing catalog entries appear as placeholders. Select one to fetch its details and rarity from Wikipedia and add it to the catalog.
         </p>
         <label className="relative block">
           <Search
@@ -456,82 +454,14 @@ function SetCardsPopup({
             Loading cards…
           </div>
         ) : sorted.length > 0 ? (
-          <ul className="grid max-h-[55vh] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+          <ul className="grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto p-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {sorted.map((card) => (
-              <li
-                key={card.cardId}
-                className={cn(
-                  'flex min-w-0 items-center gap-3 rounded-lg p-2.5 ring-1 ring-inset',
-                  !card.playable
-                    ? 'border-l-2 border-slate-500/60 bg-gradient-to-r from-slate-500/10 to-surface-sunken ring-surface-border/70'
-                    : card.owned
-                      ? 'bg-surface-sunken ring-surface-border'
-                      : 'ring-surface-border/70 bg-black/30',
-                )}
-              >
-                {card.imageUrl ? (
-                  <Image
-                    src={card.imageUrl}
-                    alt=""
-                    width={36}
-                    height={48}
-                    unoptimized
-                    className={cn(
-                      'h-12 w-9 shrink-0 rounded object-cover',
-                      !card.owned && 'opacity-40 grayscale',
-                    )}
-                  />
-                ) : (
-                  <span
-                    aria-hidden
-                    className="flex h-12 w-9 shrink-0 items-center justify-center rounded bg-white/5 text-slate-600"
-                  >
-                    ?
-                  </span>
-                )}
-                {card.playable ? (
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        'block truncate text-xs font-medium',
-                        card.owned ? 'text-ink-body' : 'text-slate-500',
-                      )}
-                    >
-                      {card.displayTitle}
-                    </span>
-                    <span className="mt-1 flex items-center gap-2">
-                      {card.rarity ? <RarityBadge rarity={card.rarity} /> : null}
-                      <span className="font-mono text-[10px] tabular-nums text-slate-500">
-                        {card.power} power
-                      </span>
-                    </span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void loadCard(card.wikiTitle)}
-                    disabled={discovering !== null}
-                    aria-label={`${discovering === card.wikiTitle ? 'Loading' : 'Load'} ${card.displayTitle} from Wikipedia`}
-                    className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-xs font-semibold text-ink-body">{card.displayTitle}</span>
-                      <span className="mt-1 block text-[10px] text-slate-500">Not playable yet · rarity loads with details</span>
-                    </span>
-                    <span className="shrink-0 text-[11px] font-medium text-emerald-300">
-                      {discovering === card.wikiTitle ? (
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                      ) : (
-                        'Load card'
-                      )}
-                    </span>
-                  </button>
-                )}
-                {card.playable && card.owned ? (
-                  <span className="shrink-0 text-[11px] font-medium text-emerald-300">Owned</span>
-                ) : card.playable ? (
-                  <span className="shrink-0 text-[11px] font-medium text-slate-500">Missing</span>
-                ) : null}
+              <li key={card.cardId} className="min-w-0">
+                <CollectionSetCard
+                  card={card}
+                  busy={discovering === card.wikiTitle}
+                  onSelect={() => void openCard(card)}
+                />
               </li>
             ))}
           </ul>
@@ -561,5 +491,84 @@ function SetCardsPopup({
         />
       ) : null}
     </ModalShell>
+  );
+}
+
+/** Shares catalog faces; unknown profiles keep a neutral frame until opened. */
+export function CollectionSetCard({
+  card,
+  busy = false,
+  onSelect,
+}: {
+  card: SetCardView;
+  busy?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <div className="relative" aria-busy={busy}>
+      {card.playable && card.rarity ? (
+        <WikiCard
+          card={{
+            id: card.cardId,
+            wikiTitle: card.wikiTitle,
+            displayTitle: card.displayTitle,
+            imageUrl: card.imageUrl,
+            snippet: card.snippet ?? '',
+            rarity: card.rarity,
+            rarityLabel: RARITY_LABELS[card.rarity],
+            raritySlug: RARITY_SLUGS[card.rarity],
+            atk: card.atk,
+            def: card.def,
+            power: card.power,
+            pageviews: 0,
+            categories: [],
+            pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(card.wikiTitle.replace(/ /g, '_'))}`,
+            isFavorite: false,
+            acquiredAt: null,
+            degraded: [],
+            isSensitive: card.isSensitive ?? false,
+          }}
+          onSelect={onSelect}
+          size="md"
+          gridDensity="medium"
+          action={
+            card.owned ? (
+              <span className="rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                Owned
+              </span>
+            ) : undefined
+          }
+        />
+      ) : (
+        <button
+          type="button"
+          aria-label={`View details for ${card.displayTitle}`}
+          onClick={onSelect}
+          disabled={busy}
+          className="relative flex aspect-[5/7] w-full flex-col overflow-hidden rounded-2xl border-2 border-slate-500/50 bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950 text-left shadow-card transition-transform hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        >
+          <span
+            aria-hidden="true"
+            className="flex h-[45%] shrink-0 items-center justify-center bg-black/15 text-slate-400/50"
+          >
+            <Layers className="size-12" strokeWidth={1} />
+          </span>
+          <span className="flex flex-1 items-start justify-center px-3 pt-3">
+            <span className="break-words text-center text-sm font-semibold leading-snug text-slate-100">
+              {card.displayTitle}
+            </span>
+          </span>
+        </button>
+      )}
+      {busy ? (
+        <span
+          role="status"
+          aria-label={`Opening ${card.displayTitle}`}
+          className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl bg-black/35"
+        >
+          <Loader2 aria-hidden="true" className="size-7 animate-spin text-white" />
+        </span>
+      ) : null}
+    </div>
   );
 }
