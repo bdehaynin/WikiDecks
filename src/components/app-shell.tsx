@@ -348,11 +348,7 @@ function SidebarBody({
       title="Sign out"
       aria-label="Sign out"
       className={cn(
-        // A card-game "exit" accent rather than the plain muted icon it used
-        // to be - red reads as the sign-out action on both themes, same way
-        // the Go Pro button carries its own fixed accent instead of relying
-        // on --muted/--ink to do the work.
-        'flex items-center justify-center gap-1.5 rounded-lg text-red-600/90 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400/80 dark:hover:bg-red-500/10 dark:hover:text-red-300',
+        'flex items-center justify-center gap-1.5 rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]',
         mobileMore
           ? 'min-h-11 w-full border border-[var(--border2)] bg-[var(--profile-chip-bg)] px-3 py-2 text-sm shadow-[var(--shadow-btn)]'
           : sheet
