@@ -313,6 +313,19 @@ describe('PackOpeningExperience', () => {
     expect(mockedFlip).toHaveBeenCalledTimes(1);
   });
 
+  it('uses visible theme-aware controls for reveal arrows and card positions', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    const previous = screen.getByRole('button', { name: /previous card/i });
+    const next = screen.getByRole('button', { name: /next card/i });
+    expect(previous.className).toContain('text-[var(--ink)]');
+    expect(previous.className).toContain('bg-[var(--surface)]');
+    expect(next.className).toContain('text-[var(--ink)]');
+    expect(
+      screen.getByRole('group', { name: /card position/i }).querySelector('.bg-sky-600'),
+    ).toBeTruthy();
+  });
+
   it('jumps straight to a dotted card', async () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });

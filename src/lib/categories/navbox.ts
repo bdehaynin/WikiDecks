@@ -21,8 +21,8 @@
  * through the shared cached/throttled fetcher - and template checks plus
  * member lists are memoised in-process, since navboxes are heavily shared
  * across a seed batch. This runs at seed time only; gameplay reads the
- * stored `Card.primaryCategory` value, which keeps holding "the card's
- * single collection set" whether it came from a navbox or the fallback.
+ * stored `Card.primaryCategory` value, which remains the preferred category
+ * for existing collection filters and trade/auction surfaces.
  *
  * ## Ranking
  *

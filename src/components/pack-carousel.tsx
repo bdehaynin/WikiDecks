@@ -138,7 +138,7 @@ function StandardBoosterCover() {
   return (
     <div
       aria-hidden
-      className="relative isolate aspect-[.64] w-auto max-w-44 flex-1 min-h-0 max-h-[17.1875rem] overflow-hidden"
+      className="relative isolate aspect-[.64] max-h-[17.1875rem] min-h-0 w-auto max-w-44 flex-1 overflow-hidden"
     >
       <PackOpener3D
         frontSrc="/img/packs/standard-iridescent-front.png"
@@ -162,7 +162,7 @@ function PackCover({ item }: { item: CarouselItem }) {
     <div
       aria-hidden
       className={cn(
-        'relative isolate aspect-[.64] w-auto max-w-44 flex-1 min-h-0 max-h-[17.1875rem] overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
+        'relative isolate aspect-[.64] max-h-[17.1875rem] min-h-0 w-auto max-w-44 flex-1 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
         style.background,
       )}
     >
@@ -288,7 +288,8 @@ export function PackCarousel({
               aria-hidden
               className="pointer-events-none absolute inset-0"
               style={{
-                background: 'radial-gradient(60% 55% at 50% 40%, var(--stage-glow), transparent 70%)',
+                background:
+                  'radial-gradient(60% 55% at 50% 40%, var(--stage-glow), transparent 70%)',
               }}
             />
             {items.map((item, i) => {
@@ -378,11 +379,11 @@ export function PackCarousel({
             <ChevronRight className="h-5 w-5" aria-hidden />
           </button>
           <p
-            className="shrink-0 pt-1 text-center font-mono text-[11px] tabular-nums text-ink-muted"
+            className="sr-only"
             aria-live="polite"
             aria-label={`Booster ${current + 1} of ${items.length}`}
           >
-            {current + 1} / {items.length}
+            Booster {current + 1} of {items.length}
           </p>
         </>
       )}

@@ -10,7 +10,13 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { categoryPopularity, isMaintenanceCategory, primaryCategoryFor } from './popular';
+import {
+  categoryPopularity,
+  isCollectionSetCategory,
+  isMaintenanceCategory,
+  primaryCategoryFor,
+} from './popular';
+import { CURATED_COLLECTION_SET_TITLES } from './curated-sets';
 
 describe('isMaintenanceCategory', () => {
   it('flags administrative categories case-insensitively', () => {
@@ -20,12 +26,40 @@ describe('isMaintenanceCategory', () => {
     expect(isMaintenanceCategory('2020 deaths')).toBe(true);
     expect(isMaintenanceCategory('Established in 1990')).toBe(true);
     expect(isMaintenanceCategory('Use dmy dates from June 2020')).toBe(true);
+    expect(isMaintenanceCategory('CS1: unfit URL')).toBe(true);
+    expect(isMaintenanceCategory('Articles containing French-language text')).toBe(true);
+    expect(isMaintenanceCategory('All stub articles')).toBe(true);
   });
 
   it('keeps topical categories', () => {
     expect(isMaintenanceCategory('Quantum Physicists')).toBe(false);
     expect(isMaintenanceCategory('Histoire')).toBe(false);
     expect(isMaintenanceCategory('Renaissance art')).toBe(false);
+    expect(isMaintenanceCategory('21st-century American male actors')).toBe(false);
+  });
+});
+
+describe('isCollectionSetCategory', () => {
+  it('allows only the curated, reviewed set titles', () => {
+    expect(isCollectionSetCategory('21st-century American Jews')).toBe(false);
+    expect(isCollectionSetCategory('American people of Irish descent')).toBe(false);
+    expect(isCollectionSetCategory('20th-century atheists')).toBe(false);
+    expect(isCollectionSetCategory('20th-century Roman Catholics')).toBe(false);
+    expect(isCollectionSetCategory('Cheeseboard of the World')).toBe(true);
+    expect(isCollectionSetCategory('Cheeses')).toBe(false);
+    expect(isCollectionSetCategory('Battles of World War II')).toBe(false);
+    expect(isCollectionSetCategory('Naval battles of World War II involving Japan')).toBe(false);
+    expect(isCollectionSetCategory('Dinosaur species')).toBe(false);
+    expect(isCollectionSetCategory('Dinosaur genera')).toBe(false);
+    expect(isCollectionSetCategory('Dinosaurs')).toBe(false);
+    expect(isCollectionSetCategory('Pantheons of the World')).toBe(true);
+    expect(isCollectionSetCategory('Roman pantheon')).toBe(false);
+    expect(isCollectionSetCategory('Science')).toBe(false);
+    expect(isCollectionSetCategory('Pantheons of the World ')).toBe(true);
+    expect(isCollectionSetCategory('Celtic pantheon')).toBe(false);
+    expect(isCollectionSetCategory('Celtic gods')).toBe(false);
+    expect(isCollectionSetCategory('Celtic goddesses')).toBe(false);
+    expect(CURATED_COLLECTION_SET_TITLES).toHaveLength(158);
   });
 });
 

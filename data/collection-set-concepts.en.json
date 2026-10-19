@@ -1,0 +1,1109 @@
+[
+  {
+    "setName": "The Silk Road Exchange",
+    "category": "History",
+    "cardCount": 35,
+    "tier": "Medium",
+    "description": "Collect the caravan cities, trade goods, travelers, and cultural crossroads that connected Asia with the Mediterranean."
+  },
+  {
+    "setName": "Scripts Before the Alphabet",
+    "category": "History",
+    "cardCount": 28,
+    "tier": "Medium",
+    "description": "Discover the ancient writing systems, inscriptions, and breakthroughs that helped people record their worlds."
+  },
+  {
+    "setName": "Dumplings Without Borders",
+    "category": "Food",
+    "cardCount": 42,
+    "tier": "Medium",
+    "description": "Collect the dumpling traditions and signature dishes found across kitchens around the world."
+  },
+  {
+    "setName": "Giants of the Ice Age",
+    "category": "Nature",
+    "cardCount": 48,
+    "tier": "Medium",
+    "description": "Meet the mammoths, ground sloths, saber-toothed cats, and other megafauna that roamed the Pleistocene."
+  },
+  {
+    "setName": "The First Codebreakers",
+    "category": "Science",
+    "cardCount": 32,
+    "tier": "Medium",
+    "description": "Collect the mathematicians, machines, and landmark ideas that laid the foundations of modern computing."
+  },
+  {
+    "setName": "Fire Beneath the Pacific",
+    "category": "Geography",
+    "cardCount": 84,
+    "tier": "Large",
+    "description": "Explore the volcanoes, island arcs, and geological landmarks shaped by the Pacific Ring of Fire."
+  },
+  {
+    "setName": "Light from the Living Deep",
+    "category": "Nature",
+    "cardCount": 76,
+    "tier": "Large",
+    "description": "Find the glowing creatures, fungi, and microorganisms that produce light in nature."
+  },
+  {
+    "setName": "Sovereign Nations of Earth",
+    "category": "Geography",
+    "cardCount": 195,
+    "tier": "Large",
+    "description": "Collect the world's sovereign states and discover the places, flags, and histories that distinguish them."
+  },
+  {
+    "setName": "The Periodic Table",
+    "category": "Science",
+    "cardCount": 118,
+    "tier": "Large",
+    "description": "Complete the elemental roster, from hydrogen and helium to the heaviest synthesized elements."
+  },
+  {
+    "setName": "Inventions That Changed Everything",
+    "category": "Science",
+    "cardCount": 320,
+    "tier": "Apex",
+    "description": "Trace humanity's inventive leaps through the devices, techniques, and ideas that transformed daily life."
+  },
+  {
+    "setName": "Bronze Age Treasures",
+    "category": "History",
+    "cardCount": 42,
+    "tier": "Medium",
+    "description": "Collect the artifacts, kingdoms, and innovations that defined the Bronze Age across the ancient world."
+  },
+  {
+    "setName": "Revolutions in the Streets",
+    "category": "History",
+    "cardCount": 38,
+    "tier": "Medium",
+    "description": "Follow the uprisings, leaders, and turning points that reshaped societies through popular revolution."
+  },
+  {
+    "setName": "Queens Who Wore the Crown",
+    "category": "History",
+    "cardCount": 45,
+    "tier": "Medium",
+    "description": "Meet the queens and empresses whose rule changed the course of their kingdoms."
+  },
+  {
+    "setName": "Cities Lost and Found",
+    "category": "History",
+    "cardCount": 30,
+    "tier": "Medium",
+    "description": "Explore ancient cities rediscovered through archaeology, excavation, and the clues they left behind."
+  },
+  {
+    "setName": "The River's Edge",
+    "category": "Geography",
+    "cardCount": 32,
+    "tier": "Medium",
+    "description": "Discover the vast river deltas where waterways meet the sea and shape distinctive landscapes."
+  },
+  {
+    "setName": "Islands at the Edge",
+    "category": "Geography",
+    "cardCount": 45,
+    "tier": "Medium",
+    "description": "Collect remote islands known for their striking geography, wildlife, and human stories."
+  },
+  {
+    "setName": "Cities Above the Clouds",
+    "category": "Geography",
+    "cardCount": 24,
+    "tier": "Medium",
+    "description": "Visit high-altitude cities where daily life unfolds among mountains and thin air."
+  },
+  {
+    "setName": "The Fermentation Lab",
+    "category": "Food",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Collect fermented foods and the microbes, techniques, and traditions behind their distinctive flavors."
+  },
+  {
+    "setName": "Spice Route Pantry",
+    "category": "Food",
+    "cardCount": 35,
+    "tier": "Medium",
+    "description": "Travel through the history and flavor of spices that moved between kitchens and continents."
+  },
+  {
+    "setName": "World's Great Noodle Bowls",
+    "category": "Food",
+    "cardCount": 44,
+    "tier": "Medium",
+    "description": "Sample beloved noodle dishes, their signature ingredients, and the traditions that bring them to the table."
+  },
+  {
+    "setName": "The Breadmakers' Atlas",
+    "category": "Food",
+    "cardCount": 28,
+    "tier": "Medium",
+    "description": "Explore breads and baking traditions shaped by local grains, ovens, and techniques."
+  },
+  {
+    "setName": "Masters of Camouflage",
+    "category": "Nature",
+    "cardCount": 46,
+    "tier": "Medium",
+    "description": "Find animals that blend into their surroundings through color, shape, or clever behavior."
+  },
+  {
+    "setName": "Giants of the Deep",
+    "category": "Nature",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Meet the enormous animals that roam the ocean's depths, from giant squid to deep-diving whales."
+  },
+  {
+    "setName": "Pollinators at Work",
+    "category": "Nature",
+    "cardCount": 36,
+    "tier": "Medium",
+    "description": "Collect the insects, birds, and other animals that carry pollen and help ecosystems reproduce."
+  },
+  {
+    "setName": "Desert Survivors",
+    "category": "Nature",
+    "cardCount": 42,
+    "tier": "Medium",
+    "description": "Discover the plants and animals adapted to life with extreme heat and scarce water."
+  },
+  {
+    "setName": "Founders of Modern Physics",
+    "category": "Science",
+    "cardCount": 48,
+    "tier": "Medium",
+    "description": "Meet the scientists whose theories and experiments transformed our understanding of matter, energy, and space."
+  },
+  {
+    "setName": "The Race to the Moon",
+    "category": "Science",
+    "cardCount": 35,
+    "tier": "Medium",
+    "description": "Relive the missions, engineers, astronauts, and milestones that carried humans to the Moon."
+  },
+  {
+    "setName": "Mathematics in Motion",
+    "category": "Science",
+    "cardCount": 30,
+    "tier": "Medium",
+    "description": "Explore the equations, mathematicians, and surprising patterns that explain motion and change."
+  },
+  {
+    "setName": "The Elements of Flight",
+    "category": "Science",
+    "cardCount": 26,
+    "tier": "Medium",
+    "description": "Trace the people, aircraft, and discoveries that turned the dream of flight into reality."
+  },
+  {
+    "setName": "Ink and Brush Masters",
+    "category": "Culture",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Collect influential calligraphers, painters, and works from traditions built around ink and brush."
+  },
+  {
+    "setName": "The Golden Age of Animation",
+    "category": "Culture",
+    "cardCount": 45,
+    "tier": "Medium",
+    "description": "Explore the studios, artists, characters, and films that made animation a global art form."
+  },
+  {
+    "setName": "Masks, Myths, and Carnival",
+    "category": "Culture",
+    "cardCount": 36,
+    "tier": "Medium",
+    "description": "Discover masked celebrations and the characters, costumes, and traditions that animate them."
+  },
+  {
+    "setName": "Maps That Moved the World",
+    "category": "History",
+    "cardCount": 32,
+    "tier": "Medium",
+    "description": "Follow the cartographers and landmark maps that changed how people understood and navigated the world."
+  },
+  {
+    "setName": "Guardians of the Ancient Forest",
+    "category": "Nature",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Meet remarkable old-growth forests and the species and communities that depend on them."
+  },
+  {
+    "setName": "Passes Through the Peaks",
+    "category": "Geography",
+    "cardCount": 33,
+    "tier": "Medium",
+    "description": "Cross famous mountain passes that have linked regions, challenged travelers, and shaped history."
+  },
+  {
+    "setName": "Empires of the Steppe",
+    "category": "History",
+    "cardCount": 78,
+    "tier": "Large",
+    "description": "Trace the nomadic peoples, leaders, and empires that rose across the Eurasian grasslands."
+  },
+  {
+    "setName": "The Long Road to Abolition",
+    "category": "History",
+    "cardCount": 62,
+    "tier": "Large",
+    "description": "Collect the reformers, resistance movements, laws, and events that challenged slavery across history."
+  },
+  {
+    "setName": "The Age of Exploration",
+    "category": "History",
+    "cardCount": 120,
+    "tier": "Large",
+    "description": "Follow the voyages, navigators, ships, and encounters that connected distant parts of the world."
+  },
+  {
+    "setName": "Beyond the Last Ice",
+    "category": "Geography",
+    "cardCount": 70,
+    "tier": "Large",
+    "description": "Explore polar landscapes, research stations, expeditions, and the people who ventured into Earth's coldest regions."
+  },
+  {
+    "setName": "Inland Seas and Great Lakes",
+    "category": "Geography",
+    "cardCount": 58,
+    "tier": "Large",
+    "description": "Sail through the world's great lakes and inland seas, from their shorelines to the communities they connect."
+  },
+  {
+    "setName": "Canyons of the World",
+    "category": "Geography",
+    "cardCount": 82,
+    "tier": "Large",
+    "description": "Discover dramatic canyons carved by rivers, glaciers, and time across Earth's continents."
+  },
+  {
+    "setName": "Megacities After Dark",
+    "category": "Geography",
+    "cardCount": 135,
+    "tier": "Large",
+    "description": "Explore the world's largest cities through their skylines, neighborhoods, transit, and nighttime landmarks."
+  },
+  {
+    "setName": "The Coffee Origin Trail",
+    "category": "Food",
+    "cardCount": 68,
+    "tier": "Large",
+    "description": "Trace coffee from its origins and growing regions to the drinks and traditions enjoyed around the world."
+  },
+  {
+    "setName": "Ancient Grains, New Tables",
+    "category": "Food",
+    "cardCount": 72,
+    "tier": "Large",
+    "description": "Collect the grains, crops, and foodways that have sustained communities from antiquity to today."
+  },
+  {
+    "setName": "Sweet Traditions",
+    "category": "Food",
+    "cardCount": 94,
+    "tier": "Large",
+    "description": "Discover confections and desserts whose ingredients and rituals make them enduring cultural favorites."
+  },
+  {
+    "setName": "Wings Across Continents",
+    "category": "Nature",
+    "cardCount": 115,
+    "tier": "Large",
+    "description": "Follow migratory birds, their remarkable routes, and the habitats they rely on throughout the year."
+  },
+  {
+    "setName": "Coral Kingdoms",
+    "category": "Nature",
+    "cardCount": 90,
+    "tier": "Large",
+    "description": "Explore coral reefs, their builders, and the extraordinary variety of life supported by these ecosystems."
+  },
+  {
+    "setName": "Branches of the Primate Family",
+    "category": "Nature",
+    "cardCount": 98,
+    "tier": "Large",
+    "description": "Meet primates across the family tree, from lemurs and monkeys to apes and humans' closest relatives."
+  },
+  {
+    "setName": "The Quantum Revolution",
+    "category": "Science",
+    "cardCount": 74,
+    "tier": "Large",
+    "description": "Collect the theories, experiments, and physicists behind the discoveries that reshaped modern science."
+  },
+  {
+    "setName": "The Genome Quest",
+    "category": "Science",
+    "cardCount": 64,
+    "tier": "Large",
+    "description": "Follow the scientists, technologies, and breakthroughs that revealed how genetic information works."
+  },
+  {
+    "setName": "Architects of the Modern Skyline",
+    "category": "Culture",
+    "cardCount": 125,
+    "tier": "Large",
+    "description": "Collect architects, landmark buildings, and bold designs that have transformed modern cities."
+  },
+  {
+    "setName": "Voices of the Jazz Age",
+    "category": "Culture",
+    "cardCount": 86,
+    "tier": "Large",
+    "description": "Meet the musicians, recordings, venues, and innovations that shaped jazz across its defining eras."
+  },
+  {
+    "setName": "The World's Great Rivers",
+    "category": "Geography",
+    "cardCount": 280,
+    "tier": "Apex",
+    "description": "Journey along major rivers and discover their tributaries, landmarks, ecosystems, and role in human life."
+  },
+  {
+    "setName": "The Global Chocolate Trail",
+    "category": "Food",
+    "cardCount": 240,
+    "tier": "Apex",
+    "description": "Explore cacao's history and cultivation alongside the makers, desserts, and traditions built around chocolate."
+  },
+  {
+    "setName": "The Mammal Atlas",
+    "category": "Nature",
+    "cardCount": 720,
+    "tier": "Apex",
+    "description": "Build a sweeping collection of mammals, spanning familiar species, rare survivors, and major branches of the family tree."
+  },
+  {
+    "setName": "A Universe of Astronomical Objects",
+    "category": "Science",
+    "cardCount": 1000,
+    "tier": "Apex",
+    "description": "Chart the stars, planets, moons, galaxies, and other celestial objects that fill the observable universe."
+  },
+  {
+    "setName": "Legends of the Silver Screen",
+    "category": "Culture",
+    "cardCount": 320,
+    "tier": "Apex",
+    "description": "Collect landmark films, celebrated performers, visionary directors, and the moments that shaped cinema."
+  },
+  {
+    "setName": "Dynasties That Shaped the World",
+    "category": "History",
+    "cardCount": 260,
+    "tier": "Apex",
+    "description": "Trace ruling houses across centuries through their founders, heirs, rivalries, and lasting legacies."
+  },
+  {
+    "setName": "The Living Language Map",
+    "category": "Culture",
+    "cardCount": 650,
+    "tier": "Apex",
+    "description": "Explore the world's languages through their families, writing systems, evolution, and communities of speakers."
+  },
+  {
+    "setName": "Phalanx and Chariot",
+    "category": "History",
+    "cardCount": 38,
+    "tier": "Medium",
+    "description": "Collect the armies, weapons, commanders, and tactics that defined warfare in the ancient world."
+  },
+  {
+    "setName": "Treaties That Held the Peace",
+    "category": "History",
+    "cardCount": 34,
+    "tier": "Medium",
+    "description": "Discover the landmark treaties and alliances that ended conflicts or reshaped relations between powers."
+  },
+  {
+    "setName": "Voices of the Suffrage March",
+    "category": "History",
+    "cardCount": 45,
+    "tier": "Medium",
+    "description": "Meet the campaigners, organizations, and landmark moments in movements for women's right to vote."
+  },
+  {
+    "setName": "The Rosetta Stone Enigma",
+    "category": "History",
+    "cardCount": 25,
+    "tier": "Medium",
+    "description": "Follow the artifacts, scholars, and breakthroughs that unlocked the secrets of ancient writing."
+  },
+  {
+    "setName": "Faultlines of the Living Earth",
+    "category": "Geography",
+    "cardCount": 30,
+    "tier": "Medium",
+    "description": "Explore the major geological fault systems where the shifting crust shapes Earth's surface."
+  },
+  {
+    "setName": "Straits and Sea Gates",
+    "category": "Geography",
+    "cardCount": 42,
+    "tier": "Medium",
+    "description": "Chart the narrow waterways that connect seas, steer global travel, and shape strategic history."
+  },
+  {
+    "setName": "Coastlines in Motion",
+    "category": "Geography",
+    "cardCount": 36,
+    "tier": "Medium",
+    "description": "Discover the cliffs, spits, lagoons, and other coastal formations sculpted by land and sea."
+  },
+  {
+    "setName": "Night Market After Dark",
+    "category": "Food",
+    "cardCount": 48,
+    "tier": "Medium",
+    "description": "Sample the sizzling snacks, signature stalls, and street-food favorites of night markets around the world."
+  },
+  {
+    "setName": "Comfort on a Plate",
+    "category": "Food",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Collect the familiar, satisfying dishes people turn to for a taste of home."
+  },
+  {
+    "setName": "Pickled, Cured, Preserved",
+    "category": "Food",
+    "cardCount": 37,
+    "tier": "Medium",
+    "description": "Explore the foods and age-old techniques that keep harvests and flavors lasting longer."
+  },
+  {
+    "setName": "The Great Tea Table",
+    "category": "Food",
+    "cardCount": 35,
+    "tier": "Medium",
+    "description": "Discover celebrated teas, tea traditions, and the leaves and rituals behind each cup."
+  },
+  {
+    "setName": "Apex Predators",
+    "category": "Nature",
+    "cardCount": 45,
+    "tier": "Medium",
+    "description": "Meet formidable hunters at the top of their food webs, from ocean depths to mountain peaks."
+  },
+  {
+    "setName": "Living Fossils",
+    "category": "Nature",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Find living species whose ancient lineages preserve clues to life in Earth's distant past."
+  },
+  {
+    "setName": "Masters of Mimicry",
+    "category": "Nature",
+    "cardCount": 34,
+    "tier": "Medium",
+    "description": "Collect animals that imitate other species, objects, or signals to survive and thrive."
+  },
+  {
+    "setName": "Plants with Superpowers",
+    "category": "Nature",
+    "cardCount": 30,
+    "tier": "Medium",
+    "description": "Meet remarkable plants with unusual defenses, survival strategies, and adaptations."
+  },
+  {
+    "setName": "The Particle Zoo",
+    "category": "Science",
+    "cardCount": 35,
+    "tier": "Medium",
+    "description": "Explore the fundamental particles and discoveries that reveal what matter is made of."
+  },
+  {
+    "setName": "Medical Breakthroughs",
+    "category": "Science",
+    "cardCount": 50,
+    "tier": "Medium",
+    "description": "Collect the discoveries, treatments, and pioneers that transformed modern medicine."
+  },
+  {
+    "setName": "Robots Before Science Fiction",
+    "category": "Science",
+    "cardCount": 30,
+    "tier": "Medium",
+    "description": "Trace real-world automata and early robots that brought mechanical life closer to reality."
+  },
+  {
+    "setName": "The Art of the Observatory",
+    "category": "Science",
+    "cardCount": 28,
+    "tier": "Medium",
+    "description": "Visit landmark observatories and meet the instruments and astronomers that opened new windows on the cosmos."
+  },
+  {
+    "setName": "Guardians of Olympus",
+    "category": "Culture",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Collect the Greek gods, heroes, creatures, and legendary places of Mount Olympus and its myths."
+  },
+  {
+    "setName": "Cryptids from Campfire Tales",
+    "category": "Culture",
+    "cardCount": 48,
+    "tier": "Medium",
+    "description": "Track legendary creatures whose stories have traveled through folklore, sightings, and local legend."
+  },
+  {
+    "setName": "Electric Dreams: Psychedelic Sounds",
+    "category": "Culture",
+    "cardCount": 32,
+    "tier": "Medium",
+    "description": "Explore the musicians, albums, and experiments that gave psychedelic music its distinctive sound."
+  },
+  {
+    "setName": "Gothic Revival",
+    "category": "Culture",
+    "cardCount": 35,
+    "tier": "Medium",
+    "description": "Discover the buildings, architects, and design details that revived medieval Gothic style."
+  },
+  {
+    "setName": "Puppets Take the Stage",
+    "category": "Culture",
+    "cardCount": 28,
+    "tier": "Medium",
+    "description": "Meet puppetry traditions, celebrated performers, and the characters brought to life onstage."
+  },
+  {
+    "setName": "Oracles and Prophecies",
+    "category": "Culture",
+    "cardCount": 38,
+    "tier": "Medium",
+    "description": "Explore the famous seers, sacred sites, and predictions that shaped stories and decisions across cultures."
+  },
+  {
+    "setName": "Siegecraft and Strongholds",
+    "category": "History",
+    "cardCount": 120,
+    "tier": "Large",
+    "description": "Collect the fortresses, siege engines, commanders, and tactics used to attack and defend walled cities."
+  },
+  {
+    "setName": "The Age of Piracy",
+    "category": "History",
+    "cardCount": 82,
+    "tier": "Large",
+    "description": "Sail through the lives, ships, hideouts, and legends of pirates and privateers."
+  },
+  {
+    "setName": "Spies, Codes, and Double Agents",
+    "category": "History",
+    "cardCount": 96,
+    "tier": "Large",
+    "description": "Uncover espionage networks, secret identities, codebreakers, and covert operations from history."
+  },
+  {
+    "setName": "Wonders Beneath the Surface",
+    "category": "Geography",
+    "cardCount": 155,
+    "tier": "Large",
+    "description": "Explore the caves, sinkholes, underground rivers, and vast karst landscapes hidden below ground."
+  },
+  {
+    "setName": "The World's Great Waterfalls",
+    "category": "Geography",
+    "cardCount": 76,
+    "tier": "Large",
+    "description": "Visit dramatic waterfalls and the rivers, landscapes, and landmarks surrounding them."
+  },
+  {
+    "setName": "Living on the Edge",
+    "category": "Geography",
+    "cardCount": 108,
+    "tier": "Large",
+    "description": "Discover Earth's most extreme inhabited places, from high plateaus to remote settlements."
+  },
+  {
+    "setName": "Fire and Smoke: The Barbecue Trail",
+    "category": "Food",
+    "cardCount": 92,
+    "tier": "Large",
+    "description": "Explore barbecue styles, smoked specialties, cooking techniques, and the traditions built around the grill."
+  },
+  {
+    "setName": "Chefs Who Changed the Menu",
+    "category": "Food",
+    "cardCount": 84,
+    "tier": "Large",
+    "description": "Meet influential chefs whose techniques, restaurants, and ideas changed how people cook and eat."
+  },
+  {
+    "setName": "The World's Great Tea Traditions",
+    "category": "Food",
+    "cardCount": 68,
+    "tier": "Large",
+    "description": "Collect the ceremonies, customs, teahouses, and historic moments that made tea a global ritual."
+  },
+  {
+    "setName": "The Great Migration",
+    "category": "Nature",
+    "cardCount": 118,
+    "tier": "Large",
+    "description": "Follow spectacular animal migrations and the routes connecting their seasonal feeding and breeding grounds."
+  },
+  {
+    "setName": "Venom and Toxin",
+    "category": "Nature",
+    "cardCount": 105,
+    "tier": "Large",
+    "description": "Discover venomous and poisonous species and the remarkable chemistry they use to defend or hunt."
+  },
+  {
+    "setName": "Botanical Extremes",
+    "category": "Nature",
+    "cardCount": 88,
+    "tier": "Large",
+    "description": "Explore plants with extraordinary size, age, shape, or adaptations to harsh environments."
+  },
+  {
+    "setName": "The Vaccine Breakthroughs",
+    "category": "Science",
+    "cardCount": 75,
+    "tier": "Large",
+    "description": "Trace the vaccines, researchers, and public-health campaigns that changed the fight against infectious disease."
+  },
+  {
+    "setName": "Signals from Space",
+    "category": "Science",
+    "cardCount": 112,
+    "tier": "Large",
+    "description": "Explore radio telescopes, signal searches, observatories, and the quest to detect distant worlds."
+  },
+  {
+    "setName": "The Grand Tour of Opera",
+    "category": "Culture",
+    "cardCount": 78,
+    "tier": "Large",
+    "description": "Collect landmark operas, composers, performers, and theaters that brought the art form to life."
+  },
+  {
+    "setName": "The Warrior's Code",
+    "category": "Culture",
+    "cardCount": 90,
+    "tier": "Large",
+    "description": "Explore warrior traditions through their codes, training, weapons, schools, and legendary figures."
+  },
+  {
+    "setName": "The World's Great Bridges",
+    "category": "Geography",
+    "cardCount": 132,
+    "tier": "Large",
+    "description": "Cross celebrated bridges and discover the engineering feats and landmarks that connect distant shores."
+  },
+  {
+    "setName": "The Industrial Age",
+    "category": "History",
+    "cardCount": 450,
+    "tier": "Apex",
+    "description": "Trace the factories, machines, labor movements, and urban changes that reshaped life in the industrial era."
+  },
+  {
+    "setName": "World Beneath Our Feet",
+    "category": "Geography",
+    "cardCount": 300,
+    "tier": "Apex",
+    "description": "Build a collection of Earth's underground wonders, from cave systems and sinkholes to subterranean rivers and cities."
+  },
+  {
+    "setName": "Cheeseboard of the World",
+    "category": "Food",
+    "cardCount": 260,
+    "tier": "Apex",
+    "description": "Collect cheeses, styles, makers, and traditions from the world's rich cheesemaking heritage."
+  },
+  {
+    "setName": "Green Planet: The Plant Kingdom",
+    "category": "Nature",
+    "cardCount": 1000,
+    "tier": "Apex",
+    "description": "Explore the plant kingdom through its major groups, remarkable species, habitats, and evolutionary history."
+  },
+  {
+    "setName": "Inside the Human Body",
+    "category": "Science",
+    "cardCount": 280,
+    "tier": "Apex",
+    "description": "Map the organs, tissues, systems, and discoveries that reveal how the human body works."
+  },
+  {
+    "setName": "Pantheons of the World",
+    "category": "Culture",
+    "cardCount": 700,
+    "tier": "Apex",
+    "description": "Collect the deities, sacred stories, and mythic realms that form religious pantheons across cultures."
+  },
+  {
+    "setName": "Soundtrack of the World",
+    "category": "Culture",
+    "cardCount": 350,
+    "tier": "Apex",
+    "description": "Explore musical genres, instruments, performers, and recordings that carry distinct sounds across generations."
+  },
+  {
+    "setName": "Lawgivers of the Ancient World",
+    "category": "History",
+    "cardCount": 36,
+    "tier": "Medium",
+    "description": "Collect the early law codes, lawmakers, and landmark legal ideas that shaped ancient societies."
+  },
+  {
+    "setName": "Sea Battles of Legend",
+    "category": "History",
+    "cardCount": 48,
+    "tier": "Medium",
+    "description": "Relive famous naval engagements through the commanders, fleets, and turning points that decided them."
+  },
+  {
+    "setName": "Envoys at the World's Crossroads",
+    "category": "History",
+    "cardCount": 30,
+    "tier": "Medium",
+    "description": "Meet the diplomats and emissaries who crossed borders to negotiate, gather intelligence, and avert conflict."
+  },
+  {
+    "setName": "Forbidden Books and Secret Libraries",
+    "category": "History",
+    "cardCount": 42,
+    "tier": "Medium",
+    "description": "Explore banned works, hidden collections, and the people who risked preserving ideas."
+  },
+  {
+    "setName": "Oases of the Open Desert",
+    "category": "Geography",
+    "cardCount": 34,
+    "tier": "Medium",
+    "description": "Discover desert oases, their remarkable water sources, and the communities that grew around them."
+  },
+  {
+    "setName": "Peninsulas at the World's Edge",
+    "category": "Geography",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Explore distinctive peninsulas and the seas, cultures, and landscapes that define their shores."
+  },
+  {
+    "setName": "Worlds on the High Plateau",
+    "category": "Geography",
+    "cardCount": 32,
+    "tier": "Medium",
+    "description": "Visit Earth's great plateaus and discover the unusual climates and landscapes found at elevation."
+  },
+  {
+    "setName": "Into the Ocean Trenches",
+    "category": "Geography",
+    "cardCount": 44,
+    "tier": "Medium",
+    "description": "Descend into deep ocean trenches and explore the dramatic geography of Earth's seafloor."
+  },
+  {
+    "setName": "Sauces with a Story",
+    "category": "Food",
+    "cardCount": 42,
+    "tier": "Medium",
+    "description": "Collect iconic sauces and the ingredients, techniques, and traditions behind their distinctive flavors."
+  },
+  {
+    "setName": "Feast of the Festival",
+    "category": "Food",
+    "cardCount": 38,
+    "tier": "Medium",
+    "description": "Sample the celebratory dishes and food traditions served at festivals around the world."
+  },
+  {
+    "setName": "The Citrus Table",
+    "category": "Food",
+    "cardCount": 30,
+    "tier": "Medium",
+    "description": "Discover citrus fruits, classic preparations, and the flavors they bring to cuisines across the globe."
+  },
+  {
+    "setName": "Rice: Fields to Feasts",
+    "category": "Food",
+    "cardCount": 46,
+    "tier": "Medium",
+    "description": "Follow rice from cultivation to the staple dishes and food traditions built around it."
+  },
+  {
+    "setName": "Extremophiles of the Abyss",
+    "category": "Nature",
+    "cardCount": 48,
+    "tier": "Medium",
+    "description": "Meet deep-sea organisms that thrive in crushing pressure, darkness, and other extreme conditions."
+  },
+  {
+    "setName": "Nature's Master Builders",
+    "category": "Nature",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Discover the animals that engineer their surroundings, from intricate nests to vast dams and reefs."
+  },
+  {
+    "setName": "The Art of Regrowth",
+    "category": "Nature",
+    "cardCount": 34,
+    "tier": "Medium",
+    "description": "Explore species that regrow limbs, repair tissues, or rebuild parts of their bodies."
+  },
+  {
+    "setName": "Life Between the Tides",
+    "category": "Nature",
+    "cardCount": 42,
+    "tier": "Medium",
+    "description": "Find the creatures and habitats that endure the changing conditions of the intertidal zone."
+  },
+  {
+    "setName": "Experiments That Changed Everything",
+    "category": "Science",
+    "cardCount": 48,
+    "tier": "Medium",
+    "description": "Revisit landmark experiments and the scientists whose evidence changed how we understand nature."
+  },
+  {
+    "setName": "The Keepers of Time",
+    "category": "Science",
+    "cardCount": 36,
+    "tier": "Medium",
+    "description": "Collect the clocks, calendars, inventions, and discoveries people used to measure time."
+  },
+  {
+    "setName": "Antibiotics: The Microbe Wars",
+    "category": "Science",
+    "cardCount": 40,
+    "tier": "Medium",
+    "description": "Trace the antibiotics, researchers, and microbes that transformed the treatment of infection."
+  },
+  {
+    "setName": "The Science of Sound",
+    "category": "Science",
+    "cardCount": 28,
+    "tier": "Medium",
+    "description": "Explore sound waves, acoustics, and the experiments that reveal how hearing and sound work."
+  },
+  {
+    "setName": "Baroque Splendor",
+    "category": "Culture",
+    "cardCount": 44,
+    "tier": "Medium",
+    "description": "Collect the artists, composers, architecture, and masterpieces of the dramatic Baroque era."
+  },
+  {
+    "setName": "The Trickster's Handbook",
+    "category": "Culture",
+    "cardCount": 48,
+    "tier": "Medium",
+    "description": "Meet clever trickster figures whose pranks and reversals appear in folklore across cultures."
+  },
+  {
+    "setName": "The Art of the Poster",
+    "category": "Culture",
+    "cardCount": 34,
+    "tier": "Medium",
+    "description": "Explore influential posters, designers, and visual styles that turned public walls into galleries."
+  },
+  {
+    "setName": "The Haunted Road",
+    "category": "Culture",
+    "cardCount": 32,
+    "tier": "Medium",
+    "description": "Discover ghost stories, haunted places, and supernatural figures rooted in folklore and legend."
+  },
+  {
+    "setName": "Libraries That Changed the World",
+    "category": "Culture",
+    "cardCount": 46,
+    "tier": "Medium",
+    "description": "Visit celebrated libraries and collections that preserved knowledge and opened it to new generations."
+  },
+  {
+    "setName": "Fleets of the Age of Sail",
+    "category": "History",
+    "cardCount": 115,
+    "tier": "Large",
+    "description": "Collect the ships, naval powers, and maritime innovations that ruled the oceans under sail."
+  },
+  {
+    "setName": "The Rise of Democracy",
+    "category": "History",
+    "cardCount": 84,
+    "tier": "Large",
+    "description": "Trace the institutions, thinkers, and political struggles that expanded representative government."
+  },
+  {
+    "setName": "Peoples on the Move",
+    "category": "History",
+    "cardCount": 96,
+    "tier": "Large",
+    "description": "Follow major migrations and the communities, journeys, and historical changes they set in motion."
+  },
+  {
+    "setName": "The World's Geographic Extremes",
+    "category": "Geography",
+    "cardCount": 125,
+    "tier": "Large",
+    "description": "Visit record-setting places, from remote poles and deepest points to Earth's highest and lowest landscapes."
+  },
+  {
+    "setName": "Capes, Headlands, and Great Points",
+    "category": "Geography",
+    "cardCount": 72,
+    "tier": "Large",
+    "description": "Chart the headlands and capes that mark coastlines, guide navigation, and shape maritime history."
+  },
+  {
+    "setName": "The Borderlands",
+    "category": "Geography",
+    "cardCount": 108,
+    "tier": "Large",
+    "description": "Explore remarkable frontier regions where landscapes, languages, and neighboring societies meet."
+  },
+  {
+    "setName": "The Global Pantry of Pulses",
+    "category": "Food",
+    "cardCount": 82,
+    "tier": "Large",
+    "description": "Discover beans, lentils, peas, and other pulses that nourish cuisines and farming traditions worldwide."
+  },
+  {
+    "setName": "Seafood on the Table",
+    "category": "Food",
+    "cardCount": 94,
+    "tier": "Large",
+    "description": "Collect celebrated seafood dishes, ingredients, and culinary traditions shaped by life near the water."
+  },
+  {
+    "setName": "The Art of the Feast",
+    "category": "Food",
+    "cardCount": 68,
+    "tier": "Large",
+    "description": "Explore grand feasts and banquet traditions through their dishes, rituals, and historic occasions."
+  },
+  {
+    "setName": "The Fungal Kingdom",
+    "category": "Nature",
+    "cardCount": 140,
+    "tier": "Large",
+    "description": "Explore fungi across their many forms, from mushrooms and molds to yeasts and giant mycelial networks."
+  },
+  {
+    "setName": "Reptilian Dynasties",
+    "category": "Nature",
+    "cardCount": 118,
+    "tier": "Large",
+    "description": "Meet reptiles across the globe, from crocodilians and turtles to lizards and snakes."
+  },
+  {
+    "setName": "Life in the Canopy",
+    "category": "Nature",
+    "cardCount": 76,
+    "tier": "Large",
+    "description": "Discover the animals and plants that make their homes high among the branches of forest canopies."
+  },
+  {
+    "setName": "Weather Watchers",
+    "category": "Science",
+    "cardCount": 132,
+    "tier": "Large",
+    "description": "Collect the instruments, forecasting breakthroughs, and scientists that help explain and predict weather."
+  },
+  {
+    "setName": "Materials That Made the Modern World",
+    "category": "Science",
+    "cardCount": 105,
+    "tier": "Large",
+    "description": "Trace the materials and discoveries that enabled new technologies, buildings, and everyday objects."
+  },
+  {
+    "setName": "The Anatomy of Discovery",
+    "category": "Science",
+    "cardCount": 88,
+    "tier": "Large",
+    "description": "Explore landmark anatomical discoveries, the investigators behind them, and how they changed medical knowledge."
+  },
+  {
+    "setName": "Art Deco: The Modern Age in Style",
+    "category": "Culture",
+    "cardCount": 120,
+    "tier": "Large",
+    "description": "Collect Art Deco buildings, designers, objects, and visual motifs from the style's international heyday."
+  },
+  {
+    "setName": "The World's Great Puppetry Traditions",
+    "category": "Culture",
+    "cardCount": 75,
+    "tier": "Large",
+    "description": "Explore distinctive puppetry forms, celebrated companies, and the stories they bring to the stage."
+  },
+  {
+    "setName": "Crafted by Hand",
+    "category": "Culture",
+    "cardCount": 98,
+    "tier": "Large",
+    "description": "Discover master crafts, iconic handmade objects, and techniques passed between generations."
+  },
+  {
+    "setName": "The Great Legal Traditions",
+    "category": "History",
+    "cardCount": 320,
+    "tier": "Apex",
+    "description": "Trace the world's major legal traditions through their institutions, landmark principles, and lasting influence."
+  },
+  {
+    "setName": "Sands Across the World",
+    "category": "Geography",
+    "cardCount": 360,
+    "tier": "Apex",
+    "description": "Explore Earth's great deserts through their landscapes, geological features, ecosystems, and human history."
+  },
+  {
+    "setName": "A World of Fruit",
+    "category": "Food",
+    "cardCount": 260,
+    "tier": "Apex",
+    "description": "Collect fruits from around the globe, from familiar staples to unusual species and the dishes made with them."
+  },
+  {
+    "setName": "The Invertebrate Universe",
+    "category": "Nature",
+    "cardCount": 1000,
+    "tier": "Apex",
+    "description": "Explore the immense diversity of animals without backbones, from insects and mollusks to corals and spiders."
+  },
+  {
+    "setName": "Earth's Climate Record",
+    "category": "Science",
+    "cardCount": 280,
+    "tier": "Apex",
+    "description": "Uncover Earth's changing climate through ice ages, ancient atmospheres, climate evidence, and key scientific discoveries."
+  },
+  {
+    "setName": "Theatre Without Borders",
+    "category": "Culture",
+    "cardCount": 420,
+    "tier": "Apex",
+    "description": "Build a world-spanning collection of theatrical forms, playwrights, landmark productions, and celebrated stages."
+  },
+  {
+    "setName": "The Atlas of Human Rights",
+    "category": "History",
+    "cardCount": 500,
+    "tier": "Apex",
+    "description": "Follow the people, movements, documents, and institutions that shaped the global struggle for human rights."
+  }
+]
+
