@@ -2,12 +2,11 @@ import {
   STANDARD_BOOSTER_CARD_COUNT,
   STANDARD_BOOSTER_DEFINITION,
   OFFICIAL_DROP_WEIGHTS,
-  PACKS,
   totalWeight,
   getPack,
 } from '@/lib/packs';
 import { TIER_LIMITS } from '@/lib/pro';
-import { CORE_THEMED_PACKS, featuredTheme } from '@/lib/packs/themed';
+import { CORE_THEMED_PACKS } from '@/lib/packs/themed';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
 import { PackShowcase } from '@/components/pack-carousel';
@@ -41,18 +40,7 @@ function oddsTable(
   };
 }
 
-export default async function PackPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const params = await searchParams;
-  const requested = Array.isArray(params['packId']) ? params['packId'][0] : params['packId'];
-
-  // Unknown ids fall back to the free stage instead of 404-ing, so a stale
-  // bookmark still shows something useful.
-  const initialPackId = PACKS.some((pack) => pack.id === requested) ? requested! : null;
-
+export default async function PackPage() {
   const officialTotal = totalWeight(OFFICIAL_DROP_WEIGHTS);
   const premium = getPack('encyclopedic-vault');
   const tables: OddsTable[] = [
@@ -62,16 +50,6 @@ export default async function PackPage({
       TIER_LIMITS.PRO.proDailyPackSize,
       (tier) => (premium.weights[tier] / totalWeight(premium.weights)) * 100,
       'Available once every 24 hours with an active PRO membership.',
-    ),
-    ...PACKS.map((pack) =>
-      oddsTable(
-        pack.id,
-        pack.name,
-        pack.cardCount,
-        (tier) =>
-          pack.weights[tier] <= 0 ? 0 : (pack.weights[tier] / totalWeight(pack.weights)) * 100,
-        null,
-      ),
     ),
     oddsTable(
       STANDARD_BOOSTER_DEFINITION.id,
@@ -85,7 +63,7 @@ export default async function PackPage({
   /*
    * No pack is opened here.
    *
-   * Openings are server-side (`POST /api/packs/purchase` for paid packs,
+   * Openings are server-side (`POST /api/packs/open-themed` for themed packs,
    * `POST /api/packs/open-free` for the stockpiled free booster), and the
    * client drives them from the stage panels. That also means this page no
    * longer needs the catalogue at all, so it renders instantly instead of
@@ -125,12 +103,7 @@ export default async function PackPage({
 
         {/* -------------------------------------------------- Stage + carousel */}
         <div className="relative flex flex-1 flex-col px-4 pb-3 pt-2 sm:px-6 sm:pb-4 sm:pt-3">
-          <PackShowcase
-            packs={PACKS}
-            themes={CORE_THEMED_PACKS}
-            featured={featuredTheme(Date.now())}
-            initialPackId={initialPackId}
-          />
+          <PackShowcase themes={CORE_THEMED_PACKS} />
         </div>
       </div>
     </div>

@@ -6,9 +6,9 @@
  * The thematic shop: one themed booster per collection, premium-priced for
  * targeted pulls.
  *
- * Each theme deals 5 cards that all carry its Wikipedia category, ascending
- * by rarity with variants rolled per pull - the same reveal the random
- * boosters use. Pricing, pool membership and the deal itself are server
+ * Each theme deals 5 cards assigned to its category-graph collection,
+ * ascending by rarity with variants rolled per pull - the same reveal the
+ * random boosters use. Pricing, pool membership and the deal itself are server
  * decisions (`POST /api/packs/open-themed`); this panel only picks the theme
  * and animates what comes back.
  */
@@ -157,11 +157,11 @@ export function ThemedPacksPanel({
                 'rounded-xl border p-4 text-left transition-colors',
                 isActive
                   ? 'border-violet-500/50 bg-gradient-to-br from-violet-500/20 to-violet-800/5 ring-1 ring-white/20'
-                  : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
+                  : 'bg-surface-raised/60 border-surface-border hover:border-slate-500',
               )}
             >
               <span
-                className={cn('text-sm font-semibold', isActive ? 'text-ink' : 'text-ink-secondary')}
+                className={cn('text-sm font-semibold', isActive ? 'text-ink' : 'text-slate-300')}
               >
                 {pack.name}
               </span>
@@ -170,7 +170,7 @@ export function ThemedPacksPanel({
                   Featured this week
                 </span>
               ) : null}
-              <span className="mt-1 block text-xs text-ink-muted">{pack.blurb}</span>
+              <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
               <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
                 <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                 {formatWikicoins(pack.cost)} · {pack.cardCount} cards
@@ -181,12 +181,12 @@ export function ThemedPacksPanel({
       </div>
 
       <div className="panel flex flex-wrap items-center gap-3 p-4">
-        <p className="min-w-[12rem] flex-1 text-xs text-ink-muted">
-          Every card is guaranteed to belong to <span className="text-ink-secondary">{theme.name}</span>
+        <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
+          Every card is guaranteed to belong to <span className="text-slate-300">{theme.name}</span>
           . Targeting costs extra - random boosters give more rarity per WikiCoin.
         </p>
         {!isSignedIn ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
             <LogIn className="h-3.5 w-3.5" aria-hidden />
             Sign in to open packs
           </span>

@@ -10,7 +10,13 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 
-import { PackCarousel, PackStageArt, packOffset } from './pack-carousel';
+import {
+  buildPackShowcaseSelections,
+  PackCarousel,
+  PackStageArt,
+  packOffset,
+} from './pack-carousel';
+import { CORE_THEMED_PACKS } from '@/lib/packs/themed';
 
 const ITEMS = [
   { id: 'free', name: 'Free Booster', meta: '5 cards' },
@@ -128,6 +134,22 @@ describe('PackCarousel', () => {
     fireEvent.touchStart(stage, { touches: [{ clientX: 80, clientY: 100 }] });
     fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 90, clientY: 220 }] });
     expect(onIndex).not.toHaveBeenCalled();
+  });
+});
+
+describe('pack showcase selections', () => {
+  it('keeps PRO immediately left of the default Standard Booster and fills the rest with themes', () => {
+    const selections = buildPackShowcaseSelections(CORE_THEMED_PACKS);
+    const standardIndex = selections.findIndex((item) => item.id === 'free');
+
+    expect(selections).toHaveLength(CORE_THEMED_PACKS.length + 2);
+    expect(selections[0]?.id).toBe('pro');
+    expect(selections[standardIndex]?.name).toBe('Standard Booster');
+    expect(selections[standardIndex - 1]?.id).toBe('pro');
+    expect(selections.slice(standardIndex + 1).map((item) => item.kind)).toEqual(
+      CORE_THEMED_PACKS.map(() => 'themed'),
+    );
+    expect(selections.some((item) => item.id.startsWith('pack:'))).toBe(false);
   });
 });
 

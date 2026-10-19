@@ -3,11 +3,9 @@
  * ---------------------------------------------------------------------------
  * `POST /api/packs/open-themed` - open a collection-themed booster.
  *
- * Body: `{ "theme": "quantum-physics" }`, with an optional Turnstile token
- * after a burst step-up. The theme must come from the `THEMED_PACKS` catalogue; every dealt card carries the
- * theme's Wikipedia category (`matchesTheme`), so the pool - not the odds -
- * is the loot table. Uniform within the theme, 5 cards ascending, variants
- * rolled per pull like every other pack.
+ * Body: `{ "theme": "science-technology" }`, with an optional Turnstile
+ * token after a burst step-up. The theme must come from the permanent
+ * catalogue; each dealt card has a precomputed category-graph membership.
  *
  * Pricing is the themed premium (`THEMED_PACK_COST`, above the random
  * 5-card Frontier) in coins, deducted atomically with the same
@@ -30,13 +28,14 @@ import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { ensureCatalogueDerivedData } from '@/lib/server/catalogue-maintenance';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { finalizePackLineup } from '@/lib/packs/generation';
-import {
-  dealThemeIndexes,
-  getThemedPack,
-  normaliseCategory,
-  THEMED_PACKS,
-} from '@/lib/packs/themed';
+import { dealThemeIndexes, getThemedPack, THEMED_PACKS } from '@/lib/packs/themed';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
+import {
+  getThemedSourceIndexCounts,
+  sampleThemedSourceIndexArticle,
+} from '@/lib/server/catalogue-source-index';
+import { getOrCreateWikiCard } from '@/lib/server/wiki-card-resolver';
+import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -97,36 +96,70 @@ export async function POST(request: Request) {
   const seed = randomUUID();
 
   try {
-    // Pushed (never migrated) databases miss the category key backfill and
-    // its trigger: heal before drawing the themed pool.
+    // Repair derived catalogue triggers before drawing the themed pool.
     await ensureCatalogueDerivedData();
-    const categoryKeys = theme.categories.map(normaliseCategory);
-    const matchedRows = await prisma.$queryRaw<ThemedCardRow[]>`
-      SELECT
-        (SELECT COUNT(*)::int FROM "cards"
-          WHERE "categoryKeys" && ${categoryKeys}::text[]) AS "poolSize",
-        card."id", card."wikiTitle", card."displayTitle", card."snippet",
-        card."isSensitive", card."imageUrl", card."customImageUrl", card."pageUrl",
-        card."rarity", card."atk", card."def", card."pageviews", card."categories"
-      FROM "cards" AS card
-      WHERE card."categoryKeys" && ${categoryKeys}::text[]
-      ORDER BY md5(card."id" || ${seed}), card."id"
-      LIMIT ${theme.cardCount}
-    `;
-    const poolSize = Number(matchedRows[0]?.poolSize ?? 0);
-    if (poolSize < theme.cardCount) {
+    const sourceCounts = await getThemedSourceIndexCounts(theme.slug);
+    let poolSize = Object.values(sourceCounts).reduce((sum, count) => sum + (count ?? 0), 0);
+    let pool: Array<Omit<ThemedCardRow, 'poolSize'>>;
+
+    if (poolSize > 0) {
+      // Sample from the complete themed source index. Only the articles that
+      // land in this pack are resolved and materialized as card rows.
+      const random = createRandom(hashSeed(`themed:${theme.slug}:${seed}`));
+      const usedRanks = new Set<string>();
+      const usedTitles = new Set<string>();
+      pool = [];
+      let candidateAttempts = 0;
+      while (candidateAttempts < theme.cardCount * 5 && pool.length < theme.cardCount) {
+        const candidates: string[] = [];
+        while (
+          candidates.length < theme.cardCount - pool.length &&
+          candidateAttempts < theme.cardCount * 5
+        ) {
+          candidateAttempts += 1;
+          const article = await sampleThemedSourceIndexArticle(theme.slug, random, usedRanks);
+          if (!article || usedTitles.has(article.wikiTitle)) continue;
+          usedTitles.add(article.wikiTitle);
+          candidates.push(article.wikiTitle);
+        }
+        const resolved = await Promise.all(candidates.map((title) => getOrCreateWikiCard(title)));
+        for (const result of resolved) {
+          if (result.kind === 'ok') {
+            pool.push({
+              ...toPackDisplayCard(result.card),
+              customImageUrl: null,
+              isSensitive: result.card.isSensitive,
+            });
+          }
+        }
+      }
+    } else {
+      const matchedRows = await prisma.$queryRaw<ThemedCardRow[]>`
+        SELECT
+          COUNT(*) OVER()::int AS "poolSize",
+          card."id", card."wikiTitle", card."displayTitle", card."snippet",
+          card."isSensitive", card."imageUrl", card."customImageUrl", card."pageUrl",
+          card."rarity", card."atk", card."def", card."pageviews", card."categories"
+        FROM "cards" AS card
+        WHERE card."themedPackKeys" @> ARRAY[${theme.slug}]::text[]
+        ORDER BY md5(card."id" || ${seed}), card."id"
+        LIMIT ${theme.cardCount}
+      `;
+      poolSize = Number(matchedRows[0]?.poolSize ?? 0);
+      pool = matchedRows.map(({ poolSize: _poolSize, ...card }) => card);
+    }
+
+    if (poolSize < theme.cardCount || pool.length < theme.cardCount) {
       return fail(
-        `The ${theme.name} collection only holds ${poolSize} cards - come back after the catalogue grows.`,
+        `The ${theme.name} collection could not supply a full pack yet.`,
         409,
         { code: 'THEME_POOL_TOO_SMALL', theme: theme.slug, poolSize },
       );
     }
 
-    const pool = matchedRows.map(({ poolSize: _poolSize, ...card }) => card);
-
     // Uniform seeded draw, ascending reveal, variants pre-sort - the same
     // finalizer every other pack uses.
-    const random = createRandom(hashSeed(`themed:${theme.slug}:${seed}`));
+    const random = createRandom(hashSeed(`themed:${theme.slug}:${seed}:lineup`));
     const indexes = dealThemeIndexes(
       pool.length,
       theme.cardCount,

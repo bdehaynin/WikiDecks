@@ -16,6 +16,7 @@ vi.mock('@/lib/prisma', () => ({
     packDrawSlot: { count: vi.fn() },
     card: { count: vi.fn() },
     categorySetStat: { count: vi.fn() },
+    themedPackTaxonomyState: { findUnique: vi.fn() },
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   },
@@ -24,6 +25,7 @@ vi.mock('@/lib/prisma', () => ({
 const mockedSlots = vi.mocked(prisma.packDrawSlot.count);
 const mockedCards = vi.mocked(prisma.card.count);
 const mockedStats = vi.mocked(prisma.categorySetStat.count);
+const mockedTaxonomyState = vi.mocked(prisma.themedPackTaxonomyState.findUnique);
 const mockedRaw = vi.mocked(prisma.$queryRaw);
 const mockedTransaction = vi.mocked(prisma.$transaction);
 
@@ -32,11 +34,12 @@ function healthyCounts() {
   // card.count serves the catalogue and unkeyed-category probes.
   mockedCards.mockResolvedValueOnce(275).mockResolvedValueOnce(0);
   mockedStats.mockResolvedValue(14);
+  mockedTaxonomyState.mockResolvedValue({ id: 1, activeVersion: null, activatedAt: null } as never);
   mockedRaw.mockResolvedValue([
     { tgname: 'cards_pack_draw_slots_insert' },
     { tgname: 'cards_pack_draw_slots_update' },
     { tgname: 'cards_pack_draw_slots_delete' },
-    { tgname: 'cards_normalize_category_keys' },
+    { tgname: 'cards_assign_themed_pack_memberships' },
     { tgname: 'cards_collection_topic_stats_insert_delete' },
     { tgname: 'cards_collection_topic_stats_update' },
   ] as never);
@@ -75,7 +78,7 @@ describe('ensureCatalogueDerivedData', () => {
     const joined = executed.join('\n');
     expect(joined).toContain('pack_draw_slots');
     expect(joined).toContain('maintain_pack_draw_slots');
-    expect(joined).toContain('normalize_card_category_keys');
+    expect(joined).toContain('assign_card_themed_pack_memberships');
     expect(joined).toContain('category_set_stats');
     expect(joined).toContain('is_collection_set_category');
     expect(joined).toContain('maintain_collection_topic_stats');
@@ -88,7 +91,7 @@ describe('ensureCatalogueDerivedData', () => {
         'cards_pack_draw_slots_insert',
         'cards_pack_draw_slots_update',
         'cards_pack_draw_slots_delete',
-        'cards_normalize_category_keys',
+        'cards_assign_themed_pack_memberships',
         'cards_collection_topic_stats_insert_delete',
         'cards_collection_topic_stats_update',
       ].map((tgname) => ({ tgname })),

@@ -1,7 +1,7 @@
 /**
  * lib/packs/themed.test.ts
  * ---------------------------------------------------------------------------
- * Unit tests for themed loot tables: exact category matching, pool
+ * Unit tests for themed loot tables: category matching, pool
  * filtering, and ascending distinct dealing.
  */
 
@@ -11,8 +11,6 @@ import { createRandom, hashSeed } from './index';
 import {
   CORE_THEMED_PACKS,
   dealThemeIndexes,
-  FEATURED_ROTATION_MS,
-  featuredTheme,
   FEATURED_THEMED_PACKS,
   filterThemePool,
   getThemedPack,
@@ -30,34 +28,19 @@ describe('themed catalogue', () => {
       expect(pack.cost).toBe(THEMED_PACK_COST);
       expect(pack.cardCount).toBe(THEMED_PACK_CARD_COUNT);
     }
-    expect(THEMED_PACK_COST).toBeGreaterThan(750); // above the random 5-card Frontier
+    expect(THEMED_PACK_COST).toBe(50);
   });
 
   it('resolves slugs and rejects unknown ones', () => {
-    expect(getThemedPack('quantum-physics')?.categories).toEqual(['Quantum mechanics']);
+    expect(getThemedPack('science-technology')?.name).toBe('Science & Technology');
     expect(getThemedPack('nope')).toBeNull();
   });
 
-  it('ships four permanent cores plus a featured pool', () => {
-    expect(CORE_THEMED_PACKS).toHaveLength(4);
+  it('ships eight permanent packs with no rotating spotlight pool', () => {
+    expect(CORE_THEMED_PACKS).toHaveLength(8);
     expect(CORE_THEMED_PACKS.every((pack) => pack.kind === 'core')).toBe(true);
-    expect(FEATURED_THEMED_PACKS.length).toBeGreaterThan(0);
-    expect(THEMED_PACKS).toHaveLength(CORE_THEMED_PACKS.length + FEATURED_THEMED_PACKS.length);
-  });
-});
-
-describe('featuredTheme', () => {
-  it('rotates weekly through the featured pool', () => {
-    const first = featuredTheme(0);
-    expect(FEATURED_THEMED_PACKS).toContain(first);
-    // Same week, same spotlight; next week, the next one.
-    expect(featuredTheme(FEATURED_ROTATION_MS - 1).slug).toBe(first.slug);
-    const second = featuredTheme(FEATURED_ROTATION_MS);
-    expect(second.slug).toBe(
-      FEATURED_THEMED_PACKS[
-        (FEATURED_THEMED_PACKS.indexOf(first) + 1) % FEATURED_THEMED_PACKS.length
-      ]?.slug,
-    );
+    expect(FEATURED_THEMED_PACKS).toHaveLength(0);
+    expect(THEMED_PACKS).toHaveLength(8);
   });
 });
 

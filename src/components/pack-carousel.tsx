@@ -9,8 +9,8 @@
  * `PackCarousel` is the pure selection strip (order, wrap-around,
  * `aria-checked`) - the contract the tests pin. Covers are radios on a
  * circular stage: swipes, arrows and taps update one controlled selection. `PackShowcase` composes
- * it with the central artwork and the existing open panels (free, paid,
- * themed, PRO), so all purchase/reveal logic stays where it was: only the
+ * it with the central artwork and the existing open panels (free, themed,
+ * PRO), so purchase and reveal logic stays in the panels: only the
  * selection chrome is new. Panels key by item id so switching boosters
  * resets their reveal state instead of showing a stale opening.
  */
@@ -32,7 +32,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import type { PackDefinition, PackOpening } from '@/lib/packs';
+import type { PackOpening } from '@/lib/packs';
 import { readPendingPackOpening } from '@/lib/pack-opening-resume';
 import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
@@ -41,7 +41,6 @@ import { usePlayer } from './player-provider';
 
 import { PackOpener3D } from './pack-opener-3d';
 import { StandardBoostersPanel } from './standard-boosters-panel';
-import { PackPurchasePanel } from './pack-purchase-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
@@ -386,11 +385,26 @@ export function PackCarousel({
   );
 }
 
-type StageSelection =
+export type PackShowcaseSelection =
   | { kind: 'free'; id: string; name: string; meta: string }
-  | { kind: 'paid'; id: string; name: string; meta: string; pack: PackDefinition }
   | { kind: 'themed'; id: string; name: string; meta: string; theme: ThemedPack }
   | { kind: 'pro'; id: string; name: string; meta: string };
+
+export function buildPackShowcaseSelections(
+  themes: readonly ThemedPack[],
+): PackShowcaseSelection[] {
+  return [
+    { kind: 'pro', id: 'pro', name: 'WikiDecks PRO', meta: 'Daily 15-card pack' },
+    { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards' },
+    ...themes.map((theme) => ({
+      kind: 'themed' as const,
+      id: `theme:${theme.slug}`,
+      name: theme.name,
+      meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
+      theme,
+    })),
+  ];
+}
 
 /**
  * Central stage for the pack page: a three-pack cover carousel centers
@@ -398,15 +412,9 @@ type StageSelection =
  * booster panel.
  */
 export function PackShowcase({
-  packs,
   themes,
-  featured,
-  initialPackId,
 }: {
-  packs: readonly PackDefinition[];
   themes: readonly ThemedPack[];
-  featured: ThemedPack;
-  initialPackId: string | null;
 }) {
   const { coins } = usePlayer();
   const { status: sessionStatus, data: session } = useSession();
@@ -416,56 +424,21 @@ export function PackShowcase({
     const pending = readPendingPackOpening(userId);
     setResumed(userId && pending ? { userId, opening: pending.opening } : null);
   }, [userId]);
-  const selections: StageSelection[] = [
-    { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards' },
-    ...packs.map((pack) => ({
-      kind: 'paid' as const,
-      id: `pack:${pack.id}`,
-      name: pack.name,
-      meta: `${pack.cardCount} cards · ${formatWikicoins(pack.cost)}`,
-      pack,
-    })),
-    ...themes.map((theme) => ({
-      kind: 'themed' as const,
-      id: `theme:${theme.slug}`,
-      name: theme.name,
-      meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
-      theme,
-    })),
-    ...(themes.some((theme) => theme.slug === featured.slug)
-      ? []
-      : [
-          {
-            kind: 'themed' as const,
-            id: `theme:${featured.slug}`,
-            name: `${featured.name} (Spotlight)`,
-            meta: `${featured.cardCount} cards · ${formatWikicoins(featured.cost)}`,
-            theme: featured,
-          },
-        ]),
-    {
-      kind: 'pro',
-      id: 'pro',
-      name: 'WikiDecks PRO',
-      meta: 'Daily 15-card pack',
-    },
-  ];
-
-  const initialIndex = Math.max(
-    0,
-    selections.findIndex((entry) => entry.id === `pack:${initialPackId}`),
-  );
-  const [index, setIndex] = useState(initialIndex);
+  const selections = buildPackShowcaseSelections(themes);
+  const defaultIndex = Math.max(0, selections.findIndex((entry) => entry.id === 'free'));
+  const [index, setIndex] = useState(defaultIndex);
   const [isOpening, setIsOpening] = useState(false);
   const [openRequest, setOpenRequest] = useState(0);
-  const [confirmingPack, setConfirmingPack] = useState<StageSelection | null>(null);
+  const [confirmingPack, setConfirmingPack] = useState<
+    Extract<PackShowcaseSelection, { kind: 'themed' }> | null
+  >(null);
   const current = selections[index % selections.length]!;
   const selectPack = (nextIndex: number) => {
     setIsOpening(false);
     setIndex(nextIndex);
   };
-  const requestOpen = (selection: StageSelection) => {
-    if (selection.kind === 'paid' || selection.kind === 'themed') {
+  const requestOpen = (selection: PackShowcaseSelection) => {
+    if (selection.kind === 'themed') {
       setConfirmingPack(selection);
       return;
     }
@@ -476,12 +449,7 @@ export function PackShowcase({
     setConfirmingPack(null);
     setOpenRequest((request) => request + 1);
   };
-  const price =
-    confirmingPack?.kind === 'paid'
-      ? confirmingPack.pack.cost
-      : confirmingPack?.kind === 'themed'
-        ? confirmingPack.theme.cost
-        : 0;
+  const price = confirmingPack?.theme.cost ?? 0;
   const canAfford = coins !== null && coins >= price;
 
   if (resumed && resumed.userId === userId) {
@@ -514,14 +482,6 @@ export function PackShowcase({
               key="free"
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
-            />
-          ) : current.kind === 'paid' ? (
-            <PackPurchasePanel
-              key={current.id}
-              pack={current.pack}
-              onOpeningChange={setIsOpening}
-              openRequest={openRequest}
-              onRequestOpen={() => requestOpen(current)}
             />
           ) : current.kind === 'themed' ? (
             <ThemedPacksPanel

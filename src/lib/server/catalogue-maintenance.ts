@@ -27,7 +27,7 @@ const EXPECTED_CARD_TRIGGERS = [
   'cards_pack_draw_slots_insert',
   'cards_pack_draw_slots_update',
   'cards_pack_draw_slots_delete',
-  'cards_normalize_category_keys',
+  'cards_assign_themed_pack_memberships',
   'cards_collection_topic_stats_insert_delete',
   'cards_collection_topic_stats_update',
 ] as const;
@@ -125,6 +125,56 @@ BEGIN
     FROM unnest(COALESCE(NEW."categories", ARRAY[]::TEXT[])) AS values_table(category)
     WHERE btrim(category) <> ''
   );
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+`;
+
+const ASSIGN_THEMED_PACKS_FUNCTION = `
+CREATE OR REPLACE FUNCTION assign_card_themed_pack_memberships() RETURNS trigger AS $$
+DECLARE
+  active_version TEXT;
+  nearest_distance INTEGER;
+BEGIN
+  NEW."categoryKeys" := ARRAY(
+    SELECT lower(btrim(replace(category, '_', ' ')))
+    FROM unnest(COALESCE(NEW."categories", ARRAY[]::TEXT[])) AS values_table(category)
+    WHERE btrim(category) <> ''
+  );
+  NEW."themedPackKeys" := ARRAY[]::TEXT[];
+  NEW."primaryThemedPackKey" := NULL;
+  NEW."themeAssignmentVersion" := NULL;
+
+  SELECT "activeVersion" INTO active_version
+  FROM "themed_pack_taxonomy_state" WHERE "id" = 1;
+  IF active_version IS NULL OR cardinality(NEW."categoryKeys") = 0 THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT MIN(lookup."distance") INTO nearest_distance
+  FROM unnest(NEW."categoryKeys") AS card_category(category_key)
+  JOIN "themed_pack_category_lookup" AS lookup
+    ON lookup."version" = active_version
+   AND lookup."categoryKey" = card_category.category_key;
+
+  IF nearest_distance IS NULL THEN
+    NEW."themeAssignmentVersion" := active_version;
+    RETURN NEW;
+  END IF;
+
+  SELECT COALESCE(array_agg(assigned.pack_slug ORDER BY assigned.pack_slug), ARRAY[]::TEXT[])
+    INTO NEW."themedPackKeys"
+  FROM (
+    SELECT DISTINCT unnest(lookup."packSlugs") AS pack_slug
+    FROM unnest(NEW."categoryKeys") AS card_category(category_key)
+    JOIN "themed_pack_category_lookup" AS lookup
+      ON lookup."version" = active_version
+     AND lookup."categoryKey" = card_category.category_key
+    WHERE lookup."distance" = nearest_distance
+  ) AS assigned;
+
+  NEW."primaryThemedPackKey" := NEW."themedPackKeys"[1];
+  NEW."themeAssignmentVersion" := active_version;
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
@@ -238,6 +288,7 @@ $$;
 async function createRoutines(execute: (sql: string) => Promise<unknown>): Promise<void> {
   await execute(PACK_SLOTS_FUNCTION);
   await execute(NORMALIZE_KEYS_FUNCTION);
+  await execute(ASSIGN_THEMED_PACKS_FUNCTION);
   await execute(ADJUST_SET_STAT_FUNCTION);
   await execute(MAINTAIN_SET_STATS_FUNCTION);
   await execute('DROP TRIGGER IF EXISTS "cards_pack_draw_slots_insert" ON "cards"');
@@ -253,8 +304,9 @@ async function createRoutines(execute: (sql: string) => Promise<unknown>): Promi
     'CREATE TRIGGER "cards_pack_draw_slots_delete" BEFORE DELETE ON "cards" FOR EACH ROW EXECUTE FUNCTION maintain_pack_draw_slots()',
   );
   await execute('DROP TRIGGER IF EXISTS "cards_normalize_category_keys" ON "cards"');
+  await execute('DROP TRIGGER IF EXISTS "cards_assign_themed_pack_memberships" ON "cards"');
   await execute(
-    'CREATE TRIGGER "cards_normalize_category_keys" BEFORE INSERT OR UPDATE OF "categories" ON "cards" FOR EACH ROW EXECUTE FUNCTION normalize_card_category_keys()',
+    'CREATE TRIGGER "cards_assign_themed_pack_memberships" BEFORE INSERT OR UPDATE OF "categories" ON "cards" FOR EACH ROW EXECUTE FUNCTION assign_card_themed_pack_memberships()',
   );
   await execute('DROP TRIGGER IF EXISTS cards_category_set_stats_insert_delete ON cards');
   await execute('DROP TRIGGER IF EXISTS cards_category_set_stats_update ON cards');
@@ -276,7 +328,7 @@ async function createRoutines(execute: (sql: string) => Promise<unknown>): Promi
  */
 export async function ensureCatalogueDerivedData(): Promise<void> {
   try {
-    const [slotCount, cardCount, unkeyedCount, statCount, triggers] = await Promise.all([
+    const [slotCount, cardCount, unkeyedCount, statCount, triggers, taxonomyState] = await Promise.all([
       prisma.packDrawSlot.count(),
       prisma.card.count(),
       prisma.card.count({ where: { categoryKeys: { isEmpty: true } } }),
@@ -285,6 +337,7 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
           SELECT tgname FROM pg_trigger
           WHERE NOT tgisinternal AND tgrelid = 'cards'::regclass
         `,
+      prisma.themedPackTaxonomyState.findUnique({ where: { id: 1 } }),
     ]);
     const legacyStatsPresent = triggers.some((trigger) =>
       ['cards_category_set_stats_insert_delete', 'cards_category_set_stats_update'].includes(
@@ -296,6 +349,9 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
       EXPECTED_CARD_TRIGGERS.every((name) => triggers.some((trigger) => trigger.tgname === name));
     const needsSlots = cardCount > 0 && slotCount === 0;
     const needsKeys = unkeyedCount > 0;
+    const needsMemberships =
+      Boolean(taxonomyState?.activeVersion) &&
+      !triggers.some((trigger) => trigger.tgname === 'cards_assign_themed_pack_memberships');
     const topicStatsReady =
       triggers.some((trigger) => trigger.tgname === 'cards_collection_topic_stats_insert_delete') &&
       triggers.some((trigger) => trigger.tgname === 'cards_collection_topic_stats_update');
@@ -305,7 +361,7 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
     // category counters, so rebuild once. A zero counter table with existing
     // pack slots also signals a pushed catalogue whose routines never ran.
     const needsStats = legacyStatsPresent || !topicStatsReady || (statCount === 0 && slotCount > 0);
-    if (routinesOk && !needsSlots && !needsKeys && !needsStats) return;
+    if (routinesOk && !needsSlots && !needsKeys && !needsStats && !needsMemberships) return;
 
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${MAINTENANCE_LOCK}))`;
@@ -339,15 +395,8 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
           WHERE counter."rarity" = counts."rarity"
         `;
       }
-      if (needsKeys) {
-        await tx.$executeRaw`
-          UPDATE "cards" AS card
-          SET "categoryKeys" = ARRAY(
-            SELECT lower(btrim(category))
-            FROM unnest(COALESCE(card."categories", ARRAY[]::TEXT[])) AS values_table(category)
-            WHERE btrim(category) <> ''
-          )
-        `;
+      if (needsKeys || needsMemberships) {
+        await tx.$executeRaw`UPDATE "cards" SET "categories" = "categories"`;
       }
       if (needsStats) {
         await tx.$executeRaw`TRUNCATE TABLE category_set_stats`;

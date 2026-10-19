@@ -3,15 +3,9 @@
  * ---------------------------------------------------------------------------
  * Collection-themed booster packs.
  *
- * Each theme targets one Wikipedia category (`category`): every card a
- * themed pack deals carries that category in its metadata, so collectors
- * chase sets instead of the global pool. Themes cost more than a random
- * booster of the same size - targeting is the premium.
- *
- * Matching is exact on the trimmed category name (case-insensitive).
- * Substring matching would leak near-miss categories into the pool
- * ("Quantum" matching "Quantum mysticism"); exactness keeps the promise
- * "every card belongs to this collection" auditable.
+ * Membership is derived from a versioned Wikipedia category graph lookup.
+ * `categories` are the family roots shown for explanation; pack opening
+ * queries the precomputed `themedPackKeys` card memberships.
  */
 
 import { rarityRank, type RarityTier } from '../scoring';
@@ -21,37 +15,23 @@ export interface ThemedPack {
   slug: string;
   name: string;
   blurb: string;
-  /**
-   * Wikipedia categories that qualify a card, any-of. Lists stay short and
-   * use well-established category names - every dealt card must carry at
-   * least one, so near-miss substrings never leak into the pool (matching is
-   * exact per entry, case-insensitive).
-   */
+  /** Root category families used to explain the theme. */
   categories: string[];
   /** Coin price for 5 targeted cards. */
   cost: number;
   /** Cards dealt per pack. */
   cardCount: number;
-  /** Permanent shop listing, or the rotating spotlight. */
-  kind: 'core' | 'featured';
+  /** Kept for existing panel callers; all themed packs are permanent now. */
+  kind: 'core';
 }
 
 /** Cards dealt per themed pack. */
 export const THEMED_PACK_CARD_COUNT = 5;
 
-/**
- * Premium over a random 5-card booster: the Frontier Pack (750 coins) is
- * the closest random equivalent, and targeting roughly doubles its value.
- */
-export const THEMED_PACK_COST = 1_200;
+/** User-requested entry price for a targeted 5-card booster. */
+export const THEMED_PACK_COST = 50;
 
-function theme(
-  slug: string,
-  name: string,
-  categories: string[],
-  blurb: string,
-  kind: ThemedPack['kind'],
-): ThemedPack {
+function theme(slug: string, name: string, categories: string[], blurb: string): ThemedPack {
   return {
     slug,
     name,
@@ -59,78 +39,100 @@ function theme(
     cost: THEMED_PACK_COST,
     cardCount: THEMED_PACK_CARD_COUNT,
     blurb,
-    kind,
+    kind: 'core',
   };
 }
 
 /**
- * Four permanent core domains. Category lists use long-lived, top-level
- * Wikipedia categories so the pools stay populated as the catalogue grows.
+ * Permanent theme catalogue. Pool sizes are measured from taxonomy v1's
+ * category graph assignment and memberships overlap where themes tie.
  */
 export const CORE_THEMED_PACKS: readonly ThemedPack[] = [
   theme(
-    'science-tech',
-    'Science & Tech',
-    ['Science', 'Technology', 'Physics', 'Computer science'],
-    'Labs, machines and the ideas that rewired the world.',
-    'core',
+    'nature-environment',
+    'Nature & Environment',
+    ['Animals', 'Plants', 'Fungi', 'Geology'],
+    'Wildlife, living systems and the landscapes beneath them.',
   ),
   theme(
-    'history-civilizations',
-    'History & Civilizations',
-    ['History', 'Ancient history', 'Ancient Greece', 'Archaeology'],
-    'Empires, revolutions and the people who made them.',
-    'core',
+    'science-technology',
+    'Science & Technology',
+    [
+      'Astronomy',
+      'Space exploration',
+      'Science',
+      'Physics',
+      'Chemistry',
+      'Biology',
+      'Mathematics',
+      'Computer science',
+      'Technology',
+      'Engineering',
+    ],
+    'Discoveries, inventions and the ideas that explain our world.',
   ),
   theme(
-    'nature-universe',
-    'Nature & Universe',
-    ['Nature', 'Astronomy', 'Biology', 'Space exploration'],
-    'From double helixes to deep fields.',
-    'core',
+    'history-society',
+    'History & Society',
+    [
+      'History',
+      'Archaeology',
+      'Ancient history',
+      'Wars',
+      'Empires',
+      'Politics',
+      'Law',
+      'Society',
+      'Religion',
+      'Economics',
+    ],
+    'Civilizations, beliefs and the forces that shape societies.',
   ),
   theme(
-    'arts-pop-culture',
-    'Arts & Pop Culture',
-    ['Art', 'Music', 'Film', 'Literature', 'Popular culture'],
-    'Novels, records, films and the icons behind them.',
-    'core',
+    'health-education-sport',
+    'Health, Education & Sport',
+    ['Health', 'Education', 'Sports', 'Games', 'Sports competitions'],
+    'Care, learning, games and sporting achievement.',
+  ),
+  theme(
+    'places-travel',
+    'Places & Travel',
+    ['Geography', 'Countries', 'Cities', 'Travel'],
+    'Places, landscapes and journeys around the world.',
+  ),
+  theme(
+    'built-world-transport',
+    'Built World & Transport',
+    ['Architecture', 'Buildings and structures', 'Transport'],
+    'Landmarks, infrastructure and ways of getting around.',
+  ),
+  theme(
+    'arts-entertainment',
+    'Arts & Entertainment',
+    [
+      'Art',
+      'Music',
+      'Film',
+      'Television',
+      'Literature',
+      'Theatre',
+      'Video games',
+      'Popular culture',
+    ],
+    'Creative works, performance and popular entertainment.',
+  ),
+  theme(
+    'food-everyday-culture',
+    'Food & Everyday Culture',
+    ['Food and drink', 'Cuisine', 'Culture', 'Fashion', 'Languages'],
+    'What people eat, wear, speak and share in daily life.',
   ),
 ];
 
-/** Rotating spotlight pool - one featured per week (see `featuredTheme`). */
-export const FEATURED_THEMED_PACKS: readonly ThemedPack[] = [
-  theme(
-    'ancient-greece',
-    'Ancient Greece',
-    ['Ancient Greece'],
-    'Philosophers, city-states and myths from the classical world.',
-    'featured',
-  ),
-  theme(
-    'cheeses-of-the-world',
-    'Cheeses of the World',
-    ['Cheeses'],
-    'Aged, blue, stretched and stinking - the dairy aisle as a set.',
-    'featured',
-  ),
-  theme(
-    'quantum-physics',
-    'Quantum Physics',
-    ['Quantum mechanics'],
-    'Superposition, entanglement and the scientists who tamed them.',
-    'featured',
-  ),
-  theme(
-    'space-exploration',
-    'Space Exploration',
-    ['Space exploration'],
-    'Missions, probes and the people who rode fire into orbit.',
-    'featured',
-  ),
-];
+/** Compatibility export; rotating featured packs have been retired. */
+export const FEATURED_THEMED_PACKS: readonly ThemedPack[] = [];
 
-export const THEMED_PACKS: readonly ThemedPack[] = [...CORE_THEMED_PACKS, ...FEATURED_THEMED_PACKS];
+export const THEMED_PACKS: readonly ThemedPack[] = CORE_THEMED_PACKS;
 
 export const THEMED_PACKS_BY_SLUG: ReadonlyMap<string, ThemedPack> = new Map(
   THEMED_PACKS.map((pack) => [pack.slug, pack]),
@@ -160,19 +162,6 @@ export function filterThemePool<T extends { categories: readonly string[] }>(
   themePack: Pick<ThemedPack, 'categories'>,
 ): T[] {
   return pool.filter((card) => matchesTheme(card.categories, themePack));
-}
-
-/** Length of the featured rotation in milliseconds (one week). */
-export const FEATURED_ROTATION_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * This week's featured theme. Pure function of the clock - no cron, no
- * stored state: every server and the shop UI agree on the spotlight for any
- * date, and rotation boundaries fall on Thursday 00:00 UTC (epoch weeks).
- */
-export function featuredTheme(now: number = Date.now()): ThemedPack {
-  const index = Math.floor(now / FEATURED_ROTATION_MS) % FEATURED_THEMED_PACKS.length;
-  return FEATURED_THEMED_PACKS[index] as ThemedPack;
 }
 
 /**
