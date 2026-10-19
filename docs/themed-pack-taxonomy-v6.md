@@ -71,7 +71,7 @@ allowing only Git's LF/CRLF normalization. The loader requires `--audit-file`
 for v4 and newer, matches the source snapshot, and checks imported pack totals before
 activating the taxonomy.
 
-The audited v5 pack pool counts are:
+The audited v6 pack pool counts are:
 
 | Pack | Eligible articles |
 | --- | ---: |
@@ -91,7 +91,7 @@ theme path, and 28 have no category links; all remain in Standard.
 
 Apply migration `20261019010000_topic_evidence_theme_memberships` to the target
 Preview branch. Import v6 as a separate version using explicit `--host`,
-`--file`, `--article-file`, `--audit-file`, and `--version v4`. Do not use
+`--file`, `--article-file`, `--audit-file`, and `--version v6`. Do not use
 `--replace-active-version` or an in-transaction full card backfill. The old
 version can remain available until the new import commits atomically.
 
