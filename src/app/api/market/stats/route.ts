@@ -141,9 +141,9 @@ export async function GET(request: Request) {
       }[]
     >`
       SELECT c.rarity, COUNT(*)::int AS count,
-        ROUND(AVG(a."currentBid"))::int AS "avgSold",
-        MIN(a."currentBid")::int AS "minSold",
-        MAX(a."currentBid")::int AS "maxSold"
+        ROUND(AVG(ms.price))::int AS "avgSold",
+        MIN(ms.price)::int AS "minSold",
+        MAX(ms.price)::int AS "maxSold"
       FROM market_sales ms
       JOIN cards c ON c.id = ms."cardId"
       WHERE ms."soldAt" >= ${since}

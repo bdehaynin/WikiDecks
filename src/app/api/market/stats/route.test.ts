@@ -68,6 +68,8 @@ describe('market statistics', () => {
     expect(mocks.sales).toHaveBeenCalledWith(expect.objectContaining({ take: 20 }));
     const [strings, since] = mocks.query.mock.calls[1]!;
     expect(strings.join('?')).toContain('FROM market_sales ms');
+    expect(strings.join('?')).toContain('AVG(ms.price)');
+    expect(strings.join('?')).not.toContain('a."currentBid"');
     expect(strings.join('?')).toContain('GROUP BY c.rarity');
     expect(since).toBeInstanceOf(Date);
     expect(mocks.auctionSales).not.toHaveBeenCalled();
