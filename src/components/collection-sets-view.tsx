@@ -42,6 +42,13 @@ import type { DisplayCard } from '@/lib/card-types';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
+import {
+  CardGridSizeControl,
+  cardContentSize,
+  cardGridClassName,
+  useCardGridSize,
+  type CardGridSize,
+} from './card-grid-size';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import { ModalShell } from './modal-shell';
@@ -350,6 +357,7 @@ function SetCardsPopup({
   onDiscovered: () => void;
 }) {
   const [cards, setCards] = useState<SetCardView[]>([]);
+  const [gridSize, setGridSize] = useCardGridSize();
   const [cursor, setCursor] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
@@ -435,12 +443,15 @@ function SetCardsPopup({
             className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
-        <RarityFilters
-          selected={new Set(rarity ? [rarity] : [])}
-          onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
-          onClear={() => setRarity(null)}
-          label="Filter this collection by rarity"
-        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <RarityFilters
+            selected={new Set(rarity ? [rarity] : [])}
+            onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+            onClear={() => setRarity(null)}
+            label="Filter this collection by rarity"
+          />
+          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+        </div>
 
         {error ? (
           <p role="alert" className="rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-200">
@@ -454,11 +465,12 @@ function SetCardsPopup({
             Loading cards…
           </div>
         ) : sorted.length > 0 ? (
-          <ul className="grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto p-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <ul className={cardGridClassName(gridSize, 'max-h-[60vh] overflow-y-auto p-1')}>
             {sorted.map((card) => (
               <li key={card.cardId} className="min-w-0">
                 <CollectionSetCard
                   card={card}
+                  gridSize={gridSize}
                   busy={discovering === card.wikiTitle}
                   onSelect={() => void openCard(card)}
                 />
@@ -497,10 +509,12 @@ function SetCardsPopup({
 /** Shares catalog faces; unknown profiles keep a neutral frame until opened. */
 export function CollectionSetCard({
   card,
+  gridSize = 'medium',
   busy = false,
   onSelect,
 }: {
   card: SetCardView;
+  gridSize?: CardGridSize;
   busy?: boolean;
   onSelect: () => void;
 }) {
@@ -529,8 +543,8 @@ export function CollectionSetCard({
             isSensitive: card.isSensitive ?? false,
           }}
           onSelect={onSelect}
-          size="md"
-          gridDensity="medium"
+          size={cardContentSize(gridSize)}
+          gridDensity={gridSize}
           action={
             card.owned ? (
               <span className="rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -554,7 +568,12 @@ export function CollectionSetCard({
             <Layers className="size-12" strokeWidth={1} />
           </span>
           <span className="flex flex-1 items-start justify-center px-3 pt-3">
-            <span className="break-words text-center text-sm font-semibold leading-snug text-slate-100">
+            <span
+              className={cn(
+                'break-words text-center font-semibold leading-snug text-slate-100',
+                gridSize === 'small' ? 'text-xs' : gridSize === 'large' ? 'text-base' : 'text-sm',
+              )}
+            >
               {card.displayTitle}
             </span>
           </span>
