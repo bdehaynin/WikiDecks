@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { isCollectionSetCategory } from '@/lib/categories/popular';
 import { prisma } from '@/lib/prisma';
 
 export const runtime = 'nodejs';
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
   }
 
   const category = typeof body.category === 'string' ? body.category.trim() : '';
-  if (!category || category.length > 120) {
+  if (!category || category.length > 120 || !isCollectionSetCategory(category)) {
     return NextResponse.json(
       { error: 'A valid collection category is required.' },
       { status: 400 },
@@ -26,16 +27,17 @@ export async function POST(request: Request) {
   }
 
   try {
-    const total = await prisma.card.count({ where: { primaryCategory: category } });
-    if (total === 0) return NextResponse.json({ error: 'Collection not found.' }, { status: 404 });
-
     // Insert the whole missing set in Postgres. No unbounded card-ID list is
     // read into the function, and ON CONFLICT makes retries idempotent.
+    // Only currently playable cards can be wishlisted; the set itself still
+    // counts all full-catalog members for completion and progress.
     const added = await prisma.$executeRaw`
       INSERT INTO profile_wishlist (id, "userId", "cardId", "createdAt", notify)
       SELECT gen_random_uuid()::text, ${userId}, c.id, NOW(), TRUE
-      FROM cards c
-      WHERE c."primaryCategory" = ${category}
+      FROM collection_set_state state
+      JOIN collection_set_members m ON m.snapshot_id=state.active_snapshot_id AND m.set_title=${category}
+      JOIN cards c ON c."wikiTitle"=m.wiki_title
+      WHERE state.id=1
         AND NOT EXISTS (
           SELECT 1 FROM user_cards uc
           WHERE uc."cardId" = c.id AND uc."userId" = ${userId}

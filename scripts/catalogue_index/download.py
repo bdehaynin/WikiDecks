@@ -63,11 +63,16 @@ def _prepare_sources(root, month, wiki_date):
         manifest = json.loads(path.read_text(encoding="utf-8"))
         if manifest["month"] != month or manifest["wikiDate"] != wiki_date:
             raise ValueError("Cached source dates do not match the requested snapshot")
-        return manifest
+        kinds = {source["kind"] for source in manifest["sources"]}
+        if {"pagetable", "pagepropstable", "categorylinkstable", "linktargettable", "traffic"}.issubset(kinds):
+            return manifest
+        log(stage="sources", status="refreshing-manifest", reason="new required source tables")
     with request(f"https://dumps.wikimedia.org/enwiki/{wiki_date}/dumpstatus.json") as response:
         status = json.load(response)
     sources = []
-    for job_name, suffix in (("pagetable", "-page.sql.gz"), ("pagepropstable", "-page_props.sql.gz")):
+    for job_name, suffix in (("pagetable", "-page.sql.gz"), ("pagepropstable", "-page_props.sql.gz"),
+                             ("linktargettable", "-linktarget.sql.gz"),
+                             ("categorylinkstable", "-categorylinks.sql.gz")):
         job = status["jobs"][job_name]
         if job["status"] != "done":
             raise ValueError(f"Pinned dump job is not complete: {job_name}")

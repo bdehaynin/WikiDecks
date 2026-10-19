@@ -73,8 +73,8 @@ describe('ProfileWishlistTab', () => {
     const { container } = render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
     await act(async () => {});
     expect(screen.getByText('Ada Lovelace')).toBeTruthy();
-    expect(container.querySelector('ul')?.className).toContain('sm:grid-cols-3');
-    expect(container.querySelector('ul')?.className).toContain('md:grid-cols-4');
+    expect(container.querySelector('ul')?.className).toContain('grid-cols-3');
+    expect(container.querySelector('ul')?.className).toContain('sm:grid-cols-4');
     expect(screen.queryByRole('button', { name: /remove .* from your wishlist/i })).toBeNull();
   });
 

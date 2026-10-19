@@ -6,7 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from .download import download_one, file_lock
-from .pipeline import connect, import_traffic, meta, parse_page, parse_traffic, resumed_traffic_lines
+from .pipeline import (build_category_counts, connect, import_category_links, import_link_targets, import_traffic, meta,
+                       parse_category_link, parse_link_target, parse_page, parse_traffic,
+                       resumed_traffic_lines)
 
 
 class Response(io.BytesIO):
@@ -92,6 +94,55 @@ class ImporterTests(unittest.TestCase):
             self.assertIsNone(parse_page(value))
         with self.assertRaises(ValueError):
             parse_page(b'(truncated')
+
+    def test_categorylinks_read_direct_membership_and_escape_titles(self):
+        self.assertEqual(parse_category_link(
+            b"(42,'sortkey','20261018000000','prefix','page',1,10),\n"), (42, 10))
+        self.assertEqual(parse_category_link(
+            b"(1505,'*@,2LP\\x04:\\x01\\x0c\\x01\\xdc\\xc0\\xdc','2025-06-16 13:16:35','','page',1,4410601),\n"),
+            (1505, 4410601))
+        self.assertEqual(parse_category_link(
+            b"(1505,'binary sortkey','2025-06-16 13:16:35','','page',1,4410601);\n"),
+            (1505, 4410601))
+        self.assertEqual(parse_link_target(b"(10,14,'World\\'s_wonders'),\n"),
+                         (10, 14, "World's wonders"))
+        with self.assertRaisesRegex(ValueError, 'normalized target ID'):
+            parse_category_link(b"(42,'sortkey','timestamp'),\n")
+
+    def test_categorylinks_only_stage_eligible_pages_and_resume(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = {'name': 'categorylinks.sql.gz'}
+            target_source = {'name': 'linktarget.sql.gz'}
+            category_sql = (b"CREATE TABLE `categorylinks` (\n"
+                            b"  `cl_from` int,\n  `cl_sortkey` varbinary(230),\n"
+                            b"  `cl_timestamp` timestamp,\n  `cl_sortkey_prefix` varbinary(255),\n"
+                            b"  `cl_type` enum('page','subcat','file'),\n  `cl_collation_id` int,\n"
+                            b"  `cl_target_id` int\n)\nINSERT INTO `categorylinks` VALUES\n"
+                            b"(1,'x','20261018000000','x','page',1,10),\n"
+                            b"(2,'x','20261018000000','x','page',1,10),\n"
+                            b"(1,'x','20261018000000','x','page',1,11),\n")
+            target_sql = (b"CREATE TABLE `linktarget` (\n  `lt_id` int,\n  `lt_namespace` int,\n"
+                          b"  `lt_title` varbinary(255)\n)\nINSERT INTO `linktarget` VALUES\n"
+                          b"(10,14,'Science'),\n(11,14,'History'),\n(12,0,'Not a category'),\n")
+            import gzip
+            for name, sql in ((source['name'], category_sql), (target_source['name'], target_sql)):
+                with gzip.open(root / name, 'wb') as output:
+                    output.write(sql)
+            db = connect(root)
+            db.execute("INSERT INTO articles VALUES (1,'Earth',800,0)")
+            db.commit()
+            import_link_targets(db, root, target_source)
+            import_category_links(db, root, source)
+            build_category_counts(db)
+            import_link_targets(db, root, target_source)
+            import_category_links(db, root, source)
+            self.assertEqual(db.execute("SELECT page_id,category FROM category_links ORDER BY category").fetchall(),
+                             [(1, 'History'), (1, 'Science')])
+            self.assertEqual(db.execute("SELECT category,member_count FROM category_counts ORDER BY category").fetchall(),
+                             [('History', 1), ('Science', 1)])
+            self.assertTrue(meta(db, 'categories_complete'))
+            db.close()
 
     def test_traffic_resume_does_not_double_count(self):
         with tempfile.TemporaryDirectory() as directory:

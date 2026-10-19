@@ -35,7 +35,8 @@
     "cards:preview": "tsx scripts/preview-cards.ts",
     "verify": "npm run typecheck && npm run lint && npm run format:check",
     "cards:restat": "tsx scripts/restat-cards.ts",
-    "cards:themed-taxonomy": "tsx scripts/load-themed-pack-taxonomy.ts"
+    "cards:themed-taxonomy": "tsx scripts/load-themed-pack-taxonomy.ts",
+    "sets:publish": "tsx scripts/publish-collection-sets.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

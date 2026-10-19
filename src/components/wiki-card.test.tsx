@@ -180,7 +180,9 @@ describe('WikiCard detail size', () => {
     expect(screen.getByText(lead).className).toMatch(/text-xs.*sm:text-\[13px\]/);
 
     rerender(<WikiCard card={testCard({ extract: lead })} size="lg" gridDensity="large" />);
-    expect(screen.getByText(lead).className).toMatch(/text-\[13px\].*sm:text-\[15px\]/);
+    expect(screen.getByText(lead).className).toMatch(
+      /text-\[clamp\(5px,6cqw,13px\)\].*sm:text-\[15px\]/,
+    );
   });
 
   it('centres the summary and scales it with the card size', () => {

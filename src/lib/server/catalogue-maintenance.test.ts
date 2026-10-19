@@ -31,8 +31,8 @@ const mockedTransaction = vi.mocked(prisma.$transaction);
 
 function healthyCounts() {
   mockedSlots.mockResolvedValue(275);
-  // card.count serves three probes: total cards, unkeyed cards, categorized.
-  mockedCards.mockResolvedValueOnce(275).mockResolvedValueOnce(0).mockResolvedValue(200);
+  // card.count serves the catalogue and unkeyed-category probes.
+  mockedCards.mockResolvedValueOnce(275).mockResolvedValueOnce(0);
   mockedStats.mockResolvedValue(14);
   mockedRaw.mockResolvedValue([
     { tgname: 'cards_pack_draw_slots_insert' },
@@ -40,8 +40,8 @@ function healthyCounts() {
     { tgname: 'cards_pack_draw_slots_delete' },
     { tgname: 'cards_normalize_category_keys' },
     { tgname: 'cards_assign_themed_pack_memberships' },
-    { tgname: 'cards_category_set_stats_insert_delete' },
-    { tgname: 'cards_category_set_stats_update' },
+    { tgname: 'cards_collection_topic_stats_insert_delete' },
+    { tgname: 'cards_collection_topic_stats_update' },
   ] as never);
 }
 
@@ -59,7 +59,7 @@ describe('ensureCatalogueDerivedData', () => {
 
   it('backfills slots, keys, stats and routines on a pushed database', async () => {
     mockedSlots.mockResolvedValue(0);
-    mockedCards.mockResolvedValueOnce(275).mockResolvedValueOnce(275).mockResolvedValue(10);
+    mockedCards.mockResolvedValueOnce(275).mockResolvedValueOnce(275);
     mockedStats.mockResolvedValue(0);
     mockedRaw.mockResolvedValue([]);
     const executed: string[] = [];
@@ -85,6 +85,8 @@ describe('ensureCatalogueDerivedData', () => {
     expect(joined).toContain('maintain_pack_draw_slots');
     expect(joined).toContain('assign_card_themed_pack_memberships');
     expect(joined).toContain('category_set_stats');
+    expect(joined).toContain('is_collection_set_category');
+    expect(joined).toContain('maintain_collection_topic_stats');
   });
 
   it('never throws, even with the database down', async () => {
