@@ -69,7 +69,7 @@ export const PACKS: readonly PackDefinition[] = [
   {
     id: 'starter-folio',
     name: 'Starter Folio',
-    description: 'An affordable pack with mostly Common cards.',
+    description: 'A budget-friendly way to grow your collection.',
     cardCount: 5,
     cost: 250,
     weights: {
