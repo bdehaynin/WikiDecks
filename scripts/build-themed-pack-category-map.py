@@ -259,6 +259,8 @@ if args.audit_output:
                 'Masada Guitars', 'Richard Baker (cricketer)', 'Bathsheba (Gentileschi)',
                 'List of Playboy Playmates of 1983', 'Mark Hammond (admiral)', 'Breggia (river)',
                 'Hogwarts', 'Miskatonic University', 'W.R. Surles Memorial Library', 'CARS Tour', 'Yalobusha River']
+    controls += ['Conscription in Switzerland', 'Glutaraldehyde', 'Stefano Marzano',
+                 'Jeremy Vargas Sagastegui']
     names = sorted({name for title in controls for name in (title, title.replace(' ', '_'))})
     control_rows = assignment_db.execute(
         f'SELECT page_id, title FROM source.articles WHERE title IN ({",".join("?" for _ in names)})', names

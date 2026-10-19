@@ -43,6 +43,10 @@
     ]
   },
   {
+    "themes": ["built-world-transport", "arts-entertainment"],
+    "patterns": ["\\b(architects|architectural designers)\\b"]
+  },
+  {
     "themes": ["built-world-transport"],
     "patterns": [
       "^(?:lists of |former |demolished |abandoned |historic |defunct )?(buildings|structures|bridges|railway stations|railroad stations|metro stations|airports|airfields|airstrips|churches|church buildings|roads|railways|railroads|ships|aircraft|vehicles|cars|automobiles|locomotives|stadiums|sports venues|mosques|synagogues|temples|gates|dams|tunnels)\\b",
@@ -69,21 +73,23 @@
     "themes": ["history-society"],
     "patterns": [
       "\\b(politicians|governors|monarchs|royalty|nobility|nobles|barons|earls|dukes|judges|lawyers|diplomats|military personnel|admirals|generals|soldiers|businesspeople|businessmen|businesswomen)\\b",
-      "^(?:lists of )?(elections|constituencies|battles|wars|treaties|military units|military operations|political parties|political organizations|political organisations)\\b",
-      "\\b(ministers|disasters|fires)\\b"
+      "^(?:lists of )?(elections|constituencies|battles|wars|treaties|conscription|military service|military units|military operations|political parties|political organizations|political organisations)\\b",
+      "\\b(ministers|disasters|fires)\\b",
+      "\\b(criminals|murderers|rapists|people convicted of|people executed|executed for murder|executions)\\b"
     ]
   },
   {
     "themes": ["health-education-sport"],
     "patterns": [
       "^(?!.*\\balumni\\b).*\\b(universities|colleges|schools|educators|teachers|education|hospitals)\\b",
-      "\\b(diseases|disorders|syndromes|medical emergencies|cancers|pathology|human anatomy|human physiology|surgery|medicine|therapies|symptoms|injuries)\\b"
+      "\\b(diseases|disorders|syndromes|medical emergencies|cancers|pathology|human anatomy|human physiology|surgery|medicine|therapies|symptoms|injuries)\\b",
+      "\\banatomical preservation\\b"
     ]
   },
   {
     "themes": ["science-technology"],
     "patterns": [
-      "\\b(genes|proteins|enzymes|chemical compounds|chemical reactions|chemical elements|programming languages|computer software|software companies|computer hardware|operating systems|computer viruses|astronomy|stars|galaxies|asteroids|spacecraft|rockets|mathematics|molecular biology|cell biology|bacteria|viruses|bacterial families)\\b"
+      "\\b(genes|proteins|enzymes|aldehydes|chemical compounds|chemical reactions|chemical elements|programming languages|computer software|software companies|computer hardware|operating systems|computer viruses|astronomy|stars|galaxies|asteroids|spacecraft|rockets|mathematics|molecular biology|cell biology|bacteria|viruses|bacterial families)\\b"
     ]
   },
   {

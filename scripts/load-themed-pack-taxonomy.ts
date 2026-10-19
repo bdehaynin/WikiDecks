@@ -21,8 +21,9 @@ const file = option('--file', '.cache/themed-pack-taxonomy-v4-compact.tsv.gz');
 const articleFile = option('--article-file', '.cache/themed-pack-taxonomy-v4-articles.tsv.gz');
 const version = option('--version', 'v4');
 const auditFile = process.argv.includes('--audit-file') ? option('--audit-file') : null;
-if (version === 'v4' && !auditFile)
-  throw new Error('v4 requires --audit-file from the verified builder output.');
+const taxonomyVersion = /^v(\d+)$/i.exec(version)?.[1];
+if (Number(taxonomyVersion ?? 0) >= 4 && !auditFile)
+  throw new Error(`${version} requires --audit-file from the verified builder output.`);
 const backfillExistingCards = process.argv.includes('--backfill-existing-cards');
 const replaceActiveVersion = process.argv.includes('--replace-active-version')
   ? option('--replace-active-version')

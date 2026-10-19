@@ -49,6 +49,9 @@ expectations = {
     'Python (programming language)': ({'science-technology'}, {'food-everyday-culture'}),
     'Ramen': ({'food-everyday-culture'}, set()),
     'World War II': ({'history-society'}, set()),
+    'Conscription in Switzerland': ({'history-society'}, {'places-travel'}),
+    'Glutaraldehyde': ({'health-education-sport', 'science-technology'}, {'nature-environment'}),
+    'Jeremy Vargas Sagastegui': ({'history-society'}, {'places-travel'}),
 }
 for title, (required, forbidden) in expectations.items():
     actual = controls.get(title)

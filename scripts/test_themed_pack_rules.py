@@ -24,6 +24,11 @@ class ThemeRulesTests(unittest.TestCase):
         self.assertEqual(direct_topic_anchors('Fictional schools'), ('arts-entertainment',))
         self.assertEqual(direct_topic_anchors('Shinto shrines'), ('built-world-transport', 'history-society'))
         self.assertEqual(direct_topic_anchors('Public libraries in North Carolina'), ('built-world-transport', 'health-education-sport'))
+        self.assertEqual(direct_topic_anchors('Conscription in Switzerland'), ('history-society',))
+        self.assertEqual(direct_topic_anchors('Italian architects'), ('built-world-transport', 'arts-entertainment'))
+        self.assertEqual(direct_topic_anchors('Aldehydes'), ('science-technology',))
+        self.assertEqual(direct_topic_anchors('Anatomical preservation'), ('health-education-sport',))
+        self.assertEqual(direct_topic_anchors('People executed by Washington (state) by lethal injection'), ('history-society',))
 
     def test_category_name_ambiguity_and_games(self):
         self.assertEqual(direct_topic_anchors('Rivers State Peoples Democratic Party politicians'), ('history-society',))
