@@ -496,6 +496,7 @@ function SetCardsPopup({
       {details ? (
         <CardDetailsModal
           card={details}
+          portal
           owner={null}
           isPro={isPro}
           onClose={() => setDetails(null)}

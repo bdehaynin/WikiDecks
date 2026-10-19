@@ -27,6 +27,9 @@ let bytes: number,
   locked: boolean,
   daily: number,
   backfillDone: boolean,
+  setBackfillDone: boolean,
+  setCursorTitle: string | null,
+  setMembers: string[],
   retry: Date | null,
   cursor: string | null,
   known: string[],
@@ -51,6 +54,9 @@ beforeEach(() => {
   locked = true;
   daily = 0;
   backfillDone = true;
+  setBackfillDone = false;
+  setCursorTitle = null;
+  setMembers = [];
   retry = null;
   cursor = null;
   known = [];
@@ -108,9 +114,34 @@ beforeEach(() => {
       return { rows: [{ branch_key: 'vercel-preview', status: 'ready' }], rowCount: 1 };
     if (sql.startsWith('SELECT card_tier_position'))
       return {
-        rows: [{ tier_position: 0, cursor_key: cursor, incomplete_cursor_title: null, incomplete_backfill_complete: backfillDone, daily_attempted: daily, retry_at: retry }],
+        rows: [
+          {
+            tier_position: 0,
+            cursor_key: cursor,
+            incomplete_cursor_title: null,
+            incomplete_backfill_complete: backfillDone,
+            set_backfill_snapshot_id: 'b'.repeat(32),
+            set_backfill_cursor_title: setCursorTitle,
+            set_backfill_complete: setBackfillDone,
+            daily_is_current: true,
+            daily_attempted: daily,
+            retry_at: retry,
+          },
+        ],
         rowCount: 1,
       };
+    if (sql.includes('FROM collection_set_state'))
+      return { rows: [{ active_snapshot_id: 'b'.repeat(32) }], rowCount: 1 };
+    if (sql.startsWith('SELECT DISTINCT member.wiki_title')) {
+      const after = args[1] as string | null;
+      const rows = setMembers.filter(
+        (title) => (!after || title > after) && !known.includes(title),
+      );
+      return {
+        rows: rows.slice(0, Number(args[2])).map((wiki_title) => ({ wiki_title })),
+        rowCount: Math.min(rows.length, Number(args[2])),
+      };
+    }
     if (sql.startsWith('SELECT CASE WHEN daily_date'))
       return { rows: [{ daily_attempted: daily }], rowCount: 1 };
     if (sql.includes('pg_database_size')) return { rows: [{ bytes }], rowCount: 1 };
@@ -120,7 +151,10 @@ beforeEach(() => {
     if (sql.startsWith('SELECT "wikiTitle" FROM cards WHERE (snippet'))
       return { rows: incomplete.map((wikiTitle) => ({ wikiTitle })), rowCount: incomplete.length };
     if (sql.startsWith('SELECT "wikiTitle" FROM cards'))
-      return { rows: existingTitles.map((wikiTitle) => ({ wikiTitle })), rowCount: existingTitles.length };
+      return {
+        rows: existingTitles.map((wikiTitle) => ({ wikiTitle })),
+        rowCount: existingTitles.length,
+      };
     if (sql.includes('RETURNING daily_attempted')) {
       daily += Number(args[1]);
       return { rows: [{ daily_attempted: daily }], rowCount: 1 };
@@ -186,7 +220,7 @@ it('reserves quota before HTTP and atomically commits metadata with its cursor',
     statements.findIndex((sql) => sql.startsWith('INSERT INTO catalogue_article_previews')),
   );
   const update = query.mock.calls.find(([sql]) => String(sql).includes('processed=processed+'));
-  expect(update?.[1]?.slice(0, 5)).toEqual([snapshot, 0, '002', null, 1]);
+  expect(update?.[1]?.slice(0, 6)).toEqual([snapshot, 0, '002', null, null, 1]);
   expect(statements.indexOf('COMMIT')).toBeGreaterThan(statements.indexOf(String(update?.[0])));
   expect(daily).toBe(1);
 });
@@ -195,12 +229,30 @@ it('resumes strictly after the persisted cursor instead of repeating completed a
   await run();
   expect(profiles).toHaveBeenCalledWith(['First']);
 });
+it('enriches missing set members before the ordinary catalogue cursor and persists the set cursor', async () => {
+  backfillDone = false;
+  incomplete = ['Ordinary card'];
+  setMembers = ['Featured set member'];
+  const result = await run();
+  expect(profiles).toHaveBeenCalledWith(['Featured set member']);
+  expect(result).toMatchObject({ newRows: 1, attempted: 1 });
+  const update = query.mock.calls.find(([sql]) =>
+    String(sql).includes('set_backfill_cursor_title=$5'),
+  );
+  expect(update?.[1]?.[4]).toBe('Featured set member');
+});
+
 it('refreshes existing cards missing full profile fields before importing new index rows', async () => {
   backfillDone = false;
   incomplete = ['Legacy card'];
   existingTitles = ['Legacy card'];
   profiles.mockImplementation(async (titles: string[]) =>
-    titles.map((title) => ({ ...({} as CardProfile), wikiTitle: title, description: 'New summary', extract: 'Full extract' })),
+    titles.map((title) => ({
+      ...({} as CardProfile),
+      wikiTitle: title,
+      description: 'New summary',
+      extract: 'Full extract',
+    })),
   );
   const result = await run();
   expect(profiles).toHaveBeenCalledWith(['Legacy card']);
@@ -227,7 +279,11 @@ it('yields at HTTP/time budgets without committing incomplete screening', async 
 it('rolls back a failed write without advancing the durable cursor', async () => {
   failCommit = true;
   const outcome = await run();
-  expect(query.mock.calls.some(([sql]) => String(sql).startsWith('INSERT INTO catalogue_article_previews'))).toBe(true);
+  expect(
+    query.mock.calls.some(([sql]) =>
+      String(sql).startsWith('INSERT INTO catalogue_article_previews'),
+    ),
+  ).toBe(true);
   expect(outcome.status).toBe('backoff');
   expect(query).toHaveBeenCalledWith('ROLLBACK');
   expect(query.mock.calls.some(([sql]) => String(sql).includes('processed=processed+'))).toBe(

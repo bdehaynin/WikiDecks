@@ -171,6 +171,24 @@ describe('WikiCard trigger', () => {
 // ---------------------------------------------------------------------------
 
 describe('CardDetailsModal details', () => {
+  it('can portal details above a clipped parent set dialog', () => {
+    render(
+      <div className="overflow-hidden">
+        <CardDetailsModal
+          card={testCard()}
+          owner={null}
+          isPro={false}
+          onClose={() => {}}
+          onChanged={() => {}}
+          portal
+        />
+      </div>,
+    );
+    const dialog = screen.getByRole('dialog', { name: /ada lovelace/i });
+    expect(dialog.parentElement?.parentElement).toBe(document.body);
+    expect(dialog.parentElement?.className).toContain('z-[70]');
+  });
+
   it('keeps the owned favorite action outside the tilted preview', () => {
     render(
       <CardDetailsModal
