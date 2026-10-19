@@ -49,6 +49,12 @@ export async function POST(request: Request) {
           409,
           { code: 'INCOMPLETE_SET', owned: result.owned, total: result.total },
         );
+      case 'too_small':
+        return fail(
+          `Collection sets need at least ${result.minimum} cards before their reward can be claimed.`,
+          409,
+          { code: 'SET_TOO_SMALL', total: result.total, minimum: result.minimum },
+        );
       case 'already_claimed':
         return fail('That reward was already claimed.', 409, { code: 'ALREADY_CLAIMED' });
       case 'ok':

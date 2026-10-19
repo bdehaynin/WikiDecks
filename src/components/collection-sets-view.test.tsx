@@ -2,16 +2,18 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CollectionSetsView } from './collection-sets-view';
+import { CollectionSetCard, CollectionSetsView } from './collection-sets-view';
 
 const mocks = vi.hoisted(() => ({
   claimSetReward: vi.fn(),
+  discoverCard: vi.fn(),
   errorMessage: vi.fn((_cause: unknown, fallback: string) => fallback),
   listCollectionSetCards: vi.fn(),
   listCollectionSets: vi.fn(),
   wantCollectionMissingCards: vi.fn(),
   notify: vi.fn(),
   setCoins: vi.fn(),
+  toDisplayCard: vi.fn((card: { displayTitle: string }) => card),
 }));
 
 vi.mock('next-auth/react', () => ({
@@ -30,10 +32,20 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('@/lib/api-client', () => ({
   claimSetReward: mocks.claimSetReward,
+  discoverCard: mocks.discoverCard,
   errorMessage: mocks.errorMessage,
   listCollectionSetCards: mocks.listCollectionSetCards,
   listCollectionSets: mocks.listCollectionSets,
+  toDisplayCard: mocks.toDisplayCard,
+  getCatalogueArticleExtract: vi.fn().mockResolvedValue({ extract: '' }),
   wantCollectionMissingCards: mocks.wantCollectionMissingCards,
+}));
+vi.mock('./cards/card-details-modal', () => ({
+  CardDetailsModal: ({ card }: { card: { displayTitle: string } }) => (
+    <div role="dialog" aria-label="Card details">
+      {card.displayTitle}
+    </div>
+  ),
 }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ setCoins: mocks.setCoins }) }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
@@ -43,9 +55,10 @@ beforeEach(() => {
   mocks.listCollectionSets.mockResolvedValue({
     sets: [
       {
-        category: 'Science',
+        category: 'Pantheons of the World',
         owned: 1,
-        total: 3,
+        total: 25,
+        available: 3,
         percent: 33,
         complete: false,
         reward: 68,
@@ -54,9 +67,10 @@ beforeEach(() => {
         rarities: ['COMMON', 'RARE'],
       },
       {
-        category: 'Unstarted Topic',
+        category: 'Living Fossils',
         owned: 0,
-        total: 5,
+        total: 50,
+        available: 0,
         percent: 0,
         complete: false,
         reward: 80,
@@ -70,6 +84,7 @@ beforeEach(() => {
     cards: [
       {
         cardId: 'c-1',
+        wikiTitle: 'Atom',
         displayTitle: 'Atom',
         imageUrl: null,
         rarity: 'COMMON',
@@ -79,9 +94,11 @@ beforeEach(() => {
         def: 10,
         power: 20,
         owned: false,
+        playable: true,
       },
       {
         cardId: 'c-2',
+        wikiTitle: 'Zinc',
         displayTitle: 'Zinc',
         imageUrl: null,
         rarity: 'RARE',
@@ -91,6 +108,7 @@ beforeEach(() => {
         def: 10,
         power: 30,
         owned: true,
+        playable: true,
       },
     ],
     nextCursor: null,
@@ -103,63 +121,104 @@ afterEach(() => cleanup());
 describe('CollectionSetsView scope', () => {
   it('shows every category by default and only started ones with scope="started"', async () => {
     const { unmount } = render(<CollectionSetsView />);
-    await screen.findByText('Science');
-    expect(screen.getByText('Unstarted Topic')).toBeTruthy();
+    await screen.findByText('Pantheons of the World');
+    expect(screen.getByText('Living Fossils')).toBeTruthy();
     unmount();
 
     render(<CollectionSetsView scope="started" />);
-    await screen.findByText('Science');
-    expect(screen.queryByText('Unstarted Topic')).toBeNull();
+    await screen.findByText('Pantheons of the World');
+    expect(screen.queryByText('Living Fossils')).toBeNull();
   });
 });
 
 describe('CollectionSetsView popup checklist', () => {
   it('opens a popup with the sorted card list: owned first, then rarity, then name', async () => {
     render(<CollectionSetsView />);
-    await screen.findByText('Science');
+    await screen.findByText('Pantheons of the World');
     expect(mocks.listCollectionSetCards).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Science/ }));
-    await screen.findByRole('dialog', { name: 'Science' });
+    fireEvent.click(screen.getByRole('button', { name: /Pantheons of the World/ }));
+    await screen.findByRole('dialog', { name: 'Pantheons of the World' });
     expect(mocks.listCollectionSetCards).toHaveBeenCalledWith({
-      category: 'Science',
+      category: 'Pantheons of the World',
       search: '',
       rarity: null,
       cursor: null,
     });
 
-    const dialog = screen.getByRole('dialog', { name: 'Science' });
+    const dialog = screen.getByRole('dialog', { name: 'Pantheons of the World' });
     const items = await within(dialog).findAllByRole('listitem');
     // Zinc is owned (sorts first); Atom is unowned (sorts after).
     expect(items[0]?.textContent).toContain('Zinc');
     expect(items[0]?.textContent).toContain('Owned');
     expect(items[1]?.textContent).toContain('Atom');
-    expect(items[1]?.textContent).toContain('Missing');
+    expect(within(items[1]!).getByRole('button', { name: 'View details for Atom' })).toBeTruthy();
+    expect(within(dialog).queryByText(/power|Load card/i)).toBeNull();
+  });
+
+  it('shows unloaded members as clickable placeholders and persists them on demand', async () => {
+    mocks.listCollectionSetCards.mockResolvedValueOnce({
+      cards: [
+        {
+          cardId: 'wiki-page-123',
+          wikiTitle: 'New Wikipedia Topic',
+          displayTitle: 'New Wikipedia Topic',
+          imageUrl: null,
+          rarity: null,
+          rarityLabel: null,
+          raritySlug: '',
+          atk: 0,
+          def: 0,
+          power: 0,
+          owned: false,
+          playable: false,
+        },
+      ],
+      nextCursor: null,
+    });
+    mocks.discoverCard.mockResolvedValue({
+      card: { displayTitle: 'New Wikipedia Topic' },
+      created: true,
+    });
+
+    render(<CollectionSetsView />);
+    await screen.findByText('Pantheons of the World');
+    fireEvent.click(screen.getByRole('button', { name: /Pantheons of the World/ }));
+    const loadButton = await screen.findByRole('button', {
+      name: 'View details for New Wikipedia Topic',
+    });
+    expect(screen.queryByText('Load card')).toBeNull();
+    expect(screen.queryByText(/Not playable yet/)).toBeNull();
+
+    fireEvent.click(loadButton);
+    await waitFor(() => expect(mocks.discoverCard).toHaveBeenCalledWith('New Wikipedia Topic'));
+    expect(await screen.findByRole('dialog', { name: 'Card details' })).toBeTruthy();
+    expect(mocks.listCollectionSetCards).toHaveBeenCalledTimes(2);
   });
 
   it('adds all missing set cards with one category request, independent of the popup', async () => {
     render(<CollectionSetsView />);
-    await screen.findByText('Science');
+    await screen.findByText('Pantheons of the World');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add 2 to wishlist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wishlist 2 available' }));
     await waitFor(() => expect(mocks.wantCollectionMissingCards).toHaveBeenCalledOnce());
-    expect(mocks.wantCollectionMissingCards).toHaveBeenCalledWith('Science');
+    expect(mocks.wantCollectionMissingCards).toHaveBeenCalledWith('Pantheons of the World');
     expect(mocks.notify).toHaveBeenCalledWith('2 missing cards added to your wishlist.', 'success');
     expect(mocks.listCollectionSetCards).not.toHaveBeenCalled();
   });
 
   it('applies a typed filter to the popup card request', async () => {
     render(<CollectionSetsView />);
-    await screen.findByText('Science');
-    fireEvent.click(screen.getByRole('button', { name: /Science/ }));
-    await screen.findByRole('dialog', { name: 'Science' });
+    await screen.findByText('Pantheons of the World');
+    fireEvent.click(screen.getByRole('button', { name: /Pantheons of the World/ }));
+    await screen.findByRole('dialog', { name: 'Pantheons of the World' });
 
     fireEvent.change(screen.getByRole('searchbox', { name: /search this collection/i }), {
       target: { value: 'atom' },
     });
     await waitFor(() => {
       expect(mocks.listCollectionSetCards).toHaveBeenLastCalledWith({
-        category: 'Science',
+        category: 'Pantheons of the World',
         search: 'atom',
         rarity: null,
         cursor: null,
@@ -169,10 +228,41 @@ describe('CollectionSetsView popup checklist', () => {
 
   it('closes the popup', async () => {
     render(<CollectionSetsView />);
-    await screen.findByText('Science');
-    fireEvent.click(screen.getByRole('button', { name: /Science/ }));
-    await screen.findByRole('dialog', { name: 'Science' });
+    await screen.findByText('Pantheons of the World');
+    fireEvent.click(screen.getByRole('button', { name: /Pantheons of the World/ }));
+    await screen.findByRole('dialog', { name: 'Pantheons of the World' });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog', { name: 'Science' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Pantheons of the World' })).toBeNull();
+  });
+});
+
+describe('CollectionSetCard', () => {
+  it('renders a full catalog face and opens a playable card too', async () => {
+    const onSelect = vi.fn();
+    render(
+      <CollectionSetCard
+        card={{
+          cardId: 'card-1',
+          wikiTitle: 'Atom',
+          displayTitle: 'Atom',
+          imageUrl: null,
+          rarity: 'RARE',
+          rarityLabel: 'Rare',
+          atk: 120,
+          def: 230,
+          power: 375,
+          snippet: 'A building block of matter.',
+          owned: false,
+          playable: true,
+        }}
+        onSelect={onSelect}
+      />,
+    );
+    expect(screen.getByText('A building block of matter.')).toBeTruthy();
+    expect(screen.getByText('120')).toBeTruthy();
+    expect(screen.getByText('230')).toBeTruthy();
+    expect(screen.queryByText('375')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'View details for Atom' }));
+    expect(onSelect).toHaveBeenCalledOnce();
   });
 });
