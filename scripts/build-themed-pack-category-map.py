@@ -20,6 +20,7 @@ import sqlite3
 import csv
 import json
 import os
+import re
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 
@@ -33,8 +34,6 @@ args = parser.parse_args()
 ROOT = args.snapshot_root
 PAGE_FILE = ROOT / f'enwiki-{args.dump_date}-page.sql.gz'
 LINK_FILE = ROOT / f'enwiki-{args.dump_date}-categorylinks.sql.gz'
-CATEGORY_FILE = ROOT / f'enwiki-{args.dump_date}-category.sql.gz'
-LINKTARGET_FILE = ROOT / f'enwiki-{args.dump_date}-linktarget.sql.gz'
 INDEX_FILE = ROOT / 'index.sqlite'
 EXPORT_FILE = ROOT / 'export.json'
 ARTICLE_OUTPUT = args.article_output or args.output.with_name(
@@ -42,7 +41,7 @@ ARTICLE_OUTPUT = args.article_output or args.output.with_name(
 )
 
 THEMES = {
-    'nature-environment': ('Nature & Environment', ['Animals', 'Plants', 'Fungi', 'Geology']),
+    'nature-environment': ('Nature & Environment', ['Animals', 'Plants', 'Fungi', 'Geology', 'Zoos', 'Zoology', 'Wildlife conservation']),
     'science-technology': ('Science & Technology', ['Astronomy', 'Space exploration', 'Science', 'Physics', 'Chemistry', 'Biology', 'Mathematics', 'Computer science', 'Technology', 'Engineering']),
     'history-society': ('History & Society', ['History', 'Archaeology', 'Ancient history', 'Wars', 'Empires', 'Politics', 'Law', 'Society', 'Religion', 'Economics']),
     'health-education-sport': ('Health, Education & Sport', ['Health', 'Education', 'Sports', 'Games', 'Sports competitions']),
@@ -54,54 +53,96 @@ THEMES = {
 THEME_ORDER = list(THEMES)
 MYSQL_ESCAPES = {ord('0'): b'\0', ord('n'): b'\n', ord('r'): b'\r', ord('t'): b'\t', ord('b'): b'\b', ord('Z'): b'\x1a'}
 
+def is_non_thematic_category(name):
+    """Ignore maintenance and metadata categories when assigning pack themes.
+
+    These labels are attached for Wikipedia maintenance or cross-cutting
+    metadata. Their paths can be just as short as the article's actual topic,
+    so they otherwise create misleading memberships (for example, an animal
+    tagged with its IUCN status can tie into Arts & Entertainment).
+    """
+    key = name.strip().replace('_', ' ').casefold()
+    prefixes = (
+        'all stub articles',
+        'articles with ',
+        'cs1 ',
+        'commons category link is on wikidata',
+        'coordinates on wikidata',
+        'iucn red list ',
+        'pages using ',
+        'short description ',
+        'taxonomy articles created by ',
+        'wikipedia articles written in ',
+    )
+    if key.startswith(prefixes):
+        return True
+    if re.fullmatch(r'\d{3,4} (births|deaths)', key):
+        return True
+    return False
+
 def mysql_text(value):
     return re.sub(rb'\\(.)', lambda m: MYSQL_ESCAPES.get(m[1][0], m[1]), value).decode('utf-8', 'replace')
 
-cat_row = re.compile(rb"^\((\d+),'((?:[^'\\]|\\.)*)',(\d+),(\d+),(\d+)\),?")
 page_row = re.compile(rb"^\((\d+),(\d+),'((?:[^'\\]|\\.)*)',([01]),")
 link_row = re.compile(rb"^\((\d+),.*,'(page|subcat|file)',\d+,(\d+)\),?$")
-linktarget_row = re.compile(rb"^\((\d+),(\d+),'((?:[^'\\]|\\.)*)'\),?$")
-
-print('Reading category IDs', flush=True)
-category_ids = {}
-with gzip.open(CATEGORY_FILE, 'rb') as stream:
-    for line in stream:
-        m = cat_row.match(line)
-        if m:
-            category_ids[mysql_text(m[2]).replace('_', ' ')] = int(m[1])
 
 print('Reading category page IDs', flush=True)
-category_page_ids = {}
+category_ids = {}
 with gzip.open(PAGE_FILE, 'rb') as stream:
     for line in stream:
         m = page_row.match(line)
         if m and int(m[2]) == 14:
-            cid = category_ids.get(mysql_text(m[3]).replace('_', ' '))
-            if cid is not None:
-                category_page_ids[int(m[1])] = cid
+            category_ids[mysql_text(m[3]).replace('_', ' ')] = int(m[1])
 
-print('Reading category linktargets', flush=True)
+print('Using page IDs for category pages', flush=True)
+category_page_ids = {category_id: category_id for category_id in category_ids.values()}
+
+index_db = sqlite3.connect(INDEX_FILE)
+eligible = {r[0] for r in index_db.execute('SELECT page_id FROM articles')}
+print('Reading category linktargets from the cached catalogue index', flush=True)
 linktarget_to_category = {}
-with gzip.open(LINKTARGET_FILE, 'rb') as stream:
-    for line in stream:
-        m = linktarget_row.match(line)
-        if m and int(m[2]) == 14:
-            cid = category_ids.get(mysql_text(m[3]).replace('_', ' '))
-            if cid is not None:
-                linktarget_to_category[int(m[1])] = cid
+for target_id, title in index_db.execute(
+    'SELECT target_id, title FROM link_targets WHERE namespace = 14'
+):
+    cid = category_ids.get(title.replace('_', ' '))
+    if cid is not None:
+        linktarget_to_category[target_id] = cid
 
 print('Building category tree', flush=True)
 children = defaultdict(list)
+assignment_db_path = ARTICLE_OUTPUT.with_suffix(ARTICLE_OUTPUT.suffix + '.sqlite')
+assignment_db = sqlite3.connect(assignment_db_path)
+assignment_db.execute('DROP TABLE IF EXISTS card_categories')
+assignment_db.execute('CREATE TABLE card_categories(page_id INTEGER NOT NULL, category_id INTEGER NOT NULL, PRIMARY KEY(page_id, category_id))')
+category_link_batch = []
 with gzip.open(LINK_FILE, 'rb') as stream:
     for line in stream:
         if not line.startswith(b'('):
             continue
         m = link_row.match(line.rstrip(b'\r\n'))
-        if m and m[2] == b'subcat':
-            child = category_page_ids.get(int(m[1]))
-            parent = linktarget_to_category.get(int(m[3]))
-            if child is not None and parent is not None:
-                children[parent].append(child)
+        if not m:
+            continue
+        page_id = int(m[1])
+        category_id = linktarget_to_category.get(int(m[3]))
+        if m[2] == b'subcat':
+            child = category_page_ids.get(page_id)
+            if child is not None and category_id is not None:
+                children[category_id].append(child)
+        elif m[2] == b'page' and page_id in eligible and category_id is not None:
+            category_link_batch.append((page_id, category_id))
+            if len(category_link_batch) >= 50_000:
+                assignment_db.executemany(
+                    'INSERT OR IGNORE INTO card_categories(page_id, category_id) VALUES (?, ?)',
+                    category_link_batch,
+                )
+                assignment_db.commit()
+                category_link_batch = []
+if category_link_batch:
+    assignment_db.executemany(
+        'INSERT OR IGNORE INTO card_categories(page_id, category_id) VALUES (?, ?)',
+        category_link_batch,
+    )
+    assignment_db.commit()
 
 theme_distances = {}
 for theme, roots in THEMES.items():
@@ -118,17 +159,15 @@ for theme, roots in THEMES.items():
     theme_distances[theme] = distances
     print(f'{display_name}: categories reachable={len(distances):,}; missing roots={missing}', flush=True)
 
-index_db = sqlite3.connect(INDEX_FILE)
-eligible = {r[0] for r in index_db.execute('SELECT page_id FROM articles')}
-assignment_db_path = ARTICLE_OUTPUT.with_suffix(ARTICLE_OUTPUT.suffix + '.sqlite')
-assignment_db = sqlite3.connect(assignment_db_path)
 assignment_db.execute('CREATE TABLE IF NOT EXISTS assignments(page_id INTEGER NOT NULL, pack_slug TEXT NOT NULL, PRIMARY KEY(page_id, pack_slug))')
 assignment_db.execute('DELETE FROM assignments')
 assignment_batch = []
 category_to_themes = defaultdict(list)
+id_to_category = {category_id: name for name, category_id in category_ids.items()}
 for theme, distances in theme_distances.items():
     for cid, distance in distances.items():
-        category_to_themes[cid].append((theme, distance))
+        if not is_non_thematic_category(id_to_category.get(cid, '')):
+            category_to_themes[cid].append((theme, distance))
 counts = dict.fromkeys(THEMES, 0)
 covered = set()
 overlap_count = 0
@@ -162,28 +201,19 @@ def finish(page_id, candidates, direct_categories):
             no_path_categories.update(direct_categories)
 
 print('Counting eligible articles by pack and unique coverage', flush=True)
-with gzip.open(LINK_FILE, 'rb') as stream:
-    for line in stream:
-        if not line.startswith(b'('):
-            continue
-        m = link_row.match(line.rstrip(b'\r\n'))
-        if not m or m[2] != b'page':
-            continue
-        page_id = int(m[1])
-        if page_id not in eligible:
-            continue
-        if page_id != current:
-            finish(current, page_distances, page_category_ids)
-            current = page_id
-            page_distances = {}
-            page_category_ids = set()
-        cid = linktarget_to_category.get(int(m[3]))
-        if cid is not None:
-            page_category_ids.add(cid)
-            used_category_ids.add(cid)
-        for theme, distance in category_to_themes.get(cid, ()):
-            if distance < page_distances.get(theme, 10**9):
-                page_distances[theme] = distance
+for page_id, category_id in assignment_db.execute(
+    'SELECT page_id, category_id FROM card_categories ORDER BY page_id, category_id'
+):
+    if page_id != current:
+        finish(current, page_distances, page_category_ids)
+        current = page_id
+        page_distances = {}
+        page_category_ids = set()
+    page_category_ids.add(category_id)
+    used_category_ids.add(category_id)
+    for theme, distance in category_to_themes.get(category_id, ()):
+        if distance < page_distances.get(theme, 10**9):
+            page_distances[theme] = distance
 finish(current, page_distances, page_category_ids)
 if assignment_batch:
     assignment_db.executemany('INSERT INTO assignments(page_id, pack_slug) VALUES (?, ?)', assignment_batch)
@@ -216,7 +246,7 @@ with gzip.open(args.output, 'wt', encoding='utf-8', newline='') as output:
     rows = 0
     for category_id in sorted(used_category_ids):
         category_name = id_to_category.get(category_id)
-        if category_name is None:
+        if category_name is None or is_non_thematic_category(category_name):
             continue
         category_key = category_name.strip().replace('_', ' ').casefold()
         nearest = [

@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { Pool } from 'pg';
 
 const BATCH_SIZE = 1_000;
+const THEME_CHUNK_SIZE = 8_192;
 
 function option(name: string, fallback?: string): string {
   const index = process.argv.indexOf(name);
@@ -17,6 +18,13 @@ function option(name: string, fallback?: string): string {
 const file = option('--file', '.cache/themed-pack-taxonomy-v1-compact.tsv.gz');
 const articleFile = option('--article-file', '.cache/themed-pack-taxonomy-v1-articles.tsv.gz');
 const version = option('--version', 'v1');
+const backfillExistingCards = process.argv.includes('--backfill-existing-cards');
+const replaceActiveVersion = process.argv.includes('--replace-active-version')
+  ? option('--replace-active-version')
+  : null;
+if (replaceActiveVersion === version) {
+  throw new Error('--replace-active-version must differ from --version.');
+}
 const hostIndex = process.argv.indexOf('--host');
 const endpointHost = hostIndex >= 0 ? process.argv[hostIndex + 1] : undefined;
 if (!endpointHost) throw new Error('--host is required so the import target is explicit.');
@@ -32,17 +40,80 @@ async function main() {
   const client = await pool.connect();
   let transactionOpen = false;
   let batch: Array<{ categoryKey: string; distance: number; packSlugs: string[] }> = [];
-  let articleBatch: Array<{
+  let articleChunkBatch: Array<{
     packSlug: string;
     rarity: string;
-    themeRank: number;
-    sourceRank: number;
+    chunkIndex: number;
+    sourceRanks: number[];
   }> = [];
   let rows = 0;
   let articleRows = 0;
   let sawHeader = false;
   let sawArticleHeader = false;
   let sawSnapshot = false;
+
+  if (replaceActiveVersion) {
+    let replacementTransactionOpen = false;
+    try {
+      await client.query('BEGIN');
+      replacementTransactionOpen = true;
+      const state = await client.query<{ active_version: string | null }>(
+        'SELECT "activeVersion" AS active_version FROM themed_pack_taxonomy_state WHERE id = 1 FOR UPDATE',
+      );
+      const activeVersion = state.rows[0]?.active_version ?? null;
+      const tableCounts = await client.query<{
+        category_rows: string;
+        article_rows: string;
+        chunk_rows: string;
+        count_rows: string;
+      }>(`SELECT
+        (SELECT count(*) FROM themed_pack_category_lookup) AS category_rows,
+        (SELECT count(*) FROM themed_pack_source_articles) AS article_rows,
+        (SELECT count(*) FROM themed_pack_source_chunks) AS chunk_rows,
+        (SELECT count(*) FROM themed_pack_source_counts) AS count_rows`);
+      const hasRows = Object.values(tableCounts.rows[0] ?? {}).some((count) => Number(count) > 0);
+      if (activeVersion !== replaceActiveVersion && !(activeVersion === null && !hasRows)) {
+        throw new Error(
+          `Refusing replacement: expected active taxonomy ${replaceActiveVersion} or an empty recovery target, ` +
+            `found ${activeVersion ?? 'none'}.`,
+        );
+      }
+      const versions = await client.query<{ version: string }>(
+        `SELECT "version" AS version FROM themed_pack_category_lookup
+         UNION SELECT version FROM themed_pack_source_articles
+         UNION SELECT version FROM themed_pack_source_chunks
+         UNION SELECT version FROM themed_pack_source_counts`,
+      );
+      const unexpectedVersions = versions.rows
+        .map((row) => row.version)
+        .filter((foundVersion) => foundVersion !== replaceActiveVersion);
+      if (unexpectedVersions.length > 0) {
+        throw new Error(
+          `Refusing replacement: found additional taxonomy versions ${[...new Set(unexpectedVersions)].join(', ')}.`,
+        );
+      }
+      if (activeVersion === replaceActiveVersion || (activeVersion === null && !hasRows)) {
+        await client.query(
+          'TRUNCATE TABLE themed_pack_source_articles, themed_pack_source_chunks, themed_pack_source_counts, themed_pack_category_lookup',
+        );
+        if (activeVersion !== null) {
+          await client.query(
+            'UPDATE themed_pack_taxonomy_state SET "activeVersion" = NULL WHERE id = 1',
+          );
+        }
+      }
+      await client.query('COMMIT');
+      replacementTransactionOpen = false;
+      console.warn(
+        activeVersion === replaceActiveVersion
+          ? `Replaced active taxonomy ${replaceActiveVersion}; importing ${version} into the cleared target.`
+          : `Resuming ${version} import into the already empty target.`,
+      );
+    } catch (error) {
+      if (replacementTransactionOpen) await client.query('ROLLBACK');
+      throw error;
+    }
+  }
 
   async function flushBatch() {
     if (batch.length === 0) return;
@@ -83,22 +154,20 @@ async function main() {
     if (rows % 100_000 === 0) console.log(`Loaded ${rows.toLocaleString()} categories`);
   }
 
-  async function flushArticleBatch(snapshotId: string) {
-    if (articleBatch.length === 0) return;
+  async function flushArticleChunkBatch(snapshotId: string) {
+    if (articleChunkBatch.length === 0) return;
     const values: unknown[] = [];
-    const tuples = articleBatch.map((row, index) => {
+    const tuples = articleChunkBatch.map((row, index) => {
       const base = index * 6;
-      values.push(version, snapshotId, row.packSlug, row.rarity, row.themeRank, row.sourceRank);
-      return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}::"Rarity", $${base + 5}, $${base + 6})`;
+      values.push(version, snapshotId, row.packSlug, row.rarity, row.chunkIndex, row.sourceRanks);
+      return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}::"Rarity", $${base + 5}, $${base + 6}::INTEGER[])`;
     });
     await client.query(
-      `INSERT INTO themed_pack_source_articles (version, "snapshotId", "packSlug", rarity, "themeRank", "sourceRank") VALUES ${tuples.join(',')} ` +
-        `ON CONFLICT (version, "snapshotId", "packSlug", rarity, "themeRank") DO UPDATE SET "sourceRank" = EXCLUDED."sourceRank"`,
+      `INSERT INTO themed_pack_source_chunks (version, "snapshotId", "packSlug", rarity, "chunkIndex", "sourceRanks") VALUES ${tuples.join(',')} ` +
+        `ON CONFLICT (version, "snapshotId", "packSlug", rarity, "chunkIndex") DO UPDATE SET "sourceRanks" = EXCLUDED."sourceRanks"`,
       values,
     );
-    articleRows += articleBatch.length;
-    articleBatch = [];
-    if (articleRows % 100_000 === 0) console.log(`Loaded ${articleRows.toLocaleString()} themed source ranks`);
+    articleChunkBatch = [];
   }
 
   try {
@@ -115,6 +184,10 @@ async function main() {
     if (!snapshotId) throw new Error('This database branch has no active source-index snapshot.');
     await client.query(
       'DELETE FROM themed_pack_source_articles WHERE version = $1 AND "snapshotId" = $2',
+      [version, snapshotId],
+    );
+    await client.query(
+      'DELETE FROM themed_pack_source_chunks WHERE version = $1 AND "snapshotId" = $2',
       [version, snapshotId],
     );
     await client.query(
@@ -155,6 +228,23 @@ async function main() {
       crlfDelay: Infinity,
     });
     const nextThemeRanks = new Map<string, number>();
+    let currentRankKey: string | null = null;
+    let currentPackSlug = '';
+    let currentRarity = '';
+    let currentChunkIndex = 0;
+    let currentSourceRanks: number[] = [];
+    async function flushCurrentArticleChunk() {
+      if (currentSourceRanks.length === 0) return;
+      articleChunkBatch.push({
+        packSlug: currentPackSlug,
+        rarity: currentRarity,
+        chunkIndex: currentChunkIndex,
+        sourceRanks: currentSourceRanks,
+      });
+      currentSourceRanks = [];
+      currentChunkIndex += 1;
+      if (articleChunkBatch.length >= 100) await flushArticleChunkBatch(snapshotId!);
+    }
     for await (const line of articleInput) {
       if (!sawSnapshot) {
         if (line !== `snapshot_id\t${snapshotId}`) {
@@ -176,25 +266,41 @@ async function main() {
       if (
         !packSlug ||
         !['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'].includes(rarity ?? '') ||
-        !Number.isSafeInteger(themeRank) || themeRank < 0 ||
-        !Number.isSafeInteger(sourceRank) || sourceRank < 0 ||
+        !Number.isSafeInteger(themeRank) ||
+        themeRank < 0 ||
+        !Number.isSafeInteger(sourceRank) ||
+        sourceRank < 0 ||
         extra !== undefined
       ) {
-        throw new Error(`Malformed article-index row near row ${articleRows + articleBatch.length + 2}`);
+        throw new Error(`Malformed article-index row near row ${articleRows + 2}`);
       }
       const rankKey = `${packSlug}:${rarity}`;
       const expectedRank = nextThemeRanks.get(rankKey) ?? 0;
       if (themeRank !== expectedRank) {
-        throw new Error(`Non-dense theme rank for ${rankKey}: expected ${expectedRank}, found ${themeRank}`);
+        throw new Error(
+          `Non-dense theme rank for ${rankKey}: expected ${expectedRank}, found ${themeRank}`,
+        );
       }
       nextThemeRanks.set(rankKey, expectedRank + 1);
-      articleBatch.push({ packSlug, rarity: rarity!, themeRank, sourceRank });
-      if (articleBatch.length >= BATCH_SIZE) await flushArticleBatch(snapshotId);
+      if (currentRankKey !== null && currentRankKey !== rankKey) {
+        await flushCurrentArticleChunk();
+        currentChunkIndex = 0;
+      }
+      currentRankKey = rankKey;
+      currentPackSlug = packSlug;
+      currentRarity = rarity!;
+      currentSourceRanks.push(sourceRank);
+      articleRows += 1;
+      if (currentSourceRanks.length === THEME_CHUNK_SIZE) {
+        await flushCurrentArticleChunk();
+        console.log(`Loaded ${articleRows.toLocaleString()} themed source ranks`);
+      }
     }
-    if (!sawSnapshot || !sawArticleHeader || articleRows + articleBatch.length === 0) {
+    if (!sawSnapshot || !sawArticleHeader || articleRows === 0) {
       throw new Error('Article-index file is empty.');
     }
-    await flushArticleBatch(snapshotId);
+    await flushCurrentArticleChunk();
+    await flushArticleChunkBatch(snapshotId);
     const countRows = [...nextThemeRanks.entries()].map(([key, articleCount]) => {
       const [packSlug, rarity] = key.split(':');
       return { packSlug: packSlug!, rarity: rarity!, articleCount };
@@ -215,12 +321,21 @@ async function main() {
         `ON CONFLICT ("id") DO UPDATE SET "activeVersion" = EXCLUDED."activeVersion"`,
       [version],
     );
-    console.log(`Activating ${version}; recomputing themed memberships for existing cards…`);
-    const backfill = await client.query('UPDATE "cards" SET "categories" = "categories"');
+    let backfillCount: number | null = null;
+    if (backfillExistingCards) {
+      console.log(`Activating ${version}; recomputing themed memberships for existing cards…`);
+      const backfill = await client.query('UPDATE "cards" SET "categories" = "categories"');
+      backfillCount = backfill.rowCount;
+    } else {
+      console.log(`Activating ${version}; skipping existing-card membership refresh.`);
+    }
     await client.query('COMMIT');
     transactionOpen = false;
     console.log(
-      `Loaded ${rows.toLocaleString()} category rows and ${articleRows.toLocaleString()} themed source ranks for ${version}/${snapshotId}; updated ${backfill.rowCount?.toLocaleString() ?? 'unknown'} cards.`,
+      `Loaded ${rows.toLocaleString()} category rows and ${articleRows.toLocaleString()} themed source ranks for ${version}/${snapshotId}; ` +
+        (backfillCount === null
+          ? 'existing cards will refresh as they are next created or updated.'
+          : `updated ${backfillCount?.toLocaleString() ?? 'unknown'} cards.`),
     );
   } catch (error) {
     if (transactionOpen) await client.query('ROLLBACK');

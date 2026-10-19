@@ -76,6 +76,10 @@ describe('ensureCatalogueDerivedData', () => {
     await ensureCatalogueDerivedData();
 
     expect(mockedTransaction).toHaveBeenCalledTimes(1);
+    expect(mockedTransaction).toHaveBeenCalledWith(expect.any(Function), {
+      maxWait: 15_000,
+      timeout: 30_000,
+    });
     const joined = executed.join('\n');
     expect(joined).toContain('pack_draw_slots');
     expect(joined).toContain('maintain_pack_draw_slots');

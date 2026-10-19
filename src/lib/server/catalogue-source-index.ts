@@ -211,7 +211,8 @@ export async function getThemedSourceIndexCounts(
   `;
   const counts: Partial<Record<RarityTier, number>> = {};
   for (const row of rows) counts[row.rarity] = Number(row.count);
-  if (themedCountsCache.size >= 256) themedCountsCache.delete(themedCountsCache.keys().next().value!);
+  if (themedCountsCache.size >= 256)
+    themedCountsCache.delete(themedCountsCache.keys().next().value!);
   themedCountsCache.set(cacheKey, { expires: Date.now() + 60_000, counts });
   return counts;
 }
@@ -222,6 +223,7 @@ export async function sampleThemedSourceIndexArticle(
   random: () => number = Math.random,
   usedRanks: Set<string> = new Set(),
 ): Promise<ThemedSourceIndexArticle | null> {
+  const themeChunkSize = 8_192;
   const index = await getActiveSourceIndex();
   if (!index) return null;
   const counts = await getThemedSourceIndexCounts(packSlug);
@@ -260,8 +262,8 @@ export async function sampleThemedSourceIndexArticle(
   const branchKey = getSourceIndexBranchKey();
   if (!branchKey) return null;
   const rows = await prisma.$queryRaw<Array<{ sourceRank: number }>>`
-    SELECT themed."sourceRank" AS "sourceRank"
-    FROM "themed_pack_source_articles" AS themed
+    SELECT themed."sourceRanks"[${(themeRank % themeChunkSize) + 1}] AS "sourceRank"
+    FROM "themed_pack_source_chunks" AS themed
     JOIN "themed_pack_taxonomy_state" AS state
       ON state.id = 1 AND state."activeVersion" = themed.version
     JOIN catalogue_index_state AS source_state
@@ -270,7 +272,7 @@ export async function sampleThemedSourceIndexArticle(
     WHERE themed."snapshotId" = ${index.id}
       AND themed."packSlug" = ${packSlug}
       AND themed.rarity = ${rarity}::"Rarity"
-      AND themed."themeRank" = ${themeRank}
+      AND themed."chunkIndex" = ${Math.floor(themeRank / themeChunkSize)}
     LIMIT 1
   `;
   const sourceRank = rows[0]?.sourceRank;
