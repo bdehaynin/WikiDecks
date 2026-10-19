@@ -3,8 +3,7 @@
 /**
  * components/themed-packs-panel.tsx
  * ---------------------------------------------------------------------------
- * The thematic shop: one themed booster per collection, premium-priced for
- * targeted pulls.
+ * The thematic shop: one themed booster per collection for targeted pulls.
  *
  * Each theme deals 5 cards that all carry its Wikipedia category, ascending
  * by rarity with variants rolled per pull - the same reveal the random

@@ -28,11 +28,8 @@ export interface ThemedPack {
 /** Cards dealt per themed pack. */
 export const THEMED_PACK_CARD_COUNT = 5;
 
-/**
- * Premium over a random 5-card booster: the Frontier Pack (750 coins) is
- * the closest random equivalent, and targeting roughly doubles its value.
- */
-export const THEMED_PACK_COST = 1_200;
+/** Price for a 5-card themed booster. */
+export const THEMED_PACK_COST = 50;
 
 function theme(slug: string, name: string, categories: string[], blurb: string): ThemedPack {
   return {
