@@ -182,7 +182,7 @@ export function ContentPreferences() {
   return (
     <section className="panel space-y-5 p-5 sm:p-6" aria-label="Sensitive content">
       <h2 className="flex items-center gap-2 font-semibold text-ink">
-        <EyeOff className="h-4 w-4 text-violet-300" aria-hidden />
+        <EyeOff className="h-4 w-4 text-[var(--violet-text)]" aria-hidden />
         Sensitive content
       </h2>
       <div className="flex items-center justify-between gap-4">
@@ -354,9 +354,9 @@ export function AppearanceSwitch() {
     <div className="flex items-center justify-between gap-3 text-sm text-ink-body">
       <span className="inline-flex items-center gap-2">
         {dark ? (
-          <Moon className="h-4 w-4 text-violet-300" aria-hidden />
+          <Moon className="h-4 w-4 text-[var(--violet-text)]" aria-hidden />
         ) : (
-          <Sun className="h-4 w-4 text-amber-300" aria-hidden />
+          <Sun className="h-4 w-4 text-[var(--pro-text)]" aria-hidden />
         )}
         {dark ? 'Dark mode' : 'Light mode'}
         <span className="text-xs text-slate-500">Saved on this device</span>

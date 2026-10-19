@@ -62,7 +62,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 text-sm text-emerald-300/90 transition-colors hover:text-emerald-200"
+        className="inline-flex items-center gap-1.5 text-sm text-ink-accent transition-opacity hover:opacity-80"
       >
         <CircleHelp className="h-4 w-4" aria-hidden />
         How does it work?

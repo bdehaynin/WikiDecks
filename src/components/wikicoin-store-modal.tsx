@@ -46,11 +46,11 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalShell title="Store" onClose={onClose}>
       <section aria-label="Buy WikiCoins" className="space-y-3">
-        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-amber-300">
+        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--pro-text)]">
           <WikicoinIcon />
           Buy WikiCoins
         </h3>
-        <p className="text-sm leading-relaxed text-slate-400">
+        <p className="text-sm leading-relaxed text-ink-secondary">
           WikiCoins are used to open packs and to bid on auctions for rare cards. Purchases are
           one-time and non-refundable.
         </p>
@@ -67,15 +67,15 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
                 <WikicoinIcon />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-lg font-bold text-amber-300">{bundle.label}</p>
-                <p className="text-xs text-slate-400">{bundle.blurb}</p>
+                <p className="text-lg font-bold text-[var(--pro-text)]">{bundle.label}</p>
+                <p className="text-xs text-ink-secondary">{bundle.blurb}</p>
               </div>
               <button
                 type="button"
                 onClick={() => void buy(bundle.id, bundle.priceCents)}
                 disabled={pending !== null}
                 aria-label={`Buy ${bundle.label} for ${formatPrice(bundle.priceCents)}`}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-400/20 px-3 py-2 text-sm font-bold text-amber-300 ring-1 ring-inset ring-amber-400/40 transition-colors hover:bg-amber-400/30 disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-400/20 px-3 py-2 text-sm font-bold text-[var(--pro-text)] ring-1 ring-inset ring-amber-400/40 transition-colors hover:bg-amber-400/30 disabled:opacity-50"
               >
                 {pending === bundle.id ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

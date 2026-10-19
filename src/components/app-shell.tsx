@@ -338,7 +338,7 @@ function SidebarBody({
         'flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
         isPro
           ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
-          : 'text-amber-300/80 ring-1 ring-inset ring-amber-400/30 hover:text-amber-200 hover:ring-amber-400/60',
+          : 'text-[var(--pro-text)] ring-1 ring-inset ring-amber-400/30 hover:opacity-80 hover:ring-amber-400/60',
       )}
       title={isPro ? 'WikiDecks PRO - manage subscription' : 'Get WikiDecks PRO'}
     >
@@ -457,7 +457,7 @@ function SidebarBody({
                   avatarCard={avatarCard}
                   size={28}
                 />
-                <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ink)]">
                   {session.user.username}
                 </span>
                 {signOutButton}
