@@ -310,15 +310,23 @@ function SidebarBody({
       href="/pro"
       onClick={onNavigate}
       className={cn(
-        'flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
+        'relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
         isPro
           ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
-          : 'bg-[var(--pro-link-bg)] text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] hover:opacity-80',
+          : 'border border-amber-400/30 bg-gradient-to-br from-[#1b1530] via-[#241a3d] to-[#120f22] text-white shadow-[0_6px_16px_-8px_rgba(0,0,0,.6)] hover:border-amber-400/60',
       )}
       title={isPro ? 'WikiDecks PRO - manage subscription' : 'Get WikiDecks PRO'}
     >
-      <Crown className="h-3.5 w-3.5" aria-hidden />
-      {isPro ? 'Pro' : 'Go Pro'}
+      {/* Same foil-sweep recipe as the PRO upsell card, so this button reads
+          as the same "special printing" rather than a plain text link. */}
+      {!isPro ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(252,211,77,.18)_45%,rgba(196,181,253,.22)_50%,rgba(252,211,77,.18)_55%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
+        />
+      ) : null}
+      <Crown className={cn('relative h-3.5 w-3.5', isPro ? 'text-black' : 'text-amber-300')} aria-hidden />
+      <span className="relative">{isPro ? 'Pro' : 'Go Pro'}</span>
     </Link>
   );
   const signOutButton = (
