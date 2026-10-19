@@ -122,8 +122,18 @@ export async function POST(request: Request) {
           candidates.push(article.wikiTitle);
         }
         const resolved = await Promise.all(candidates.map((title) => getOrCreateWikiCard(title)));
+        const resolvedIds = resolved.flatMap((result) =>
+          result.kind === 'ok' ? [result.card.id] : [],
+        );
+        const matchingRows = resolvedIds.length
+          ? await prisma.card.findMany({
+              where: { id: { in: resolvedIds }, themedPackKeys: { has: theme.slug } },
+              select: { id: true },
+            })
+          : [];
+        const matchingIds = new Set(matchingRows.map((row) => row.id));
         for (const result of resolved) {
-          if (result.kind === 'ok') {
+          if (result.kind === 'ok' && matchingIds.has(result.card.id)) {
             pool.push({
               ...toPackDisplayCard(result.card),
               customImageUrl: null,
@@ -149,11 +159,11 @@ export async function POST(request: Request) {
     }
 
     if (poolSize < theme.cardCount || pool.length < theme.cardCount) {
-      return fail(
-        `The ${theme.name} collection could not supply a full pack yet.`,
-        409,
-        { code: 'THEME_POOL_TOO_SMALL', theme: theme.slug, poolSize },
-      );
+      return fail(`The ${theme.name} collection could not supply a full pack yet.`, 409, {
+        code: 'THEME_POOL_TOO_SMALL',
+        theme: theme.slug,
+        poolSize,
+      });
     }
 
     // Uniform seeded draw, ascending reveal, variants pre-sort - the same

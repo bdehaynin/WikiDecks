@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   guard: vi.fn(),
   query: vi.fn(),
+  findCards: vi.fn(),
   transaction: vi.fn(),
   debit: vi.fn(),
   createCopies: vi.fn(),
@@ -19,7 +20,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: mocks.session }));
 vi.mock('@/lib/server/pack-action-guard', () => ({ guardPackAction: mocks.guard }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { $queryRaw: mocks.query, $transaction: mocks.transaction },
+  prisma: {
+    $queryRaw: mocks.query,
+    $transaction: mocks.transaction,
+    card: { findMany: mocks.findCards },
+  },
 }));
 vi.mock('@/lib/server/catalogue-maintenance', () => ({
   ensureCatalogueDerivedData: mocks.repairCatalogue,
@@ -66,6 +71,9 @@ beforeEach(() => {
   mocks.guard.mockResolvedValue({ allowed: true });
   mocks.repairCatalogue.mockResolvedValue(undefined);
   mocks.themedCounts.mockResolvedValue({});
+  mocks.findCards.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) =>
+    where.id.in.map((id) => ({ id })),
+  );
   mocks.toPackDisplayCard.mockImplementation((card) => card);
   mocks.query.mockResolvedValue(
     Array.from({ length: 5 }, (_, index) => card(`card-${index}`, index)),
@@ -126,26 +134,29 @@ describe('POST /api/packs/open-themed', () => {
         sourceRank: sample - 1,
       };
     });
-    mocks.resolveCard.mockImplementation(async (wikiTitle) => ({
-      kind: 'ok',
-      created: true,
-      card: {
-        id: `card-${wikiTitle}`,
-        wikiTitle: String(wikiTitle),
-        displayTitle: String(wikiTitle),
-        snippet: 'Source article description.',
-        isSensitive: false,
-        imageUrl: null,
-        pageUrl: null,
-        rarity: 'COMMON',
-        rarityLabel: 'Common',
-        atk: 40,
-        def: 35,
-        power: 75,
-        pageviews: 100,
-        categories: ['Physics'],
-      },
-    }) as never);
+    mocks.resolveCard.mockImplementation(
+      async (wikiTitle) =>
+        ({
+          kind: 'ok',
+          created: true,
+          card: {
+            id: `card-${wikiTitle}`,
+            wikiTitle: String(wikiTitle),
+            displayTitle: String(wikiTitle),
+            snippet: 'Source article description.',
+            isSensitive: false,
+            imageUrl: null,
+            pageUrl: null,
+            rarity: 'COMMON',
+            rarityLabel: 'Common',
+            atk: 40,
+            def: 35,
+            power: 75,
+            pageviews: 100,
+            categories: ['Physics'],
+          },
+        }) as never,
+    );
 
     const response = await POST(post({ theme: 'science-technology' }));
     const body = await response.json();
@@ -158,6 +169,59 @@ describe('POST /api/packs/open-themed', () => {
       Array.from({ length: 5 }, (_, index) => `Indexed themed article ${index + 1}`),
     );
     expect(mocks.query).not.toHaveBeenCalled();
+    expect(mocks.findCards).toHaveBeenCalledWith({
+      where: {
+        id: {
+          in: Array.from({ length: 5 }, (_, index) => `card-Indexed themed article ${index + 1}`),
+        },
+        themedPackKeys: { has: 'science-technology' },
+      },
+      select: { id: true },
+    });
+  });
+
+  it('skips source-index articles whose resolved cards lack the requested theme membership', async () => {
+    let sample = 0;
+    mocks.themedCounts.mockResolvedValue({ COMMON: 100 });
+    mocks.sampleThemedArticle.mockImplementation(async () => {
+      sample += 1;
+      return {
+        pageId: sample,
+        wikiTitle: `Indexed themed article ${sample}`,
+        views: 100,
+        articleBytes: 1000,
+        rarity: 'COMMON',
+        themeRank: sample - 1,
+        sourceRank: sample - 1,
+      };
+    });
+    mocks.resolveCard.mockImplementation(
+      async (wikiTitle) =>
+        ({
+          kind: 'ok',
+          created: true,
+          card: {
+            ...card(`card-${wikiTitle}`, Number(String(wikiTitle).split(' ').at(-1))),
+            wikiTitle: String(wikiTitle),
+            displayTitle: String(wikiTitle),
+          },
+        }) as never,
+    );
+    mocks.findCards.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) =>
+      where.id.in.filter((id) => id !== 'card-Indexed themed article 1').map((id) => ({ id })),
+    );
+
+    const response = await POST(post({ theme: 'science-technology' }));
+    const body = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(body.slots).toHaveLength(5);
+    expect(
+      body.slots.every(
+        (slot: { card: { id: string } }) => slot.card.id !== 'card-Indexed themed article 1',
+      ),
+    ).toBe(true);
+    expect(mocks.resolveCard).toHaveBeenCalledTimes(6);
   });
 
   it('preserves the too-small-pool response without charging', async () => {
