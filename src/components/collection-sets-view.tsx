@@ -365,6 +365,7 @@ function SetCardsPopup({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [discovering, setDiscovering] = useState<string | null>(null);
   const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [marketSearchHref, setMarketSearchHref] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestVersion = useRef(0);
 
@@ -412,6 +413,9 @@ function SetCardsPopup({
     try {
       const result = await discoverCard(card.wikiTitle);
       setDetails(toDisplayCard(result.card));
+      setMarketSearchHref(
+        card.owned ? null : `/auctions?${new URLSearchParams({ q: card.displayTitle })}`,
+      );
       if (!card.playable) {
         await load(null, false);
         onDiscovered();
@@ -426,6 +430,9 @@ function SetCardsPopup({
   return (
     <ModalShell title={set.category} onClose={onClose} wide className="max-w-6xl">
       <div className="space-y-3">
+        {set.description ? (
+          <p className="max-w-3xl text-sm leading-relaxed text-slate-300">{set.description}</p>
+        ) : null}
         <p className="font-mono text-xs tabular-nums text-slate-400">
           {set.owned} / {set.total} collected · {set.percent}%
         </p>
@@ -496,10 +503,12 @@ function SetCardsPopup({
       {details ? (
         <CardDetailsModal
           card={details}
+          portal
           owner={null}
           isPro={isPro}
           onClose={() => setDetails(null)}
           onChanged={() => void load(null, false)}
+          marketSearchHref={marketSearchHref}
         />
       ) : null}
     </ModalShell>

@@ -303,8 +303,8 @@ export function PackOpeningExperience({
       ) : null}
 
       {phase === 'browser' && !imagesPending ? (
-        <div className="space-y-3 px-4 py-5">
-          <div className="relative mx-auto max-w-xl p-4">
+        <div className="space-y-2 px-2 py-2 sm:space-y-3 sm:px-4 sm:py-5">
+          <div className="relative mx-auto max-w-2xl p-1 sm:p-4">
             {rarePull ? <SparkleBurst seed={`${opening.seed}-stack`} /> : null}
             {legendaryActive ? <LegendaryAura seed={opening.seed} /> : null}
             {legendaryActive ? (
@@ -320,7 +320,7 @@ export function PackOpeningExperience({
             {/* The active pull on its own, straight on the page background
                 (no deck behind it). Clicking it opens details - never a
                 flip. The key restarts the turn on every step. */}
-            <div className="relative mx-auto w-48 sm:w-52" aria-live="polite">
+            <div className="relative mx-auto w-[min(66vw,24rem)] sm:w-52" aria-live="polite">
               {activeCard ? (
                 <div
                   key={`${opening.seed}-${active}`}
@@ -360,7 +360,7 @@ export function PackOpeningExperience({
               onClick={() => step(-1)}
               disabled={active === 0 || pendingPosition !== null}
               aria-label="Previous card"
-              className="bg-surface-raised/60 rounded-full border border-surface-border p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+              className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden />
             </button>
@@ -376,8 +376,8 @@ export function PackOpeningExperience({
                   className={cn(
                     'h-2.5 rounded-full transition-all',
                     position === active
-                      ? 'w-6 bg-white shadow-[0_0_8px_rgba(255,255,255,0.7)]'
-                      : 'w-2.5 bg-white/25 hover:bg-white/50',
+                      ? 'w-6 bg-sky-600 shadow-[0_0_8px_rgba(2,132,199,0.45)] dark:bg-sky-400'
+                      : 'w-2.5 bg-slate-400 hover:bg-sky-500 dark:bg-slate-500 dark:hover:bg-sky-400',
                   )}
                 />
               ))}
@@ -387,7 +387,7 @@ export function PackOpeningExperience({
               onClick={next}
               disabled={pendingPosition !== null}
               aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
-              className="bg-surface-raised/60 rounded-full border border-surface-border p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-ink"
+              className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)]"
             >
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>

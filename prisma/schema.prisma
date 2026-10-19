@@ -1425,6 +1425,9 @@ model CatalogueEnrichmentState {
   cardCursorKey              String?                @map("card_cursor_key")
   incompleteCursorTitle      String?                @map("incomplete_cursor_title")
   incompleteBackfillComplete Boolean                @default(false) @map("incomplete_backfill_complete")
+  setBackfillSnapshotId      String?                @map("set_backfill_snapshot_id") @db.VarChar(32)
+  setBackfillCursorTitle     String?                @map("set_backfill_cursor_title") @db.VarChar(512)
+  setBackfillComplete        Boolean                @default(false) @map("set_backfill_complete")
   cardsInserted              BigInt                 @default(0) @map("cards_inserted")
   cardsUpdated               BigInt                 @default(0) @map("cards_updated")
   retryAt                    DateTime?              @map("retry_at") @db.Timestamptz

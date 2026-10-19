@@ -28,6 +28,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useSession } from 'next-auth/react';
 import {
   Bell,
@@ -41,6 +42,7 @@ import {
   Recycle,
   Shield,
   Swords,
+  Store,
   X,
 } from 'lucide-react';
 
@@ -116,6 +118,8 @@ export function CardDetailsModal({
   packOpening = false,
   onListOnMarket,
   onFavoriteChange,
+  portal = false,
+  marketSearchHref,
 }: {
   card: DisplayCard;
   /** Null when the viewer does not own this copy (catalogue, others' listings). */
@@ -132,6 +136,10 @@ export function CardDetailsModal({
   packOpening?: boolean;
   onListOnMarket?: () => void;
   onFavoriteChange?: (value: boolean) => void;
+  /** Escape an ancestor dialog clip; places this inspector above other modals. */
+  portal?: boolean;
+  /** Optional market search link, supplied by contexts such as collection sets. */
+  marketSearchHref?: string | null;
 }) {
   const { data: session } = useSession();
   const [tab, setTab] = useState<'details' | 'market'>('details');
@@ -453,10 +461,10 @@ export function CardDetailsModal({
     }
   }
 
-  return (
+  const modal = (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        className={`fixed inset-0 ${portal ? 'z-[70]' : 'z-50'} flex items-center justify-center bg-black/70 p-4`}
         aria-hidden={listingCard ? true : undefined}
         inert={listingCard ? true : undefined}
         onClick={onClose}
@@ -566,6 +574,12 @@ export function CardDetailsModal({
             <p className="text-base leading-relaxed text-slate-300">
               {cardSummary(card.snippet, card.extract)}
             </p>
+            {marketSearchHref && !owner ? (
+              <Link href={marketSearchHref} className="btn-ghost w-fit">
+                <Store className="h-4 w-4" aria-hidden />
+                Find on market
+              </Link>
+            ) : null}
             {tab === 'details' ? (
               <>
                 {tagCopyId ? (
@@ -913,6 +927,7 @@ export function CardDetailsModal({
       ) : null}
     </>
   );
+  return portal && typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }
 
 /**

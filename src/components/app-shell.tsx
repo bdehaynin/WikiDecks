@@ -3,17 +3,16 @@
 /**
  * components/app-shell.tsx
  * ---------------------------------------------------------------------------
- * Application frame: fixed left sidebar on desktop, drawer + top bar on
+ * Application frame: fixed left sidebar on desktop, compact top bar on
  * mobile, coin balance pinned top-right of the content area.
  *
  * ## Layout contract
  *
- * - Desktop (`lg:` and up): `w-60` sidebar fixed to the viewport edge on a
- *   near-black background; content is offset with `lg:pl-60`.
- * - Mobile: the sidebar becomes a slide-over drawer behind a slim top bar
- *   (menu button, logo, coins). The drawer closes on navigation. A fixed
+ * - Desktop (`xl:` and up): `w-60` sidebar fixed to the viewport edge on a
+ *   near-black background; content is offset with `xl:pl-[16.5rem]`.
+ * - Mobile: a slim top bar (logo, coins) sits above the content. A fixed
  *   bottom tab bar (Packs, Collection, Trade, Market, More) gives thumbs
- *   one-tap travel; More reopens the drawer for everything else.
+ *   one-tap travel; More opens a compact menu for everything else.
  *
  * Session and balance state come from the existing providers, so this file
  * owns no data fetching - it only arranges what `useSession` and
@@ -34,7 +33,6 @@ import {
   Loader2,
   LogIn,
   LogOut,
-  Menu,
   MessageCircle,
   MoreHorizontal,
   PackageOpen,
@@ -46,7 +44,6 @@ import {
   UserPlus,
   UserRound,
   Users,
-  X,
 } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
@@ -81,7 +78,7 @@ const NAV_ITEMS = [
   { href: '/settings', label: 'Settings', icon: Settings },
 ] as const;
 
-/** Thumb-reach travel for mobile: four top destinations plus the sheet. */
+/** Thumb-reach travel for mobile: four top destinations plus a More menu. */
 const BOTTOM_NAV_ITEMS = [
   { href: '/pack', label: 'Packs', icon: PackageOpen },
   { href: '/collection', label: 'Collection', icon: BookMarked },
@@ -91,14 +88,14 @@ const BOTTOM_NAV_ITEMS = [
 
 function subscribeDesktopLayout(onChange: () => void) {
   if (typeof window.matchMedia !== 'function') return () => {};
-  const media = window.matchMedia('(min-width: 1024px)');
+  const media = window.matchMedia('(min-width: 1280px)');
   media.addEventListener('change', onChange);
   return () => media.removeEventListener('change', onChange);
 }
 
 function desktopLayoutSnapshot() {
   return (
-    typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches
+    typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1280px)').matches
   );
 }
 
@@ -125,69 +122,45 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop sidebar: a floating glass panel, inset from the viewport
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
-      <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl lg:flex">
+      <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl xl:flex">
         {desktopLayout ? <SidebarBody onNavigate={() => undefined} /> : null}
       </aside>
 
-      {/* Mobile top bar */}
-      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md lg:hidden">
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          aria-label="Open navigation"
-          className="rounded-lg p-1.5 text-[var(--text2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]"
-        >
-          <Menu className="h-5 w-5" aria-hidden />
-        </button>
+      {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
+      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md xl:hidden">
         <Logo size={32} markOnly />
         <ThemeIconButton />
-        {!desktopLayout && !drawerOpen ? <NotificationBell /> : null}
+        {!desktopLayout ? <NotificationBell /> : null}
         <div className="ml-auto flex items-center gap-1">
           <SearchButton />
           <TopCoins />
         </div>
       </div>
 
-      {/* Mobile "More" sheet: every page, Go Pro, Sign out and the
-          attribution, rising from the bottom above the tab bar. */}
+      {/* Compact mobile More menu, positioned above its bottom-right tab. */}
       {drawerOpen && !desktopLayout ? (
         <div
-          className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden"
+          className="fixed inset-0 z-50 xl:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Navigation"
+          aria-label="More navigation"
         >
-          <div
-            className="absolute inset-0 bg-black/50"
-            onClick={() => setDrawerOpen(false)}
-            aria-hidden
-          />
-          <div
-            className="relative max-h-[82%] overflow-y-auto rounded-t-2xl border-t border-[var(--border2)] bg-[var(--panel-solid)] px-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-10px_rgba(0,0,0,0.4)]"
-            style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border2)]" />
-            <div className="flex items-center gap-2 pb-2">
-              <Logo size={30} />
-              <NotificationBell />
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Close navigation"
-                className="ml-auto rounded-lg p-1.5 text-[var(--text2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]"
-              >
-                <X className="h-5 w-5" aria-hidden />
-              </button>
-            </div>
-            <SidebarBody onNavigate={() => setDrawerOpen(false)} showBrand={false} sheet />
+          <div className="absolute inset-0" onClick={() => setDrawerOpen(false)} aria-hidden />
+          <div className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-10 max-h-[min(70vh,34rem)] w-56 overflow-y-auto rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] p-2 shadow-[var(--shadow-raised-lg)]">
+            <SidebarBody
+              onNavigate={() => setDrawerOpen(false)}
+              showBrand={false}
+              sheet
+              mobileMore
+            />
           </div>
         </div>
       ) : null}
 
       {/* Content: offset for the desktop sidebar, coins pinned top-right. */}
-      <div className="lg:pl-[16.5rem]">
+      <div className="xl:pl-[16.5rem]">
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="hidden items-center justify-end gap-2 pt-5 lg:flex">
+          <div className="hidden items-center justify-end gap-2 pt-5 xl:flex">
             <SearchButton />
             <TopCoins />
           </div>
@@ -226,7 +199,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 /**
  * Fixed bottom tab bar, mobile only. Four destinations ride as links with
- * the active one highlighted; More reopens the drawer for everything else
+ * the active one highlighted; More opens a compact menu for everything else
  * (guilds, duels, settings, …). The `main` bottom padding clears it; the
  * safe-area inset keeps it off the home indicator.
  */
@@ -235,7 +208,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="grid grid-cols-5">
@@ -292,12 +265,14 @@ function SidebarBody({
   onNavigate,
   showBrand = true,
   sheet = false,
+  mobileMore = false,
 }: {
   onNavigate: () => void;
   showBrand?: boolean;
-  /** The mobile "More" sheet: a two-column grid instead of a vertical list,
-   * with Go Pro / Sign out as a row and the attribution text below. */
+  /** Compact mobile menu with the remaining destinations and account actions. */
   sheet?: boolean;
+  /** Show only destinations not already present in the mobile tab bar. */
+  mobileMore?: boolean;
 }) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
@@ -338,7 +313,7 @@ function SidebarBody({
         'flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
         isPro
           ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
-          : 'text-[var(--pro-text)] ring-1 ring-inset ring-amber-400/30 hover:opacity-80 hover:ring-amber-400/60',
+          : 'bg-[var(--pro-link-bg)] text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] hover:opacity-80',
       )}
       title={isPro ? 'WikiDecks PRO - manage subscription' : 'Get WikiDecks PRO'}
     >
@@ -376,12 +351,12 @@ function SidebarBody({
 
       <nav
         aria-label="Main"
-        className={cn(
-          'flex-1 overflow-y-auto py-1',
-          sheet ? 'grid grid-cols-2 gap-1.5' : 'space-y-0.5 px-0.5',
-        )}
+        className={cn('overflow-y-auto py-1', sheet ? 'space-y-0.5' : 'flex-1 space-y-0.5 px-0.5')}
       >
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter(
+          (item) =>
+            !mobileMore || !BOTTOM_NAV_ITEMS.some((bottomItem) => bottomItem.href === item.href),
+        ).map((item) => {
           const Icon = item.icon;
           const isActive = pathname.startsWith(item.href);
 
@@ -421,7 +396,7 @@ function SidebarBody({
       <div
         className={cn(
           'space-y-2 border-t pt-2.5',
-          sheet ? 'mt-3 border-[var(--border)]' : 'mt-2 border-[var(--border)] p-0.5 pt-2.5',
+          sheet ? 'mt-2 border-[var(--border)]' : 'mt-2 border-[var(--border)] p-0.5 pt-2.5',
         )}
       >
         {status === 'loading' ? (
@@ -433,24 +408,26 @@ function SidebarBody({
                 {proLink}
                 {signOutButton}
               </div>
-              <p className="pt-1 text-[11.5px] leading-relaxed text-[var(--muted)]">
-                Card data derived from{' '}
-                <a
-                  href="https://en.wikipedia.org"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[var(--text2)] underline underline-offset-2 hover:text-[var(--accent-text)]"
-                >
-                  English Wikipedia
-                </a>{' '}
-                via the Wikimedia APIs. Wikipedia article text is available under CC BY-SA 4.0;
-                images may have separate author credits and license terms on their source pages.
-              </p>
+              {!mobileMore ? (
+                <p className="pt-1 text-[11.5px] leading-relaxed text-[var(--muted)]">
+                  Card data derived from{' '}
+                  <a
+                    href="https://en.wikipedia.org"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[var(--text2)] underline underline-offset-2 hover:text-[var(--accent-text)]"
+                  >
+                    English Wikipedia
+                  </a>{' '}
+                  via the Wikimedia APIs. Wikipedia article text is available under CC BY-SA 4.0;
+                  images may have separate author credits and license terms on their source pages.
+                </p>
+              ) : null}
             </>
           ) : (
             <>
               {proLink}
-              <div className="flex items-center gap-2.5 rounded-lg bg-[var(--well)] px-2.5 py-2 shadow-[var(--shadow-well)]">
+              <div className="flex items-center gap-2.5 rounded-lg border border-[var(--profile-chip-border)] bg-[var(--profile-chip-bg)] px-2.5 py-2 shadow-[var(--profile-chip-shadow)]">
                 <UserAvatar
                   username={session.user.username}
                   src={session.user.avatar}

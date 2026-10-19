@@ -4,7 +4,8 @@
  * ---------------------------------------------------------------------------
  * Mobile bottom navigation: signed-in players get a fixed thumb bar with
  * Packs, Collection, Trades and Auctions links plus a More button opening
- * the drawer; the active destination is marked; guests see no bottom bar.
+ * the compact More menu; the active destination is marked; guests see no
+ * bottom bar or mobile hamburger.
  */
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -86,7 +87,7 @@ describe('AppShell bottom navigation', () => {
     shell();
     const nav = screen.getByRole('navigation', { name: /primary/i });
     expect(nav.className).toMatch(/fixed/);
-    expect(nav.className).toMatch(/lg:hidden/);
+    expect(nav.className).toMatch(/xl:hidden/);
     for (const label of ['Packs', 'Collection', 'Trades', 'Auctions']) {
       expect(bottomNav().getByRole('link', { name: new RegExp(`^${label}$`) })).toBeTruthy();
     }
@@ -108,11 +109,29 @@ describe('AppShell bottom navigation', () => {
     ).toBeNull();
   });
 
-  it('opens the drawer from More', () => {
+  it('opens the compact overflow menu from More without duplicating tab destinations', () => {
     shell();
-    expect(screen.queryByRole('dialog', { name: /navigation/i })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: /more navigation/i })).toBeNull();
     fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
-    expect(screen.getByRole('dialog', { name: /navigation/i })).toBeTruthy();
+    const menu = screen.getByRole('dialog', { name: /more navigation/i });
+    const links = within(menu).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/profile',
+      '/catalog',
+      '/guilds',
+      '/friends',
+      '/messages',
+      '/battle',
+      '/achievements',
+      '/leaderboard',
+      '/settings',
+      '/pro',
+    ]);
+  });
+
+  it('does not show a duplicate hamburger control in the mobile top bar', () => {
+    shell();
+    expect(screen.queryByRole('button', { name: /open navigation/i })).toBeNull();
   });
 
   it('mounts only one notification control with the mobile drawer open or closed', () => {
@@ -121,10 +140,10 @@ describe('AppShell bottom navigation', () => {
     fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
     expect(screen.getAllByRole('button', { name: 'Notifications' })).toHaveLength(1);
     expect(
-      within(screen.getByRole('dialog', { name: /navigation/i })).getAllByRole('link', {
-        name: 'WikiDecks home',
+      within(screen.getByRole('dialog', { name: /more navigation/i })).getByRole('link', {
+        name: 'Profile',
       }),
-    ).toHaveLength(1);
+    ).toBeTruthy();
   });
 
   it('hides the bottom bar from guests', () => {
