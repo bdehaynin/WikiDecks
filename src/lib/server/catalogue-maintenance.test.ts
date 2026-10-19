@@ -38,7 +38,6 @@ function healthyCounts() {
     { tgname: 'cards_pack_draw_slots_insert' },
     { tgname: 'cards_pack_draw_slots_update' },
     { tgname: 'cards_pack_draw_slots_delete' },
-    { tgname: 'cards_normalize_category_keys' },
     { tgname: 'cards_assign_themed_pack_memberships' },
     { tgname: 'cards_collection_topic_stats_insert_delete' },
     { tgname: 'cards_collection_topic_stats_update' },
@@ -87,6 +86,43 @@ describe('ensureCatalogueDerivedData', () => {
     expect(joined).toContain('category_set_stats');
     expect(joined).toContain('is_collection_set_category');
     expect(joined).toContain('maintain_collection_topic_stats');
+  });
+
+  it('removes overlapping legacy triggers and rebuilds counters even when new triggers exist', async () => {
+    healthyCounts();
+    mockedRaw.mockResolvedValue([
+      ...[
+        'cards_pack_draw_slots_insert',
+        'cards_pack_draw_slots_update',
+        'cards_pack_draw_slots_delete',
+        'cards_assign_themed_pack_memberships',
+        'cards_collection_topic_stats_insert_delete',
+        'cards_collection_topic_stats_update',
+      ].map((tgname) => ({ tgname })),
+      { tgname: 'cards_category_set_stats_insert_delete' },
+      { tgname: 'cards_category_set_stats_update' },
+    ] as never);
+    const executed: string[] = [];
+    const executeRaw = vi.fn(async (sql: TemplateStringsArray) => {
+      executed.push(sql.join('?'));
+      return 0;
+    });
+    mockedTransaction.mockImplementation(async (operation: unknown) =>
+      (operation as (tx: unknown) => Promise<unknown>)({
+        $executeRaw: executeRaw,
+        $executeRawUnsafe: vi.fn(async (sql: string) => {
+          executed.push(sql);
+          return 0;
+        }),
+      }),
+    );
+
+    await ensureCatalogueDerivedData();
+
+    expect(mockedTransaction).toHaveBeenCalledTimes(1);
+    expect(executed.join('\n')).toContain('DROP TRIGGER IF EXISTS cards_category_set_stats_update');
+    expect(executed.join('\n')).toContain('TRUNCATE TABLE category_set_stats');
+    expect(executed.join('\n')).toContain('SELECT DISTINCT btrim(raw_category)');
   });
 
   it('never throws, even with the database down', async () => {
