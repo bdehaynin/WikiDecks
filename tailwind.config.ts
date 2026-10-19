@@ -187,9 +187,22 @@ const config: Config = {
         // travelling across the frame. Background-position animates so no
         // JS is involved and `prefers-reduced-motion` still applies via
         // the shared `motion-safe` variant at the call site.
+        //
+        // These endpoints only loop seamlessly paired with `bg-[length:200%_100%]`
+        // at the call site: with background-size S (as a multiple of the
+        // element's width) and position moving by delta percentage points,
+        // the total pixel shift is (delta/100)*(1-S)*width, and for the
+        // looped background tiling (`background-repeat` defaults to `repeat`)
+        // to land back on an identical frame, that shift must equal a whole
+        // multiple of the tile width S*width. At S=2 (200%) a swing from
+        // -100% to 100% (delta=200) gives (200/100)*(1-2) = -2, which is
+        // exactly one tile (-2 = -1 * S) - a clean loop. The previous
+        // -200%/200% pair at a 250% size didn't satisfy that (it lands 0.4
+        // tiles short), which is why the sweep visibly cut mid-loop instead
+        // of restarting smoothly.
         foil: {
-          '0%': { backgroundPosition: '-200% 0' },
-          '100%': { backgroundPosition: '200% 0' },
+          '0%': { backgroundPosition: '-100% 0' },
+          '100%': { backgroundPosition: '100% 0' },
         },
         // Pack-opening automatics: the laser line crossing the seal and
         // cards sliding up out of the sleeve. One-shot (`both` fill at the

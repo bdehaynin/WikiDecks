@@ -460,7 +460,7 @@ export function WikiCard({
           aria-hidden
           data-testid="holo-border"
           style={rarityStyle(card.rarity)}
-          className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-[linear-gradient(115deg,transparent_30%,var(--rarity-glow)_50%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
+          className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-[linear-gradient(115deg,transparent_30%,var(--rarity-glow)_50%,transparent_70%)] bg-[length:200%_100%] motion-safe:animate-foil"
         />
       ) : null}
       {/* Artwork occupies the upper 45% on all cards. */}
@@ -490,7 +490,7 @@ export function WikiCard({
           <div
             aria-hidden
             data-testid="shiny-foil"
-            className="card-holo-foil-overlay pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(255,255,255,0.35)_45%,rgba(190,160,255,0.45)_50%,rgba(255,255,255,0.35)_55%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
+            className="card-holo-foil-overlay pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(255,255,255,0.35)_45%,rgba(190,160,255,0.45)_50%,rgba(255,255,255,0.35)_55%,transparent_70%)] bg-[length:200%_100%] motion-safe:animate-foil"
           />
         ) : null}
         {blurArtwork && sensitive && card.imageUrl ? (

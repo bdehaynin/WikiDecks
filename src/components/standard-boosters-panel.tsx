@@ -299,50 +299,53 @@ export function ProCard() {
   }
 
   return (
-    // A fixed "special printing" card rather than a wash tinted by the
-    // site's own light/dark theme - same idea as a holo-rare card frame,
-    // so PRO always reads as premium instead of fighting the page theme
-    // (and never goes pastel-on-white in light mode).
+    // Holographic "special printing" treatment in both themes, same idea as
+    // a holo-rare card frame - but the base tone flips per theme (see the
+    // sidebar Go Pro button for the same split): a dark card reads as
+    // premium on the dark theme, while that same dark card looked like a
+    // mismatched black box dropped onto the light theme, so light mode gets
+    // a pearly amber/violet tint instead.
     <section
       aria-label="WikiDecks PRO"
-      className="relative w-full overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-[#1b1530] via-[#241a3d] to-[#120f22] p-5 shadow-[0_18px_38px_-18px_rgba(0,0,0,.6)]"
+      className="relative w-full overflow-hidden rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-50 via-white to-violet-50 p-5 shadow-[0_10px_26px_-16px_rgba(109,40,217,.35)] dark:border-amber-400/30 dark:from-[#1b1530] dark:via-[#241a3d] dark:to-[#120f22] dark:shadow-[0_18px_38px_-18px_rgba(0,0,0,.6)]"
     >
       {/* Foil sweep, the same recipe as the shiny card variant (see
           wiki-card.tsx's shiny-foil overlay) so PRO's "special" treatment
-          matches the rest of the game instead of inventing a new one. */}
+          matches the rest of the game instead of inventing a new one -
+          tuned lighter for the light-mode tint so it still reads on white. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-2xl bg-[linear-gradient(115deg,transparent_30%,rgba(252,211,77,.18)_45%,rgba(196,181,253,.22)_50%,rgba(252,211,77,.18)_55%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-foil"
+        className="pointer-events-none absolute inset-0 rounded-2xl bg-[linear-gradient(115deg,transparent_30%,rgba(217,119,6,.18)_45%,rgba(124,58,237,.18)_50%,rgba(217,119,6,.18)_55%,transparent_70%)] bg-[length:200%_100%] motion-safe:animate-foil dark:bg-[linear-gradient(115deg,transparent_30%,rgba(252,211,77,.18)_45%,rgba(196,181,253,.22)_50%,rgba(252,211,77,.18)_55%,transparent_70%)]"
       />
       <div className="relative flex items-start gap-3">
         <span
           aria-hidden
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400/20 to-violet-500/20 ring-1 ring-inset ring-amber-300/30"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400/20 to-violet-500/20 ring-1 ring-inset ring-amber-400/40 dark:ring-amber-300/30"
         >
-          <Sparkles className="h-5 w-5 text-amber-300" />
+          <Sparkles className="h-5 w-5 text-amber-600 dark:text-amber-300" />
         </span>
         <div>
-          <h2 className="text-lg font-bold text-white">WikiDecks PRO</h2>
-          <p className="mt-1 text-sm leading-relaxed text-slate-300">
+          <h2 className="text-lg font-bold text-[var(--ink)]">WikiDecks PRO</h2>
+          <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             Unlock faster packs, a daily premium pack, the market view, more duels and more active
             auctions.
           </p>
         </div>
       </div>
-      <ul className="relative mt-4 space-y-3 text-sm leading-relaxed text-slate-300">
+      <ul className="relative mt-4 space-y-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
         {PRO_PERKS.map(({ Icon, lead, rest }) => (
           <li key={lead} className="flex items-start gap-3">
-            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
+            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
             <span>
-              <strong className="font-semibold text-white">{lead}</strong>, {rest}
+              <strong className="font-semibold text-[var(--ink)]">{lead}</strong>, {rest}
             </span>
           </li>
         ))}
         <li className="flex items-start gap-3">
-          <Layers className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
+          <Layers className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
           <span>
-            <strong className="font-semibold text-white">{price} per month</strong>, billed by
-            Stripe, cancel anytime from billing settings.
+            <strong className="font-semibold text-[var(--ink)]">{price} per month</strong>, billed
+            by Stripe, cancel anytime from billing settings.
           </span>
         </li>
       </ul>
