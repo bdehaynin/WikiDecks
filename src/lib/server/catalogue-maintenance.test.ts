@@ -38,7 +38,7 @@ function healthyCounts() {
     { tgname: 'cards_pack_draw_slots_insert' },
     { tgname: 'cards_pack_draw_slots_update' },
     { tgname: 'cards_pack_draw_slots_delete' },
-    { tgname: 'cards_assign_themed_pack_memberships' },
+    { tgname: 'cards_assign_themed_pack_memberships_v4' },
     { tgname: 'cards_collection_topic_stats_insert_delete' },
     { tgname: 'cards_collection_topic_stats_update' },
   ] as never);
@@ -95,7 +95,7 @@ describe('ensureCatalogueDerivedData', () => {
         'cards_pack_draw_slots_insert',
         'cards_pack_draw_slots_update',
         'cards_pack_draw_slots_delete',
-        'cards_assign_themed_pack_memberships',
+        'cards_assign_themed_pack_memberships_v4',
         'cards_collection_topic_stats_insert_delete',
         'cards_collection_topic_stats_update',
       ].map((tgname) => ({ tgname })),

@@ -27,7 +27,7 @@ const EXPECTED_CARD_TRIGGERS = [
   'cards_pack_draw_slots_insert',
   'cards_pack_draw_slots_update',
   'cards_pack_draw_slots_delete',
-  'cards_assign_themed_pack_memberships',
+  'cards_assign_themed_pack_memberships_v4',
   'cards_collection_topic_stats_insert_delete',
   'cards_collection_topic_stats_update',
 ] as const;
@@ -118,7 +118,7 @@ $$ LANGUAGE plpgsql;
 `;
 
 const ASSIGN_THEMED_PACKS_FUNCTION = `
-CREATE OR REPLACE FUNCTION assign_card_themed_pack_memberships() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION assign_card_themed_pack_memberships_v4() RETURNS trigger AS $$
 DECLARE
   active_version TEXT;
   nearest_distance INTEGER;
@@ -134,6 +134,7 @@ BEGIN
 
   SELECT "activeVersion" INTO active_version
   FROM "themed_pack_taxonomy_state" WHERE "id" = 1;
+  NEW."themeAssignmentVersion" := active_version;
   IF active_version IS NULL OR cardinality(NEW."categoryKeys") = 0 THEN
     RETURN NEW;
   END IF;
@@ -149,16 +150,21 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  SELECT COALESCE(array_agg(assigned.pack_slug ORDER BY assigned.pack_slug), ARRAY[]::TEXT[])
-    INTO NEW."themedPackKeys"
-  FROM (
-    SELECT DISTINCT unnest(lookup."packSlugs") AS pack_slug
+  WITH category_support AS (
+    SELECT lookup."categoryKey", unnest(lookup."packSlugs") AS pack_slug
     FROM unnest(NEW."categoryKeys") AS card_category(category_key)
     JOIN "themed_pack_category_lookup" AS lookup
       ON lookup."version" = active_version
      AND lookup."categoryKey" = card_category.category_key
     WHERE lookup."distance" = nearest_distance
-  ) AS assigned;
+  ), theme_support AS (
+    SELECT pack_slug, count(DISTINCT "categoryKey") AS votes
+    FROM category_support GROUP BY pack_slug
+  )
+  SELECT COALESCE(array_agg(pack_slug ORDER BY pack_slug), ARRAY[]::TEXT[])
+    INTO NEW."themedPackKeys"
+  FROM theme_support
+  WHERE votes * 2 >= (SELECT MAX(votes) FROM theme_support);
 
   NEW."primaryThemedPackKey" := NEW."themedPackKeys"[1];
   NEW."themeAssignmentVersion" := active_version;
@@ -291,8 +297,9 @@ async function createRoutines(execute: (sql: string) => Promise<unknown>): Promi
   );
   await execute('DROP TRIGGER IF EXISTS "cards_normalize_category_keys" ON "cards"');
   await execute('DROP TRIGGER IF EXISTS "cards_assign_themed_pack_memberships" ON "cards"');
+  await execute('DROP TRIGGER IF EXISTS "cards_assign_themed_pack_memberships_v4" ON "cards"');
   await execute(
-    'CREATE TRIGGER "cards_assign_themed_pack_memberships" BEFORE INSERT OR UPDATE OF "categories" ON "cards" FOR EACH ROW EXECUTE FUNCTION assign_card_themed_pack_memberships()',
+    'CREATE TRIGGER "cards_assign_themed_pack_memberships_v4" BEFORE INSERT OR UPDATE OF "categories" ON "cards" FOR EACH ROW EXECUTE FUNCTION assign_card_themed_pack_memberships_v4()',
   );
   await execute('DROP TRIGGER IF EXISTS cards_category_set_stats_insert_delete ON cards');
   await execute('DROP TRIGGER IF EXISTS cards_category_set_stats_update ON cards');
@@ -318,7 +325,9 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
       await Promise.all([
         prisma.packDrawSlot.count(),
         prisma.card.count(),
-        prisma.card.count({ where: { categoryKeys: { isEmpty: true } } }),
+        prisma.card.count({
+          where: { categoryKeys: { isEmpty: true }, NOT: { categories: { isEmpty: true } } },
+        }),
         prisma.categorySetStat.count(),
         prisma.$queryRaw<Array<{ tgname: string }>>`
           SELECT tgname FROM pg_trigger
@@ -347,7 +356,7 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
     const needsStats = legacyStatsPresent || !topicStatsReady || (statCount === 0 && slotCount > 0);
     const needsMemberships =
       Boolean(taxonomyState?.activeVersion) &&
-      !triggers.some((trigger) => trigger.tgname === 'cards_assign_themed_pack_memberships');
+      !triggers.some((trigger) => trigger.tgname === 'cards_assign_themed_pack_memberships_v4');
     if (routinesOk && !needsSlots && !needsKeys && !needsStats) return;
 
     // The first repair can re-run category assignment across the full card

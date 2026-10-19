@@ -35,7 +35,10 @@ export function parseArticleQuality(payload: unknown, revisionId: number): Artic
 }
 
 /** Bounded revision cache; failures are retried on the next refresh. */
-export async function getArticleQuality(revisionId?: number | null): Promise<ArticleQuality> {
+export async function getArticleQuality(
+  revisionId?: number | null,
+  options?: { timeoutMs?: number },
+): Promise<ArticleQuality> {
   if (!revisionId || !Number.isSafeInteger(revisionId) || revisionId < 1) return fallback;
   const cached = cache.get(revisionId);
   if (cached) return cached;
@@ -54,7 +57,7 @@ export async function getArticleQuality(revisionId?: number | null): Promise<Art
               'WikiDecks/0.1 (https://wiki-decks.com; article quality)',
           },
           body: JSON.stringify({ rev_id: revisionId }),
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(Math.max(1, Math.min(8000, options?.timeoutMs ?? 8000))),
         },
       );
       if (!response.ok) return fallback;

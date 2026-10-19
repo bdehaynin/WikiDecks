@@ -32,9 +32,11 @@ import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/li
 import {
   getThemedSourceIndexCounts,
   sampleThemedSourceIndexArticle,
+  type ThemedSourceIndexArticle,
 } from '@/lib/server/catalogue-source-index';
-import { getOrCreateWikiCard } from '@/lib/server/wiki-card-resolver';
+import { materializeSourceCards } from '@/lib/server/source-card-materializer';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
+import { WikipediaBudgetExceededError } from '@/lib/wikipedia';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -97,6 +99,10 @@ export async function POST(request: Request) {
   try {
     // Repair derived catalogue triggers before drawing the themed pool.
     await ensureCatalogueDerivedData();
+    const taxonomy = await prisma.themedPackTaxonomyState.findUnique({
+      where: { id: 1 },
+      select: { activeVersion: true },
+    });
     const sourceCounts = await getThemedSourceIndexCounts(theme.slug);
     let poolSize = Object.values(sourceCounts).reduce((sum, count) => sum + (count ?? 0), 0);
     let pool: Array<Omit<ThemedCardRow, 'poolSize'>>;
@@ -107,10 +113,12 @@ export async function POST(request: Request) {
       const random = createRandom(hashSeed(`themed:${theme.slug}:${seed}`));
       const usedRanks = new Set<string>();
       const usedTitles = new Set<string>();
+      const usedCardIds = new Set<string>();
       pool = [];
       let candidateAttempts = 0;
+      const hydrationDeadline = Date.now() + 20_000;
       while (candidateAttempts < theme.cardCount * 5 && pool.length < theme.cardCount) {
-        const candidates: string[] = [];
+        const candidates: ThemedSourceIndexArticle[] = [];
         while (
           candidates.length < theme.cardCount - pool.length &&
           candidateAttempts < theme.cardCount * 5
@@ -119,21 +127,30 @@ export async function POST(request: Request) {
           const article = await sampleThemedSourceIndexArticle(theme.slug, random, usedRanks);
           if (!article || usedTitles.has(article.wikiTitle)) continue;
           usedTitles.add(article.wikiTitle);
-          candidates.push(article.wikiTitle);
+          candidates.push(article);
         }
-        const resolved = await Promise.all(candidates.map((title) => getOrCreateWikiCard(title)));
+        const resolved = await materializeSourceCards(candidates, { deadline: hydrationDeadline });
         const resolvedIds = resolved.flatMap((result) =>
-          result.kind === 'ok' ? [result.card.id] : [],
+          result?.kind === 'ok' ? [result.card.id] : [],
         );
         const matchingRows = resolvedIds.length
           ? await prisma.card.findMany({
-              where: { id: { in: resolvedIds }, themedPackKeys: { has: theme.slug } },
+              where: {
+                id: { in: resolvedIds },
+                themedPackKeys: { has: theme.slug },
+                themeAssignmentVersion: taxonomy?.activeVersion ?? null,
+              },
               select: { id: true },
             })
           : [];
         const matchingIds = new Set(matchingRows.map((row) => row.id));
         for (const result of resolved) {
-          if (result.kind === 'ok' && matchingIds.has(result.card.id)) {
+          if (
+            result?.kind === 'ok' &&
+            matchingIds.has(result.card.id) &&
+            !usedCardIds.has(result.card.id)
+          ) {
+            usedCardIds.add(result.card.id);
             pool.push({
               ...toPackDisplayCard(result.card),
               customImageUrl: null,
@@ -142,6 +159,7 @@ export async function POST(request: Request) {
           }
         }
       }
+      if (Date.now() >= hydrationDeadline) throw new WikipediaBudgetExceededError();
     } else {
       const matchedRows = await prisma.$queryRaw<ThemedCardRow[]>`
         SELECT
@@ -151,6 +169,7 @@ export async function POST(request: Request) {
           card."rarity", card."atk", card."def", card."pageviews", card."categories"
         FROM "cards" AS card
         WHERE card."themedPackKeys" @> ARRAY[${theme.slug}]::text[]
+          AND card."themeAssignmentVersion" = ${taxonomy?.activeVersion ?? null}
         ORDER BY md5(card."id" || ${seed}), card."id"
         LIMIT ${theme.cardCount}
       `;
@@ -271,6 +290,11 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof WikipediaBudgetExceededError) {
+      return fail('Wikipedia is taking too long. Please try again; no WikiCoins were spent.', 503, {
+        code: 'WIKIPEDIA_TIMEOUT',
+      });
+    }
     console.error('[packs/open-themed] failed:', error);
     return fail('Could not open the themed pack.', 500);
   }

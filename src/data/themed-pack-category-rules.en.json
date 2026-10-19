@@ -1,0 +1,106 @@
+[
+  {
+    "themes": ["arts-entertainment"],
+    "patterns": [
+      "\\b(albums|songs|films|paintings|television episodes|television series|novels|poems|short stories|video games|comics|music videos|radio programmes|operas|ballets|sculptures)\\b",
+      "\\bin (art|fiction|literature|popular culture)\\b",
+      "\\b(record labels|animation studios|film studios|film production companies|video game companies|video game developers|television production companies)\\b",
+      "\\b(lists of playboy playmates|playboy playmates)\\b",
+      "\\bfictional\\b",
+      "\\b(role-playing games|tabletop games|board games|screenwriters|writers|Eurovision Song Contest)\\b"
+    ]
+  },
+  {
+    "themes": ["places-travel"],
+    "patterns": [
+      "^(?:lists of |former |abandoned |lost )?(villages|towns|cities|municipalities|populated places|rural localities|rural districts|neighbourhoods|neighborhoods|suburbs|countries)\\b"
+    ]
+  },
+  {
+    "themes": ["nature-environment", "places-travel"],
+    "patterns": [
+      "^(?:lists of )?(rivers|streams|lakes|bays|mountains|valleys|islands|archipelagoes|waterfalls|glaciers|volcanoes|caves|forests|deserts|wetlands|peninsulas|mountain ranges)(?:$| (?:of|in|by|and)\\b)"
+    ]
+  },
+  {
+    "themes": ["health-education-sport"],
+    "patterns": [
+      "\\b(footballers|cricketers|basketball players|baseball players|tennis players|ice hockey players|rugby players|volleyball players|badminton players|golfers|swimmers|cyclists|athletes|sportspeople|sports competitions|tennis tournaments|racing drivers|racing series|racing championships|racing teams|football teams|basketball teams|football clubs|hockey clubs|hurling clubs)\\b",
+      "\\b(tennis|association football|american football|basketball|baseball|cricket|ice hockey|rugby|badminton|volleyball|cross-country skiing)\\b",
+      "\\b(hockey|sports trophies|sports awards)\\b"
+    ]
+  },
+  {
+    "themes": ["built-world-transport", "history-society"],
+    "patterns": [
+      "\\b(shinto shrines|buddhist temples|hindu temples|church buildings|mosques|synagogues)\\b"
+    ]
+  },
+  {
+    "themes": ["built-world-transport", "health-education-sport"],
+    "patterns": [
+      "^(?:lists of |public |academic |national |presidential |county |municipal |university )?libraries\\b"
+    ]
+  },
+  {
+    "themes": ["built-world-transport"],
+    "patterns": [
+      "^(?:lists of |former |demolished |abandoned |historic |defunct )?(buildings|structures|bridges|railway stations|railroad stations|metro stations|airports|airfields|airstrips|churches|church buildings|roads|railways|railroads|ships|aircraft|vehicles|cars|automobiles|locomotives|stadiums|sports venues|mosques|synagogues|temples|gates|dams|tunnels)\\b",
+      "\\b(motor vehicle manufacturers|aircraft manufacturers|shipbuilding companies)\\b"
+    ]
+  },
+  {
+    "themes": ["arts-entertainment"],
+    "patterns": [
+      "\\b(actors|actresses|comedians|musicians|singers|rappers|painters|sculptors|novelists|poets|playwrights|animators|film directors|television directors|fashion models|nude models|pornographic actors)\\b"
+    ]
+  },
+  {
+    "themes": ["nature-environment", "science-technology"],
+    "patterns": ["\\b(botanists|zoologists|naturalists|plant diseases)\\b"]
+  },
+  {
+    "themes": ["science-technology"],
+    "patterns": [
+      "\\b(physicists|chemists|mathematicians|computer scientists|astronomers|engineers)\\b"
+    ]
+  },
+  {
+    "themes": ["history-society"],
+    "patterns": [
+      "\\b(politicians|governors|monarchs|royalty|nobility|nobles|barons|earls|dukes|judges|lawyers|diplomats|military personnel|admirals|generals|soldiers|businesspeople|businessmen|businesswomen)\\b",
+      "^(?:lists of )?(elections|constituencies|battles|wars|treaties|military units|military operations|political parties|political organizations|political organisations)\\b",
+      "\\b(ministers|disasters|fires)\\b"
+    ]
+  },
+  {
+    "themes": ["health-education-sport"],
+    "patterns": [
+      "^(?!.*\\balumni\\b).*\\b(universities|colleges|schools|educators|teachers|education|hospitals)\\b",
+      "\\b(diseases|disorders|syndromes|medical emergencies|cancers|pathology|human anatomy|human physiology|surgery|medicine|therapies|symptoms|injuries)\\b"
+    ]
+  },
+  {
+    "themes": ["science-technology"],
+    "patterns": [
+      "\\b(genes|proteins|enzymes|chemical compounds|chemical reactions|chemical elements|programming languages|computer software|software companies|computer hardware|operating systems|computer viruses|astronomy|stars|galaxies|asteroids|spacecraft|rockets|mathematics|molecular biology|cell biology|bacteria|viruses|bacterial families)\\b"
+    ]
+  },
+  {
+    "themes": ["nature-environment"],
+    "patterns": [
+      "\\b(birds|mammals|reptiles|amphibians|fishes|insects|beetles|moths|butterflies|spiders|snails|gastropods|molluscs|crustaceans|fungi|flowering plants|trees|shrubs|grasses|ferns|orchids|fossils|dinosaurs)\\b",
+      "^[A-Z][a-z]+(?:idae|aceae|inae|oidea)$"
+    ]
+  },
+  {
+    "themes": ["food-everyday-culture"],
+    "patterns": [
+      "\\b(cuisines|dishes|foods|beverages|wines|beers|restaurants|restaurant chains|cookbooks|chefs|surnames|given names|languages|dialects|sign languages|words and phrases|clothing|textiles|fashion designers)\\b"
+    ]
+  },
+  {
+    "themes": ["history-society"],
+    "patterns": ["\\b(shinto symbols|religious symbols|jewish law|religious rituals)\\b"]
+  }
+]

@@ -1,0 +1,181 @@
+{
+  "nature-environment": {
+    "name": "Nature & Environment",
+    "roots": [
+      "Animals",
+      "Plants",
+      "Fungi",
+      "Geology",
+      "Zoos",
+      "Zoology",
+      "Botany",
+      "Ecology",
+      "Fossils",
+      "Species",
+      "Environmental science",
+      "Wildlife conservation",
+      "Landforms"
+    ]
+  },
+  "science-technology": {
+    "name": "Science & Technology",
+    "roots": [
+      "Astronomy",
+      "Space exploration",
+      "Science",
+      "Physics",
+      "Chemistry",
+      "Biology",
+      "Mathematics",
+      "Computer science",
+      "Technology",
+      "Engineering",
+      "Genetics",
+      "Genes",
+      "Proteins",
+      "Molecular biology",
+      "Cell biology",
+      "Microbiology",
+      "Bacteria",
+      "Viruses"
+    ]
+  },
+  "history-society": {
+    "name": "History & Society",
+    "roots": [
+      "History",
+      "Archaeology",
+      "Ancient history",
+      "Wars",
+      "Empires",
+      "Politics",
+      "Law",
+      "Society",
+      "Religion",
+      "Economics",
+      "Politicians",
+      "Military personnel",
+      "Military units and formations",
+      "Battles",
+      "Elections",
+      "Constituencies",
+      "Nobility",
+      "Monarchs",
+      "Business",
+      "Judaism",
+      "Christianity",
+      "Islam",
+      "Hinduism",
+      "Buddhism"
+    ]
+  },
+  "health-education-sport": {
+    "name": "Health, Education & Sport",
+    "roots": [
+      "Health",
+      "Medicine",
+      "Health care",
+      "Human diseases and disorders",
+      "Pathology",
+      "Human anatomy",
+      "Human physiology",
+      "Education",
+      "Sports",
+      "Games",
+      "Sports competitions",
+      "Sportspeople",
+      "Tennis tournaments",
+      "Association football",
+      "Cricket",
+      "Basketball",
+      "Cycling",
+      "Athletics (sport)",
+      "Swimming",
+      "American football",
+      "Universities and colleges",
+      "Schools",
+      "Educational institutions",
+      "Educators",
+      "Diseases",
+      "Clinical medicine",
+      "Symptoms and signs"
+    ]
+  },
+  "places-travel": {
+    "name": "Places & Travel",
+    "roots": [
+      "Geography",
+      "Countries",
+      "Cities",
+      "Travel",
+      "Villages",
+      "Towns",
+      "Populated places",
+      "Islands",
+      "Tourism",
+      "Explorers"
+    ]
+  },
+  "built-world-transport": {
+    "name": "Built World & Transport",
+    "roots": [
+      "Architecture",
+      "Buildings and structures",
+      "Transport",
+      "Bridges",
+      "Church buildings",
+      "Railway stations",
+      "Airports",
+      "Ships",
+      "Rail transport",
+      "Road transport",
+      "Vehicles",
+      "Aircraft",
+      "Infrastructure"
+    ]
+  },
+  "arts-entertainment": {
+    "name": "Arts & Entertainment",
+    "roots": [
+      "Art",
+      "Music",
+      "Film",
+      "Television",
+      "Literature",
+      "Theatre",
+      "Video games",
+      "Popular culture",
+      "Actors",
+      "Comedians",
+      "Musicians",
+      "Artists",
+      "Animation",
+      "Television episodes",
+      "Albums",
+      "Films",
+      "Songs",
+      "Fictional characters",
+      "Works of art",
+      "Paintings",
+      "Literary works",
+      "Novels",
+      "Fashion models",
+      "Pornographic actors"
+    ]
+  },
+  "food-everyday-culture": {
+    "name": "Food & Everyday Culture",
+    "roots": [
+      "Food and drink",
+      "Cuisine",
+      "Culture",
+      "Fashion",
+      "Languages",
+      "Textiles",
+      "Clothing",
+      "Traditions",
+      "Holidays",
+      "Restaurants"
+    ]
+  }
+}

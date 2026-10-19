@@ -639,6 +639,85 @@ describe('versioned card stats', () => {
     });
   });
 
+  it('uses verified snapshot traffic for the same canonical page without a traffic API request', async () => {
+    const fetch = vi.fn(async (url: string | URL) => {
+      const target = String(url);
+      if (target.includes('/w/api.php'))
+        return jsonResponse({
+          query: {
+            pages: [
+              {
+                pageid: 99001,
+                title: 'Snapshot traffic integration',
+                ns: 0,
+                length: 10000,
+                revisions: [{ revid: 99002, size: 10000, slots: { main: { content: 'Example' } } }],
+              },
+            ],
+          },
+        });
+      return jsonResponse({}, 400);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const profile = await getCardProfile('Snapshot traffic integration', {
+      withSummary: false,
+      sourceIndexSnapshotId: 'snapshot',
+      sourceIndexPageviews: new Map([[99001, 12345]]),
+      pageviewDays: 30,
+      endDate: new Date('2026-09-30T00:00:00Z'),
+    });
+    expect(profile.pageviews).toBe(12345);
+    expect(profile.pageviewWindow).toEqual({
+      days: 30,
+      startDate: '2026-09-01',
+      endDate: '2026-09-30',
+    });
+    expect(profile.degraded).not.toContain('pageviews');
+    expect(fetch.mock.calls.every(([url]) => !String(url).includes('/metrics/pageviews/'))).toBe(
+      true,
+    );
+  });
+
+  it('does not reuse snapshot traffic from a different canonical page after a redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const target = String(url);
+        if (target.includes('/w/api.php'))
+          return jsonResponse({
+            query: {
+              redirects: [{ from: 'Old snapshot title', to: 'New canonical title' }],
+              pages: [
+                {
+                  pageid: 99003,
+                  title: 'New canonical title',
+                  ns: 0,
+                  length: 10000,
+                  revisions: [
+                    { revid: 99004, size: 10000, slots: { main: { content: 'Example' } } },
+                  ],
+                },
+              ],
+            },
+          });
+        if (target.includes('/metrics/pageviews/'))
+          return jsonResponse({
+            items: [{ article: 'New_canonical_title', views: 321, timestamp: '2026090100' }],
+          });
+        return jsonResponse({}, 400);
+      }),
+    );
+    const profile = await getCardProfile('Old snapshot title', {
+      withSummary: false,
+      sourceIndexSnapshotId: 'snapshot',
+      sourceIndexPageviews: new Map([[99000, 12345]]),
+      pageviewDays: 30,
+      endDate: new Date('2026-09-30T00:00:00Z'),
+    });
+    expect(profile.wikiTitle).toBe('New canonical title');
+    expect(profile.pageviews).toBe(321);
+  });
+
   it('uses revision bytes and the same revision quality prediction', async () => {
     vi.stubGlobal(
       'fetch',

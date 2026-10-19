@@ -91,6 +91,7 @@ export class WikipediaBudgetExceededError extends Error {
 
 export interface WikipediaRequestBudget {
   deadline: number;
+  reserveMs?: number;
   maxRequests: number;
   requests: number;
   beforeRequest?: () => Promise<void>;
@@ -100,6 +101,7 @@ const wikipediaRequestBudget = new AsyncLocalStorage<WikipediaRequestBudget>();
 
 export function createWikipediaRequestBudget(options: {
   deadline: number;
+  reserveMs?: number;
   maxRequests: number;
   minIntervalMs?: number;
   beforeRequest?: () => Promise<void>;
@@ -278,7 +280,7 @@ function cacheSet(key: string, value: unknown, ttlMs: number = config.cacheTtlMs
 }
 
 /**
- * Serialises outbound requests behind a minimum gap.
+ * Spaces outbound request starts and caps concurrent fetches.
  *
  * Wikimedia asks integrators to stay well under their limits; a naive
  * `Promise.all` over 50 articles would otherwise fire 50 simultaneous
@@ -286,48 +288,78 @@ function cacheSet(key: string, value: unknown, ttlMs: number = config.cacheTtlMs
  */
 let requestChain: Promise<unknown> = Promise.resolve();
 let lastRequestAt = 0;
+const MAX_CONCURRENT_WIKIPEDIA_REQUESTS = 4;
+let activeRequests = 0;
+let nextRequestSlot: (() => void) | undefined;
 
 function schedule<T>(task: () => Promise<T>): Promise<T> {
-  const run = requestChain.then(async () => {
-    const scheduledRequestBudget = wikipediaRequestBudget.getStore();
-    if (
-      scheduledRequestBudget &&
-      (scheduledRequestBudget.requests >= scheduledRequestBudget.maxRequests ||
-        Date.now() + 30000 >= scheduledRequestBudget.deadline)
-    )
-      throw new WikipediaBudgetExceededError();
-    const wait =
-      (scheduledRequestBudget?.minIntervalMs ?? config.minRequestIntervalMs) -
-      (Date.now() - lastRequestAt);
-    if (
-      scheduledRequestBudget &&
-      Date.now() + Math.max(0, wait) + 30000 >= scheduledRequestBudget.deadline
-    )
-      throw new WikipediaBudgetExceededError();
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    if (scheduledRequestBudget) {
+  const start = requestChain.then(async () => {
+    if (activeRequests >= MAX_CONCURRENT_WIKIPEDIA_REQUESTS) {
+      await new Promise<void>((resolve) => {
+        nextRequestSlot = resolve;
+      });
+    }
+    activeRequests += 1;
+    const release = () => {
+      activeRequests -= 1;
+      const next = nextRequestSlot;
+      nextRequestSlot = undefined;
+      next?.();
+    };
+    try {
+      const scheduledRequestBudget = wikipediaRequestBudget.getStore();
       if (
-        scheduledRequestBudget.requests >= scheduledRequestBudget.maxRequests ||
-        Date.now() + 30000 >= scheduledRequestBudget.deadline
+        scheduledRequestBudget &&
+        (scheduledRequestBudget.requests >= scheduledRequestBudget.maxRequests ||
+          Date.now() + (scheduledRequestBudget.reserveMs ?? 30000) >=
+            scheduledRequestBudget.deadline)
       )
         throw new WikipediaBudgetExceededError();
-      await scheduledRequestBudget.beforeRequest?.();
-      if (Date.now() + 30000 >= scheduledRequestBudget.deadline)
+      const wait =
+        (scheduledRequestBudget?.minIntervalMs ?? config.minRequestIntervalMs) -
+        (Date.now() - lastRequestAt);
+      if (
+        scheduledRequestBudget &&
+        Date.now() + Math.max(0, wait) + (scheduledRequestBudget.reserveMs ?? 30000) >=
+          scheduledRequestBudget.deadline
+      )
         throw new WikipediaBudgetExceededError();
-      scheduledRequestBudget.requests += 1;
-    }
-    try {
-      return await task();
-    } finally {
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      if (scheduledRequestBudget) {
+        if (
+          scheduledRequestBudget.requests >= scheduledRequestBudget.maxRequests ||
+          Date.now() + (scheduledRequestBudget.reserveMs ?? 30000) >=
+            scheduledRequestBudget.deadline
+        )
+          throw new WikipediaBudgetExceededError();
+        await scheduledRequestBudget.beforeRequest?.();
+        if (
+          Date.now() + (scheduledRequestBudget.reserveMs ?? 30000) >=
+          scheduledRequestBudget.deadline
+        )
+          throw new WikipediaBudgetExceededError();
+        scheduledRequestBudget.requests += 1;
+      }
       lastRequestAt = Date.now();
+      return release;
+    } catch (error) {
+      release();
+      throw error;
     }
   });
-  // Keep the chain alive regardless of individual failures.
-  requestChain = run.then(
+  // Queue only request starts, not their network completion. A slow response
+  // must not serialize every other card in the opening behind itself.
+  requestChain = start.then(
     () => undefined,
     () => undefined,
   );
-  return run;
+  return start.then(async (release) => {
+    try {
+      return await task();
+    } finally {
+      release();
+    }
+  });
 }
 
 /** Runs `worker` over `items` with a bounded number of in-flight operations. */
@@ -387,16 +419,31 @@ async function requestJson(url: string, attempt: number): Promise<unknown> {
           'Api-User-Agent': config.userAgent,
         },
         cache: 'no-store',
-        signal: AbortSignal.timeout(config.timeoutMs),
+        signal: AbortSignal.timeout(
+          Math.max(
+            1,
+            Math.min(
+              config.timeoutMs,
+              (wikipediaRequestBudget.getStore()?.deadline ?? Infinity) - Date.now(),
+            ),
+          ),
+        ),
       }),
     );
   } catch (cause) {
     if (cause instanceof WikipediaBudgetExceededError) throw cause;
+    const budget = wikipediaRequestBudget.getStore();
+    if (budget && Date.now() >= budget.deadline) throw new WikipediaBudgetExceededError();
     const isTimeout =
       cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError');
     // Network blips are worth one more go.
     if (attempt < config.maxRetries) {
-      await sleep(retryAfterMs(null, attempt));
+      await sleep(
+        Math.min(
+          retryAfterMs(null, attempt),
+          budget ? Math.max(0, budget.deadline - Date.now()) : Infinity,
+        ),
+      );
       return requestJson(url, attempt + 1);
     }
     throw new WikipediaError(
@@ -413,7 +460,13 @@ async function requestJson(url: string, attempt: number): Promise<unknown> {
       throw new WikipediaNotFoundError(new URL(url).pathname.split('/').pop() ?? url);
     }
     if (isRetryableStatus(response.status) && attempt < config.maxRetries) {
-      await sleep(retryAfterMs(response.headers.get('retry-after'), attempt));
+      const budget = wikipediaRequestBudget.getStore();
+      await sleep(
+        Math.min(
+          retryAfterMs(response.headers.get('retry-after'), attempt),
+          budget ? Math.max(0, budget.deadline - Date.now()) : Infinity,
+        ),
+      );
       return requestJson(url, attempt + 1);
     }
     const body = await response.text().catch(() => '');
@@ -1509,6 +1562,8 @@ export interface CardProfile {
 export interface CardProfileOptions {
   rarityThresholds?: readonly RarityThreshold[];
   sourceIndexSnapshotId?: string;
+  /** Verified snapshot totals keyed by canonical page ID, supplied only by the server index. */
+  sourceIndexPageviews?: ReadonlyMap<number, number>;
   /** Fetch artwork/flavour text from the summary API. Default `true`. */
   withSummary?: boolean;
   /** Pageview window length in days. Default 30. */
@@ -1592,12 +1647,37 @@ async function composeCardProfile(
   const degraded: string[] = [];
 
   const withSummary = options.withSummary ?? true;
+  const indexedViews =
+    options.sourceIndexSnapshotId && metrics.pageId
+      ? options.sourceIndexPageviews?.get(metrics.pageId)
+      : undefined;
+  const hasIndexedViews =
+    indexedViews !== undefined && Number.isSafeInteger(indexedViews) && indexedViews >= 0;
+  const indexedEnd = options.endDate;
 
   const [summaryResult, pageviewResult, qualityResult] = await Promise.allSettled([
     withSummary ? getArticleSummary(canonical) : Promise.reject(new Error('summary skipped')),
-    getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate }),
-    getArticleQuality(metrics.revisionId),
+    hasIndexedViews && indexedEnd
+      ? Promise.resolve({
+          totalViews: indexedViews,
+          days: options.pageviewDays ?? PAGEVIEW_WINDOW_DAYS,
+          startDate: new Date(
+            indexedEnd.getTime() -
+              ((options.pageviewDays ?? PAGEVIEW_WINDOW_DAYS) - 1) * 86_400_000,
+          )
+            .toISOString()
+            .slice(0, 10),
+          endDate: indexedEnd.toISOString().slice(0, 10),
+        })
+      : getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate }),
+    getArticleQuality(metrics.revisionId, {
+      timeoutMs: wikipediaRequestBudget.getStore()
+        ? Math.max(1, wikipediaRequestBudget.getStore()!.deadline - Date.now())
+        : 8000,
+    }),
   ]);
+  const budget = wikipediaRequestBudget.getStore();
+  if (budget && Date.now() >= budget.deadline) throw new WikipediaBudgetExceededError();
 
   let summary: ArticleSummary | null = null;
   if (summaryResult.status === 'fulfilled') {
@@ -1634,14 +1714,17 @@ async function composeCardProfile(
   const quality =
     qualityResult.status === 'fulfilled' ? qualityResult.value : { qScore: 25, source: 'fallback' };
   if (quality.source === 'fallback') degraded.push('quality');
-  const stats = computeCardStats({
-    qScore: quality.qScore,
-    sizeBytes: metrics.sizeBytes,
-    referenceCount: metrics.referenceCount,
-    categoryCount: metrics.categoryCount,
-    internalLinkCount: metrics.internalLinkCount,
-    pageviews30d: pageviews,
-  }, options.rarityThresholds);
+  const stats = computeCardStats(
+    {
+      qScore: quality.qScore,
+      sizeBytes: metrics.sizeBytes,
+      referenceCount: metrics.referenceCount,
+      categoryCount: metrics.categoryCount,
+      internalLinkCount: metrics.internalLinkCount,
+      pageviews30d: pageviews,
+    },
+    options.rarityThresholds,
+  );
 
   return {
     statsSourceIndexId: options.sourceIndexSnapshotId ?? null,

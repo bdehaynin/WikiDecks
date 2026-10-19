@@ -1,6 +1,8 @@
 import 'dotenv/config';
 
 import { createReadStream } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { Pool } from 'pg';
@@ -15,9 +17,12 @@ function option(name: string, fallback?: string): string {
   return value;
 }
 
-const file = option('--file', '.cache/themed-pack-taxonomy-v3-compact.tsv.gz');
-const articleFile = option('--article-file', '.cache/themed-pack-taxonomy-v3-articles.tsv.gz');
-const version = option('--version', 'v3');
+const file = option('--file', '.cache/themed-pack-taxonomy-v4-compact.tsv.gz');
+const articleFile = option('--article-file', '.cache/themed-pack-taxonomy-v4-articles.tsv.gz');
+const version = option('--version', 'v4');
+const auditFile = process.argv.includes('--audit-file') ? option('--audit-file') : null;
+if (version === 'v4' && !auditFile)
+  throw new Error('v4 requires --audit-file from the verified builder output.');
 const backfillExistingCards = process.argv.includes('--backfill-existing-cards');
 const replaceActiveVersion = process.argv.includes('--replace-active-version')
   ? option('--replace-active-version')
@@ -37,6 +42,26 @@ const databaseUrl = targetUrl.toString();
 const pool = new Pool({ connectionString: databaseUrl, max: 1 });
 
 async function main() {
+  const audit: { snapshotId: string; counts: Record<string, number> } | null = auditFile
+    ? JSON.parse(await readFile(auditFile, 'utf8'))
+    : null;
+  if (auditFile) {
+    const rawAudit = JSON.parse(await readFile(auditFile, 'utf8')) as Record<string, unknown>;
+    for (const [field, path] of Object.entries({
+      rootsSha256: 'src/data/themed-pack-roots.en.json',
+      categoryRulesSha256: 'src/data/themed-pack-category-rules.en.json',
+      assignmentRulesSha256: 'scripts/themed_pack_rules.py',
+      builderSha256: 'scripts/build-themed-pack-category-map.py',
+    })) {
+      // Windows builders may execute CRLF files before Git normalizes to LF.
+      const source = (await readFile(path, 'utf8')).replace(/\r\n/g, '\n');
+      const hashes = [source, source.replace(/\n/g, '\r\n')].map((text) =>
+        createHash('sha256').update(text).digest('hex'),
+      );
+      if (!hashes.includes(String(rawAudit[field])))
+        throw new Error(`Audit differs from current ${path}. Regenerate before loading.`);
+    }
+  }
   const client = await pool.connect();
   let transactionOpen = false;
   let batch: Array<{ categoryKey: string; distance: number; packSlugs: string[] }> = [];
@@ -182,6 +207,8 @@ async function main() {
     );
     const snapshotId = sourceRows.rows[0]?.snapshot_id;
     if (!snapshotId) throw new Error('This database branch has no active source-index snapshot.');
+    if (audit && audit.snapshotId !== snapshotId)
+      throw new Error('Audit belongs to a different source snapshot.');
     await client.query(
       'DELETE FROM themed_pack_source_articles WHERE version = $1 AND "snapshotId" = $2',
       [version, snapshotId],
@@ -305,6 +332,17 @@ async function main() {
       const [packSlug, rarity] = key.split(':');
       return { packSlug: packSlug!, rarity: rarity!, articleCount };
     });
+    if (audit) {
+      const totals: Record<string, number> = {};
+      for (const row of countRows)
+        totals[row.packSlug] = (totals[row.packSlug] ?? 0) + row.articleCount;
+      if (
+        Object.keys(totals).length !== Object.keys(audit.counts).length ||
+        Object.entries(audit.counts).some(([slug, count]) => totals[slug] !== count)
+      ) {
+        throw new Error('Imported source rank counts differ from the verified taxonomy audit.');
+      }
+    }
     const countValues: unknown[] = [];
     const countTuples = countRows.map((row, index) => {
       const base = index * 5;

@@ -68,7 +68,7 @@ export type ResolveWikiCardResult =
 /** Hard cap: MediaWiki titles max out at 256 bytes; 200 chars stops abuse early. */
 export const MAX_RESOLVE_TITLE_LENGTH = 200;
 
-function toResolvedCard(row: {
+export function toResolvedCard(row: {
   id: string;
   wikiTitle: string;
   displayTitle: string;

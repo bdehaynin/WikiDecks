@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   themedCounts: vi.fn(),
   sampleThemedArticle: vi.fn(),
   resolveCard: vi.fn(),
+  materialize: vi.fn(),
+  taxonomy: vi.fn(),
   toPackDisplayCard: vi.fn((card) => card),
 }));
 
@@ -24,6 +26,7 @@ vi.mock('@/lib/prisma', () => ({
     $queryRaw: mocks.query,
     $transaction: mocks.transaction,
     card: { findMany: mocks.findCards },
+    themedPackTaxonomyState: { findUnique: mocks.taxonomy },
   },
 }));
 vi.mock('@/lib/server/catalogue-maintenance', () => ({
@@ -33,10 +36,13 @@ vi.mock('@/lib/server/catalogue-source-index', () => ({
   getThemedSourceIndexCounts: mocks.themedCounts,
   sampleThemedSourceIndexArticle: mocks.sampleThemedArticle,
 }));
-vi.mock('@/lib/server/wiki-card-resolver', () => ({ getOrCreateWikiCard: mocks.resolveCard }));
+vi.mock('@/lib/server/source-card-materializer', () => ({
+  materializeSourceCards: mocks.materialize,
+}));
 vi.mock('@/lib/server/pack-resolver', () => ({ toPackDisplayCard: mocks.toPackDisplayCard }));
 
 import { POST } from './route';
+import { WikipediaBudgetExceededError } from '@/lib/wikipedia';
 
 function card(id: string, index: number) {
   return {
@@ -71,6 +77,10 @@ beforeEach(() => {
   mocks.guard.mockResolvedValue({ allowed: true });
   mocks.repairCatalogue.mockResolvedValue(undefined);
   mocks.themedCounts.mockResolvedValue({});
+  mocks.taxonomy.mockResolvedValue({ activeVersion: 'v4' });
+  mocks.materialize.mockImplementation(async (articles: Array<{ wikiTitle: string }>) =>
+    Promise.all(articles.map((article) => mocks.resolveCard(article.wikiTitle))),
+  );
   mocks.findCards.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) =>
     where.id.in.map((id) => ({ id })),
   );
@@ -165,6 +175,11 @@ describe('POST /api/packs/open-themed', () => {
     expect(body.slots).toHaveLength(5);
     expect(mocks.sampleThemedArticle).toHaveBeenCalledTimes(5);
     expect(mocks.resolveCard).toHaveBeenCalledTimes(5);
+    expect(mocks.materialize).toHaveBeenCalledTimes(1);
+    expect(mocks.materialize).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ pageId: 1, views: 100 })]),
+      { deadline: expect.any(Number) },
+    );
     expect(mocks.resolveCard.mock.calls.map(([title]) => title)).toEqual(
       Array.from({ length: 5 }, (_, index) => `Indexed themed article ${index + 1}`),
     );
@@ -175,6 +190,7 @@ describe('POST /api/packs/open-themed', () => {
           in: Array.from({ length: 5 }, (_, index) => `card-Indexed themed article ${index + 1}`),
         },
         themedPackKeys: { has: 'science-technology' },
+        themeAssignmentVersion: 'v4',
       },
       select: { id: true },
     });
@@ -232,6 +248,20 @@ describe('POST /api/packs/open-themed', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: 'THEME_POOL_TOO_SMALL', poolSize: 4 });
     expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+  it('stops a slow upstream hydration without charging for a pack', async () => {
+    mocks.themedCounts.mockResolvedValue({ COMMON: 100 });
+    mocks.sampleThemedArticle.mockResolvedValue({
+      pageId: 1,
+      wikiTitle: 'Slow article',
+      views: 1,
+      articleBytes: 1000,
+    });
+    mocks.materialize.mockRejectedValue(new WikipediaBudgetExceededError());
+    const response = await POST(post({ theme: 'science-technology' }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'WIKIPEDIA_TIMEOUT' });
+    expect(mocks.debit).not.toHaveBeenCalled();
   });
 
   it('rejects unknown themes before querying the database', async () => {

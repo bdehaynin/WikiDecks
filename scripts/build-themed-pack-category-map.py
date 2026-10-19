@@ -15,13 +15,13 @@ Example:
 """
 import argparse
 import gzip
-import re
 import sqlite3
 import csv
 import json
 import os
-import re
-from collections import Counter, defaultdict, deque
+import hashlib
+from themed_pack_snapshot import load_snapshot
+from collections import Counter, defaultdict
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -29,143 +29,32 @@ parser.add_argument('--snapshot-root', type=Path, required=True)
 parser.add_argument('--dump-date', required=True, help='Dump date suffix, e.g. 20261001')
 parser.add_argument('--output', type=Path, required=True, help='Output gzip TSV path')
 parser.add_argument('--article-output', type=Path, help='Output gzip TSV of dense theme/source ranks')
+parser.add_argument('--graph-cache', type=Path, help='Reusable source graph cache, independent of taxonomy rules')
+parser.add_argument('--audit-output', type=Path, help='Write coverage, control articles, and deterministic per-theme review samples')
 args = parser.parse_args()
 
 ROOT = args.snapshot_root
-PAGE_FILE = ROOT / f'enwiki-{args.dump_date}-page.sql.gz'
-LINK_FILE = ROOT / f'enwiki-{args.dump_date}-categorylinks.sql.gz'
 INDEX_FILE = ROOT / 'index.sqlite'
 EXPORT_FILE = ROOT / 'export.json'
 ARTICLE_OUTPUT = args.article_output or args.output.with_name(
     args.output.stem.replace('-compact', '') + '-articles.tsv.gz'
 )
 
-THEMES = {
-    'nature-environment': ('Nature & Environment', ['Animals', 'Plants', 'Fungi', 'Geology', 'Zoos', 'Zoology', 'Wildlife conservation']),
-    'science-technology': ('Science & Technology', ['Astronomy', 'Space exploration', 'Science', 'Physics', 'Chemistry', 'Biology', 'Mathematics', 'Computer science', 'Technology', 'Engineering']),
-    'history-society': ('History & Society', ['History', 'Archaeology', 'Ancient history', 'Wars', 'Empires', 'Politics', 'Law', 'Society', 'Religion', 'Economics']),
-    'health-education-sport': ('Health, Education & Sport', ['Health', 'Education', 'Sports', 'Games', 'Sports competitions']),
-    'places-travel': ('Places & Travel', ['Geography', 'Countries', 'Cities', 'Travel']),
-    'built-world-transport': ('Built World & Transport', ['Architecture', 'Buildings and structures', 'Transport']),
-    'arts-entertainment': ('Arts & Entertainment', ['Art', 'Music', 'Film', 'Television', 'Literature', 'Theatre', 'Video games', 'Popular culture']),
-    'food-everyday-culture': ('Food & Everyday Culture', ['Food and drink', 'Cuisine', 'Culture', 'Fashion', 'Languages']),
-}
-THEME_ORDER = list(THEMES)
-MYSQL_ESCAPES = {ord('0'): b'\0', ord('n'): b'\n', ord('r'): b'\r', ord('t'): b'\t', ord('b'): b'\b', ord('Z'): b'\x1a'}
+from themed_pack_rules import THEMES, RULE_FINGERPRINT, is_non_thematic_category, build_theme_distances, direct_topic_anchors, supported_themes
 
-def is_non_thematic_category(name):
-    """Ignore maintenance and metadata categories when assigning pack themes.
+BUILDER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
-    These labels are attached for Wikipedia maintenance or cross-cutting
-    metadata. Their paths can be just as short as the article's actual topic,
-    so they otherwise create misleading memberships (for example, an animal
-    tagged with its IUCN status can tie into Arts & Entertainment).
-    """
-    key = name.strip().replace('_', ' ').casefold()
-    prefixes = (
-        'all stub articles',
-        'articles with ',
-        'cs1 ',
-        'commons category link is on wikidata',
-        'coordinates on wikidata',
-        'iucn red list ',
-        'pages using ',
-        'short description ',
-        'taxonomy articles created by ',
-        'wikipedia articles written in ',
-        'year of birth uncertain',
-        'year of death uncertain',
-    )
-    if key.startswith(prefixes):
-        return True
-    if re.fullmatch(r'\d{3,4} (births|deaths)', key):
-        return True
-    return False
-
-def mysql_text(value):
-    return re.sub(rb'\\(.)', lambda m: MYSQL_ESCAPES.get(m[1][0], m[1]), value).decode('utf-8', 'replace')
-
-page_row = re.compile(rb"^\((\d+),(\d+),'((?:[^'\\]|\\.)*)',([01]),")
-link_row = re.compile(rb"^\((\d+),.*,'(page|subcat|file)',\d+,(\d+)\),?$")
-
-print('Reading category page IDs', flush=True)
-category_ids = {}
-with gzip.open(PAGE_FILE, 'rb') as stream:
-    for line in stream:
-        m = page_row.match(line)
-        if m and int(m[2]) == 14:
-            category_ids[mysql_text(m[3]).replace('_', ' ')] = int(m[1])
-
-print('Using page IDs for category pages', flush=True)
-category_page_ids = {category_id: category_id for category_id in category_ids.values()}
-
+graph_cache = args.graph_cache or ROOT / f'themed-category-graph-{args.dump_date}.sqlite'
+graph_db, category_ids, children = load_snapshot(ROOT, args.dump_date, graph_cache)
+graph_db.close()
 index_db = sqlite3.connect(INDEX_FILE)
 eligible = {r[0] for r in index_db.execute('SELECT page_id FROM articles')}
-print('Reading category linktargets from the cached catalogue index', flush=True)
-linktarget_to_category = {}
-for target_id, title in index_db.execute(
-    'SELECT target_id, title FROM link_targets WHERE namespace = 14'
-):
-    cid = category_ids.get(title.replace('_', ' '))
-    if cid is not None:
-        linktarget_to_category[target_id] = cid
-
-print('Building category tree', flush=True)
-children = defaultdict(list)
 assignment_db_path = ARTICLE_OUTPUT.with_suffix(ARTICLE_OUTPUT.suffix + '.sqlite')
 assignment_db = sqlite3.connect(assignment_db_path)
-assignment_db.execute('DROP TABLE IF EXISTS card_categories')
-assignment_db.execute('CREATE TABLE card_categories(page_id INTEGER NOT NULL, category_id INTEGER NOT NULL, PRIMARY KEY(page_id, category_id))')
-category_link_batch = []
-with gzip.open(LINK_FILE, 'rb') as stream:
-    for line in stream:
-        if not line.startswith(b'('):
-            continue
-        m = link_row.match(line.rstrip(b'\r\n'))
-        if not m:
-            continue
-        page_id = int(m[1])
-        category_id = linktarget_to_category.get(int(m[3]))
-        if m[2] == b'subcat':
-            child = category_page_ids.get(page_id)
-            if child is not None and category_id is not None:
-                children[category_id].append(child)
-        elif m[2] == b'page' and page_id in eligible and category_id is not None:
-            category_link_batch.append((page_id, category_id))
-            if len(category_link_batch) >= 50_000:
-                assignment_db.executemany(
-                    'INSERT OR IGNORE INTO card_categories(page_id, category_id) VALUES (?, ?)',
-                    category_link_batch,
-                )
-                assignment_db.commit()
-                category_link_batch = []
-if category_link_batch:
-    assignment_db.executemany(
-        'INSERT OR IGNORE INTO card_categories(page_id, category_id) VALUES (?, ?)',
-        category_link_batch,
-    )
-    assignment_db.commit()
+assignment_db.execute('ATTACH DATABASE ? AS graph', (str(graph_cache),))
 
 id_to_category = {category_id: name for name, category_id in category_ids.items()}
-theme_distances = {}
-for theme, roots in THEMES.items():
-    display_name, roots = roots
-    missing = [root for root in roots if root not in category_ids]
-    distances = {category_ids[root]: 0 for root in roots if root in category_ids}
-    queue = deque(distances)
-    while queue:
-        parent = queue.popleft()
-        for child in children.get(parent, ()):
-            if child in distances:
-                continue
-            # Do not let a maintenance or biographical metadata category pass
-            # a thematic path to all of its descendants.
-            if is_non_thematic_category(id_to_category.get(child, '')):
-                continue
-            distances[child] = distances[parent] + 1
-            queue.append(child)
-    theme_distances[theme] = distances
-    print(f'{display_name}: categories reachable={len(distances):,}; missing roots={missing}', flush=True)
+theme_distances = build_theme_distances(category_ids, children)
 
 assignment_db.execute('CREATE TABLE IF NOT EXISTS assignments(page_id INTEGER NOT NULL, pack_slug TEXT NOT NULL, PRIMARY KEY(page_id, pack_slug))')
 assignment_db.execute('DELETE FROM assignments')
@@ -174,8 +63,33 @@ category_to_themes = defaultdict(list)
 id_to_category = {category_id: name for name, category_id in category_ids.items()}
 for theme, distances in theme_distances.items():
     for cid, distance in distances.items():
-        if not is_non_thematic_category(id_to_category.get(cid, '')):
-            category_to_themes[cid].append((theme, distance))
+        if is_non_thematic_category(id_to_category.get(cid, '')):
+            continue
+        previous = category_to_themes.get(cid)
+        if not previous or distance < previous[0][1]:
+            category_to_themes[cid] = [(theme, distance)]
+        elif distance == previous[0][1]:
+            previous.append((theme, distance))
+del theme_distances
+for cid, name in id_to_category.items():
+    anchors = direct_topic_anchors(name)
+    if anchors:
+        category_to_themes[cid] = [(theme, 0) for theme in anchors]
+category_keys = {cid: name.strip().replace('_', ' ').lower() for cid, name in id_to_category.items()}
+# The database normalizes category keys too. Merge aliases before counting
+# evidence, so differently cased categories cannot count as two votes.
+normalized_candidates = {}
+for cid, candidates in category_to_themes.items():
+    key = category_keys[cid]
+    previous = normalized_candidates.get(key)
+    if not previous or candidates[0][1] < previous[0][1]:
+        normalized_candidates[key] = candidates
+    elif candidates[0][1] == previous[0][1]:
+        normalized_candidates[key] = sorted(set(previous + candidates))
+for cid, key in category_keys.items():
+    if key in normalized_candidates:
+        category_to_themes[cid] = normalized_candidates[key]
+del normalized_candidates
 counts = dict.fromkeys(THEMES, 0)
 covered = set()
 overlap_count = 0
@@ -191,7 +105,11 @@ def finish(page_id, candidates, direct_categories):
     if page_id in eligible:
         if candidates:
             nearest = min(candidates.values())
-            assigned = [theme for theme, distance in candidates.items() if distance == nearest]
+            evidence = {category_keys[cid]: category_to_themes[cid]
+                        for cid in direct_categories if cid in category_to_themes}
+            support = Counter(theme for candidates in evidence.values()
+                              for theme, distance in candidates if distance == nearest)
+            assigned = supported_themes(support)
             if len(assigned) > 1:
                 overlap_count += 1
             covered.add(page_id)
@@ -210,7 +128,7 @@ def finish(page_id, candidates, direct_categories):
 
 print('Counting eligible articles by pack and unique coverage', flush=True)
 for page_id, category_id in assignment_db.execute(
-    'SELECT page_id, category_id FROM card_categories ORDER BY page_id, category_id'
+    'SELECT page_id, category_id FROM graph.card_categories ORDER BY page_id, category_id'
 ):
     if page_id != current:
         finish(current, page_distances, page_category_ids)
@@ -252,16 +170,16 @@ with gzip.open(args.output, 'wt', encoding='utf-8', newline='') as output:
     writer = csv.writer(output, delimiter='\t', lineterminator='\n')
     writer.writerow(['category_key', 'distance', 'pack_slugs'])
     rows = 0
+    written_keys = set()
     for category_id in sorted(used_category_ids):
         category_name = id_to_category.get(category_id)
         if category_name is None or is_non_thematic_category(category_name):
             continue
-        category_key = category_name.strip().replace('_', ' ').casefold()
-        nearest = [
-            (pack_slug, theme_distances[pack_slug][category_id])
-            for pack_slug in THEME_ORDER
-            if category_id in theme_distances[pack_slug]
-        ]
+        category_key = category_keys[category_id]
+        if category_key in written_keys:
+            continue
+        written_keys.add(category_key)
+        nearest = category_to_themes.get(category_id, [])
         if not nearest:
             continue
         best_distance = min(distance for _, distance in nearest)
@@ -311,6 +229,48 @@ with gzip.open(ARTICLE_OUTPUT, 'wt', encoding='utf-8', newline='') as output:
             writer.writerows(batch)
             article_rows += len(batch)
         print(f'  {tier}: exported {article_rows:,} theme ranks so far', flush=True)
+if args.audit_output:
+    def article_evidence(page_id, title):
+        direct_ids = [cid for (cid,) in assignment_db.execute(
+            'SELECT category_id FROM graph.card_categories WHERE page_id = ?', (page_id,)
+        ) if cid in id_to_category and not is_non_thematic_category(id_to_category[cid])]
+        direct = [id_to_category[cid] for cid in direct_ids]
+        evidence = {category_keys[cid]: category_to_themes[cid]
+                    for cid in direct_ids if cid in category_to_themes}
+        nearest = min((distance for candidates in evidence.values() for _, distance in candidates), default=None)
+        support = Counter(theme for candidates in evidence.values() for theme, distance in candidates if distance == nearest)
+        memberships = [slug for (slug,) in assignment_db.execute(
+            'SELECT pack_slug FROM assignments WHERE page_id = ? ORDER BY pack_slug', (page_id,)
+        )]
+        return {'pageId': page_id, 'title': title.replace('_', ' '), 'themes': memberships,
+                'nearestDistance': nearest, 'themeSupport': dict(support), 'categories': direct}
+
+    samples = {}
+    for slug in THEMES:
+        samples[slug] = [article_evidence(page_id, title) for page_id, title in assignment_db.execute('''
+          SELECT a.page_id, s.title FROM assignments a JOIN source.articles s USING (page_id)
+          WHERE a.pack_slug = ? ORDER BY (a.page_id * 1103515245 + 12345) % 2147483648 LIMIT 40
+        ''', (slug,)).fetchall()]
+    controls = ['Respiratory failure', 'John Blount, 3rd Baron Mountjoy', 'Torii', 'Photosynthesis',
+                'Human anatomy', 'Toyota', 'Mount Everest', 'Pneumonia', 'World War II',
+                'Pablo Picasso', 'Ramen', 'Python (programming language)', 'Basketball',
+                '1983 Lisbon Open', 'Nephroptosis', 'Crackpot, North Yorkshire',
+                'Pedro de Peralta', 'Ronnie Schell', 'Shatnez', 'The Debate (The West Wing)',
+                'Masada Guitars', 'Richard Baker (cricketer)', 'Bathsheba (Gentileschi)',
+                'List of Playboy Playmates of 1983', 'Mark Hammond (admiral)', 'Breggia (river)',
+                'Hogwarts', 'Miskatonic University', 'W.R. Surles Memorial Library', 'CARS Tour', 'Yalobusha River']
+    names = sorted({name for title in controls for name in (title, title.replace(' ', '_'))})
+    control_rows = assignment_db.execute(
+        f'SELECT page_id, title FROM source.articles WHERE title IN ({",".join("?" for _ in names)})', names
+    ).fetchall()
+    report = {'snapshotId': export['snapshotId'],
+              **RULE_FINGERPRINT, 'builderSha256': BUILDER_SHA256,
+              'counts': counts, 'covered': len(covered), 'eligible': len(eligible),
+              'memberships': article_rows, 'assignedToMultiple': overlap_count,
+              'noPath': no_path_count, 'categoryless': len(eligible) - len(covered) - no_path_count,
+              'controls': [article_evidence(pid, title) for pid, title in control_rows], 'samples': samples}
+    args.audit_output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+    print(f'Wrote taxonomy audit: {args.audit_output}', flush=True)
 assignment_db.close()
 index_db.close()
 os.remove(assignment_db_path)

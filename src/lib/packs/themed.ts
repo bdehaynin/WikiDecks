@@ -8,6 +8,7 @@
  * queries the precomputed `themedPackKeys` card memberships.
  */
 
+import THEMED_ROOTS from '@/data/themed-pack-roots.en.json';
 import { rarityRank, type RarityTier } from '../scoring';
 
 export interface ThemedPack {
@@ -44,87 +45,56 @@ function theme(slug: string, name: string, categories: string[], blurb: string):
 }
 
 /**
- * Permanent theme catalogue. Pool sizes are measured from taxonomy v2's
+ * Permanent theme catalogue. Pool sizes are measured from the active taxonomy's
  * category graph assignment and memberships overlap where themes tie.
  */
 export const CORE_THEMED_PACKS: readonly ThemedPack[] = [
   theme(
     'nature-environment',
     'Nature & Environment',
-    ['Animals', 'Plants', 'Fungi', 'Geology', 'Zoos', 'Zoology', 'Wildlife conservation'],
+    THEMED_ROOTS['nature-environment'].roots,
     'Wildlife, living systems and the landscapes beneath them.',
   ),
   theme(
     'science-technology',
     'Science & Technology',
-    [
-      'Astronomy',
-      'Space exploration',
-      'Science',
-      'Physics',
-      'Chemistry',
-      'Biology',
-      'Mathematics',
-      'Computer science',
-      'Technology',
-      'Engineering',
-    ],
+    THEMED_ROOTS['science-technology'].roots,
     'Discoveries, inventions and the ideas that explain our world.',
   ),
   theme(
     'history-society',
     'History & Society',
-    [
-      'History',
-      'Archaeology',
-      'Ancient history',
-      'Wars',
-      'Empires',
-      'Politics',
-      'Law',
-      'Society',
-      'Religion',
-      'Economics',
-    ],
+    THEMED_ROOTS['history-society'].roots,
     'Civilizations, beliefs and the forces that shape societies.',
   ),
   theme(
     'health-education-sport',
     'Health, Education & Sport',
-    ['Health', 'Education', 'Sports', 'Games', 'Sports competitions'],
+    THEMED_ROOTS['health-education-sport'].roots,
     'Care, learning, games and sporting achievement.',
   ),
   theme(
     'places-travel',
     'Places & Travel',
-    ['Geography', 'Countries', 'Cities', 'Travel'],
+    THEMED_ROOTS['places-travel'].roots,
     'Places, landscapes and journeys around the world.',
   ),
   theme(
     'built-world-transport',
     'Built World & Transport',
-    ['Architecture', 'Buildings and structures', 'Transport'],
+    THEMED_ROOTS['built-world-transport'].roots,
     'Landmarks, infrastructure and ways of getting around.',
   ),
   theme(
     'arts-entertainment',
     'Arts & Entertainment',
-    [
-      'Art',
-      'Music',
-      'Film',
-      'Television',
-      'Literature',
-      'Theatre',
-      'Video games',
-      'Popular culture',
-    ],
+    THEMED_ROOTS['arts-entertainment'].roots,
     'Creative works, performance and popular entertainment.',
   ),
   theme(
     'food-everyday-culture',
     'Food & Everyday Culture',
-    ['Food and drink', 'Cuisine', 'Culture', 'Fashion', 'Languages'],
+    THEMED_ROOTS['food-everyday-culture'].roots,
     'What people eat, wear, speak and share in daily life.',
   ),
 ];
