@@ -286,18 +286,25 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
           WHERE NOT tgisinternal AND tgrelid = 'cards'::regclass
         `,
     ]);
-    const routinesOk = EXPECTED_CARD_TRIGGERS.every((name) =>
-      triggers.some((trigger) => trigger.tgname === name),
+    const legacyStatsPresent = triggers.some((trigger) =>
+      ['cards_category_set_stats_insert_delete', 'cards_category_set_stats_update'].includes(
+        trigger.tgname,
+      ),
     );
+    const routinesOk =
+      !legacyStatsPresent &&
+      EXPECTED_CARD_TRIGGERS.every((name) => triggers.some((trigger) => trigger.tgname === name));
     const needsSlots = cardCount > 0 && slotCount === 0;
     const needsKeys = unkeyedCount > 0;
     const topicStatsReady =
       triggers.some((trigger) => trigger.tgname === 'cards_collection_topic_stats_insert_delete') &&
       triggers.some((trigger) => trigger.tgname === 'cards_collection_topic_stats_update');
+    // Overlapping deployments can reinstall legacy triggers alongside the new
+    // ones, double-counting writes. Remove them and rebuild the derived totals.
     // Missing topic triggers mean this database still has legacy primary
     // category counters, so rebuild once. A zero counter table with existing
     // pack slots also signals a pushed catalogue whose routines never ran.
-    const needsStats = !topicStatsReady || (statCount === 0 && slotCount > 0);
+    const needsStats = legacyStatsPresent || !topicStatsReady || (statCount === 0 && slotCount > 0);
     if (routinesOk && !needsSlots && !needsKeys && !needsStats) return;
 
     await prisma.$transaction(async (tx) => {
