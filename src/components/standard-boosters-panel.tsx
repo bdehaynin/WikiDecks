@@ -307,7 +307,7 @@ export function ProCard() {
     // a pearly amber/violet tint instead.
     <section
       aria-label="WikiDecks PRO"
-      className="relative w-full overflow-hidden rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-50 via-white to-violet-50 p-5 shadow-[0_10px_26px_-16px_rgba(109,40,217,.35)] dark:border-amber-400/30 dark:from-[#1b1530] dark:via-[#241a3d] dark:to-[#120f22] dark:shadow-[0_18px_38px_-18px_rgba(0,0,0,.6)]"
+      className="relative w-full overflow-hidden rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-100 via-rose-50 to-violet-100 p-5 shadow-[0_10px_26px_-16px_rgba(109,40,217,.35)] dark:border-amber-400/30 dark:from-[#1b1530] dark:via-[#241a3d] dark:to-[#120f22] dark:shadow-[0_18px_38px_-18px_rgba(0,0,0,.6)]"
     >
       {/* Foil sweep, the same recipe as the shiny card variant (see
           wiki-card.tsx's shiny-foil overlay) so PRO's "special" treatment

@@ -319,7 +319,7 @@ function SidebarBody({
             // that same dark pill looked like a mismatched island dropped
             // onto the light theme, so light mode gets a pearly amber/violet
             // tint instead of a black box.
-            'border border-amber-500/40 bg-gradient-to-br from-amber-50 via-white to-violet-50 text-[var(--ink)] shadow-[0_6px_16px_-10px_rgba(109,40,217,.3)] hover:border-amber-500/70 dark:border-amber-400/30 dark:from-[#1b1530] dark:via-[#241a3d] dark:to-[#120f22] dark:shadow-[0_6px_16px_-8px_rgba(0,0,0,.6)] dark:hover:border-amber-400/60',
+            'border border-amber-500/40 bg-gradient-to-br from-amber-100 via-rose-50 to-violet-100 text-[var(--ink)] shadow-[0_6px_16px_-10px_rgba(109,40,217,.3)] hover:border-amber-500/70 dark:border-amber-400/30 dark:from-[#1b1530] dark:via-[#241a3d] dark:to-[#120f22] dark:shadow-[0_6px_16px_-8px_rgba(0,0,0,.6)] dark:hover:border-amber-400/60',
       )}
       title={isPro ? 'WikiDecks PRO - manage subscription' : 'Get WikiDecks PRO'}
     >
