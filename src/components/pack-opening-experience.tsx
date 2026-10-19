@@ -303,8 +303,8 @@ export function PackOpeningExperience({
       ) : null}
 
       {phase === 'browser' && !imagesPending ? (
-        <div className="space-y-3 px-4 py-5">
-          <div className="relative mx-auto max-w-xl p-4">
+        <div className="space-y-2 px-2 py-2 sm:space-y-3 sm:px-4 sm:py-5">
+          <div className="relative mx-auto max-w-2xl p-1 sm:p-4">
             {rarePull ? <SparkleBurst seed={`${opening.seed}-stack`} /> : null}
             {legendaryActive ? <LegendaryAura seed={opening.seed} /> : null}
             {legendaryActive ? (
@@ -320,7 +320,7 @@ export function PackOpeningExperience({
             {/* The active pull on its own, straight on the page background
                 (no deck behind it). Clicking it opens details - never a
                 flip. The key restarts the turn on every step. */}
-            <div className="relative mx-auto w-48 sm:w-52" aria-live="polite">
+            <div className="relative mx-auto w-[min(66vw,24rem)] sm:w-52" aria-live="polite">
               {activeCard ? (
                 <div
                   key={`${opening.seed}-${active}`}
