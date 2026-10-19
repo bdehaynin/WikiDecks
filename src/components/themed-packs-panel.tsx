@@ -182,7 +182,7 @@ export function ThemedPacksPanel({
       <div className="panel flex flex-wrap items-center gap-3 p-4">
         <p className="min-w-[12rem] flex-1 text-xs text-ink-muted">
           Every card is guaranteed to belong to <span className="text-ink-secondary">{theme.name}</span>
-          . Targeting costs extra - random boosters give more rarity per WikiCoin.
+          . Five cards focused on the collection you want to build.
         </p>
         {!isSignedIn ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
