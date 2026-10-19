@@ -22,7 +22,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
   Award,
@@ -45,15 +45,12 @@ import {
 } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
-import type { AvatarCardView } from '@/lib/avatar';
 import { formatNumber } from '@/lib/format';
-import { getUserAvatar } from '@/lib/api-client';
 
 import { usePlayer } from './player-provider';
 import { Logo } from './logo';
 import { ThemeIconButton } from './theme-provider';
 import { NotificationBell } from './notification-bell';
-import { UserAvatar } from './user-avatar';
 import { MobileInstallBanner } from './mobile-install-banner';
 import { NotificationPrompt } from './notification-prompt';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -275,34 +272,6 @@ function SidebarBody({
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const { isPro } = usePlayer();
-  const [avatarCard, setAvatarCard] = useState<AvatarCardView | null>(null);
-
-  // Card photo for the navbar: the session JWT predates it (signed at
-  // login), so the live frame is read from the database instead - at
-  // sign-in and whenever the profile picker saves or clears a photo.
-  useEffect(() => {
-    if (status !== 'authenticated') {
-      setAvatarCard(null);
-      return;
-    }
-    let cancelled = false;
-    const refresh = () => {
-      void getUserAvatar()
-        .then((result) => {
-          if (!cancelled) setAvatarCard(result.avatar);
-        })
-        .catch(() => {
-          if (!cancelled) setAvatarCard(null);
-        });
-    };
-    refresh();
-    window.addEventListener('wikidecks:avatar-changed', refresh);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('wikidecks:avatar-changed', refresh);
-    };
-  }, [status, session?.user?.id]);
-
   const proLink = (
     <Link
       href="/pro"
@@ -433,17 +402,6 @@ function SidebarBody({
           ) : (
             <>
               {proLink}
-              <div className="flex items-center gap-2.5 rounded-lg border border-[var(--profile-chip-border)] bg-[var(--profile-chip-bg)] px-2.5 py-2 shadow-[var(--profile-chip-shadow)]">
-                <UserAvatar
-                  username={session.user.username}
-                  src={session.user.avatar}
-                  avatarCard={avatarCard}
-                  size={28}
-                />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ink)]">
-                  {session.user.username}
-                </span>
-              </div>
             </>
           )
         ) : (
