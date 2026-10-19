@@ -362,14 +362,14 @@ function StockCounter({
 }) {
   const full = boosters >= cap;
   return (
-    <div className="mx-auto flex w-fit min-w-[200px] flex-col items-center gap-0.5 rounded-2xl border border-[var(--border)] bg-[var(--well)] px-6 py-3 text-center shadow-[var(--shadow-well)]">
-      <p className="font-mono text-lg font-bold tabular-nums">
+    <div className="mx-auto flex w-fit flex-col items-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-1.5 text-center shadow-[var(--shadow-well)]">
+      <p className="font-mono text-sm font-bold tabular-nums leading-tight">
         <span className="text-emerald-400">{boosters}</span>
         <span className="text-ink-muted"> / {cap}</span>
       </p>
-      <p className="text-xs text-ink-muted">packs available</p>
+      <p className="text-[10px] leading-tight text-ink-muted">packs available</p>
       {!full ? (
-        <p className="text-xs text-ink-secondary">
+        <p className="text-[10px] leading-tight text-ink-secondary">
           Next in{' '}
           <span className="font-mono tabular-nums text-emerald-400">
             {formatCountdownShort(nextRefillInMs)}

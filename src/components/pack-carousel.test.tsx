@@ -89,6 +89,7 @@ describe('PackCarousel', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByRole('radio', { name: /pack 10/i })).toBeTruthy();
     expect(screen.getByLabelText('Booster 1 of 10')).toBeTruthy();
+    expect(screen.queryByText('1 / 10')).toBeNull();
     expect(
       screen.getByRole('radio', { name: /pack 1, 5 cards/i }).getAttribute('aria-checked'),
     ).toBe('true');

@@ -360,7 +360,7 @@ export function PackOpeningExperience({
               onClick={() => step(-1)}
               disabled={active === 0 || pendingPosition !== null}
               aria-label="Previous card"
-              className="bg-surface-raised/60 rounded-full border border-surface-border p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+              className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden />
             </button>
@@ -376,8 +376,8 @@ export function PackOpeningExperience({
                   className={cn(
                     'h-2.5 rounded-full transition-all',
                     position === active
-                      ? 'w-6 bg-white shadow-[0_0_8px_rgba(255,255,255,0.7)]'
-                      : 'w-2.5 bg-white/25 hover:bg-white/50',
+                      ? 'w-6 bg-sky-600 shadow-[0_0_8px_rgba(2,132,199,0.45)] dark:bg-sky-400'
+                      : 'w-2.5 bg-slate-400 hover:bg-sky-500 dark:bg-slate-500 dark:hover:bg-sky-400',
                   )}
                 />
               ))}
@@ -387,7 +387,7 @@ export function PackOpeningExperience({
               onClick={next}
               disabled={pendingPosition !== null}
               aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
-              className="bg-surface-raised/60 rounded-full border border-surface-border p-2.5 text-slate-300 transition-colors hover:border-slate-500 hover:text-ink"
+              className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)]"
             >
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>
