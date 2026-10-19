@@ -129,14 +129,16 @@ describe('AppShell bottom navigation', () => {
     ]);
   });
 
-  it('fits the More destinations in a two-column menu without an internal scrollbar', () => {
+  it('fits the More destinations in one compact column without an internal scrollbar', () => {
     shell();
     fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
     const menu = screen.getByRole('dialog', { name: /more navigation/i });
     const menuNav = within(menu).getByRole('navigation', { name: 'Main' });
-    expect(menuNav.className).toMatch(/grid-cols-2/);
+    expect(menuNav.className).toMatch(/flex-col/);
+    expect(menuNav.className).not.toMatch(/grid-cols-2/);
     expect(menuNav.className).not.toMatch(/overflow-y-auto/);
     expect(menuNav.parentElement?.className).toMatch(/overflow-hidden/);
+    expect(within(menuNav).getByRole('link', { name: 'Profile' }).className).toMatch(/min-h-9/);
     expect(within(menu).getAllByRole('link')).toHaveLength(10);
   });
 

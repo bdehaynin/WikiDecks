@@ -146,7 +146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label="More navigation"
         >
           <div className="absolute inset-0" onClick={() => setDrawerOpen(false)} aria-hidden />
-          <div className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-10 max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] w-[min(26rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] p-2 shadow-[var(--shadow-raised-lg)]">
+          <div className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-10 max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] w-[min(16rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] p-2 shadow-[var(--shadow-raised-lg)]">
             <SidebarBody
               onNavigate={() => setDrawerOpen(false)}
               showBrand={false}
@@ -372,7 +372,7 @@ function SidebarBody({
         aria-label="Main"
         className={cn(
           mobileMore
-            ? 'grid grid-cols-2 gap-1 py-1'
+            ? 'flex flex-col space-y-0.5 py-1'
             : cn('overflow-y-auto py-1', sheet ? 'space-y-0.5' : 'flex-1 space-y-0.5 px-0.5'),
         )}
       >
@@ -390,7 +390,12 @@ function SidebarBody({
               onClick={onNavigate}
               aria-current={isActive ? 'page' : undefined}
               className={cn(
-                'flex min-h-11 items-center gap-2.5 whitespace-nowrap rounded-lg border border-transparent px-2.5 py-2 text-[13.5px] transition-colors',
+                cn(
+                  'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
+                  mobileMore
+                    ? 'min-h-9 gap-2 px-2 py-1 text-xs'
+                    : 'min-h-11 gap-2.5 px-2.5 py-2 text-[13.5px]',
+                ),
                 isActive
                   ? 'font-semibold text-[var(--accent-text)]'
                   : 'font-medium text-[var(--text2)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]',
@@ -406,7 +411,7 @@ function SidebarBody({
               }
             >
               <Icon
-                className="h-[18px] w-[18px] shrink-0"
+                className={cn('shrink-0', mobileMore ? 'h-4 w-4' : 'h-[18px] w-[18px]')}
                 aria-hidden
                 strokeWidth={isActive ? 2 : 1.75}
               />
