@@ -73,6 +73,8 @@ def is_non_thematic_category(name):
         'short description ',
         'taxonomy articles created by ',
         'wikipedia articles written in ',
+        'year of birth uncertain',
+        'year of death uncertain',
     )
     if key.startswith(prefixes):
         return True
@@ -144,6 +146,7 @@ if category_link_batch:
     )
     assignment_db.commit()
 
+id_to_category = {category_id: name for name, category_id in category_ids.items()}
 theme_distances = {}
 for theme, roots in THEMES.items():
     display_name, roots = roots
@@ -153,9 +156,14 @@ for theme, roots in THEMES.items():
     while queue:
         parent = queue.popleft()
         for child in children.get(parent, ()):
-            if child not in distances:
-                distances[child] = distances[parent] + 1
-                queue.append(child)
+            if child in distances:
+                continue
+            # Do not let a maintenance or biographical metadata category pass
+            # a thematic path to all of its descendants.
+            if is_non_thematic_category(id_to_category.get(child, '')):
+                continue
+            distances[child] = distances[parent] + 1
+            queue.append(child)
     theme_distances[theme] = distances
     print(f'{display_name}: categories reachable={len(distances):,}; missing roots={missing}', flush=True)
 

@@ -15,9 +15,9 @@ function option(name: string, fallback?: string): string {
   return value;
 }
 
-const file = option('--file', '.cache/themed-pack-taxonomy-v1-compact.tsv.gz');
-const articleFile = option('--article-file', '.cache/themed-pack-taxonomy-v1-articles.tsv.gz');
-const version = option('--version', 'v1');
+const file = option('--file', '.cache/themed-pack-taxonomy-v3-compact.tsv.gz');
+const articleFile = option('--article-file', '.cache/themed-pack-taxonomy-v3-articles.tsv.gz');
+const version = option('--version', 'v3');
 const backfillExistingCards = process.argv.includes('--backfill-existing-cards');
 const replaceActiveVersion = process.argv.includes('--replace-active-version')
   ? option('--replace-active-version')
