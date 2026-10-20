@@ -12,13 +12,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  conflictingTradeIds,
-  parseTradeProposal,
-  planSwapMoves,
-  TRADE_MAX_CARDS_PER_SIDE,
-  validateAccept,
-} from './trades';
+import { conflictingTradeIds, parseTradeProposal, planSwapMoves, validateAccept } from './trades';
 
 const SENDER = 'sender-id';
 const RECEIVER = 'receiver-id';
@@ -74,14 +68,14 @@ describe('parseTradeProposal', () => {
     ).toMatchObject({ ok: true, input: { senderCoins: 5 } });
   });
 
-  it('caps each side independently', () => {
-    const many = Array.from({ length: TRADE_MAX_CARDS_PER_SIDE + 1 }, (_, i) => `copy-${i}`);
-    expect(
-      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: many, receiverCardIds: ['b'] }),
-    ).toEqual({ ok: false, reason: 'TOO_MANY_CARDS', side: 'SENDER' });
-    expect(
-      parseTradeProposal({ receiverId: RECEIVER, senderCardIds: ['a'], receiverCardIds: many }),
-    ).toEqual({ ok: false, reason: 'TOO_MANY_CARDS', side: 'RECEIVER' });
+  it('accepts more than six cards on either side', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `copy-${i}`);
+    const result = parseTradeProposal({
+      receiverId: RECEIVER,
+      senderCardIds: many,
+      receiverCardIds: ['receiver-copy'],
+    });
+    expect(result).toMatchObject({ ok: true, input: { senderCardIds: many } });
   });
 
   it('rejects a copy pinned on both sides', () => {

@@ -48,8 +48,6 @@ export async function POST(request: Request) {
         return fail('receiverId is required.', 400);
       case 'EMPTY_OFFER':
         return fail('Add a card or WikiCoins to at least one side of the offer.', 400);
-      case 'TOO_MANY_CARDS':
-        return fail('At most 6 cards per side.', 400);
       case 'DUPLICATE_CARD':
         return fail('A card cannot be on both sides of the trade.', 400);
       case 'NOTE_TOO_LONG':

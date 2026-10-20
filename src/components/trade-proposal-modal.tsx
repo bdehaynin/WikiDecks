@@ -31,7 +31,6 @@ import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RARITY_CHIP } from '@/lib/rarity-styles';
 import { copyTags } from '@/lib/collection-groups';
-import { TRADE_MAX_CARDS_PER_SIDE } from '@/lib/trades';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -115,6 +114,10 @@ export function TradeProposalModal({
   const [cardSize, setCardSize] = useCardGridSize();
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
+  const [filter, setFilter] = useState('');
+  const [mineTagOptions, setMineTagOptions] = useState<string[]>([]);
+  const [theirTagOptions, setTheirTagOptions] = useState<string[]>([]);
+  const [isCoinEditorOpen, setIsCoinEditorOpen] = useState(false);
   const [myCoins, setMyCoins] = useState(counter ? String(counter.myCoins) : '');
   const [theirCoins, setTheirCoins] = useState(counter ? String(counter.theirCoins) : '');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -133,10 +136,17 @@ export function TradeProposalModal({
       getCollection({
         q: debouncedSearch,
         rarity: rarity ?? undefined,
+        favoritesOnly: filter === 'favorites',
+        tag: filter.startsWith('tag:') ? filter.slice(4) : null,
         sort: 'date-added',
         limit: 200,
       }),
-      getPublicInventory(receiverId, { q: debouncedSearch, sort: 'date-added', limit: 200 }),
+      getPublicInventory(receiverId, {
+        q: debouncedSearch,
+        tag: filter.startsWith('tag:') ? filter.slice(4) : null,
+        sort: 'date-added',
+        limit: 200,
+      }),
     ])
       .then(([collection, inventory]) => {
         if (cancelled) return;
@@ -152,7 +162,9 @@ export function TradeProposalModal({
         setTheirs(
           inventory.cards.map((card) => toEntry(card, theirsTags.get(card.userCardId) ?? null)),
         );
-        setMineTotal(collection.totalCount);
+        setMineTagOptions(collection.userTags ?? []);
+        setTheirTagOptions(inventory.userTags ?? []);
+        setMineTotal(collection.filteredCount ?? collection.totalCount);
         setTheirsTotal(inventory.totalCount);
       })
       .catch(() => {
@@ -167,7 +179,7 @@ export function TradeProposalModal({
     };
     // Counter prefill is fixed for the modal lifetime; changing search never
     // clears selected copies, even when they are outside the current page.
-  }, [receiverId, debouncedSearch, rarity]);
+  }, [receiverId, debouncedSearch, rarity, filter]);
 
   async function loadMore() {
     const current = tab === 'mine' ? mine : theirs;
@@ -178,6 +190,8 @@ export function TradeProposalModal({
         const result = await getCollection({
           q: debouncedSearch,
           rarity: rarity ?? undefined,
+          favoritesOnly: filter === 'favorites',
+          tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           sort: 'date-added',
           limit: 200,
           offset: current.length,
@@ -189,10 +203,11 @@ export function TradeProposalModal({
           ...(previous ?? []),
           ...result.cards.map((card) => toEntry(card, tags.get(card.userCardId) ?? null)),
         ]);
-        setMineTotal(result.totalCount);
+        setMineTotal(result.filteredCount ?? result.totalCount);
       } else {
         const result = await getPublicInventory(receiverId, {
           q: debouncedSearch,
+          tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           sort: 'date-added',
           limit: 200,
           offset: current.length,
@@ -218,7 +233,7 @@ export function TradeProposalModal({
   function toggle(selected: Set<string>, id: string, apply: (next: Set<string>) => void) {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
-    else if (next.size < TRADE_MAX_CARDS_PER_SIDE) next.add(id);
+    else next.add(id);
     apply(next);
   }
 
@@ -234,6 +249,9 @@ export function TradeProposalModal({
   const myCoinsValue = parseCoins(myCoins);
   const theirCoinsValue = parseCoins(theirCoins);
   const overBalance = myCoinsValue !== null && coins !== null && myCoinsValue > coins;
+  const visibleCoinValue = tab === 'mine' ? myCoinsValue : theirCoinsValue;
+  const coinInputId = tab === 'mine' ? 'trade-my-coins' : 'trade-their-coins';
+  const coinButtonLabel = tab === 'mine' ? 'Add WikiCoins' : 'Request WikiCoins';
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -310,31 +328,34 @@ export function TradeProposalModal({
         className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden p-3 sm:max-h-[90dvh] sm:p-5"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="truncate text-base font-semibold text-ink">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <h2 className="col-start-1 row-start-1 min-w-0 truncate text-base font-semibold text-ink">
             {isCounter ? 'Counter ' : 'Trade with '}
             <span className="text-blue-300">{receiverUsername}</span>
           </h2>
+          <p
+            className="col-span-2 row-start-2 min-w-0 truncate pb-2 text-left text-xs tabular-nums text-slate-400 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:pb-0 sm:text-center sm:text-sm"
+            role="status"
+            aria-live="polite"
+          >
+            Me: {formatNumber(selectedMine.size)} card{selectedMine.size === 1 ? '' : 's'}
+            {myCoinsValue !== null && myCoinsValue > 0 ? ` · ${formatWikicoins(myCoinsValue)}` : ''}
+            {' ⇄ '}
+            {receiverUsername}: {formatNumber(selectedTheirs.size)} card
+            {selectedTheirs.size === 1 ? '' : 's'}
+            {theirCoinsValue !== null && theirCoinsValue > 0
+              ? ` · ${formatWikicoins(theirCoinsValue)}`
+              : ''}
+          </p>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body"
+            className="col-start-2 row-start-1 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body sm:col-start-3"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
-
-        <p className="shrink-0 py-2 text-center text-sm tabular-nums text-slate-400" role="status">
-          Me: {formatNumber(selectedMine.size)} card{selectedMine.size === 1 ? '' : 's'}
-          {myCoinsValue !== null && myCoinsValue > 0 ? ` · ${formatWikicoins(myCoinsValue)}` : ''}
-          {' ⇄ '}
-          {receiverUsername}: {formatNumber(selectedTheirs.size)} card
-          {selectedTheirs.size === 1 ? '' : 's'}
-          {theirCoinsValue !== null && theirCoinsValue > 0
-            ? ` · ${formatWikicoins(theirCoinsValue)}`
-            : ''}
-        </p>
 
         {loading ? (
           <p className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
@@ -367,6 +388,8 @@ export function TradeProposalModal({
                     setTab(entry.id);
                     setSearch('');
                     setRarity(null);
+                    setFilter('');
+                    setIsCoinEditorOpen(false);
                   }}
                   className={cn(
                     'border-b-2 px-3 py-2 text-sm font-medium transition-colors',
@@ -385,8 +408,8 @@ export function TradeProposalModal({
               ))}
             </div>
 
-            <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative min-w-0 flex-1 basis-48">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <div className="relative min-w-0 flex-[1_1_13rem] basis-48 sm:max-w-md">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
                   aria-hidden
@@ -400,8 +423,82 @@ export function TradeProposalModal({
                   className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
+
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={isCoinEditorOpen}
+                  aria-label={coinButtonLabel}
+                  onClick={() => setIsCoinEditorOpen((open) => !open)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body transition-colors hover:border-blue-400/60 hover:bg-surface-raised"
+                >
+                  <WikicoinIcon className="h-4 w-4 text-[10px]" />
+                  <span>{coinButtonLabel}</span>
+                  {visibleCoinValue !== null && visibleCoinValue > 0 ? (
+                    <span className="rounded-full bg-blue-500/15 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-blue-200">
+                      {formatNumber(visibleCoinValue)}
+                    </span>
+                  ) : null}
+                </button>
+                {isCoinEditorOpen ? (
+                  <div
+                    role="dialog"
+                    aria-label={`${coinButtonLabel} stake`}
+                    className="absolute left-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-3rem))] rounded-xl border border-surface-border bg-surface-raised p-3 shadow-2xl"
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-semibold text-ink-body">{coinButtonLabel}</h3>
+                      <button
+                        type="button"
+                        onClick={() => setIsCoinEditorOpen(false)}
+                        aria-label="Close WikiCoins editor"
+                        className="rounded-md p-1 text-slate-400 hover:bg-surface hover:text-ink-body"
+                      >
+                        <X className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                    <label htmlFor={coinInputId} className="mb-1.5 block text-xs text-slate-400">
+                      {tab === 'mine' ? 'WikiCoins to add' : 'WikiCoins to request'}
+                    </label>
+                    <input
+                      id={coinInputId}
+                      type="number"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      value={tab === 'mine' ? myCoins : theirCoins}
+                      onChange={(event) =>
+                        tab === 'mine'
+                          ? setMyCoins(event.target.value)
+                          : setTheirCoins(event.target.value)
+                      }
+                      placeholder="0"
+                      className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm tabular-nums text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                    {tab === 'mine' ? (
+                      <p className="mt-2 text-xs tabular-nums text-slate-500">
+                        Balance: {coins === null ? '-' : formatWikicoins(coins)}
+                        {overBalance ? (
+                          <span className="ml-2 text-red-300">Insufficient balance</span>
+                        ) : null}
+                      </p>
+                    ) : null}
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setIsCoinEditorOpen(false)}
+                        className="btn-ghost px-3 py-1.5 text-sm"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
               <div
-                className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+                className="-mx-1 flex min-w-0 flex-[1_1_30rem] gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
                 role="group"
                 aria-label="Filter by rarity"
               >
@@ -434,47 +531,26 @@ export function TradeProposalModal({
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <label
-                htmlFor={tab === 'mine' ? 'trade-my-coins' : 'trade-their-coins'}
-                className="inline-flex items-center gap-1.5 text-xs text-slate-400"
-              >
-                <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
-                {tab === 'mine' ? 'Add WikiCoins' : 'Request WikiCoins'}
-              </label>
-              <input
-                id={tab === 'mine' ? 'trade-my-coins' : 'trade-their-coins'}
-                type="number"
-                min={0}
-                step={1}
-                inputMode="numeric"
-                value={tab === 'mine' ? myCoins : theirCoins}
-                onChange={(event) =>
-                  tab === 'mine'
-                    ? setMyCoins(event.target.value)
-                    : setTheirCoins(event.target.value)
-                }
-                placeholder="0"
-                className="w-28 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 font-mono text-sm tabular-nums text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              />
-              {tab === 'mine' ? (
-                <span className="text-xs tabular-nums text-slate-500">
-                  Balance: {coins === null ? '-' : formatWikicoins(coins)}
-                </span>
-              ) : (
-                <span className="text-xs text-slate-500">
-                  {theirsTotal > 0 ? `${formatNumber(theirsTotal)} cards to pick from` : null}
-                </span>
-              )}
+              <div className="flex shrink-0 items-center gap-2">
+                <select
+                  aria-label="Filter cards"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  className="min-w-28 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                >
+                  <option value="">All cards</option>
+                  {tab === 'mine' ? <option value="favorites">Favorites</option> : null}
+                  {(tab === 'mine' ? mineTagOptions : theirTagOptions).map((tag) => (
+                    <option key={tag} value={`tag:${tag}`}>
+                      {tag}
+                    </option>
+                  ))}
+                </select>
+                <CardGridSizeControl size={cardSize} onChange={setCardSize} />
+              </div>
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="mb-2 flex shrink-0 items-center justify-between gap-3">
-                <p className="text-xs text-slate-500">Select up to 6 cards for this side.</p>
-                <CardGridSizeControl size={cardSize} onChange={setCardSize} />
-              </div>
               <div className="min-h-0 flex-1 overflow-y-auto rounded-lg">
                 <CardPickGrid
                   entries={tab === 'mine' ? visibleMine : visibleTheirs}

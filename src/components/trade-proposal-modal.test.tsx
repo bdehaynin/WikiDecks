@@ -103,7 +103,7 @@ function loadBoards() {
     cards: [ownCard('a', 'Ada Lovelace')],
     totalCount: 1,
     returnedCount: 1,
-    userTags: [],
+    userTags: ['Trade bait'],
     userCollections: [],
     coins: 500,
     username: 'me',
@@ -115,7 +115,7 @@ function loadBoards() {
     cards: [theirCard('b', 'Grace Hopper')],
     totalCount: 1,
     returnedCount: 1,
-    userTags: [],
+    userTags: ['Wanted'],
     userCollections: [],
     note: '',
   });
@@ -143,7 +143,7 @@ describe('TradeProposalModal', () => {
     await act(async () => {});
     expect(screen.getByRole('tab', { name: /my cards/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /pal's cards/i })).toBeTruthy();
-    expect(screen.getByText(/500 wikicoins/i)).toBeTruthy();
+    expect(screen.queryByText(/balance: 500 wikicoins/i)).toBeNull();
   });
 
   it('sends the picked sides with coin stakes', async () => {
@@ -159,7 +159,9 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
-    fireEvent.change(screen.getByLabelText(/add wikicoins/i), { target: { value: '120' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add WikiCoins' }));
+    expect(screen.getByText(/balance: 500 wikicoins/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('WikiCoins to add'), { target: { value: '120' } });
     fireEvent.click(screen.getByRole('tab', { name: /pal's cards/i }));
     fireEvent.click(screen.getByRole('button', { name: /grace hopper/i }));
     fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
@@ -208,10 +210,70 @@ describe('TradeProposalModal', () => {
     await act(async () => {});
     expect(screen.getByRole('group', { name: 'Card size' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Filter by rarity' })).toBeTruthy();
+    expect(screen.getByLabelText('Filter cards')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add WikiCoins' })).toBeTruthy();
+    expect(screen.queryByLabelText('WikiCoins to add')).toBeNull();
+    expect(screen.queryByText(/balance:/i)).toBeNull();
+    expect(screen.queryByText(/select up to 6 cards/i)).toBeNull();
     expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Rare', pressed: false })).toBeTruthy();
     expect(screen.queryByLabelText(/note \(optional\)/i)).toBeNull();
     expect(screen.queryByPlaceholderText(/add a note to the offer/i)).toBeNull();
+  });
+
+  it('keeps the coin balance and stake hidden until the WikiCoins button opens its editor', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+
+    expect(screen.queryByLabelText('WikiCoins to add')).toBeNull();
+    expect(screen.queryByText(/balance:/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add WikiCoins' }));
+    expect(screen.getByLabelText('WikiCoins to add')).toBeTruthy();
+    expect(screen.getByText(/balance: 500 wikicoins/i)).toBeTruthy();
+  });
+
+  it('allows selecting more than six cards for one side', async () => {
+    mockedCollection.mockResolvedValue({
+      cards: Array.from({ length: 7 }, (_, index) => ownCard(`many-${index}`, `Card ${index + 1}`)),
+      totalCount: 7,
+      returnedCount: 7,
+      userTags: [],
+      userCollections: [],
+      coins: 500,
+      username: 'me',
+      subscriptionTier: 'FREE',
+      isPro: false,
+    });
+    mockedCreate.mockResolvedValue({ trade: { id: 't-many' } });
+
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+
+    for (let index = 1; index <= 7; index += 1) {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`Card ${index}`, 'i') }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
+    await act(async () => {});
+
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        senderCardIds: Array.from({ length: 7 }, (_, index) => `copy-many-${index}`),
+      }),
+    );
   });
 
   it('filters by one-tap rarity chips and clears the filter with All', async () => {
@@ -235,6 +297,33 @@ describe('TradeProposalModal', () => {
     await act(async () => {});
     expect(mockedCollection).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ rarity: 'RARE' }),
+    );
+  });
+
+  it('filters favorites and player tags from the Filter menu', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+
+    fireEvent.change(screen.getByLabelText('Filter cards'), { target: { value: 'favorites' } });
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ favoritesOnly: true }),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /pal's cards/i }));
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText('Filter cards'), { target: { value: 'tag:Wanted' } });
+    await act(async () => {});
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ tag: 'Wanted' }),
     );
   });
 

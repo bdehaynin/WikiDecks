@@ -40,8 +40,6 @@ export type TradeSide = (typeof TRADE_SIDES)[number];
 /** Receiver note stamped on the answered proposal when it is countered. */
 export const COUNTER_NOTE = 'Countered with a new offer.';
 
-/** Bounds keeping proposals readable: no dust, no moving vans. */
-export const TRADE_MAX_CARDS_PER_SIDE = 6;
 export const TRADE_NOTE_MAX_LENGTH = 280;
 
 export interface TradeProposalInput {
@@ -58,7 +56,6 @@ export interface TradeProposalInput {
 export type TradeProposalError =
   | { ok: false; reason: 'RECEIVER_REQUIRED' }
   | { ok: false; reason: 'EMPTY_OFFER' }
-  | { ok: false; reason: 'TOO_MANY_CARDS'; side: TradeSide }
   | { ok: false; reason: 'DUPLICATE_CARD'; userCardId: string }
   | { ok: false; reason: 'NOTE_TOO_LONG' }
   | { ok: false; reason: 'BAD_COINS'; side: TradeSide };
@@ -75,7 +72,7 @@ export function parseTradeCoins(value: unknown): number | null {
  *
  * Either side may offer nothing, so players can gift a card or add coins
  * without asking for something back. At least one card or coin must move;
- * each side may include at most six cards, with no copy on both sides.
+ * each side may include any number of cards, with no copy on both sides.
  * Ids are de-duplicated silently within a side is *not* done:
  * repeats are rejected so a double-clicked picker cannot smuggle a copy in
  * twice. Coin stakes ride alongside: whole wikicoins, zero by default.
@@ -101,13 +98,6 @@ export function parseTradeProposal(body: {
         (entry): entry is string => typeof entry === 'string' && entry.length > 0,
       )
     : [];
-
-  if (senderCardIds.length > TRADE_MAX_CARDS_PER_SIDE) {
-    return { ok: false, reason: 'TOO_MANY_CARDS', side: 'SENDER' };
-  }
-  if (receiverCardIds.length > TRADE_MAX_CARDS_PER_SIDE) {
-    return { ok: false, reason: 'TOO_MANY_CARDS', side: 'RECEIVER' };
-  }
 
   const seen = new Set<string>();
   for (const id of [...senderCardIds, ...receiverCardIds]) {
