@@ -29,6 +29,7 @@ import {
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { RARITY_CHIP } from '@/lib/rarity-styles';
 import { copyTags } from '@/lib/collection-groups';
 import { TRADE_MAX_CARDS_PER_SIDE } from '@/lib/trades';
 import { formatNumber, formatWikicoins } from '@/lib/format';
@@ -384,7 +385,7 @@ export function TradeProposalModal({
               ))}
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative min-w-0 flex-1 basis-48">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -399,19 +400,40 @@ export function TradeProposalModal({
                   className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
-              <select
+              <div
+                className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+                role="group"
                 aria-label="Filter by rarity"
-                value={rarity ?? ''}
-                onChange={(event) => setRarity((event.target.value || null) as RarityTier | null)}
-                className="min-w-28 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               >
-                <option value="">All rarities</option>
+                <button
+                  type="button"
+                  aria-pressed={rarity === null}
+                  onClick={() => setRarity(null)}
+                  className={cn(
+                    'shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                    rarity === null
+                      ? 'border-blue-400 bg-blue-500/20 text-blue-200'
+                      : 'border-surface-border bg-surface-sunken text-slate-400 hover:text-ink-body',
+                  )}
+                >
+                  All
+                </button>
                 {RARITY_TIERS.map((tier) => (
-                  <option key={tier} value={tier}>
+                  <button
+                    key={tier}
+                    type="button"
+                    aria-pressed={rarity === tier}
+                    onClick={() => setRarity((current) => (current === tier ? null : tier))}
+                    className={cn(
+                      'shrink-0 rounded-full border border-transparent px-2.5 py-1 text-xs font-medium transition-colors',
+                      RARITY_CHIP[tier],
+                      rarity === tier && 'ring-2 ring-inset ring-current',
+                    )}
+                  >
                     {RARITY_LABELS[tier]}
-                  </option>
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">

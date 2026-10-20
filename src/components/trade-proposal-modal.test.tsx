@@ -207,9 +207,35 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
     expect(screen.getByRole('group', { name: 'Card size' })).toBeTruthy();
-    expect(screen.getByLabelText('Filter by rarity')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Filter by rarity' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Rare', pressed: false })).toBeTruthy();
     expect(screen.queryByLabelText(/note \(optional\)/i)).toBeNull();
     expect(screen.queryByPlaceholderText(/add a note to the offer/i)).toBeNull();
+  });
+
+  it('filters by one-tap rarity chips and clears the filter with All', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rare' }));
+    await act(async () => {});
+
+    expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ rarity: 'RARE' }));
+    expect(screen.getByRole('button', { name: 'Rare', pressed: true })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ rarity: 'RARE' }),
+    );
   });
 
   it('loads inventory beyond the first 200 cards', async () => {
