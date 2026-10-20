@@ -137,7 +137,10 @@ beforeEach(() => {
   mocks.wantCollectionMissingCards.mockResolvedValue({ added: 2 });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
 
 describe('CollectionSetsView scope', () => {
   it('shows every category by default and only started ones with scope="started"', async () => {
@@ -192,6 +195,73 @@ describe('CollectionSetsView popup checklist', () => {
     fireEvent.click(within(items[0]!).getByRole('button', { name: 'View details for Zinc' }));
     const ownedDetails = await screen.findByRole('dialog', { name: 'Card details' });
     expect(within(ownedDetails).queryByRole('link', { name: 'Find on market' })).toBeNull();
+  });
+
+  it('keeps other unloaded cards clickable while one Wikipedia card is loading', async () => {
+    let resolveAtom!: (value: { card: { displayTitle: string }; created: boolean }) => void;
+    let resolveZinc!: (value: { card: { displayTitle: string }; created: boolean }) => void;
+    mocks.listCollectionSetCards.mockResolvedValueOnce({
+      cards: ['Atom', 'Zinc'].map((title, index) => ({
+        cardId: `wiki-page-${index}`,
+        wikiTitle: title,
+        displayTitle: title,
+        imageUrl: null,
+        rarity: null,
+        rarityLabel: null,
+        raritySlug: '',
+        atk: 0,
+        def: 0,
+        power: 0,
+        owned: false,
+        playable: false,
+      })),
+      nextCursor: null,
+    });
+    mocks.discoverCard.mockImplementation(
+      (title: string) =>
+        new Promise((resolve) => {
+          if (title === 'Atom') resolveAtom = resolve;
+          else resolveZinc = resolve;
+        }),
+    );
+
+    render(<CollectionSetsView />);
+    await screen.findByText('Pantheons of the World');
+    fireEvent.click(screen.getByRole('button', { name: /Pantheons of the World/ }));
+    const atom = await screen.findByRole('button', { name: 'View details for Atom' });
+    const zinc = screen.getByRole('button', { name: 'View details for Zinc' });
+
+    fireEvent.click(atom);
+    await waitFor(() => expect(mocks.discoverCard).toHaveBeenCalledWith('Atom'));
+    expect(screen.getByRole('status', { name: 'Opening Atom' })).toBeTruthy();
+    fireEvent.click(zinc);
+    await waitFor(() => expect(mocks.discoverCard).toHaveBeenCalledWith('Zinc'));
+    expect(screen.getByRole('status', { name: 'Opening Zinc' })).toBeTruthy();
+
+    resolveAtom({ card: { displayTitle: 'Atom' }, created: true });
+    resolveZinc({ card: { displayTitle: 'Zinc' }, created: true });
+  });
+
+  it('puts the selected collection in the URL and opens it from a shared URL', async () => {
+    const url = new URL(window.location.href);
+    url.pathname = '/catalog/sets';
+    url.search = '';
+    window.history.replaceState(null, '', url);
+
+    const { unmount } = render(<CollectionSetsView />);
+    await screen.findByText('Pantheons of the World');
+    fireEvent.click(screen.getByRole('button', { name: /Living Fossils/ }));
+    await screen.findByRole('dialog', { name: 'Living Fossils' });
+    expect(new URL(window.location.href).searchParams.get('category')).toBe('Living Fossils');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(new URL(window.location.href).searchParams.has('category')).toBe(false);
+    unmount();
+
+    const sharedUrl = new URL(window.location.href);
+    sharedUrl.searchParams.set('category', 'Living Fossils');
+    window.history.replaceState(null, '', sharedUrl);
+    render(<CollectionSetsView />);
+    await screen.findByRole('dialog', { name: 'Living Fossils' });
   });
 
   it('shows unloaded members as clickable placeholders and persists them on demand', async () => {

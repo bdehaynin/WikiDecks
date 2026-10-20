@@ -97,6 +97,19 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     if (status === 'authenticated') void refresh();
   }, [status, refresh]);
 
+  // A selected collection is addressable so players can bookmark or share it.
+  // The category data is loaded asynchronously, so resolve the URL after each
+  // list refresh and keep browser back/forward in sync with the popup.
+  useEffect(() => {
+    const syncOpenSetFromUrl = () => {
+      const category = new URL(window.location.href).searchParams.get('category');
+      setOpen(category ? (sets.find((set) => set.category === category) ?? null) : null);
+    };
+    syncOpenSetFromUrl();
+    window.addEventListener('popstate', syncOpenSetFromUrl);
+    return () => window.removeEventListener('popstate', syncOpenSetFromUrl);
+  }, [sets]);
+
   // Keep the popup's own data in sync with whichever set is open, since
   // `sets` refreshes after a claim and the popup should reflect that too.
   useEffect(() => {
@@ -137,6 +150,21 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     } finally {
       setWishlisting(null);
     }
+  }
+
+  function openSet(set: CollectionSetView) {
+    setOpen(set);
+    const url = new URL(window.location.href);
+    url.searchParams.set('category', set.category);
+    window.history.pushState({ collectionCategory: set.category }, '', url);
+  }
+
+  function closeSet() {
+    setOpen(null);
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('category')) return;
+    url.searchParams.delete('category');
+    window.history.replaceState(null, '', url);
   }
 
   if (status === 'loading') {
@@ -238,7 +266,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
             <li key={set.category} className="panel space-y-3 p-4">
               <button
                 type="button"
-                onClick={() => setOpen(set)}
+                onClick={() => openSet(set)}
                 className="block w-full text-left"
                 aria-haspopup="dialog"
                 aria-label={`${set.category}: view ${set.owned} of ${set.total} cards, ${set.percent}% complete`}
@@ -337,7 +365,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
         <SetCardsPopup
           set={open}
           isPro={isPro}
-          onClose={() => setOpen(null)}
+          onClose={closeSet}
           onDiscovered={() => void refresh()}
         />
       ) : null}
@@ -368,17 +396,23 @@ function SetCardsPopup({
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [discovering, setDiscovering] = useState<string | null>(null);
+  const [discovering, setDiscovering] = useState<Set<string>>(new Set());
+  const discoveringRef = useRef(new Set<string>());
   const [details, setDetails] = useState<DisplayCard | null>(null);
   const [marketSearchHref, setMarketSearchHref] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestVersion = useRef(0);
 
   const load = useCallback(
-    async (nextCursor: string | null, append: boolean, pagesLeft = AUTO_LOAD_PAGES) => {
+    async (
+      nextCursor: string | null,
+      append: boolean,
+      pagesLeft = AUTO_LOAD_PAGES,
+      preserveCards = false,
+    ) => {
       const version = ++requestVersion.current;
       if (append) setIsLoadingMore(true);
-      else setIsLoading(true);
+      else if (!preserveCards) setIsLoading(true);
       try {
         const page = await listCollectionSetCards({
           category: set.category,
@@ -395,7 +429,7 @@ function SetCardsPopup({
         }
       } finally {
         if (requestVersion.current === version) {
-          setIsLoading(false);
+          if (!preserveCards) setIsLoading(false);
           setIsLoadingMore(false);
         }
       }
@@ -412,8 +446,9 @@ function SetCardsPopup({
   const sorted = sortSetCards(cards);
 
   async function openCard(card: SetCardView) {
-    if (discovering) return;
-    setDiscovering(card.wikiTitle);
+    if (discoveringRef.current.has(card.wikiTitle)) return;
+    discoveringRef.current.add(card.wikiTitle);
+    setDiscovering(new Set(discoveringRef.current));
     setError(null);
     try {
       const result = await discoverCard(card.wikiTitle);
@@ -422,13 +457,16 @@ function SetCardsPopup({
         card.owned ? null : `/auctions?${new URLSearchParams({ q: card.displayTitle })}`,
       );
       if (!card.playable) {
-        await load(null, false);
+        // Refresh discovered state in the background so other cards remain
+        // usable while the collection is being updated.
+        void load(null, false, AUTO_LOAD_PAGES, true);
         onDiscovered();
       }
     } catch (cause) {
       setError(errorMessage(cause, `Could not open ${card.displayTitle}. Please try again.`));
     } finally {
-      setDiscovering(null);
+      discoveringRef.current.delete(card.wikiTitle);
+      setDiscovering(new Set(discoveringRef.current));
     }
   }
 
@@ -483,7 +521,7 @@ function SetCardsPopup({
                 <CollectionSetCard
                   card={card}
                   gridSize={gridSize}
-                  busy={discovering === card.wikiTitle}
+                  busy={discovering.has(card.wikiTitle)}
                   onSelect={() => void openCard(card)}
                 />
               </li>
