@@ -106,7 +106,7 @@ describe('validateCreateAuctionInput', () => {
     });
   });
 
-  it.each([0, -1, 169, 10_000, NaN])('rejects a duration of %p hours', (durationHours) => {
+  it.each([0, 0.1, -1, 169, 10_000, NaN])('rejects a duration of %p hours', (durationHours) => {
     expect(
       validateCreateAuctionInput({ ...valid, durationHours: durationHours as number }),
     ).toEqual({ ok: false, reason: 'BAD_DURATION' });
@@ -114,6 +114,10 @@ describe('validateCreateAuctionInput', () => {
 
   it('floors a fractional duration instead of rejecting it', () => {
     expect(validateCreateAuctionInput({ ...valid, durationHours: 24.9 })).toEqual({ ok: true });
+  });
+
+  it.each([1 / 6, 0.5])('accepts a short auction duration of %p hours', (durationHours) => {
+    expect(validateCreateAuctionInput({ ...valid, durationHours })).toEqual({ ok: true });
   });
 });
 
@@ -152,6 +156,35 @@ describe('createAuction', () => {
     });
     expect(result).toEqual(expect.objectContaining({ kind: 'ok' }));
   });
+
+  it.each([1 / 6, 0.5])(
+    'preserves short duration of %p hours when creating listing',
+    async (durationHours) => {
+      mockedCreateListing.mockResolvedValue({
+        kind: 'ok',
+        auction: {
+          id: 'a-1',
+          startingBid: 50,
+          buyoutPrice: null,
+          expiresAt: new Date(),
+          status: 'ACTIVE',
+        },
+        cap: 10,
+      });
+      await createAuction({
+        sellerId: 'seller-1',
+        userCardId: 'copy-1',
+        startingPrice: 50,
+        durationHours,
+      });
+      expect(mockedCreateListing).toHaveBeenCalledWith('seller-1', {
+        userCardId: 'copy-1',
+        startingBid: 50,
+        buyoutPrice: null,
+        durationHours,
+      });
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------

@@ -88,7 +88,7 @@ export type CreateAuctionInvalid =
  * - `buyoutPrice` present and not an integer strictly above the reserve →
  *   `BAD_BUYOUT` (a buyout at/below the opening bid would end the auction
  *   for nothing extra).
- * - `durationHours` present and outside 1-168 → `BAD_DURATION`.
+ * - `durationHours` present and outside 1/6-168 → `BAD_DURATION`.
  */
 export function validateCreateAuctionInput(
   input: CreateAuctionInput,
@@ -115,9 +115,8 @@ export function validateCreateAuctionInput(
     }
   }
   if (input.durationHours !== undefined) {
-    const duration =
-      typeof input.durationHours === 'number' ? Math.floor(input.durationHours) : NaN;
-    if (!Number.isInteger(duration) || duration < 1 || duration > AUCTION_MAX_DURATION_HOURS) {
+    const duration = typeof input.durationHours === 'number' ? input.durationHours : NaN;
+    if (!Number.isFinite(duration) || duration < 1 / 6 || duration > AUCTION_MAX_DURATION_HOURS) {
       return { ok: false, reason: 'BAD_DURATION' };
     }
   }
