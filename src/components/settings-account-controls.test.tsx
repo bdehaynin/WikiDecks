@@ -47,7 +47,7 @@ describe('settings controls', () => {
   it('adds normalized words and rolls back a failed account write', async () => {
     localStorage.setItem(BLOCKED_WORDS_KEY, JSON.stringify(['existing']));
     vi.mocked(setUserSettings).mockResolvedValue({
-      settings: { blurArtwork: true, blockedWords: ['existing', 'cafe'] },
+      settings: { blurArtwork: true, blockedWords: ['existing', 'cafe'], soundEnabled: true },
     });
     render(<ContentPreferences />);
     fireEvent.change(screen.getByLabelText('Add a blocked word'), {

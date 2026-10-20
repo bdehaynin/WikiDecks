@@ -91,6 +91,9 @@ model User {
   /// box in `/settings` opts out (device-local `localStorage` mirrors this
   /// so signed-out browsing still respects it).
   blurArtwork           Boolean             @default(true)
+  /// Pack-opening sound effects preference, synced across signed-in devices.
+  /// Null means the account has not yet adopted an existing device preference.
+  soundEnabled          Boolean?
   bio                   String?
   /// Free-booster stockpile (see `lib/boosters.ts`). `freeBoosters` is the
   /// last reconciled count; `lastPackRefillAt` anchors the accrual clock

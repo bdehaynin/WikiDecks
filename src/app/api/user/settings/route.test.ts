@@ -1,8 +1,8 @@
 /**
  * app/api/user/settings/route.test.ts
  * ---------------------------------------------------------------------------
- * Route tests for account preferences: auth, boolean validation and the
- * read/write round-trip for the blur switch.
+ * Route tests for account preferences: auth, boolean validation and
+ * read/write round-trips.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,10 +38,12 @@ describe('GET /api/user/settings', () => {
 
   it('returns the stored blur switch', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    mockedFind.mockResolvedValue({ blurArtwork: true } as never);
+    mockedFind.mockResolvedValue({ blurArtwork: true, soundEnabled: false } as never);
     const res = await GET();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ settings: { blurArtwork: true, blockedWords: [] } });
+    expect(await res.json()).toEqual({
+      settings: { blurArtwork: true, blockedWords: [], soundEnabled: false },
+    });
   });
 });
 
@@ -53,19 +55,37 @@ describe('POST /api/user/settings', () => {
   it('rejects non-boolean switches', async () => {
     mockedUserId.mockResolvedValue('u-1');
     expect((await POST(post({ blurArtwork: 'on' }))).status).toBe(400);
+    expect((await POST(post({ soundEnabled: 'off' }))).status).toBe(400);
     expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+
+  it('persists the account sound preference', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedUpdate.mockResolvedValue({ blurArtwork: true, soundEnabled: false } as never);
+    const res = await POST(post({ soundEnabled: false }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      settings: { blurArtwork: true, blockedWords: [], soundEnabled: false },
+    });
+    expect(mockedUpdate).toHaveBeenCalledWith({
+      where: { id: 'u-1' },
+      data: { soundEnabled: false },
+      select: { blurArtwork: true, blockedWords: true, soundEnabled: true },
+    });
   });
 
   it('persists the switch and echoes it back', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    mockedUpdate.mockResolvedValue({ blurArtwork: true } as never);
+    mockedUpdate.mockResolvedValue({ blurArtwork: true, soundEnabled: true } as never);
     const res = await POST(post({ blurArtwork: true }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ settings: { blurArtwork: true, blockedWords: [] } });
+    expect(await res.json()).toEqual({
+      settings: { blurArtwork: true, blockedWords: [], soundEnabled: true },
+    });
     expect(mockedUpdate).toHaveBeenCalledWith({
       where: { id: 'u-1' },
       data: { blurArtwork: true },
-      select: { blurArtwork: true, blockedWords: true },
+      select: { blurArtwork: true, blockedWords: true, soundEnabled: true },
     });
   });
 });

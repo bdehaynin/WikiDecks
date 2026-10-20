@@ -2,12 +2,11 @@
  * app/api/user/settings/route.ts
  * ---------------------------------------------------------------------------
  * `GET /api/user/settings` - the caller's account-backed preferences.
- * `POST /api/user/settings` - store them (`{ blurArtwork?: boolean }`).
+ * `POST /api/user/settings` - store them (`{ blurArtwork?: boolean, soundEnabled?: boolean }`).
  *
- * Only the blur switch lives here today: it follows the account across
- * devices, while the device-local `localStorage` mirror stays as the
- * signed-out fallback and instant first paint (the server value wins
- * whenever it loads). Unknown keys are ignored, never stored.
+ * Account preferences follow players across devices, while device-local
+ * `localStorage` mirrors stay as the signed-out fallback and instant first
+ * paint (the server value wins whenever it loads). Unknown keys are ignored.
  */
 
 import { NextResponse } from 'next/server';
@@ -32,11 +31,15 @@ export async function GET() {
   try {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { blurArtwork: true, blockedWords: true },
+      select: { blurArtwork: true, blockedWords: true, soundEnabled: true },
     });
     if (!user) return fail('Account no longer exists.', 401);
     return NextResponse.json({
-      settings: { blurArtwork: user.blurArtwork, blockedWords: user.blockedWords ?? [] },
+      settings: {
+        blurArtwork: user.blurArtwork,
+        blockedWords: user.blockedWords ?? [],
+        soundEnabled: user.soundEnabled,
+      },
     });
   } catch (error) {
     console.error('[user/settings] read failed:', error);
@@ -50,9 +53,13 @@ export async function POST(request: Request) {
     return fail('You must be signed in to change your settings.', 401);
   }
 
-  let body: { blurArtwork?: unknown; blockedWords?: unknown };
+  let body: { blurArtwork?: unknown; soundEnabled?: unknown; blockedWords?: unknown };
   try {
-    body = (await request.json()) as { blurArtwork?: unknown; blockedWords?: unknown };
+    body = (await request.json()) as {
+      blurArtwork?: unknown;
+      soundEnabled?: unknown;
+      blockedWords?: unknown;
+    };
     if (!body || typeof body !== 'object') return fail('Invalid settings.', 400);
   } catch {
     return fail('Request body must be valid JSON.', 400);
@@ -60,6 +67,9 @@ export async function POST(request: Request) {
 
   if (body.blurArtwork !== undefined && typeof body.blurArtwork !== 'boolean') {
     return fail('blurArtwork must be a boolean.', 400);
+  }
+  if (body.soundEnabled !== undefined && typeof body.soundEnabled !== 'boolean') {
+    return fail('soundEnabled must be a boolean.', 400);
   }
 
   try {
@@ -73,12 +83,17 @@ export async function POST(request: Request) {
       where: { id: userId },
       data: {
         ...(body.blurArtwork === undefined ? {} : { blurArtwork: body.blurArtwork }),
+        ...(body.soundEnabled === undefined ? {} : { soundEnabled: body.soundEnabled }),
         ...(blockedWords === undefined ? {} : { blockedWords }),
       },
-      select: { blurArtwork: true, blockedWords: true },
+      select: { blurArtwork: true, blockedWords: true, soundEnabled: true },
     });
     return NextResponse.json({
-      settings: { blurArtwork: user.blurArtwork, blockedWords: user.blockedWords ?? [] },
+      settings: {
+        blurArtwork: user.blurArtwork,
+        blockedWords: user.blockedWords ?? [],
+        soundEnabled: user.soundEnabled,
+      },
     });
   } catch (error) {
     console.error('[user/settings] write failed:', error);

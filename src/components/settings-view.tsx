@@ -7,8 +7,8 @@
  * WikiBidous store, community & notifications, content moderation, and
  * appearance & account (theme, sign out, danger zone).
  *
- * Sound and theme are device-local. Content preferences are account-backed
- * with a device mirror. Money and identity go through routes;
+ * Sound and content preferences are account-backed with device mirrors.
+ * Theme remains device-local. Money and identity go through routes;
  * account deletion requires typing the exact username and refuses while a
  * PRO subscription is live (deletion does not stop Stripe billing).
  */
@@ -36,6 +36,7 @@ import {
   deleteAccount,
   errorMessage,
   getAccount,
+  setUserSettings,
   startCheckout,
   openBillingPortal,
   type AccountInfo,
@@ -68,10 +69,28 @@ export function SettingsView() {
   const { coins, tier, isPro, refresh } = usePlayer();
   const { notify } = useToast();
   const [soundOn, setSoundOn] = useSoundEnabled();
+  const [soundSaving, setSoundSaving] = useState(false);
 
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [purchaseBanner, setPurchaseBanner] = useState('');
   const [pendingCheckout, setPendingCheckout] = useState<string | null>(null);
+
+  async function toggleSound() {
+    if (soundSaving) return;
+    const previous = soundOn;
+    const next = !previous;
+    setSoundOn(next);
+    setSoundSaving(true);
+    try {
+      const result = await setUserSettings({ soundEnabled: next });
+      setSoundOn(result.settings.soundEnabled ?? next);
+    } catch (error) {
+      setSoundOn(previous);
+      notify(errorMessage(error, 'Could not save your audio preference.'));
+    } finally {
+      setSoundSaving(false);
+    }
+  }
 
   useEffect(() => {
     if (!session?.user) return;
@@ -213,9 +232,14 @@ export function SettingsView() {
             {soundOn ? 'Sounds enabled' : 'Sounds disabled'}
             <span className="block text-xs text-slate-500">Sound effects when opening packs.</span>
           </span>
-          <Switch label="Sound effects" checked={soundOn} onChange={() => setSoundOn(!soundOn)} />
+          <Switch
+            label="Sound effects"
+            checked={soundOn}
+            disabled={soundSaving}
+            onChange={() => void toggleSound()}
+          />
         </div>
-        <p className="text-xs text-slate-500">Saved on this device.</p>
+        <p className="text-xs text-slate-500">Saved to your account and synced across devices.</p>
       </section>
 
       {/* -------------------------------------------------------- Account info */}

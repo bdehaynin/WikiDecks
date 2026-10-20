@@ -2185,9 +2185,10 @@ export function removeUserAvatar(): Promise<{ avatar: null }> {
 export interface UserSettings {
   blurArtwork: boolean;
   blockedWords: string[];
+  soundEnabled: boolean | null;
 }
 
-/** Account-backed preferences (blur switch follows the login). */
+/** Account-backed preferences (sound and content controls follow login). */
 export function getUserSettings(): Promise<{ settings: UserSettings }> {
   return request<{ settings: UserSettings }>('/api/user/settings');
 }
@@ -2196,6 +2197,7 @@ export function getUserSettings(): Promise<{ settings: UserSettings }> {
 export function setUserSettings(input: {
   blurArtwork?: boolean;
   blockedWords?: string[];
+  soundEnabled?: boolean;
 }): Promise<{
   settings: UserSettings;
 }> {

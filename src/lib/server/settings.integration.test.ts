@@ -39,14 +39,18 @@ describe.skipIf(!process.env.SETTINGS_TEST_DATABASE_URL)('settings with real Pos
   });
   it('normalizes account words and persists them independently of the blur switch', async () => {
     const saved = await saveSettings(
-      request('/api/user/settings', { blockedWords: ['Café, CAFÉ', '東京'], blurArtwork: false }),
+      request('/api/user/settings', {
+        blockedWords: ['Café, CAFÉ', '東京'],
+        blurArtwork: false,
+        soundEnabled: false,
+      }),
     );
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual({
-      settings: { blockedWords: ['cafe', '東京'], blurArtwork: false },
+      settings: { blockedWords: ['cafe', '東京'], blurArtwork: false, soundEnabled: false },
     });
     expect(await (await settings()).json()).toEqual({
-      settings: { blockedWords: ['cafe', '東京'], blurArtwork: false },
+      settings: { blockedWords: ['cafe', '東京'], blurArtwork: false, soundEnabled: false },
     });
     await saveSettings(request('/api/user/settings', { blurArtwork: true }));
     expect((await (await settings()).json()).settings.blockedWords).toEqual(['cafe', '東京']);

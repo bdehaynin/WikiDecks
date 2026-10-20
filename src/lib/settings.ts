@@ -1,12 +1,12 @@
 /**
  * lib/settings.ts
  * ---------------------------------------------------------------------------
- * Device-local player preferences: pack sounds and artwork blur.
+ * Player preferences mirrored in localStorage: pack sounds and artwork blur.
  *
- * `localStorage`-backed like the theme preference - these never leave the
- * device and need no account, so no route or migration backs them. The parse
- * helpers degrade unknown values to defaults (never throw), and the hooks
- * read after mount so server prerenders never mismatch hydration.
+ * Sound is account-backed for signed-in users; localStorage keeps the
+ * immediate UI/audio state and signed-out default. The parse helpers degrade
+ * unknown values to defaults, and hooks read after mount to avoid hydration
+ * mismatches.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -16,6 +16,7 @@ export const SOUND_CHANGED_EVENT = 'wikidecks:sound-changed';
 export const ARTWORK_BLUR_KEY = 'wikidecks:artwork-blur';
 export const BLOCKED_WORDS_KEY = 'wikidecks:blocked-words';
 const CONTENT_CHANGED_EVENT = 'wikidecks:content-changed';
+let soundPreferenceVersion = 0;
 
 /** Stored sound preference: 'on' or 'off'. Anything else means on. */
 export function parseSoundPreference(raw: string | null | undefined): boolean {
@@ -43,13 +44,26 @@ function writeKey(key: string, value: string): void {
   }
 }
 
+/** Current device mirror, used to seed accounts that predate cloud sync. */
+export function getDeviceSoundPreference(): boolean {
+  return parseSoundPreference(readKey(SOUND_KEY));
+}
+
+/** Lets account sync avoid applying stale server data after a local toggle. */
+export function getSoundPreferenceVersion(): number {
+  return soundPreferenceVersion;
+}
+
 /** Pack-opening sound effects, on by default. */
 export function useSoundEnabled(): [boolean, (next: boolean) => void] {
   const [enabled, setEnabled] = useState(true);
   useEffect(() => {
-    const sync = () => setEnabled(parseSoundPreference(readKey(SOUND_KEY)));
+    const sync = () => setEnabled(getDeviceSoundPreference());
     const onStorage = (event: StorageEvent) => {
-      if (event.key === SOUND_KEY || event.key === null) sync();
+      if (event.key === SOUND_KEY || event.key === null) {
+        soundPreferenceVersion += 1;
+        sync();
+      }
     };
     sync();
     window.addEventListener('storage', onStorage);
@@ -60,6 +74,7 @@ export function useSoundEnabled(): [boolean, (next: boolean) => void] {
     };
   }, []);
   const set = useCallback((next: boolean) => {
+    soundPreferenceVersion += 1;
     setEnabled(next);
     writeKey(SOUND_KEY, next ? 'on' : 'off');
     window.dispatchEvent(new Event(SOUND_CHANGED_EVENT));
