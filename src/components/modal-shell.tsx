@@ -120,7 +120,7 @@ export function ModalShell({
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
         className={cn(
-          'max-h-[90vh] w-full',
+          'max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full overscroll-y-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[90vh]',
           sheet
             ? 'flex flex-col overflow-hidden rounded-t-2xl bg-zinc-950 ring-1 ring-white/10 sm:rounded-2xl'
             : 'panel space-y-4 overflow-y-auto p-5',

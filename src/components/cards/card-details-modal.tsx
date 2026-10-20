@@ -487,7 +487,7 @@ export function CardDetailsModal({
           role="dialog"
           aria-modal="true"
           aria-label={`Details for ${card.displayTitle}`}
-          className="panel relative grid max-h-[92vh] w-full max-w-4xl gap-4 overflow-y-auto p-4 sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
+          className="panel relative grid max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl gap-4 overflow-y-auto overscroll-y-contain p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[92vh] sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
           onClick={(event) => event.stopPropagation()}
         >
           {/* -------------------------------------------------- Left: preview */}

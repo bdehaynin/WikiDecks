@@ -48,7 +48,13 @@ import {
   type PlaceBidResult,
   type SettledAuction,
 } from '../server/auctions';
-import { AUCTION_MAX_DURATION_HOURS, AUCTION_MIN_BID, parseListingInput } from './index';
+import {
+  AUCTION_MAX_PRICE,
+  AUCTION_MAX_STARTING_BID,
+  AUCTION_MAX_DURATION_HOURS,
+  AUCTION_MIN_BID,
+  parseListingInput,
+} from './index';
 
 // ---------------------------------------------------------------------------
 // createAuction
@@ -95,12 +101,16 @@ export function validateCreateAuctionInput(
   }
   const startingPrice =
     typeof input.startingPrice === 'number' ? Math.floor(input.startingPrice) : NaN;
-  if (!Number.isInteger(startingPrice) || startingPrice < AUCTION_MIN_BID) {
+  if (
+    !Number.isInteger(startingPrice) ||
+    startingPrice < AUCTION_MIN_BID ||
+    startingPrice > AUCTION_MAX_STARTING_BID
+  ) {
     return { ok: false, reason: 'BAD_STARTING_PRICE' };
   }
   if (input.buyoutPrice !== undefined && input.buyoutPrice !== null) {
     const buyout = typeof input.buyoutPrice === 'number' ? Math.floor(input.buyoutPrice) : NaN;
-    if (!Number.isInteger(buyout) || buyout <= startingPrice) {
+    if (!Number.isInteger(buyout) || buyout <= startingPrice || buyout > AUCTION_MAX_PRICE) {
       return { ok: false, reason: 'BAD_BUYOUT' };
     }
   }

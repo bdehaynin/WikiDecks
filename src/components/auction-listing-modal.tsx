@@ -17,6 +17,7 @@ import { copyTags } from '@/lib/collection-groups';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { TIER_LIMITS } from '@/lib/pro';
+import { AUCTION_MAX_PRICE, AUCTION_MAX_STARTING_BID } from '@/lib/auctions';
 import { WikiCard } from './wiki-card';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ModalShell } from './modal-shell';
@@ -160,15 +161,19 @@ export function AuctionListingModal({
       setFeedback('Pick a card from your collection first.');
       return;
     }
-    if (!Number.isSafeInteger(bid) || bid < 1) {
-      setFeedback('The starting price must be at least 1 WikiCoin.');
+    if (!Number.isSafeInteger(bid) || bid < 1 || bid > AUCTION_MAX_STARTING_BID) {
+      setFeedback(
+        `The starting price must be between 1 and ${formatWikicoins(AUCTION_MAX_STARTING_BID)} WikiCoins.`,
+      );
       return;
     }
     let buyoutPrice: number | null = null;
     if (showBuyout && buyout.trim() !== '') {
       const parsed = Number(buyout);
-      if (!Number.isSafeInteger(parsed) || parsed <= bid) {
-        setFeedback('The instant-buy price must be higher than the starting price, or left empty.');
+      if (!Number.isSafeInteger(parsed) || parsed <= bid || parsed > AUCTION_MAX_PRICE) {
+        setFeedback(
+          `The instant-buy price must be higher than the starting price and no more than ${formatWikicoins(AUCTION_MAX_PRICE)} WikiCoins, or left empty.`,
+        );
         return;
       }
       buyoutPrice = parsed;
@@ -343,6 +348,7 @@ export function AuctionListingModal({
                   id="listing-bid"
                   type="number"
                   min={1}
+                  max={AUCTION_MAX_STARTING_BID}
                   step={1}
                   value={startingBid}
                   onChange={(event) => setStartingBid(event.target.value)}
@@ -353,13 +359,20 @@ export function AuctionListingModal({
                 type="button"
                 aria-label="Increase starting price"
                 onClick={() =>
-                  setStartingBid((value) => String((Number.parseInt(value, 10) || 0) + 1))
+                  setStartingBid((value) =>
+                    String(
+                      Math.min(AUCTION_MAX_STARTING_BID, (Number.parseInt(value, 10) || 0) + 1),
+                    ),
+                  )
                 }
                 className="border-l border-surface-border text-lg text-slate-400 hover:bg-white/5"
               >
                 +
               </button>
             </div>
+            <p className="mt-1 text-xs text-slate-500">
+              From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)} WikiCoins.
+            </p>
           </div>
 
           <div>
@@ -406,6 +419,7 @@ export function AuctionListingModal({
                   id="listing-buyout"
                   type="number"
                   min={1}
+                  max={AUCTION_MAX_PRICE}
                   step={1}
                   value={buyout}
                   placeholder="Leave empty for auction only"

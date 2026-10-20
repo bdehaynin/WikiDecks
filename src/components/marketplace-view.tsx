@@ -428,7 +428,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0">
       {bidTarget ? (
         <AuctionPage
           key={bidTarget.id}
@@ -1360,7 +1360,7 @@ function AuctionPage({
     );
 
   return (
-    <div className="space-y-6">
+    <div className="touch-pan-y space-y-6 [overscroll-behavior-y:contain]">
       <button
         type="button"
         onClick={onBack}

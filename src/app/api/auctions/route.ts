@@ -192,9 +192,12 @@ export async function POST(request: Request) {
       case 'USER_CARD_ID_REQUIRED':
         return fail('userCardId is required.', 400);
       case 'BAD_STARTING_BID':
-        return fail('startingBid must be an integer of at least 1 WikiCoin.', 400);
+        return fail('startingBid must be an integer between 1 and 99999 WikiCoins.', 400);
       case 'BAD_BUYOUT':
-        return fail('buyoutPrice must be an integer above the starting bid.', 400);
+        return fail(
+          'buyoutPrice must be an integer above the starting bid and at most 2147483647 WikiCoins.',
+          400,
+        );
       case 'BAD_DURATION':
         return fail(
           `durationHours must be at least 1/6 (10 minutes) and at most ${AUCTION_MAX_DURATION_HOURS}.`,

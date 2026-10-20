@@ -20,6 +20,12 @@
 
 export const AUCTION_MIN_BID = 1;
 
+/** Seller-set reserve limit for new auctions. */
+export const AUCTION_MAX_STARTING_BID = 99_999;
+
+/** PostgreSQL/Prisma `Int` maximum used by coin balances and auction prices. */
+export const AUCTION_MAX_PRICE = 2_147_483_647;
+
 /**
  * Minimum raise over the standing bid, in basis points (500 = 5%).
  *
@@ -248,14 +254,18 @@ export function parseListingInput(body: {
 
   const rawBid = body.startingBid ?? body.minBid;
   const startingBid = typeof rawBid === 'number' ? Math.floor(rawBid) : NaN;
-  if (!Number.isInteger(startingBid) || startingBid < AUCTION_MIN_BID) {
+  if (
+    !Number.isInteger(startingBid) ||
+    startingBid < AUCTION_MIN_BID ||
+    startingBid > AUCTION_MAX_STARTING_BID
+  ) {
     return { ok: false, reason: 'BAD_STARTING_BID' };
   }
 
   let buyoutPrice: number | null = null;
   if (body.buyoutPrice !== undefined && body.buyoutPrice !== null) {
     const parsed = typeof body.buyoutPrice === 'number' ? Math.floor(body.buyoutPrice) : NaN;
-    if (!Number.isInteger(parsed) || parsed <= startingBid) {
+    if (!Number.isInteger(parsed) || parsed <= startingBid || parsed > AUCTION_MAX_PRICE) {
       return { ok: false, reason: 'BAD_BUYOUT' };
     }
     buyoutPrice = parsed;
