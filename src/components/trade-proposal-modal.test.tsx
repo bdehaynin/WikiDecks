@@ -146,6 +146,29 @@ describe('TradeProposalModal', () => {
     expect(screen.queryByText(/balance: 500 wikicoins/i)).toBeNull();
   });
 
+  it('keeps search focused while debounced inventory results refresh', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+
+    const search = screen.getByRole('searchbox', { name: /search my cards/i });
+    search.focus();
+    fireEvent.change(search, { target: { value: 'Ada' } });
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    expect(document.activeElement).toBe(search);
+    expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Ada' }));
+  });
+
   it('sends the picked sides with coin stakes', async () => {
     mockedCreate.mockResolvedValue({ trade: { id: 't-1' } });
     const onCreated = vi.fn();
@@ -209,14 +232,15 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
     expect(screen.getByRole('group', { name: 'Card size' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Filter by rarity' })).toBeTruthy();
+    expect(screen.getByLabelText('Filter by rarity')).toBeTruthy();
     expect(screen.getByLabelText('Filter cards')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add WikiCoins' })).toBeTruthy();
     expect(screen.queryByLabelText('WikiCoins to add')).toBeNull();
     expect(screen.queryByText(/balance:/i)).toBeNull();
     expect(screen.queryByText(/select up to 6 cards/i)).toBeNull();
-    expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Rare', pressed: false })).toBeTruthy();
+    expect(
+      (screen.getByRole('combobox', { name: 'Filter by rarity' }) as HTMLSelectElement).value,
+    ).toBe('');
     expect(screen.queryByLabelText(/note \(optional\)/i)).toBeNull();
     expect(screen.queryByPlaceholderText(/add a note to the offer/i)).toBeNull();
   });
@@ -276,7 +300,7 @@ describe('TradeProposalModal', () => {
     );
   });
 
-  it('filters by one-tap rarity chips and clears the filter with All', async () => {
+  it('filters by rarity dropdown and clears the filter with All rarities', async () => {
     render(
       <TradeProposalModal
         receiverId="u-pal"
@@ -287,13 +311,15 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rare' }));
+    fireEvent.change(screen.getByLabelText('Filter by rarity'), { target: { value: 'RARE' } });
     await act(async () => {});
 
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ rarity: 'RARE' }));
-    expect(screen.getByRole('button', { name: 'Rare', pressed: true })).toBeTruthy();
+    expect(
+      (screen.getByRole('combobox', { name: 'Filter by rarity' }) as HTMLSelectElement).value,
+    ).toBe('RARE');
 
-    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    fireEvent.change(screen.getByLabelText('Filter by rarity'), { target: { value: '' } });
     await act(async () => {});
     expect(mockedCollection).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ rarity: 'RARE' }),

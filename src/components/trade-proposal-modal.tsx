@@ -29,7 +29,6 @@ import {
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import { RARITY_CHIP } from '@/lib/rarity-styles';
 import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -130,8 +129,6 @@ export function TradeProposalModal({
 
   useEffect(() => {
     let cancelled = false;
-    setMine(null);
-    setTheirs(null);
     void Promise.all([
       getCollection({
         q: debouncedSearch,
@@ -328,13 +325,13 @@ export function TradeProposalModal({
         className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden p-3 sm:max-h-[90dvh] sm:p-5"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-          <h2 className="col-start-1 row-start-1 min-w-0 truncate text-base font-semibold text-ink">
+        <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <h2 className="col-start-1 row-start-1 min-w-0 truncate text-base font-semibold text-ink sm:max-w-[25%]">
             {isCounter ? 'Counter ' : 'Trade with '}
             <span className="text-blue-300">{receiverUsername}</span>
           </h2>
           <p
-            className="col-span-2 row-start-2 min-w-0 truncate pb-2 text-left text-xs tabular-nums text-slate-400 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:pb-0 sm:text-center sm:text-sm"
+            className="col-span-2 row-start-2 min-w-0 truncate pb-2 text-center text-xs tabular-nums text-slate-400 sm:absolute sm:left-1/2 sm:top-1/2 sm:col-span-1 sm:col-start-auto sm:row-start-auto sm:max-w-[50%] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:pb-0 sm:text-sm"
             role="status"
             aria-live="polite"
           >
@@ -497,40 +494,21 @@ export function TradeProposalModal({
                 ) : null}
               </div>
 
-              <div
-                className="-mx-1 flex min-w-0 flex-[1_1_30rem] gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
-                role="group"
+              <select
                 aria-label="Filter by rarity"
+                value={rarity ?? ''}
+                onChange={(event) =>
+                  setRarity(event.target.value ? (event.target.value as RarityTier) : null)
+                }
+                className="min-w-28 shrink-0 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               >
-                <button
-                  type="button"
-                  aria-pressed={rarity === null}
-                  onClick={() => setRarity(null)}
-                  className={cn(
-                    'shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
-                    rarity === null
-                      ? 'border-blue-400 bg-blue-500/20 text-blue-200'
-                      : 'border-surface-border bg-surface-sunken text-slate-400 hover:text-ink-body',
-                  )}
-                >
-                  All
-                </button>
+                <option value="">All rarities</option>
                 {RARITY_TIERS.map((tier) => (
-                  <button
-                    key={tier}
-                    type="button"
-                    aria-pressed={rarity === tier}
-                    onClick={() => setRarity((current) => (current === tier ? null : tier))}
-                    className={cn(
-                      'shrink-0 rounded-full border border-transparent px-2.5 py-1 text-xs font-medium transition-colors',
-                      RARITY_CHIP[tier],
-                      rarity === tier && 'ring-2 ring-inset ring-current',
-                    )}
-                  >
+                  <option key={tier} value={tier}>
                     {RARITY_LABELS[tier]}
-                  </button>
+                  </option>
                 ))}
-              </div>
+              </select>
               <div className="flex shrink-0 items-center gap-2">
                 <select
                   aria-label="Filter cards"
