@@ -25,7 +25,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { planPackCopies } from '@/lib/server/pack-copies';
+import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { computeBoosters } from '@/lib/boosters';
 import { limitsForUser } from '@/lib/pro';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
@@ -103,6 +103,7 @@ export async function POST(request: Request) {
     });
     if (spent.count === 0) return { kind: 'conflict' as const };
 
+    await markFirstPulls(tx, userId, opening.cards);
     const granted = await tx.userCard.createMany({ data: copyPlan.data });
     return { kind: 'ok' as const, grantedCount: granted.count };
   });

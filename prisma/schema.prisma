@@ -140,6 +140,7 @@ model User {
   updatedAt             DateTime            @updatedAt
 
   collection           UserCard[]
+  firstPulledCards     Card[]                @relation("CardFirstPuller")
   auctions             Auction[]             @relation("AuctionSeller")
   highestBids          Auction[]             @relation("AuctionHighestBidder")
   bids                 Bid[]                 @relation("BidderBids")
@@ -262,6 +263,9 @@ model Card {
   purchases       PackPurchaseCard[]
   sales           MarketSale[]
   avatarUsers     User[]             @relation("UserAvatarCard")
+  firstPulledBy   User?              @relation("CardFirstPuller", fields: [firstPulledByUserId], references: [id], onDelete: SetNull)
+  firstPulledByUserId String?
+  firstPulledAt   DateTime?
   packDrawSlot    PackDrawSlot?
 
   @@index([rarity])

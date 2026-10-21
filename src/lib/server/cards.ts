@@ -153,6 +153,8 @@ function rowToDisplayCard(row: {
   isFavorite: boolean;
   acquiredAt: Date | null;
   isSensitive?: boolean;
+  firstPulledBy?: { username: string } | null;
+  firstPulledAt?: Date | null;
 }): DisplayCard {
   // DB custom value first, then the override map, then the scraped thumbnail.
   const art = resolveCardImage({
@@ -181,6 +183,8 @@ function rowToDisplayCard(row: {
     pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
     isFavorite: row.isFavorite,
     isSensitive: row.isSensitive,
+    firstPulledByUsername: row.firstPulledBy?.username ?? null,
+    firstPulledAt: row.firstPulledAt?.toISOString() ?? null,
     acquiredAt: row.acquiredAt?.toISOString() ?? null,
     degraded: [],
   };

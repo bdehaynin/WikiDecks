@@ -47,10 +47,7 @@ import {
 
 import { getPackDrawPool, type DisplayCard } from './cards';
 import { finalizePackLineup } from '@/lib/packs/generation';
-import { getActiveSourceIndex } from './catalogue-source-index';
-import { getSourceIndexArticleAtRank } from './catalogue-source-index';
-import { getOrCreateWikiCard } from './wiki-card-resolver';
-import { restockPackCatalogue, toPackDisplayCard } from './pack-resolver';
+import { restockPackCatalogue } from './pack-resolver';
 
 export type { PackOpening } from '@/lib/packs';
 
@@ -171,101 +168,9 @@ export async function openStandardBooster(seed: string = newPackSeed()): Promise
     random,
   );
 
-  // The dense card-row slots are a cache of articles players have already
-  // encountered. When the full source index is active, sample the actual
-  // awarded titles from it by rarity and materialize those titles before the
-  // opening is granted. This keeps the published rarity odds while letting
-  // the playable catalogue grow from the complete eligible article set.
-  const sourceIndex = await getActiveSourceIndex();
-  if (sourceIndex) {
-    const sourceRandom = createRandom(hashSeed(`${STANDARD_BOOSTER_DEFINITION.id}:${seed}:source-ranks`));
-    const ranksByRarity = new Map<RarityTier, Set<number>>();
-    const articles = await Promise.all(
-      requestedRarities.map(async (rarity) => {
-        const usedRanks = ranksByRarity.get(rarity) ?? new Set<number>();
-        ranksByRarity.set(rarity, usedRanks);
-        let rank = 0;
-        for (let attempt = 0; attempt < 5; attempt += 1) {
-          rank = Math.floor(sourceRandom() * sourceIndex.counts[rarity]);
-          if (!usedRanks.has(rank)) {
-            usedRanks.add(rank);
-            break;
-          }
-        }
-        return getSourceIndexArticleAtRank(rarity, rank);
-      }),
-    );
-    const results = await Promise.all(
-      articles.map((article) =>
-        article ? getOrCreateWikiCard(article.wikiTitle) : Promise.resolve(null),
-      ),
-    );
-    const seenCardIds = new Set<string>();
-    const picked: Array<{ card: DisplayCard; tier: RarityTier } | null> = [];
-    for (let index = 0; index < requestedRarities.length; index += 1) {
-      const requested = requestedRarities[index]!;
-      const result = results[index];
-      if (result?.kind === 'ok' && result.card.rarity === requested && !seenCardIds.has(result.card.id)) {
-        seenCardIds.add(result.card.id);
-        picked.push({ card: toPackDisplayCard(result.card), tier: requested });
-      } else {
-        picked.push(null);
-      }
-    }
-
-    const missing = picked.some((entry) => entry === null);
-    const fallback = missing
-      ? await getPackDrawPool({
-          seed: `${STANDARD_BOOSTER_DEFINITION.id}:${seed}:materialization-fallback`,
-          maxCards: STANDARD_BOOSTER_CARD_COUNT,
-        })
-      : { cards: [], source: 'database' as const, notice: null };
-    const fallbackBuckets = bucketByRarity(fallback.cards);
-    const usedIds = new Set(picked.flatMap((entry) => (entry ? [entry.card.id] : [])));
-    const dealt: DisplayCard[] = [];
-    const delivered: RarityTier[] = [];
-
-    for (let index = 0; index < requestedRarities.length; index += 1) {
-      const direct = picked[index];
-      if (direct) {
-        dealt.push(direct.card);
-        delivered.push(direct.tier);
-        continue;
-      }
-      const replacement = drawCard(requestedRarities[index]!, fallbackBuckets, usedIds, random);
-      if (!replacement) continue;
-      usedIds.add(replacement.card.id);
-      dealt.push(replacement.card);
-      delivered.push(replacement.tier);
-    }
-
-    const ordered = finalizePackLineup(dealt, delivered, random);
-    const orderedRequested = [...requestedRarities].sort(
-      (a, b) => RARITY_TIERS.indexOf(a) - RARITY_TIERS.indexOf(b),
-    );
-    const catalogue = {
-      source: fallback.source,
-      notice: fallback.notice,
-    };
-    void restockPackCatalogue(
-      requestedRarities,
-      countStock([...fallback.cards, ...ordered.cards]),
-      new Set([...fallback.cards, ...ordered.cards].map((card) => card.wikiTitle)),
-    ).catch(() => undefined);
-
-    return {
-      pack: STANDARD_BOOSTER_DEFINITION,
-      seed,
-      cards: ordered.cards,
-      requestedRarities: orderedRequested,
-      deliveredRarities: ordered.tiers,
-      variants: ordered.variants,
-      downgraded: orderedRequested.some((rarity, i) => rarity !== ordered.tiers[i]),
-      source: catalogue.source,
-      notice: catalogue.notice,
-    };
-  }
-
+  // Never hydrate newly sampled Wikipedia pages on the request path. The
+  // prepared draw slots are the fast, rarity-aware local cache; new catalogue
+  // discoveries are added by the detached restock after this deal returns.
   const catalogue = await getPackDrawPool({
     seed: `${STANDARD_BOOSTER_DEFINITION.id}:${seed}`,
     maxCards: STANDARD_BOOSTER_CARD_COUNT,

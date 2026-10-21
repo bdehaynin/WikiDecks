@@ -80,6 +80,7 @@ beforeEach(() => {
   mocks.transaction.mockImplementation(async (operation: (tx: unknown) => unknown) =>
     operation({
       user: { updateMany: mocks.debit, findUnique: mocks.findUser },
+      card: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       userCard: { createMany: mocks.createCopies },
       packPurchase: { create: mocks.createPurchase },
     }),
@@ -126,26 +127,29 @@ describe('POST /api/packs/open-themed', () => {
         sourceRank: sample - 1,
       };
     });
-    mocks.resolveCard.mockImplementation(async (wikiTitle) => ({
-      kind: 'ok',
-      created: true,
-      card: {
-        id: `card-${wikiTitle}`,
-        wikiTitle: String(wikiTitle),
-        displayTitle: String(wikiTitle),
-        snippet: 'Source article description.',
-        isSensitive: false,
-        imageUrl: null,
-        pageUrl: null,
-        rarity: 'COMMON',
-        rarityLabel: 'Common',
-        atk: 40,
-        def: 35,
-        power: 75,
-        pageviews: 100,
-        categories: ['Physics'],
-      },
-    }) as never);
+    mocks.resolveCard.mockImplementation(
+      async (wikiTitle) =>
+        ({
+          kind: 'ok',
+          created: true,
+          card: {
+            id: `card-${wikiTitle}`,
+            wikiTitle: String(wikiTitle),
+            displayTitle: String(wikiTitle),
+            snippet: 'Source article description.',
+            isSensitive: false,
+            imageUrl: null,
+            pageUrl: null,
+            rarity: 'COMMON',
+            rarityLabel: 'Common',
+            atk: 40,
+            def: 35,
+            power: 75,
+            pageviews: 100,
+            categories: ['Physics'],
+          },
+        }) as never,
+    );
 
     const response = await POST(post({ theme: 'science-technology' }));
     const body = await response.json();

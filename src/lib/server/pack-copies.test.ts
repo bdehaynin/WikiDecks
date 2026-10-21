@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { planPackCopies } from './pack-copies';
+import { describe, expect, it, vi } from 'vitest';
+import { markFirstPulls, planPackCopies } from './pack-copies';
 
 describe('planPackCopies', () => {
   it('keeps different treatments and unique owned IDs for duplicate article pulls', () => {
@@ -25,6 +25,27 @@ describe('planPackCopies', () => {
       cardId: 'same',
       isFullArt: false,
       isShiny: true,
+    });
+  });
+});
+
+describe('markFirstPulls', () => {
+  it('records only un-attributed articles in one atomic update', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const tx = { card: { updateMany } } as never;
+    const timestamp = new Date('2026-10-21T12:00:00.000Z');
+
+    await markFirstPulls(
+      tx,
+      'player-1',
+      [{ id: 'card-1' }, { id: 'card-1' }, { id: 'card-2' }],
+      timestamp,
+    );
+
+    expect(updateMany).toHaveBeenCalledOnce();
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['card-1', 'card-2'] }, firstPulledByUserId: null },
+      data: { firstPulledByUserId: 'player-1', firstPulledAt: timestamp },
     });
   });
 });

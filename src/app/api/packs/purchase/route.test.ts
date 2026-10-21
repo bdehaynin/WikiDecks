@@ -76,7 +76,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockedUserId.mockResolvedValue(null);
   mockedPackGuard.mockResolvedValue({ allowed: true });
-  mockedPool.mockResolvedValue({ cards: catalogue(), source: 'database', totalCount: 6, notice: null });
+  mockedPool.mockResolvedValue({
+    cards: catalogue(),
+    source: 'database',
+    totalCount: 6,
+    notice: null,
+  });
 });
 
 describe('POST /api/packs/purchase', () => {
@@ -128,10 +133,16 @@ describe('POST /api/packs/purchase', () => {
 
   it('reports unaffordable packs as 402', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    mockedPool.mockResolvedValue({ cards: catalogue(), source: 'database', totalCount: 6, notice: null });
+    mockedPool.mockResolvedValue({
+      cards: catalogue(),
+      source: 'database',
+      totalCount: 6,
+      notice: null,
+    });
     mockedTransaction.mockImplementation(async (fn: unknown) =>
       (fn as (tx: unknown) => Promise<unknown>)({
         user: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+        card: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       }),
     );
     const res = await POST(post({ packId: 'starter-folio', turnstileToken: 't' }));
@@ -141,7 +152,12 @@ describe('POST /api/packs/purchase', () => {
 
   it('sells a pack at 201 with ascending slots, variants and no refund', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    mockedPool.mockResolvedValue({ cards: catalogue(), source: 'database', totalCount: 6, notice: null });
+    mockedPool.mockResolvedValue({
+      cards: catalogue(),
+      source: 'database',
+      totalCount: 6,
+      notice: null,
+    });
     const createMany = vi.fn().mockResolvedValue({ count: 5 });
     const purchaseCreate = vi
       .fn()
@@ -154,6 +170,7 @@ describe('POST /api/packs/purchase', () => {
           findUnique: vi.fn().mockResolvedValue({ coins: 750 }),
         },
         userCard: { findMany: vi.fn().mockResolvedValue([]), createMany },
+        card: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
         packPurchase: { create: purchaseCreate },
       }),
     );
@@ -230,6 +247,7 @@ describe('POST /api/packs/purchase', () => {
           findMany: vi.fn().mockResolvedValue(owned.map((card) => ({ cardId: card.id }))),
           createMany,
         },
+        card: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
         packPurchase: {
           create: vi.fn().mockResolvedValue({ id: 'p-2', createdAt: new Date() }),
         },

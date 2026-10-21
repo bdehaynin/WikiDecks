@@ -23,7 +23,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { planPackCopies } from '@/lib/server/pack-copies';
+import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { isProTier, PRO_DAILY_WINDOW_MS, TIER_LIMITS } from '@/lib/pro';
 import { getPack, type PackOpening } from '@/lib/packs';
 import { openPackFromDefinition } from '@/lib/server/pack-opener';
@@ -152,6 +152,7 @@ export async function POST(request: Request) {
         return { kind: 'cooldown' as const };
       }
 
+      await markFirstPulls(tx, userId, draw.cards);
       const granted = await tx.userCard.createMany({ data: copyPlan.data });
 
       return { kind: 'ok' as const, grantedCount: granted.count };

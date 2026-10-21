@@ -771,6 +771,17 @@ export function CardDetailsModal({
                     <dd>{formatNumber(card.pageviews)}</dd>
                   </div>
                 </dl>
+                {card.firstPulledByUsername ? (
+                  <p className="text-xs text-ink-muted">
+                    First pulled by{' '}
+                    <span className="font-semibold text-ink-secondary">
+                      {card.firstPulledByUsername}
+                    </span>
+                    {card.firstPulledAt
+                      ? ` · ${new Date(card.firstPulledAt).toLocaleDateString()}`
+                      : ''}
+                  </p>
+                ) : null}
                 {/* A freshly acquired card should be listed, not wished for. */}
                 {packOpening ? (
                   <button type="button" onClick={onListOnMarket} className="btn-primary w-full">

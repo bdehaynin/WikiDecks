@@ -1,5 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import type { CardVariant } from '@/lib/cards/variants';
+import type { Prisma } from '@/generated/prisma/client';
+
+/** Atomically preserve the first player who receives each article as a pack pull. */
+export async function markFirstPulls(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  cards: readonly { id: string }[],
+  pulledAt = new Date(),
+): Promise<void> {
+  const cardIds = [...new Set(cards.map((card) => card.id))];
+  if (cardIds.length === 0) return;
+  await tx.card.updateMany({
+    where: { id: { in: cardIds }, firstPulledByUserId: null },
+    data: { firstPulledByUserId: userId, firstPulledAt: pulledAt },
+  });
+}
 
 /** Allocate IDs before the bulk insert so every revealed slot identifies its exact owned copy. */
 export function planPackCopies<T extends { id: string }>(

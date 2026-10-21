@@ -40,7 +40,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { planPackCopies } from '@/lib/server/pack-copies';
+import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
@@ -191,6 +191,7 @@ export async function POST(request: Request) {
       //    real copies now, one row each with its rolled treatment.
       //    Variants persist per copy, index-aligned with `drawn`.
       const copyPlan = planPackCopies(userId, drawn, variants);
+      await markFirstPulls(tx, userId, drawn);
       await tx.userCard.createMany({ data: copyPlan.data });
 
       // 8. No duplicate refunds: the player paid for `cardCount` cards and

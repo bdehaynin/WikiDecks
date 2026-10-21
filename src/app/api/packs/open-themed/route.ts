@@ -21,7 +21,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { planPackCopies } from '@/lib/server/pack-copies';
+import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
@@ -150,11 +150,11 @@ export async function POST(request: Request) {
     }
 
     if (poolSize < theme.cardCount || pool.length < theme.cardCount) {
-      return fail(
-        `The ${theme.name} collection could not supply a full pack yet.`,
-        409,
-        { code: 'THEME_POOL_TOO_SMALL', theme: theme.slug, poolSize },
-      );
+      return fail(`The ${theme.name} collection could not supply a full pack yet.`, 409, {
+        code: 'THEME_POOL_TOO_SMALL',
+        theme: theme.slug,
+        poolSize,
+      });
     }
 
     // Uniform seeded draw, ascending reveal, variants pre-sort - the same
@@ -181,6 +181,7 @@ export async function POST(request: Request) {
       // Grant every drawn card as its own instance - duplicates are real
       // copies, one row each with its rolled treatment. No refunds: the
       // player paid for `cardCount` cards and receives `cardCount` rows.
+      await markFirstPulls(tx, userId, ordered.cards);
       await tx.userCard.createMany({ data: copyPlan.data });
 
       const purchase = await tx.packPurchase.create({

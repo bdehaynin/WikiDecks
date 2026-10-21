@@ -42,7 +42,11 @@ beforeEach(() => {
   mock.claim.mockResolvedValue({ count: 1 });
   mock.grant.mockResolvedValue({ count: 15 });
   mock.transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
-    fn({ user: { updateMany: mock.claim }, userCard: { createMany: mock.grant } }),
+    fn({
+      user: { updateMany: mock.claim },
+      card: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      userCard: { createMany: mock.grant },
+    }),
   );
 });
 describe('daily PRO opening', () => {

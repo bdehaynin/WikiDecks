@@ -64,6 +64,9 @@ export interface DisplayCard {
    * treat a missing variant as the standard printing.
    */
   variant?: CardVariant;
+  /** Public mint attribution for the card's first pack pull, when known. */
+  firstPulledByUsername?: string | null;
+  firstPulledAt?: string | null;
 }
 
 /** Where a set of cards came from, so the UI can label a fallback honestly. */
