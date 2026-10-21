@@ -87,6 +87,7 @@ export interface CollectionCard extends DisplayCard {
   inAuction: boolean;
   /** Pull treatment of this copy (rolled at open time). */
   variant: CardVariant;
+  editionMonth?: string | null;
 }
 
 export interface CollectionQuery {
@@ -561,6 +562,46 @@ export function openThemedPack(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ theme, ...(turnstileToken ? { turnstileToken } : {}) }),
+  });
+}
+
+export interface MonthlyEditionView {
+  month: string;
+  name: string;
+  start: string;
+  end: string;
+}
+
+export interface MonthlyPackResult {
+  purchaseId: string;
+  month: string;
+  name: string;
+  cost: number;
+  coinsRemaining: number;
+  slots: Array<{
+    slot: number;
+    rarity: RarityTier;
+    variant: CardVariant;
+    card: PurchasedCard & { userCardId: string; editionMonth: string };
+  }>;
+}
+
+export function getMonthlyEditionsView(): Promise<{
+  editions: MonthlyEditionView[];
+  cardCount: number;
+  cost: number;
+}> {
+  return request('/api/packs/monthly');
+}
+
+export function openMonthlyPack(
+  month: string,
+  turnstileToken?: string | null,
+): Promise<MonthlyPackResult> {
+  return request('/api/packs/monthly', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ month, ...(turnstileToken ? { turnstileToken } : {}) }),
   });
 }
 

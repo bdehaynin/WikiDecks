@@ -45,6 +45,7 @@ import { ThemedPacksPanel } from './themed-packs-panel';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
+import { MonthlyPacksPanel } from './monthly-packs-panel';
 
 export interface CarouselItem {
   id: string;
@@ -433,6 +434,7 @@ export function PackShowcase({
   const defaultIndex = Math.max(0, selections.findIndex((entry) => entry.id === 'free'));
   const [index, setIndex] = useState(defaultIndex);
   const [isOpening, setIsOpening] = useState(false);
+  const [monthlyOpening, setMonthlyOpening] = useState(false);
   const [openRequest, setOpenRequest] = useState(0);
   const [confirmingPack, setConfirmingPack] = useState<
     Extract<PackShowcaseSelection, { kind: 'themed' }> | null
@@ -477,30 +479,42 @@ export function PackShowcase({
       )}
 
       {/* ------------------------------------------------------ Central stage */}
-      <section
-        aria-label={`${current.name} stage`}
-        className={cn('relative min-h-0', isOpening ? 'flex-1' : 'shrink-0')}
-      >
+      {monthlyOpening ? null : (
+        <section
+          aria-label={`${current.name} stage`}
+          className={cn('relative min-h-0', isOpening ? 'flex-1' : 'shrink-0')}
+        >
+          <TurnstileChallengeProvider>
+            {current.kind === 'free' ? (
+              <StandardBoostersPanel
+                key="free"
+                onOpeningChange={setIsOpening}
+                openRequest={openRequest}
+              />
+            ) : current.kind === 'themed' ? (
+              <ThemedPacksPanel
+                key={current.id}
+                themes={[current.theme]}
+                onOpeningChange={setIsOpening}
+                openRequest={openRequest}
+                onRequestOpen={() => requestOpen(current)}
+              />
+            ) : (
+              <ProDailyPackPanel onOpeningChange={setIsOpening} openRequest={openRequest} />
+            )}
+          </TurnstileChallengeProvider>
+        </section>
+      )}
+      {!isOpening || monthlyOpening ? (
         <TurnstileChallengeProvider>
-          {current.kind === 'free' ? (
-            <StandardBoostersPanel
-              key="free"
-              onOpeningChange={setIsOpening}
-              openRequest={openRequest}
-            />
-          ) : current.kind === 'themed' ? (
-            <ThemedPacksPanel
-              key={current.id}
-              themes={[current.theme]}
-              onOpeningChange={setIsOpening}
-              openRequest={openRequest}
-              onRequestOpen={() => requestOpen(current)}
-            />
-          ) : (
-            <ProDailyPackPanel onOpeningChange={setIsOpening} openRequest={openRequest} />
-          )}
+          <MonthlyPacksPanel
+            onOpeningChange={(opening) => {
+              setMonthlyOpening(opening);
+              setIsOpening(opening);
+            }}
+          />
         </TurnstileChallengeProvider>
-      </section>
+      ) : null}
       {confirmingPack ? (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"

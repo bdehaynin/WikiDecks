@@ -240,6 +240,7 @@ export async function GET(request: Request) {
               : (locks.find((l) => l.userCardId === row.id)?.reason ?? null),
           // Pull treatment of this copy (rolled at open time).
           variant: { isFullArt: false, isShiny: row.isShiny },
+          editionMonth: row.editionMonth,
           tags: row.tags,
           acquiredAt: row.acquiredAt.toISOString(),
         };

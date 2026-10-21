@@ -362,6 +362,8 @@ model UserCard {
   /// Free-form player tags for organising the binder ("trade-bait",
   /// "deck-fire"). Capped at 10 x 24 chars by the route, not here.
   tags       String[] @default([])
+  /// Monthly booster edition stamped on this specific copy, formatted YYYY-MM.
+  editionMonth String?
   acquiredAt DateTime @default(now())
 
   user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -378,6 +380,7 @@ model UserCard {
   /// pair (the pair is no longer unique, so `findUnique` on it fails).
   @@index([userId, cardId])
   @@index([userId, acquiredAt])
+  @@index([userId, editionMonth])
   @@map("user_cards")
 }
 

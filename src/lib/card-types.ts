@@ -67,6 +67,8 @@ export interface DisplayCard {
   /** Public mint attribution for the card's first pack pull, when known. */
   firstPulledByUsername?: string | null;
   firstPulledAt?: string | null;
+  /** Calendar edition for a copy awarded by a monthly booster. */
+  editionMonth?: string | null;
 }
 
 /** Where a set of cards came from, so the UI can label a fallback honestly. */

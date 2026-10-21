@@ -521,6 +521,14 @@ export function WikiCard({
             >
               {RARITY_CODES[card.rarity]}
             </span>
+            {card.editionMonth ? (
+              <span
+                className="rounded-md bg-slate-950/80 px-1 py-0.5 text-[clamp(5px,5cqw,9px)] font-bold uppercase tracking-wide text-amber-200 shadow-sm sm:px-1.5 sm:text-[9px]"
+                title={`Monthly edition: ${card.editionMonth}`}
+              >
+                {card.editionMonth}
+              </span>
+            ) : null}
             <VariantBadges treatment={treatment} />
           </span>
           {action !== undefined ? (

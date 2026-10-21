@@ -1,0 +1,176 @@
+import { randomUUID } from 'node:crypto';
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import { createRandom, hashSeed } from '@/lib/packs';
+import { finalizePackLineup } from '@/lib/packs/generation';
+import {
+  getMonthlyEditions,
+  getMonthlyEdition,
+  MONTHLY_PACK_CARD_COUNT,
+  MONTHLY_PACK_COST,
+} from '@/lib/packs/monthly';
+import { prisma } from '@/lib/prisma';
+import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
+import { clientIpFromHeaders } from '@/lib/rate-limit';
+import { guardPackAction } from '@/lib/server/pack-action-guard';
+import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { toPackDisplayCard } from '@/lib/server/pack-resolver';
+import { getMonthlyPackTitles } from '@/lib/server/monthly-pack-source';
+import { getOrCreateWikiCard } from '@/lib/server/wiki-card-resolver';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const bodySchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  turnstileToken: z.string().optional(),
+});
+
+function fail(error: string, status: number, code?: string) {
+  return NextResponse.json({ error, ...(code ? { code } : {}) }, { status });
+}
+
+export async function GET() {
+  return NextResponse.json({
+    editions: getMonthlyEditions(),
+    cardCount: MONTHLY_PACK_CARD_COUNT,
+    cost: MONTHLY_PACK_COST,
+  });
+}
+
+export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return fail('Sign in to open a monthly booster.', 401);
+
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return fail('Choose a valid monthly edition.', 400);
+  const edition = getMonthlyEdition(parsed.data.month);
+  if (!edition) return fail('That monthly edition is no longer available.', 404, 'EDITION_EXPIRED');
+
+  const guard = await guardPackAction({
+    userId,
+    token: parsed.data.turnstileToken ?? null,
+    ip: clientIpFromHeaders(request.headers),
+  });
+  if (!guard.allowed) return fail(guard.message, guard.status, guard.code);
+
+  try {
+    const titles = await getMonthlyPackTitles(edition);
+    if (titles.length < MONTHLY_PACK_CARD_COUNT) {
+      return fail(
+        'This edition does not have enough eligible new articles yet.',
+        409,
+        'EDITION_TOO_SMALL',
+      );
+    }
+
+    const seed = randomUUID();
+    const random = createRandom(hashSeed(`monthly:${edition.month}:${seed}`));
+    const shuffled = [...titles];
+    for (let index = shuffled.length - 1; index > 0; index -= 1) {
+      const target = Math.floor(random() * (index + 1));
+      [shuffled[index], shuffled[target]] = [shuffled[target]!, shuffled[index]!];
+    }
+
+    const cards: ReturnType<typeof toPackDisplayCard>[] = [];
+    const seen = new Set<string>();
+    for (const batchStart of [0, 20, 40, 60]) {
+      if (cards.length >= MONTHLY_PACK_CARD_COUNT) break;
+      const batch = shuffled.slice(batchStart, batchStart + 20);
+      if (batch.length === 0) break;
+      const resolved = await Promise.all(batch.map((title) => getOrCreateWikiCard(title)));
+      for (const result of resolved) {
+        if (result.kind !== 'ok' || result.card.isSensitive || seen.has(result.card.id)) continue;
+        seen.add(result.card.id);
+        cards.push(toPackDisplayCard(result.card));
+        if (cards.length >= MONTHLY_PACK_CARD_COUNT) break;
+      }
+    }
+    if (cards.length < MONTHLY_PACK_CARD_COUNT) {
+      return fail('Could not prepare five eligible cards for this edition. Try again later.', 503);
+    }
+
+    const ordered = finalizePackLineup(
+      cards,
+      cards.map((card) => card.rarity),
+      random,
+    );
+    const copyPlan = planPackCopies(userId, ordered.cards, ordered.variants, edition.month);
+    const result = await prisma.$transaction(async (tx) => {
+      const debit = await tx.user.updateMany({
+        where: { id: userId, coins: { gte: MONTHLY_PACK_COST } },
+        data: { coins: { decrement: MONTHLY_PACK_COST } },
+      });
+      if (debit.count === 0) return { kind: 'insufficient' as const };
+
+      await markFirstPulls(tx, userId, ordered.cards);
+      await tx.userCard.createMany({ data: copyPlan.data });
+      const purchase = await tx.packPurchase.create({
+        data: {
+          userId,
+          packId: `monthly:${edition.month}`,
+          seed,
+          cost: MONTHLY_PACK_COST,
+          refunded: 0,
+          cards: {
+            create: ordered.cards.map((card, slot) => ({ cardId: card.id, slot })),
+          },
+        },
+        select: { id: true, createdAt: true },
+      });
+      const owner = await tx.user.findUnique({ where: { id: userId }, select: { coins: true } });
+      return { kind: 'ok' as const, purchaseId: purchase.id, coinsRemaining: owner?.coins ?? 0 };
+    });
+
+    if (result.kind === 'insufficient')
+      return fail('You need 500 WikiCoins to open this pack.', 402);
+
+    return NextResponse.json(
+      {
+        purchaseId: result.purchaseId,
+        month: edition.month,
+        name: `${edition.name} Booster`,
+        cost: MONTHLY_PACK_COST,
+        coinsRemaining: result.coinsRemaining,
+        slots: ordered.cards.map((card, slot) => {
+          const art = resolveCardImage({
+            wikiTitle: card.wikiTitle,
+            imageUrl: card.imageUrl,
+          });
+          return {
+            slot,
+            rarity: ordered.tiers[slot] ?? card.rarity,
+            variant: ordered.variants[slot] ?? { isFullArt: false, isShiny: false },
+            card: {
+              userCardId: copyPlan.cards[slot]!.userCardId,
+              id: card.id,
+              wikiTitle: card.wikiTitle,
+              displayTitle: card.displayTitle,
+              snippet: card.snippet,
+              isSensitive: card.isSensitive,
+              imageUrl: art.url,
+              pageUrl: card.pageUrl,
+              rarity: card.rarity,
+              rarityLabel: RARITY_LABELS[card.rarity as RarityTier],
+              raritySlug: RARITY_SLUGS[card.rarity as RarityTier],
+              atk: card.atk,
+              def: card.def,
+              power: computePower(card.atk, card.def, card.rarity),
+              pageviews: card.pageviews,
+              categories: card.categories,
+              variant: ordered.variants[slot],
+              editionMonth: edition.month,
+            },
+          };
+        }),
+      },
+      { status: 201 },
+    );
+  } catch (error) {
+    console.error('[packs/monthly] failed:', error);
+    return fail('Could not open this monthly booster.', 500);
+  }
+}

@@ -22,6 +22,7 @@ export function planPackCopies<T extends { id: string }>(
   userId: string,
   cards: readonly T[],
   variants: readonly CardVariant[],
+  editionMonth?: string,
 ) {
   const copies = cards.map((card) => ({ ...card, userCardId: randomUUID() }));
   return {
@@ -32,6 +33,7 @@ export function planPackCopies<T extends { id: string }>(
       cardId: card.id,
       isFullArt: false,
       isShiny: variants[index]?.isShiny ?? false,
+      ...(editionMonth ? { editionMonth } : {}),
     })),
   };
 }
