@@ -83,6 +83,7 @@ describe('shared owned-card picker', () => {
       />,
     );
     await screen.findByText('Free');
+    expect(screen.queryByLabelText('Filter cards')).toBeNull();
     for (const name of ['Favorite', 'Listed', 'Featured'])
       expect(screen.queryByRole('button', { name })).toBeNull();
   });
@@ -104,6 +105,7 @@ describe('shared owned-card picker', () => {
     const select = vi.fn();
     render(<OwnedCardPicker forSale onClose={() => {}} onSelect={select} />);
     const stack = await screen.findByRole('button', { name: 'Einstein' });
+    expect(screen.queryByLabelText('Filter cards')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Einstein' })).toHaveLength(1);
     expect(screen.getAllByTestId('copy-count').map((badge) => badge.textContent)).toEqual(['3']);
     fireEvent.click(stack);

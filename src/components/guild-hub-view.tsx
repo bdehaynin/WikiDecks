@@ -19,10 +19,17 @@ import {
   type PurchasedCard,
 } from '@/lib/api-client';
 import { formatNumber } from '@/lib/format';
+import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { ModalShell } from './modal-shell';
 import { WikiCard } from './wiki-card';
+import {
+  CardGridSizeControl,
+  cardContentSize,
+  cardGridClassName,
+  useCardGridSize,
+} from './card-grid-size';
 
 const CONTROL =
   'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink';
@@ -559,7 +566,9 @@ export function GuildHubDashboard({
 function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search);
+  const [rarity, setRarity] = useState<RarityTier | ''>('');
   const [sort, setSort] = useState<'rarity' | 'name-asc'>('rarity');
+  const [gridSize, setGridSize] = useCardGridSize();
   const [cards, setCards] = useState<PurchasedCard[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [selected, setSelected] = useState<PurchasedCard | null>(null);
@@ -572,7 +581,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
     setLoading(true);
     setError('');
     setCards([]);
-    void getCatalogue({ q, sort, limit: 30, offset: 0 })
+    void getCatalogue({ q, rarity: rarity || null, sort, limit: 30, offset: 0 })
       .then((r) => {
         if (active) {
           setCards(r.cards);
@@ -588,12 +597,18 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
     return () => {
       active = false;
     };
-  }, [q, sort]);
+  }, [q, rarity, sort]);
   async function loadMore() {
     setLoadingMore(true);
     setError('');
     try {
-      const next = await getCatalogue({ q, sort, limit: 30, offset: cards.length });
+      const next = await getCatalogue({
+        q,
+        rarity: rarity || null,
+        sort,
+        limit: 30,
+        offset: cards.length,
+      });
       setCards((previous) => [...previous, ...next.cards]);
       setTotalCount(next.totalCount);
     } catch (e) {
@@ -625,7 +640,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
     >
       <div className="border-y border-surface-border px-4 py-3 sm:px-5">
         <p className="mb-3 text-sm text-slate-400">Add one card to your guild’s wishlist.</p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             className={`${CONTROL} min-w-0 flex-1 basis-64`}
             aria-label="Search cards to request"
@@ -635,6 +650,19 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
           />
           <select
             className={CONTROL + ' w-auto min-w-36'}
+            aria-label="Filter request catalog by rarity"
+            value={rarity}
+            onChange={(event) => setRarity(event.target.value as RarityTier | '')}
+          >
+            <option value="">All rarities</option>
+            {RARITY_TIERS.map((tier) => (
+              <option key={tier} value={tier}>
+                {RARITY_LABELS[tier]}
+              </option>
+            ))}
+          </select>
+          <select
+            className={CONTROL + ' w-auto min-w-36'}
             aria-label="Sort request catalog"
             value={sort}
             onChange={(event) => setSort(event.target.value as typeof sort)}
@@ -642,6 +670,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
             <option value="rarity">Rarity</option>
             <option value="name-asc">Name: A–Z</option>
           </select>
+          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
         </div>
       </div>
 
@@ -661,13 +690,15 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
           </p>
         ) : cards.length > 0 ? (
           <>
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+            <ul className={cardGridClassName(gridSize)}>
               {cards.map((card) => {
                 const isSelected = selected?.id === card.id;
                 return (
                   <li key={card.id}>
                     <WikiCard
                       card={toDisplayCard(card)}
+                      size={cardContentSize(gridSize)}
+                      gridDensity={gridSize}
                       interactive={false}
                       onSelect={() => setSelected(card)}
                       selectLabel={`${isSelected ? 'Selected' : 'Select'} ${card.displayTitle}`}

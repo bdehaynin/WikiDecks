@@ -97,9 +97,9 @@ describe('CatalogView paging', () => {
     });
     render(<CatalogView />);
     expect(await screen.findByText('3 cards found')).toBeTruthy();
-    const sort = screen.getByRole('combobox', { name: 'Sort catalog' });
     const cardSize = screen.getByRole('group', { name: 'Card size' });
-    expect(sort.parentElement?.contains(cardSize)).toBe(true);
+    const rarity = screen.getByRole('group', { name: 'Rarity filter' });
+    expect(rarity.parentElement?.parentElement?.contains(cardSize)).toBe(true);
     expect(screen.queryByText('2,246')).toBeNull();
     expect(screen.queryByText('7,123,456')).toBeNull();
     const wishlist = screen.getByRole('button', { name: 'Wishlist' });

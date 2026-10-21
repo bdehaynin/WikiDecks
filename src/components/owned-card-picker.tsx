@@ -175,20 +175,22 @@ export function OwnedCardPicker({
             ),
           )}
         </select>
-        <select
-          className={`${CONTROL} min-w-0 max-w-full`}
-          aria-label="Filter cards"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-        >
-          <option value="">All cards</option>
-          {!forSale ? <option value="favorites">Favorites</option> : null}
-          {tags.map((tag) => (
-            <option key={tag} value={'tag:' + tag}>
-              {tag}
-            </option>
-          ))}
-        </select>
+        {!forSale ? (
+          <select
+            className={`${CONTROL} min-w-0 max-w-full`}
+            aria-label="Filter cards"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          >
+            <option value="">All cards</option>
+            <option value="favorites">Favorites</option>
+            {tags.map((tag) => (
+              <option key={tag} value={'tag:' + tag}>
+                {tag}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <select
           className={`${CONTROL} min-w-0 max-w-full`}
           aria-label="Sort cards"

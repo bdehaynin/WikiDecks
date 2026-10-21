@@ -161,41 +161,39 @@ export function CatalogView() {
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
-          <div className="flex flex-col gap-2">
-            <select
-              value={sort}
-              onChange={(event) => setSort(event.target.value as CatalogueSort)}
-              aria-label="Sort catalog"
-              className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body"
-            >
-              <option value="rarity">Rarity</option>
-              <option value="name-asc">Name: A–Z</option>
-              <option value="name-desc">Name: Z–A</option>
-              <option value="atk-desc">Attack: highest first</option>
-              <option value="atk-asc">Attack: lowest first</option>
-              <option value="def-desc">Defense: highest first</option>
-              <option value="def-asc">Defense: lowest first</option>
-            </select>
-            <div className="flex justify-end">
-              <CardGridSizeControl size={gridSize} onChange={setGridSize} />
-            </div>
-          </div>
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value as CatalogueSort)}
+            aria-label="Sort catalog"
+            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body"
+          >
+            <option value="rarity">Rarity</option>
+            <option value="name-asc">Name: A–Z</option>
+            <option value="name-desc">Name: Z–A</option>
+            <option value="atk-desc">Attack: highest first</option>
+            <option value="atk-asc">Attack: lowest first</option>
+            <option value="def-desc">Defense: highest first</option>
+            <option value="def-asc">Defense: lowest first</option>
+          </select>
         </div>
-        <CatalogFilterBar
-          wishlistOnly={wishlistOnly}
-          canWishlist={Boolean(session?.user)}
-          onWishlist={() => setWishlistOnly((value) => !value)}
-          selected={rarities}
-          onClear={() => setRarities(new Set())}
-          onToggle={(tier) =>
-            setRarities((prev) => {
-              const next = new Set(prev);
-              if (next.has(tier)) next.delete(tier);
-              else next.add(tier);
-              return next;
-            })
-          }
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CatalogFilterBar
+            wishlistOnly={wishlistOnly}
+            canWishlist={Boolean(session?.user)}
+            onWishlist={() => setWishlistOnly((value) => !value)}
+            selected={rarities}
+            onClear={() => setRarities(new Set())}
+            onToggle={(tier) =>
+              setRarities((prev) => {
+                const next = new Set(prev);
+                if (next.has(tier)) next.delete(tier);
+                else next.add(tier);
+                return next;
+              })
+            }
+          />
+          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+        </div>
       </div>
 
       {error ? (

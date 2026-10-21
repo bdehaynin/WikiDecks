@@ -190,43 +190,41 @@ export function IndexedCatalogView() {
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
-          <div className="flex flex-col gap-2">
-            <select
-              aria-label="Sort full catalog"
-              value={effectiveSort}
-              onChange={(event) => setSort(event.target.value as IndexedCatalogueSort)}
-              className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-ink"
-            >
-              <option value="rarity">Rarity</option>
-              <option value="name-asc">Name: A–Z</option>
-              <option value="name-desc">Name: Z–A</option>
-              {wishlistOnly || !q.trim() ? (
-                <>
-                  <option value="atk-desc">Attack: highest first</option>
-                  <option value="atk-asc">Attack: lowest first</option>
-                </>
-              ) : null}
-            </select>
-            <div className="flex justify-end">
-              <CardGridSizeControl size={gridSize} onChange={setGridSize} />
-            </div>
-          </div>
+          <select
+            aria-label="Sort full catalog"
+            value={effectiveSort}
+            onChange={(event) => setSort(event.target.value as IndexedCatalogueSort)}
+            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-ink"
+          >
+            <option value="rarity">Rarity</option>
+            <option value="name-asc">Name: A–Z</option>
+            <option value="name-desc">Name: Z–A</option>
+            {wishlistOnly || !q.trim() ? (
+              <>
+                <option value="atk-desc">Attack: highest first</option>
+                <option value="atk-asc">Attack: lowest first</option>
+              </>
+            ) : null}
+          </select>
         </div>
-        <CatalogFilterBar
-          wishlistOnly={wishlistOnly}
-          canWishlist={Boolean(session?.user)}
-          onWishlist={() => setWishlistOnly((value) => !value)}
-          selected={rarities}
-          onClear={() => setRarities(new Set())}
-          onToggle={(tier) =>
-            setRarities((previous) => {
-              const next = new Set(previous);
-              if (next.has(tier)) next.delete(tier);
-              else next.add(tier);
-              return next;
-            })
-          }
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CatalogFilterBar
+            wishlistOnly={wishlistOnly}
+            canWishlist={Boolean(session?.user)}
+            onWishlist={() => setWishlistOnly((value) => !value)}
+            selected={rarities}
+            onClear={() => setRarities(new Set())}
+            onToggle={(tier) =>
+              setRarities((previous) => {
+                const next = new Set(previous);
+                if (next.has(tier)) next.delete(tier);
+                else next.add(tier);
+                return next;
+              })
+            }
+          />
+          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+        </div>
       </div>
       {error ? (
         <p role="alert" className="panel border-red-400/40 p-4 text-red-200">

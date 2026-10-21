@@ -190,7 +190,25 @@ describe('guild dashboard flows', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Request a card' }));
     expect(await screen.findByRole('dialog', { name: 'Choose a card' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Select Earth' })).toBeTruthy();
-    expect(getCatalogue).toHaveBeenCalledWith({ q: '', sort: 'rarity', limit: 30, offset: 0 });
+    expect(getCatalogue).toHaveBeenCalledWith({
+      q: '',
+      rarity: null,
+      sort: 'rarity',
+      limit: 30,
+      offset: 0,
+    });
+    expect(screen.getByRole('group', { name: 'Card size' })).toBeTruthy();
+    const rarity = screen.getByRole('combobox', { name: 'Filter request catalog by rarity' });
+    fireEvent.change(rarity, { target: { value: 'RARE' } });
+    await waitFor(() =>
+      expect(getCatalogue).toHaveBeenLastCalledWith({
+        q: '',
+        rarity: 'RARE',
+        sort: 'rarity',
+        limit: 30,
+        offset: 0,
+      }),
+    );
 
     const confirm = screen.getByRole('button', { name: 'Confirm request' });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
