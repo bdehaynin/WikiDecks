@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getMonthlyEdition, getMonthlyEditions } from './monthly';
+import { getMonthlyEdition, getMonthlyEditions, MONTHLY_PACK_COST } from './monthly';
 
 describe('monthly booster editions', () => {
+  it('costs 100 WikiCoins', () => {
+    expect(MONTHLY_PACK_COST).toBe(100);
+  });
+
   it('keeps the three latest completed releases and sources each from the prior month', () => {
     expect(getMonthlyEditions(new Date('2026-10-21T12:00:00.000Z'))).toEqual([
       {

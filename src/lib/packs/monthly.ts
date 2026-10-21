@@ -32,5 +32,5 @@ export function getMonthlyEdition(month: string, now: Date = new Date()): Monthl
   return getMonthlyEditions(now).find((edition) => edition.month === month) ?? null;
 }
 
-export const MONTHLY_PACK_COST = 500;
+export const MONTHLY_PACK_COST = 100;
 export const MONTHLY_PACK_CARD_COUNT = 5;

@@ -88,7 +88,7 @@ export function MonthlyPacksPanel({
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? `You need ${formatWikicoins(editions?.cost ?? 500)} to open this edition.`
+          ? `You need ${formatWikicoins(editions?.cost ?? 100)} to open this edition.`
           : errorMessage(cause, 'Could not open this monthly edition.');
       setError(message);
       notify(message);
@@ -185,7 +185,7 @@ export function MonthlyPacksPanel({
               You’ll receive five cards first created during this month’s edition.
             </p>
             <p className="mt-2 text-xs text-ink-muted">
-              Cost: {formatWikicoins(editions?.cost ?? 500)} · Balance:{' '}
+              Cost: {formatWikicoins(editions?.cost ?? 100)} · Balance:{' '}
               {coins === null ? 'checking…' : formatWikicoins(coins)}
             </p>
             <div className="mt-6 flex justify-end gap-3">
@@ -199,7 +199,7 @@ export function MonthlyPacksPanel({
                   setConfirming(null);
                   void buy(month);
                 }}
-                disabled={busy || coins === null || coins < (editions?.cost ?? 500)}
+                disabled={busy || coins === null || coins < (editions?.cost ?? 100)}
                 className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Confirm purchase

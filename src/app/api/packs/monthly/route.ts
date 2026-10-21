@@ -126,7 +126,7 @@ export async function POST(request: Request) {
     });
 
     if (result.kind === 'insufficient')
-      return fail('You need 500 WikiCoins to open this pack.', 402);
+      return fail(`You need ${MONTHLY_PACK_COST} WikiCoins to open this pack.`, 402);
 
     return NextResponse.json(
       {
