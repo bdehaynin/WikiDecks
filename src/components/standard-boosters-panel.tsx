@@ -54,6 +54,11 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
+import { useDelayedFlag } from '@/lib/use-delayed-flag';
+
+/** Past this wait, a card is almost certainly being freshly minted from a
+ * live Wikipedia article rather than served from the local cache. */
+const SLOW_OPEN_MS = 1800;
 
 export function StandardBoostersPanel({
   onOpeningChange,
@@ -110,6 +115,7 @@ export function StandardBoostersPanel({
     void load();
   }, [now, stock, load]);
 
+  const discoveringCard = useDelayedFlag(isOpening, SLOW_OPEN_MS);
   const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening;
   // PRO members refill every 3 minutes, so the upgrade card is only for
   // FREE players (unknown/absent tier reads as FREE, never hide the upsell).
@@ -207,9 +213,9 @@ export function StandardBoostersPanel({
             className="min-h-[2.5rem] text-lg font-bold text-emerald-400 transition-colors hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isOpening ? (
-              <span className="inline-flex items-center gap-2">
+              <span className="inline-flex items-center gap-2" role="status">
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
-                Opening…
+                {discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
               </span>
             ) : (
               'Open'

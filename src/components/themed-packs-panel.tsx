@@ -34,6 +34,9 @@ import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { WikicoinIcon } from './wikicoin-icon';
+import { useDelayedFlag } from '@/lib/use-delayed-flag';
+
+const SLOW_OPEN_MS = 1800;
 
 export function ThemedPacksPanel({
   themes,
@@ -61,6 +64,7 @@ export function ThemedPacksPanel({
   const [isBuying, setIsBuying] = useState(false);
   const handledOpenRequest = useRef(openRequest ?? 0);
 
+  const discoveringCard = useDelayedFlag(isBuying, SLOW_OPEN_MS);
   const isSignedIn = Boolean(session?.user);
   const canAfford = theme !== null && coins !== null && coins >= theme.cost;
 
@@ -203,7 +207,11 @@ export function ThemedPacksPanel({
             ) : (
               <PackageOpen className="h-4 w-4" aria-hidden />
             )}
-            {isBuying ? 'Opening…' : `Open ${theme.name} (${formatNumber(theme.cost)})`}
+            {isBuying
+              ? discoveringCard
+                ? 'Discovering a new card on Wikipedia…'
+                : 'Opening…'
+              : `Open ${theme.name} (${formatNumber(theme.cost)})`}
           </button>
         )}
       </div>
