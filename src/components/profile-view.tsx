@@ -279,7 +279,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
             </p>
           </div>
           {isSelf ? (
-            <div className="ml-auto flex items-center gap-3 sm:min-w-44 sm:justify-end">
+            <div className="ml-auto flex items-center gap-3 max-sm:ml-[72px] max-sm:w-[calc(100%-72px)] sm:min-w-44 sm:justify-end">
               <span className="text-right">
                 <span className="block text-sm font-medium text-ink-body">
                   {profile.public === false ? 'Private profile' : 'Public profile'}
