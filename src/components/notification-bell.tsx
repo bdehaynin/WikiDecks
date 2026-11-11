@@ -141,17 +141,51 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
     const place = () => {
       const rect = buttonRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const width = Math.min(400, window.innerWidth - 24);
-      const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
-      const top = Math.max(12, Math.min(rect.bottom + 10, window.innerHeight - 460));
-      setPanelStyle({ left, top, width, maxHeight: `calc(100vh - ${top + 12}px)` });
+      // WikiMasters-style anchoring: the sheet hangs from the bell's leading
+      // edge and grows to the right, over the page content. It only shifts
+      // left when that would run it off the viewport, and on phones it turns
+      // into an edge-to-edge card with symmetric margins.
+      const margin = 12;
+      const gap = 10;
+      const maxWidth = 340;
+      const maxPanelHeight = 420;
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+
+      // Phones get an edge-to-edge card with symmetric margins; wider
+      // viewports anchor to the bell and grow rightwards.
+      const fullBleed = viewportWidth < 480;
+      const width = fullBleed ? viewportWidth - margin * 2 : maxWidth;
+      const anchoredLeft = Math.max(margin, Math.min(rect.left, viewportWidth - width - margin));
+      const left = fullBleed ? margin : anchoredLeft;
+
+      // Flip above the bell when a short window (landscape phone, netbook)
+      // leaves too little room underneath; otherwise cap and scroll.
+      const spaceBelow = viewportHeight - rect.bottom - gap - margin;
+      const spaceAbove = rect.top - gap - margin;
+      const openUp = spaceBelow < Math.min(maxPanelHeight, 220) && spaceAbove > spaceBelow;
+      const available = Math.max(0, openUp ? spaceAbove : spaceBelow);
+      // Keep the sheet usable even on absurdly short windows; the list scrolls.
+      const maxHeight = Math.max(160, Math.min(maxPanelHeight, available));
+      const top = openUp
+        ? Math.max(margin, rect.top - gap - maxHeight)
+        : Math.min(rect.bottom + gap, Math.max(margin, viewportHeight - margin - maxHeight));
+
+      setPanelStyle({ left, top, width, maxHeight });
     };
     place();
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [open, layout]);
 
@@ -218,20 +252,20 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                 role="dialog"
                 aria-label="Notifications"
                 style={panelStyle}
-                className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111715] shadow-2xl shadow-black/60"
+                className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#111715] shadow-2xl shadow-black/60"
               >
-                <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
-                  <h2 className="text-base font-semibold text-ink-body">Notifications</h2>
+                <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-2.5">
+                  <h2 className="text-sm font-semibold text-ink-body">Notifications</h2>
                   <button
                     type="button"
                     onClick={() => setSeen(writeWatermarkNow())}
-                    className="text-sm text-emerald-400 transition-colors hover:text-emerald-300"
+                    className="text-xs text-emerald-400 transition-colors hover:text-emerald-300"
                   >
                     Mark all read
                   </button>
                 </div>
                 {items.length === 0 ? (
-                  <p className="px-5 py-8 text-center text-sm text-slate-400">
+                  <p className="px-4 py-6 text-center text-xs text-slate-400">
                     No new notifications.
                   </p>
                 ) : (
@@ -245,35 +279,35 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                             href={item.href}
                             onClick={() => setOpen(false)}
                             className={cn(
-                              'flex min-h-20 items-start gap-3 border-b border-white/[0.07] px-5 py-4 transition-colors hover:bg-white/[0.04]',
+                              'flex items-start gap-2.5 border-b border-white/[0.07] px-4 py-2.5 transition-colors hover:bg-white/[0.04]',
                               fresh && 'bg-emerald-400/[0.035]',
                             )}
                           >
                             <span
                               className={cn(
-                                'mt-0.5 rounded-lg p-1.5',
+                                'mt-0.5 rounded-md p-1',
                                 fresh
                                   ? 'bg-blue-500/15 text-blue-300'
                                   : 'bg-surface-sunken text-slate-500',
                               )}
                             >
-                              <Icon className="h-3.5 w-3.5" aria-hidden />
+                              <Icon className="h-3 w-3" aria-hidden />
                             </span>
                             <span className="min-w-0">
-                              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
                                 {item.kind.replace('_', ' ')}
                               </span>
-                              <span className="mt-1 block text-sm leading-5 text-ink-body">
+                              <span className="mt-0.5 block text-[13px] leading-4 text-ink-body">
                                 {item.title}
                               </span>
-                              <span className="mt-1 block text-xs leading-5 text-slate-400">
+                              <span className="mt-0.5 block text-xs leading-4 text-slate-400">
                                 {item.detail}
                               </span>
                             </span>
                             {fresh ? (
                               <span
                                 aria-hidden
-                                className="ml-auto mt-2 h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                                className="ml-auto mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
                               />
                             ) : null}
                           </Link>
