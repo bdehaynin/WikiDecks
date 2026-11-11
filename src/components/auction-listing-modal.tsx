@@ -17,7 +17,7 @@ import { copyTags } from '@/lib/collection-groups';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { TIER_LIMITS } from '@/lib/pro';
-import { AUCTION_MAX_PRICE, AUCTION_MAX_STARTING_BID } from '@/lib/auctions';
+import { AUCTION_MAX_STARTING_BID } from '@/lib/auctions';
 import { WikiCard } from './wiki-card';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ModalShell } from './modal-shell';
@@ -52,13 +52,11 @@ export function AuctionListingModal({
   const [isLoadingCards, setIsLoadingCards] = useState(true);
   const [selectedId, setSelectedId] = useState('');
   const [startingBid, setStartingBid] = useState('10');
-  const [buyout, setBuyout] = useState('');
   const [durationHours, setDurationHours] = useState<number>(1);
   const [averageSale, setAverageSale] = useState<{ average: number; count: number } | null>(null);
   const [averageLoading, setAverageLoading] = useState(false);
   const [averageFailed, setAverageFailed] = useState(false);
   const [contextActiveCount, setContextActiveCount] = useState<number | null>(null);
-  const [showBuyout, setShowBuyout] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const { notify } = useToast();
@@ -167,21 +165,15 @@ export function AuctionListingModal({
       );
       return;
     }
-    let buyoutPrice: number | null = null;
-    if (showBuyout && buyout.trim() !== '') {
-      const parsed = Number(buyout);
-      if (!Number.isSafeInteger(parsed) || parsed <= bid || parsed > AUCTION_MAX_PRICE) {
-        setFeedback(
-          `The instant-buy price must be higher than the starting price and no more than ${formatWikicoins(AUCTION_MAX_PRICE)} WikiCoins, or left empty.`,
-        );
-        return;
-      }
-      buyoutPrice = parsed;
-    }
     setIsSubmitting(true);
     setFeedback(null);
     try {
-      await createAuction({ userCardId: selectedId, startingBid: bid, buyoutPrice, durationHours });
+      await createAuction({
+        userCardId: selectedId,
+        startingBid: bid,
+        buyoutPrice: null,
+        durationHours,
+      });
       notify('Your card is listed for auction.', 'success');
       onCreated();
     } catch (cause) {
@@ -397,40 +389,6 @@ export function AuctionListingModal({
                 </button>
               ))}
             </div>
-          </div>
-
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowBuyout((value) => !value)}
-              className="text-xs text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-ink-body"
-            >
-              {showBuyout ? 'Hide instant-buy price' : 'Add an optional instant-buy price'}
-            </button>
-            {showBuyout ? (
-              <div className="mt-2">
-                <label
-                  htmlFor="listing-buyout"
-                  className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
-                >
-                  Instant-buy price
-                </label>
-                <input
-                  id="listing-buyout"
-                  type="number"
-                  min={1}
-                  max={AUCTION_MAX_PRICE}
-                  step={1}
-                  value={buyout}
-                  placeholder="Leave empty for auction only"
-                  onChange={(event) => setBuyout(event.target.value)}
-                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-ink-body [appearance:textfield] placeholder:font-sans placeholder:text-xs placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                />
-                <p className="mt-1 text-xs text-slate-500">
-                  You receive 95% of the final price; the remaining 5% is the market fee.
-                </p>
-              </div>
-            ) : null}
           </div>
 
           {feedback ? (
