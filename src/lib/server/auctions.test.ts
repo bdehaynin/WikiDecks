@@ -283,6 +283,20 @@ beforeEach(() => {
 });
 
 describe('createListing capacity races', () => {
+  it('refuses to list a favorite copy even when the client sends its id directly', async () => {
+    tx.userCard.findUnique.mockResolvedValue({ id: 'copy-1', userId: 'seller', isFavorite: true });
+    expect(
+      await createListing('seller', {
+        userCardId: 'copy-1',
+        startingBid: 100,
+        buyoutPrice: 200,
+        durationHours: 24,
+      }),
+    ).toEqual({ kind: 'favorite_locked' });
+    expect(tx.auction.create).not.toHaveBeenCalled();
+    expect(tx.userCard.update).not.toHaveBeenCalled();
+  });
+
   it('refuses to escrow a copy fielded in an active duel', async () => {
     vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue({ id: 'duel' } as never);
     expect(

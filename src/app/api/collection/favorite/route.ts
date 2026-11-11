@@ -11,7 +11,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { prisma } from '@/lib/prisma';
+import { favoriteCollectionCopy } from '@/lib/server/collection-tools';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,6 +29,9 @@ export async function POST(request: Request) {
   let body: { userCardId?: unknown; isFavorite?: unknown };
   try {
     body = (await request.json()) as { userCardId?: unknown; isFavorite?: unknown };
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return fail('Request body must be a JSON object.', 400);
+    }
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -38,11 +41,17 @@ export async function POST(request: Request) {
   if (typeof body.isFavorite !== 'boolean') return fail('isFavorite must be a boolean.', 400);
 
   try {
-    const updated = await prisma.userCard.updateMany({
-      where: { id: userCardId, userId },
-      data: { isFavorite: body.isFavorite },
-    });
-    if (updated.count === 0) return fail('Card copy not found.', 404);
+    const updated = await favoriteCollectionCopy(userId, userCardId, body.isFavorite);
+    if (updated.kind === 'not_found') return fail('Card copy not found.', 404);
+    if (updated.kind === 'locked') {
+      return NextResponse.json(
+        {
+          error: 'Complete or cancel the auction, trade, or battle before favoriting this copy.',
+          code: 'COPY_LOCKED',
+        },
+        { status: 409 },
+      );
+    }
     return NextResponse.json({ userCardId, isFavorite: body.isFavorite });
   } catch (error) {
     console.error('[collection/favorite] failed:', error);
