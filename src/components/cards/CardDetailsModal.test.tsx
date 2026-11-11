@@ -94,6 +94,7 @@ import {
   dustCard,
   getAuctionBids,
   getCardSummary,
+  getCatalogueArticleExtract,
   getMarketHistory,
   setCardTags,
   saveTagColor,
@@ -325,6 +326,7 @@ describe('CardDetailsModal lead excerpt', () => {
     );
     expect(mockedSummary).toHaveBeenCalledWith('card-1');
     expect(await screen.findByText('Fetched lead paragraph.')).toBeTruthy();
+    expect(getCatalogueArticleExtract).not.toHaveBeenCalled();
   });
 
   it('never leaks the previous card text on switch', async () => {
