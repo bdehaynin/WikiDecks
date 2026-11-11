@@ -746,12 +746,12 @@ export function CardDetailsModal({
                   <StatTile
                     label="Attack"
                     value={formatNumber(card.atk)}
-                    icon={<Swords className="h-4 w-4" aria-hidden fill="currentColor" />}
+                    icon={<Swords className="h-6 w-6" aria-hidden fill="currentColor" />}
                   />
                   <StatTile
                     label="Defense"
                     value={formatNumber(card.def)}
-                    icon={<Shield className="h-4 w-4" aria-hidden fill="currentColor" />}
+                    icon={<Shield className="h-6 w-6" aria-hidden fill="currentColor" />}
                   />
                 </dl>
 
@@ -1070,7 +1070,7 @@ function StatTile({
       <span
         aria-hidden
         className={cn(
-          'flex h-9 w-9 items-center justify-center rounded-full',
+          'flex h-12 w-12 items-center justify-center rounded-full',
           isAttack
             ? 'bg-red-500/15 text-red-500 dark:bg-red-400/10 dark:text-red-400'
             : 'bg-blue-500/15 text-blue-500 dark:bg-blue-400/10 dark:text-blue-400',
