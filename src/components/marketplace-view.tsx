@@ -307,12 +307,13 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   useEffect(() => {
     const refreshSalesOnNotification = () => {
+      void refresh();
       void refreshPastSales();
       void refreshListings();
     };
     window.addEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
     return () => window.removeEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
-  }, [refreshPastSales, refreshListings]);
+  }, [refresh, refreshPastSales, refreshListings]);
 
   const refreshBids = useCallback(async () => {
     setBidsLoading(true);
