@@ -141,22 +141,51 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
     const place = () => {
       const rect = buttonRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const width = Math.min(340, window.innerWidth - 24);
-      const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
-      const top = Math.max(12, Math.min(rect.bottom + 10, window.innerHeight - 420));
-      setPanelStyle({
-        left,
-        top,
-        width,
-        maxHeight: `min(calc(100vh - ${top + 12}px), 420px)`,
-      });
+      // WikiMasters-style anchoring: the sheet hangs from the bell's leading
+      // edge and grows to the right, over the page content. It only shifts
+      // left when that would run it off the viewport, and on phones it turns
+      // into an edge-to-edge card with symmetric margins.
+      const margin = 12;
+      const gap = 10;
+      const maxWidth = 340;
+      const maxPanelHeight = 420;
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+
+      // Phones get an edge-to-edge card with symmetric margins; wider
+      // viewports anchor to the bell and grow rightwards.
+      const fullBleed = viewportWidth < 480;
+      const width = fullBleed ? viewportWidth - margin * 2 : maxWidth;
+      const anchoredLeft = Math.max(margin, Math.min(rect.left, viewportWidth - width - margin));
+      const left = fullBleed ? margin : anchoredLeft;
+
+      // Flip above the bell when a short window (landscape phone, netbook)
+      // leaves too little room underneath; otherwise cap and scroll.
+      const spaceBelow = viewportHeight - rect.bottom - gap - margin;
+      const spaceAbove = rect.top - gap - margin;
+      const openUp = spaceBelow < Math.min(maxPanelHeight, 220) && spaceAbove > spaceBelow;
+      const available = Math.max(0, openUp ? spaceAbove : spaceBelow);
+      // Keep the sheet usable even on absurdly short windows; the list scrolls.
+      const maxHeight = Math.max(160, Math.min(maxPanelHeight, available));
+      const top = openUp
+        ? Math.max(margin, rect.top - gap - maxHeight)
+        : Math.min(rect.bottom + gap, Math.max(margin, viewportHeight - margin - maxHeight));
+
+      setPanelStyle({ left, top, width, maxHeight });
     };
     place();
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [open, layout]);
 

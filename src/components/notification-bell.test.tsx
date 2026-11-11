@@ -223,6 +223,84 @@ describe('NotificationBell compact panel', () => {
   });
 });
 
+describe('NotificationBell panel anchoring', () => {
+  const rect = (left: number, top: number, width = 32, height = 32) => ({
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    x: left,
+    y: top,
+    toJSON: () => ({}),
+  });
+
+  function stubViewport(width: number, height: number) {
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
+  }
+
+  function stubButtonBox(box: ReturnType<typeof rect>) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(box);
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    stubViewport(1024, 768);
+  });
+
+  it("hangs from the bell's left edge and grows to the right", async () => {
+    stubViewport(1280, 800);
+    stubButtonBox(rect(232, 20));
+    render(<NotificationBell />);
+    fireEvent.click(await screen.findByRole('button', { name: /notifications/i }));
+    const panel = await screen.findByRole('dialog', { name: 'Notifications' });
+    expect(panel.style.left).toBe('232px');
+    expect(panel.style.top).toBe('62px');
+    expect(panel.style.width).toBe('340px');
+  });
+
+  it('shifts left only when growing right would leave the viewport', async () => {
+    stubViewport(1000, 800);
+    stubButtonBox(rect(900, 20));
+    render(<NotificationBell />);
+    fireEvent.click(await screen.findByRole('button', { name: /notifications/i }));
+    const panel = await screen.findByRole('dialog', { name: 'Notifications' });
+    expect(panel.style.left).toBe('648px');
+  });
+
+  it('becomes an edge-to-edge card with symmetric margins on phones', async () => {
+    stubViewport(360, 720);
+    stubButtonBox(rect(96, 12));
+    render(<NotificationBell />);
+    fireEvent.click(await screen.findByRole('button', { name: /notifications/i }));
+    const panel = await screen.findByRole('dialog', { name: 'Notifications' });
+    expect(panel.style.width).toBe('336px');
+    expect(panel.style.left).toBe('12px');
+  });
+
+  it('flips above the bell when a short window has no room underneath', async () => {
+    stubViewport(900, 380);
+    stubButtonBox(rect(120, 300));
+    render(<NotificationBell />);
+    fireEvent.click(await screen.findByRole('button', { name: /notifications/i }));
+    const panel = await screen.findByRole('dialog', { name: 'Notifications' });
+    expect(panel.style.top).toBe('12px');
+    expect(panel.style.maxHeight).toBe('278px');
+  });
+
+  it('closes on Escape and returns focus to the bell', async () => {
+    render(<NotificationBell />);
+    const trigger = await screen.findByRole('button', { name: /notifications/i });
+    fireEvent.click(trigger);
+    await screen.findByRole('dialog', { name: 'Notifications' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+});
+
 describe('isLiveAuctionRoute', () => {
   it('matches the trading floor and nothing else', async () => {
     const { isLiveAuctionRoute } = await import('@/lib/notifications');
