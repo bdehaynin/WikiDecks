@@ -504,6 +504,7 @@ export function CardDetailsModal({
                 interactive={false}
                 size="lg"
                 gridDensity="large"
+                skipArticleFetch
               />
             </CardTilt>
           </div>
@@ -533,7 +534,7 @@ export function CardDetailsModal({
                     disabled={wishPending}
                     aria-pressed={wished}
                     aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-                    className="flex h-9 w-9 items-center justify-center text-amber-300"
+                    className="flex h-9 w-9 items-center justify-center text-amber-500 dark:text-amber-300"
                   >
                     <Star className="h-7 w-7" fill={wished ? 'currentColor' : 'none'} aria-hidden />
                   </button>
@@ -542,7 +543,7 @@ export function CardDetailsModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close details"
-                  className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body md:static"
+                  className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:static"
                 >
                   <X className="h-4 w-4" aria-hidden />
                 </button>
@@ -575,7 +576,7 @@ export function CardDetailsModal({
                   label={
                     <>
                       Market{' '}
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-600 ring-1 ring-inset ring-amber-500/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30">
                         <Crown className="h-2.5 w-2.5" aria-hidden />
                         Pro
                       </span>
@@ -584,7 +585,7 @@ export function CardDetailsModal({
                 />
               </div>
             </div>
-            <p className="text-base leading-relaxed text-slate-300">
+            <p className="text-base leading-relaxed text-ink-body">
               {cardSummary(card.snippet, card.extract)}
             </p>
             {marketSearchHref && !owner ? (
@@ -599,7 +600,7 @@ export function CardDetailsModal({
                   <section aria-label="Card tags" className="space-y-2">
                     <label
                       htmlFor="card-new-tag"
-                      className="text-xs font-semibold uppercase tracking-wide text-slate-500"
+                      className="text-xs font-semibold uppercase tracking-wide text-ink-muted"
                     >
                       Tags
                     </label>
@@ -646,7 +647,7 @@ export function CardDetailsModal({
                             tagReadFailed ||
                             tags.length >= MAX_TAGS_PER_CARD
                           }
-                          className="w-full min-w-0 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-ink placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus-visible:ring-inset"
+                          className="w-full min-w-0 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-emerald-400 focus:outline-none focus-visible:ring-inset"
                         />
                         {tagSuggestOpen && tagSuggestions.length > 0 ? (
                           <ul
@@ -690,7 +691,7 @@ export function CardDetailsModal({
                               tags.length >= MAX_TAGS_PER_CARD
                             }
                             aria-label="Create tag"
-                            className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-300"
+                            className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink-body"
                           >
                             Create{' '}
                             <span
@@ -725,7 +726,7 @@ export function CardDetailsModal({
                           disabled={tagPending || colorPending}
                           onClick={() => void saveTags(tags.filter((value) => value !== tag))}
                           aria-label={`Remove tag ${tag}`}
-                          className="inline-flex items-center gap-1 rounded-full border border-surface-border px-2.5 py-1 text-xs text-slate-300 hover:border-red-400/50 hover:text-red-200"
+                          className="inline-flex items-center gap-1 rounded-full border border-surface-border px-2.5 py-1 text-xs text-ink-body hover:border-red-400/50 hover:text-red-200"
                         >
                           {tag}
                           <X className="h-3 w-3" aria-hidden />
@@ -757,7 +758,7 @@ export function CardDetailsModal({
                   />
                 </dl>
 
-                <dl className="space-y-1 text-sm text-slate-500" aria-label="Article metrics">
+                <dl className="space-y-1 text-sm text-ink-muted" aria-label="Article metrics">
                   <div className="flex gap-1">
                     <dt>Q-Score:</dt>
                     <dd>{qScore}</dd>
@@ -789,7 +790,7 @@ export function CardDetailsModal({
                     List on the market
                   </button>
                 ) : wished && wishEntry ? (
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-400">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
                     <input
                       type="checkbox"
                       checked={wishEntry.notify}
@@ -809,7 +810,7 @@ export function CardDetailsModal({
                 ) : null}
 
                 {/* Attribution + external link */}
-                <div className="space-y-1.5 text-xs text-slate-500">
+                <div className="space-y-1.5 text-xs text-ink-muted">
                   <a
                     href={card.pageUrl || articleUrl}
                     target="_blank"
@@ -843,7 +844,7 @@ export function CardDetailsModal({
                       </p>
                     </div>
                   ) : null}
-                  {tagLoading ? <p className="text-xs text-slate-500">Loading tags…</p> : null}
+                  {tagLoading ? <p className="text-xs text-ink-muted">Loading tags…</p> : null}
                   {tagReadFailed ? (
                     <button
                       type="button"
@@ -865,7 +866,7 @@ export function CardDetailsModal({
                       </p>
                     ) : null}
                     {owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite') ? (
-                      <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500">
+                      <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
                         Locked by {owner.lockReason || 'Auction'}. Complete or cancel it before
                         moving this copy.
                       </p>
@@ -937,7 +938,7 @@ export function CardDetailsModal({
             )}
 
             {feedback ? (
-              <p role="status" className="text-xs text-slate-400">
+              <p role="status" className="text-xs text-ink-secondary">
                 {feedback}
               </p>
             ) : null}
@@ -992,18 +993,18 @@ export function AuctionBidHistory({ auctionId }: { auctionId: string }) {
 
   return (
     <section aria-label="Bid history" className="border-t border-surface-border pt-3">
-      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-ink-body">
         Bid history{bids === null ? '' : ` (${bids.length})`}
       </h3>
       {failed ? (
-        <p className="mt-2 text-xs text-slate-500">Could not load the bid history.</p>
+        <p className="mt-2 text-xs text-ink-muted">Could not load the bid history.</p>
       ) : bids === null ? (
-        <p className="mt-2 flex items-center gap-2 text-xs text-slate-500" aria-busy="true">
+        <p className="mt-2 flex items-center gap-2 text-xs text-ink-muted" aria-busy="true">
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
           Loading bids…
         </p>
       ) : bids.length === 0 ? (
-        <p className="mt-2 text-xs text-slate-500">No bids yet.</p>
+        <p className="mt-2 text-xs text-ink-muted">No bids yet.</p>
       ) : (
         <ul className="mt-2 space-y-1.5">
           {bids.map((bid) => (
@@ -1012,7 +1013,7 @@ export function AuctionBidHistory({ auctionId }: { auctionId: string }) {
               className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-1.5 ring-1 ring-surface-border"
             >
               <span className="min-w-0 flex-1 truncate text-sm text-ink-body">{bid.bidder}</span>
-              <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500">
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
                 {formatBidTime(bid.createdAt)}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-semibold tabular-nums text-amber-300">
@@ -1044,7 +1045,7 @@ function PanelTab({
       onClick={onClick}
       className={cn(
         'flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
-        active ? 'bg-surface-raised text-ink shadow' : 'text-slate-400 hover:text-ink-body',
+        active ? 'bg-surface-raised text-ink shadow' : 'text-ink-secondary hover:text-ink-body',
       )}
     >
       {label}
@@ -1065,7 +1066,7 @@ function StatTile({
 }) {
   return (
     <div className="flex flex-col-reverse items-center rounded-2xl bg-surface-sunken px-4 py-4 ring-1 ring-surface-border">
-      <dt className="mt-1 text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
+      <dt className="mt-1 text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</dt>
       <dd
         className={cn(
           'flex items-center gap-2 font-mono text-2xl font-bold tabular-nums',
@@ -1075,7 +1076,7 @@ function StatTile({
         {icon}
         {value}
       </dd>
-      {hint ? <dd className="text-xs text-slate-500">{hint}</dd> : null}
+      {hint ? <dd className="text-xs text-ink-muted">{hint}</dd> : null}
     </div>
   );
 }
@@ -1102,7 +1103,7 @@ function MarketPanel({
           <ChartColumn className="h-4 w-4 text-blue-400" aria-hidden />
           Sale price history
         </p>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-ink-muted">
           View completed sale prices, averages, and trends with WikiDecks PRO.
         </p>
         <Link href="/pro" className="btn-primary mt-1 inline-flex">
@@ -1128,7 +1129,7 @@ function MarketPanel({
 
   if (loading || !history) {
     return (
-      <p className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
+      <p className="flex items-center justify-center gap-2 py-6 text-xs text-ink-muted">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
         Loading 30-day sale history…
       </p>
@@ -1137,7 +1138,7 @@ function MarketPanel({
 
   if (history.points.length === 0) {
     return (
-      <p className="rounded-xl bg-surface-sunken px-4 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
+      <p className="rounded-xl bg-surface-sunken px-4 py-6 text-center text-xs text-ink-muted ring-1 ring-surface-border">
         No sales for {displayTitle} in the last 30 days.
       </p>
     );
@@ -1146,12 +1147,12 @@ function MarketPanel({
   const max = Math.max(...history.points.map((point) => point.price));
   return (
     <div>
-      <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+      <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
         <ChartColumn className="h-3.5 w-3.5" aria-hidden />
         30-day history · {formatNumber(history.stats.count)} sales · avg{' '}
         {formatWikicoins(history.stats.avgSold)}
       </h3>
-      <p className="mb-2 text-[11px] text-slate-500">
+      <p className="mb-2 text-[11px] text-ink-muted">
         Range {formatWikicoins(history.stats.minSold)}–{formatWikicoins(history.stats.maxSold)}
       </p>
       <ul className="space-y-1.5">
@@ -1164,7 +1165,7 @@ function MarketPanel({
               className="h-2.5 rounded bg-blue-500/60"
               style={{ width: `${Math.max(4, Math.round((point.price / max) * 100))}%` }}
             />
-            <span className="shrink-0 text-slate-500">
+            <span className="shrink-0 text-ink-muted">
               {new Date(point.soldAt).toLocaleDateString()}
             </span>
           </li>
