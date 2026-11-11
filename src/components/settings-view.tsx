@@ -458,7 +458,7 @@ function DangerZone({ username }: { username: string }) {
               type="button"
               onClick={() => void destroy()}
               disabled={confirm !== username || isDeleting}
-              className="btn-primary bg-red-600 hover:bg-red-500"
+              className="btn-danger"
             >
               {isDeleting ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

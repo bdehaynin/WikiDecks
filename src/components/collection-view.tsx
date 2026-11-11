@@ -873,7 +873,7 @@ export function CollectionView() {
               </button>
               <button
                 type="button"
-                className="btn-primary bg-red-600 hover:bg-red-500"
+                className="btn-danger"
                 disabled={commonBusy || commonDiscard.count === 0}
                 onClick={() => void confirmCommonDiscard()}
               >

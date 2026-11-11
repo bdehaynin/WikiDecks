@@ -281,7 +281,7 @@ export function GuildHubDashboard({
               </tbody>
             </table>
             <p className="text-xs text-slate-400">
-              {score?.gifts ?? 0} cards gifted this week ·{' '}
+              {score?.gifts ?? 0} card{(score?.gifts ?? 0) === 1 ? '' : 's'} gifted this week ·{' '}
               {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
             </p>
             <p className="text-xs text-emerald-300">
