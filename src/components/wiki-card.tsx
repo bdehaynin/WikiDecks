@@ -265,6 +265,13 @@ interface WikiCardProps {
   /** User-assigned collection tags shown on the card face. */
   tags?: string[];
   tagColors?: Record<string, string>;
+  /**
+   * Skip this card's own lazy article-text fetch. Set by callers (the card
+   * details modal) that already resolve and supply `card.extract`
+   * themselves - without this, both fetches race the same lead text into
+   * state and whichever resolves last decides what's on screen.
+   */
+  skipArticleFetch?: boolean;
 }
 
 /**
@@ -292,6 +299,7 @@ export function WikiCard({
   priority = false,
   tags = [],
   tagColors = {},
+  skipArticleFetch = false,
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
   const treatment = normalizeCardVariant(variant ?? card.variant);
@@ -324,7 +332,8 @@ export function WikiCard({
     );
   const blurred = blurArtwork && sensitive && !revealed;
   useEffect(() => {
-    if (size !== 'lg' || card.extract?.trim() || loadedArticleText.trim()) return;
+    if (skipArticleFetch || size !== 'lg' || card.extract?.trim() || loadedArticleText.trim())
+      return;
 
     const element = articleRef.current;
     if (!element || typeof IntersectionObserver === 'undefined') {
@@ -353,10 +362,11 @@ export function WikiCard({
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [card.extract, loadedArticleText, size]);
+  }, [card.extract, loadedArticleText, size, skipArticleFetch]);
 
   useEffect(() => {
-    if (!shouldLoadArticleText || card.extract?.trim() || loadedArticleText) return;
+    if (skipArticleFetch || !shouldLoadArticleText || card.extract?.trim() || loadedArticleText)
+      return;
     let cancelled = false;
     void getCatalogueArticleExtract(card.wikiTitle)
       .then(({ extract }) => {
@@ -368,7 +378,7 @@ export function WikiCard({
     return () => {
       cancelled = true;
     };
-  }, [card.extract, card.wikiTitle, loadedArticleText, shouldLoadArticleText]);
+  }, [card.extract, card.wikiTitle, loadedArticleText, shouldLoadArticleText, skipArticleFetch]);
 
   // Body copy: the article lead when the backend has loaded it, the
   // one-line summary until then (older rows predate the column).
