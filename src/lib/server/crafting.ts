@@ -163,6 +163,14 @@ interface LoadedCopy {
   card: { rarity: RarityTier; categories: string[] };
 }
 
+/** Throw across the transaction boundary so failed draws roll back every write. */
+class CraftingPoolExhaustedError extends Error {}
+
+function reportPoolExhaustion(error: unknown): { kind: 'exhausted' } {
+  if (error instanceof CraftingPoolExhaustedError) return { kind: 'exhausted' };
+  throw error;
+}
+
 /** One group's draw + grant inside an open transaction. Never deletes. */
 async function craftGroupReward(
   tx: Tx,
@@ -289,39 +297,40 @@ async function loadAndGuard(
 }
 
 export async function tradeUp(userId: string, userCardIds: string[]): Promise<TradeUpResult> {
-  return prisma.$transaction(async (tx) => {
-    const guard = await loadAndGuard(tx, userId, userCardIds);
-    if (!guard.ok) return guard.result;
+  return prisma
+    .$transaction(async (tx) => {
+      const guard = await loadAndGuard(tx, userId, userCardIds);
+      if (!guard.ok) return guard.result;
 
-    const tiers = new Set(guard.copies.map((copy) => copy.card.rarity));
-    if (tiers.size !== 1) return { kind: 'mixed_rarity' } as const;
-    const fromTier = guard.copies[0]?.card.rarity as RarityTier;
-    // Ceiling check before anything is deleted: Legendary inputs have no
-    // successor, and the delete below cannot be undone on this path.
-    const required = tradeUpInputCount(fromTier);
-    if (required === null) {
-      return { kind: 'no_higher_tier' } as const;
-    }
-    if (userCardIds.length !== required) {
-      return { kind: 'wrong_count', expected: required, actual: userCardIds.length } as const;
-    }
+      const tiers = new Set(guard.copies.map((copy) => copy.card.rarity));
+      if (tiers.size !== 1) return { kind: 'mixed_rarity' } as const;
+      const fromTier = guard.copies[0]?.card.rarity as RarityTier;
+      // Legendary inputs have no successor, so reject before changing inventory.
+      // Failures discovered after writes must instead throw to roll them back.
+      const required = tradeUpInputCount(fromTier);
+      if (required === null) {
+        return { kind: 'no_higher_tier' } as const;
+      }
+      if (userCardIds.length !== required) {
+        return { kind: 'wrong_count', expected: required, actual: userCardIds.length } as const;
+      }
 
-    await tx.userCard.deleteMany({ where: { id: { in: userCardIds } } });
+      await tx.userCard.deleteMany({ where: { id: { in: userCardIds } } });
 
-    const crafted = await craftGroupReward(tx, guard.copies);
-    if (!crafted.ok) {
-      // Only pool exhaustion can still land here (the ceiling and the
-      // uniform-tier checks ran before the delete above).
-      return { kind: 'exhausted' } as const;
-    }
+      const crafted = await craftGroupReward(tx, guard.copies);
+      if (!crafted.ok) {
+        // Returning normally would commit the input deletion without a reward.
+        throw new CraftingPoolExhaustedError();
+      }
 
-    return {
-      kind: 'ok',
-      reward: crafted.reward,
-      consumedCount: userCardIds.length,
-      inheritedTag: crafted.inheritedTag,
-    } as const;
-  });
+      return {
+        kind: 'ok',
+        reward: crafted.reward,
+        consumedCount: userCardIds.length,
+        inheritedTag: crafted.inheritedTag,
+      } as const;
+    })
+    .catch(reportPoolExhaustion);
 }
 
 /**
@@ -338,38 +347,40 @@ export async function tradeUpBulk(
   userId: string,
   userCardIds: string[],
 ): Promise<TradeUpBulkResult> {
-  return prisma.$transaction(async (tx) => {
-    const guard = await loadAndGuard(tx, userId, userCardIds);
-    if (!guard.ok) return guard.result;
+  return prisma
+    .$transaction(async (tx) => {
+      const guard = await loadAndGuard(tx, userId, userCardIds);
+      if (!guard.ok) return guard.result;
 
-    const tiers = new Set(guard.copies.map((copy) => copy.card.rarity));
-    if (tiers.size !== 1) return { kind: 'mixed_rarity' } as const;
-    const fromTier = guard.copies[0]?.card.rarity as RarityTier;
-    const required = tradeUpInputCount(fromTier);
-    if (required === null) {
-      return { kind: 'no_higher_tier' } as const;
-    }
-    if (userCardIds.length % required !== 0) {
-      return { kind: 'wrong_count', expected: required, actual: userCardIds.length } as const;
-    }
+      const tiers = new Set(guard.copies.map((copy) => copy.card.rarity));
+      if (tiers.size !== 1) return { kind: 'mixed_rarity' } as const;
+      const fromTier = guard.copies[0]?.card.rarity as RarityTier;
+      const required = tradeUpInputCount(fromTier);
+      if (required === null) {
+        return { kind: 'no_higher_tier' } as const;
+      }
+      if (userCardIds.length % required !== 0) {
+        return { kind: 'wrong_count', expected: required, actual: userCardIds.length } as const;
+      }
 
-    const byId = new Map(guard.copies.map((copy) => [copy.id, copy]));
-    const groups: LoadedCopy[][] = [];
-    for (let i = 0; i < userCardIds.length; i += required) {
-      const group = userCardIds.slice(i, i + required).map((id) => byId.get(id));
-      if (group.some((copy) => copy === undefined)) return { kind: 'not_found' } as const;
-      groups.push(group as LoadedCopy[]);
-    }
+      const byId = new Map(guard.copies.map((copy) => [copy.id, copy]));
+      const groups: LoadedCopy[][] = [];
+      for (let i = 0; i < userCardIds.length; i += required) {
+        const group = userCardIds.slice(i, i + required).map((id) => byId.get(id));
+        if (group.some((copy) => copy === undefined)) return { kind: 'not_found' } as const;
+        groups.push(group as LoadedCopy[]);
+      }
 
-    await tx.userCard.deleteMany({ where: { id: { in: userCardIds } } });
+      await tx.userCard.deleteMany({ where: { id: { in: userCardIds } } });
 
-    const crafts: Array<{ reward: CraftedReward; inheritedTag: string | null }> = [];
-    for (const group of groups) {
-      const crafted = await craftGroupReward(tx, group);
-      if (!crafted.ok) return { kind: 'exhausted' } as const;
-      crafts.push({ reward: crafted.reward, inheritedTag: crafted.inheritedTag });
-    }
+      const crafts: Array<{ reward: CraftedReward; inheritedTag: string | null }> = [];
+      for (const group of groups) {
+        const crafted = await craftGroupReward(tx, group);
+        if (!crafted.ok) throw new CraftingPoolExhaustedError();
+        crafts.push({ reward: crafted.reward, inheritedTag: crafted.inheritedTag });
+      }
 
-    return { kind: 'ok', crafts, consumedCount: userCardIds.length } as const;
-  });
+      return { kind: 'ok', crafts, consumedCount: userCardIds.length } as const;
+    })
+    .catch(reportPoolExhaustion);
 }

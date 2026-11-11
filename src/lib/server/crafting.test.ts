@@ -10,7 +10,7 @@
  * transaction). Inheritance helpers live in `lib/cards/variants.test.ts`.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   nextCraftTier,
@@ -88,11 +88,69 @@ function idList(count: number, prefix = 'id'): string[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedDelete.mockReset();
+  mockedGrant.mockReset();
+  mockedPool.mockReset();
   vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
   vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.roomMember.findFirst).mockResolvedValue(null);
   mockedAuction.mockResolvedValue(null);
   mockedTradeCard.mockResolvedValue(null);
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+/** Model commit/rollback at the database boundary, including already minted rewards. */
+function rollbackLedger(ids: string[]) {
+  let stored = [...ids];
+  let rewards = 0;
+  mockedDelete.mockImplementation((async () => {
+    stored = [];
+    return { count: ids.length };
+  }) as never);
+  mockedGrant.mockImplementation((async () => {
+    rewards += 1;
+    return { id: `reward-${rewards}` };
+  }) as never);
+  vi.spyOn(prisma, '$transaction').mockImplementation((async (
+    run: (tx: unknown) => Promise<unknown>,
+  ) => {
+    const before = [...stored];
+    const beforeRewards = rewards;
+    try {
+      return await run(prisma);
+    } catch (error) {
+      stored = before;
+      rewards = beforeRewards;
+      throw error;
+    }
+  }) as never);
+  return { copies: () => stored, rewards: () => rewards };
+}
+
+describe('crafting pool exhaustion atomicity', () => {
+  it('preserves all inputs when a single craft has no reward pool', async () => {
+    const ids = idList(4);
+    mockGuard(ids, 'COMMON');
+    mockedPool.mockResolvedValue([]);
+    const ledger = rollbackLedger(ids);
+    expect(await tradeUp('u-1', ids)).toEqual({ kind: 'exhausted' });
+    expect(ledger.copies()).toEqual(ids);
+    expect(ledger.rewards()).toBe(0);
+  });
+
+  it('rolls back inputs and earlier rewards when a later bulk craft exhausts its pool', async () => {
+    const ids = idList(8);
+    mockGuard(ids, 'COMMON');
+    mockPool('PC');
+    const firstPool = await mockedPool();
+    mockedPool.mockReset();
+    mockedPool.mockResolvedValueOnce(firstPool).mockResolvedValue([]);
+    const ledger = rollbackLedger(ids);
+    expect(await tradeUpBulk('u-1', ids)).toEqual({ kind: 'exhausted' });
+    expect(ledger.copies()).toEqual(ids);
+    expect(ledger.rewards()).toBe(0);
+  });
 });
 
 describe('TRADE_UP_INPUT_COUNTS', () => {

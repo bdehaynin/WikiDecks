@@ -8,11 +8,11 @@
  * `lib/card-details.ts`) - dusting is a junk valve for duplicates, not an
  * economy lever, so rarity never enters the payout.
  *
- * ## Locked copies cannot be dusted
+ * ## Favorites and committed copies cannot be dusted
  *
- * Copies backing an ACTIVE auction, pinned in a PENDING trade, or fielded in
- * an active battle are refused with `locked` - deleting any of them would
- * strand escrow or break a proposal or match.
+ * Favorite copies are protected until unfavorited. Copies backing an ACTIVE
+ * auction, pinned in a PENDING trade, or fielded in an active battle are also
+ * refused with `locked` - deleting them would strand escrow or break a match.
  */
 
 import { prisma } from '@/lib/prisma';
@@ -23,16 +23,17 @@ import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 export type DustResult =
   | { kind: 'ok'; userCardId: string; coinsCredited: number; coins: number }
   | { kind: 'not_found' }
-  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' };
+  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' };
 
 export async function dustUserCard(userId: string, userCardId: string): Promise<DustResult> {
   return prisma.$transaction(async (tx) => {
     await lockUserCardRows(tx, [userCardId]);
     const copy = await tx.userCard.findUnique({
       where: { id: userCardId },
-      select: { id: true, userId: true, inAuction: true },
+      select: { id: true, userId: true, inAuction: true, isFavorite: true },
     });
     if (!copy || copy.userId !== userId) return { kind: 'not_found' } as const;
+    if (copy.isFavorite) return { kind: 'locked', reason: 'FAVORITE' } as const;
 
     if (copy.inAuction) return { kind: 'locked', reason: 'IN_AUCTION' } as const;
     if (await hasBattleLockedCopy(tx, [userCardId])) {

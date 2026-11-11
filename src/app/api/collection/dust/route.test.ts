@@ -52,6 +52,17 @@ describe('POST /api/collection/dust', () => {
     expect(await res.json()).toEqual(expect.objectContaining({ code: 'COPY_IN_BATTLE' }));
   });
 
+  it('returns actionable favorite-lock guidance without recycling', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedDust.mockResolvedValue({ kind: 'locked', reason: 'FAVORITE' });
+    const res = await POST(post({ userCardId: 'c-1' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: 'Remove this card from favorites before discarding it.',
+      code: 'COPY_FAVORITED',
+    });
+  });
+
   it('recycles unlocked copies', async () => {
     mockedUserId.mockResolvedValue('u-1');
     mockedDust.mockResolvedValue({
