@@ -148,6 +148,28 @@ export function chargeAmount(
   return { currency, minor: Math.max(1, minor) };
 }
 
+/**
+ * Currencies whose everyday symbol is shared with another currency this app
+ * supports ($ for USD/CAD/AUD/NZD/MXN/SGD/HKD, ¥ for JPY/CNY, kr for
+ * NOK/SEK/DKK) - keep the ISO code on these so the amount stays unambiguous.
+ * Every other supported currency's symbol is unique on its own, so the code
+ * next to it is just noise (e.g. "7.99 € EUR").
+ */
+const AMBIGUOUS_SYMBOL_CURRENCIES = new Set([
+  'USD',
+  'CAD',
+  'AUD',
+  'NZD',
+  'MXN',
+  'SGD',
+  'HKD',
+  'JPY',
+  'CNY',
+  'NOK',
+  'SEK',
+  'DKK',
+]);
+
 export function localPrice(
   cents: number,
   currency = 'USD',
@@ -159,5 +181,7 @@ export function localPrice(
     style: 'currency',
     currency: charge.currency,
   }).format(charge.minor / 10 ** exponent(charge.currency));
-  return `${formatted} ${charge.currency}`;
+  return AMBIGUOUS_SYMBOL_CURRENCIES.has(charge.currency)
+    ? `${formatted} ${charge.currency}`
+    : formatted;
 }

@@ -31,11 +31,11 @@ it('detects location, allows a saved override and keeps other prices consistent'
   const view = render(<Prices />);
   await waitFor(() => expect(screen.getByTestId('price').textContent).toBe('CA$11.99 CAD'));
   fireEvent.change(screen.getByLabelText('Display currency'), { target: { value: 'GBP' } });
-  expect(screen.getByTestId('price').textContent).toBe('£6.39 GBP');
+  expect(screen.getByTestId('price').textContent).toBe('£6.39');
   expect(localStorage.getItem('wikidecks.currency.v1')).toBe('GBP');
   view.unmount();
   render(<Prices />);
-  await waitFor(() => expect(screen.getByTestId('price').textContent).toBe('£6.39 GBP'));
+  await waitFor(() => expect(screen.getByTestId('price').textContent).toBe('£6.39'));
 });
 
 it('keeps USD prices usable when the rate service fails', async () => {
