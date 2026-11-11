@@ -200,6 +200,29 @@ describe('NotificationBell polling cadence', () => {
   });
 });
 
+describe('NotificationBell compact panel', () => {
+  it('opens a narrow, height-capped panel instead of a full-width sheet', async () => {
+    render(<NotificationBell layout="nav" />);
+    fireEvent.click(await screen.findByRole('button', { name: /notifications/i }));
+    const panel = await screen.findByRole('dialog', { name: 'Notifications' });
+    expect(panel.style.width).toBe('340px');
+    expect(panel.style.maxHeight).toContain('420px');
+  });
+
+  it('shrinks to the viewport on phones', async () => {
+    const original = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 320, configurable: true });
+    try {
+      render(<NotificationBell layout="nav" />);
+      fireEvent.click(await screen.findByRole('button', { name: /notifications/i }));
+      const panel = await screen.findByRole('dialog', { name: 'Notifications' });
+      expect(panel.style.width).toBe('296px');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: original, configurable: true });
+    }
+  });
+});
+
 describe('isLiveAuctionRoute', () => {
   it('matches the trading floor and nothing else', async () => {
     const { isLiveAuctionRoute } = await import('@/lib/notifications');
