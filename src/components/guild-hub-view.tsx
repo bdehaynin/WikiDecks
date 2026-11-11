@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Check, Loader2 } from 'lucide-react';
@@ -44,6 +44,7 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
   const load = useCallback(async () => {
     try {
       setData(await getGuildHome());
+      setError('');
     } catch (e) {
       setError(errorMessage(e, 'Couldn’t load guild invitations.'));
     }
@@ -127,6 +128,7 @@ export function GuildHubDashboard({
     try {
       const next = await getGuildHome();
       setData(next);
+      setError('');
       if (!next.home) onChanged();
     } catch (e) {
       setError(errorMessage(e, 'Couldn’t load guild activity.'));
@@ -576,9 +578,12 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
   const [loadingMore, setLoadingMore] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const catalogGeneration = useRef(0);
   useEffect(() => {
+    const generation = ++catalogGeneration.current;
     let active = true;
     setLoading(true);
+    setLoadingMore(false);
     setError('');
     setCards([]);
     void getCatalogue({ q, rarity: rarity || null, sort, limit: 30, offset: 0 })
@@ -596,9 +601,11 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       });
     return () => {
       active = false;
+      catalogGeneration.current = generation + 1;
     };
   }, [q, rarity, sort]);
   async function loadMore() {
+    const generation = catalogGeneration.current;
     setLoadingMore(true);
     setError('');
     try {
@@ -609,12 +616,15 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
         limit: 30,
         offset: cards.length,
       });
+      if (generation !== catalogGeneration.current) return;
       setCards((previous) => [...previous, ...next.cards]);
       setTotalCount(next.totalCount);
     } catch (e) {
-      setError(errorMessage(e, 'Couldn’t load more cards.'));
+      if (generation === catalogGeneration.current) {
+        setError(errorMessage(e, 'Couldn’t load more cards.'));
+      }
     } finally {
-      setLoadingMore(false);
+      if (generation === catalogGeneration.current) setLoadingMore(false);
     }
   }
   async function confirmSelection() {
