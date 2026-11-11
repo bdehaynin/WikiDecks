@@ -1,0 +1,113 @@
+/**
+ * app/api/account/route.test.ts
+ * ---------------------------------------------------------------------------
+ * Route tests for account deletion: auth, the confirm-username guard, and
+ * the financial-obligation guards (active PRO subscription, a bid-upon
+ * auction the caller is selling, an auction the caller is the standing
+ * highest bidder on). Those last two exist because the cascade delete has
+ * no way to make the counterparty whole afterwards - see the route's own
+ * doc comment.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getCurrentUserId } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import { DELETE } from './route';
+
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    user: { findUnique: vi.fn(), delete: vi.fn() },
+    auction: { findFirst: vi.fn() },
+  },
+}));
+
+const mockedUserId = vi.mocked(getCurrentUserId);
+const mockedUser = vi.mocked(prisma.user.findUnique);
+const mockedAuction = vi.mocked(prisma.auction.findFirst);
+const mockedDelete = vi.mocked(prisma.user.delete);
+
+function req(body: unknown): Request {
+  return new Request('http://localhost/api/account', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedUserId.mockResolvedValue('u-1');
+  mockedUser.mockResolvedValue({
+    username: 'tester',
+    subscriptionTier: 'FREE',
+    subscriptionExpiresAt: null,
+  } as never);
+  mockedAuction.mockResolvedValue(null);
+});
+
+describe('DELETE /api/account', () => {
+  it('requires sign-in', async () => {
+    mockedUserId.mockResolvedValue(null);
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(401);
+  });
+
+  it('requires the exact username', async () => {
+    const res = await DELETE(req({ confirm: 'not-tester' }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'CONFIRM_MISMATCH' });
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it('blocks deletion while a PRO subscription is active', async () => {
+    mockedUser.mockResolvedValue({
+      username: 'tester',
+      subscriptionTier: 'PRO',
+      subscriptionExpiresAt: new Date(Date.now() + 86_400_000),
+    } as never);
+    const res = await DELETE(req({ confirm: 'tester' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'ACTIVE_SUBSCRIPTION' });
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  // Regression test: deletion used to cascade-delete a seller's bid-upon
+  // auction (and every Bid row on it) with no refund to the bidders whose
+  // coins were escrowed - a side door around the rule that an auction with
+  // bids can't even be cancelled normally.
+  it('blocks deletion while selling an auction that has bids', async () => {
+    mockedAuction.mockResolvedValueOnce({ id: 'a-1' } as never);
+    const res = await DELETE(req({ confirm: 'tester' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'ACTIVE_AUCTION_WITH_BIDS' });
+    expect(mockedDelete).not.toHaveBeenCalled();
+    expect(mockedAuction).toHaveBeenNthCalledWith(1, {
+      where: { sellerId: 'u-1', status: 'ACTIVE', currentBid: { gt: 0 } },
+      select: { id: true },
+    });
+  });
+
+  // Regression test: deletion used to cascade-delete the caller's own Bid
+  // row on someone else's auction with no refund, leaving the auction's
+  // cached currentBid pointing at coins nobody can be charged any more.
+  it('blocks deletion while the standing highest bidder on an active auction', async () => {
+    mockedAuction.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'a-2' } as never);
+    const res = await DELETE(req({ confirm: 'tester' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'ACTIVE_BID' });
+    expect(mockedDelete).not.toHaveBeenCalled();
+    expect(mockedAuction).toHaveBeenNthCalledWith(2, {
+      where: { highestBidderId: 'u-1', status: 'ACTIVE' },
+      select: { id: true },
+    });
+  });
+
+  it('deletes cleanly once every guard clears', async () => {
+    mockedDelete.mockResolvedValue({} as never);
+    const res = await DELETE(req({ confirm: 'tester' }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deleted: true });
+    expect(mockedDelete).toHaveBeenCalledWith({ where: { id: 'u-1' } });
+  });
+});

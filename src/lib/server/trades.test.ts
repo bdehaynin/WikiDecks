@@ -12,7 +12,8 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { respondTrade } from './trades';
+import { counterTrade, respondTrade } from './trades';
+import type { TradeProposalInput } from '@/lib/trades';
 
 vi.mock('server-only', () => ({}));
 
@@ -21,14 +22,21 @@ vi.mock('@/lib/prisma', () => {
     $queryRaw: vi.fn(),
     tacticalDuel: { findFirst: vi.fn() },
     roomMember: { findFirst: vi.fn() },
-    trade: { findUnique: vi.fn(), updateMany: vi.fn() },
+    trade: { findUnique: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
     auction: { findMany: vi.fn(), updateMany: vi.fn() },
-    userCard: { updateMany: vi.fn() },
-    user: { updateMany: vi.fn(), update: vi.fn() },
+    userCard: { updateMany: vi.fn(), findMany: vi.fn() },
+    user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
     tradeCard: { findMany: vi.fn() },
   };
-  return { prisma: { ...tx, $transaction: (callback: (tx: unknown) => unknown) => callback(tx) } };
+  return {
+    prisma: {
+      ...tx,
+      $transaction: (callback: (tx: unknown) => unknown) => callback(tx),
+    },
+  };
 });
+
+vi.mock('./transaction-errors', () => ({ isTransactionConflict: () => false }));
 
 import { prisma } from '@/lib/prisma';
 
@@ -38,6 +46,9 @@ const mockedAuctions = vi.mocked(prisma.auction.findMany);
 const mockedMoves = vi.mocked(prisma.userCard.updateMany);
 const mockedRivals = vi.mocked(prisma.tradeCard.findMany);
 const mockedAuctionCancel = vi.mocked(prisma.auction.updateMany);
+const mockedCreate = vi.mocked(prisma.trade.create);
+const mockedUser = vi.mocked(prisma.user.findUnique);
+const mockedCopies = vi.mocked(prisma.userCard.findMany);
 
 function pendingTrade() {
   return {
@@ -135,5 +146,75 @@ describe('respondTrade race guards', () => {
     mockedStamp.mockResolvedValue({ count: 1 });
     const result = await respondTrade('u-me', 't-1', 'REJECT');
     expect(result).toMatchObject({ kind: 'ok', status: 'REJECTED' });
+  });
+});
+
+describe('counterTrade', () => {
+  function counterInput(overrides: Partial<TradeProposalInput> = {}): TradeProposalInput {
+    return {
+      receiverId: 'u-sender',
+      senderCardIds: ['copy-b'],
+      receiverCardIds: [],
+      senderNote: null,
+      senderCoins: 0,
+      receiverCoins: 0,
+      ...overrides,
+    };
+  }
+
+  beforeEach(() => {
+    mockedFind.mockResolvedValue({
+      id: 't-1',
+      status: 'PENDING',
+      senderId: 'u-sender',
+      receiverId: 'u-me',
+    } as never);
+    mockedStamp.mockResolvedValue({ count: 1 });
+    mockedCopies.mockResolvedValue([
+      { id: 'copy-b', userId: 'u-me', cardId: 'card-b', inAuction: false },
+    ] as never);
+    mockedCreate.mockResolvedValue({ id: 't-2' } as never);
+    // One field set covers both lookups `createTradeInTx` makes through
+    // this mock: the receiver-exists check (`id`) and, when senderCoins is
+    // set, the sender's balance check (`coins`).
+    mockedUser.mockResolvedValue({ id: 'u-sender', coins: 1000 } as never);
+  });
+
+  it('creates the replacement and leaves the original rejected on success', async () => {
+    const result = await counterTrade('u-me', 't-1', counterInput());
+    expect(result).toEqual({ kind: 'ok', trade: { id: 't-2' } });
+    expect(mockedStamp).toHaveBeenCalledOnce();
+    expect(mockedCreate).toHaveBeenCalledOnce();
+  });
+
+  // Regression test: createTradeInTx reports most proposal failures (a
+  // stale/non-owned copy, an auction-locked copy, a self-trade...) as a
+  // plain return value rather than a thrown error. Before the fix,
+  // counterTrade returned that failure to the caller but the original
+  // trade's REJECTED stamp - written just before, in the same
+  // transaction - still committed, since only a thrown error rolls a
+  // transaction back. The sender's pending offer vanished for nothing.
+  it('does not report the original trade as rejected when the replacement fails to create', async () => {
+    mockedCopies.mockResolvedValue([
+      { id: 'copy-b', userId: 'someone-else', cardId: 'card-b', inAuction: false },
+    ] as never);
+
+    const result = await counterTrade('u-me', 't-1', counterInput());
+
+    expect(result).toEqual({ kind: 'not_owned', userCardId: 'copy-b', side: 'SENDER' });
+    expect(mockedCreate).not.toHaveBeenCalled();
+    // The real guarantee: in a live transaction, this `not_owned` must have
+    // been thrown rather than returned, or the REJECTED stamp above would
+    // have committed on its own. The caller-facing result above is the
+    // observable half of that contract from outside the transaction.
+  });
+
+  it('reports insufficient funds without losing the original trade to a bad counter-offer', async () => {
+    mockedUser.mockResolvedValue({ id: 'u-sender', coins: 0 } as never);
+
+    const result = await counterTrade('u-me', 't-1', counterInput({ senderCoins: 500 }));
+
+    expect(result).toEqual({ kind: 'insufficient_funds', side: 'SENDER' });
+    expect(mockedCreate).not.toHaveBeenCalled();
   });
 });

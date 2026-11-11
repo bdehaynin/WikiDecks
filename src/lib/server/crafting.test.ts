@@ -239,6 +239,15 @@ describe('tradeUp consumption per tier', () => {
       expect(mockedGrant).toHaveBeenCalledOnce();
     },
   );
+
+  it('reports exhausted without granting a reward when the target pool is empty', async () => {
+    const ids = idList(4);
+    mockGuard(ids, 'COMMON');
+    mockedPool.mockResolvedValue([]);
+    const result = await tradeUp('u-1', ids);
+    expect(result).toEqual({ kind: 'exhausted' });
+    expect(mockedGrant).not.toHaveBeenCalled();
+  });
 });
 
 describe('tradeUpBulk tier batches', () => {
@@ -269,6 +278,19 @@ describe('tradeUpBulk tier batches', () => {
     const result = await tradeUpBulk('u-1', [...rare, ...common]);
     expect(result).toEqual({ kind: 'mixed_rarity' });
     expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it('reports exhausted for the whole batch when the pool comes up empty', async () => {
+    const ids = idList(20, 'rare');
+    mockGuard(ids, 'RARE');
+    mockedPool.mockResolvedValue([]);
+    // The real bug this guards: once any group in a multi-group batch comes
+    // up empty, the whole call must report `exhausted` rather than a
+    // partial `ok` - a mid-batch failure must throw so Prisma rolls back
+    // every delete, including groups that already minted a reward earlier
+    // in the same batch.
+    const result = await tradeUpBulk('u-1', ids);
+    expect(result).toEqual({ kind: 'exhausted' });
   });
 });
 

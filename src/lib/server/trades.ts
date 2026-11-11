@@ -68,6 +68,19 @@ class TradeCopyChanged extends Error {
   }
 }
 
+/**
+ * Thrown inside `counterTrade` when the replacement proposal fails for any
+ * reason that `createTradeInTx` reports as a plain return value rather than
+ * a thrown error. A transaction only rolls back on a thrown error, so
+ * without this the original trade's REJECTED stamp (written just before)
+ * would commit even though no counter-offer was actually created.
+ */
+class CounterCreateFailed extends Error {
+  constructor(readonly result: Exclude<CreateTradeResult, { kind: 'ok' }>) {
+    super('COUNTER_CREATE_FAILED');
+  }
+}
+
 /** Retry complete database-only operations after concurrent economy writes. */
 async function tradeTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
@@ -622,12 +635,17 @@ export async function counterTrade(
         data: { status: TRADE_REJECTED, receiverNote: COUNTER_NOTE, resolvedAt: new Date() },
       });
       if (rejected.count === 0) throw new TradeRace();
-      return createTradeInTx(tx, callerId, input);
+      const created = await createTradeInTx(tx, callerId, input);
+      // Any non-ok result must roll back the REJECTED stamp above too: the
+      // original offer should stay pending if the counter never went out.
+      if (created.kind !== 'ok') throw new CounterCreateFailed(created);
+      return created;
     });
   } catch (error) {
     if (error instanceof FundsShortfall)
       return { kind: 'insufficient_funds', side: error.side } as const;
     if (error instanceof TradeRace) return { kind: 'not_pending' } as const;
+    if (error instanceof CounterCreateFailed) return error.result;
     throw error;
   }
 }
