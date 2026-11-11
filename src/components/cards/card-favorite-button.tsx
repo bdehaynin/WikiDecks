@@ -12,11 +12,15 @@ export function CardFavoriteButton({
   title,
   isFavorite,
   onChanged,
+  variant = 'icon',
 }: {
   userCardId: string;
   title: string;
   isFavorite: boolean;
   onChanged?: (value: boolean) => void;
+  /** `icon`: bare star for the card tile itself. `pill`: labeled control for
+   * the details panel header. */
+  variant?: 'icon' | 'pill';
 }) {
   const [favorite, setFavoriteState] = useState(isFavorite);
   const [pending, setPending] = useState(false);
@@ -44,30 +48,62 @@ export function CardFavoriteButton({
     }
   }
 
+  const iconButton = (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        void toggle();
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+      disabled={pending}
+      aria-pressed={favorite}
+      aria-label={`${favorite ? 'Unfavorite' : 'Favorite'} ${title}`}
+      title={favorite ? 'Remove favorite' : 'Mark as favorite'}
+      className={cn(
+        'flex h-8 w-8 items-center justify-center rounded-full drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] transition-transform hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300',
+        favorite ? 'text-amber-300' : 'text-amber-200',
+      )}
+    >
+      {pending ? (
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+      ) : (
+        <Star className="h-7 w-7" aria-hidden fill={favorite ? 'currentColor' : 'none'} />
+      )}
+    </button>
+  );
+
+  const pillButton = (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        void toggle();
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+      disabled={pending}
+      aria-pressed={favorite}
+      aria-label={`${favorite ? 'Unfavorite' : 'Favorite'} ${title}`}
+      title={favorite ? 'Remove favorite' : 'Mark as favorite'}
+      className={cn(
+        'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400',
+        favorite
+          ? 'border-transparent bg-amber-500 text-slate-950'
+          : 'border-amber-500/40 bg-transparent text-amber-600 hover:bg-amber-500/10 dark:border-amber-400/30 dark:text-amber-300 dark:hover:bg-amber-400/10',
+      )}
+    >
+      {pending ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+      ) : (
+        <Star className="h-3.5 w-3.5" aria-hidden fill={favorite ? 'currentColor' : 'none'} />
+      )}
+      {favorite ? 'Favorited' : 'Favorite'}
+    </button>
+  );
+
   return (
     <span className="relative z-30">
-      <button
-        type="button"
-        onClick={(event) => {
-          event.stopPropagation();
-          void toggle();
-        }}
-        onKeyDown={(event) => event.stopPropagation()}
-        disabled={pending}
-        aria-pressed={favorite}
-        aria-label={`${favorite ? 'Unfavorite' : 'Favorite'} ${title}`}
-        title={favorite ? 'Remove favorite' : 'Mark as favorite'}
-        className={cn(
-          'flex h-8 w-8 items-center justify-center rounded-full drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] transition-transform hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300',
-          favorite ? 'text-amber-300' : 'text-amber-200',
-        )}
-      >
-        {pending ? (
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-        ) : (
-          <Star className="h-7 w-7" aria-hidden fill={favorite ? 'currentColor' : 'none'} />
-        )}
-      </button>
+      {variant === 'pill' ? pillButton : iconButton}
       {error ? (
         <span
           role="alert"

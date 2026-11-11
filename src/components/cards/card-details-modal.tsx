@@ -521,6 +521,7 @@ export function CardDetailsModal({
                     userCardId={owner?.userCardId ?? card.userCardId!}
                     title={card.displayTitle}
                     isFavorite={favorite}
+                    variant="pill"
                     onChanged={(value) => {
                       setFavoriteState(value);
                       onFavoriteChange?.(value);
@@ -745,16 +746,12 @@ export function CardDetailsModal({
                   <StatTile
                     label="Attack"
                     value={formatNumber(card.atk)}
-                    icon={
-                      <Swords className="h-6 w-6 text-red-500" aria-hidden fill="currentColor" />
-                    }
+                    icon={<Swords className="h-4 w-4" aria-hidden fill="currentColor" />}
                   />
                   <StatTile
                     label="Defense"
                     value={formatNumber(card.def)}
-                    icon={
-                      <Shield className="h-6 w-6 text-blue-500" aria-hidden fill="currentColor" />
-                    }
+                    icon={<Shield className="h-4 w-4" aria-hidden fill="currentColor" />}
                   />
                 </dl>
 
@@ -1064,19 +1061,23 @@ function StatTile({
   hint?: string;
   icon: React.ReactNode;
 }) {
+  const isAttack = label === 'Attack';
   return (
-    <div className="flex flex-col-reverse items-center rounded-2xl bg-surface-sunken px-4 py-4 ring-1 ring-surface-border">
-      <dt className="mt-1 text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</dt>
-      <dd
+    <div className="flex flex-col-reverse items-center gap-1.5 rounded-2xl bg-surface-sunken px-4 py-4 ring-1 ring-surface-border">
+      {hint ? <dd className="text-xs text-ink-muted">{hint}</dd> : null}
+      <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</dt>
+      <dd className="font-mono text-2xl font-bold tabular-nums text-ink">{value}</dd>
+      <span
+        aria-hidden
         className={cn(
-          'flex items-center gap-2 font-mono text-2xl font-bold tabular-nums',
-          label === 'Attack' ? 'text-red-500' : 'text-blue-500',
+          'flex h-9 w-9 items-center justify-center rounded-full',
+          isAttack
+            ? 'bg-red-500/15 text-red-500 dark:bg-red-400/10 dark:text-red-400'
+            : 'bg-blue-500/15 text-blue-500 dark:bg-blue-400/10 dark:text-blue-400',
         )}
       >
         {icon}
-        {value}
-      </dd>
-      {hint ? <dd className="text-xs text-ink-muted">{hint}</dd> : null}
+      </span>
     </div>
   );
 }
