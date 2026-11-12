@@ -65,10 +65,20 @@ export async function guildHub(userId: string) {
       select: { userId: true },
     }),
   ]);
-  const members = await prisma.guildMember.findMany({
-    where: { guildId },
-    include: { user: { select: { username: true } } },
-  });
+  const friendIds = friends.map((friend) =>
+    friend.requesterId === userId ? friend.addresseeId : friend.requesterId,
+  );
+  const [members, guildFriends] = await Promise.all([
+    prisma.guildMember.findMany({
+      where: { guildId },
+      include: { user: { select: { username: true } } },
+    }),
+    prisma.guildMember.findMany({
+      where: { userId: { in: friendIds } },
+      select: { userId: true },
+    }),
+  ]);
+  const friendsInGuild = new Set(guildFriends.map((membership) => membership.userId));
   const eligibleCopies: typeof copies = [];
   const copyCounts = new Map<string, number>();
   for (const copy of copies) copyCounts.set(copy.cardId, (copyCounts.get(copy.cardId) ?? 0) + 1);
@@ -99,7 +109,10 @@ export async function guildHub(userId: string) {
           username: members.find((m) => m.userId === w.userId)?.user.username ?? 'Former member',
           points: w._sum.points ?? 0,
         })),
-      friends: friends.map((f) => (f.requesterId === userId ? f.addressee : f.requester)),
+      friends: friends.map((f) => {
+        const friend = f.requesterId === userId ? f.addressee : f.requester;
+        return { ...friend, inGuild: friendsInGuild.has(friend.id) };
+      }),
       activity,
       wishlist: wishes.map((w) => {
         const receiver = members.find((m) => m.userId === w.userId);

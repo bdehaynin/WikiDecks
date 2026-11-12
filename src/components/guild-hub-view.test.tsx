@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import {
@@ -168,6 +168,38 @@ describe('guild dashboard flows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Leaderboard' }));
     expect(await screen.findByText('500 pts')).toBeTruthy();
     expect(screen.getByText(/receives 100, 50, or 25 WikiCoins/)).toBeTruthy();
+  });
+
+  it('does not offer current guild members in the friend invite picker', async () => {
+    vi.mocked(getGuildHome).mockResolvedValue({
+      ...home,
+      home: {
+        ...home.home,
+        friends: [
+          { id: 'friend', username: 'Friend', inGuild: true },
+          { id: 'other-guild-member', username: 'Other guild member', inGuild: true },
+          { id: 'outside-member', username: 'Outside member', inGuild: false },
+        ],
+      },
+    } as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    expect(await screen.findByText('Outside member')).toBeTruthy();
+    expect(within(screen.getByRole('dialog')).queryByText('Friend')).toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByText('Other guild member')).toBeNull();
+  });
+
+  it('explains when a guild has no inviteable friends', async () => {
+    vi.mocked(getGuildHome).mockResolvedValue({
+      ...home,
+      home: {
+        ...home.home,
+        friends: [{ id: 'friend', username: 'Friend', inGuild: true }],
+      },
+    } as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    expect(await screen.findByText(/You have no friends to invite yet/)).toBeTruthy();
   });
 
   it('opens a searchable visual catalog and confirms the selected wishlist card', async () => {

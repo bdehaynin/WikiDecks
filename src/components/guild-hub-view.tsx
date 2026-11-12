@@ -190,6 +190,7 @@ export function GuildHubDashboard({
     window.history.replaceState(null, '', `/guilds?tab=${next}`);
   }
   const home = data?.home;
+  const inviteableFriends = home?.friends.filter((friend) => !friend.inGuild) ?? [];
   const score = data?.board.entries.find((e) => e.guildId === guild.id);
   const reset = data ? Math.max(0, new Date(data.board.weekEnd).getTime() - Date.now()) : 0;
   const mine = (kind: string) => home?.mine.find((m) => m.kind === kind)?._sum.points ?? 0;
@@ -528,7 +529,7 @@ export function GuildHubDashboard({
             >
               {copied ? 'Link copied' : 'Copy invite link'}
             </button>
-            {home?.friends.map((f) => (
+            {inviteableFriends.map((f) => (
               <div key={f.id} className="flex items-center justify-between text-sm text-ink">
                 <span>{f.username}</span>
                 <button
@@ -540,7 +541,7 @@ export function GuildHubDashboard({
                 </button>
               </div>
             ))}
-            {!home?.friends.length ? (
+            {!inviteableFriends.length ? (
               <p className="text-sm text-slate-400">
                 You have no friends to invite yet.{' '}
                 <Link href="/friends" className="text-blue-300">
