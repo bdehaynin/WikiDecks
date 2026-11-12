@@ -5,9 +5,8 @@
  *
  * Body: `{ "userCardId": "…" }`. One transaction: the copy is deleted and the
  * coin credited together, so a retry can never credit twice for one copy
- * (the second attempt finds nothing and hears 404). Copies locked in an
- * ACTIVE auction or a PENDING trade are refused with 409 - deleting them
- * would strand someone else's escrow.
+ * (the second attempt finds nothing and hears 404). Favorite copies and copies
+ * committed to an auction, trade or battle are refused with 409.
  */
 
 import { NextResponse } from 'next/server';
@@ -44,6 +43,11 @@ export async function POST(request: Request) {
       case 'not_found':
         return fail('Card copy not found.', 404);
       case 'locked':
+        if (result.reason === 'FAVORITE') {
+          return fail('Remove this card from favorites before discarding it.', 409, {
+            code: 'COPY_FAVORITED',
+          });
+        }
         return fail(
           result.reason === 'IN_AUCTION'
             ? 'This card is listed at auction and cannot be discarded.'

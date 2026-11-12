@@ -11,7 +11,7 @@
  * (`owner={null}`): looking, not touching.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookMarked, Loader2, Search } from 'lucide-react';
 
 import {
@@ -49,9 +49,11 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
   const [sort, setSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
   const [details, setDetails] = useState<DisplayCard | null>(null);
   const { colors: tagColors } = useTagColors();
+  const requestId = useRef(0);
 
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
+      const currentRequest = ++requestId.current;
       setError(null);
       setIsLoading(true);
       try {
@@ -63,14 +65,17 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           limit: PAGE_LIMIT,
           offset: nextOffset,
         });
+        if (currentRequest !== requestId.current) return;
         setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
         setUserTags(result.userTags);
         setUserCollections(result.userCollections ?? []);
         setTotalCount(result.totalCount);
       } catch (cause) {
-        setError(errorMessage(cause, 'Could not load that collection.'));
+        if (currentRequest === requestId.current) {
+          setError(errorMessage(cause, 'Could not load that collection.'));
+        }
       } finally {
-        setIsLoading(false);
+        if (currentRequest === requestId.current) setIsLoading(false);
       }
     },
     [userId, debouncedSearch, tag, collection, sort],
@@ -78,6 +83,9 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
 
   useEffect(() => {
     void load(0, false);
+    return () => {
+      requestId.current += 1;
+    };
   }, [load]);
 
   return (

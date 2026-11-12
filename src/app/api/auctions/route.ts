@@ -227,6 +227,10 @@ export async function POST(request: Request) {
         // Same shape as not_found would be ideal for privacy, but the caller
         // just named a copy id they presumably saw - 403 is clearer UX here.
         return fail('You can only auction cards you own.', 403);
+      case 'favorite_locked':
+        return fail('Remove this card from favorites before listing it.', 409, {
+          code: 'COPY_FAVORITED',
+        });
       case 'battle_locked':
         return fail('A card fielded in a battle cannot be auctioned until the match ends.', 409, {
           code: 'COPY_IN_BATTLE',

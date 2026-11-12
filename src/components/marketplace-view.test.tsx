@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MarketplaceView } from './marketplace-view';
+import { PLAYER_AUCTION_SALE_EVENT } from './player-provider';
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'u-me', username: 'Me' } }, status: 'authenticated' }),
@@ -391,6 +392,35 @@ describe('Auction tiles and auction page', () => {
       pageviews: 1,
     },
   };
+
+  it('removes a sold listing from the market when the sale notification arrives', async () => {
+    let sold = false;
+    const ownListing = {
+      ...auction,
+      seller: { id: 'u-me', username: 'Me' },
+      isSeller: true,
+    };
+    mockedList.mockImplementation(
+      async () =>
+        ({
+          auctions: sold ? [] : [ownListing],
+        }) as never,
+    );
+    render(<MarketplaceView />);
+    await screen.findByRole('button', { name: /view details for albert einstein/i });
+    fireEvent.click(screen.getByRole('tab', { name: /my listings/i }));
+    await screen.findByRole('tab', { name: /my listings \(1\/5\)/i });
+    fireEvent.click(screen.getByRole('tab', { name: 'Market' }));
+
+    sold = true;
+    act(() => {
+      window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
+    });
+
+    await screen.findByRole('heading', { name: 'No auctions right now' });
+    expect(screen.queryByRole('button', { name: /view details for albert einstein/i })).toBeNull();
+    expect(screen.getByRole('tab', { name: /my listings \(0\/5\)/i })).toBeTruthy();
+  });
 
   it('shows a compact tile without buttons and opens the auction page on click', async () => {
     mockedList.mockResolvedValue({ auctions: [auction] } as never);

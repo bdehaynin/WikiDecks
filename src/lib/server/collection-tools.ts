@@ -55,6 +55,26 @@ export async function collectionLocks(tx: Prisma.TransactionClient, ids: string[
   `);
 }
 
+/** A favorite protects a free copy; it cannot revoke an existing commitment. */
+export async function favoriteCollectionCopy(userId: string, id: string, isFavorite: boolean) {
+  return collectionTransaction(async (tx) => {
+    await lockUserCardRows(tx, [id]);
+    const [copy] = await tx.userCard.findMany({
+      where: { userId, id },
+      select: { id: true, inAuction: true },
+    });
+    if (!copy) return { kind: 'not_found' } as const;
+    if (isFavorite && (copy.inAuction || (await collectionLocks(tx, [id])).length > 0)) {
+      return { kind: 'locked' } as const;
+    }
+    await tx.userCard.updateMany({
+      where: { userId, id, ...(isFavorite ? { inAuction: false } : {}) },
+      data: { isFavorite },
+    });
+    return { kind: 'ok' } as const;
+  });
+}
+
 export async function bulkCollectionAction(
   userId: string,
   ids: string[],
@@ -90,8 +110,25 @@ export async function bulkCollectionAction(
       if (updated)
         await tx.user.update({ where: { id: userId }, data: { coins: { increment: updated } } });
     } else if (action === 'favorite' || action === 'unfavorite') {
+      const locked = new Set(
+        action === 'favorite'
+          ? (
+              await collectionLocks(
+                tx,
+                copies.map((c) => c.id),
+              )
+            ).map((c) => c.userCardId)
+          : [],
+      );
+      const eligible = copies.filter(
+        (c) => action === 'unfavorite' || (!c.inAuction && !locked.has(c.id)),
+      );
       const result = await tx.userCard.updateMany({
-        where: { userId, id: { in: copies.map((c) => c.id) } },
+        where: {
+          userId,
+          id: { in: eligible.map((c) => c.id) },
+          ...(action === 'favorite' ? { inAuction: false } : {}),
+        },
         data: { isFavorite: action === 'favorite' },
       });
       updated = result.count;

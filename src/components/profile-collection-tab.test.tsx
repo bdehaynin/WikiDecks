@@ -7,7 +7,7 @@
  * friend's own tags, and paging appends while cards remain.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProfileCollectionTab } from './profile-collection-tab';
@@ -83,6 +83,38 @@ afterEach(() => {
 });
 
 describe('ProfileCollectionTab', () => {
+  it('keeps the latest sort results when an older request finishes last', async () => {
+    let finishOlder!: (value: Awaited<ReturnType<typeof getPublicInventory>>) => void;
+    mockedInventory.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOlder = resolve;
+        }),
+    );
+    mockedInventory.mockResolvedValueOnce({
+      ...BOARD,
+      cards: [inventoryCard('new', 'Grace Hopper')],
+      totalCount: 1,
+      returnedCount: 1,
+    });
+    render(<ProfileCollectionTab userId="u-pal" />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort profile collection' }), {
+      target: { value: 'name' },
+    });
+    await screen.findByText('Grace Hopper');
+    await act(async () => {
+      finishOlder({
+        ...BOARD,
+        cards: [inventoryCard('old', 'Ada Lovelace')],
+        totalCount: 99,
+        returnedCount: 1,
+      });
+    });
+    expect(screen.getByText('Grace Hopper')).toBeTruthy();
+    expect(screen.queryByText('Ada Lovelace')).toBeNull();
+    expect(screen.queryByRole('button', { name: /show more/i })).toBeNull();
+  });
+
   it('grids cards with tag pills and the friend tag filter', async () => {
     mockedInventory.mockResolvedValue({
       ...BOARD,

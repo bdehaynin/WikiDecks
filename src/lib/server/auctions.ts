@@ -76,6 +76,7 @@ export type CreateListingResult =
   | { kind: 'not_found' }
   | { kind: 'not_owned' }
   | { kind: 'battle_locked' }
+  | { kind: 'favorite_locked' }
   | { kind: 'already_listed' }
   | { kind: 'capped'; cap: number; activeCount: number };
 
@@ -96,10 +97,11 @@ export async function createListing(
           }
           const copy = await tx.userCard.findUnique({
             where: { id: input.userCardId },
-            select: { id: true, userId: true },
+            select: { id: true, userId: true, isFavorite: true },
           });
           if (!copy) return { kind: 'not_found' } as const;
           if (copy.userId !== sellerId) return { kind: 'not_owned' } as const;
+          if (copy.isFavorite) return { kind: 'favorite_locked' } as const;
 
           const live = await tx.auction.findFirst({
             where: { userCardId: input.userCardId, status: 'ACTIVE' },

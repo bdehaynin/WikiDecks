@@ -42,6 +42,20 @@ beforeEach(() => {
 });
 
 describe('dustUserCard battle lock', () => {
+  it('does not delete or credit a favorite copy', async () => {
+    mocks.copy.mockResolvedValue({
+      id: 'copy-1',
+      userId: 'player',
+      inAuction: false,
+      isFavorite: true,
+    });
+    mocks.tactical.mockResolvedValue(null);
+    mocks.update.mockResolvedValue({ coins: 101 });
+    expect(await dustUserCard('player', 'copy-1')).toEqual({ kind: 'locked', reason: 'FAVORITE' });
+    expect(mocks.delete).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it('does not delete or credit a copy fielded in an active battle', async () => {
     expect(await dustUserCard('player', 'copy-1')).toEqual({
       kind: 'locked',

@@ -7,17 +7,20 @@
  * pre-filled with swapped roles.
  */
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TradeView } from '@/lib/api-client';
 import { TradesView } from './trades-view';
+import { PlayerProvider, usePlayer } from './player-provider';
+
+const mocks = vi.hoisted(() => ({ notify: vi.fn() }));
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'u-me', username: 'Me' } }, status: 'authenticated' }),
 }));
 
-vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 
 vi.mock('./trade-proposal-modal', () => ({
   TradeProposalModal: ({ counter }: { counter?: { tradeId: string } }) => (
@@ -25,12 +28,22 @@ vi.mock('./trade-proposal-modal', () => ({
   ),
 }));
 
-vi.mock('@/lib/api-client', () => ({ listTrades: vi.fn(), respondTrade: vi.fn() }));
+vi.mock('@/lib/api-client', () => ({
+  listTrades: vi.fn(),
+  respondTrade: vi.fn(),
+  getCollection: vi.fn(),
+}));
 
-import { listTrades, respondTrade } from '@/lib/api-client';
+import { getCollection, listTrades, respondTrade } from '@/lib/api-client';
 
 const mockedList = vi.mocked(listTrades);
 const mockedRespond = vi.mocked(respondTrade);
+const mockedCollection = vi.mocked(getCollection);
+
+function PlayerBalance() {
+  const { coins } = usePlayer();
+  return <output aria-label="Player balance">{coins}</output>;
+}
 
 function slot(userCardId: string, side: 'SENDER' | 'RECEIVER', title: string) {
   return {
@@ -89,6 +102,56 @@ afterEach(() => {
 });
 
 describe('TradesView incoming offers', () => {
+  it('updates the shared balance after a coin-only trade is accepted without a reload', async () => {
+    const trade = { ...incoming(), offeredCards: [], senderCoins: 2500 };
+    mockedList
+      .mockResolvedValueOnce({ incoming: [trade], outgoing: [], history: [] })
+      .mockResolvedValueOnce({
+        incoming: [],
+        outgoing: [],
+        history: [{ ...trade, status: 'ACCEPTED' }],
+      });
+    const collection = {
+      cards: [],
+      totalCount: 0,
+      returnedCount: 0,
+      userTags: [],
+      userCollections: [],
+      username: 'Me',
+      subscriptionTier: 'FREE',
+      isPro: false,
+    };
+    mockedCollection
+      .mockResolvedValueOnce({ ...collection, coins: 0 })
+      .mockResolvedValueOnce({ ...collection, coins: 2500 });
+    let completeTrade!: (result: Awaited<ReturnType<typeof respondTrade>>) => void;
+    mockedRespond.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          completeTrade = resolve;
+        }),
+    );
+    render(
+      <PlayerProvider>
+        <PlayerBalance />
+        <TradesView />
+      </PlayerProvider>,
+    );
+    await waitFor(() => expect(screen.getByLabelText('Player balance').textContent).toBe('0'));
+    fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    expect(mockedCollection).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      completeTrade({
+        tradeId: trade.id,
+        status: 'ACCEPTED',
+        invalidatedTrades: 0,
+        invalidatedAuctions: 0,
+      });
+    });
+    await waitFor(() => expect(screen.getByLabelText('Player balance').textContent).toBe('2500'));
+    expect(screen.getByText('No incoming requests')).toBeTruthy();
+  });
+
   it('shows accept, counter-offer, reject, message and the coin stake', async () => {
     render(<TradesView />);
     await act(async () => {});

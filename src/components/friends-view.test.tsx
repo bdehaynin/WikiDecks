@@ -48,9 +48,10 @@ vi.mock('@/lib/api-client', () => ({
   sendFriendRequest: vi.fn(),
 }));
 
-import { listFriends } from '@/lib/api-client';
+import { listFriends, removeFriend } from '@/lib/api-client';
 
 const mockedList = vi.mocked(listFriends);
+const mockedRemoveFriend = vi.mocked(removeFriend);
 
 const PAL = {
   friendshipId: 'f-1',
@@ -84,6 +85,16 @@ describe('FriendsView profile links', () => {
     const link = await screen.findByTitle("View Pal's profile");
     expect(link.getAttribute('href')).toBe('/profile?userId=u-pal');
     expect(link.textContent).toContain('Pal');
+  });
+
+  it('keeps the friend identity visible above the actions on narrow screens', async () => {
+    render(<FriendsView />);
+    const profileLink = await screen.findByTitle("View Pal's profile");
+    const row = profileLink.closest('li');
+    expect(row?.className).toContain('flex-col');
+    expect(row?.className).toContain('sm:flex-row');
+    expect(row?.querySelector('a[href="/battle?friend=Pal"]')).not.toBeNull();
+    expect(row?.querySelector('a[href="/messages?with=u-pal"]')).not.toBeNull();
   });
 
   it('renders the card photo with its saved focal frame plus the online dot', async () => {
@@ -153,5 +164,25 @@ describe('FriendsView share button', () => {
       expect(mockedNotify).toHaveBeenCalledWith('Profile link copied.', 'success');
     });
     vi.unstubAllGlobals();
+  });
+});
+
+describe('FriendsView outgoing requests', () => {
+  it('reports withdrawal instead of unfriending when cancelling a sent request', async () => {
+    mockedList.mockResolvedValue({
+      friends: [],
+      incoming: [],
+      outgoing: [{ ...PAL, friendshipId: 'f-out', userId: 'u-away', username: 'Away' }],
+    } as never);
+    mockedRemoveFriend.mockResolvedValue(undefined as never);
+
+    render(<FriendsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw' }));
+
+    await vi.waitFor(() => {
+      expect(mockedRemoveFriend).toHaveBeenCalledWith('f-out');
+      expect(mockedNotify).toHaveBeenCalledWith('Friend request withdrawn.', 'success');
+    });
+    expect(mockedNotify).not.toHaveBeenCalledWith('Unfriended Away.', 'success');
   });
 });

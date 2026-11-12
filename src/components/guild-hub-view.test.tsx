@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import {
@@ -125,6 +125,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('guild dashboard flows', () => {
+  it('clears a temporary guild loading error after reconnecting', async () => {
+    vi.mocked(getGuildHome)
+      .mockRejectedValueOnce(new Error('Temporary connection failure'))
+      .mockResolvedValue(home as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    await screen.findByText('Temporary connection failure');
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(screen.queryByText('Temporary connection failure')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Gift this card' })).toBeTruthy();
+  });
+
   it('gives the spare to the selected wishlist request and refreshes', async () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={<p>Chat composer</p>} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Gift this card' }));
@@ -157,6 +168,38 @@ describe('guild dashboard flows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Leaderboard' }));
     expect(await screen.findByText('500 pts')).toBeTruthy();
     expect(screen.getByText(/receives 100, 50, or 25 WikiCoins/)).toBeTruthy();
+  });
+
+  it('does not offer current guild members in the friend invite picker', async () => {
+    vi.mocked(getGuildHome).mockResolvedValue({
+      ...home,
+      home: {
+        ...home.home,
+        friends: [
+          { id: 'friend', username: 'Friend', inGuild: true },
+          { id: 'other-guild-member', username: 'Other guild member', inGuild: true },
+          { id: 'outside-member', username: 'Outside member', inGuild: false },
+        ],
+      },
+    } as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    expect(await screen.findByText('Outside member')).toBeTruthy();
+    expect(within(screen.getByRole('dialog')).queryByText('Friend')).toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByText('Other guild member')).toBeNull();
+  });
+
+  it('explains when a guild has no inviteable friends', async () => {
+    vi.mocked(getGuildHome).mockResolvedValue({
+      ...home,
+      home: {
+        ...home.home,
+        friends: [{ id: 'friend', username: 'Friend', inGuild: true }],
+      },
+    } as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    expect(await screen.findByText(/You have no friends to invite yet/)).toBeTruthy();
   });
 
   it('opens a searchable visual catalog and confirms the selected wishlist card', async () => {
@@ -228,5 +271,35 @@ describe('guild dashboard flows', () => {
     await waitFor(() => expect(joinGuild).toHaveBeenCalledWith('linked'));
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());
     expect(window.location.search).toBe('');
+  });
+
+  it('ignores an old page of requests when the rarity filter changes', async () => {
+    const page = (id: string, displayTitle: string, totalCount: number) => ({
+      cards: [{ id, displayTitle, rarity: 'RARE' }],
+      totalCount,
+    });
+    let finishOldPage!: (value: Awaited<ReturnType<typeof getCatalogue>>) => void;
+    vi.mocked(getCatalogue)
+      .mockResolvedValueOnce(page('earth', 'Earth', 2) as never)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishOldPage = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(page('moon', 'Moon', 1) as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Request a card' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more cards (1 remaining)' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter request catalog by rarity' }), {
+      target: { value: 'RARE' },
+    });
+    await screen.findByRole('button', { name: 'Select Moon' });
+    await act(async () => {
+      finishOldPage(page('mars', 'Mars', 2) as never);
+    });
+    expect(screen.getByRole('button', { name: 'Select Moon' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Select Mars' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Load more cards/ })).toBeNull();
   });
 });

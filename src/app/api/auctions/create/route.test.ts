@@ -36,6 +36,17 @@ describe('POST /api/auctions/create', () => {
     expect((await POST(post(LISTING))).status).toBe(401);
   });
 
+  it('returns a recoverable conflict for a favorite copy', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedCreate.mockResolvedValue({ kind: 'favorite_locked' });
+    const res = await POST(post(LISTING));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      code: 'COPY_FAVORITED',
+      error: 'Remove this card from favorites before listing it.',
+    });
+  });
+
   it('returns a specific conflict when a copy is fielded in battle', async () => {
     mockedUserId.mockResolvedValue('u-1');
     mockedCreate.mockResolvedValue({ kind: 'battle_locked' } as never);

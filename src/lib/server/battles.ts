@@ -1610,7 +1610,13 @@ async function payoutRoom(tx: Prisma.TransactionClient, roomId: string): Promise
     // Feeds the weekly players board the same way a tactical duel win does
     // (`recordGuildActivity`'s player_activities insert) - without this, a
     // group battle result never appears on the weekly leaderboard.
-    await recordGuildActivity(tx, member.userId, `group:${roomId}:${member.userId}`, 'BATTLE', points);
+    await recordGuildActivity(
+      tx,
+      member.userId,
+      `group:${roomId}:${member.userId}`,
+      'BATTLE',
+      points,
+    );
   }
 }
 

@@ -139,6 +139,16 @@ describe('LeaderboardView', () => {
     expect(screen.getByRole('region', { name: 'Top guilds' })).toBeTruthy();
   });
 
+  it('uses singular labels for a one-member guild with one card', async () => {
+    mocks.getLeaderboard.mockResolvedValue({
+      ...board(),
+      guilds: [{ guildId: 'g1', name: 'Solo', memberCount: 1, cardCount: 1, score: 0 }],
+    });
+    render(<LeaderboardView />);
+    const guilds = await screen.findByRole('region', { name: 'Top guilds' });
+    expect(within(guilds).getByText('1 member · 1 card')).toBeTruthy();
+  });
+
   it('reports a failed load', async () => {
     mocks.getLeaderboard.mockRejectedValue(new Error('Boom'));
     render(<LeaderboardView />);

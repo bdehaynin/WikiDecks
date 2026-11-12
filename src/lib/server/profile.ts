@@ -63,26 +63,32 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
   });
   if (!user) return { profile: null };
 
-  const [legacyDuelsPlayed, tacticalDuelsPlayed, tacticalDuelsWon, auctionsWon, tradesCompleted, catalogueSize] =
-    await Promise.all([
-      prisma.duel.count({ where: { challengerId: userId } }),
-      // Tactical duels (the active 1v1 battle system) are a separate model
-      // from the legacy `Duel` rows above; both must count toward "played".
-      prisma.tacticalDuel.count({
-        where: {
-          status: TACTICAL_STATUS.COMPLETED,
-          OR: [{ challengerId: userId }, { opponentId: userId }],
-        },
-      }),
-      prisma.tacticalDuel.count({ where: { winnerId: userId } }),
-      prisma.auction.count({
-        where: { highestBidderId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
-      }),
-      prisma.trade.count({
-        where: { status: 'ACCEPTED', OR: [{ senderId: userId }, { receiverId: userId }] },
-      }),
-      prisma.card.count(),
-    ]);
+  const [
+    legacyDuelsPlayed,
+    tacticalDuelsPlayed,
+    tacticalDuelsWon,
+    auctionsWon,
+    tradesCompleted,
+    catalogueSize,
+  ] = await Promise.all([
+    prisma.duel.count({ where: { challengerId: userId } }),
+    // Tactical duels (the active 1v1 battle system) are a separate model
+    // from the legacy `Duel` rows above; both must count toward "played".
+    prisma.tacticalDuel.count({
+      where: {
+        status: TACTICAL_STATUS.COMPLETED,
+        OR: [{ challengerId: userId }, { opponentId: userId }],
+      },
+    }),
+    prisma.tacticalDuel.count({ where: { winnerId: userId } }),
+    prisma.auction.count({
+      where: { highestBidderId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
+    }),
+    prisma.trade.count({
+      where: { status: 'ACCEPTED', OR: [{ senderId: userId }, { receiverId: userId }] },
+    }),
+    prisma.card.count(),
+  ]);
   const duelsPlayed = legacyDuelsPlayed + tacticalDuelsPlayed;
 
   const [stats, copies] = await Promise.all([

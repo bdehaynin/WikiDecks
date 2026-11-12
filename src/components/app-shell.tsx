@@ -400,9 +400,7 @@ function SidebarBody({
               ) : null}
             </>
           ) : (
-            <>
-              {proLink}
-            </>
+            <>{proLink}</>
           )
         ) : (
           <Link href="/login" onClick={onNavigate} className="btn-primary flex w-full">

@@ -65,6 +65,31 @@ afterEach(() => {
 });
 
 describe('ProfileWishlistTab', () => {
+  it('keeps the current player’s wishlist when a previous profile responds late', async () => {
+    let finishPrevious!: (value: Awaited<ReturnType<typeof listWishlist>>) => void;
+    mockedList.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishPrevious = resolve;
+        }),
+    );
+    mockedList.mockResolvedValueOnce({
+      user: { id: 'u-current', username: 'Current' },
+      cards: [wantedCard('current', 'Grace Hopper')],
+    });
+    const { rerender } = render(<ProfileWishlistTab userId="u-previous" isSelf={false} />);
+    rerender(<ProfileWishlistTab userId="u-current" isSelf={false} />);
+    await screen.findByText('Grace Hopper');
+    await act(async () => {
+      finishPrevious({
+        user: { id: 'u-previous', username: 'Previous' },
+        cards: [wantedCard('previous', 'Ada Lovelace')],
+      });
+    });
+    expect(screen.getByText('Grace Hopper')).toBeTruthy();
+    expect(screen.queryByText('Ada Lovelace')).toBeNull();
+  });
+
   it('shows visitors the wanted articles without remove actions', async () => {
     mockedList.mockResolvedValue({
       user: { id: 'u-pal', username: 'Pal' },

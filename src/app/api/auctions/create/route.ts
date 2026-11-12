@@ -78,6 +78,10 @@ export async function POST(request: Request) {
         return fail('Card copy not found.', 404);
       case 'not_owned':
         return fail('You can only auction cards you own.', 403);
+      case 'favorite_locked':
+        return fail('Remove this card from favorites before listing it.', 409, {
+          code: 'COPY_FAVORITED',
+        });
       case 'battle_locked':
         return fail('A card fielded in a battle cannot be auctioned until the match ends.', 409, {
           code: 'COPY_IN_BATTLE',

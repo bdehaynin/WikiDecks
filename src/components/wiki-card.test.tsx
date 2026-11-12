@@ -8,7 +8,7 @@
  * per card without touching anything else.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as ApiClient from '@/lib/api-client';
@@ -54,6 +54,7 @@ function testCard(overrides: Partial<DisplayCard> = {}): DisplayCard {
 }
 
 beforeEach(() => {
+  apiMocks.getCatalogueArticleExtract.mockClear();
   window.localStorage.clear();
 });
 
@@ -152,6 +153,31 @@ describe('WikiCard body copy', () => {
     render(<WikiCard card={testCard({ extract: '', indexedOnly: false })} size="lg" />);
     expect(await screen.findByText(lead)).toBeTruthy();
     expect(apiMocks.getCatalogueArticleExtract).toHaveBeenCalledWith('Ada Lovelace');
+  });
+
+  it('waits for parent-provided article text without starting a competing fetch', async () => {
+    const parentLead = 'Ada Lovelace described an algorithm for the Analytical Engine.';
+    apiMocks.getCatalogueArticleExtract.mockResolvedValue({
+      title: 'Ada Lovelace',
+      extract: 'A competing article response.',
+    });
+    const networkFetch = vi.fn();
+    vi.stubGlobal('fetch', networkFetch);
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const { rerender } = render(
+      <WikiCard card={testCard({ extract: '' })} size="lg" skipArticleFetch />,
+    );
+    await act(async () => {});
+    expect(screen.getByText('Pioneer of computing.')).toBeTruthy();
+    expect(apiMocks.getCatalogueArticleExtract).not.toHaveBeenCalled();
+    expect(networkFetch).not.toHaveBeenCalled();
+
+    rerender(<WikiCard card={testCard({ extract: parentLead })} size="lg" skipArticleFetch />);
+    await act(async () => {});
+    expect(screen.getByText(parentLead)).toBeTruthy();
+    expect(screen.queryByText('A competing article response.')).toBeNull();
+    expect(apiMocks.getCatalogueArticleExtract).not.toHaveBeenCalled();
+    expect(networkFetch).not.toHaveBeenCalled();
   });
 
   it('does not load article text for compact indexed cards', () => {

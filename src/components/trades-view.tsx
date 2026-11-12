@@ -45,6 +45,7 @@ import { PlayerPickerModal } from './player-picker-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
+import { usePlayer } from './player-provider';
 import type { RarityTier } from '@/lib/scoring';
 
 type Tab = 'incoming' | 'outgoing' | 'history';
@@ -293,6 +294,7 @@ function TradeCard({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [previewCard, setPreviewCard] = useState<TradeView['offeredCards'][number] | null>(null);
   const { notify } = useToast();
+  const { refresh: refreshPlayer } = usePlayer();
 
   const isSender = trade.sender.id === selfId;
   const give = trade.offeredCards.filter((slot) =>
@@ -317,6 +319,7 @@ function TradeCard({
     try {
       const result = await respondTrade(trade.id, action);
       if (action === 'ACCEPT') {
+        void refreshPlayer();
         notify('Trade completed.', 'success');
       }
       if (action === 'ACCEPT' && (result.invalidatedTrades > 0 || result.invalidatedAuctions > 0)) {

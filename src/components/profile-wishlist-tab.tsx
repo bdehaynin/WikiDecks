@@ -11,7 +11,7 @@
  * device-local cache in `lib/card-details.ts`.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Heart, Loader2, X } from 'lucide-react';
 
 import {
@@ -34,23 +34,32 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     setError(null);
     setIsLoading(true);
     try {
       const result = await listWishlist(userId);
+      if (currentRequest !== requestId.current) return;
       setCards(result.cards);
       setUsername(result.user.username);
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not load that wishlist.'));
+      if (currentRequest === requestId.current) {
+        setError(errorMessage(cause, 'Could not load that wishlist.'));
+      }
     } finally {
-      setIsLoading(false);
+      if (currentRequest === requestId.current) setIsLoading(false);
     }
   }, [userId]);
 
   useEffect(() => {
     void load();
+    const generation = requestId.current;
+    return () => {
+      requestId.current = generation + 1;
+    };
   }, [load]);
 
   async function remove(row: WishlistCardView) {
