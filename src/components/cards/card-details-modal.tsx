@@ -510,8 +510,9 @@ export function CardDetailsModal({
           </div>
 
           {/* ------------------------------------------------- Right: details */}
-          <div className="flex min-w-0 flex-col gap-4 md:max-h-[calc(92vh-2.5rem)] md:overflow-y-auto md:pr-1">
-            <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-3 md:max-h-[calc(92vh-2.5rem)]">
+            <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto md:pr-1">
+              <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="truncate text-xl font-bold text-ink">{card.displayTitle}</h2>
               </div>
@@ -853,68 +854,6 @@ export function CardDetailsModal({
                   ) : null}
                 </div>
 
-                {/* Owner actions */}
-                {owner ? (
-                  <div className="flex flex-wrap gap-2 border-t border-surface-border pt-3">
-                    {confirmingDust ? (
-                      <p className="w-full text-xs text-amber-300">
-                        Discard one copy? You own {ownedCount ?? '…'}. This permanently removes the
-                        copy and credits one WikiCoin.
-                      </p>
-                    ) : null}
-                    {owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite') ? (
-                      <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
-                        Locked by {owner.lockReason || 'Auction'}. Complete or cancel it before
-                        moving this copy.
-                      </p>
-                    ) : (
-                      <>
-                        <button
-                          ref={sellButton}
-                          type="button"
-                          onClick={() =>
-                            setListingCard({
-                              ...card,
-                              userCardId: owner.userCardId,
-                              isFavorite: favorite,
-                            })
-                          }
-                          className="btn-primary flex-1 text-center"
-                        >
-                          <Gavel className="h-4 w-4" aria-hidden />
-                          Sell on Auction House
-                        </button>
-                        {confirmingDust ? (
-                          <button
-                            type="button"
-                            disabled={isDusting}
-                            onClick={() => void dust()}
-                            className="btn-ghost flex-1 border-red-500/40 text-red-300 hover:bg-red-500/10"
-                          >
-                            {isDusting ? (
-                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                            ) : (
-                              <Recycle className="h-4 w-4" aria-hidden />
-                            )}
-                            {isDusting
-                              ? 'Discarding…'
-                              : `Confirm discard for ${formatWikicoins(dustValue())}`}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmingDust(true)}
-                            className="btn-ghost flex-1"
-                            title={`Discard this copy for ${formatWikicoins(dustValue())}`}
-                          >
-                            <Recycle className="h-4 w-4" aria-hidden />
-                            Discard (+{dustValue()})
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                ) : null}
               </>
             ) : (
               <MarketPanel
@@ -941,6 +880,71 @@ export function CardDetailsModal({
             ) : null}
 
             {auctionId ? <AuctionBidHistory auctionId={auctionId} /> : null}
+            </div>
+
+            {/* Owner actions: pinned footer so Sell/Discard stay reachable
+                without scrolling, even as the content above grows. */}
+            {tab === 'details' && owner ? (
+              <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3">
+                {confirmingDust ? (
+                  <p className="w-full text-xs text-amber-300">
+                    Discard one copy? You own {ownedCount ?? '…'}. This permanently removes the
+                    copy and credits one WikiCoin.
+                  </p>
+                ) : null}
+                {owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite') ? (
+                  <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
+                    Locked by {owner.lockReason || 'Auction'}. Complete or cancel it before moving
+                    this copy.
+                  </p>
+                ) : (
+                  <>
+                    <button
+                      ref={sellButton}
+                      type="button"
+                      onClick={() =>
+                        setListingCard({
+                          ...card,
+                          userCardId: owner.userCardId,
+                          isFavorite: favorite,
+                        })
+                      }
+                      className="btn-primary flex-1 text-center"
+                    >
+                      <Gavel className="h-4 w-4" aria-hidden />
+                      Sell on Auction House
+                    </button>
+                    {confirmingDust ? (
+                      <button
+                        type="button"
+                        disabled={isDusting}
+                        onClick={() => void dust()}
+                        className="btn-ghost flex-1 border-red-500/40 text-red-300 hover:bg-red-500/10"
+                      >
+                        {isDusting ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                        ) : (
+                          <Recycle className="h-4 w-4" aria-hidden />
+                        )}
+                        {isDusting
+                          ? 'Discarding…'
+                          : `Confirm discard for ${formatWikicoins(dustValue())}`}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingDust(true)}
+                        className="btn-ghost flex-1"
+                        title={`Discard this copy for ${formatWikicoins(dustValue())}`}
+                      >
+                        <Recycle className="h-4 w-4" aria-hidden />
+                        Discard (+{dustValue()})
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
