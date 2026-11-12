@@ -142,13 +142,17 @@ export function FriendsView() {
     }
   }
 
-  async function unfriend(friendshipId: string, name: string) {
+  async function removeRelationship(
+    friendshipId: string,
+    successMessage: string,
+    failureMessage: string,
+  ) {
     try {
       await removeFriend(friendshipId);
-      notify(`Unfriended ${name}.`, 'success');
+      notify(successMessage, 'success');
       await refresh();
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not remove that friend.'));
+      notify(errorMessage(cause, failureMessage));
     }
   }
 
@@ -390,7 +394,13 @@ export function FriendsView() {
                       </Link>
                       <button
                         type="button"
-                        onClick={() => void unfriend(friend.friendshipId, friend.username)}
+                        onClick={() =>
+                          void removeRelationship(
+                            friend.friendshipId,
+                            `Unfriended ${friend.username}.`,
+                            'Could not remove that friend.',
+                          )
+                        }
                         className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:text-red-300"
                         title={`Unfriend ${friend.username}`}
                         aria-label={`Unfriend ${friend.username}`}
@@ -445,7 +455,13 @@ export function FriendsView() {
                     <div className="flex w-full sm:w-auto sm:shrink-0">
                       <button
                         type="button"
-                        onClick={() => void unfriend(request.friendshipId, request.username)}
+                        onClick={() =>
+                          void removeRelationship(
+                            request.friendshipId,
+                            'Friend request withdrawn.',
+                            'Could not withdraw that request.',
+                          )
+                        }
                         className="btn-ghost w-full !px-3 !py-1.5 text-xs sm:w-auto"
                       >
                         Withdraw

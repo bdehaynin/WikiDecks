@@ -48,9 +48,10 @@ vi.mock('@/lib/api-client', () => ({
   sendFriendRequest: vi.fn(),
 }));
 
-import { listFriends } from '@/lib/api-client';
+import { listFriends, removeFriend } from '@/lib/api-client';
 
 const mockedList = vi.mocked(listFriends);
+const mockedRemoveFriend = vi.mocked(removeFriend);
 
 const PAL = {
   friendshipId: 'f-1',
@@ -163,5 +164,25 @@ describe('FriendsView share button', () => {
       expect(mockedNotify).toHaveBeenCalledWith('Profile link copied.', 'success');
     });
     vi.unstubAllGlobals();
+  });
+});
+
+describe('FriendsView outgoing requests', () => {
+  it('reports withdrawal instead of unfriending when cancelling a sent request', async () => {
+    mockedList.mockResolvedValue({
+      friends: [],
+      incoming: [],
+      outgoing: [{ ...PAL, friendshipId: 'f-out', userId: 'u-away', username: 'Away' }],
+    } as never);
+    mockedRemoveFriend.mockResolvedValue(undefined as never);
+
+    render(<FriendsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw' }));
+
+    await vi.waitFor(() => {
+      expect(mockedRemoveFriend).toHaveBeenCalledWith('f-out');
+      expect(mockedNotify).toHaveBeenCalledWith('Friend request withdrawn.', 'success');
+    });
+    expect(mockedNotify).not.toHaveBeenCalledWith('Unfriended Away.', 'success');
   });
 });

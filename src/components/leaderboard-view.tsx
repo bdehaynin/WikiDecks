@@ -293,7 +293,8 @@ function GuildsBoard({ guilds }: { guilds: LeaderboardResponse['guilds'] }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-ink-body">{guild.name}</p>
                 <p className="text-[11px] tabular-nums text-slate-500">
-                  {formatNumber(guild.memberCount)} members · {formatNumber(guild.cardCount)} cards
+                  {formatNumber(guild.memberCount)} {guild.memberCount === 1 ? 'member' : 'members'}{' '}
+                  · {formatNumber(guild.cardCount)} {guild.cardCount === 1 ? 'card' : 'cards'}
                 </p>
               </div>
               <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-300">
