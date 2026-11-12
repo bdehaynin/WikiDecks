@@ -886,12 +886,6 @@ export function CardDetailsModal({
                 without scrolling, even as the content above grows. */}
             {tab === 'details' && owner ? (
               <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3">
-                {confirmingDust ? (
-                  <p className="w-full text-xs text-amber-300">
-                    Discard one copy? You own {ownedCount ?? '…'}. This permanently removes the
-                    copy and credits one WikiCoin.
-                  </p>
-                ) : null}
                 {owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite') ? (
                   <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
                     Locked by {owner.lockReason || 'Auction'}. Complete or cancel it before moving
@@ -914,33 +908,15 @@ export function CardDetailsModal({
                       <Gavel className="h-4 w-4" aria-hidden />
                       Sell on Auction House
                     </button>
-                    {confirmingDust ? (
-                      <button
-                        type="button"
-                        disabled={isDusting}
-                        onClick={() => void dust()}
-                        className="btn-ghost flex-1 border-red-500/40 text-red-300 hover:bg-red-500/10"
-                      >
-                        {isDusting ? (
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                        ) : (
-                          <Recycle className="h-4 w-4" aria-hidden />
-                        )}
-                        {isDusting
-                          ? 'Discarding…'
-                          : `Confirm discard for ${formatWikicoins(dustValue())}`}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmingDust(true)}
-                        className="btn-ghost flex-1"
-                        title={`Discard this copy for ${formatWikicoins(dustValue())}`}
-                      >
-                        <Recycle className="h-4 w-4" aria-hidden />
-                        Discard (+{dustValue()})
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDust(true)}
+                      className="btn-ghost flex-1"
+                      title={`Discard this copy for ${formatWikicoins(dustValue())}`}
+                    >
+                      <Recycle className="h-4 w-4" aria-hidden />
+                      Discard (+{dustValue()})
+                    </button>
                   </>
                 )}
               </div>
@@ -948,6 +924,61 @@ export function CardDetailsModal({
           </div>
         </div>
       </div>
+      {confirmingDust ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4"
+          role="presentation"
+          onClick={() => {
+            if (!isDusting) setConfirmingDust(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="discard-copy-title"
+            className="panel w-full max-w-md space-y-4 p-5"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.stopPropagation();
+              if (!isDusting) setConfirmingDust(false);
+            }}
+          >
+            <h2 id="discard-copy-title" className="text-lg font-semibold text-ink">
+              Discard this copy?
+            </h2>
+            <p className="text-sm leading-6 text-ink-secondary">
+              You own {ownedCount ?? '…'}. This permanently removes one copy of{' '}
+              <span className="font-medium text-ink">{card.displayTitle}</span> and credits{' '}
+              {formatWikicoins(dustValue())}.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                className="btn-ghost"
+                disabled={isDusting}
+                onClick={() => setConfirmingDust(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={isDusting}
+                onClick={() => void dust()}
+              >
+                {isDusting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                ) : (
+                  <Recycle className="h-4 w-4" aria-hidden />
+                )}
+                {isDusting ? 'Discarding…' : 'Discard card'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {listingCard ? (
         <AuctionListingModal
           initialCard={listingCard}

@@ -19,11 +19,19 @@ vi.mock('./turnstile-widget', () => ({
   TurnstileWidget: () => null,
 }));
 
+const originalLocation = window.location;
 beforeEach(() => {
   vi.clearAllMocks();
   navigation.params = new URLSearchParams();
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: { ...originalLocation, assign: vi.fn() },
+  });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+});
 
 it('switches the actual form in place without navigating', () => {
   render(<LandingAuthPanel />);
@@ -54,7 +62,10 @@ it('signs in with the preserved callback after changing widgets', async () => {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'player@example.com' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'example-password' } });
   fireEvent.submit(screen.getByLabelText('Email').closest('form')!);
-  await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/trades'));
+  // A full navigation, not router.push: see auth-form.tsx for why a soft
+  // transition flashes the authenticated sidebar over the landing page.
+  await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith('/trades'));
+  expect(navigation.push).not.toHaveBeenCalled();
   expect(signIn).toHaveBeenCalledWith(
     'credentials',
     expect.objectContaining({ callbackUrl: '/trades', redirect: false }),
