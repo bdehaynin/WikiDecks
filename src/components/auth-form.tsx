@@ -16,7 +16,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
 import { markFreshLogin } from '@/lib/pwa';
@@ -44,7 +44,6 @@ export function safeCallbackUrl(raw: string | null | undefined): string {
 }
 
 export function AuthForm({ mode, onModeChange }: AuthFormProps) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'));
 
@@ -138,10 +137,13 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         return;
       }
 
-      router.push(callbackUrl);
-      router.refresh();
+      // Full navigation, not router.push: a client-side transition flips
+      // useSession() (and AppShell's sidebar with it) before the new
+      // route's content has loaded, flashing the signed-in nav over the
+      // still-mounted landing page.
       // Credentials success: the install sheet fires once for this login.
       markFreshLogin();
+      window.location.assign(callbackUrl);
     } catch {
       setError('Something went wrong. Please try again.');
     } finally {

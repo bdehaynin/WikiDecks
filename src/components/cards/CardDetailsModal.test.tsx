@@ -700,7 +700,7 @@ describe('CardDetailsModal owner actions', () => {
     expect(changed).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
   });
-  it('offers Sell and a two-step Dust that refreshes and closes', async () => {
+  it('offers Sell and a Dust that confirms in a dialog, then refreshes and closes', async () => {
     const onClose = vi.fn();
     const onChanged = vi.fn();
     mockedDust.mockResolvedValue({ userCardId: 'copy-1', coinsCredited: 1, coins: 101 });
@@ -715,11 +715,31 @@ describe('CardDetailsModal owner actions', () => {
     );
     expect(screen.getByRole('button', { name: /sell on auction house/i })).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: /discard/i }));
-    fireEvent.click(screen.getByRole('button', { name: /confirm discard/i }));
+    fireEvent.click(screen.getByRole('button', { name: /discard \(\+/i }));
+    const dialog = screen.getByRole('dialog', { name: /discard this copy/i });
+    expect(mockedDust).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^discard card$/i }));
     await waitFor(() => expect(mockedDust).toHaveBeenCalledWith('copy-1'));
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the discard dialog without dusting the card', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={OWNER}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /discard \(\+/i }));
+    const dialog = screen.getByRole('dialog', { name: /discard this copy/i });
+    fireEvent.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    expect(screen.queryByRole('dialog', { name: /discard this copy/i })).toBeNull();
+    expect(mockedDust).not.toHaveBeenCalled();
   });
 
   it('locks dusting while the copy sits in escrow', () => {
