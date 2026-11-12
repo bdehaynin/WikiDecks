@@ -34,6 +34,9 @@ import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { WikicoinIcon } from './wikicoin-icon';
+import { useDelayedFlag } from '@/lib/use-delayed-flag';
+
+const SLOW_OPEN_MS = 1800;
 
 export function ThemedPacksPanel({
   themes,
@@ -61,6 +64,7 @@ export function ThemedPacksPanel({
   const [isBuying, setIsBuying] = useState(false);
   const handledOpenRequest = useRef(openRequest ?? 0);
 
+  const discoveringCard = useDelayedFlag(isBuying, SLOW_OPEN_MS);
   const isSignedIn = Boolean(session?.user);
   const canAfford = theme !== null && coins !== null && coins >= theme.cost;
 
@@ -122,9 +126,9 @@ export function ThemedPacksPanel({
 
   if (status === 'loading') {
     return (
-      <div className="panel flex h-40 items-center justify-center" aria-busy="true">
+      <div className="panel flex h-40 items-center justify-center gap-2" aria-busy="true">
         <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-        <span className="sr-only">Checking your session</span>
+        <span className="text-sm text-slate-500">Checking your session…</span>
       </div>
     );
   }
@@ -191,20 +195,28 @@ export function ThemedPacksPanel({
             Sign in to open packs
           </span>
         ) : (
-          <button
-            type="button"
-            onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
-            disabled={isBuying || !canAfford}
-            title={!canAfford ? 'Not enough WikiCoins' : undefined}
-            className="btn-primary"
-          >
-            {isBuying ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <PackageOpen className="h-4 w-4" aria-hidden />
-            )}
-            {isBuying ? 'Opening…' : `Open ${theme.name} (${formatNumber(theme.cost)})`}
-          </button>
+          <div className="flex flex-col items-end gap-1">
+            <button
+              type="button"
+              onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
+              disabled={isBuying || !canAfford}
+              className="btn-primary"
+            >
+              {isBuying ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <PackageOpen className="h-4 w-4" aria-hidden />
+              )}
+              {isBuying
+                ? discoveringCard
+                  ? 'Discovering a new card on Wikipedia…'
+                  : 'Opening…'
+                : `Open ${theme.name} (${formatNumber(theme.cost)})`}
+            </button>
+            {!canAfford && !isBuying ? (
+              <span className="text-xs text-amber-300">Not enough WikiCoins</span>
+            ) : null}
+          </div>
         )}
       </div>
 

@@ -31,6 +31,14 @@ describe('local prices', () => {
     expect(localPrice(799, 'EUR', data.rates, 'fr-FR')).toContain('6,66');
   });
 
+  it('only appends the ISO code for currencies whose symbol is ambiguous', () => {
+    const rates = { USD: 1, EUR: 0.9, GBP: 0.8, CAD: 1.4 };
+    expect(localPrice(799, 'EUR', rates, 'en-US')).toBe('€7.19');
+    expect(localPrice(799, 'GBP', rates, 'en-US')).toBe('£6.39');
+    expect(localPrice(799, 'USD', rates, 'en-US')).toBe('$7.99 USD');
+    expect(localPrice(799, 'CAD', rates, 'en-US')).toBe('CA$11.19 CAD');
+  });
+
   it('charges exactly what it shows, in the currency minor unit', () => {
     const rates = { USD: 1, CAD: 1.4166, JPY: 150, IDR: 16000 };
     expect(chargeAmount(199, 'CAD', rates)).toEqual({ currency: 'CAD', minor: 282 });

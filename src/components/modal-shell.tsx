@@ -131,7 +131,15 @@ export function ModalShell({
         <div
           className={cn('flex items-center justify-between', sheet ? 'px-4 pb-1 pt-4' : undefined)}
         >
-          <h2 className={cn('text-base text-ink', sheet ? 'font-bold' : 'truncate font-semibold')}>
+          <h2
+            className={cn(
+              'text-base',
+              // The sheet's dark chrome (bg-zinc-950) doesn't follow the site
+              // theme, so its title can't use the theme-reactive `text-ink`
+              // token either - that flips to near-black in light mode.
+              sheet ? 'font-bold text-white' : 'truncate font-semibold text-ink',
+            )}
+          >
             {title}
           </h2>
           <button

@@ -6,7 +6,7 @@
  * `GET /api/guilds/messages?guildId=…[&before=ISO]` - latest 50 messages,
  * oldest-first; `before` pages backwards through history.
  * `POST /api/guilds/messages` - `{ "guildId", "content" }`, trimmed to
- * 1-500 chars. Posting earns GUILD_VOICE.
+ * 1-1000 chars. Posting earns GUILD_VOICE.
  *
  * Non-members get 403 on both: guild chat is never public. There is no
  * websocket - the dashboard polls every few seconds, which is plenty for a

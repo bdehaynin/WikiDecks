@@ -507,6 +507,11 @@ describe('group round advancement', () => {
       mock.battleRoom.findUnique.mock.invocationCallOrder[0]!,
     );
     expect(mock.user.update).toHaveBeenCalledTimes(1);
+    // Regression: a completed group battle must feed the weekly players
+    // board the same way a tactical duel win does, not just the coin purse
+    // and guild monthly points. The room lock is one $queryRaw call;
+    // recordGuildActivity's guild/player activity inserts are two more.
+    expect(mock.$queryRaw).toHaveBeenCalledTimes(3);
     expect(await answerRound('a', 'room', [0], 0)).toEqual({ kind: 'not_active' });
     expect(mock.user.update).toHaveBeenCalledTimes(1);
   });

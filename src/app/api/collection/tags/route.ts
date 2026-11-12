@@ -6,7 +6,7 @@
  * Body: `{ "userCardId": "…", "tags": ["trade-bait"] }`. Whole-set
  * replacement keeps the operation idempotent: retries converge rather than
  * appending duplicates. Tags are validated by `parseTagList` (leading `#`
- * stripped, trimmed, at most 24 chars each, 10 per card, de-duplicated).
+ * stripped, trimmed, at most 48 chars each, 10 per card, de-duplicated).
  * The copy must belong to the caller.
  */
 

@@ -539,6 +539,21 @@ describe('settleOneAuction race guard', () => {
     expect(tx.userCard.update).toHaveBeenCalledTimes(1);
   });
 
+  // Regression: a copy sold through ordinary expiry settlement left any
+  // pending trade pinning it dangling PENDING forever - the buyout path
+  // already cancels these, settlement must match it.
+  it('cancels a rival pending trade on the copy it just sold', async () => {
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue(dueAuction());
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    vi.mocked(prisma.trade.updateMany).mockResolvedValue({ count: 1 });
+    await settleDueAuctions(new Date());
+    expect(prisma.trade.updateMany).toHaveBeenCalledWith({
+      where: { status: 'PENDING', offeredCards: { some: { userCardId: 'copy-1' } } },
+      data: { status: 'CANCELLED', resolvedAt: expect.any(Date) },
+    });
+  });
+
   it('does not transfer or pay out a snapshot invalidated by a last-second bid', async () => {
     const snapshot = dueAuction();
     tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);

@@ -16,6 +16,9 @@ import type { PackOpening } from '@/lib/packs';
 import { BoosterReveal } from './booster-reveal';
 import { usePlayer } from './player-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
+import { useDelayedFlag } from '@/lib/use-delayed-flag';
+
+const SLOW_OPEN_MS = 1800;
 
 export function ProDailyPackPanel({
   onOpeningChange,
@@ -101,6 +104,8 @@ export function ProDailyPackPanel({
     void claim();
   }, [openRequest, isLoading, checkingClaim, claim]);
 
+  const discoveringCard = useDelayedFlag(pending, SLOW_OPEN_MS);
+
   if (opening)
     return (
       <BoosterReveal
@@ -152,7 +157,11 @@ export function ProDailyPackPanel({
           ) : (
             <PackageOpen className="h-4 w-4" aria-hidden />
           )}
-          {pending ? 'Opening…' : 'Open daily PRO pack'}
+          {pending
+            ? discoveringCard
+              ? 'Discovering a new card on Wikipedia…'
+              : 'Opening…'
+            : 'Open daily PRO pack'}
         </button>
       ) : (
         <Link href="/pro" className="btn-primary mt-4 inline-flex">

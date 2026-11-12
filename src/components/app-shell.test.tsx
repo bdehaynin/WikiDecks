@@ -137,15 +137,20 @@ describe('AppShell bottom navigation', () => {
     ]);
   });
 
-  it('fits the More destinations in one compact column without an internal scrollbar or sign-out action', () => {
+  it('fits the More destinations in one compact column with no sign-out action, scrolling the panel itself if it runs short on height', () => {
     shell();
     fireEvent.click(bottomNav().getByRole('button', { name: /more navigation/i }));
     const menu = screen.getByRole('dialog', { name: /more navigation/i });
     const menuNav = within(menu).getByRole('navigation', { name: 'Main' });
     expect(menuNav.className).toMatch(/flex-col/);
     expect(menuNav.className).not.toMatch(/grid-cols-2/);
+    // The nav list itself never scrolls - its *panel* (parentElement) does,
+    // via `overflow-y-auto` plus a `max-h-*` cap, so a short landscape
+    // viewport can still reach every destination instead of clipping them
+    // with no way to scroll (a real bug this regresses against).
     expect(menuNav.className).not.toMatch(/overflow-y-auto/);
-    expect(menuNav.parentElement?.className).toMatch(/overflow-hidden/);
+    expect(menuNav.parentElement?.className).toMatch(/overflow-y-auto/);
+    expect(menuNav.parentElement?.className).toMatch(/max-h-/);
     expect(within(menuNav).getByRole('link', { name: 'Profile' }).className).toMatch(/min-h-9/);
     expect(within(menu).getAllByRole('link')).toHaveLength(10);
 

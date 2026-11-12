@@ -512,6 +512,17 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
       data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
     });
 
+    // Rival pending trades pinning the copy can never complete now that it
+    // moved - cancel them eagerly, the same as the buyout path does, rather
+    // than letting them dangle PENDING forever.
+    await tx.trade.updateMany({
+      where: {
+        status: TRADE_PENDING,
+        offeredCards: { some: { userCardId: auction.userCardId } },
+      },
+      data: { status: 'CANCELLED', resolvedAt: now },
+    });
+
     return { auctionId, outcome: 'sold', price: outcome.price, winnerId: outcome.winnerId };
   });
 }

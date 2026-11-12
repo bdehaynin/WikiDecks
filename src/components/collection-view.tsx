@@ -380,9 +380,9 @@ export function CollectionView() {
   // ------------------------------------------------------------- signed out
   if (status === 'loading') {
     return (
-      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+      <div className="panel flex h-48 items-center justify-center gap-2" aria-busy="true">
         <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-        <span className="sr-only">Checking your session</span>
+        <span className="text-sm text-slate-500">Checking your session…</span>
       </div>
     );
   }
@@ -415,7 +415,9 @@ export function CollectionView() {
       {/* ------------------------------------------------------------ Summary */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-slate-400">
-          {ownedCount > 0 ? (
+          {data === null ? (
+            'Loading your collection…'
+          ) : ownedCount > 0 ? (
             <>
               <span className="font-mono tabular-nums text-ink">{formatNumber(ownedCount)}</span>{' '}
               card{ownedCount === 1 ? '' : 's'} collected
@@ -871,7 +873,7 @@ export function CollectionView() {
               </button>
               <button
                 type="button"
-                className="btn-primary bg-red-600 hover:bg-red-500"
+                className="btn-danger"
                 disabled={commonBusy || commonDiscard.count === 0}
                 onClick={() => void confirmCommonDiscard()}
               >

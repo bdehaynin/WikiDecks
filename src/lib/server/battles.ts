@@ -1569,10 +1569,7 @@ export async function answerRound(
 }
 
 /** Placement purses at completion: leaderboard order, ties share placement. */
-async function payoutRoom(
-  tx: Pick<typeof prisma, 'roomMember' | 'user' | 'guildMember' | 'guild'>,
-  roomId: string,
-): Promise<void> {
+async function payoutRoom(tx: Prisma.TransactionClient, roomId: string): Promise<void> {
   const members = await tx.roomMember.findMany({
     where: { roomId },
     select: { userId: true, score: true },
@@ -1610,6 +1607,16 @@ async function payoutRoom(
         data: { monthlyPoints: { increment: points } },
       });
     }
+    // Feeds the weekly players board the same way a tactical duel win does
+    // (`recordGuildActivity`'s player_activities insert) - without this, a
+    // group battle result never appears on the weekly leaderboard.
+    await recordGuildActivity(
+      tx,
+      member.userId,
+      `group:${roomId}:${member.userId}`,
+      'BATTLE',
+      points,
+    );
   }
 }
 

@@ -217,6 +217,21 @@
     background: linear-gradient(180deg, #0ea5e9, #0284c7);
   }
 
+  /* Same shape as .btn-primary, red fill for destructive confirmations. */
+  .btn-danger {
+    @apply btn text-white;
+    font-weight: 600;
+    border: 1px solid #b91c1c;
+    background: linear-gradient(180deg, #dc2626, #b91c1c);
+    box-shadow:
+      0 1px 0 #7f1d1d,
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .btn-danger:hover {
+    background: linear-gradient(180deg, #ef4444, #dc2626);
+  }
+
   /* Quiet surface button with a small raised shadow - never the gold or
      primary treatment, which stay reserved for PRO/CTA and Go Pro. */
   .btn-ghost {

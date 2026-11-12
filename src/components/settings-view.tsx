@@ -64,7 +64,7 @@ const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
 const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
 
 export function SettingsView() {
-  const { formatPrice, chargeFor } = usePrices();
+  const { formatPrice, chargeFor, currency } = usePrices();
   const { data: session, status, update } = useSession();
   const { coins, tier, isPro, refresh } = usePlayer();
   const { notify } = useToast();
@@ -288,8 +288,9 @@ export function SettingsView() {
           <li>Full 30-day market history and price charts</li>
         </ul>
         <p className="text-sm text-slate-400">
-          {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month · billed by Stripe. Cancel in
-          the customer portal.
+          {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
+          {currency !== 'USD' ? ' (shown in ' + currency + '; billed in USD)' : ''} · billed by
+          Stripe. Cancel in the customer portal.
         </p>
         <button
           type="button"
@@ -457,7 +458,7 @@ function DangerZone({ username }: { username: string }) {
               type="button"
               onClick={() => void destroy()}
               disabled={confirm !== username || isDeleting}
-              className="btn-primary bg-red-600 hover:bg-red-500"
+              className="btn-danger"
             >
               {isDeleting ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

@@ -11,6 +11,14 @@
  * subscription keeps billing until cancelled in the portal, which the
  * settings danger zone links before confirming.
  *
+ * Two more obligations block deletion the same way the subscription does,
+ * because the cascade has no way to make the counterparty whole afterwards:
+ * a bid-upon auction the caller is selling (`POST /api/auctions/cancel`
+ * already refuses to cancel these for the same reason - the caller cannot
+ * use deletion as a side door around that rule), and an auction the caller
+ * is the standing highest bidder on elsewhere (their escrowed coins have no
+ * one left to refund once the `Bid` row cascades away).
+ *
  * Body for DELETE: `{ "confirm": "<username>" }`. The username must match
  * exactly: a misclicked button must never erase an account.
  */
@@ -92,6 +100,30 @@ export async function DELETE(request: Request) {
         'Cancel your PRO subscription in the billing portal first - deletion does not stop Stripe billing.',
         409,
         { code: 'ACTIVE_SUBSCRIPTION' },
+      );
+    }
+
+    const sellingWithBids = await prisma.auction.findFirst({
+      where: { sellerId: userId, status: 'ACTIVE', currentBid: { gt: 0 } },
+      select: { id: true },
+    });
+    if (sellingWithBids) {
+      return fail(
+        'You have an active auction with bids on it. Wait for it to end, or let the buyout close it, before deleting your account - deleting now would erase the bidders’ escrowed WikiCoins with no refund.',
+        409,
+        { code: 'ACTIVE_AUCTION_WITH_BIDS' },
+      );
+    }
+
+    const biddingElsewhere = await prisma.auction.findFirst({
+      where: { highestBidderId: userId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (biddingElsewhere) {
+      return fail(
+        'You are the highest bidder on an active auction. Wait for it to resolve, or get outbid, before deleting your account - deleting now would erase your escrowed WikiCoins with no refund.',
+        409,
+        { code: 'ACTIVE_BID' },
       );
     }
 
