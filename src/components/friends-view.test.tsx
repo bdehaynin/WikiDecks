@@ -86,6 +86,16 @@ describe('FriendsView profile links', () => {
     expect(link.textContent).toContain('Pal');
   });
 
+  it('keeps the friend identity visible above the actions on narrow screens', async () => {
+    render(<FriendsView />);
+    const profileLink = await screen.findByTitle("View Pal's profile");
+    const row = profileLink.closest('li');
+    expect(row?.className).toContain('flex-col');
+    expect(row?.className).toContain('sm:flex-row');
+    expect(row?.querySelector('a[href="/battle?friend=Pal"]')).not.toBeNull();
+    expect(row?.querySelector('a[href="/messages?with=u-pal"]')).not.toBeNull();
+  });
+
   it('renders the card photo with its saved focal frame plus the online dot', async () => {
     render(<FriendsView />);
     const link = await screen.findByTitle("View Pal's profile");

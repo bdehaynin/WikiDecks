@@ -285,12 +285,12 @@ export function FriendsView() {
                 {incoming.map((request) => (
                   <li
                     key={request.friendshipId}
-                    className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
+                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
                       href={`/profile?userId=${request.userId}`}
                       title={`View ${request.username}'s profile`}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                      className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
                     >
                       <UserAvatar
                         username={request.username}
@@ -301,22 +301,24 @@ export function FriendsView() {
                         {request.username}
                       </span>
                     </Link>
-                    <button
-                      type="button"
-                      onClick={() => void answer(request.friendshipId, 'ACCEPT')}
-                      className="btn-primary !px-3 !py-1.5 text-xs"
-                    >
-                      <Check className="h-3.5 w-3.5" aria-hidden />
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void answer(request.friendshipId, 'REJECT')}
-                      className="btn-ghost !px-3 !py-1.5 text-xs"
-                    >
-                      <X className="h-3.5 w-3.5" aria-hidden />
-                      Decline
-                    </button>
+                    <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void answer(request.friendshipId, 'ACCEPT')}
+                        className="btn-primary flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden />
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void answer(request.friendshipId, 'REJECT')}
+                        className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden />
+                        Decline
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -344,12 +346,12 @@ export function FriendsView() {
                 {friends.map((friend) => (
                   <li
                     key={friend.friendshipId}
-                    className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
+                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
                       href={`/profile?userId=${friend.userId}`}
                       title={`View ${friend.username}'s profile`}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                      className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
                     >
                       <span className="relative shrink-0">
                         <UserAvatar
@@ -370,30 +372,32 @@ export function FriendsView() {
                         {friend.username}
                       </span>
                     </Link>
-                    <Link
-                      href={`/battle?friend=${encodeURIComponent(friend.username)}`}
-                      className="btn-ghost !px-3 !py-1.5 text-xs"
-                      title={`Challenge ${friend.username} to a duel`}
-                    >
-                      <Swords className="h-3.5 w-3.5" aria-hidden />
-                      Duel
-                    </Link>
-                    <Link
-                      href={`/messages?with=${friend.userId}`}
-                      className="btn-ghost !px-3 !py-1.5 text-xs"
-                      title={`Message ${friend.username}`}
-                    >
-                      Message
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => void unfriend(friend.friendshipId, friend.username)}
-                      className="rounded-lg p-1.5 text-slate-500 transition-colors hover:text-red-300"
-                      title={`Unfriend ${friend.username}`}
-                      aria-label={`Unfriend ${friend.username}`}
-                    >
-                      <X className="h-4 w-4" aria-hidden />
-                    </button>
+                    <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
+                      <Link
+                        href={`/battle?friend=${encodeURIComponent(friend.username)}`}
+                        className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        title={`Challenge ${friend.username} to a duel`}
+                      >
+                        <Swords className="h-3.5 w-3.5" aria-hidden />
+                        Duel
+                      </Link>
+                      <Link
+                        href={`/messages?with=${friend.userId}`}
+                        className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        title={`Message ${friend.username}`}
+                      >
+                        Message
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => void unfriend(friend.friendshipId, friend.username)}
+                        className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:text-red-300"
+                        title={`Unfriend ${friend.username}`}
+                        aria-label={`Unfriend ${friend.username}`}
+                      >
+                        <X className="h-4 w-4" aria-hidden />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -422,12 +426,12 @@ export function FriendsView() {
                 {outgoing.map((request) => (
                   <li
                     key={request.friendshipId}
-                    className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-slate-400 ring-1 ring-surface-border"
+                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-slate-400 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
                       href={`/profile?userId=${request.userId}`}
                       title={`View ${request.username}'s profile`}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                      className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
                     >
                       <UserAvatar
                         username={request.username}
@@ -438,13 +442,15 @@ export function FriendsView() {
                         {request.username}
                       </span>
                     </Link>
-                    <button
-                      type="button"
-                      onClick={() => void unfriend(request.friendshipId, request.username)}
-                      className="btn-ghost !px-3 !py-1.5 text-xs"
-                    >
-                      Withdraw
-                    </button>
+                    <div className="flex w-full sm:w-auto sm:shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void unfriend(request.friendshipId, request.username)}
+                        className="btn-ghost w-full !px-3 !py-1.5 text-xs sm:w-auto"
+                      >
+                        Withdraw
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
