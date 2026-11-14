@@ -5,32 +5,43 @@
 - Repository: `bdehaynin/WikiDecks`.
 - Refreshed Production/main was verified through GitHub at
   `6bb2363ae2f52c1a5c39facfc060299bc9d3502e`.
-- This read-only browser pass used the existing QA branch
+- This browser pass used the QA branch
   `codex/comprehensive-qa-2026-11-12`, Preview commit
-  `3ad94d350e6a1ea2b73d0e39b0103778cd36446d`, deployment
-  `dpl_EsXsHoPDaidErUgxJksRCG8af6Du`, status Ready. Production was not
-  changed.
+  `ff11a24cc8b3360f65afa179c79edf57220e168c`, deployment
+  `dpl_92XY3wAvZJxZeNvFdUFet3Qry6T1`, status Ready. The branch changes for
+  this pass are documentation only. Production was not changed.
 - A local `git fetch origin main` could not update `.git/FETCH_HEAD` because
-  that path is read-only in this workspace; the latest main SHA and branch
-  deployment were checked through the connected GitHub and Vercel sources
-  instead.
+  that path is read-only in this workspace; latest main and the deployment
+  were checked through the connected GitHub and Vercel sources.
 
 ## Browser observations
 
-Native Google Chrome opened the exact Preview above. It was signed out.
+Native Google Chrome opened the exact Preview. The application was signed out.
 
 | Route / area | Observation | Result and boundary |
 | --- | --- | --- |
-| `/catalog` | The public catalog rendered in the Preview. | This pass did not repeat the full search/filter/pagination exercise documented in the 12 November continuation. |
-| `/login` | The login panel appeared over the public landing view. | Read-only inspection. No account was selected and no credentials were entered. Chrome's available autofill choices were not the disposable QA accounts. |
-| `/register` | Resolved to the landing view with the create-account panel (`/?auth=register`). | The form was inspected only. No account was created; deployed Turnstile was not attempted. |
+| `/login` | Login panel appeared over the public landing view. | Read-only inspection. No account was selected or credentials entered. Chrome autofill choices were not the disposable QA accounts. |
+| `/register` | Resolved to the landing view with the create-account panel (`/?auth=register`). | Form inspected only. No account was created; deployed Turnstile was not attempted. |
 | `/duels` | Resolved to the signed-out landing/registration gate. | No authenticated duel state or multiplayer interaction was accessible. |
 | `/dev/pack-3d` | Resolved to the signed-out landing/registration gate. | The protected/demo route was not tested while authenticated. |
-| Desktop login layout | At the available native Chrome window size (about 1429 × 812), the marketing panel and account card were visible. | A separate desktop notification covered part of the lower-right corner in the captured state. This is not attributed to the site. This pass did not test mobile emulation, light theme, zoom, keyboard or screen-reader behavior. |
+| Desktop login layout | At about 1429 × 812, the marketing panel and account card were visible. | A separate desktop notification covered part of the lower-right corner in the captured state; it was not attributed to the site. |
+| Catalog search | Searching `Albert` returned 6,542 matches. Selecting Rare narrowed this to 196. | Search and rarity filter responded. |
+| Catalog paging | The filtered list initially showed 60 cards; “Show more” advanced it to 120, then 180. | Pagination worked on the public catalog. |
+| 320 × 601 mobile catalog | Filter chips wrapped; the default Medium view showed three card columns. Switching to Large showed two columns. Opening a card showed its rarity, sign-in prompt and Wikipedia article link. | No horizontal page overflow was visible. The detail dialog fit; the article-link arrow wrapped to a second line. Large view was more legible at this width. |
+| 568 × 320 landscape catalog | The header, wrapped filter controls and top card rows fit the emulated viewport. | No obvious horizontal clipping in this snapshot; the rest of the page required vertical scrolling. |
+| Native colors | Dark Reader was temporarily disabled for visual inspection, then restored to its prior active state for this Preview. | App colors and card titles were readable without the extension overlay. No visual code change was made from this sample. |
 
-No app control was clicked that would create, send, purchase, or delete data.
-No new application defect was confirmed and no code fix was made in this
-continuation. The earlier bug fixes and test evidence remain listed in
+The browser console showed the deferred-install-banner warning and one 400
+“Failed to load resource” entry associated with the Preview root. Its Network
+request was unavailable by the time the Network panel was inspected. A reload
+captured 111 requests; filtering that capture for status 400 returned no
+matching request. Vercel runtime logs for this Preview had no error/fatal
+entries in the preceding 30 minutes. The 400 remains an untriaged,
+non-reproduced observation, not a confirmed application defect.
+
+No app control was used to create an account, send a message or offer, purchase,
+or delete data. No new application defect was confirmed and no code fix was
+made in this continuation. Earlier fixes and test evidence remain listed in
 [the main QA audit](qa-audit-2026-11-11.md).
 
 ## Coverage status
