@@ -5,7 +5,7 @@ import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse';
 import { getActiveSourceIndex } from './catalogue-source-index';
 import { assertSourceIndexTarget } from './source-index-import-guard';
 import type { ArticlePreview } from './catalogue-enrichment';
-import { hasCatalogueStorageHeadroom } from './catalogue-storage';
+import { CATALOGUE_GROWTH_BYTES_SQL, hasCatalogueStorageHeadroom } from './catalogue-storage';
 import { getEnvironmentCardProfiles } from './environment-card-profiles';
 import { persistProfile } from './wiki-card-resolver';
 import {
@@ -49,7 +49,8 @@ export interface EnrichmentTickResult {
   attempted: number;
   unavailable: number;
   updatedRows: number;
-  databaseBytes: number | null;
+  /** Size of the card and preview tables (what the storage guard measures). */
+  catalogueBytes: number | null;
   retryAt?: string;
 }
 
@@ -72,7 +73,7 @@ export async function runScheduledCatalogueEnrichment(
     attempted: 0,
     unavailable: 0,
     updatedRows: 0,
-    databaseBytes: null,
+    catalogueBytes: null,
   };
   if (process.env.CATALOGUE_ENRICHMENT_ENABLED === 'false')
     return { ...result, status: 'disabled' };
@@ -122,11 +123,9 @@ export async function runScheduledCatalogueEnrichment(
     return { ...result, status };
   }
   async function checkStorage(articles: number) {
-    const size = await client.query(
-      'SELECT SUM(pg_database_size(oid))::float8 AS bytes FROM pg_database WHERE NOT datistemplate',
-    );
-    result.databaseBytes = Number(size.rows[0]?.bytes);
-    return hasCatalogueStorageHeadroom(result.databaseBytes, articles);
+    const size = await client.query(CATALOGUE_GROWTH_BYTES_SQL);
+    result.catalogueBytes = Number(size.rows[0]?.bytes);
+    return hasCatalogueStorageHeadroom(result.catalogueBytes, articles);
   }
   async function saveCursor() {
     await client.query(

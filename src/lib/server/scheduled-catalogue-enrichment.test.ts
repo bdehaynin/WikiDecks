@@ -144,7 +144,7 @@ beforeEach(() => {
     }
     if (sql.startsWith('SELECT CASE WHEN daily_date'))
       return { rows: [{ daily_attempted: daily }], rowCount: 1 };
-    if (sql.includes('pg_database_size')) return { rows: [{ bytes }], rowCount: 1 };
+    if (sql.includes('pg_total_relation_size')) return { rows: [{ bytes }], rowCount: 1 };
     if (sql.startsWith('SELECT * FROM catalogue_browse_chunks')) return { rows: [{}], rowCount: 1 };
     if (sql.includes('"statsVersion">=2'))
       return { rows: known.map((wikiTitle) => ({ wikiTitle })), rowCount: known.length };

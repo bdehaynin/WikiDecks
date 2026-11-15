@@ -9,7 +9,10 @@ import { Client } from 'pg';
 import { z } from 'zod';
 import { RARITY_TIERS } from '../src/lib/scoring';
 import { assertSourceIndexTarget } from '../src/lib/server/source-index-import-guard';
-import { hasCatalogueStorageHeadroom } from '../src/lib/server/catalogue-storage';
+import {
+  CATALOGUE_GROWTH_BYTES_SQL,
+  hasCatalogueStorageHeadroom,
+} from '../src/lib/server/catalogue-storage';
 import {
   createWikimediaBatchClient,
   WikimediaBatchError,
@@ -137,9 +140,7 @@ async function main() {
       );
       const stored = new Set(known.rows.map((row) => row.page_id));
       const fresh = pending.filter((row) => !stored.has(row.pageId));
-      const size = await client.query(
-        'SELECT SUM(pg_database_size(oid))::float8 AS bytes FROM pg_database WHERE NOT datistemplate',
-      );
+      const size = await client.query(CATALOGUE_GROWTH_BYTES_SQL);
       if (!hasCatalogueStorageHeadroom(Number(size.rows[0]?.bytes), fresh.length))
         throw new Error('Catalog enrichment paused at the storage ceiling; checkpoint preserved.');
       const result = await wikipedia.enrich(fresh);
