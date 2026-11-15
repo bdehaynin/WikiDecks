@@ -6,9 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       max_articles:
-        description: 'Maximum articles this run (shared daily ceiling: 10000)'
+        description: 'Maximum articles this run (the shared daily ceiling still applies)'
         required: false
-        default: '10000'
+        default: '1000000'
+        type: string
+      minutes:
+        description: 'Minutes this run may import for (1-350)'
+        required: false
+        default: '55'
         type: string
 
 permissions:
@@ -22,7 +27,8 @@ jobs:
   enrich:
     if: github.ref == 'refs/heads/main' && github.repository == 'bdehaynin/WikiDecks' && vars.CATALOGUE_WORKER_ENABLED != 'false'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Five minutes of headroom over the import budget for checkout, install and shutdown.
+    timeout-minutes: ${{ fromJSON(inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '55') + 5 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,7 +53,22 @@ jobs:
           WIKIDECKS_SOURCE_INDEX_ENABLED: 'true'
           WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST: ep-blue-firefly-b4basz32.c-6.us-east-2.aws.neon.tech
           WIKIMEDIA_USER_AGENT: 'WikiDecks/1.0 (https://wiki-decks.com; scheduled catalog enrichment)'
-          MAX_ARTICLES: ${{ inputs.max_articles || '10000' }}
-          # Optional repository variable: storage ceiling for the card tables in MiB (unset = no ceiling).
+          MAX_ARTICLES: ${{ inputs.max_articles || '1000000' }}
+          MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '55' }}
+          # Optional repository variables. Unset means the default in the code applies.
+          # Storage ceiling for the card tables in MiB (default: no ceiling).
           CATALOGUE_MAX_MIB: ${{ vars.CATALOGUE_MAX_MIB }}
-        run: npx --no-install tsx scripts/run-catalogue-worker.ts --max-articles="$MAX_ARTICLES" --minutes=55
+          # Articles attempted per day across all runs (default 100000).
+          CATALOGUE_DAILY_LIMIT: ${{ vars.CATALOGUE_DAILY_LIMIT }}
+          # Pacing: gap between Wikipedia request starts in ms (default 350), concurrent
+          # Wikipedia requests (default and maximum 3), cards built in parallel (default 16),
+          # articles per batch (default 100).
+          CATALOGUE_WIKIPEDIA_INTERVAL_MS: ${{ vars.CATALOGUE_WIKIPEDIA_INTERVAL_MS }}
+          CATALOGUE_WIKIPEDIA_CONCURRENCY: ${{ vars.CATALOGUE_WIKIPEDIA_CONCURRENCY }}
+          CATALOGUE_PROFILE_CONCURRENCY: ${{ vars.CATALOGUE_PROFILE_CONCURRENCY }}
+          CATALOGUE_BATCH_SIZE: ${{ vars.CATALOGUE_BATCH_SIZE }}
+          # Set to "false" to use the REST summary for every card.
+          CATALOGUE_BATCH_SUMMARY: ${{ vars.CATALOGUE_BATCH_SUMMARY }}
+          # Share of index pageviews re-checked against the API (default 0.01).
+          CATALOGUE_VERIFY_PAGEVIEWS_SAMPLE: ${{ vars.CATALOGUE_VERIFY_PAGEVIEWS_SAMPLE }}
+        run: npx --no-install tsx scripts/run-catalogue-worker.ts --max-articles="$MAX_ARTICLES" --minutes="$MINUTES"

@@ -249,4 +249,32 @@ describe('persistProfile', () => {
     expect(upsertArgs.create.snippet).toBe('Ada Lovelace…');
     expect(upsertArgs.create.extract).toBe('Ada Lovelace…');
   });
+
+  it('uses file categories fetched for the whole batch instead of looking them up again', async () => {
+    mockedUpsert.mockResolvedValue(STORED_ROW as never);
+    mockedImageCategories.mockClear();
+    await persistProfile({ ...PROFILE, pageImageFileName: 'Ada-nude.jpg' } as never, {
+      fileCategories: ['Nude art', 'Marble sculptures'],
+    });
+    expect(mockedImageCategories).not.toHaveBeenCalled();
+    const upsertArgs = mockedUpsert.mock.calls.at(-1)?.[0] as unknown as {
+      create: { isSensitive: boolean };
+    };
+    expect(upsertArgs.create.isSensitive).toBe(true);
+  });
+
+  it('uses image categories carried on the profile when no batch result is passed', async () => {
+    mockedUpsert.mockResolvedValue(STORED_ROW as never);
+    mockedImageCategories.mockClear();
+    await persistProfile({
+      ...PROFILE,
+      pageImageFileName: 'Ada-nude.jpg',
+      imageFileCategories: ['Nude art', 'Marble sculptures'],
+    } as never);
+    expect(mockedImageCategories).not.toHaveBeenCalled();
+    const upsertArgs = mockedUpsert.mock.calls.at(-1)?.[0] as unknown as {
+      create: { isSensitive: boolean };
+    };
+    expect(upsertArgs.create.isSensitive).toBe(true);
+  });
 });

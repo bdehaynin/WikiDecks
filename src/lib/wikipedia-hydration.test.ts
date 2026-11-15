@@ -13,6 +13,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createWikipediaRequestBudget,
   getCardProfiles,
+  getFilePageCategoriesBatch,
+  getImageFileCategoriesForProfiles,
   getPageviewSummary,
   restLikeExtract,
   withWikipediaRequestBudget,
@@ -291,11 +293,39 @@ describe('bounded request concurrency', () => {
   });
 
   it('keeps request starts at least one interval apart', async () => {
-    const { startedAt } = await peakInFlight(3, 40);
-    const sorted = [...startedAt].sort((a, b) => a - b);
-    const gaps = sorted.slice(1).map((time, index) => time - sorted[index]!);
-    // Timers can fire a few ms early under load; the pacing must still be clearly applied.
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(30);
+    // Fake timers make the schedule exact; real timers fire late under load and blur the gaps.
+    vi.useFakeTimers();
+    try {
+      const startedAt: number[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          startedAt.push(Date.now());
+          await new Promise((resolve) => setTimeout(resolve, 60));
+          return jsonResponse({ items: [{ article: 'X', views: 1, timestamp: '2026090100' }] });
+        }),
+      );
+      const budget = createWikipediaRequestBudget({
+        deadline: Date.now() + 60_000,
+        maxRequests: 100,
+        minIntervalMs: 40,
+        concurrency: 3,
+      });
+      const tag = Math.random().toString(36).slice(2);
+      const all = withWikipediaRequestBudget(budget, () =>
+        Promise.all(
+          Array.from({ length: 8 }, (_, n) => getPageviewSummary(`Paced ${tag} ${n}`, window)),
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      await all;
+      const sorted = [...startedAt].sort((a, b) => a - b);
+      const gaps = sorted.slice(1).map((time, index) => time - sorted[index]!);
+      expect(sorted).toHaveLength(8);
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(40);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stops issuing requests once the request budget is spent', async () => {
@@ -472,33 +502,6 @@ describe('batched summaries', () => {
     expect(profile?.pageUrl).toBe('https://en.wikipedia.org/wiki/Batch%2C_Comma_Title');
   });
 
-  it.each([
-    ['an SVG original', `${full.replace('.jpg', '.svg')}`, 800],
-    ['a very wide original', full, 3000],
-  ])(
-    'uses the REST summary for %s, which REST serves as a rendered thumbnail',
-    async (_name, original, width) => {
-      const title = `Batch Heavy ${width} ${original.endsWith('.svg') ? 'svg' : 'raster'}`;
-      const requests = stubWikimedia([
-        {
-          title,
-          revid: 2011,
-          pageimage: 'Portrait.jpg',
-          thumbnail: art,
-          original,
-          originalWidth: width,
-          extract: intro,
-        },
-      ]);
-      await getCardProfiles([title], {
-        ...window,
-        batchSummary: true,
-        knownPageviews: new Map([[title, 10]]),
-      });
-      expect(requests).toContain('summary');
-    },
-  );
-
   it('uses the thumbnail as the full-size image when the page has no separate original', async () => {
     const requests = stubWikimedia([
       {
@@ -516,20 +519,6 @@ describe('batched summaries', () => {
     });
     expect(requests).not.toContain('summary');
     expect(profile?.imageUrl).toBe(art);
-  });
-
-  it('uses the REST summary when the page has no card-ready image', async () => {
-    const requests = stubWikimedia([
-      { title: 'Batch No Image', revid: 2004, extract: intro, description: 'No art' },
-    ]);
-    const [profile] = await getCardProfiles(['Batch No Image'], {
-      ...window,
-      batchSummary: true,
-      knownPageviews: new Map([['Batch No Image', 10]]),
-    });
-    expect(requests).toContain('summary');
-    expect(profile?.description).toBe('A description.');
-    expect(profile?.extract).toBe('An extract.');
   });
 
   it('uses the REST summary when the first paragraph is too short to trust', async () => {
@@ -563,5 +552,347 @@ describe('batched summaries', () => {
     });
     expect(profile).toBeNull();
     expect(requests).not.toContain('summary');
+  });
+});
+
+describe('batched summaries without the REST summary', () => {
+  const art =
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Portrait.jpg/330px-Portrait.jpg';
+  const full = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Portrait.jpg';
+  const intro = `Batch Person (born 1970) is a person who appears in tests. ${'More detail follows here. '.repeat(6)}`;
+
+  it('asks for any-licence page images only when building batched summaries', async () => {
+    const urls: string[] = [];
+    stubWikimedia([
+      { title: 'Licence On', revid: 3001 },
+      { title: 'Licence Off', revid: 3002 },
+    ]);
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      urls.push(String(input instanceof Request ? input.url : input));
+      return inner(input, init);
+    });
+    await getCardProfiles(['Licence On'], { ...window, batchSummary: true });
+    await getCardProfiles(['Licence Off'], { ...window, withSummary: false });
+    const metrics = urls
+      .filter((url) => url.includes('/w/api.php') && url.includes('revisions'))
+      .map((url) => new URL(url).searchParams);
+    expect(metrics.find((p) => p.get('titles') === 'Licence On')?.get('pilicense')).toBe('any');
+    expect(metrics.find((p) => p.get('titles') === 'Licence Off')?.get('pilicense')).toBeNull();
+  });
+
+  it.each([
+    ['an SVG original', full.replace('.jpg', '.svg'), 800],
+    ['a very wide original', full, 3000],
+  ])(
+    'uses the card-sized thumbnail as the full-size image for %s, with no REST request',
+    async (_name, original, width) => {
+      const title = `Thumb For ${width} ${original.endsWith('.svg') ? 'svg' : 'raster'}`;
+      const requests = stubWikimedia([
+        {
+          title,
+          revid: 3003,
+          pageimage: 'Portrait.jpg',
+          thumbnail: art,
+          original,
+          originalWidth: width,
+          extract: intro,
+        },
+      ]);
+      const [profile] = await getCardProfiles([title], {
+        ...window,
+        batchSummary: true,
+        knownPageviews: new Map([[title, 10]]),
+      });
+      expect(requests).not.toContain('summary');
+      expect(profile?.thumbnailUrl).toBe(art);
+      expect(profile?.imageUrl).toBe(art);
+    },
+  );
+
+  it('runs the file-list artwork fallback directly for a page with no lead image', async () => {
+    const requests = stubWikimedia([
+      { title: 'Imageless Batch', revid: 3004, extract: intro, description: 'No art' },
+    ]);
+    const [profile] = await getCardProfiles(['Imageless Batch'], {
+      ...window,
+      batchSummary: true,
+      knownPageviews: new Map([['Imageless Batch', 10]]),
+    });
+    expect(requests).not.toContain('summary');
+    expect(requests).not.toContain('pageimages-fallback');
+    expect(requests).toContain('file-artwork');
+    expect(profile?.description).toBe('No art');
+    expect(profile?.imageUrl).toBeNull();
+    expect(profile?.extract.startsWith('Batch Person is a person')).toBe(true);
+  });
+
+  it('fetches metrics for more than one request batch and keeps the input order', async () => {
+    const titles = Array.from(
+      { length: 45 },
+      (_, n) => `Many Titles ${String(n).padStart(2, '0')}`,
+    );
+    const requests = stubWikimedia(
+      titles.map((title, n) => ({
+        title,
+        revid: 4000 + n,
+        pageimage: 'Portrait.jpg',
+        thumbnail: art,
+        extract: intro,
+      })),
+    );
+    const profiles = await getCardProfiles(titles, {
+      ...window,
+      batchSummary: true,
+      profileConcurrency: 24,
+      knownPageviews: new Map(titles.map((title) => [title, 10])),
+    });
+    expect(requests.filter((request) => request === 'metrics')).toHaveLength(3);
+    expect(profiles.map((profile) => profile?.wikiTitle)).toEqual(titles);
+  });
+});
+
+describe('batched image file categories', () => {
+  type FilePage = { title: string; missing?: boolean; categories?: string[] };
+
+  /** Serves `prop=categories` for file pages per origin; `pages` may be split for continuation. */
+  function stubFilePages(options: {
+    commons: FilePage[][];
+    local?: FilePage[][];
+    failCommonsBatch?: boolean;
+  }) {
+    const calls: Array<{ origin: 'commons' | 'local'; titles: string[]; continued: boolean }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = new URL(String(input instanceof Request ? input.url : input));
+        const origin = url.hostname.startsWith('commons') ? 'commons' : 'local';
+        const titles = (url.searchParams.get('titles') ?? '').split('|');
+        const round = Number(url.searchParams.get('clcontinue') ?? 0);
+        calls.push({ origin, titles, continued: round > 0 });
+        if (origin === 'commons' && options.failCommonsBatch && titles.length > 1)
+          return jsonResponse({ error: { code: 'internal_api_error' } });
+        const rounds = (origin === 'commons' ? options.commons : (options.local ?? [[]])).map(
+          (pages) => pages.filter((page) => titles.includes(page.title)),
+        );
+        const pages = rounds[round] ?? [];
+        return jsonResponse({
+          ...(round + 1 < rounds.length ? { continue: { clcontinue: round + 1 } } : {}),
+          query: {
+            pages: pages.map((page) => ({
+              ns: 6,
+              title: page.title,
+              ...(page.missing ? { missing: true } : {}),
+              ...(page.categories
+                ? {
+                    categories: page.categories.map((name) => ({
+                      ns: 14,
+                      title: `Category:${name}`,
+                    })),
+                  }
+                : {}),
+            })),
+          },
+        });
+      }),
+    );
+    return calls;
+  }
+
+  it('screens a whole batch with one Commons request and one local request', async () => {
+    const calls = stubFilePages({
+      commons: [
+        [
+          { title: 'File:Batch A1.jpg', categories: ['Nude photographs', 'Portraits'] },
+          { title: 'File:Batch A2.jpg', categories: [] },
+          { title: 'File:Batch A3.jpg', missing: true },
+          { title: 'File:Batch A4.jpg', missing: true },
+        ],
+      ],
+      local: [
+        [
+          { title: 'File:Batch A3.jpg', categories: ['Fair use film posters'] },
+          { title: 'File:Batch A4.jpg', missing: true },
+        ],
+      ],
+    });
+    const result = await getFilePageCategoriesBatch([
+      'Batch A1.jpg',
+      'Batch A2.jpg',
+      'Batch A3.jpg',
+      'Batch A4.jpg',
+      'Batch A1.jpg',
+    ]);
+    expect(Object.fromEntries(result)).toEqual({
+      'Batch A1.jpg': ['Nude photographs', 'Portraits'],
+      'Batch A2.jpg': [],
+      'Batch A3.jpg': ['Fair use film posters'],
+      'Batch A4.jpg': [],
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toMatchObject({
+      origin: 'local',
+      titles: ['File:Batch A3.jpg', 'File:Batch A4.jpg'],
+    });
+  });
+
+  it('merges continued category pages so no file is judged on a partial list', async () => {
+    const calls = stubFilePages({
+      commons: [
+        [
+          { title: 'File:Batch B1.jpg', categories: ['Landscapes'] },
+          { title: 'File:Batch B2.jpg' },
+        ],
+        [
+          { title: 'File:Batch B1.jpg', categories: ['Featured pictures'] },
+          { title: 'File:Batch B2.jpg', categories: ['Erotic art'] },
+        ],
+      ],
+    });
+    const result = await getFilePageCategoriesBatch(['Batch B1.jpg', 'Batch B2.jpg']);
+    expect(result.get('Batch B1.jpg')).toEqual(['Landscapes', 'Featured pictures']);
+    expect(result.get('Batch B2.jpg')).toEqual(['Erotic art']);
+    expect(calls.map((call) => call.continued)).toEqual([false, true]);
+  });
+
+  it('falls back to one lookup per file when the batched request fails', async () => {
+    const calls = stubFilePages({
+      failCommonsBatch: true,
+      commons: [
+        [
+          { title: 'File:Batch C1.jpg', categories: ['Maps'] },
+          { title: 'File:Batch C2.jpg', categories: ['Nude photographs'] },
+        ],
+      ],
+    });
+    const result = await getFilePageCategoriesBatch(['Batch C1.jpg', 'Batch C2.jpg']);
+    expect(result.get('Batch C1.jpg')).toEqual(['Maps']);
+    expect(result.get('Batch C2.jpg')).toEqual(['Nude photographs']);
+    expect(calls.filter((call) => call.titles.length === 1)).toHaveLength(2);
+  });
+
+  it('rethrows a spent request budget instead of reporting unscreened images as clean', async () => {
+    stubFilePages({ commons: [[{ title: 'File:Batch D1.jpg', categories: ['Maps'] }]] });
+    const budget = createWikipediaRequestBudget({
+      deadline: Date.now() + 60_000,
+      maxRequests: 0,
+      minIntervalMs: 1,
+      concurrency: 3,
+    });
+    await expect(
+      withWikipediaRequestBudget(budget, () => getFilePageCategoriesBatch(['Batch D1.jpg'])),
+    ).rejects.toThrow(/budget/i);
+  });
+
+  it('aligns categories with profiles and skips overrides and imageless cards', async () => {
+    const calls = stubFilePages({
+      commons: [[{ title: 'File:Batch E1.jpg', categories: ['Portraits'] }]],
+    });
+    const result = await getImageFileCategoriesForProfiles([
+      { pageImageFileName: null, isCustomArtwork: false },
+      { pageImageFileName: 'Batch E1.jpg', isCustomArtwork: false },
+      { pageImageFileName: 'Batch E-override.jpg', isCustomArtwork: true },
+    ]);
+    expect(result).toEqual([[], ['Portraits'], []]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.titles).toEqual(['File:Batch E1.jpg']);
+  });
+});
+
+describe('streamed batches', () => {
+  const art =
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Portrait.jpg/330px-Portrait.jpg';
+  const intro = `Stream Person (born 1970) is a person who appears in tests. ${'More detail follows here. '.repeat(6)}`;
+
+  it('attaches screened image categories to each card when asked', async () => {
+    const titles = Array.from({ length: 25 }, (_, n) => `Screened ${String(n).padStart(2, '0')}`);
+    const fileCalls: string[][] = [];
+    stubWikimedia(
+      titles.map((title, n) => ({
+        title,
+        revid: 6000 + n,
+        pageimage: `Screened_${n}.jpg`,
+        thumbnail: art.replace('Portrait', `Screened_${n}`),
+        extract: intro,
+      })),
+    );
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.searchParams.get('prop') === 'categories') {
+        const wanted = (url.searchParams.get('titles') ?? '').split('|');
+        fileCalls.push(wanted);
+        return Promise.resolve(
+          jsonResponse({
+            query: {
+              pages: wanted.map((title) => ({
+                ns: 6,
+                title,
+                categories: [{ ns: 14, title: `Category:About ${title}` }],
+              })),
+            },
+          }),
+        );
+      }
+      return inner(input, init);
+    });
+    const profiles = await getCardProfiles(titles, {
+      ...window,
+      batchSummary: true,
+      withImageFileCategories: true,
+      knownPageviews: new Map(titles.map((title) => [title, 10])),
+    });
+    expect(profiles.map((profile) => profile?.imageFileCategories)).toEqual(
+      titles.map((_, n) => [`About File:Screened ${n}.jpg`]),
+    );
+    // One screening request per metrics batch (20 + 5 titles), not one per card.
+    expect(fileCalls.map((call) => call.length).sort((a, b) => a - b)).toEqual([5, 20]);
+  });
+
+  it('leaves cards unscreened unless asked', async () => {
+    stubWikimedia([{ title: 'Unscreened Card', revid: 6100, thumbnail: art, extract: intro }]);
+    const [profile] = await getCardProfiles(['Unscreened Card'], { ...window, batchSummary: true });
+    expect(profile).not.toHaveProperty('imageFileCategories');
+  });
+
+  it('stops the batch when the request budget runs out instead of returning half-built cards', async () => {
+    stubWikimedia([{ title: 'Budget Cut Card', revid: 6200, extract: 'Too short.' }]);
+    // One request is allowed: the metrics batch. The REST summary this short lead needs is not.
+    const budget = createWikipediaRequestBudget({
+      deadline: Date.now() + 60_000,
+      maxRequests: 1,
+      minIntervalMs: 1,
+      concurrency: 3,
+    });
+    await expect(
+      withWikipediaRequestBudget(budget, () =>
+        getCardProfiles(['Budget Cut Card'], {
+          ...window,
+          batchSummary: true,
+          knownPageviews: new Map([['Budget Cut Card', 10]]),
+        }),
+      ),
+    ).rejects.toThrow(/budget/i);
+  });
+
+  it('rejects when a whole metrics batch is missing, after in-flight work settles', async () => {
+    stubWikimedia([{ title: 'Present Batch Card', revid: 6300, thumbnail: art, extract: intro }]);
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      const titles = url.searchParams.get('titles') ?? '';
+      if (url.pathname.includes('/w/api.php') && titles.includes('Ghost Title'))
+        return Promise.resolve(
+          jsonResponse({
+            query: { pages: titles.split('|').map((title) => ({ title, missing: true })) },
+          }),
+        );
+      return inner(input, init);
+    });
+    const titles = [
+      ...Array.from({ length: 20 }, () => 'Present Batch Card'),
+      ...Array.from({ length: 3 }, (_, n) => `Ghost Title ${n}`),
+    ];
+    await expect(getCardProfiles(titles, { ...window, batchSummary: true })).rejects.toThrow();
   });
 });
