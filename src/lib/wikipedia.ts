@@ -1057,9 +1057,121 @@ async function fetchFileCategories(base: string, title: string): Promise<string[
     return (page.categories ?? [])
       .map((category) => category.title.replace(/^Category:/i, '').trim())
       .filter(Boolean);
-  } catch {
+  } catch (error) {
+    // A spent import budget is not "no categories": let the scheduled import pause instead.
+    if (error instanceof WikipediaBudgetExceededError) throw error;
     return [];
   }
+}
+
+/** File pages per batched category request; keeps most batches under the 500-category page. */
+const FILE_CATEGORY_BATCH_SIZE = 20;
+/** Continuation pages followed before a batch falls back to one lookup per file. */
+const MAX_FILE_CATEGORY_ROUNDS = 6;
+
+/**
+ * Categories for many file pages on one wiki in a single (continued) request. A value of
+ * `null` means "no such file page here", exactly like `fetchFileCategories`. Returns `null`
+ * for the whole batch when it could not be completed, so the caller can fall back to the
+ * per-file lookup and never screen an image on a partial category list.
+ */
+async function fetchFileCategoriesBatch(
+  base: string,
+  titles: readonly string[],
+): Promise<Map<string, string[] | null> | null> {
+  const params = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    formatversion: '2',
+    prop: 'categories',
+    titles: titles.join('|'),
+    cllimit: 'max',
+  });
+  const categories = new Map<string, string[]>();
+  const missing = new Set<string>();
+  const resolution = new Map<string, string>();
+  let continuation: Record<string, string | number> | undefined;
+  for (let round = 0; round <= MAX_FILE_CATEGORY_ROUNDS; round += 1) {
+    const query = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(continuation ?? {})) query.set(key, String(value));
+    const data = await fetchJson(`${base}/w/api.php?${query.toString()}`, actionQuerySchema);
+    if (data.error) return null;
+    for (const entry of data.query?.normalized ?? []) resolution.set(entry.from, entry.to);
+    for (const page of data.query?.pages ?? []) {
+      if (page.missing !== undefined || page.invalid !== undefined) {
+        missing.add(page.title);
+        continue;
+      }
+      const names = categories.get(page.title) ?? [];
+      for (const category of page.categories ?? []) {
+        const name = category.title.replace(/^Category:/i, '').trim();
+        if (name) names.push(name);
+      }
+      categories.set(page.title, names);
+    }
+    continuation = data.continue;
+    if (!continuation) {
+      const result = new Map<string, string[] | null>();
+      for (const title of titles) {
+        const resolved = resolution.get(title) ?? title;
+        result.set(title, missing.has(resolved) ? null : (categories.get(resolved) ?? null));
+      }
+      return result;
+    }
+  }
+  return null;
+}
+
+/**
+ * `getFilePageCategories` for many files at once: Commons first, then the local wiki for the
+ * files Commons does not have, about two requests per 20 files instead of one or two per
+ * file. Same results and the same degradation (`[]` on failure) as the single lookup; only a
+ * spent request budget is rethrown, so a scheduled import pauses rather than storing cards
+ * whose images were never screened.
+ */
+export async function getFilePageCategoriesBatch(
+  fileNames: readonly string[],
+): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>();
+  const unique = [...new Set(fileNames.filter((name) => name.length > 0))];
+  const toTitle = (name: string) => (name.startsWith('File:') ? name : `File:${name}`);
+
+  async function lookup(base: string, names: readonly string[]) {
+    try {
+      const batched = await fetchFileCategoriesBatch(base, names.map(toTitle));
+      if (batched) return new Map(names.map((name) => [name, batched.get(toTitle(name)) ?? null]));
+    } catch (error) {
+      if (error instanceof WikipediaBudgetExceededError) throw error;
+    }
+    // Incomplete or failed batch: the proven per-file path decides each file.
+    const single = new Map<string, string[] | null>();
+    for (const name of names) single.set(name, await fetchFileCategories(base, toTitle(name)));
+    return single;
+  }
+
+  await mapWithConcurrency(chunk(unique, FILE_CATEGORY_BATCH_SIZE), 3, async (names) => {
+    const fromCommons = await lookup(config.commonsOrigin, names);
+    const absent = names.filter((name) => fromCommons.get(name) === null);
+    const fromLocal = absent.length ? await lookup(config.wikipediaOrigin, absent) : new Map();
+    for (const name of names) result.set(name, fromCommons.get(name) ?? fromLocal.get(name) ?? []);
+  });
+  return result;
+}
+
+/**
+ * `getImageFileCategories` for a batch of profiles, aligned with the input order. Profiles
+ * with a legal artwork override or no page image get `[]`, as in the single lookup.
+ */
+export async function getImageFileCategoriesForProfiles(
+  profiles: ReadonlyArray<{ pageImageFileName: string | null; isCustomArtwork: boolean }>,
+): Promise<string[][]> {
+  const names = profiles.map((profile) =>
+    profile.isCustomArtwork || !profile.pageImageFileName ? null : profile.pageImageFileName,
+  );
+  const categories = await getFilePageCategoriesBatch(
+    names.filter((name): name is string => name !== null),
+  );
+  return names.map((name) => (name === null ? [] : (categories.get(name) ?? [])));
 }
 
 /**
@@ -1329,6 +1441,10 @@ async function requestActionApi(
     // Batched summaries need the card-sized thumbnail the REST summary returns; otherwise the
     // 1000px artwork-fallback size.
     pithumbsize: options.includeSummary ? '330' : '1000',
+    // The REST summary's lead image includes non-free files (posters, logos); PageImages
+    // only returns those when asked. Measured on 199 articles: with `any`, the batched
+    // thumbnail equals the REST lead image wherever the REST summary has one.
+    ...(options.includeSummary ? { pilicense: 'any' } : {}),
     // Namespace 0 only: these are the article-to-article wikilinks, which is
     // retained article-link metadata. Excludes categories/files.
     plnamespace: '0',
@@ -1481,7 +1597,7 @@ export async function getArticleMetrics(
 
   const results = new Map<string, ArticleMetrics>();
 
-  for (const batch of chunk(usable, ACTION_QUERY_BATCH_SIZE)) {
+  await mapWithConcurrency(chunk(usable, ACTION_QUERY_BATCH_SIZE), 3, async (batch) => {
     const response = (await requestActionApi(batch, {
       followContinuation: options.followContinuation ?? true,
       includeContent: options.includeContent ?? true,
@@ -1523,7 +1639,7 @@ export async function getArticleMetrics(
       const metrics = metricsByTitle.get(canonical);
       if (metrics) results.set(original, { ...metrics, requestedTitle: original });
     }
-  }
+  });
 
   return results;
 }
@@ -1789,8 +1905,9 @@ const UNIT_CONVERSION =
 const PRONUNCIATION = /[ɐ-˿]|^\[/;
 /**
  * The REST summary serves SVGs and very large originals as rendered thumbnails
- * (`1920px-…`, `960px-….svg.png`); `pageimages` returns the raw file. Those are left to the
- * REST summary so card art does not change weight or format.
+ * (`1920px-…`, `960px-….svg.png`); `pageimages` returns the raw file. For those the batched
+ * summary uses the card-sized thumbnail as the full-size URL too, so a card never points at a
+ * raw SVG or a multi-megabyte original.
  */
 const MAX_RAW_ORIGINAL_WIDTH = 1920;
 
@@ -1846,32 +1963,43 @@ export function restLikeExtract(intro: string): string | null {
 
 /**
  * A summary built from the batched Action API fields, or null when the REST summary should
- * decide instead: no card-ready lead image (REST often has one PageImages lacks, and owns the
- * artwork fallback chain) or an extract too short to trust. Disambiguation pages are returned
- * as such so they are rejected exactly like the REST summary rejects them.
+ * decide instead (an extract too short to trust). Disambiguation pages are returned as such
+ * so they are rejected exactly like the REST summary rejects them.
+ *
+ * Artwork follows the REST summary's rules without calling it: the any-licence PageImages
+ * thumbnail is the REST lead image, and when a page has none the REST summary has none
+ * either, so the same file-list fallback runs directly.
  */
-function summaryFromBatch(metrics: ArticleMetrics): ArticleSummary | null {
+async function summaryFromBatch(metrics: ArticleMetrics): Promise<ArticleSummary | null> {
   const batch = metrics.batchedSummary;
   if (!batch) return null;
   const title = metrics.wikiTitle;
-  const thumbnailUrl =
-    batch.thumbnailUrl && isArticleImage(batch.thumbnailUrl) ? batch.thumbnailUrl : null;
   const extract = restLikeExtract(batch.intro);
-  if (!batch.isDisambiguation && (thumbnailUrl === null || extract === null)) return null;
-  const rawOriginal =
-    batch.originalUrl && isArticleImage(batch.originalUrl) ? batch.originalUrl : null;
-  if (
-    !batch.isDisambiguation &&
-    rawOriginal &&
-    (/\.svg(?:\?|$)/i.test(rawOriginal) ||
-      batch.originalWidth === null ||
-      batch.originalWidth > MAX_RAW_ORIGINAL_WIDTH)
-  )
-    return null;
-  // Same tracking parameter the REST summary puts on its full-size URL.
-  const imageUrl = rawOriginal
-    ? rawOriginal.replace('utm_content=original', 'utm_content=thumbnail_unscaled')
-    : thumbnailUrl;
+  if (!batch.isDisambiguation && extract === null) return null;
+
+  let thumbnailUrl =
+    batch.thumbnailUrl && isArticleImage(batch.thumbnailUrl) ? batch.thumbnailUrl : null;
+  let imageUrl: string | null = null;
+  let imageFileName: string | null = null;
+  if (thumbnailUrl) {
+    const rawOriginal =
+      batch.originalUrl && isArticleImage(batch.originalUrl) ? batch.originalUrl : null;
+    const cardSized =
+      rawOriginal !== null &&
+      !/\.svg(?:\?|$)/i.test(rawOriginal) &&
+      batch.originalWidth !== null &&
+      batch.originalWidth <= MAX_RAW_ORIGINAL_WIDTH;
+    // Same tracking parameter the REST summary puts on its full-size URL.
+    imageUrl = cardSized
+      ? rawOriginal.replace('utm_content=original', 'utm_content=thumbnail_unscaled')
+      : thumbnailUrl;
+    imageFileName = articleImageFileName(thumbnailUrl);
+  } else if (!batch.isDisambiguation) {
+    const fallback = await getArticleFileArtwork(title);
+    thumbnailUrl = fallback?.url ?? null;
+    imageUrl = fallback?.url ?? null;
+    imageFileName = fallback?.fileName ?? null;
+  }
   return {
     title,
     displayTitle: toPlainText(batch.displayTitle ?? title),
@@ -1879,11 +2007,7 @@ function summaryFromBatch(metrics: ArticleMetrics): ArticleSummary | null {
     extract: extract ?? '',
     thumbnailUrl,
     imageUrl,
-    imageFileName: thumbnailUrl
-      ? articleImageFileName(thumbnailUrl)
-      : imageUrl
-        ? articleImageFileName(imageUrl)
-        : null,
+    imageFileName,
     pageUrl: `https://en.wikipedia.org/wiki/${encodeTitlePath(title)}`,
     wikibaseItem: metrics.wikibaseItem,
     type: batch.isDisambiguation ? 'disambiguation' : 'standard',
@@ -1909,7 +2033,7 @@ async function composeCardProfile(
   const withSummary = options.withSummary ?? true;
 
   const prefetchedArtwork = prefetchedArtworkFor(metrics);
-  const batchedSummary = options.batchSummary ? summaryFromBatch(metrics) : null;
+  const batchedSummary = options.batchSummary ? await summaryFromBatch(metrics) : null;
   const indexViews =
     options.knownPageviews?.get(metrics.requestedTitle) ?? options.knownPageviews?.get(canonical);
 
@@ -2039,7 +2163,7 @@ export async function getCardProfiles(
     followContinuation: true,
     includeSummary: Boolean(options.batchSummary) && (options.withSummary ?? true),
   });
-  const concurrency = Math.min(16, Math.max(1, Math.floor(options.profileConcurrency ?? 4)));
+  const concurrency = Math.min(24, Math.max(1, Math.floor(options.profileConcurrency ?? 4)));
 
   return mapWithConcurrency(normalized, concurrency, async (requested) => {
     const metrics = metricsMap.get(requested);

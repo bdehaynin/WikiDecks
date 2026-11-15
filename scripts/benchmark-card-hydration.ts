@@ -5,7 +5,12 @@
  *
  *   npx tsx scripts/benchmark-card-hydration.ts --titles=titles.json [--batch=20]
  *     [--interval-ms=150] [--concurrency=1] [--views=baseline-profiles.json]
- *     [--batch-summary] [--profile-concurrency=4] [--out=profiles.json]
+ *     [--batch-summary] [--profile-concurrency=4] [--screen=batch|single|both]
+ *     [--out=profiles.json]
+ *
+ * `--screen` also fetches the image file categories used for the sensitivity check, the way
+ * the scheduled worker does per batch (`batch`), the way a single card does (`single`), or
+ * both, reporting any card where the two disagree.
  *
  * `--views` reads the `pageviews` of a previous run's `--out` file and passes them as
  * index-supplied pageviews, which is what the scheduled worker does with source-index rows.
@@ -18,6 +23,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import {
   createWikipediaRequestBudget,
   getCardProfiles,
+  getImageFileCategories,
+  getImageFileCategoriesForProfiles,
   normalizeTitle,
   withWikipediaRequestBudget,
 } from '../src/lib/wikipedia';
@@ -28,12 +35,13 @@ const arg = (name: string) =>
 const titlesPath = arg('titles');
 if (!titlesPath) throw new Error('Pass --titles=<file.json> (a JSON array of titles).');
 const titles: string[] = JSON.parse(readFileSync(titlesPath, 'utf8'));
-const batchSize = Math.max(1, Math.min(20, Number(arg('batch') ?? 20)));
+const batchSize = Math.max(1, Math.min(200, Number(arg('batch') ?? 20)));
 const intervalMs = Math.max(0, Number(arg('interval-ms') ?? 150));
 const concurrency = Math.max(1, Math.min(3, Number(arg('concurrency') ?? 1)));
 const viewsPath = arg('views');
 const batchSummary = process.argv.includes('--batch-summary');
-const profileConcurrency = Math.max(1, Math.min(16, Number(arg('profile-concurrency') ?? 4)));
+const profileConcurrency = Math.max(1, Math.min(24, Number(arg('profile-concurrency') ?? 4)));
+const screen = arg('screen');
 const knownPageviews = viewsPath
   ? new Map<string, number>(
       (
@@ -56,6 +64,7 @@ function classify(url: string): string {
   if (url.includes('/w/api.php')) {
     const params = new URL(url).searchParams;
     const prop = params.get('prop') ?? '';
+    if (prop === 'categories') return 'file-categories (image screening)';
     if (prop.includes('revisions') && prop.includes('categories')) return 'action-metrics-batch';
     if (prop.includes('categories') || prop.includes('links')) return 'action-metrics-continuation';
     if (prop.includes('pageimages') && !prop.includes('revisions'))
@@ -89,6 +98,7 @@ async function main() {
   const fingerprints: unknown[] = [];
   let cards = 0;
   let unavailable = 0;
+  let screeningMismatches = 0;
   const started = Date.now();
   for (let i = 0; i < titles.length; i += batchSize) {
     const batch = titles.slice(i, i + batchSize);
@@ -105,6 +115,27 @@ async function main() {
         qualityRetries: Number(arg('quality-retries') ?? 0),
         ...(knownPageviews ? { knownPageviews } : {}),
       }),
+    );
+    const available = profiles.filter((profile) => profile !== null);
+    const sorted = (list: readonly string[]) => [...list].sort();
+    const batched =
+      screen === 'batch' || screen === 'both'
+        ? await withWikipediaRequestBudget(budget, () =>
+            getImageFileCategoriesForProfiles(available),
+          )
+        : null;
+    const single: string[][] | null = screen === 'single' || screen === 'both' ? [] : null;
+    if (single) for (const profile of available) single.push(await getImageFileCategories(profile));
+    if (batched && single)
+      available.forEach((profile, n) => {
+        if (JSON.stringify(sorted(batched[n]!)) !== JSON.stringify(sorted(single[n]!))) {
+          screeningMismatches += 1;
+          process.stderr.write(`screening mismatch: ${profile.wikiTitle}
+`);
+        }
+      });
+    const screened = new Map(
+      available.map((profile, n) => [profile, (batched ?? single)?.[n] ?? null]),
     );
     profiles.forEach((profile, position) => {
       if (!profile) {
@@ -131,6 +162,7 @@ async function main() {
         rarity: profile.rarity,
         categoryCount: profile.categories.length,
         degraded: profile.degraded,
+        ...(screened.get(profile) ? { fileCategories: sorted(screened.get(profile)!) } : {}),
       });
     });
   }
@@ -154,6 +186,8 @@ async function main() {
     indexSuppliedPageviews: Boolean(knownPageviews),
     batchSummary,
     profileConcurrency,
+    batchSize,
+    ...(screen ? { screen, screeningMismatches } : {}),
     wallSeconds: +seconds.toFixed(1),
     cardsPerSecond: +(cards / seconds).toFixed(2),
     throttledRequests: throttled,

@@ -116,7 +116,14 @@ function toResolvedCard(row: {
  * one title at a time through `getOrCreateWikiCard`, which would repeat the
  * metrics fetch `getCardProfiles` already batches.
  */
-export async function persistProfile(profile: CardProfile) {
+export async function persistProfile(
+  profile: CardProfile,
+  /**
+   * Image file categories already fetched for this profile (bulk imports look them up for a
+   * whole batch in one request). Omitted: looked up here, one request per card.
+   */
+  prefetched: { fileCategories?: readonly string[] } = {},
+) {
   const description = profile.description.trim();
   const articleLead = profile.extract.trim().replace(/\s+/g, ' ');
   const fallbackSummary =
@@ -127,7 +134,7 @@ export async function persistProfile(profile: CardProfile) {
   // Article metadata judges the topic, the image's file-page categories
   // judge the picture actually shown: either source flags the card. The
   // file lookup degrades to [] on failure and never blocks the mint.
-  const fileCategories = await getImageFileCategories(profile);
+  const fileCategories = prefetched.fileCategories ?? (await getImageFileCategories(profile));
   const isSensitive = isSensitiveArticle({
     wikiTitle: profile.wikiTitle,
     description: snippet,

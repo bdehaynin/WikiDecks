@@ -10,6 +10,7 @@ vi.mock('./wiki-card-resolver', () => ({ persistProfile: vi.fn() }));
 vi.mock('@/lib/wikipedia', () => ({
   WikipediaBudgetExceededError: class WikipediaBudgetExceededError extends Error {},
   normalizeTitle: (title: string) => title,
+  getImageFileCategoriesForProfiles: vi.fn(async (profiles: unknown[]) => profiles.map(() => [])),
   createWikipediaRequestBudget: vi.fn((options) => ({ ...options, requests: 0 })),
   withWikipediaRequestBudget: vi.fn((_budget, operation) => operation()),
 }));
@@ -44,7 +45,8 @@ let bytes: number,
   known: string[],
   incomplete: string[],
   existingTitles: string[],
-  failCommit: boolean;
+  failCommit: boolean,
+  nameChunks: unknown[];
 const query = vi.fn();
 const end = vi.fn(async () => {});
 const client = { connect: vi.fn(async () => {}), query, end } as unknown as Client;
@@ -73,6 +75,7 @@ beforeEach(() => {
   incomplete = [];
   existingTitles = [];
   failCommit = false;
+  nameChunks = [];
   vi.mocked(getActiveSourceIndex).mockResolvedValue({ id: snapshot } as never);
   vi.mocked(decodeBrowseChunk).mockReturnValue([
     ['001', 1, 'First', 100, 1000],
@@ -142,6 +145,7 @@ beforeEach(() => {
       };
     if (sql.includes('FROM collection_set_state'))
       return { rows: [{ active_snapshot_id: 'b'.repeat(32) }], rowCount: 1 };
+    if (sql.includes("chunk.sort='name'")) return { rows: nameChunks, rowCount: nameChunks.length };
     if (sql.startsWith('SELECT DISTINCT member.wiki_title')) {
       const after = args[1] as string | null;
       const rows = setMembers.filter(
@@ -365,4 +369,132 @@ it('can fall back to REST summaries and tune profile concurrency through the env
     ['Second'],
     expect.objectContaining({ batchSummary: false, profileConcurrency: 6 }),
   );
+});
+
+it('screens a batch of images in one step and hands the result to each save', async () => {
+  const imageCategories = vi.fn(async (items: readonly CardProfile[]) =>
+    items.map(() => ['Nude photographs']),
+  );
+  await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    imageCategories,
+    maxArticles: 1,
+  });
+  expect(imageCategories).toHaveBeenCalledTimes(1);
+  expect(persist).toHaveBeenCalledWith(expect.objectContaining({ wikiTitle: 'Second' }), {
+    fileCategories: ['Nude photographs'],
+  });
+});
+it('pauses without saving when the request budget runs out during image screening', async () => {
+  const imageCategories = vi.fn(async () => {
+    throw new WikipediaBudgetExceededError();
+  });
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    imageCategories,
+    maxArticles: 1,
+  });
+  expect(result.status).toBe('budget');
+  expect(persist).not.toHaveBeenCalled();
+  expect(query.mock.calls.some(([sql]) => String(sql).includes('processed=processed+'))).toBe(
+    false,
+  );
+});
+it('takes pageviews for set members from the index when it holds them', async () => {
+  backfillDone = false;
+  setMembers = ['Second'];
+  nameChunks = [{}];
+  const result = await run();
+  expect(profiles).toHaveBeenCalledWith(
+    ['Second'],
+    expect.objectContaining({ knownPageviews: new Map([['Second', 200]]) }),
+  );
+  expect(result.pageviewsFromIndex).toBe(1);
+});
+it('leaves pageviews to the API when the titles are too scattered across the index', async () => {
+  backfillDone = false;
+  setMembers = ['Second'];
+  nameChunks = Array.from({ length: 81 }, () => ({}));
+  await run();
+  expect(profiles.mock.calls[0]?.[1]).not.toHaveProperty('knownPageviews');
+});
+it('imports larger batches when CATALOGUE_BATCH_SIZE asks for them', async () => {
+  vi.stubEnv('CATALOGUE_BATCH_SIZE', '25');
+  setMembers = Array.from({ length: 30 }, (_, n) => `Member ${String(n).padStart(2, '0')}`);
+  await runScheduledCatalogueEnrichment({ client, profiles, persist, maxArticles: 25 });
+  expect(profiles.mock.calls[0]?.[0]).toHaveLength(25);
+  expect(persist).toHaveBeenCalledTimes(25);
+});
+it('retries a batch after a transient upstream failure instead of ending the run', async () => {
+  profiles
+    .mockRejectedValueOnce(new Error('upstream hiccup'))
+    .mockImplementation(async (titles: string[]) =>
+      titles.map((title) => ({ ...({} as CardProfile), wikiTitle: title })),
+    );
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 1,
+    batchRetryDelaysMs: [0, 0],
+  });
+  expect(result).toMatchObject({ newRows: 1, batchRetries: 1, status: 'budget' });
+  expect(daily).toBe(1);
+});
+it('does not retry on the Vercel path, which has only minutes to spend', async () => {
+  profiles.mockRejectedValue(new Error('upstream unavailable'));
+  expect((await run()).status).toBe('backoff');
+  expect(profiles).toHaveBeenCalledTimes(1);
+});
+it('stops without saving when the quality service fails for much of a batch', async () => {
+  setMembers = Array.from({ length: 12 }, (_, n) => `Member ${String(n).padStart(2, '0')}`);
+  profiles.mockImplementation(async (titles: string[]) =>
+    titles.map((title, n) => ({
+      ...({} as CardProfile),
+      wikiTitle: title,
+      degraded: n < 6 ? ['quality'] : [],
+    })),
+  );
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 12,
+  });
+  expect(result).toMatchObject({ status: 'backoff', stoppedReason: 'quality-service', newRows: 0 });
+  expect(result.retryAt).toBeDefined();
+  expect(persist).not.toHaveBeenCalled();
+  expect(query.mock.calls.some(([sql]) => String(sql).includes('processed=processed+'))).toBe(
+    false,
+  );
+});
+it('still saves a batch with only a few fallback quality scores and reports them', async () => {
+  setMembers = Array.from({ length: 12 }, (_, n) => `Member ${String(n).padStart(2, '0')}`);
+  profiles.mockImplementation(async (titles: string[]) =>
+    titles.map((title, n) => ({
+      ...({} as CardProfile),
+      wikiTitle: title,
+      degraded: n < 2 ? ['quality'] : [],
+    })),
+  );
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 12,
+  });
+  expect(result).toMatchObject({ newRows: 12, qualityFallbacks: 2 });
+});
+it('reports where the run spent its time', async () => {
+  const result = await run();
+  expect(result.timings).toEqual({
+    selectMs: expect.any(Number),
+    wikipediaMs: expect.any(Number),
+    persistMs: expect.any(Number),
+    commitMs: expect.any(Number),
+  });
 });
