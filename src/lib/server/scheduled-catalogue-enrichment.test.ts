@@ -523,3 +523,136 @@ it('uses image categories the profiles already carry and fetches none again', as
     fileCategories: ['Erotic art'],
   });
 });
+
+/** Committed cursors, in commit order: [index cursor, incomplete title, set title, count]. */
+function commits() {
+  return query.mock.calls
+    .filter(([sql]) => String(sql).includes('processed=processed+'))
+    .map(([, args]) => (args as unknown[]).slice(2, 6));
+}
+function members(count: number) {
+  return Array.from({ length: count }, (_, n) => `M${String(n).padStart(2, '0')}`);
+}
+const asProfiles = async (titles: string[]) =>
+  titles.map((title) => ({ ...({} as CardProfile), wikiTitle: title }));
+
+it('fetches the next batch while the current one is being saved', async () => {
+  vi.stubEnv('CATALOGUE_BATCH_SIZE', '2');
+  vi.stubEnv('CATALOGUE_PIPELINE_BATCHES', '3');
+  setMembers = members(6);
+  profiles.mockImplementation(asProfiles);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  persist.mockImplementation(async (profile: CardProfile) => {
+    if (profile.wikiTitle === 'M00') await gate;
+    return { id: profile.wikiTitle, wikiTitle: profile.wikiTitle, isSensitive: false };
+  });
+  const running = runScheduledCatalogueEnrichment({ client, profiles, persist, maxArticles: 6 });
+  // The first save is blocked, yet the second batch's fetch has already started.
+  await vi.waitFor(() => expect(profiles).toHaveBeenCalledTimes(2));
+  expect(profiles.mock.calls[1]?.[0]).toEqual(['M02', 'M03']);
+  expect(commits()).toHaveLength(0);
+  release();
+  const result = await running;
+  expect(result).toMatchObject({ newRows: 6, attempted: 6, status: 'budget' });
+  expect(profiles.mock.calls.map(([titles]) => titles)).toEqual([
+    ['M00', 'M01'],
+    ['M02', 'M03'],
+    ['M04', 'M05'],
+  ]);
+  expect(persist.mock.calls.map(([profile]) => profile.wikiTitle)).toEqual(members(6));
+  // One quota reservation for the window; one commit per batch, each with its own cursor.
+  expect(daily).toBe(6);
+  expect(commits()).toEqual([
+    [null, null, 'M01', 2],
+    [null, null, 'M03', 2],
+    [null, null, 'M05', 2],
+  ]);
+});
+it('commits index batches in order, each with the key of its own last article', async () => {
+  vi.stubEnv('CATALOGUE_BATCH_SIZE', '1');
+  vi.stubEnv('CATALOGUE_PIPELINE_BATCHES', '2');
+  profiles.mockImplementation(asProfiles);
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 2,
+  });
+  expect(result).toMatchObject({ newRows: 2, attempted: 2 });
+  expect(profiles.mock.calls.map(([titles]) => titles)).toEqual([['Second'], ['First']]);
+  expect(commits()).toEqual([
+    ['002', null, null, 1],
+    ['001', null, null, 1],
+  ]);
+});
+it('keeps the batches already stored when a later fetch in the window fails', async () => {
+  vi.stubEnv('CATALOGUE_BATCH_SIZE', '2');
+  vi.stubEnv('CATALOGUE_PIPELINE_BATCHES', '3');
+  setMembers = members(6);
+  profiles
+    .mockImplementationOnce(asProfiles)
+    .mockRejectedValueOnce(new Error('upstream unavailable'));
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 6,
+  });
+  expect(result).toMatchObject({ status: 'backoff', newRows: 2 });
+  // The cursor stops after the stored batch, so the failed and unfetched ones are retried.
+  expect(commits()).toEqual([[null, null, 'M01', 2]]);
+  expect(persist).toHaveBeenCalledTimes(2);
+  expect(profiles).toHaveBeenCalledTimes(2);
+});
+it('pauses on budget when a later fetch in the window runs out, keeping stored batches', async () => {
+  vi.stubEnv('CATALOGUE_BATCH_SIZE', '2');
+  vi.stubEnv('CATALOGUE_PIPELINE_BATCHES', '3');
+  setMembers = members(6);
+  profiles
+    .mockImplementationOnce(asProfiles)
+    .mockRejectedValueOnce(new WikipediaBudgetExceededError());
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 6,
+  });
+  expect(result).toMatchObject({ status: 'budget', newRows: 2 });
+  expect(commits()).toEqual([[null, null, 'M01', 2]]);
+});
+it('waits for a fetch still in flight before ending a run that stops while saving', async () => {
+  vi.stubEnv('CATALOGUE_BATCH_SIZE', '10');
+  vi.stubEnv('CATALOGUE_PIPELINE_BATCHES', '2');
+  setMembers = members(20);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  profiles
+    // First batch: the quality service failed for most cards, so the run must stop.
+    .mockImplementationOnce(async (titles: string[]) =>
+      titles.map((title) => ({ ...({} as CardProfile), wikiTitle: title, degraded: ['quality'] })),
+    )
+    .mockImplementationOnce(async (titles: string[]) => {
+      await gate;
+      return asProfiles(titles);
+    });
+  const running = runScheduledCatalogueEnrichment({ client, profiles, persist, maxArticles: 20 });
+  await vi.waitFor(() => expect(profiles).toHaveBeenCalledTimes(2));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // The second fetch has not settled, so the database session must still be open.
+  expect(end).not.toHaveBeenCalled();
+  release();
+  const result = await running;
+  expect(result).toMatchObject({ status: 'backoff', stoppedReason: 'quality-service', newRows: 0 });
+  expect(end).toHaveBeenCalledTimes(1);
+  expect(persist).not.toHaveBeenCalled();
+  expect(commits()).toHaveLength(0);
+});
+it('does not overlap batches on the Vercel path by default', async () => {
+  setMembers = members(30);
+  profiles.mockImplementation(asProfiles);
+  await runScheduledCatalogueEnrichment({ client, profiles, persist, maxArticles: 30 });
+  // 20-article batches, selected and reserved one at a time.
+  expect(profiles.mock.calls.map(([titles]) => titles.length)).toEqual([20, 10]);
+  expect(daily).toBe(30);
+});
