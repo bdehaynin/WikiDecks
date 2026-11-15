@@ -20,7 +20,10 @@ import {
 } from './scheduled-catalogue-enrichment';
 import { assertSourceIndexTarget } from './source-index-import-guard';
 import { WikipediaBudgetExceededError, type CardProfile } from '@/lib/wikipedia';
-import { AUTOMATED_CATALOGUE_MAX_BYTES, hasCatalogueStorageHeadroom } from './catalogue-storage';
+import { hasCatalogueStorageHeadroom } from './catalogue-storage';
+
+/** The ceiling is opt-in; these tests set it through CATALOGUE_MAX_MIB. */
+const CEILING_BYTES = 700 * 1024 ** 2;
 
 const snapshot = 'a'.repeat(32);
 let bytes: number,
@@ -50,6 +53,7 @@ beforeEach(() => {
   vi.stubEnv('WIKIDECKS_EXPECTED_PREVIEW_DATABASE_HOST', 'verified');
   vi.stubEnv('VERCEL_ENV', 'preview');
   vi.stubEnv('CATALOGUE_ENRICHMENT_ENABLED', 'true');
+  vi.stubEnv('CATALOGUE_MAX_MIB', '700');
   bytes = 400 * 1024 ** 2;
   locked = true;
   daily = 0;
@@ -144,7 +148,7 @@ beforeEach(() => {
     }
     if (sql.startsWith('SELECT CASE WHEN daily_date'))
       return { rows: [{ daily_attempted: daily }], rowCount: 1 };
-    if (sql.includes('pg_database_size')) return { rows: [{ bytes }], rowCount: 1 };
+    if (sql.includes('pg_total_relation_size')) return { rows: [{ bytes }], rowCount: 1 };
     if (sql.startsWith('SELECT * FROM catalogue_browse_chunks')) return { rows: [{}], rowCount: 1 };
     if (sql.includes('"statsVersion">=2'))
       return { rows: known.map((wikiTitle) => ({ wikiTitle })), rowCount: known.length };
@@ -171,7 +175,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 it('uses a reserved margin and fails closed on invalid size measurements', () => {
   expect(hasCatalogueStorageHeadroom(NaN)).toBe(false);
-  expect(hasCatalogueStorageHeadroom(AUTOMATED_CATALOGUE_MAX_BYTES - 20 * 32768)).toBe(false);
+  expect(hasCatalogueStorageHeadroom(CEILING_BYTES - 20 * 32768)).toBe(false);
   expect(hasCatalogueStorageHeadroom(400 * 1024 ** 2)).toBe(true);
 });
 it('prevents overlap with the manual importer and closes the direct connection', async () => {
@@ -181,7 +185,7 @@ it('prevents overlap with the manual importer and closes the direct connection',
   expect(end).toHaveBeenCalled();
 });
 it('stops before requesting metadata when gameplay storage needs protection', async () => {
-  bytes = AUTOMATED_CATALOGUE_MAX_BYTES;
+  bytes = CEILING_BYTES;
   expect((await run()).status).toBe('storage-paused');
   expect(profiles).not.toHaveBeenCalled();
   expect(daily).toBe(0);
@@ -293,7 +297,7 @@ it('rolls back a failed write without advancing the durable cursor', async () =>
 });
 it('checks storage again after HTTP, accounting for concurrent gameplay growth', async () => {
   profiles.mockImplementation(async (titles: string[]) => {
-    bytes = AUTOMATED_CATALOGUE_MAX_BYTES;
+    bytes = CEILING_BYTES;
     return titles.map(() => null);
   });
   expect((await run()).status).toBe('storage-paused');

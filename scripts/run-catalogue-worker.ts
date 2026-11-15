@@ -29,7 +29,7 @@ async function main() {
   if (process.env.GITHUB_STEP_SUMMARY)
     await appendFile(
       process.env.GITHUB_STEP_SUMMARY,
-      `## Playable card import\n\nStatus: **${report.status}**\n\nNew cards: **${report.newRows}**; existing cards refreshed: **${report.updatedRows}**; attempted: **${report.attempted}**; unavailable: **${report.unavailable}**.\n\nDatabase size: ${report.databaseBytes === null ? 'not measured' : (report.databaseBytes / 1024 ** 2).toFixed(1) + ' MiB'}.\n\nElapsed: ${report.elapsedSeconds} seconds.\n${report.retryAt ? '\nResume no earlier than ' + report.retryAt + '.\n' : ''}`,
+      `## Playable card import\n\nStatus: **${report.status}**\n\nNew cards: **${report.newRows}**; existing cards refreshed: **${report.updatedRows}**; attempted: **${report.attempted}**; unavailable: **${report.unavailable}**.\n\nCard tables size: ${report.catalogueBytes === null ? 'not measured' : (report.catalogueBytes / 1024 ** 2).toFixed(1) + ' MiB'}.\n\nElapsed: ${report.elapsedSeconds} seconds.\n${report.retryAt ? '\nResume no earlier than ' + report.retryAt + '.\n' : ''}`,
     );
   if (result.status === 'not-ready' || result.status === 'busy')
     throw new Error(`Worker could not start: ${result.status}.`);
