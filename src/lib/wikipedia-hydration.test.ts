@@ -896,3 +896,97 @@ describe('streamed batches', () => {
     await expect(getCardProfiles(titles, { ...window, batchSummary: true })).rejects.toThrow();
   });
 });
+
+describe('early quality lookups and screening for a waiting player', () => {
+  const art = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Early.jpg/330px-Early.jpg';
+  const intro = `Early Person (born 1970) is a person who appears in tests. ${'More detail follows here. '.repeat(6)}`;
+
+  /** Wraps the stub so chosen requests wait for a gate, recording the order requests start in. */
+  function gateRequests(hold: (url: URL) => boolean) {
+    const started: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      const prop = url.searchParams.get('prop') ?? '';
+      started.push(
+        url.href.includes('articlequality')
+          ? 'quality'
+          : prop === 'revisions'
+            ? 'revision-ids'
+            : prop === 'categories'
+              ? 'screening'
+              : prop.includes('revisions')
+                ? 'metrics'
+                : 'other',
+      );
+      if (hold(url)) await gate;
+      return inner(input, init);
+    });
+    return { started, release };
+  }
+
+  it('starts quality lookups from a small revision request, before the metrics arrive', async () => {
+    stubWikimedia([{ title: 'Early Quality', revid: 7001, thumbnail: art, extract: intro }]);
+    const { started, release } = gateRequests((url) =>
+      (url.searchParams.get('prop') ?? '').includes('categories|links'),
+    );
+    const building = getCardProfiles(['Early Quality'], {
+      ...window,
+      batchSummary: true,
+      prefetchRevisions: true,
+      knownPageviews: new Map([['Early Quality', 10]]),
+    });
+    // The large metrics request is still held, yet the quality lookup has already started.
+    await vi.waitFor(() => expect(started).toContain('quality'));
+    expect(started).toContain('revision-ids');
+    release();
+    const [profile] = await building;
+    expect(profile?.wikiTitle).toBe('Early Quality');
+  });
+
+  it('makes no extra revision request unless asked', async () => {
+    stubWikimedia([{ title: 'No Early Lookup', revid: 7002, thumbnail: art, extract: intro }]);
+    const { started } = gateRequests(() => false);
+    await getCardProfiles(['No Early Lookup'], { ...window, batchSummary: true });
+    expect(started).not.toContain('revision-ids');
+  });
+
+  it('screens known images while quality lookups are still running', async () => {
+    stubWikimedia([
+      {
+        title: 'Early Screening',
+        revid: 7003,
+        pageimage: 'Early.jpg',
+        thumbnail: art,
+        extract: intro,
+      },
+    ]);
+    const { started, release } = gateRequests((url) => url.href.includes('articlequality'));
+    const building = getCardProfiles(['Early Screening'], {
+      ...window,
+      batchSummary: true,
+      withImageFileCategories: true,
+      knownPageviews: new Map([['Early Screening', 10]]),
+    });
+    await vi.waitFor(() => expect(started).toContain('screening'));
+    expect(started).toContain('quality');
+    release();
+    const [profile] = await building;
+    expect(profile?.imageFileCategories).toEqual([]);
+  });
+
+  it('still screens artwork that only a fallback found', async () => {
+    const requests = stubWikimedia([{ title: 'Late Screening', revid: 7004, extract: intro }]);
+    const [profile] = await getCardProfiles(['Late Screening'], {
+      ...window,
+      batchSummary: true,
+      withImageFileCategories: true,
+      knownPageviews: new Map([['Late Screening', 10]]),
+    });
+    // No lead image: nothing to screen early, and the imageless card ends with an empty list.
+    expect(requests).toContain('file-artwork');
+    expect(profile?.imageFileCategories).toEqual([]);
+  });
+});

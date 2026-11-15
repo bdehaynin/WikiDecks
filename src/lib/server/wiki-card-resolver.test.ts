@@ -17,20 +17,22 @@ import { prisma } from '@/lib/prisma';
 import type * as wikipedia from '@/lib/wikipedia';
 import {
   getCardProfile,
+  getCardProfiles,
   getImageFileCategories,
   IneligibleArticleError,
   searchWikipediaTitles,
   WikipediaNotFoundError,
 } from '@/lib/wikipedia';
 import { getCachedQuiz } from './battles';
-import { getOrCreateWikiCard, persistProfile } from './wiki-card-resolver';
+import { getOrCreateWikiCard, getOrCreateWikiCards, persistProfile } from './wiki-card-resolver';
 
 vi.mock('@/lib/prisma', () => ({
-  prisma: { card: { findUnique: vi.fn(), upsert: vi.fn() } },
+  prisma: { card: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn() } },
 }));
 vi.mock('@/lib/wikipedia', async (importOriginal) => ({
   ...((await importOriginal()) as typeof wikipedia),
   getCardProfile: vi.fn(),
+  getCardProfiles: vi.fn(),
   getImageFileCategories: vi.fn(),
   searchWikipediaTitles: vi.fn(),
 }));
@@ -38,6 +40,8 @@ vi.mock('./battles', () => ({ getCachedQuiz: vi.fn() }));
 
 const mockedFind = vi.mocked(prisma.card.findUnique);
 const mockedUpsert = vi.mocked(prisma.card.upsert);
+const mockedFindMany = vi.mocked(prisma.card.findMany);
+const mockedProfiles = vi.mocked(getCardProfiles);
 const mockedProfile = vi.mocked(getCardProfile);
 const mockedImageCategories = vi.mocked(getImageFileCategories);
 const mockedSearch = vi.mocked(searchWikipediaTitles);
@@ -276,5 +280,110 @@ describe('persistProfile', () => {
       create: { isSensitive: boolean };
     };
     expect(upsertArgs.create.isSensitive).toBe(true);
+  });
+});
+
+describe('getOrCreateWikiCards', () => {
+  const row = (wikiTitle: string, id = `id-${wikiTitle}`) => ({ ...STORED_ROW, id, wikiTitle });
+  const profile = (wikiTitle: string) => ({
+    ...PROFILE,
+    wikiTitle,
+    imageFileCategories: [] as string[],
+  });
+
+  beforeEach(() => {
+    mockedFindMany.mockResolvedValue([] as never);
+    mockedUpsert.mockImplementation((async (args: { create: { wikiTitle: string } }) =>
+      row(args.create.wikiTitle, `new-${args.create.wikiTitle}`)) as never);
+  });
+
+  it('returns stored cards with one query and never calls Wikipedia', async () => {
+    mockedFindMany.mockResolvedValueOnce([row('Beta'), row('Alpha')] as never);
+    const results = await getOrCreateWikiCards([{ title: 'Alpha' }, { title: 'Beta' }]);
+    expect(
+      results.map((result) => (result.kind === 'ok' ? result.card.wikiTitle : result.kind)),
+    ).toEqual(['Alpha', 'Beta']);
+    expect(results.every((result) => result.kind === 'ok' && !result.created)).toBe(true);
+    expect(mockedFindMany).toHaveBeenCalledTimes(1);
+    expect(mockedProfiles).not.toHaveBeenCalled();
+    expect(mockedUpsert).not.toHaveBeenCalled();
+  });
+
+  it('builds only the missing cards, together, and keeps the input order', async () => {
+    mockedFindMany.mockResolvedValueOnce([row('Stored')] as never);
+    mockedProfiles.mockResolvedValueOnce([profile('New One'), profile('New Two')] as never);
+    const results = await getOrCreateWikiCards([
+      { title: 'New One', views: 120 },
+      { title: 'Stored', views: 5 },
+      { title: 'New Two' },
+    ]);
+    expect(mockedProfiles).toHaveBeenCalledTimes(1);
+    expect(mockedProfiles).toHaveBeenCalledWith(
+      ['New One', 'New Two'],
+      expect.objectContaining({
+        batchSummary: true,
+        withImageFileCategories: true,
+        prefetchRevisions: true,
+        // Only the title that came with index views skips the pageviews request.
+        knownPageviews: new Map([['New One', 120]]),
+      }),
+    );
+    expect(results).toEqual([
+      { kind: 'ok', card: expect.objectContaining({ id: 'new-New One' }), created: true },
+      { kind: 'ok', card: expect.objectContaining({ id: 'id-Stored' }), created: false },
+      { kind: 'ok', card: expect.objectContaining({ id: 'new-New Two' }), created: true },
+    ]);
+    expect(mockedUpsert).toHaveBeenCalledTimes(2);
+    // Image screening came with the batch, so no per-card lookup happens while saving.
+    expect(mockedImageCategories).not.toHaveBeenCalled();
+  });
+
+  it('reports unbuildable and invalid titles without failing the rest', async () => {
+    mockedProfiles.mockResolvedValueOnce([null, profile('Fine')] as never);
+    const results = await getOrCreateWikiCards([
+      { title: 'Gone' },
+      { title: 'Special:Random' },
+      { title: 'Fine' },
+    ]);
+    expect(results.map((result) => result.kind)).toEqual(['not_found', 'bad_title', 'ok']);
+    expect(mockedProfiles).toHaveBeenCalledWith(['Gone', 'Fine'], expect.anything());
+    expect(mockedUpsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the stored card when a requested title redirects to it', async () => {
+    mockedFindMany
+      .mockResolvedValueOnce([] as never)
+      .mockResolvedValueOnce([row('Canonical Title')] as never);
+    mockedProfiles.mockResolvedValueOnce([profile('Canonical Title')] as never);
+    const [result] = await getOrCreateWikiCards([{ title: 'Alias title' }]);
+    expect(result).toEqual({
+      kind: 'ok',
+      card: expect.objectContaining({ id: 'id-Canonical Title' }),
+      created: false,
+    });
+    expect(mockedFindMany).toHaveBeenLastCalledWith({
+      where: { wikiTitle: { in: ['Canonical Title'] } },
+    });
+    expect(mockedUpsert).not.toHaveBeenCalled();
+  });
+
+  it('treats a batch where no title exists as each one missing', async () => {
+    mockedProfiles.mockRejectedValueOnce(new WikipediaNotFoundError('Ghost A, Ghost B'));
+    const results = await getOrCreateWikiCards([{ title: 'Ghost A' }, { title: 'Ghost B' }]);
+    expect(results.map((result) => result.kind)).toEqual(['not_found', 'not_found']);
+  });
+
+  it('lets a genuine upstream failure propagate', async () => {
+    mockedProfiles.mockRejectedValueOnce(new Error('Wikipedia is down'));
+    await expect(getOrCreateWikiCards([{ title: 'Anything' }])).rejects.toThrow(
+      'Wikipedia is down',
+    );
+    expect(mockedUpsert).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for an empty or entirely invalid request', async () => {
+    expect(await getOrCreateWikiCards([])).toEqual([]);
+    expect(await getOrCreateWikiCards([{ title: '' }])).toEqual([{ kind: 'bad_title' }]);
+    expect(mockedFindMany).not.toHaveBeenCalled();
   });
 });

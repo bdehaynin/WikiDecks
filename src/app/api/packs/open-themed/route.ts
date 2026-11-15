@@ -34,7 +34,7 @@ import {
   getThemedSourceIndexCounts,
   sampleThemedSourceIndexArticle,
 } from '@/lib/server/catalogue-source-index';
-import { getOrCreateWikiCard } from '@/lib/server/wiki-card-resolver';
+import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 
 export const runtime = 'nodejs';
@@ -111,7 +111,7 @@ export async function POST(request: Request) {
       pool = [];
       let candidateAttempts = 0;
       while (candidateAttempts < theme.cardCount * 5 && pool.length < theme.cardCount) {
-        const candidates: string[] = [];
+        const candidates: Array<{ title: string; views: number }> = [];
         while (
           candidates.length < theme.cardCount - pool.length &&
           candidateAttempts < theme.cardCount * 5
@@ -120,9 +120,11 @@ export async function POST(request: Request) {
           const article = await sampleThemedSourceIndexArticle(theme.slug, random, usedRanks);
           if (!article || usedTitles.has(article.wikiTitle)) continue;
           usedTitles.add(article.wikiTitle);
-          candidates.push(article.wikiTitle);
+          candidates.push({ title: article.wikiTitle, views: article.views });
         }
-        const resolved = await Promise.all(candidates.map((title) => getOrCreateWikiCard(title)));
+        // New cards are built together in one batch, with the index's pageviews, instead of
+        // one card at a time through the serial Wikipedia queue.
+        const resolved = await getOrCreateWikiCards(candidates);
         for (const result of resolved) {
           if (result.kind === 'ok') {
             pool.push({

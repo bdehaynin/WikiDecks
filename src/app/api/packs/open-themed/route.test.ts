@@ -28,7 +28,10 @@ vi.mock('@/lib/server/catalogue-source-index', () => ({
   getThemedSourceIndexCounts: mocks.themedCounts,
   sampleThemedSourceIndexArticle: mocks.sampleThemedArticle,
 }));
-vi.mock('@/lib/server/wiki-card-resolver', () => ({ getOrCreateWikiCard: mocks.resolveCard }));
+vi.mock('@/lib/server/wiki-card-resolver', () => ({
+  getOrCreateWikiCards: (requests: Array<{ title: string; views?: number }>) =>
+    Promise.all(requests.map((request) => mocks.resolveCard(request.title, request.views))),
+}));
 vi.mock('@/lib/server/pack-resolver', () => ({ toPackDisplayCard: mocks.toPackDisplayCard }));
 
 import { POST } from './route';
