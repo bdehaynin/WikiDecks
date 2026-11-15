@@ -11,9 +11,9 @@ on:
         default: '1000000'
         type: string
       minutes:
-        description: 'Minutes this run may import for (1-350)'
+        description: 'Job time limit in minutes (6-355); the import itself stops 5 minutes earlier'
         required: false
-        default: '55'
+        default: '60'
         type: string
 
 permissions:
@@ -27,8 +27,9 @@ jobs:
   enrich:
     if: github.ref == 'refs/heads/main' && github.repository == 'bdehaynin/WikiDecks' && vars.CATALOGUE_WORKER_ENABLED != 'false'
     runs-on: ubuntu-24.04
-    # Five minutes of headroom over the import budget for checkout, install and shutdown.
-    timeout-minutes: ${{ fromJSON(inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '55') + 5 }}
+    # The whole job's limit. Workflow expressions cannot do arithmetic, so the import step
+    # below subtracts its five minutes of headroom (checkout, install, shutdown) in the shell.
+    timeout-minutes: ${{ fromJSON(inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '60') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,7 +55,7 @@ jobs:
           WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST: ep-blue-firefly-b4basz32.c-6.us-east-2.aws.neon.tech
           WIKIMEDIA_USER_AGENT: 'WikiDecks/1.0 (https://wiki-decks.com; scheduled catalog enrichment)'
           MAX_ARTICLES: ${{ inputs.max_articles || '1000000' }}
-          MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '55' }}
+          JOB_MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '60' }}
           # Optional repository variables. Unset means the default in the code applies.
           # Storage ceiling for the card tables in MiB (default: no ceiling).
           CATALOGUE_MAX_MIB: ${{ vars.CATALOGUE_MAX_MIB }}
@@ -71,4 +72,12 @@ jobs:
           CATALOGUE_BATCH_SUMMARY: ${{ vars.CATALOGUE_BATCH_SUMMARY }}
           # Share of index pageviews re-checked against the API (default 0.01).
           CATALOGUE_VERIFY_PAGEVIEWS_SAMPLE: ${{ vars.CATALOGUE_VERIFY_PAGEVIEWS_SAMPLE }}
-        run: npx --no-install tsx scripts/run-catalogue-worker.ts --max-articles="$MAX_ARTICLES" --minutes="$MINUTES"
+        run: |
+          case "$JOB_MINUTES" in
+            ''|*[!0-9]*) echo "minutes must be a whole number" >&2; exit 1 ;;
+          esac
+          if [ "$JOB_MINUTES" -lt 6 ] || [ "$JOB_MINUTES" -gt 355 ]; then
+            echo "minutes must be between 6 and 355" >&2
+            exit 1
+          fi
+          npx --no-install tsx scripts/run-catalogue-worker.ts --max-articles="$MAX_ARTICLES" --minutes="$((JOB_MINUTES - 5))"
