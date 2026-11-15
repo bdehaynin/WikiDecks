@@ -36,7 +36,7 @@ async function main() {
     `New cards: **${report.newRows}**; existing cards refreshed: **${report.updatedRows}**; attempted: **${report.attempted}**; unavailable: **${report.unavailable}**.`,
     `Rate: **${cardsPerHour}** cards per hour over ${elapsedSeconds} seconds.`,
     report.timings
-      ? `Time spent: choosing articles ${seconds(report.timings.selectMs)} s, Wikipedia ${seconds(report.timings.wikipediaMs)} s, saving cards ${seconds(report.timings.persistMs)} s, committing ${seconds(report.timings.commitMs)} s.`
+      ? `Time spent: choosing articles ${seconds(report.timings.selectMs)} s, Wikipedia ${seconds(report.timings.wikipediaMs)} s, saving cards ${seconds(report.timings.persistMs)} s, committing ${seconds(report.timings.commitMs)} s (fetching and saving overlap).`
       : '',
     `Pageviews taken from the index: ${report.pageviewsFromIndex ?? 0} of ${report.attempted}. Check against the API: ${report.pageviewSamples ?? 0} sampled, ${report.pageviewMismatches ?? 0} differing.`,
     `Cards scored with fallback quality: ${report.qualityFallbacks ?? 0}. Batches retried: ${report.batchRetries ?? 0}.`,

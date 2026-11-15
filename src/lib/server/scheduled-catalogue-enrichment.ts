@@ -41,6 +41,8 @@ interface CardImportCandidate {
   wikiTitle: string;
   /** 30-day views from the source index for this snapshot's window, when the row came from it. */
   views?: number | null;
+  /** Browse key of the index row this candidate came from; the cursor after importing it. */
+  key?: string;
 }
 
 /** Integer from the environment, clamped to [min, max]; the fallback when unset or invalid. */
@@ -155,6 +157,8 @@ export async function runScheduledCatalogueEnrichment(
   const imageCategories = options.imageCategories ?? getImageFileCategoriesForProfiles;
   const batchRetryDelays = options.batchRetryDelaysMs ?? (external ? [15000, 60000] : []);
   const timings = { selectMs: 0, wikipediaMs: 0, persistMs: 0, commitMs: 0 };
+  // True while a batch's commit transaction is open on the session connection.
+  let inTransaction = false;
   result.timings = timings;
   await client.connect();
   let locked = false;
@@ -226,6 +230,7 @@ export async function runScheduledCatalogueEnrichment(
     setCursorTitle: string | null,
   ) {
     await client.query('BEGIN');
+    inTransaction = true;
     try {
       // Writes are scoped to this immutable snapshot. The worker has SELECT-only
       // access to activation state, so it cannot take FOR SHARE (requires UPDATE).
@@ -267,6 +272,7 @@ export async function runScheduledCatalogueEnrichment(
         ],
       );
       await client.query('COMMIT');
+      inTransaction = false;
       progress.cursor_key = cursor;
       progress.incomplete_cursor_title = incompleteCursorTitle;
       progress.set_backfill_cursor_title = setCursorTitle;
@@ -275,6 +281,7 @@ export async function runScheduledCatalogueEnrichment(
       result.unavailable += unavailable;
     } catch (error) {
       await client.query('ROLLBACK');
+      inTransaction = false;
       throw error;
     }
   }
@@ -357,7 +364,13 @@ export async function runScheduledCatalogueEnrichment(
         : 120,
       minIntervalMs: intervalMs,
       concurrency: external ? intFromEnv('CATALOGUE_WIKIPEDIA_CONCURRENCY', 3, 1, 3) : 1,
-      beforeRequest: external ? async () => void (await client.query('SELECT 1')) : undefined,
+      // Keeps the session alive and notices a lost connection early. While the next batch is
+      // fetched during a commit, this check must not land inside that transaction.
+      beforeRequest: external
+        ? async () => {
+            if (!inTransaction) await client.query('SELECT 1');
+          }
+        : undefined,
     });
     const verifySample = rateFromEnv('CATALOGUE_VERIFY_PAGEVIEWS_SAMPLE', 0.01);
     // Summaries come from the batched metrics request when possible (about 90% identical to
@@ -374,6 +387,177 @@ export async function runScheduledCatalogueEnrichment(
     // Larger batches let metrics requests, quality lookups and image screening overlap; the
     // Vercel path keeps its small batches because its whole budget is a few minutes.
     const batchSize = intFromEnv('CATALOGUE_BATCH_SIZE', external ? 100 : 20, 1, 200);
+    // Batches selected together and worked as a pipeline: the next batch is fetched from
+    // Wikipedia while the current one is saved and committed. One batch means no overlap.
+    const pipelineBatches = intFromEnv('CATALOGUE_PIPELINE_BATCHES', external ? 5 : 1, 1, 10);
+
+    interface FetchedBatch {
+      cardProfiles: Array<CardProfile | null>;
+      available: CardProfile[];
+      fileCategories: string[][];
+    }
+
+    /** Everything a batch needs from Wikipedia. Touches the database only to keep it alive. */
+    async function fetchBatch(batch: readonly CardImportCandidate[]): Promise<FetchedBatch> {
+      const wikipediaStarted = Date.now();
+      try {
+        const knownPageviews = new Map<string, number>();
+        for (const candidate of batch)
+          if (typeof candidate.views === 'number')
+            knownPageviews.set(normalizeTitle(candidate.wikiTitle), candidate.views);
+        result.pageviewsFromIndex = (result.pageviewsFromIndex ?? 0) + knownPageviews.size;
+        // Index pageviews cover the same window as the profile, so those titles skip the
+        // per-article pageviews request; a small sample is re-checked and reported.
+        const hints: CardProfileHints = {
+          batchSummary,
+          profileConcurrency,
+          qualityRetries: 2,
+          withImageFileCategories: true,
+          ...(knownPageviews.size
+            ? {
+                knownPageviews,
+                pageviewVerification: {
+                  sampleRate: verifySample,
+                  onResult: ({ indexViews, apiViews }) => {
+                    result.pageviewSamples = (result.pageviewSamples ?? 0) + 1;
+                    if (
+                      Math.abs(indexViews - apiViews) >
+                      Math.max(5, 0.02 * Math.max(indexViews, apiViews))
+                    )
+                      result.pageviewMismatches = (result.pageviewMismatches ?? 0) + 1;
+                  },
+                },
+              }
+            : {}),
+        };
+        const titles = batch.map((candidate) => candidate.wikiTitle);
+        let cardProfiles: Array<CardProfile | null> = [];
+        // A transient upstream failure should cost seconds, not the rest of the run: retry the
+        // same reserved batch a couple of times before giving up and backing off.
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            cardProfiles = await withWikipediaRequestBudget(requestBudget, () =>
+              profiles(titles, hints),
+            );
+            break;
+          } catch (error) {
+            const delay = batchRetryDelays[attempt];
+            if (
+              error instanceof WikipediaBudgetExceededError ||
+              delay === undefined ||
+              Date.now() + delay + 60000 >= deadline
+            )
+              throw error;
+            result.batchRetries = (result.batchRetries ?? 0) + 1;
+            await new Promise((resolve) => setTimeout(resolve, delay));
+          }
+        }
+        if (cardProfiles.length !== batch.length)
+          throw new Error('Wikipedia returned an incomplete profile batch.');
+        const available = cardProfiles.filter(
+          (profile): profile is CardProfile => profile !== null,
+        );
+        // Images are screened in batched requests while the cards are built; anything the
+        // profile source did not screen is looked up here, never one request per saved card.
+        const unscreened = available.filter((profile) => profile.imageFileCategories === undefined);
+        const fetched = unscreened.length
+          ? await withWikipediaRequestBudget(requestBudget, () => imageCategories(unscreened))
+          : [];
+        if (fetched.length !== unscreened.length)
+          throw new Error('Image screening returned an incomplete batch.');
+        const fetchedFor = new Map(
+          unscreened.map((profile, position) => [profile, fetched[position]!]),
+        );
+        const fileCategories = available.map(
+          (profile) => profile.imageFileCategories ?? fetchedFor.get(profile)!,
+        );
+        return { cardProfiles, available, fileCategories };
+      } finally {
+        timings.wikipediaMs += Date.now() - wikipediaStarted;
+      }
+    }
+
+    /**
+     * Saves one fetched batch and commits it with its own cursor. Returns the run's final
+     * result when the run must stop here, otherwise null.
+     */
+    async function storeBatch(
+      batch: readonly CardImportCandidate[],
+      { cardProfiles, available, fileCategories }: FetchedBatch,
+      cursors: {
+        cursor: string | null;
+        incompleteCursorTitle: string | null;
+        setCursorTitle: string | null;
+      },
+    ): Promise<EnrichmentTickResult | null> {
+      const fallbackQuality = available.filter((profile) =>
+        profile.degraded?.includes('quality'),
+      ).length;
+      // The quality score drives DEF. If the quality service fails for much of a batch (an
+      // outage or rate limiting), stop rather than store thousands of wrongly scored cards.
+      if (available.length >= 10 && fallbackQuality > available.length * 0.3) {
+        const retryAt = new Date(Date.now() + 15 * 60000);
+        await client.query(
+          `UPDATE catalogue_enrichment_state SET status=$2,retry_at=$3,last_error=$4,updated_at=NOW() WHERE snapshot_id=$1`,
+          [
+            index!.id,
+            'backoff',
+            retryAt,
+            'The article quality service failed for much of a batch; that batch was not stored.',
+          ],
+        );
+        return {
+          ...result,
+          status: 'backoff',
+          stoppedReason: 'quality-service',
+          retryAt: retryAt.toISOString(),
+        };
+      }
+      if (fallbackQuality)
+        result.qualityFallbacks = (result.qualityFallbacks ?? 0) + fallbackQuality;
+      if (!(await checkStorage(available.length))) return await pause('storage-paused');
+      const persistStarted = Date.now();
+      const existing = await client.query(
+        'SELECT "wikiTitle" FROM cards WHERE "wikiTitle"=ANY($1::text[])',
+        [available.map((profile) => profile.wikiTitle)],
+      );
+      const existingTitles = new Set(existing.rows.map((row) => row.wikiTitle));
+      const saved: Array<{ id: string; wikiTitle: string; isSensitive: boolean }> = [];
+      for (const [position, profile] of available.entries())
+        saved.push(await persist(profile, { fileCategories: fileCategories[position]! }));
+      timings.persistMs += Date.now() - persistStarted;
+      const previews: ArticlePreview[] = available.flatMap((profile, position) => {
+        const candidate = batch[cardProfiles.indexOf(profile)]!;
+        return candidate.pageId === null
+          ? []
+          : [
+              {
+                pageId: candidate.pageId,
+                wikiTitle: profile.wikiTitle,
+                snippet: profile.description,
+                imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+                isSensitive: saved[position]!.isSensitive,
+                artworkChecked: true,
+                revisionId: profile.revisionId ?? null,
+              },
+            ];
+      });
+      const unavailable = batch.length - available.length;
+      const updated = available.filter((profile) => existingTitles.has(profile.wikiTitle)).length;
+      const commitStarted = Date.now();
+      await commit(
+        previews,
+        batch.length,
+        unavailable,
+        cursors.cursor,
+        updated,
+        cursors.incompleteCursorTitle,
+        cursors.setCursorTitle,
+      );
+      timings.commitMs += Date.now() - commitStarted;
+      return null;
+    }
+
     while (Date.now() + 30000 < deadline) {
       const selectStarted = Date.now();
       const daily = await client.query(
@@ -385,7 +569,7 @@ export async function runScheduledCatalogueEnrichment(
       const remaining = Math.min(
         dailyLimit - daily.rows[0].daily_attempted,
         maximum - result.attempted,
-        batchSize,
+        batchSize * pipelineBatches,
       );
       if (remaining <= 0) return await pause('daily-limit');
       if (!(await checkStorage(remaining))) return await pause('storage-paused');
@@ -393,6 +577,7 @@ export async function runScheduledCatalogueEnrichment(
       let cursor = progress.cursor_key;
       let incompleteCursorTitle = progress.incomplete_cursor_title;
       let setCursorTitle = progress.set_backfill_cursor_title;
+      let source: 'set' | 'incomplete' | 'index' = 'index';
       {
         const activeSets = await client.query<{ active_snapshot_id: string | null }>(
           'SELECT active_snapshot_id FROM collection_set_state WHERE id=1',
@@ -426,6 +611,7 @@ export async function runScheduledCatalogueEnrichment(
         if (setMembers.rowCount) {
           candidates = setMembers.rows.map((row) => ({ pageId: null, wikiTitle: row.wiki_title }));
           setCursorTitle = candidates.at(-1)!.wikiTitle;
+          source = 'set';
         } else {
           progress.set_backfill_complete = true;
           progress.set_backfill_cursor_title = null;
@@ -444,6 +630,7 @@ export async function runScheduledCatalogueEnrichment(
         if (incomplete.rowCount) {
           candidates = incomplete.rows.map((row) => ({ pageId: null, wikiTitle: row.wikiTitle }));
           incompleteCursorTitle = candidates.at(-1)!.wikiTitle;
+          source = 'incomplete';
         } else {
           progress.incomplete_backfill_complete = true;
           progress.incomplete_cursor_title = null;
@@ -479,13 +666,24 @@ export async function runScheduledCatalogueEnrichment(
           await saveCursor();
           continue;
         }
-        candidates = fresh.map((row) => ({ pageId: row[1], wikiTitle: row[2], views: row[3] }));
+        candidates = fresh.map((row) => ({
+          pageId: row[1],
+          wikiTitle: row[2],
+          views: row[3],
+          key: row[0],
+        }));
         cursor = fresh.at(-1)![0];
+        source = 'index';
       }
+      const batches: CardImportCandidate[][] = [];
+      for (let start = 0; start < candidates.length; start += batchSize)
+        batches.push(candidates.slice(start, start + batchSize));
       // Titles that did not come from an index row (set members, refreshed cards) get their
       // views from the index too when it holds them, which saves a pageviews request each.
-      const withoutViews = candidates.filter((candidate) => typeof candidate.views !== 'number');
-      if (withoutViews.length) {
+      // Looked up per batch: alphabetically close titles keep each lookup to a few chunks.
+      for (const batch of batches) {
+        const withoutViews = batch.filter((candidate) => typeof candidate.views !== 'number');
+        if (!withoutViews.length) continue;
         const indexViews = await indexViewsFor(
           withoutViews.map((candidate) => candidate.wikiTitle),
         );
@@ -500,149 +698,45 @@ export async function runScheduledCatalogueEnrichment(
       if (!quota.rowCount) return await pause('daily-limit');
       result.attempted += candidates.length;
       timings.selectMs += Date.now() - selectStarted;
-      let cardProfiles: Array<CardProfile | null> = [];
-      let available: CardProfile[] = [];
-      let fileCategories: string[][] = [];
-      const wikipediaStarted = Date.now();
-      try {
-        const knownPageviews = new Map<string, number>();
-        for (const candidate of candidates)
-          if (typeof candidate.views === 'number')
-            knownPageviews.set(normalizeTitle(candidate.wikiTitle), candidate.views);
-        result.pageviewsFromIndex = (result.pageviewsFromIndex ?? 0) + knownPageviews.size;
-        // Index pageviews cover the same window as the profile, so those titles skip the
-        // per-article pageviews request; a small sample is re-checked and reported.
-        const hints: CardProfileHints = {
-          batchSummary,
-          profileConcurrency,
-          qualityRetries: 2,
-          withImageFileCategories: true,
-          ...(knownPageviews.size
-            ? {
-                knownPageviews,
-                pageviewVerification: {
-                  sampleRate: verifySample,
-                  onResult: ({ indexViews, apiViews }) => {
-                    result.pageviewSamples = (result.pageviewSamples ?? 0) + 1;
-                    if (
-                      Math.abs(indexViews - apiViews) >
-                      Math.max(5, 0.02 * Math.max(indexViews, apiViews))
-                    )
-                      result.pageviewMismatches = (result.pageviewMismatches ?? 0) + 1;
-                  },
-                },
-              }
-            : {}),
-        };
-        const titles = candidates.map((candidate) => candidate.wikiTitle);
-        // A transient upstream failure should cost seconds, not the rest of the run: retry the
-        // same reserved batch a couple of times before giving up and backing off.
-        for (let attempt = 0; ; attempt += 1) {
-          try {
-            cardProfiles = await withWikipediaRequestBudget(requestBudget, () =>
-              profiles(titles, hints),
-            );
-            break;
-          } catch (error) {
-            const delay = batchRetryDelays[attempt];
-            if (
-              error instanceof WikipediaBudgetExceededError ||
-              delay === undefined ||
-              Date.now() + delay + 60000 >= deadline
-            )
-              throw error;
-            result.batchRetries = (result.batchRetries ?? 0) + 1;
-            await new Promise((resolve) => setTimeout(resolve, delay));
-          }
-        }
-        if (cardProfiles.length !== candidates.length)
-          throw new Error('Wikipedia returned an incomplete profile batch.');
-        available = cardProfiles.filter((profile): profile is CardProfile => profile !== null);
-        // Images are screened in batched requests while the cards are built; anything the
-        // profile source did not screen is looked up here, never one request per saved card.
-        const unscreened = available.filter((profile) => profile.imageFileCategories === undefined);
-        const fetched = unscreened.length
-          ? await withWikipediaRequestBudget(requestBudget, () => imageCategories(unscreened))
-          : [];
-        if (fetched.length !== unscreened.length)
-          throw new Error('Image screening returned an incomplete batch.');
-        const fetchedFor = new Map(
-          unscreened.map((profile, position) => [profile, fetched[position]!]),
-        );
-        fileCategories = available.map(
-          (profile) => profile.imageFileCategories ?? fetchedFor.get(profile)!,
-        );
-      } catch (error) {
-        if (error instanceof WikipediaBudgetExceededError) return await pause('budget');
-        throw error;
-      } finally {
-        timings.wikipediaMs += Date.now() - wikipediaStarted;
-      }
-      const fallbackQuality = available.filter((profile) =>
-        profile.degraded?.includes('quality'),
-      ).length;
-      // The quality score drives DEF. If the quality service fails for much of a batch (an
-      // outage or rate limiting), stop rather than store thousands of wrongly scored cards.
-      if (available.length >= 10 && fallbackQuality > available.length * 0.3) {
-        const retryAt = new Date(Date.now() + 15 * 60000);
-        await client.query(
-          `UPDATE catalogue_enrichment_state SET status=$2,retry_at=$3,last_error=$4,updated_at=NOW() WHERE snapshot_id=$1`,
-          [
-            index.id,
-            'backoff',
-            retryAt,
-            'The article quality service failed for much of a batch; that batch was not stored.',
-          ],
-        );
+
+      // Each batch commits with the cursor of its own last article, so a stop part-way through
+      // the window resumes exactly after the last batch that was stored.
+      const cursorsFor = (batch: readonly CardImportCandidate[]) => {
+        const last = batch.at(-1)!;
         return {
-          ...result,
-          status: 'backoff',
-          stoppedReason: 'quality-service',
-          retryAt: retryAt.toISOString(),
+          cursor: source === 'index' ? (last.key ?? cursor) : cursor,
+          incompleteCursorTitle: source === 'incomplete' ? last.wikiTitle : incompleteCursorTitle,
+          setCursorTitle: source === 'set' ? last.wikiTitle : setCursorTitle,
         };
+      };
+      // A fetch runs detached while the previous batch is saved; its failure is handled when
+      // it is awaited, never as an unhandled rejection.
+      const startFetch = (batch: readonly CardImportCandidate[]) => {
+        const fetching = fetchBatch(batch);
+        fetching.catch(() => undefined);
+        return fetching;
+      };
+      let inFlight: Promise<FetchedBatch> | null = startFetch(batches[0]!);
+      try {
+        for (const [position, batch] of batches.entries()) {
+          let fetched: FetchedBatch;
+          try {
+            fetched = await inFlight!;
+          } catch (error) {
+            inFlight = null;
+            if (error instanceof WikipediaBudgetExceededError) return await pause('budget');
+            throw error;
+          }
+          const upcoming = batches[position + 1];
+          inFlight = upcoming ? startFetch(upcoming) : null;
+          const stopped = await storeBatch(batch, fetched, cursorsFor(batch));
+          if (stopped) return stopped;
+        }
+      } finally {
+        // The run is ending with a fetch still in flight: let it settle before the session
+        // closes, since its requests check the database connection.
+        if (inFlight) await inFlight.catch(() => undefined);
       }
-      if (fallbackQuality)
-        result.qualityFallbacks = (result.qualityFallbacks ?? 0) + fallbackQuality;
-      if (!(await checkStorage(available.length))) return await pause('storage-paused');
-      const persistStarted = Date.now();
-      const existing = await client.query(
-        'SELECT "wikiTitle" FROM cards WHERE "wikiTitle"=ANY($1::text[])',
-        [available.map((profile) => profile.wikiTitle)],
-      );
-      const existingTitles = new Set(existing.rows.map((row) => row.wikiTitle));
-      const saved: Array<{ id: string; wikiTitle: string; isSensitive: boolean }> = [];
-      for (const [position, profile] of available.entries())
-        saved.push(await persist(profile, { fileCategories: fileCategories[position]! }));
-      timings.persistMs += Date.now() - persistStarted;
-      const previews: ArticlePreview[] = available.flatMap((profile, position) => {
-        const candidate = candidates[cardProfiles.indexOf(profile)]!;
-        return candidate.pageId === null
-          ? []
-          : [
-              {
-                pageId: candidate.pageId,
-                wikiTitle: profile.wikiTitle,
-                snippet: profile.description,
-                imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
-                isSensitive: saved[position]!.isSensitive,
-                artworkChecked: true,
-                revisionId: profile.revisionId ?? null,
-              },
-            ];
-      });
-      const unavailable = candidates.length - available.length;
-      const updated = available.filter((profile) => existingTitles.has(profile.wikiTitle)).length;
-      const commitStarted = Date.now();
-      await commit(
-        previews,
-        candidates.length,
-        unavailable,
-        cursor,
-        updated,
-        incompleteCursorTitle,
-        setCursorTitle,
-      );
-      timings.commitMs += Date.now() - commitStarted;
     }
     return await pause('budget');
   } catch (error) {
