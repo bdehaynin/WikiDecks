@@ -94,20 +94,32 @@ export interface WikipediaRequestBudget {
   maxRequests: number;
   requests: number;
   beforeRequest?: () => Promise<void>;
+  /** Minimum gap between the *starts* of two requests (between end and start when serial). */
   minIntervalMs: number;
+  /** Requests allowed in flight at once. Wikimedia asks clients to stay at 3 or fewer. */
+  concurrency: number;
 }
 const wikipediaRequestBudget = new AsyncLocalStorage<WikipediaRequestBudget>();
+
+/** Wikimedia's API guidance: no more than 3 concurrent requests. */
+export const MAX_WIKIPEDIA_CONCURRENCY = 3;
 
 export function createWikipediaRequestBudget(options: {
   deadline: number;
   maxRequests: number;
   minIntervalMs?: number;
   beforeRequest?: () => Promise<void>;
+  /** Default 1 (strictly serial, the historical behaviour). Clamped to 1-3. */
+  concurrency?: number;
 }): WikipediaRequestBudget {
+  const concurrency = Number.isFinite(options.concurrency)
+    ? Math.min(MAX_WIKIPEDIA_CONCURRENCY, Math.max(1, Math.floor(options.concurrency!)))
+    : 1;
   return {
     ...options,
     requests: 0,
     minIntervalMs: options.minIntervalMs ?? config.minRequestIntervalMs,
+    concurrency,
   };
 }
 
@@ -287,7 +299,46 @@ function cacheSet(key: string, value: unknown, ttlMs: number = config.cacheTtlMs
 let requestChain: Promise<unknown> = Promise.resolve();
 let lastRequestAt = 0;
 
+/**
+ * Bounded-concurrency path for scheduled imports (`budget.concurrency > 1`). In the serial
+ * path every request's latency adds to the next request's wait, so throughput is
+ * 1 / (latency + gap). Here each request still claims a start slot `minIntervalMs` after the
+ * previous start, but up to `concurrency` requests may be in flight, so the gap alone sets
+ * the rate. The start slot is claimed synchronously, which keeps concurrent callers paced.
+ */
+let pacedNextStartAt = 0;
+let pacedInFlight = 0;
+const pacedWaiters: Array<() => void> = [];
+
+async function runPaced<T>(budget: WikipediaRequestBudget, task: () => Promise<T>): Promise<T> {
+  const exhausted = () =>
+    budget.requests >= budget.maxRequests || Date.now() + 30000 >= budget.deadline;
+  while (pacedInFlight >= budget.concurrency) {
+    await new Promise<void>((resolve) => pacedWaiters.push(resolve));
+  }
+  pacedInFlight += 1;
+  try {
+    if (exhausted()) throw new WikipediaBudgetExceededError();
+    const startAt = Math.max(Date.now(), pacedNextStartAt);
+    const wait = startAt - Date.now();
+    if (Date.now() + Math.max(0, wait) + 30000 >= budget.deadline)
+      throw new WikipediaBudgetExceededError();
+    pacedNextStartAt = startAt + budget.minIntervalMs;
+    if (wait > 0) await sleep(wait);
+    if (exhausted()) throw new WikipediaBudgetExceededError();
+    await budget.beforeRequest?.();
+    if (Date.now() + 30000 >= budget.deadline) throw new WikipediaBudgetExceededError();
+    budget.requests += 1;
+    return await task();
+  } finally {
+    pacedInFlight -= 1;
+    pacedWaiters.shift()?.();
+  }
+}
+
 function schedule<T>(task: () => Promise<T>): Promise<T> {
+  const pacedBudget = wikipediaRequestBudget.getStore();
+  if (pacedBudget && pacedBudget.concurrency > 1) return runPaced(pacedBudget, task);
   const run = requestChain.then(async () => {
     const scheduledRequestBudget = wikipediaRequestBudget.getStore();
     if (
@@ -700,7 +751,14 @@ export interface ArticleSummary {
  * Missing or excluded lead art falls back to PageImages, then a bounded
  * selection of the article's files. Missing art never fails card generation.
  */
-export async function getArticleSummary(title: string): Promise<ArticleSummary> {
+export async function getArticleSummary(
+  title: string,
+  /**
+   * PageImages result already fetched in the metrics batch: `undefined` = unknown (look it
+   * up), `null` = the article has none, otherwise the usable file and 1000px thumbnail.
+   */
+  prefetchedArtwork?: ArticleArtwork | null,
+): Promise<ArticleSummary> {
   const normalized = normalizeTitle(title);
   if (!normalized) throw new WikipediaError('NOT_FOUND', 'Cannot build a card from an empty title');
 
@@ -719,7 +777,10 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
       ? articleImageFileName(imageUrl)
       : null;
   if (thumbnailUrl === null && imageUrl === null) {
-    const fallback = await getPageArtworkFallback(normalized);
+    const fallback =
+      prefetchedArtwork === undefined
+        ? await getPageArtworkFallback(normalized)
+        : await resolvePrefetchedArtwork(normalized, prefetchedArtwork);
     thumbnailUrl = fallback?.url ?? null;
     imageUrl = fallback?.url ?? null;
     imageFileName = fallback?.fileName ?? null;
@@ -780,6 +841,21 @@ async function getPageArtworkFallback(title: string): Promise<ArticleArtwork | n
     // A failed lookup is not proof that no image exists. Avoid a second retry
     // chain during an upstream outage; another import can try again later.
     return null;
+  }
+  return getArticleFileArtwork(title);
+}
+
+/**
+ * Same outcome as `getPageArtworkFallback`, from the PageImages thumbnail the metrics batch
+ * already returned: no separate pageimages request. The article is known to exist (its
+ * metrics were fetched), so an unusable page image goes straight to the file-list search.
+ */
+async function resolvePrefetchedArtwork(
+  title: string,
+  prefetched: ArticleArtwork | null,
+): Promise<ArticleArtwork | null> {
+  if (prefetched && isArticleImage(prefetched.fileName) && isArticleImage(prefetched.url)) {
+    return prefetched;
   }
   return getArticleFileArtwork(title);
 }
@@ -1128,6 +1204,8 @@ export interface ArticleMetrics {
    * the name. Null when the article has no page image.
    */
   pageImageFileName: string | null;
+  /** 1000px PageImages thumbnail for `pageImageFileName`, from the same batched request. */
+  pageImageThumbnailUrl?: string | null;
   /** Sample of outgoing internal links, for "related articles" UI. */
   internalLinks: string[];
   wikibaseItem: string | null;
@@ -1210,10 +1288,12 @@ async function requestActionApi(
     // Anonymous clients are capped at 500 per module; `max` asks for that cap.
     cllimit: 'max',
     pllimit: 'max',
-    // `name` returns just the bare page-image filename (no thumbnail bytes):
-    // the sensitivity check judges the file's categories, and the filename
-    // is all it needs to find the `File:` page.
-    piprop: 'name',
+    // `name` is the bare page-image filename: the sensitivity check judges the
+    // file's categories, and the filename is all it needs to find the `File:` page.
+    // The 1000px thumbnail is the same one the artwork fallback used to request
+    // separately, so a card with no summary image needs no extra pageimages call.
+    piprop: 'name|thumbnail',
+    pithumbsize: '1000',
     // Namespace 0 only: these are the article-to-article wikilinks, which is
     // retained article-link metadata. Excludes categories/files.
     plnamespace: '0',
@@ -1317,6 +1397,7 @@ function toArticleMetrics(
     internalLinkCount: links.length,
     categories,
     pageImageFileName: page.pageimage ?? null,
+    pageImageThumbnailUrl: page.thumbnail?.source ?? null,
     internalLinks: links.slice(0, MAX_RETAINED_LINKS),
     wikibaseItem,
     lastRevisionTimestamp: revision?.timestamp ?? null,
@@ -1515,6 +1596,48 @@ export interface CardProfileOptions {
   pageviewDays?: number;
   /** Pin the "today" used for the pageview window (makes tests deterministic). */
   endDate?: Date;
+  /**
+   * Pageview totals already known for exactly this window (the source index stores the same
+   * 30-day count the pageviews API would return), keyed by normalised title. Known titles
+   * skip the per-article pageviews request.
+   */
+  knownPageviews?: ReadonlyMap<string, number>;
+  /**
+   * Re-checks a random sample of `knownPageviews` against the pageviews API and reports the
+   * comparison, so drift between the index and the API stays visible. The index value is
+   * always the one used, because rarity thresholds are derived from the index.
+   */
+  pageviewVerification?: {
+    sampleRate: number;
+    onResult: (result: { title: string; indexViews: number; apiViews: number }) => void;
+  };
+}
+
+async function knownPageviewSummary(
+  canonical: string,
+  indexViews: number,
+  options: CardProfileOptions,
+): Promise<PageviewSummary> {
+  const days = Math.max(1, Math.min(options.pageviewDays ?? PAGEVIEW_WINDOW_DAYS, 365));
+  const endDate = options.endDate ?? new Date();
+  const startDate = new Date(endDate.getTime() - (days - 1) * 86_400_000);
+  const verification = options.pageviewVerification;
+  if (verification && Math.random() < verification.sampleRate) {
+    try {
+      const api = await getPageviewSummary(canonical, { days, endDate });
+      verification.onResult({ title: canonical, indexViews, apiViews: api.totalViews });
+    } catch {
+      // Verification is best-effort and must never fail a card.
+    }
+  }
+  return {
+    article: toPageviewKey(canonical),
+    totalViews: indexViews,
+    days,
+    startDate: startDate.toISOString().slice(0, 10),
+    endDate: endDate.toISOString().slice(0, 10),
+    daily: [],
+  };
 }
 
 /**
@@ -1576,6 +1699,17 @@ function legalArtwork(canonical: string): {
 }
 
 /**
+ * The PageImages result carried by a metrics batch, in `getArticleSummary`'s convention:
+ * `undefined` = metrics predate the batched thumbnail, `null` = no usable page image.
+ */
+function prefetchedArtworkFor(metrics: ArticleMetrics): ArticleArtwork | null | undefined {
+  const url = metrics.pageImageThumbnailUrl;
+  if (url === undefined) return undefined;
+  const fileName = url ? (metrics.pageImageFileName ?? articleImageFileName(url)) : null;
+  return url && fileName ? { url, fileName } : null;
+}
+
+/**
  * Turn already-fetched metrics into a finished card.
  *
  * Split out from `getCardProfile` so `getCardProfiles` can reuse the metrics
@@ -1593,9 +1727,17 @@ async function composeCardProfile(
 
   const withSummary = options.withSummary ?? true;
 
+  const prefetchedArtwork = prefetchedArtworkFor(metrics);
+  const indexViews =
+    options.knownPageviews?.get(metrics.requestedTitle) ?? options.knownPageviews?.get(canonical);
+
   const [summaryResult, pageviewResult, qualityResult] = await Promise.allSettled([
-    withSummary ? getArticleSummary(canonical) : Promise.reject(new Error('summary skipped')),
-    getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate }),
+    withSummary
+      ? getArticleSummary(canonical, prefetchedArtwork)
+      : Promise.reject(new Error('summary skipped')),
+    indexViews === undefined
+      ? getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate })
+      : knownPageviewSummary(canonical, indexViews, options),
     getArticleQuality(metrics.revisionId),
   ]);
 
@@ -1634,14 +1776,17 @@ async function composeCardProfile(
   const quality =
     qualityResult.status === 'fulfilled' ? qualityResult.value : { qScore: 25, source: 'fallback' };
   if (quality.source === 'fallback') degraded.push('quality');
-  const stats = computeCardStats({
-    qScore: quality.qScore,
-    sizeBytes: metrics.sizeBytes,
-    referenceCount: metrics.referenceCount,
-    categoryCount: metrics.categoryCount,
-    internalLinkCount: metrics.internalLinkCount,
-    pageviews30d: pageviews,
-  }, options.rarityThresholds);
+  const stats = computeCardStats(
+    {
+      qScore: quality.qScore,
+      sizeBytes: metrics.sizeBytes,
+      referenceCount: metrics.referenceCount,
+      categoryCount: metrics.categoryCount,
+      internalLinkCount: metrics.internalLinkCount,
+      pageviews30d: pageviews,
+    },
+    options.rarityThresholds,
+  );
 
   return {
     statsSourceIndexId: options.sourceIndexSnapshotId ?? null,

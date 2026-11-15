@@ -6,10 +6,11 @@ import { getActiveSourceIndex } from './catalogue-source-index';
 import { assertSourceIndexTarget } from './source-index-import-guard';
 import type { ArticlePreview } from './catalogue-enrichment';
 import { CATALOGUE_GROWTH_BYTES_SQL, hasCatalogueStorageHeadroom } from './catalogue-storage';
-import { getEnvironmentCardProfiles } from './environment-card-profiles';
+import { getEnvironmentCardProfiles, type CardProfileHints } from './environment-card-profiles';
 import { persistProfile } from './wiki-card-resolver';
 import {
   createWikipediaRequestBudget,
+  normalizeTitle,
   WikipediaBudgetExceededError,
   withWikipediaRequestBudget,
   type CardProfile,
@@ -33,6 +34,20 @@ interface Progress {
 interface CardImportCandidate {
   pageId: number | null;
   wikiTitle: string;
+  /** 30-day views from the source index for this snapshot's window, when the row came from it. */
+  views?: number | null;
+}
+
+/** Integer from the environment, clamped to [min, max]; the fallback when unset or invalid. */
+function intFromEnv(name: string, fallback: number, min: number, max: number): number {
+  const raw = process.env[name]?.trim();
+  const value = raw ? Number(raw) : NaN;
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.floor(value))) : fallback;
+}
+function rateFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  const value = raw ? Number(raw) : NaN;
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
 }
 type Status =
   | 'disabled'
@@ -51,6 +66,10 @@ export interface EnrichmentTickResult {
   updatedRows: number;
   /** Size of the card and preview tables (what the storage guard measures). */
   catalogueBytes: number | null;
+  /** Cards whose index pageviews were re-checked against the pageviews API this run. */
+  pageviewSamples?: number;
+  /** Of those, how many differed by more than 2% (or 5 views). */
+  pageviewMismatches?: number;
   retryAt?: string;
 }
 
@@ -60,7 +79,10 @@ export async function runScheduledCatalogueEnrichment(
     budgetMs?: number;
     maxArticles?: number;
     execution?: 'vercel' | 'external-worker';
-    profiles?: (titles: readonly string[]) => Promise<Array<CardProfile | null>>;
+    profiles?: (
+      titles: readonly string[],
+      hints?: CardProfileHints,
+    ) => Promise<Array<CardProfile | null>>;
     persist?: (
       profile: CardProfile,
     ) => Promise<{ id: string; wikiTitle: string; isSensitive: boolean }>;
@@ -94,9 +116,10 @@ export async function runScheduledCatalogueEnrichment(
   const maximumDuration = external ? 55 * 60000 : 210000;
   const deadline =
     Date.now() + Math.min(maximumDuration, Math.max(0, options.budgetMs ?? maximumDuration));
+  const dailyLimit = intFromEnv('CATALOGUE_DAILY_LIMIT', DAILY_ENRICHMENT_LIMIT, 1, 100000);
   const maximum = Math.min(
-    DAILY_ENRICHMENT_LIMIT,
-    Math.max(1, Math.floor(options.maxArticles ?? (external ? DAILY_ENRICHMENT_LIMIT : 1000))),
+    dailyLimit,
+    Math.max(1, Math.floor(options.maxArticles ?? (external ? dailyLimit : 1000))),
   );
   const client =
     options.client ??
@@ -262,22 +285,30 @@ export async function runScheduledCatalogueEnrichment(
       `UPDATE catalogue_enrichment_state SET daily_attempted=CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END,daily_date=CURRENT_DATE,status='running',last_error=NULL,updated_at=NOW() WHERE snapshot_id=$1`,
       [index.id],
     );
+    // The external worker paces request starts and overlaps up to 3 requests (Wikimedia's
+    // guidance); the Vercel path keeps its strictly serial one-per-second behaviour.
+    const intervalMs = external
+      ? intFromEnv('CATALOGUE_WIKIPEDIA_INTERVAL_MS', 350, 100, 5000)
+      : 1000;
     const requestBudget = createWikipediaRequestBudget({
       deadline,
-      maxRequests: external ? 3300 : 120,
-      minIntervalMs: 1000,
+      maxRequests: external
+        ? Math.ceil(Math.max(0, deadline - Date.now()) / intervalMs) + 100
+        : 120,
+      minIntervalMs: intervalMs,
+      concurrency: external ? intFromEnv('CATALOGUE_WIKIPEDIA_CONCURRENCY', 3, 1, 3) : 1,
       beforeRequest: external ? async () => void (await client.query('SELECT 1')) : undefined,
     });
+    const verifySample = rateFromEnv('CATALOGUE_VERIFY_PAGEVIEWS_SAMPLE', 0.01);
     while (Date.now() + 30000 < deadline) {
       const daily = await client.query(
         'SELECT CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END AS daily_attempted FROM catalogue_enrichment_state WHERE snapshot_id=$1',
         [index.id],
       );
-      if (daily.rows[0].daily_attempted >= DAILY_ENRICHMENT_LIMIT)
-        return await pause('daily-limit');
+      if (daily.rows[0].daily_attempted >= dailyLimit) return await pause('daily-limit');
       if (result.attempted >= maximum) return await pause('budget');
       const remaining = Math.min(
-        DAILY_ENRICHMENT_LIMIT - daily.rows[0].daily_attempted,
+        dailyLimit - daily.rows[0].daily_attempted,
         maximum - result.attempted,
         20,
       );
@@ -373,20 +404,43 @@ export async function runScheduledCatalogueEnrichment(
           await saveCursor();
           continue;
         }
-        candidates = fresh.map((row) => ({ pageId: row[1], wikiTitle: row[2] }));
+        candidates = fresh.map((row) => ({ pageId: row[1], wikiTitle: row[2], views: row[3] }));
         cursor = fresh.at(-1)![0];
       }
       // Reserve before HTTP, so crashes and failures also consume the daily quota.
       const quota = await client.query(
         `UPDATE catalogue_enrichment_state SET daily_attempted=(CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END)+$2,daily_date=CURRENT_DATE,updated_at=NOW() WHERE snapshot_id=$1 AND (CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END)+$2<=$3 RETURNING daily_attempted`,
-        [index.id, candidates.length, DAILY_ENRICHMENT_LIMIT],
+        [index.id, candidates.length, dailyLimit],
       );
       if (!quota.rowCount) return await pause('daily-limit');
       result.attempted += candidates.length;
       let cardProfiles: Array<CardProfile | null>;
       try {
+        const knownPageviews = new Map<string, number>();
+        for (const candidate of candidates)
+          if (typeof candidate.views === 'number')
+            knownPageviews.set(normalizeTitle(candidate.wikiTitle), candidate.views);
+        // Index pageviews cover the same window as the profile, so those titles skip the
+        // per-article pageviews request; a small sample is re-checked and reported.
+        const hints: CardProfileHints | undefined = knownPageviews.size
+          ? {
+              knownPageviews,
+              pageviewVerification: {
+                sampleRate: verifySample,
+                onResult: ({ indexViews, apiViews }) => {
+                  result.pageviewSamples = (result.pageviewSamples ?? 0) + 1;
+                  if (
+                    Math.abs(indexViews - apiViews) >
+                    Math.max(5, 0.02 * Math.max(indexViews, apiViews))
+                  )
+                    result.pageviewMismatches = (result.pageviewMismatches ?? 0) + 1;
+                },
+              },
+            }
+          : undefined;
+        const titles = candidates.map((candidate) => candidate.wikiTitle);
         cardProfiles = await withWikipediaRequestBudget(requestBudget, () =>
-          profiles(candidates.map((candidate) => candidate.wikiTitle)),
+          hints ? profiles(titles, hints) : profiles(titles),
         );
       } catch (error) {
         if (error instanceof WikipediaBudgetExceededError) return await pause('budget');

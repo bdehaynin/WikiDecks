@@ -1,13 +1,21 @@
 /** One environment-aware entry point for all server/seed profile generation. */
-import { getCardProfile, getCardProfiles } from '@/lib/wikipedia';
+import { getCardProfile, getCardProfiles, type CardProfileOptions } from '@/lib/wikipedia';
 import { getEnvironmentCardProfileOptions } from './catalogue-source-index';
+
+/** Per-call data the caller already has (for example index pageviews). */
+export type CardProfileHints = Pick<CardProfileOptions, 'knownPageviews' | 'pageviewVerification'>;
 
 export async function getEnvironmentCardProfile(title: string) {
   const options = await getEnvironmentCardProfileOptions();
   return options.rarityThresholds ? getCardProfile(title, options) : getCardProfile(title);
 }
 
-export async function getEnvironmentCardProfiles(titles: readonly string[]) {
+export async function getEnvironmentCardProfiles(
+  titles: readonly string[],
+  hints: CardProfileHints = {},
+) {
   const options = await getEnvironmentCardProfileOptions();
-  return options.rarityThresholds ? getCardProfiles(titles, options) : getCardProfiles(titles);
+  return options.rarityThresholds
+    ? getCardProfiles(titles, { ...options, ...hints })
+    : getCardProfiles(titles);
 }
