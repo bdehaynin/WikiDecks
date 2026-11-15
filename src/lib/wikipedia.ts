@@ -94,20 +94,32 @@ export interface WikipediaRequestBudget {
   maxRequests: number;
   requests: number;
   beforeRequest?: () => Promise<void>;
+  /** Minimum gap between the *starts* of two requests (between end and start when serial). */
   minIntervalMs: number;
+  /** Requests allowed in flight at once. Wikimedia asks clients to stay at 3 or fewer. */
+  concurrency: number;
 }
 const wikipediaRequestBudget = new AsyncLocalStorage<WikipediaRequestBudget>();
+
+/** Wikimedia's API guidance: no more than 3 concurrent requests. */
+export const MAX_WIKIPEDIA_CONCURRENCY = 3;
 
 export function createWikipediaRequestBudget(options: {
   deadline: number;
   maxRequests: number;
   minIntervalMs?: number;
   beforeRequest?: () => Promise<void>;
+  /** Default 1 (strictly serial, the historical behaviour). Clamped to 1-3. */
+  concurrency?: number;
 }): WikipediaRequestBudget {
+  const concurrency = Number.isFinite(options.concurrency)
+    ? Math.min(MAX_WIKIPEDIA_CONCURRENCY, Math.max(1, Math.floor(options.concurrency!)))
+    : 1;
   return {
     ...options,
     requests: 0,
     minIntervalMs: options.minIntervalMs ?? config.minRequestIntervalMs,
+    concurrency,
   };
 }
 
@@ -287,7 +299,46 @@ function cacheSet(key: string, value: unknown, ttlMs: number = config.cacheTtlMs
 let requestChain: Promise<unknown> = Promise.resolve();
 let lastRequestAt = 0;
 
+/**
+ * Bounded-concurrency path for scheduled imports (`budget.concurrency > 1`). In the serial
+ * path every request's latency adds to the next request's wait, so throughput is
+ * 1 / (latency + gap). Here each request still claims a start slot `minIntervalMs` after the
+ * previous start, but up to `concurrency` requests may be in flight, so the gap alone sets
+ * the rate. The start slot is claimed synchronously, which keeps concurrent callers paced.
+ */
+let pacedNextStartAt = 0;
+let pacedInFlight = 0;
+const pacedWaiters: Array<() => void> = [];
+
+async function runPaced<T>(budget: WikipediaRequestBudget, task: () => Promise<T>): Promise<T> {
+  const exhausted = () =>
+    budget.requests >= budget.maxRequests || Date.now() + 30000 >= budget.deadline;
+  while (pacedInFlight >= budget.concurrency) {
+    await new Promise<void>((resolve) => pacedWaiters.push(resolve));
+  }
+  pacedInFlight += 1;
+  try {
+    if (exhausted()) throw new WikipediaBudgetExceededError();
+    const startAt = Math.max(Date.now(), pacedNextStartAt);
+    const wait = startAt - Date.now();
+    if (Date.now() + Math.max(0, wait) + 30000 >= budget.deadline)
+      throw new WikipediaBudgetExceededError();
+    pacedNextStartAt = startAt + budget.minIntervalMs;
+    if (wait > 0) await sleep(wait);
+    if (exhausted()) throw new WikipediaBudgetExceededError();
+    await budget.beforeRequest?.();
+    if (Date.now() + 30000 >= budget.deadline) throw new WikipediaBudgetExceededError();
+    budget.requests += 1;
+    return await task();
+  } finally {
+    pacedInFlight -= 1;
+    pacedWaiters.shift()?.();
+  }
+}
+
 function schedule<T>(task: () => Promise<T>): Promise<T> {
+  const pacedBudget = wikipediaRequestBudget.getStore();
+  if (pacedBudget && pacedBudget.concurrency > 1) return runPaced(pacedBudget, task);
   const run = requestChain.then(async () => {
     const scheduledRequestBudget = wikipediaRequestBudget.getStore();
     if (
@@ -592,6 +643,17 @@ const actionQuerySchema = z.object({
             size: z.coerce.number().optional(),
             /** Present when `prop=pageimages` resolves an image. */
             thumbnail: z.object({ source: z.string() }).optional(),
+            /** Full-size file, requested with `piprop=original` for batched summaries. */
+            original: z
+              .object({
+                source: z.string(),
+                width: z.coerce.number().optional(),
+              })
+              .optional(),
+            /** `prop=extracts` (intro, plain text) for batched summaries. */
+            extract: z.string().optional(),
+            /** `prop=description`: the short description shown under the title. */
+            description: z.string().optional(),
             /** Bare filename of the page image, when one exists. */
             pageimage: z.string().optional(),
             categories: z
@@ -700,7 +762,14 @@ export interface ArticleSummary {
  * Missing or excluded lead art falls back to PageImages, then a bounded
  * selection of the article's files. Missing art never fails card generation.
  */
-export async function getArticleSummary(title: string): Promise<ArticleSummary> {
+export async function getArticleSummary(
+  title: string,
+  /**
+   * PageImages result already fetched in the metrics batch: `undefined` = unknown (look it
+   * up), `null` = the article has none, otherwise the usable file and 1000px thumbnail.
+   */
+  prefetchedArtwork?: ArticleArtwork | null,
+): Promise<ArticleSummary> {
   const normalized = normalizeTitle(title);
   if (!normalized) throw new WikipediaError('NOT_FOUND', 'Cannot build a card from an empty title');
 
@@ -719,7 +788,10 @@ export async function getArticleSummary(title: string): Promise<ArticleSummary> 
       ? articleImageFileName(imageUrl)
       : null;
   if (thumbnailUrl === null && imageUrl === null) {
-    const fallback = await getPageArtworkFallback(normalized);
+    const fallback =
+      prefetchedArtwork === undefined
+        ? await getPageArtworkFallback(normalized)
+        : await resolvePrefetchedArtwork(normalized, prefetchedArtwork);
     thumbnailUrl = fallback?.url ?? null;
     imageUrl = fallback?.url ?? null;
     imageFileName = fallback?.fileName ?? null;
@@ -780,6 +852,21 @@ async function getPageArtworkFallback(title: string): Promise<ArticleArtwork | n
     // A failed lookup is not proof that no image exists. Avoid a second retry
     // chain during an upstream outage; another import can try again later.
     return null;
+  }
+  return getArticleFileArtwork(title);
+}
+
+/**
+ * Same outcome as `getPageArtworkFallback`, from the PageImages thumbnail the metrics batch
+ * already returned: no separate pageimages request. The article is known to exist (its
+ * metrics were fetched), so an unusable page image goes straight to the file-list search.
+ */
+async function resolvePrefetchedArtwork(
+  title: string,
+  prefetched: ArticleArtwork | null,
+): Promise<ArticleArtwork | null> {
+  if (prefetched && isArticleImage(prefetched.fileName) && isArticleImage(prefetched.url)) {
+    return prefetched;
   }
   return getArticleFileArtwork(title);
 }
@@ -1104,6 +1191,19 @@ export async function getPageviewSummary(
 // 3. Action API - size, references, categories, links
 // ---------------------------------------------------------------------------
 
+/** Raw summary fields returned by the batched Action API request (see `summaryFromBatch`). */
+export interface BatchedSummary {
+  /** Plain-text intro, possibly several paragraphs. */
+  intro: string;
+  description: string;
+  displayTitle: string | null;
+  thumbnailUrl: string | null;
+  originalUrl: string | null;
+  /** Pixel width of `originalUrl`, used to decide whether the raw file is card-sized. */
+  originalWidth: number | null;
+  isDisambiguation: boolean;
+}
+
 export interface ArticleMetrics {
   revisionId?: number | null;
   /** Canonical title after normalisation *and* redirect resolution. */
@@ -1128,6 +1228,10 @@ export interface ArticleMetrics {
    * the name. Null when the article has no page image.
    */
   pageImageFileName: string | null;
+  /** PageImages thumbnail for `pageImageFileName`, from the same batched request. */
+  pageImageThumbnailUrl?: string | null;
+  /** Summary fields from the same batched request, present only when asked for. */
+  batchedSummary?: BatchedSummary;
   /** Sample of outgoing internal links, for "related articles" UI. */
   internalLinks: string[];
   wikibaseItem: string | null;
@@ -1192,13 +1296,20 @@ interface ActionRequestOptions {
   followContinuation?: boolean;
   /** Request the latest revision's wikitext so references can be counted. */
   includeContent?: boolean;
+  /**
+   * Also request the summary fields (intro extract, short description, page URL, original
+   * image) in the same batched call, so a card needs no per-article summary request.
+   */
+  includeSummary?: boolean;
 }
 
 async function requestActionApi(
   titles: readonly string[],
   options: ActionRequestOptions,
 ): Promise<z.infer<typeof actionQuerySchema>> {
-  const props = 'info|categories|links|pageprops|pageimages|revisions';
+  const props = options.includeSummary
+    ? 'info|categories|links|pageprops|pageimages|revisions|extracts|description'
+    : 'info|categories|links|pageprops|pageimages|revisions';
 
   const params = new URLSearchParams({
     action: 'query',
@@ -1210,14 +1321,25 @@ async function requestActionApi(
     // Anonymous clients are capped at 500 per module; `max` asks for that cap.
     cllimit: 'max',
     pllimit: 'max',
-    // `name` returns just the bare page-image filename (no thumbnail bytes):
-    // the sensitivity check judges the file's categories, and the filename
-    // is all it needs to find the `File:` page.
-    piprop: 'name',
+    // `name` is the bare page-image filename: the sensitivity check judges the
+    // file's categories, and the filename is all it needs to find the `File:` page.
+    // The 1000px thumbnail is the same one the artwork fallback used to request
+    // separately, so a card with no summary image needs no extra pageimages call.
+    piprop: options.includeSummary ? 'name|thumbnail|original' : 'name|thumbnail',
+    // Batched summaries need the card-sized thumbnail the REST summary returns; otherwise the
+    // 1000px artwork-fallback size.
+    pithumbsize: options.includeSummary ? '330' : '1000',
     // Namespace 0 only: these are the article-to-article wikilinks, which is
     // retained article-link metadata. Excludes categories/files.
     plnamespace: '0',
   });
+
+  if (options.includeSummary) {
+    params.set('exintro', '1');
+    params.set('explaintext', '1');
+    // Extracts are capped at 20 pages per request, the same as the title batch size.
+    params.set('exlimit', String(ACTION_QUERY_BATCH_SIZE));
+  }
 
   if (options.includeContent !== false) {
     params.set('rvprop', 'ids|content|size|timestamp');
@@ -1291,6 +1413,7 @@ function toArticleMetrics(
   page: NonNullable<z.infer<typeof actionQuerySchema>['query']>['pages'][number],
   requestedTitle: string,
   truncated: boolean,
+  includeSummary = false,
 ): ArticleMetrics {
   const revision = page.revisions?.[0];
   const wikitext = revision?.slots?.main?.content;
@@ -1317,6 +1440,19 @@ function toArticleMetrics(
     internalLinkCount: links.length,
     categories,
     pageImageFileName: page.pageimage ?? null,
+    pageImageThumbnailUrl: page.thumbnail?.source ?? null,
+    batchedSummary: includeSummary
+      ? {
+          intro: page.extract ?? '',
+          description: page.description ?? '',
+          displayTitle:
+            typeof pageprops['displaytitle'] === 'string' ? pageprops['displaytitle'] : null,
+          thumbnailUrl: page.thumbnail?.source ?? null,
+          originalUrl: page.original?.source ?? null,
+          originalWidth: page.original?.width ?? null,
+          isDisambiguation: 'disambiguation' in pageprops,
+        }
+      : undefined,
     internalLinks: links.slice(0, MAX_RETAINED_LINKS),
     wikibaseItem,
     lastRevisionTimestamp: revision?.timestamp ?? null,
@@ -1349,6 +1485,7 @@ export async function getArticleMetrics(
     const response = (await requestActionApi(batch, {
       followContinuation: options.followContinuation ?? true,
       includeContent: options.includeContent ?? true,
+      includeSummary: options.includeSummary ?? false,
     })) as ActionResponse;
 
     const resolution = buildTitleResolution(response.query?.normalized, response.query?.redirects);
@@ -1363,7 +1500,12 @@ export async function getArticleMetrics(
       }
       metricsByTitle.set(
         page.title,
-        toArticleMetrics(page, page.title, Boolean(response.__truncated)),
+        toArticleMetrics(
+          page,
+          page.title,
+          Boolean(response.__truncated),
+          options.includeSummary ?? false,
+        ),
       );
     }
 
@@ -1515,6 +1657,58 @@ export interface CardProfileOptions {
   pageviewDays?: number;
   /** Pin the "today" used for the pageview window (makes tests deterministic). */
   endDate?: Date;
+  /**
+   * Pageview totals already known for exactly this window (the source index stores the same
+   * 30-day count the pageviews API would return), keyed by normalised title. Known titles
+   * skip the per-article pageviews request.
+   */
+  knownPageviews?: ReadonlyMap<string, number>;
+  /**
+   * Build the summary (extract, description, artwork, page URL) from the batched metrics
+   * request instead of one REST summary request per card. Articles without a card-ready
+   * lead image or with a short first paragraph still use the REST summary. Default `false`.
+   */
+  batchSummary?: boolean;
+  /** Cards hydrated in parallel by `getCardProfiles` (quality lookups are the slow part). Default 4. */
+  profileConcurrency?: number;
+  /** Retries for transient quality-lookup failures (0-2). Bulk imports use 2; default 0. */
+  qualityRetries?: number;
+  /**
+   * Re-checks a random sample of `knownPageviews` against the pageviews API and reports the
+   * comparison, so drift between the index and the API stays visible. The index value is
+   * always the one used, because rarity thresholds are derived from the index.
+   */
+  pageviewVerification?: {
+    sampleRate: number;
+    onResult: (result: { title: string; indexViews: number; apiViews: number }) => void;
+  };
+}
+
+async function knownPageviewSummary(
+  canonical: string,
+  indexViews: number,
+  options: CardProfileOptions,
+): Promise<PageviewSummary> {
+  const days = Math.max(1, Math.min(options.pageviewDays ?? PAGEVIEW_WINDOW_DAYS, 365));
+  const endDate = options.endDate ?? new Date();
+  const startDate = new Date(endDate.getTime() - (days - 1) * 86_400_000);
+  const verification = options.pageviewVerification;
+  if (verification && Math.random() < verification.sampleRate) {
+    try {
+      const api = await getPageviewSummary(canonical, { days, endDate });
+      verification.onResult({ title: canonical, indexViews, apiViews: api.totalViews });
+    } catch {
+      // Verification is best-effort and must never fail a card.
+    }
+  }
+  return {
+    article: toPageviewKey(canonical),
+    totalViews: indexViews,
+    days,
+    startDate: startDate.toISOString().slice(0, 10),
+    endDate: endDate.toISOString().slice(0, 10),
+    daily: [],
+  };
 }
 
 /**
@@ -1576,6 +1770,127 @@ function legalArtwork(canonical: string): {
 }
 
 /**
+ * The PageImages result carried by a metrics batch, in `getArticleSummary`'s convention:
+ * `undefined` = metrics predate the batched thumbnail, `null` = no usable page image.
+ */
+function prefetchedArtworkFor(metrics: ArticleMetrics): ArticleArtwork | null | undefined {
+  const url = metrics.pageImageThumbnailUrl;
+  if (url === undefined) return undefined;
+  const fileName = url ? (metrics.pageImageFileName ?? articleImageFileName(url)) : null;
+  return url && fileName ? { url, fileName } : null;
+}
+
+/** Shorter first paragraphs are ambiguous (lists, stubs); the REST summary decides those. */
+const MIN_BATCHED_EXTRACT_CHARS = 120;
+/** Unit conversions such as "(156 km)" are kept in summaries; other parentheticals are not. */
+const UNIT_CONVERSION =
+  /^[\d.,]+(?:\s*[–-]\s*[\d.,]+)?\s*(?:km|mi|miles?|m|ft|in|cm|mm|kg|lb|lbs|t|tonnes?|acres?|ha|sq\s?mi|sq\s?ft|mph|km\/h|kn|yd|°[CF]|°)\b/i;
+/** IPA characters or a bracketed respelling: a pronunciation aside, removed like the REST summary does. */
+const PRONUNCIATION = /[ɐ-˿]|^\[/;
+/**
+ * The REST summary serves SVGs and very large originals as rendered thumbnails
+ * (`1920px-…`, `960px-….svg.png`); `pageimages` returns the raw file. Those are left to the
+ * REST summary so card art does not change weight or format.
+ */
+const MAX_RAW_ORIGINAL_WIDTH = 1920;
+
+/**
+ * Approximates the REST summary's `extract` from the Action API's plain-text intro: the first
+ * paragraph with parenthetical asides (birth dates, translations, pronunciations) removed.
+ *
+ * Measured against the REST summary on 199 articles it is identical for about 91%; the rest
+ * differ in small ways (a stray space around italics, an unremoved pronunciation, a kept unit
+ * conversion). Returns null when the paragraph is too short to trust, so the caller can fall
+ * back to the REST summary.
+ */
+export function restLikeExtract(intro: string): string | null {
+  const paragraph = intro
+    .split('\n')
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (!paragraph || paragraph.length < MIN_BATCHED_EXTRACT_CHARS) return null;
+
+  let text = '';
+  let depth = 0;
+  let group = '';
+  let removed = false;
+  for (const char of paragraph) {
+    if (depth === 0) {
+      if (removed) {
+        removed = false;
+        // "word (aside), next" -> "word, next": no gap before punctuation after a removal.
+        if (/[,.;:]/.test(char)) text = text.replace(/ +$/, '');
+      }
+      if (char === '(') {
+        depth = 1;
+        group = '';
+      } else text += char;
+    } else if (char === '(') {
+      depth += 1;
+      group += char;
+    } else if (char === ')') {
+      depth -= 1;
+      if (depth > 0) {
+        group += char;
+      } else if ((/\s/.test(group) && !UNIT_CONVERSION.test(group)) || PRONUNCIATION.test(group)) {
+        removed = true;
+      } else {
+        text += `(${group})`;
+      }
+    } else group += char;
+  }
+  if (depth > 0) text += `(${group}`;
+  const cleaned = text.replace(/[ \t]{2,}/g, ' ').trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+/**
+ * A summary built from the batched Action API fields, or null when the REST summary should
+ * decide instead: no card-ready lead image (REST often has one PageImages lacks, and owns the
+ * artwork fallback chain) or an extract too short to trust. Disambiguation pages are returned
+ * as such so they are rejected exactly like the REST summary rejects them.
+ */
+function summaryFromBatch(metrics: ArticleMetrics): ArticleSummary | null {
+  const batch = metrics.batchedSummary;
+  if (!batch) return null;
+  const title = metrics.wikiTitle;
+  const thumbnailUrl =
+    batch.thumbnailUrl && isArticleImage(batch.thumbnailUrl) ? batch.thumbnailUrl : null;
+  const extract = restLikeExtract(batch.intro);
+  if (!batch.isDisambiguation && (thumbnailUrl === null || extract === null)) return null;
+  const rawOriginal =
+    batch.originalUrl && isArticleImage(batch.originalUrl) ? batch.originalUrl : null;
+  if (
+    !batch.isDisambiguation &&
+    rawOriginal &&
+    (/\.svg(?:\?|$)/i.test(rawOriginal) ||
+      batch.originalWidth === null ||
+      batch.originalWidth > MAX_RAW_ORIGINAL_WIDTH)
+  )
+    return null;
+  // Same tracking parameter the REST summary puts on its full-size URL.
+  const imageUrl = rawOriginal
+    ? rawOriginal.replace('utm_content=original', 'utm_content=thumbnail_unscaled')
+    : thumbnailUrl;
+  return {
+    title,
+    displayTitle: toPlainText(batch.displayTitle ?? title),
+    description: toPlainText(batch.description),
+    extract: extract ?? '',
+    thumbnailUrl,
+    imageUrl,
+    imageFileName: thumbnailUrl
+      ? articleImageFileName(thumbnailUrl)
+      : imageUrl
+        ? articleImageFileName(imageUrl)
+        : null,
+    pageUrl: `https://en.wikipedia.org/wiki/${encodeTitlePath(title)}`,
+    wikibaseItem: metrics.wikibaseItem,
+    type: batch.isDisambiguation ? 'disambiguation' : 'standard',
+  };
+}
+
+/**
  * Turn already-fetched metrics into a finished card.
  *
  * Split out from `getCardProfile` so `getCardProfiles` can reuse the metrics
@@ -1593,10 +1908,21 @@ async function composeCardProfile(
 
   const withSummary = options.withSummary ?? true;
 
+  const prefetchedArtwork = prefetchedArtworkFor(metrics);
+  const batchedSummary = options.batchSummary ? summaryFromBatch(metrics) : null;
+  const indexViews =
+    options.knownPageviews?.get(metrics.requestedTitle) ?? options.knownPageviews?.get(canonical);
+
   const [summaryResult, pageviewResult, qualityResult] = await Promise.allSettled([
-    withSummary ? getArticleSummary(canonical) : Promise.reject(new Error('summary skipped')),
-    getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate }),
-    getArticleQuality(metrics.revisionId),
+    withSummary
+      ? batchedSummary
+        ? Promise.resolve(batchedSummary)
+        : getArticleSummary(canonical, prefetchedArtwork)
+      : Promise.reject(new Error('summary skipped')),
+    indexViews === undefined
+      ? getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate })
+      : knownPageviewSummary(canonical, indexViews, options),
+    getArticleQuality(metrics.revisionId, { retries: options.qualityRetries }),
   ]);
 
   let summary: ArticleSummary | null = null;
@@ -1634,14 +1960,17 @@ async function composeCardProfile(
   const quality =
     qualityResult.status === 'fulfilled' ? qualityResult.value : { qScore: 25, source: 'fallback' };
   if (quality.source === 'fallback') degraded.push('quality');
-  const stats = computeCardStats({
-    qScore: quality.qScore,
-    sizeBytes: metrics.sizeBytes,
-    referenceCount: metrics.referenceCount,
-    categoryCount: metrics.categoryCount,
-    internalLinkCount: metrics.internalLinkCount,
-    pageviews30d: pageviews,
-  }, options.rarityThresholds);
+  const stats = computeCardStats(
+    {
+      qScore: quality.qScore,
+      sizeBytes: metrics.sizeBytes,
+      referenceCount: metrics.referenceCount,
+      categoryCount: metrics.categoryCount,
+      internalLinkCount: metrics.internalLinkCount,
+      pageviews30d: pageviews,
+    },
+    options.rarityThresholds,
+  );
 
   return {
     statsSourceIndexId: options.sourceIndexSnapshotId ?? null,
@@ -1706,9 +2035,13 @@ export async function getCardProfiles(
   const normalized = titles.map(normalizeTitle).filter((title) => title.length > 0);
   if (normalized.length === 0) return [];
 
-  const metricsMap = await getArticleMetrics(normalized, { followContinuation: true });
+  const metricsMap = await getArticleMetrics(normalized, {
+    followContinuation: true,
+    includeSummary: Boolean(options.batchSummary) && (options.withSummary ?? true),
+  });
+  const concurrency = Math.min(16, Math.max(1, Math.floor(options.profileConcurrency ?? 4)));
 
-  return mapWithConcurrency(normalized, 4, async (requested) => {
+  return mapWithConcurrency(normalized, concurrency, async (requested) => {
     const metrics = metricsMap.get(requested);
     if (!metrics) return null;
     if (!checkEligibility(metrics).eligible) return null;

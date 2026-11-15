@@ -48,3 +48,40 @@ describe('article quality', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('article quality retries', () => {
+  const ok = (rev: number) => ({ ok: true, status: 200, json: async () => payload(rev, 0.2, 0.3) });
+
+  it('does not retry by default, so interactive callers add no latency', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 503 });
+    vi.stubGlobal('fetch', fetchMock);
+    expect((await getArticleQuality(9001)).source).toBe('fallback');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries transient failures and returns the real score when a retry succeeds', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockRejectedValueOnce(new Error('socket hang up'))
+      .mockResolvedValueOnce(ok(9002));
+    vi.stubGlobal('fetch', fetchMock);
+    const quality = await getArticleQuality(9002, { retries: 2 });
+    expect(quality).toEqual({ qScore: 50, source: 'enwiki-articlequality:GA+FA' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up with the fallback after the allowed retries', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 500 });
+    vi.stubGlobal('fetch', fetchMock);
+    expect((await getArticleQuality(9003, { retries: 1 })).source).toBe('fallback');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a permanent client error', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 400 });
+    vi.stubGlobal('fetch', fetchMock);
+    expect((await getArticleQuality(9004, { retries: 2 })).source).toBe('fallback');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

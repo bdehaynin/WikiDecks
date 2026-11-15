@@ -11,8 +11,8 @@ async function main() {
     .number()
     .int()
     .min(1)
-    .max(10000)
-    .parse(arg('max-articles') ?? '10000');
+    .max(100000)
+    .parse(arg('max-articles') ?? '100000');
   const minutes = z.coerce
     .number()
     .min(1)
@@ -29,7 +29,9 @@ async function main() {
   if (process.env.GITHUB_STEP_SUMMARY)
     await appendFile(
       process.env.GITHUB_STEP_SUMMARY,
-      `## Playable card import\n\nStatus: **${report.status}**\n\nNew cards: **${report.newRows}**; existing cards refreshed: **${report.updatedRows}**; attempted: **${report.attempted}**; unavailable: **${report.unavailable}**.\n\nCard tables size: ${report.catalogueBytes === null ? 'not measured' : (report.catalogueBytes / 1024 ** 2).toFixed(1) + ' MiB'}.\n\nElapsed: ${report.elapsedSeconds} seconds.\n${report.retryAt ? '\nResume no earlier than ' + report.retryAt + '.\n' : ''}`,
+      `## Playable card import\n\nStatus: **${report.status}**\n\nNew cards: **${report.newRows}**; existing cards refreshed: **${report.updatedRows}**; attempted: **${report.attempted}**; unavailable: **${report.unavailable}**.\n\nCard tables size: ${report.catalogueBytes === null ? 'not measured' : (report.catalogueBytes / 1024 ** 2).toFixed(1) + ' MiB'}.\n\nPageview check against the API: ${report.pageviewSamples ?? 0} sampled, ${report.pageviewMismatches ?? 0} differing.\n\nCards scored with fallback quality: ${report.qualityFallbacks ?? 0}.
+
+Elapsed: ${report.elapsedSeconds} seconds.\n${report.retryAt ? '\nResume no earlier than ' + report.retryAt + '.\n' : ''}`,
     );
   if (result.status === 'not-ready' || result.status === 'busy')
     throw new Error(`Worker could not start: ${result.status}.`);

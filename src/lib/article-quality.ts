@@ -34,38 +34,63 @@ export function parseArticleQuality(payload: unknown, revisionId: number): Artic
   return { qScore: computeQuality(ga, fa), source: 'enwiki-articlequality:GA+FA' };
 }
 
-/** Bounded revision cache; failures are retried on the next refresh. */
-export async function getArticleQuality(revisionId?: number | null): Promise<ArticleQuality> {
+const RETRY_BACKOFF_MS = [500, 1500];
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** A rate limit or a server-side/transient failure; anything else will not improve on retry. */
+function isTransientStatus(status: number): boolean {
+  return status === 429 || status >= 500;
+}
+
+/**
+ * Bounded revision cache; failures are retried on the next refresh. Bulk imports pass
+ * `retries` so one transient upstream failure does not persist a card scored with the
+ * fallback quality; interactive callers keep the default of no retry (no added latency).
+ */
+export async function getArticleQuality(
+  revisionId?: number | null,
+  options: { retries?: number } = {},
+): Promise<ArticleQuality> {
   if (!revisionId || !Number.isSafeInteger(revisionId) || revisionId < 1) return fallback;
   const cached = cache.get(revisionId);
   if (cached) return cached;
   const inflight = pending.get(revisionId);
   if (inflight) return inflight;
+  const retries = Math.min(RETRY_BACKOFF_MS.length, Math.max(0, Math.floor(options.retries ?? 0)));
   const request = (async () => {
     try {
-      const response = await fetch(
-        'https://api.wikimedia.org/service/lw/inference/v1/models/enwiki-articlequality:predict',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'User-Agent':
-              process.env.WIKIMEDIA_USER_AGENT ??
-              'WikiDecks/0.1 (https://wiki-decks.com; article quality)',
-          },
-          body: JSON.stringify({ rev_id: revisionId }),
-          signal: AbortSignal.timeout(8000),
-        },
-      );
-      if (!response.ok) return fallback;
-      const quality = parseArticleQuality(await response.json(), revisionId);
-      if (quality.source !== 'fallback') {
-        if (cache.size >= 500) cache.delete(cache.keys().next().value!);
-        cache.set(revisionId, quality);
+      for (let attempt = 0; ; attempt += 1) {
+        let transient = false;
+        try {
+          const response = await fetch(
+            'https://api.wikimedia.org/service/lw/inference/v1/models/enwiki-articlequality:predict',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'User-Agent':
+                  process.env.WIKIMEDIA_USER_AGENT ??
+                  'WikiDecks/0.1 (https://wiki-decks.com; article quality)',
+              },
+              body: JSON.stringify({ rev_id: revisionId }),
+              signal: AbortSignal.timeout(8000),
+            },
+          );
+          if (response.ok) {
+            const quality = parseArticleQuality(await response.json(), revisionId);
+            if (quality.source !== 'fallback') {
+              if (cache.size >= 500) cache.delete(cache.keys().next().value!);
+              cache.set(revisionId, quality);
+            }
+            return quality;
+          }
+          transient = isTransientStatus(response.status);
+        } catch {
+          transient = true;
+        }
+        if (!transient || attempt >= retries) return fallback;
+        await sleep(RETRY_BACKOFF_MS[attempt]! * (0.75 + Math.random() * 0.5));
       }
-      return quality;
-    } catch {
-      return fallback;
     } finally {
       pending.delete(revisionId);
     }

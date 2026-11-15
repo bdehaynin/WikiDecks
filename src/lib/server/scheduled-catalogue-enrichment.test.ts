@@ -9,6 +9,7 @@ vi.mock('./environment-card-profiles', () => ({ getEnvironmentCardProfiles: vi.f
 vi.mock('./wiki-card-resolver', () => ({ persistProfile: vi.fn() }));
 vi.mock('@/lib/wikipedia', () => ({
   WikipediaBudgetExceededError: class WikipediaBudgetExceededError extends Error {},
+  normalizeTitle: (title: string) => title,
   createWikipediaRequestBudget: vi.fn((options) => ({ ...options, requests: 0 })),
   withWikipediaRequestBudget: vi.fn((_budget, operation) => operation()),
 }));
@@ -19,8 +20,13 @@ import {
   DAILY_ENRICHMENT_LIMIT,
 } from './scheduled-catalogue-enrichment';
 import { assertSourceIndexTarget } from './source-index-import-guard';
-import { WikipediaBudgetExceededError, type CardProfile } from '@/lib/wikipedia';
+import {
+  WikipediaBudgetExceededError,
+  createWikipediaRequestBudget,
+  type CardProfile,
+} from '@/lib/wikipedia';
 import { hasCatalogueStorageHeadroom } from './catalogue-storage';
+import type { CardProfileHints } from './environment-card-profiles';
 
 /** The ceiling is opt-in; these tests set it through CATALOGUE_MAX_MIB. */
 const CEILING_BYTES = 700 * 1024 ** 2;
@@ -217,7 +223,10 @@ it('rejects unexpectedly broad privileges even when the role name is correct', a
 it('reserves quota before HTTP and atomically commits metadata with its cursor', async () => {
   const result = await run();
   expect(result).toMatchObject({ newRows: 1, attempted: 1, status: 'budget' });
-  expect(profiles).toHaveBeenCalledWith(['Second']);
+  expect(profiles).toHaveBeenCalledWith(
+    ['Second'],
+    expect.objectContaining({ knownPageviews: new Map([['Second', 200]]) }),
+  );
   expect(persist).toHaveBeenCalledTimes(1);
   const statements = query.mock.calls.map(([sql]) => String(sql));
   expect(statements.indexOf('BEGIN')).toBeLessThan(
@@ -231,14 +240,21 @@ it('reserves quota before HTTP and atomically commits metadata with its cursor',
 it('resumes strictly after the persisted cursor instead of repeating completed articles', async () => {
   cursor = '002';
   await run();
-  expect(profiles).toHaveBeenCalledWith(['First']);
+  expect(profiles).toHaveBeenCalledWith(
+    ['First'],
+    expect.objectContaining({ knownPageviews: new Map([['First', 100]]) }),
+  );
 });
 it('enriches missing set members before the ordinary catalogue cursor and persists the set cursor', async () => {
   backfillDone = false;
   incomplete = ['Ordinary card'];
   setMembers = ['Featured set member'];
   const result = await run();
-  expect(profiles).toHaveBeenCalledWith(['Featured set member']);
+  expect(profiles).toHaveBeenCalledWith(['Featured set member'], {
+    batchSummary: true,
+    profileConcurrency: 4,
+    qualityRetries: 2,
+  });
   expect(result).toMatchObject({ newRows: 1, attempted: 1 });
   const update = query.mock.calls.find(([sql]) =>
     String(sql).includes('set_backfill_cursor_title=$5'),
@@ -259,7 +275,11 @@ it('refreshes existing cards missing full profile fields before importing new in
     })),
   );
   const result = await run();
-  expect(profiles).toHaveBeenCalledWith(['Legacy card']);
+  expect(profiles).toHaveBeenCalledWith(['Legacy card'], {
+    batchSummary: true,
+    profileConcurrency: 4,
+    qualityRetries: 2,
+  });
   expect(persist).toHaveBeenCalledTimes(1);
   expect(result).toMatchObject({ newRows: 0, updatedRows: 1, attempted: 1 });
 });
@@ -303,5 +323,46 @@ it('checks storage again after HTTP, accounting for concurrent gameplay growth',
   expect((await run()).status).toBe('storage-paused');
   expect(query.mock.calls.some(([sql]) => String(sql).includes('processed=processed+'))).toBe(
     false,
+  );
+});
+
+it('keeps the Vercel path serial and paced at one request per second', async () => {
+  await run();
+  expect(createWikipediaRequestBudget).toHaveBeenCalledWith(
+    expect.objectContaining({ concurrency: 1, minIntervalMs: 1000, maxRequests: 120 }),
+  );
+});
+it('stops at a lower CATALOGUE_DAILY_LIMIT than the default', async () => {
+  vi.stubEnv('CATALOGUE_DAILY_LIMIT', '5');
+  daily = 5;
+  expect((await run()).status).toBe('daily-limit');
+  expect(profiles).not.toHaveBeenCalled();
+});
+it('reports how many sampled index pageviews disagree with the pageviews API', async () => {
+  profiles.mockImplementation(async (titles: string[], hints?: CardProfileHints) => {
+    const views = hints?.knownPageviews?.get(titles[0]!) ?? 0;
+    hints?.pageviewVerification?.onResult({
+      title: titles[0]!,
+      indexViews: views,
+      apiViews: views,
+    });
+    hints?.pageviewVerification?.onResult({
+      title: titles[0]!,
+      indexViews: views,
+      apiViews: views * 2,
+    });
+    return titles.map((title) => ({ ...({} as CardProfile), wikiTitle: title }));
+  });
+  const result = await run();
+  expect(result).toMatchObject({ pageviewSamples: 2, pageviewMismatches: 1 });
+});
+
+it('can fall back to REST summaries and tune profile concurrency through the environment', async () => {
+  vi.stubEnv('CATALOGUE_BATCH_SUMMARY', 'false');
+  vi.stubEnv('CATALOGUE_PROFILE_CONCURRENCY', '6');
+  await run();
+  expect(profiles).toHaveBeenCalledWith(
+    ['Second'],
+    expect.objectContaining({ batchSummary: false, profileConcurrency: 6 }),
   );
 });
