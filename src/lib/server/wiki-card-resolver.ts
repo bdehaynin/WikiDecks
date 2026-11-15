@@ -134,7 +134,10 @@ export async function persistProfile(
   // Article metadata judges the topic, the image's file-page categories
   // judge the picture actually shown: either source flags the card. The
   // file lookup degrades to [] on failure and never blocks the mint.
-  const fileCategories = prefetched.fileCategories ?? (await getImageFileCategories(profile));
+  const fileCategories =
+    prefetched.fileCategories ??
+    profile.imageFileCategories ??
+    (await getImageFileCategories(profile));
   const isSensitive = isSensitiveArticle({
     wikiTitle: profile.wikiTitle,
     description: snippet,

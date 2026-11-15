@@ -516,6 +516,7 @@ export async function runScheduledCatalogueEnrichment(
           batchSummary,
           profileConcurrency,
           qualityRetries: 2,
+          withImageFileCategories: true,
           ...(knownPageviews.size
             ? {
                 knownPageviews,
@@ -557,13 +558,20 @@ export async function runScheduledCatalogueEnrichment(
         if (cardProfiles.length !== candidates.length)
           throw new Error('Wikipedia returned an incomplete profile batch.');
         available = cardProfiles.filter((profile): profile is CardProfile => profile !== null);
-        // One or two batched requests screen every image in the batch, instead of one request
-        // per card while saving.
-        fileCategories = await withWikipediaRequestBudget(requestBudget, () =>
-          imageCategories(available),
-        );
-        if (fileCategories.length !== available.length)
+        // Images are screened in batched requests while the cards are built; anything the
+        // profile source did not screen is looked up here, never one request per saved card.
+        const unscreened = available.filter((profile) => profile.imageFileCategories === undefined);
+        const fetched = unscreened.length
+          ? await withWikipediaRequestBudget(requestBudget, () => imageCategories(unscreened))
+          : [];
+        if (fetched.length !== unscreened.length)
           throw new Error('Image screening returned an incomplete batch.');
+        const fetchedFor = new Map(
+          unscreened.map((profile, position) => [profile, fetched[position]!]),
+        );
+        fileCategories = available.map(
+          (profile) => profile.imageFileCategories ?? fetchedFor.get(profile)!,
+        );
       } catch (error) {
         if (error instanceof WikipediaBudgetExceededError) return await pause('budget');
         throw error;

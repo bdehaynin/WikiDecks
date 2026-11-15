@@ -258,6 +258,7 @@ it('enriches missing set members before the ordinary catalogue cursor and persis
     batchSummary: true,
     profileConcurrency: 4,
     qualityRetries: 2,
+    withImageFileCategories: true,
   });
   expect(result).toMatchObject({ newRows: 1, attempted: 1 });
   const update = query.mock.calls.find(([sql]) =>
@@ -283,6 +284,7 @@ it('refreshes existing cards missing full profile fields before importing new in
     batchSummary: true,
     profileConcurrency: 4,
     qualityRetries: 2,
+    withImageFileCategories: true,
   });
   expect(persist).toHaveBeenCalledTimes(1);
   expect(result).toMatchObject({ newRows: 0, updatedRows: 1, attempted: 1 });
@@ -496,5 +498,28 @@ it('reports where the run spent its time', async () => {
     wikipediaMs: expect.any(Number),
     persistMs: expect.any(Number),
     commitMs: expect.any(Number),
+  });
+});
+
+it('uses image categories the profiles already carry and fetches none again', async () => {
+  const imageCategories = vi.fn(async (items: readonly CardProfile[]) => items.map(() => []));
+  profiles.mockImplementation(async (titles: string[]) =>
+    titles.map((title) => ({
+      ...({} as CardProfile),
+      wikiTitle: title,
+      imageFileCategories: ['Erotic art'],
+    })),
+  );
+  await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    imageCategories,
+    maxArticles: 1,
+  });
+  expect(profiles.mock.calls[0]?.[1]).toMatchObject({ withImageFileCategories: true });
+  expect(imageCategories).not.toHaveBeenCalled();
+  expect(persist).toHaveBeenCalledWith(expect.objectContaining({ wikiTitle: 'Second' }), {
+    fileCategories: ['Erotic art'],
   });
 });

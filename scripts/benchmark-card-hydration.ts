@@ -24,7 +24,6 @@ import {
   createWikipediaRequestBudget,
   getCardProfiles,
   getImageFileCategories,
-  getImageFileCategoriesForProfiles,
   normalizeTitle,
   withWikipediaRequestBudget,
 } from '../src/lib/wikipedia';
@@ -113,6 +112,8 @@ async function main() {
         batchSummary,
         profileConcurrency,
         qualityRetries: Number(arg('quality-retries') ?? 0),
+        // The worker screens images while cards are still being built.
+        withImageFileCategories: screen === 'batch' || screen === 'both',
         ...(knownPageviews ? { knownPageviews } : {}),
       }),
     );
@@ -120,9 +121,7 @@ async function main() {
     const sorted = (list: readonly string[]) => [...list].sort();
     const batched =
       screen === 'batch' || screen === 'both'
-        ? await withWikipediaRequestBudget(budget, () =>
-            getImageFileCategoriesForProfiles(available),
-          )
+        ? available.map((profile) => profile.imageFileCategories ?? [])
         : null;
     const single: string[][] | null = screen === 'single' || screen === 'both' ? [] : null;
     if (single) for (const profile of available) single.push(await getImageFileCategories(profile));

@@ -381,6 +381,32 @@ function schedule<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** A FIFO gate: at most `limit` of the tasks passed to the returned function run at once. */
+function createLimiter(limit: number) {
+  let active = 0;
+  const queue: Array<() => void> = [];
+  const next = () => {
+    if (active >= limit) return;
+    const start = queue.shift();
+    if (!start) return;
+    active += 1;
+    start();
+  };
+  return function run<T>(task: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      queue.push(() => {
+        task()
+          .then(resolve, reject)
+          .finally(() => {
+            active -= 1;
+            next();
+          });
+      });
+      next();
+    });
+  };
+}
+
 /** Runs `worker` over `items` with a bounded number of in-flight operations. */
 async function mapWithConcurrency<T, R>(
   items: readonly T[],
@@ -848,7 +874,9 @@ async function getPageArtworkFallback(title: string): Promise<ArticleArtwork | n
       return { url, fileName };
     }
     if (!page || page.missing !== undefined) return null;
-  } catch {
+  } catch (error) {
+    // A spent import budget is not "no image": let the scheduled import pause instead.
+    if (error instanceof WikipediaBudgetExceededError) throw error;
     // A failed lookup is not proof that no image exists. Avoid a second retry
     // chain during an upstream outage; another import can try again later.
     return null;
@@ -988,7 +1016,9 @@ async function getArticleFileArtwork(title: string): Promise<ArticleArtwork | nu
       return { url, fileName: page.title.replace(/^File:/i, '') };
     }
     return null;
-  } catch {
+  } catch (error) {
+    // A spent import budget is not "no image": let the scheduled import pause instead.
+    if (error instanceof WikipediaBudgetExceededError) throw error;
     return null;
   }
 }
@@ -1757,6 +1787,12 @@ export interface CardProfile {
   stats: CardStats;
 
   /**
+   * Categories of the image's `File:` page, for the sensitivity check. Present only when
+   * `getCardProfiles` was asked for them (`withImageFileCategories`).
+   */
+  imageFileCategories?: string[];
+
+  /**
    * Names of the upstream data sources that failed and were substituted.
    * Empty for a healthy fetch. Surfaced in the UI so a card never quietly
    * lies about its stats.
@@ -1789,6 +1825,11 @@ export interface CardProfileOptions {
   profileConcurrency?: number;
   /** Retries for transient quality-lookup failures (0-2). Bulk imports use 2; default 0. */
   qualityRetries?: number;
+  /**
+   * Also fetch each card's image file categories (`CardProfile.imageFileCategories`), one
+   * batched lookup per 20 cards, overlapping with the cards still being built. Default `false`.
+   */
+  withImageFileCategories?: boolean;
   /**
    * Re-checks a random sample of `knownPageviews` against the pageviews API and reports the
    * comparison, so drift between the index and the API stays visible. The index value is
@@ -2033,21 +2074,26 @@ async function composeCardProfile(
   const withSummary = options.withSummary ?? true;
 
   const prefetchedArtwork = prefetchedArtworkFor(metrics);
-  const batchedSummary = options.batchSummary ? await summaryFromBatch(metrics) : null;
+  const batchedSummary = options.batchSummary ? summaryFromBatch(metrics) : Promise.resolve(null);
   const indexViews =
     options.knownPageviews?.get(metrics.requestedTitle) ?? options.knownPageviews?.get(canonical);
 
   const [summaryResult, pageviewResult, qualityResult] = await Promise.allSettled([
     withSummary
-      ? batchedSummary
-        ? Promise.resolve(batchedSummary)
-        : getArticleSummary(canonical, prefetchedArtwork)
+      ? batchedSummary.then(
+          (fromBatch) => fromBatch ?? getArticleSummary(canonical, prefetchedArtwork),
+        )
       : Promise.reject(new Error('summary skipped')),
     indexViews === undefined
       ? getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate })
       : knownPageviewSummary(canonical, indexViews, options),
     getArticleQuality(metrics.revisionId, { retries: options.qualityRetries }),
   ]);
+  // A spent import budget is not a missing summary or zero traffic: stop the batch instead of
+  // returning a card with empty text or guessed stats.
+  for (const settled of [summaryResult, pageviewResult, qualityResult])
+    if (settled.status === 'rejected' && settled.reason instanceof WikipediaBudgetExceededError)
+      throw settled.reason;
 
   let summary: ArticleSummary | null = null;
   if (summaryResult.status === 'fulfilled') {
@@ -2146,11 +2192,12 @@ async function composeCardProfile(
 /**
  * Build many cards at once.
  *
- * Structural metrics are fetched in one batched action-API call (including
- * continuation pages, so DEF is scored on complete data), then summary and
- * pageview lookups run with bounded concurrency against those metrics - no
- * second metrics fetch per title. Per-article failures resolve to `null`
- * instead of rejecting, so one bad title cannot blank out a whole booster pack.
+ * Titles are split into action-API batches of 20. Each batch's structural metrics arrive in
+ * one request (including continuation pages), and its cards start composing as soon as that
+ * request returns, while later batches are still being fetched: no card waits for metrics it
+ * does not need, and no second metrics fetch happens per title. Summary, pageview and quality
+ * lookups share one concurrency limit across all batches. Per-article failures resolve to
+ * `null` instead of rejecting, so one bad title cannot blank out a whole booster pack.
  */
 export async function getCardProfiles(
   titles: readonly string[],
@@ -2159,17 +2206,24 @@ export async function getCardProfiles(
   const normalized = titles.map(normalizeTitle).filter((title) => title.length > 0);
   if (normalized.length === 0) return [];
 
-  const metricsMap = await getArticleMetrics(normalized, {
-    followContinuation: true,
-    includeSummary: Boolean(options.batchSummary) && (options.withSummary ?? true),
-  });
   const concurrency = Math.min(24, Math.max(1, Math.floor(options.profileConcurrency ?? 4)));
+  const limit = createLimiter(concurrency);
+  const results = new Array<CardProfile | null>(normalized.length).fill(null);
+  const includeSummary = Boolean(options.batchSummary) && (options.withSummary ?? true);
+  // The first fatal error (a missing batch, a spent request budget) stops queued work and is
+  // rethrown once everything in flight has settled, so nothing is left running detached.
+  let failed = false;
+  let failure: unknown;
+  const fail = (error: unknown) => {
+    if (!failed) {
+      failed = true;
+      failure = error;
+    }
+  };
 
-  return mapWithConcurrency(normalized, concurrency, async (requested) => {
-    const metrics = metricsMap.get(requested);
+  async function compose(requested: string, metrics: ArticleMetrics | undefined) {
     if (!metrics) return null;
     if (!checkEligibility(metrics).eligible) return null;
-
     try {
       return await composeCardProfile(metrics, options);
     } catch (error) {
@@ -2184,7 +2238,45 @@ export async function getCardProfiles(
       }
       return null;
     }
+  }
+
+  const entries = normalized.map((title, index) => ({ title, index }));
+  const inFlight: Promise<void>[] = [];
+  await mapWithConcurrency(chunk(entries, ACTION_QUERY_BATCH_SIZE), 3, async (batch) => {
+    if (failed) return;
+    let metricsMap: Map<string, ArticleMetrics>;
+    try {
+      metricsMap = await getArticleMetrics(
+        batch.map((entry) => entry.title),
+        { followContinuation: true, includeSummary },
+      );
+    } catch (error) {
+      fail(error);
+      return;
+    }
+    const composed = Promise.all(
+      batch.map(({ title, index }) =>
+        limit(async () => {
+          if (failed) return;
+          results[index] = await compose(title, metricsMap.get(title));
+        }),
+      ),
+    ).then(async () => {
+      // Screen this batch's images while later batches are still composing.
+      if (!options.withImageFileCategories || failed) return;
+      const present = batch
+        .map((entry) => results[entry.index])
+        .filter((profile): profile is CardProfile => profile != null);
+      const categories = await getImageFileCategoriesForProfiles(present);
+      present.forEach((profile, position) => {
+        profile.imageFileCategories = categories[position] ?? [];
+      });
+    });
+    inFlight.push(composed.catch(fail));
   });
+  await Promise.all(inFlight);
+  if (failed) throw failure;
+  return results;
 }
 
 /** One live-search hit: title, short description and article URL. */

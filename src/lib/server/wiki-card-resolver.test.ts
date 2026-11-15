@@ -262,4 +262,19 @@ describe('persistProfile', () => {
     };
     expect(upsertArgs.create.isSensitive).toBe(true);
   });
+
+  it('uses image categories carried on the profile when no batch result is passed', async () => {
+    mockedUpsert.mockResolvedValue(STORED_ROW as never);
+    mockedImageCategories.mockClear();
+    await persistProfile({
+      ...PROFILE,
+      pageImageFileName: 'Ada-nude.jpg',
+      imageFileCategories: ['Nude art', 'Marble sculptures'],
+    } as never);
+    expect(mockedImageCategories).not.toHaveBeenCalled();
+    const upsertArgs = mockedUpsert.mock.calls.at(-1)?.[0] as unknown as {
+      create: { isSensitive: boolean };
+    };
+    expect(upsertArgs.create.isSensitive).toBe(true);
+  });
 });

@@ -10,6 +10,7 @@ export type CardProfileHints = Pick<
   | 'batchSummary'
   | 'profileConcurrency'
   | 'qualityRetries'
+  | 'withImageFileCategories'
 >;
 
 export async function getEnvironmentCardProfile(title: string) {

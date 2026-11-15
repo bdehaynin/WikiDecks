@@ -293,11 +293,39 @@ describe('bounded request concurrency', () => {
   });
 
   it('keeps request starts at least one interval apart', async () => {
-    const { startedAt } = await peakInFlight(3, 40);
-    const sorted = [...startedAt].sort((a, b) => a - b);
-    const gaps = sorted.slice(1).map((time, index) => time - sorted[index]!);
-    // Timers can fire a few ms early under load; the pacing must still be clearly applied.
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(30);
+    // Fake timers make the schedule exact; real timers fire late under load and blur the gaps.
+    vi.useFakeTimers();
+    try {
+      const startedAt: number[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          startedAt.push(Date.now());
+          await new Promise((resolve) => setTimeout(resolve, 60));
+          return jsonResponse({ items: [{ article: 'X', views: 1, timestamp: '2026090100' }] });
+        }),
+      );
+      const budget = createWikipediaRequestBudget({
+        deadline: Date.now() + 60_000,
+        maxRequests: 100,
+        minIntervalMs: 40,
+        concurrency: 3,
+      });
+      const tag = Math.random().toString(36).slice(2);
+      const all = withWikipediaRequestBudget(budget, () =>
+        Promise.all(
+          Array.from({ length: 8 }, (_, n) => getPageviewSummary(`Paced ${tag} ${n}`, window)),
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      await all;
+      const sorted = [...startedAt].sort((a, b) => a - b);
+      const gaps = sorted.slice(1).map((time, index) => time - sorted[index]!);
+      expect(sorted).toHaveLength(8);
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(40);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stops issuing requests once the request budget is spent', async () => {
@@ -768,5 +796,103 @@ describe('batched image file categories', () => {
     expect(result).toEqual([[], ['Portraits'], []]);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.titles).toEqual(['File:Batch E1.jpg']);
+  });
+});
+
+describe('streamed batches', () => {
+  const art =
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Portrait.jpg/330px-Portrait.jpg';
+  const intro = `Stream Person (born 1970) is a person who appears in tests. ${'More detail follows here. '.repeat(6)}`;
+
+  it('attaches screened image categories to each card when asked', async () => {
+    const titles = Array.from({ length: 25 }, (_, n) => `Screened ${String(n).padStart(2, '0')}`);
+    const fileCalls: string[][] = [];
+    stubWikimedia(
+      titles.map((title, n) => ({
+        title,
+        revid: 6000 + n,
+        pageimage: `Screened_${n}.jpg`,
+        thumbnail: art.replace('Portrait', `Screened_${n}`),
+        extract: intro,
+      })),
+    );
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.searchParams.get('prop') === 'categories') {
+        const wanted = (url.searchParams.get('titles') ?? '').split('|');
+        fileCalls.push(wanted);
+        return Promise.resolve(
+          jsonResponse({
+            query: {
+              pages: wanted.map((title) => ({
+                ns: 6,
+                title,
+                categories: [{ ns: 14, title: `Category:About ${title}` }],
+              })),
+            },
+          }),
+        );
+      }
+      return inner(input, init);
+    });
+    const profiles = await getCardProfiles(titles, {
+      ...window,
+      batchSummary: true,
+      withImageFileCategories: true,
+      knownPageviews: new Map(titles.map((title) => [title, 10])),
+    });
+    expect(profiles.map((profile) => profile?.imageFileCategories)).toEqual(
+      titles.map((_, n) => [`About File:Screened ${n}.jpg`]),
+    );
+    // One screening request per metrics batch (20 + 5 titles), not one per card.
+    expect(fileCalls.map((call) => call.length).sort((a, b) => a - b)).toEqual([5, 20]);
+  });
+
+  it('leaves cards unscreened unless asked', async () => {
+    stubWikimedia([{ title: 'Unscreened Card', revid: 6100, thumbnail: art, extract: intro }]);
+    const [profile] = await getCardProfiles(['Unscreened Card'], { ...window, batchSummary: true });
+    expect(profile).not.toHaveProperty('imageFileCategories');
+  });
+
+  it('stops the batch when the request budget runs out instead of returning half-built cards', async () => {
+    stubWikimedia([{ title: 'Budget Cut Card', revid: 6200, extract: 'Too short.' }]);
+    // One request is allowed: the metrics batch. The REST summary this short lead needs is not.
+    const budget = createWikipediaRequestBudget({
+      deadline: Date.now() + 60_000,
+      maxRequests: 1,
+      minIntervalMs: 1,
+      concurrency: 3,
+    });
+    await expect(
+      withWikipediaRequestBudget(budget, () =>
+        getCardProfiles(['Budget Cut Card'], {
+          ...window,
+          batchSummary: true,
+          knownPageviews: new Map([['Budget Cut Card', 10]]),
+        }),
+      ),
+    ).rejects.toThrow(/budget/i);
+  });
+
+  it('rejects when a whole metrics batch is missing, after in-flight work settles', async () => {
+    stubWikimedia([{ title: 'Present Batch Card', revid: 6300, thumbnail: art, extract: intro }]);
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      const titles = url.searchParams.get('titles') ?? '';
+      if (url.pathname.includes('/w/api.php') && titles.includes('Ghost Title'))
+        return Promise.resolve(
+          jsonResponse({
+            query: { pages: titles.split('|').map((title) => ({ title, missing: true })) },
+          }),
+        );
+      return inner(input, init);
+    });
+    const titles = [
+      ...Array.from({ length: 20 }, () => 'Present Batch Card'),
+      ...Array.from({ length: 3 }, (_, n) => `Ghost Title ${n}`),
+    ];
+    await expect(getCardProfiles(titles, { ...window, batchSummary: true })).rejects.toThrow();
   });
 });
