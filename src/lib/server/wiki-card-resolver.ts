@@ -28,15 +28,21 @@ import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/li
 import { isSensitiveArticle } from '@/lib/sensitivity';
 import { prisma } from '@/lib/prisma';
 import {
+  createWikipediaRequestBudget,
   getImageFileCategories,
   IneligibleArticleError,
   isPlausibleTitle,
+  MAX_WIKIPEDIA_CONCURRENCY,
   normalizeTitle,
   searchWikipediaTitles,
   WikipediaNotFoundError,
+  withWikipediaRequestBudget,
   type CardProfile,
 } from '@/lib/wikipedia';
-import { getEnvironmentCardProfile as getCardProfile } from './environment-card-profiles';
+import {
+  getEnvironmentCardProfile as getCardProfile,
+  getEnvironmentCardProfiles as getCardProfiles,
+} from './environment-card-profiles';
 import { getActiveSourceIndex } from './catalogue-source-index';
 
 /** A minted (or found) card in the shape card grids render. */
@@ -288,4 +294,106 @@ export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveW
 
   const created = await persistProfile(profile);
   return { kind: 'ok', card: toResolvedCard(created), created: !stored };
+}
+
+/** Wikipedia time one request may spend building several new cards at once. */
+const BATCH_HYDRATION_BUDGET_MS = 25_000;
+
+/**
+ * `getOrCreateWikiCard` for several titles at once, aligned with the input.
+ *
+ * Stored cards are found with one query. The rest are built together: one batched metrics
+ * request, summaries and artwork from that same request, quality lookups in parallel, and
+ * image screening in one or two requests, instead of about five requests per card through the
+ * serial queue. Pass the source index's 30-day `views` when the caller has them; those titles
+ * skip the pageviews request.
+ *
+ * A title that cannot become a card (missing, ineligible, or failed upstream) resolves to
+ * `not_found`; unlike the single lookup there is no live-search recovery, because pack
+ * callers draw a replacement instead. A failure of the whole batch still throws.
+ */
+export async function getOrCreateWikiCards(
+  requests: ReadonlyArray<{ title: string; views?: number | null }>,
+): Promise<ResolveWikiCardResult[]> {
+  const results: ResolveWikiCardResult[] = requests.map(() => ({ kind: 'bad_title' }));
+  const wanted: Array<{ position: number; title: string; views?: number | null }> = [];
+  requests.forEach((request, position) => {
+    const title = normalizeTitle(request.title);
+    if (title && title.length <= MAX_RESOLVE_TITLE_LENGTH && isPlausibleTitle(title))
+      wanted.push({ position, title, views: request.views });
+  });
+  if (wanted.length === 0) return results;
+
+  const sourceIndex = await getActiveSourceIndex();
+  const isCurrent = (row: { statsSourceIndexId: string | null }) =>
+    !sourceIndex || row.statsSourceIndexId === sourceIndex.id;
+  const stored = await prisma.card.findMany({
+    where: { wikiTitle: { in: wanted.map((entry) => entry.title) } },
+  });
+  const storedByTitle = new Map(stored.map((row) => [row.wikiTitle, row]));
+  const missing = wanted.filter((entry) => {
+    const row = storedByTitle.get(entry.title);
+    if (!row || !isCurrent(row)) return true;
+    results[entry.position] = { kind: 'ok', card: toResolvedCard(row), created: false };
+    return false;
+  });
+  if (missing.length === 0) return results;
+
+  const knownPageviews = new Map<string, number>();
+  for (const entry of missing)
+    if (typeof entry.views === 'number') knownPageviews.set(entry.title, entry.views);
+  const budget = createWikipediaRequestBudget({
+    // The scheduler stops issuing requests 30 seconds before its deadline.
+    deadline: Date.now() + 30_000 + BATCH_HYDRATION_BUDGET_MS,
+    maxRequests: 20 + missing.length * 8,
+    minIntervalMs: 60,
+    concurrency: MAX_WIKIPEDIA_CONCURRENCY,
+  });
+  let profiles: Array<CardProfile | null>;
+  try {
+    profiles = await withWikipediaRequestBudget(budget, () =>
+      getCardProfiles(
+        missing.map((entry) => entry.title),
+        {
+          batchSummary: true,
+          withImageFileCategories: true,
+          prefetchRevisions: true,
+          profileConcurrency: 8,
+          qualityRetries: 1,
+          ...(knownPageviews.size ? { knownPageviews } : {}),
+        },
+      ),
+    );
+  } catch (error) {
+    // None of the requested titles exists: the same outcome as each one missing on its own.
+    if (!(error instanceof WikipediaNotFoundError)) throw error;
+    profiles = missing.map(() => null);
+  }
+
+  // A canonical title may differ from the request (redirects): look those up too, so an
+  // alias never mints a duplicate of a stored card.
+  const canonical = profiles
+    .filter((profile): profile is CardProfile => profile !== null)
+    .map((profile) => profile.wikiTitle)
+    .filter((title) => !storedByTitle.has(title));
+  if (canonical.length) {
+    const more = await prisma.card.findMany({ where: { wikiTitle: { in: canonical } } });
+    for (const row of more) storedByTitle.set(row.wikiTitle, row);
+  }
+  for (const [index, entry] of missing.entries()) {
+    const profile = profiles[index];
+    if (!profile) {
+      results[entry.position] = { kind: 'not_found', title: entry.title };
+      continue;
+    }
+    const row = storedByTitle.get(profile.wikiTitle);
+    if (row && isCurrent(row)) {
+      results[entry.position] = { kind: 'ok', card: toResolvedCard(row), created: false };
+      continue;
+    }
+    // One at a time: card inserts fire triggers that update shared rows.
+    const created = await persistProfile(profile);
+    results[entry.position] = { kind: 'ok', card: toResolvedCard(created), created: !row };
+  }
+  return results;
 }

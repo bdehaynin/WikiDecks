@@ -19,7 +19,7 @@ import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 import { getMonthlyPackTitles } from '@/lib/server/monthly-pack-source';
-import { getOrCreateWikiCard } from '@/lib/server/wiki-card-resolver';
+import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,6 +40,9 @@ export async function GET() {
     cost: MONTHLY_PACK_COST,
   });
 }
+
+/** Candidates built per round: the pack size plus a margin for sensitive or missing pages. */
+const MONTHLY_RESOLVE_BATCH = 8;
 
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
@@ -77,11 +80,13 @@ export async function POST(request: Request) {
 
     const cards: ReturnType<typeof toPackDisplayCard>[] = [];
     const seen = new Set<string>();
-    for (const batchStart of [0, 20, 40, 60]) {
+    // Build only a few more cards than the pack needs, together in one batch; before, 20
+    // articles were built one at a time to fill 5 slots. Still at most 80 candidates.
+    for (let batchStart = 0; batchStart < 80; batchStart += MONTHLY_RESOLVE_BATCH) {
       if (cards.length >= MONTHLY_PACK_CARD_COUNT) break;
-      const batch = shuffled.slice(batchStart, batchStart + 20);
+      const batch = shuffled.slice(batchStart, batchStart + MONTHLY_RESOLVE_BATCH);
       if (batch.length === 0) break;
-      const resolved = await Promise.all(batch.map((title) => getOrCreateWikiCard(title)));
+      const resolved = await getOrCreateWikiCards(batch.map((title) => ({ title })));
       for (const result of resolved) {
         if (result.kind !== 'ok' || result.card.isSensitive || seen.has(result.card.id)) continue;
         seen.add(result.card.id);

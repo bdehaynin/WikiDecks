@@ -1443,6 +1443,11 @@ interface ActionRequestOptions {
    * image) in the same batched call, so a card needs no per-article summary request.
    */
   includeSummary?: boolean;
+  /**
+   * Called with the revision ids from the first response, before continuation pages are
+   * fetched. Lets a caller start work that only needs the revision (the quality lookup).
+   */
+  onRevisions?: (revisionIds: number[]) => void;
 }
 
 async function requestActionApi(
@@ -1502,6 +1507,13 @@ async function requestActionApi(
       'INVALID_RESPONSE',
       `Action API error ${accumulated.error.code}: ${accumulated.error.info ?? 'unknown'}`,
     );
+  }
+
+  if (options.onRevisions) {
+    const revisionIds = (accumulated.query?.pages ?? [])
+      .map((page) => page.revisions?.[0]?.revid)
+      .filter((id): id is number => typeof id === 'number');
+    if (revisionIds.length) options.onRevisions(revisionIds);
   }
 
   if (options.followContinuation && options.includeContent !== false) {
@@ -1632,6 +1644,7 @@ export async function getArticleMetrics(
       followContinuation: options.followContinuation ?? true,
       includeContent: options.includeContent ?? true,
       includeSummary: options.includeSummary ?? false,
+      onRevisions: options.onRevisions,
     })) as ActionResponse;
 
     const resolution = buildTitleResolution(response.query?.normalized, response.query?.redirects);
@@ -1830,6 +1843,12 @@ export interface CardProfileOptions {
    * batched lookup per 20 cards, overlapping with the cards still being built. Default `false`.
    */
   withImageFileCategories?: boolean;
+  /**
+   * Fetch the revision ids with one small extra request per batch, so quality lookups start
+   * before the large metrics response has arrived. For a player waiting on a pack; a bulk
+   * import already keeps its quality lookups saturated. Needs `batchSummary`. Default `false`.
+   */
+  prefetchRevisions?: boolean;
   /**
    * Re-checks a random sample of `knownPageviews` against the pageviews API and reports the
    * comparison, so drift between the index and the API stays visible. The index value is
@@ -2189,6 +2208,18 @@ async function composeCardProfile(
   };
 }
 
+/** Latest revision ids for a batch of titles: a small, fast request with no page content. */
+async function fetchRevisionIds(titles: readonly string[]): Promise<number[]> {
+  const data = await fetchMediaWikiJson(
+    { titles: titles.join('|'), prop: 'revisions', rvprop: 'ids', redirects: '1' },
+    actionQuerySchema,
+    { cache: false },
+  );
+  return (data.query?.pages ?? [])
+    .map((page) => page.revisions?.[0]?.revid)
+    .filter((id): id is number => typeof id === 'number');
+}
+
 /**
  * Build many cards at once.
  *
@@ -2240,20 +2271,55 @@ export async function getCardProfiles(
     }
   }
 
+  // The quality lookup is the slowest step and needs only the revision id. Starting it early,
+  // under the shared limit, lets it overlap the metrics and continuation requests; composing
+  // a card later reuses the in-flight or cached result.
+  const startQuality = (revisionIds: readonly number[]) => {
+    for (const revisionId of revisionIds)
+      void limit(async () => {
+        if (!failed) await getArticleQuality(revisionId, { retries: options.qualityRetries });
+      });
+  };
+
   const entries = normalized.map((title, index) => ({ title, index }));
   const inFlight: Promise<void>[] = [];
   await mapWithConcurrency(chunk(entries, ACTION_QUERY_BATCH_SIZE), 3, async (batch) => {
     if (failed) return;
+    if (options.prefetchRevisions && includeSummary)
+      void fetchRevisionIds(batch.map((entry) => entry.title)).then(startQuality, () => undefined);
     let metricsMap: Map<string, ArticleMetrics>;
     try {
       metricsMap = await getArticleMetrics(
         batch.map((entry) => entry.title),
-        { followContinuation: true, includeSummary },
+        {
+          followContinuation: true,
+          includeSummary,
+          // Only with batched summaries, where composing a card rarely needs another request;
+          // otherwise these lookups would hold back the summary and pageview requests.
+          onRevisions: includeSummary ? startQuality : undefined,
+        },
       );
     } catch (error) {
       fail(error);
       return;
     }
+    // Images whose file is already known from the batched summary are screened now, in
+    // parallel with the cards being built, rather than after them.
+    const earlyNames = options.withImageFileCategories
+      ? batch.flatMap((entry) => {
+          const metrics = metricsMap.get(entry.title);
+          const thumbnail = metrics?.batchedSummary?.thumbnailUrl;
+          const name =
+            thumbnail && isArticleImage(thumbnail) ? articleImageFileName(thumbnail) : null;
+          return name ? [name] : [];
+        })
+      : [];
+    const earlyScreening: Promise<Map<string, string[]>> = earlyNames.length
+      ? getFilePageCategoriesBatch(earlyNames).catch((error) => {
+          fail(error);
+          return new Map<string, string[]>();
+        })
+      : Promise.resolve(new Map<string, string[]>());
     const composed = Promise.all(
       batch.map(({ title, index }) =>
         limit(async () => {
@@ -2262,13 +2328,24 @@ export async function getCardProfiles(
         }),
       ),
     ).then(async () => {
-      // Screen this batch's images while later batches are still composing.
-      if (!options.withImageFileCategories || failed) return;
+      if (!options.withImageFileCategories) return;
+      const screened = await earlyScreening;
+      if (failed) return;
       const present = batch
         .map((entry) => results[entry.index])
         .filter((profile): profile is CardProfile => profile != null);
-      const categories = await getImageFileCategoriesForProfiles(present);
-      present.forEach((profile, position) => {
+      // Anything not screened early (artwork found by a fallback) is screened here.
+      const late: CardProfile[] = [];
+      for (const profile of present) {
+        const name =
+          profile.isCustomArtwork || !profile.pageImageFileName ? null : profile.pageImageFileName;
+        const known = name === null ? [] : screened.get(name);
+        if (known) profile.imageFileCategories = known;
+        else late.push(profile);
+      }
+      if (late.length === 0) return;
+      const categories = await getImageFileCategoriesForProfiles(late);
+      late.forEach((profile, position) => {
         profile.imageFileCategories = categories[position] ?? [];
       });
     });

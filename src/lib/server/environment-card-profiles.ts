@@ -11,6 +11,7 @@ export type CardProfileHints = Pick<
   | 'profileConcurrency'
   | 'qualityRetries'
   | 'withImageFileCategories'
+  | 'prefetchRevisions'
 >;
 
 export async function getEnvironmentCardProfile(title: string) {
@@ -23,7 +24,7 @@ export async function getEnvironmentCardProfiles(
   hints: CardProfileHints = {},
 ) {
   const options = await getEnvironmentCardProfileOptions();
-  return options.rarityThresholds
-    ? getCardProfiles(titles, { ...options, ...hints })
-    : getCardProfiles(titles);
+  // Hints apply with or without an active source index; `options` is empty without one.
+  const merged = { ...options, ...hints };
+  return Object.keys(merged).length ? getCardProfiles(titles, merged) : getCardProfiles(titles);
 }
