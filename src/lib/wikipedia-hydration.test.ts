@@ -14,6 +14,7 @@ import {
   createWikipediaRequestBudget,
   getCardProfiles,
   getPageviewSummary,
+  restLikeExtract,
   withWikipediaRequestBudget,
 } from './wikipedia';
 
@@ -31,6 +32,12 @@ interface MetricsPage {
   revid: number;
   pageimage?: string;
   thumbnail?: string;
+  /** Summary fields returned when the batched request asks for `extracts|description`. */
+  original?: string;
+  originalWidth?: number;
+  extract?: string;
+  description?: string;
+  pageprops?: Record<string, string>;
 }
 
 function metricsBody(pages: MetricsPage[]) {
@@ -43,6 +50,12 @@ function metricsBody(pages: MetricsPage[]) {
         length: 10000,
         ...(page.pageimage ? { pageimage: page.pageimage } : {}),
         ...(page.thumbnail ? { thumbnail: { source: page.thumbnail } } : {}),
+        ...(page.original
+          ? { original: { source: page.original, width: page.originalWidth ?? 800 } }
+          : {}),
+        ...(page.extract !== undefined ? { extract: page.extract } : {}),
+        ...(page.description !== undefined ? { description: page.description } : {}),
+        ...(page.pageprops ? { pageprops: page.pageprops } : {}),
         revisions: [{ revid: page.revid, size: 10000, slots: { main: { content: 'Example' } } }],
       })),
     },
@@ -306,5 +319,249 @@ describe('bounded request concurrency', () => {
       3,
     );
     expect(budget.requests).toBeLessThanOrEqual(budget.maxRequests + budget.concurrency);
+  });
+});
+
+describe('restLikeExtract', () => {
+  const lead = (text: string) =>
+    `${text}. ${'It has been widely covered by many sources. '.repeat(3)}`.trim();
+
+  it('keeps only the first paragraph', () => {
+    const first = lead('Ada is a fictional person who appears in many examples');
+    expect(
+      restLikeExtract(`${first}\nA second paragraph that must not appear in the extract.`),
+    ).toBe(first);
+  });
+
+  it('drops parenthetical asides with spaces and closes the gap before punctuation', () => {
+    expect(
+      restLikeExtract(
+        lead('Maureen Denise McCormick (born August 5, 1956) is an American actress'),
+      ),
+    ).toMatch(/^Maureen Denise McCormick is an American actress\./);
+    expect(
+      restLikeExtract(
+        lead(
+          'The Unification Church (Korean: 통일교), officially the Family Federation, is a movement',
+        ),
+      ),
+    ).toMatch(/^The Unification Church, officially the Family Federation, is a movement\./);
+  });
+
+  it('keeps abbreviations, year ranges and unit conversions', () => {
+    const text = restLikeExtract(
+      lead('The league (NFL) aired a show (1969–1974) beside a river 97 miles (156 km) west'),
+    );
+    expect(text).toContain('(NFL)');
+    expect(text).toContain('(1969–1974)');
+    expect(text).toContain('(156 km)');
+  });
+
+  it('drops pronunciation asides even without spaces', () => {
+    expect(
+      restLikeExtract(lead('Francisco Alarcón, known as Isco ([ˈisko]), is a footballer')),
+    ).toMatch(/^Francisco Alarcón, known as Isco, is a footballer\./);
+  });
+
+  it('handles nested and unbalanced parentheses without losing text', () => {
+    expect(
+      restLikeExtract(lead('Alpha (beta (gamma delta) epsilon) is a letter sequence')),
+    ).toMatch(/^Alpha is a letter sequence\./);
+    expect(restLikeExtract(lead('Broken (never closed is still here'))).toContain(
+      '(never closed is still here',
+    );
+  });
+
+  it('returns null for empty or short first paragraphs so REST decides', () => {
+    expect(restLikeExtract('')).toBeNull();
+    expect(restLikeExtract('Too short to trust.')).toBeNull();
+    expect(restLikeExtract(`\n\n${'x'.repeat(40)}\n${'y'.repeat(300)}`)).toBeNull();
+  });
+});
+
+describe('batched summaries', () => {
+  const art =
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Portrait.jpg/330px-Portrait.jpg';
+  const full = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Portrait.jpg';
+  const intro = `Batch Person (born 1970) is a person who appears in tests. ${'More detail follows here. '.repeat(6)}`;
+
+  /** Records every URL fetched while still routing it through the Wikimedia stub. */
+  function recordUrls(pages: MetricsPage[]) {
+    const urls: string[] = [];
+    const requests = stubWikimedia(pages);
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      urls.push(String(input instanceof Request ? input.url : input));
+      return inner(input, init);
+    });
+    return { urls, requests };
+  }
+
+  it('builds the summary from the metrics batch with no REST summary request', async () => {
+    const requests = stubWikimedia([
+      {
+        title: 'Batch Person',
+        revid: 2001,
+        pageimage: 'Portrait.jpg',
+        thumbnail: art,
+        original: full,
+        extract: intro,
+        description: 'A <i>test</i> person',
+        pageprops: { wikibase_item: 'Q42' },
+      },
+    ]);
+    const [profile] = await getCardProfiles(['Batch Person'], {
+      ...window,
+      batchSummary: true,
+      knownPageviews: new Map([['Batch Person', 10]]),
+    });
+    expect(requests).not.toContain('summary');
+    expect(profile).toMatchObject({
+      wikiTitle: 'Batch Person',
+      description: 'A test person',
+      thumbnailUrl: art,
+      imageUrl: full,
+      pageImageFileName: 'Portrait.jpg',
+      wikibaseItem: 'Q42',
+      pageUrl: 'https://en.wikipedia.org/wiki/Batch_Person',
+    });
+    expect(profile?.extract.startsWith('Batch Person is a person who appears in tests.')).toBe(
+      true,
+    );
+  });
+
+  it('does not ask for summary fields unless enabled', async () => {
+    const { urls } = recordUrls([{ title: 'Batch Flag Off', revid: 2002 }]);
+    await getCardProfiles(['Batch Flag Off'], { ...window, withSummary: false });
+    const metricsUrl = new URL(urls.find((url) => url.includes('/w/api.php'))!);
+    expect(metricsUrl.searchParams.get('prop')).not.toContain('extracts');
+    expect(metricsUrl.searchParams.get('pithumbsize')).toBe('1000');
+  });
+
+  it('requests extracts, original images and card-sized thumbnails when enabled', async () => {
+    const { urls } = recordUrls([{ title: 'Batch Flag On', revid: 2003 }]);
+    await getCardProfiles(['Batch Flag On'], { ...window, batchSummary: true });
+    const metricsUrl = new URL(urls.find((url) => url.includes('/w/api.php'))!);
+    expect(metricsUrl.searchParams.get('prop')).toContain('extracts|description');
+    expect(metricsUrl.searchParams.get('exintro')).toBe('1');
+    expect(metricsUrl.searchParams.get('explaintext')).toBe('1');
+    expect(metricsUrl.searchParams.get('exlimit')).toBe('20');
+    expect(metricsUrl.searchParams.get('piprop')).toBe('name|thumbnail|original');
+    expect(metricsUrl.searchParams.get('pithumbsize')).toBe('330');
+  });
+
+  it('keeps the REST summary full-size URL form and page URL encoding', async () => {
+    stubWikimedia([
+      {
+        title: 'Batch, Comma Title',
+        revid: 2010,
+        pageimage: 'Portrait.jpg',
+        thumbnail: art,
+        original: `${full}?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original`,
+        extract: intro,
+      },
+    ]);
+    const [profile] = await getCardProfiles(['Batch, Comma Title'], {
+      ...window,
+      batchSummary: true,
+      knownPageviews: new Map([['Batch, Comma Title', 10]]),
+    });
+    expect(profile?.imageUrl).toBe(
+      `${full}?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled`,
+    );
+    expect(profile?.pageUrl).toBe('https://en.wikipedia.org/wiki/Batch%2C_Comma_Title');
+  });
+
+  it.each([
+    ['an SVG original', `${full.replace('.jpg', '.svg')}`, 800],
+    ['a very wide original', full, 3000],
+  ])(
+    'uses the REST summary for %s, which REST serves as a rendered thumbnail',
+    async (_name, original, width) => {
+      const title = `Batch Heavy ${width} ${original.endsWith('.svg') ? 'svg' : 'raster'}`;
+      const requests = stubWikimedia([
+        {
+          title,
+          revid: 2011,
+          pageimage: 'Portrait.jpg',
+          thumbnail: art,
+          original,
+          originalWidth: width,
+          extract: intro,
+        },
+      ]);
+      await getCardProfiles([title], {
+        ...window,
+        batchSummary: true,
+        knownPageviews: new Map([[title, 10]]),
+      });
+      expect(requests).toContain('summary');
+    },
+  );
+
+  it('uses the thumbnail as the full-size image when the page has no separate original', async () => {
+    const requests = stubWikimedia([
+      {
+        title: 'Batch Thumb Only',
+        revid: 2012,
+        pageimage: 'Portrait.jpg',
+        thumbnail: art,
+        extract: intro,
+      },
+    ]);
+    const [profile] = await getCardProfiles(['Batch Thumb Only'], {
+      ...window,
+      batchSummary: true,
+      knownPageviews: new Map([['Batch Thumb Only', 10]]),
+    });
+    expect(requests).not.toContain('summary');
+    expect(profile?.imageUrl).toBe(art);
+  });
+
+  it('uses the REST summary when the page has no card-ready image', async () => {
+    const requests = stubWikimedia([
+      { title: 'Batch No Image', revid: 2004, extract: intro, description: 'No art' },
+    ]);
+    const [profile] = await getCardProfiles(['Batch No Image'], {
+      ...window,
+      batchSummary: true,
+      knownPageviews: new Map([['Batch No Image', 10]]),
+    });
+    expect(requests).toContain('summary');
+    expect(profile?.description).toBe('A description.');
+    expect(profile?.extract).toBe('An extract.');
+  });
+
+  it('uses the REST summary when the first paragraph is too short to trust', async () => {
+    const requests = stubWikimedia([
+      {
+        title: 'Batch Short Lead',
+        revid: 2005,
+        pageimage: 'Portrait.jpg',
+        thumbnail: art,
+        original: full,
+        extract: 'A very short lead.',
+      },
+    ]);
+    const [profile] = await getCardProfiles(['Batch Short Lead'], {
+      ...window,
+      batchSummary: true,
+      knownPageviews: new Map([['Batch Short Lead', 10]]),
+    });
+    expect(requests).toContain('summary');
+    expect(profile?.extract).toBe('An extract.');
+  });
+
+  it('rejects disambiguation pages without a REST summary request', async () => {
+    const requests = stubWikimedia([
+      { title: 'Batch Disambig', revid: 2006, extract: intro, pageprops: { disambiguation: '' } },
+    ]);
+    const [profile] = await getCardProfiles(['Batch Disambig'], {
+      ...window,
+      batchSummary: true,
+      knownPageviews: new Map([['Batch Disambig', 10]]),
+    });
+    expect(profile).toBeNull();
+    expect(requests).not.toContain('summary');
   });
 });

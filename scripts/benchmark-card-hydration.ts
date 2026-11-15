@@ -5,7 +5,7 @@
  *
  *   npx tsx scripts/benchmark-card-hydration.ts --titles=titles.json [--batch=20]
  *     [--interval-ms=150] [--concurrency=1] [--views=baseline-profiles.json]
- *     [--out=profiles.json]
+ *     [--batch-summary] [--profile-concurrency=4] [--out=profiles.json]
  *
  * `--views` reads the `pageviews` of a previous run's `--out` file and passes them as
  * index-supplied pageviews, which is what the scheduled worker does with source-index rows.
@@ -32,6 +32,8 @@ const batchSize = Math.max(1, Math.min(20, Number(arg('batch') ?? 20)));
 const intervalMs = Math.max(0, Number(arg('interval-ms') ?? 150));
 const concurrency = Math.max(1, Math.min(3, Number(arg('concurrency') ?? 1)));
 const viewsPath = arg('views');
+const batchSummary = process.argv.includes('--batch-summary');
+const profileConcurrency = Math.max(1, Math.min(16, Number(arg('profile-concurrency') ?? 4)));
 const knownPageviews = viewsPath
   ? new Map<string, number>(
       (
@@ -45,7 +47,7 @@ const knownPageviews = viewsPath
     )
   : undefined;
 
-type Bucket = { requests: number; ms: number };
+type Bucket = { requests: number; ms: number; statuses: Record<string, number> };
 const buckets = new Map<string, Bucket>();
 function classify(url: string): string {
   if (url.includes('/lw/inference/')) return 'liftwing-quality (unthrottled)';
@@ -69,12 +71,16 @@ globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestIni
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const key = classify(url);
   const started = Date.now();
+  let status = 'network-error';
   try {
-    return await realFetch(input, init);
+    const response = await realFetch(input, init);
+    status = String(response.status);
+    return response;
   } finally {
-    const bucket = buckets.get(key) ?? { requests: 0, ms: 0 };
+    const bucket = buckets.get(key) ?? { requests: 0, ms: 0, statuses: {} };
     bucket.requests += 1;
     bucket.ms += Date.now() - started;
+    bucket.statuses[status] = (bucket.statuses[status] ?? 0) + 1;
     buckets.set(key, bucket);
   }
 }) as typeof fetch;
@@ -93,7 +99,12 @@ async function main() {
       concurrency,
     });
     const profiles = await withWikipediaRequestBudget(budget, () =>
-      getCardProfiles(batch, knownPageviews ? { knownPageviews } : {}),
+      getCardProfiles(batch, {
+        batchSummary,
+        profileConcurrency,
+        qualityRetries: Number(arg('quality-retries') ?? 0),
+        ...(knownPageviews ? { knownPageviews } : {}),
+      }),
     );
     profiles.forEach((profile, position) => {
       if (!profile) {
@@ -129,6 +140,7 @@ async function main() {
     requests: b.requests,
     perCard: cards ? +(b.requests / cards).toFixed(3) : 0,
     avgMs: Math.round(b.ms / Math.max(1, b.requests)),
+    statuses: b.statuses,
   }));
   const throttled = rows
     .filter((r) => !r.endpoint.includes('unthrottled'))
@@ -140,6 +152,8 @@ async function main() {
     intervalMs,
     concurrency,
     indexSuppliedPageviews: Boolean(knownPageviews),
+    batchSummary,
+    profileConcurrency,
     wallSeconds: +seconds.toFixed(1),
     cardsPerSecond: +(cards / seconds).toFixed(2),
     throttledRequests: throttled,

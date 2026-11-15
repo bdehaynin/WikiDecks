@@ -250,7 +250,11 @@ it('enriches missing set members before the ordinary catalogue cursor and persis
   incomplete = ['Ordinary card'];
   setMembers = ['Featured set member'];
   const result = await run();
-  expect(profiles).toHaveBeenCalledWith(['Featured set member']);
+  expect(profiles).toHaveBeenCalledWith(['Featured set member'], {
+    batchSummary: true,
+    profileConcurrency: 4,
+    qualityRetries: 2,
+  });
   expect(result).toMatchObject({ newRows: 1, attempted: 1 });
   const update = query.mock.calls.find(([sql]) =>
     String(sql).includes('set_backfill_cursor_title=$5'),
@@ -271,7 +275,11 @@ it('refreshes existing cards missing full profile fields before importing new in
     })),
   );
   const result = await run();
-  expect(profiles).toHaveBeenCalledWith(['Legacy card']);
+  expect(profiles).toHaveBeenCalledWith(['Legacy card'], {
+    batchSummary: true,
+    profileConcurrency: 4,
+    qualityRetries: 2,
+  });
   expect(persist).toHaveBeenCalledTimes(1);
   expect(result).toMatchObject({ newRows: 0, updatedRows: 1, attempted: 1 });
 });
@@ -347,4 +355,14 @@ it('reports how many sampled index pageviews disagree with the pageviews API', a
   });
   const result = await run();
   expect(result).toMatchObject({ pageviewSamples: 2, pageviewMismatches: 1 });
+});
+
+it('can fall back to REST summaries and tune profile concurrency through the environment', async () => {
+  vi.stubEnv('CATALOGUE_BATCH_SUMMARY', 'false');
+  vi.stubEnv('CATALOGUE_PROFILE_CONCURRENCY', '6');
+  await run();
+  expect(profiles).toHaveBeenCalledWith(
+    ['Second'],
+    expect.objectContaining({ batchSummary: false, profileConcurrency: 6 }),
+  );
 });

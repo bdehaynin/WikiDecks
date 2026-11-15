@@ -70,6 +70,8 @@ export interface EnrichmentTickResult {
   pageviewSamples?: number;
   /** Of those, how many differed by more than 2% (or 5 views). */
   pageviewMismatches?: number;
+  /** Imported cards scored with the fallback quality because the quality service failed. */
+  qualityFallbacks?: number;
   retryAt?: string;
 }
 
@@ -300,6 +302,12 @@ export async function runScheduledCatalogueEnrichment(
       beforeRequest: external ? async () => void (await client.query('SELECT 1')) : undefined,
     });
     const verifySample = rateFromEnv('CATALOGUE_VERIFY_PAGEVIEWS_SAMPLE', 0.01);
+    // Summaries come from the batched metrics request when possible (about 90% identical to
+    // the REST summary text; articles it cannot judge still use the REST summary). Set
+    // CATALOGUE_BATCH_SUMMARY=false to use the REST summary for every card.
+    const batchSummary = process.env.CATALOGUE_BATCH_SUMMARY !== 'false';
+    // Quality lookups (LiftWing) dominate each card's latency, so overlap more cards.
+    const profileConcurrency = intFromEnv('CATALOGUE_PROFILE_CONCURRENCY', external ? 8 : 4, 1, 16);
     while (Date.now() + 30000 < deadline) {
       const daily = await client.query(
         'SELECT CASE WHEN daily_date=CURRENT_DATE THEN daily_attempted ELSE 0 END AS daily_attempted FROM catalogue_enrichment_state WHERE snapshot_id=$1',
@@ -422,25 +430,30 @@ export async function runScheduledCatalogueEnrichment(
             knownPageviews.set(normalizeTitle(candidate.wikiTitle), candidate.views);
         // Index pageviews cover the same window as the profile, so those titles skip the
         // per-article pageviews request; a small sample is re-checked and reported.
-        const hints: CardProfileHints | undefined = knownPageviews.size
-          ? {
-              knownPageviews,
-              pageviewVerification: {
-                sampleRate: verifySample,
-                onResult: ({ indexViews, apiViews }) => {
-                  result.pageviewSamples = (result.pageviewSamples ?? 0) + 1;
-                  if (
-                    Math.abs(indexViews - apiViews) >
-                    Math.max(5, 0.02 * Math.max(indexViews, apiViews))
-                  )
-                    result.pageviewMismatches = (result.pageviewMismatches ?? 0) + 1;
+        const hints: CardProfileHints = {
+          batchSummary,
+          profileConcurrency,
+          qualityRetries: 2,
+          ...(knownPageviews.size
+            ? {
+                knownPageviews,
+                pageviewVerification: {
+                  sampleRate: verifySample,
+                  onResult: ({ indexViews, apiViews }) => {
+                    result.pageviewSamples = (result.pageviewSamples ?? 0) + 1;
+                    if (
+                      Math.abs(indexViews - apiViews) >
+                      Math.max(5, 0.02 * Math.max(indexViews, apiViews))
+                    )
+                      result.pageviewMismatches = (result.pageviewMismatches ?? 0) + 1;
+                  },
                 },
-              },
-            }
-          : undefined;
+              }
+            : {}),
+        };
         const titles = candidates.map((candidate) => candidate.wikiTitle);
         cardProfiles = await withWikipediaRequestBudget(requestBudget, () =>
-          hints ? profiles(titles, hints) : profiles(titles),
+          profiles(titles, hints),
         );
       } catch (error) {
         if (error instanceof WikipediaBudgetExceededError) return await pause('budget');
@@ -449,6 +462,11 @@ export async function runScheduledCatalogueEnrichment(
       if (cardProfiles.length !== candidates.length)
         throw new Error('Wikipedia returned an incomplete profile batch.');
       const available = cardProfiles.filter((profile): profile is CardProfile => profile !== null);
+      const fallbackQuality = available.filter((profile) =>
+        profile.degraded?.includes('quality'),
+      ).length;
+      if (fallbackQuality)
+        result.qualityFallbacks = (result.qualityFallbacks ?? 0) + fallbackQuality;
       if (!(await checkStorage(available.length))) return await pause('storage-paused');
       const existing = await client.query(
         'SELECT "wikiTitle" FROM cards WHERE "wikiTitle"=ANY($1::text[])',

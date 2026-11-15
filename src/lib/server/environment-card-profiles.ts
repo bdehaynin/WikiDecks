@@ -3,7 +3,14 @@ import { getCardProfile, getCardProfiles, type CardProfileOptions } from '@/lib/
 import { getEnvironmentCardProfileOptions } from './catalogue-source-index';
 
 /** Per-call data the caller already has (for example index pageviews). */
-export type CardProfileHints = Pick<CardProfileOptions, 'knownPageviews' | 'pageviewVerification'>;
+export type CardProfileHints = Pick<
+  CardProfileOptions,
+  | 'knownPageviews'
+  | 'pageviewVerification'
+  | 'batchSummary'
+  | 'profileConcurrency'
+  | 'qualityRetries'
+>;
 
 export async function getEnvironmentCardProfile(title: string) {
   const options = await getEnvironmentCardProfileOptions();
