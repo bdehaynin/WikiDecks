@@ -36,14 +36,24 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe('growCatalogue', () => {
-  it('preserves gameplay storage and makes no Wikimedia call above the ceiling', async () => {
+  it('stops and makes no Wikimedia call once a configured ceiling is reached', async () => {
+    vi.stubEnv('CATALOGUE_MAX_MIB', '700');
     vi.mocked(prisma.$queryRawUnsafe).mockResolvedValue([{ bytes: 700 * 1024 ** 2 }]);
     const result = await growCatalogue(50, 10000);
     expect(result.created).toBe(0);
     expect(mockedTitles).not.toHaveBeenCalled();
+  });
+  it('keeps growing at any table size when no ceiling is configured', async () => {
+    vi.mocked(prisma.$queryRawUnsafe).mockResolvedValue([{ bytes: 500 * 1024 ** 3 }]);
+    mockedTitles.mockResolvedValueOnce(['Brand New']);
+    mockedProfiles.mockResolvedValueOnce([profile('Brand New')]);
+    mockedPersist.mockResolvedValueOnce(undefined as never);
+    const result = await growCatalogue(1, 10000);
+    expect(result.created).toBe(1);
   });
   it('skips titles already in the catalogue before fetching their metrics', async () => {
     mockedTitles.mockResolvedValueOnce(['Already Stored', 'Brand New']);

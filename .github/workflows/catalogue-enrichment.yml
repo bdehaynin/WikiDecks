@@ -48,6 +48,6 @@ jobs:
           WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST: ep-blue-firefly-b4basz32.c-6.us-east-2.aws.neon.tech
           WIKIMEDIA_USER_AGENT: 'WikiDecks/1.0 (https://wiki-decks.com; scheduled catalog enrichment)'
           MAX_ARTICLES: ${{ inputs.max_articles || '10000' }}
-          # Optional repository variable: storage ceiling for the card tables (default 700).
+          # Optional repository variable: storage ceiling for the card tables in MiB (unset = no ceiling).
           CATALOGUE_MAX_MIB: ${{ vars.CATALOGUE_MAX_MIB }}
         run: npx --no-install tsx scripts/run-catalogue-worker.ts --max-articles="$MAX_ARTICLES" --minutes=55
