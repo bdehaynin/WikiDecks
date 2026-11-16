@@ -565,6 +565,145 @@ export function openThemedPack(
   });
 }
 
+/** Called as a pack that is still being built reports its progress, in this order. */
+export interface PackProgressHandlers {
+  /** Every slot's rarity and variant, in reveal order, before any card. */
+  onLineup?: (slots: Array<{ slot: number; rarity: RarityTier; variant: CardVariant }>) => void;
+  /** A slot's artwork, ahead of the card, so it can start loading. */
+  onArtwork?: (slot: number, imageUrl: string) => void;
+  /** A complete card. Its `userCardId` is absent until the purchase is committed. */
+  onSlot?: (slot: ThemedSlot) => void;
+}
+
+const CONNECTION_LOST =
+  'The connection was lost while opening the pack. Check your collection before trying again.';
+
+/** Yields each JSON line of a streamed response as it arrives. */
+async function* readJsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<unknown> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    let chunk: ReadableStreamReadResult<Uint8Array>;
+    try {
+      chunk = await reader.read();
+    } catch {
+      throw new ApiError(0, CONNECTION_LOST, null);
+    }
+    buffer += decoder.decode(chunk.value ?? new Uint8Array(), { stream: !chunk.done });
+    let newline = buffer.indexOf('\n');
+    while (newline >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (line) yield JSON.parse(line) as unknown;
+      newline = buffer.indexOf('\n');
+    }
+    if (chunk.done) {
+      const rest = buffer.trim();
+      if (rest) yield JSON.parse(rest) as unknown;
+      return;
+    }
+  }
+}
+
+/**
+ * Open a themed booster and hear about each card as soon as the server has it,
+ * in reveal order, instead of waiting for the whole pack.
+ *
+ * Resolves with the same result as `openThemedPack` once the purchase is
+ * committed. Rejects with an `ApiError` exactly like it for anything that fails
+ * before card work starts (so the Turnstile step-up still applies), and also if
+ * the opening fails or the connection drops after cards have been shown.
+ * A server that answers in one piece is handled the same way: the handlers
+ * are simply all called at once.
+ */
+export async function openThemedPackProgressive(
+  theme: string,
+  turnstileToken: string | null | undefined,
+  handlers: PackProgressHandlers,
+): Promise<ThemedPackResult> {
+  let response: Response;
+  try {
+    response = await fetch('/api/packs/open-themed', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/x-ndjson, application/json',
+      },
+      body: JSON.stringify({ theme, ...(turnstileToken ? { turnstileToken } : {}) }),
+    });
+  } catch {
+    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.', null);
+  }
+
+  const streamed = (response.headers.get('content-type') ?? '').includes('application/x-ndjson');
+  if (!response.ok || !streamed || !response.body) {
+    const text = await response.text();
+    let payload: unknown = null;
+    try {
+      payload = text ? (JSON.parse(text) as unknown) : null;
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      const body = (payload ?? null) as ApiErrorBody | null;
+      throw new ApiError(
+        response.status,
+        body?.error ?? `Request failed (${response.status})`,
+        body,
+      );
+    }
+    const result = (payload ?? {}) as ThemedPackResult;
+    handlers.onLineup?.(
+      result.slots.map(({ slot, rarity, variant }) => ({ slot, rarity, variant })),
+    );
+    for (const slot of result.slots) handlers.onSlot?.(slot);
+    return result;
+  }
+
+  type Done = Omit<ThemedPackResult, 'slots'> & { userCardIds: string[] };
+  const slots: ThemedSlot[] = [];
+  let done: Done | null = null;
+  for await (const raw of readJsonLines(response.body)) {
+    const event = raw as { type?: string } & Record<string, unknown>;
+    if (event.type === 'lineup') {
+      handlers.onLineup?.(
+        event.slots as Parameters<NonNullable<PackProgressHandlers['onLineup']>>[0],
+      );
+    } else if (event.type === 'art') {
+      handlers.onArtwork?.(event.slot as number, event.imageUrl as string);
+    } else if (event.type === 'slot') {
+      const slot = event as unknown as ThemedSlot;
+      slots[slot.slot] = {
+        slot: slot.slot,
+        rarity: slot.rarity,
+        variant: slot.variant,
+        card: slot.card,
+      };
+      handlers.onSlot?.(slots[slot.slot]!);
+    } else if (event.type === 'done') {
+      done = event as unknown as Done;
+    } else if (event.type === 'error') {
+      const body = event as unknown as ApiErrorBody;
+      throw new ApiError(
+        typeof event.status === 'number' ? event.status : 500,
+        body.error ?? 'Could not open the themed pack.',
+        body,
+      );
+    }
+  }
+  if (!done) throw new ApiError(0, CONNECTION_LOST, null);
+  const { userCardIds, ...purchase } = done;
+  return {
+    ...purchase,
+    slots: slots.map((slot, index) => ({
+      ...slot,
+      card: { ...slot.card, userCardId: userCardIds[index] },
+    })),
+  };
+}
+
 export interface MonthlyEditionView {
   month: string;
   name: string;
