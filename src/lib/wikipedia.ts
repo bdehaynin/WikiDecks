@@ -1850,6 +1850,18 @@ export interface CardProfileOptions {
    */
   prefetchRevisions?: boolean;
   /**
+   * Called for each title as soon as its metrics batch arrives (`undefined` when the article
+   * is missing), before its card is built. Lets a caller act on what is already known, such
+   * as preloading the artwork.
+   */
+  onMetrics?: (index: number, metrics: ArticleMetrics | undefined) => void;
+  /**
+   * Called for each title the moment its card is complete, including image screening when
+   * `withImageFileCategories` is set, rather than when the whole call returns. `null` means
+   * the title could not become a card.
+   */
+  onProfile?: (index: number, profile: CardProfile | null) => void;
+  /**
    * Re-checks a random sample of `knownPageviews` against the pageviews API and reports the
    * comparison, so drift between the index and the API stays visible. The index value is
    * always the one used, because rarity thresholds are derived from the index.
@@ -2320,15 +2332,34 @@ export async function getCardProfiles(
           return new Map<string, string[]>();
         })
       : Promise.resolve(new Map<string, string[]>());
+    if (options.onMetrics)
+      for (const entry of batch) options.onMetrics(entry.index, metricsMap.get(entry.title));
+    // With `onProfile`, each card finishes on its own: screened from the early lookup, or by
+    // its own lookup when a fallback found the artwork, then reported at once.
+    const perCard = options.onProfile;
     const composed = Promise.all(
       batch.map(({ title, index }) =>
         limit(async () => {
           if (failed) return;
-          results[index] = await compose(title, metricsMap.get(title));
+          const profile = await compose(title, metricsMap.get(title));
+          results[index] = profile;
+          if (!perCard) return;
+          if (profile && options.withImageFileCategories) {
+            const screened = await earlyScreening;
+            const name =
+              profile.isCustomArtwork || !profile.pageImageFileName
+                ? null
+                : profile.pageImageFileName;
+            profile.imageFileCategories =
+              (name === null ? [] : screened.get(name)) ??
+              (await getImageFileCategoriesForProfiles([profile]))[0] ??
+              [];
+          }
+          if (!failed) perCard(index, profile);
         }),
       ),
     ).then(async () => {
-      if (!options.withImageFileCategories) return;
+      if (perCard || !options.withImageFileCategories) return;
       const screened = await earlyScreening;
       if (failed) return;
       const present = batch
