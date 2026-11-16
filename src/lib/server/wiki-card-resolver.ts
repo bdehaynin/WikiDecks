@@ -22,6 +22,7 @@
  * discovery belongs in the catalogue, not the binder).
  */
 
+import { isArticleImage } from '@/lib/article-images';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { primaryCategoryFor } from '@/lib/categories/popular';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
@@ -299,6 +300,17 @@ export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveW
 /** Wikipedia time one request may spend building several new cards at once. */
 const BATCH_HYDRATION_BUDGET_MS = 25_000;
 
+/** Progress callbacks for `getOrCreateWikiCards`; positions index the `requests` array. */
+export interface ResolveWikiCardsProgress {
+  /** A request reached its final outcome. Called once per request, as soon as it is known. */
+  onResult?: (position: number, result: ResolveWikiCardResult) => void;
+  /**
+   * The artwork a new card will show is known, before the card itself is complete. Lets a
+   * waiting client start loading the image while the remaining lookups finish.
+   */
+  onArtwork?: (position: number, imageUrl: string) => void;
+}
+
 /**
  * `getOrCreateWikiCard` for several titles at once, aligned with the input.
  *
@@ -308,19 +320,32 @@ const BATCH_HYDRATION_BUDGET_MS = 25_000;
  * serial queue. Pass the source index's 30-day `views` when the caller has them; those titles
  * skip the pageviews request.
  *
+ * Each new card is saved and reported through `progress.onResult` the moment it is complete,
+ * so a caller can hand cards on one by one instead of waiting for the slowest.
+ *
  * A title that cannot become a card (missing, ineligible, or failed upstream) resolves to
  * `not_found`; unlike the single lookup there is no live-search recovery, because pack
  * callers draw a replacement instead. A failure of the whole batch still throws.
  */
 export async function getOrCreateWikiCards(
   requests: ReadonlyArray<{ title: string; views?: number | null }>,
+  progress: ResolveWikiCardsProgress = {},
 ): Promise<ResolveWikiCardResult[]> {
   const results: ResolveWikiCardResult[] = requests.map(() => ({ kind: 'bad_title' }));
+  const settled = new Set<number>();
+  const settle = (position: number, result: ResolveWikiCardResult) => {
+    if (settled.has(position)) return;
+    settled.add(position);
+    results[position] = result;
+    progress.onResult?.(position, result);
+  };
+
   const wanted: Array<{ position: number; title: string; views?: number | null }> = [];
   requests.forEach((request, position) => {
     const title = normalizeTitle(request.title);
     if (title && title.length <= MAX_RESOLVE_TITLE_LENGTH && isPlausibleTitle(title))
       wanted.push({ position, title, views: request.views });
+    else settle(position, { kind: 'bad_title' });
   });
   if (wanted.length === 0) return results;
 
@@ -334,10 +359,35 @@ export async function getOrCreateWikiCards(
   const missing = wanted.filter((entry) => {
     const row = storedByTitle.get(entry.title);
     if (!row || !isCurrent(row)) return true;
-    results[entry.position] = { kind: 'ok', card: toResolvedCard(row), created: false };
+    settle(entry.position, { kind: 'ok', card: toResolvedCard(row), created: false });
     return false;
   });
   if (missing.length === 0) return results;
+
+  /** Saves one built card (or records that it could not be built) and reports it. */
+  async function finish(entry: (typeof missing)[number], profile: CardProfile | null) {
+    if (settled.has(entry.position)) return;
+    if (!profile) return settle(entry.position, { kind: 'not_found', title: entry.title });
+    // A canonical title may differ from the request (redirects): look it up too, so an alias
+    // never mints a duplicate of a stored card.
+    const row =
+      storedByTitle.get(profile.wikiTitle) ??
+      (profile.wikiTitle === entry.title
+        ? undefined
+        : ((await prisma.card.findUnique({ where: { wikiTitle: profile.wikiTitle } })) ??
+          undefined));
+    if (row && isCurrent(row))
+      return settle(entry.position, { kind: 'ok', card: toResolvedCard(row), created: false });
+    const created = await persistProfile(profile);
+    settle(entry.position, { kind: 'ok', card: toResolvedCard(created), created: !row });
+  }
+  // One save at a time, in completion order: card inserts fire triggers that update shared
+  // rows. A failed save stops the queue and is rethrown below.
+  let saving: Promise<void> = Promise.resolve();
+  const enqueue = (entry: (typeof missing)[number], profile: CardProfile | null) => {
+    saving = saving.then(() => finish(entry, profile));
+    saving.catch(() => undefined);
+  };
 
   const knownPageviews = new Map<string, number>();
   for (const entry of missing)
@@ -361,39 +411,28 @@ export async function getOrCreateWikiCards(
           profileConcurrency: 8,
           qualityRetries: 1,
           ...(knownPageviews.size ? { knownPageviews } : {}),
+          onProfile: (index, profile) => enqueue(missing[index]!, profile),
+          ...(progress.onArtwork
+            ? {
+                onMetrics: (index, metrics) => {
+                  const thumbnail = metrics?.batchedSummary?.thumbnailUrl;
+                  if (thumbnail && isArticleImage(thumbnail))
+                    progress.onArtwork!(missing[index]!.position, thumbnail);
+                },
+              }
+            : {}),
         },
       ),
     );
   } catch (error) {
-    // None of the requested titles exists: the same outcome as each one missing on its own.
+    // Let saves already queued finish (or surface their own failure) before deciding.
+    await saving;
+    // None of a batch's titles exists: the same outcome as each one missing on its own.
     if (!(error instanceof WikipediaNotFoundError)) throw error;
     profiles = missing.map(() => null);
   }
-
-  // A canonical title may differ from the request (redirects): look those up too, so an
-  // alias never mints a duplicate of a stored card.
-  const canonical = profiles
-    .filter((profile): profile is CardProfile => profile !== null)
-    .map((profile) => profile.wikiTitle)
-    .filter((title) => !storedByTitle.has(title));
-  if (canonical.length) {
-    const more = await prisma.card.findMany({ where: { wikiTitle: { in: canonical } } });
-    for (const row of more) storedByTitle.set(row.wikiTitle, row);
-  }
-  for (const [index, entry] of missing.entries()) {
-    const profile = profiles[index];
-    if (!profile) {
-      results[entry.position] = { kind: 'not_found', title: entry.title };
-      continue;
-    }
-    const row = storedByTitle.get(profile.wikiTitle);
-    if (row && isCurrent(row)) {
-      results[entry.position] = { kind: 'ok', card: toResolvedCard(row), created: false };
-      continue;
-    }
-    // One at a time: card inserts fire triggers that update shared rows.
-    const created = await persistProfile(profile);
-    results[entry.position] = { kind: 'ok', card: toResolvedCard(created), created: !row };
-  }
+  // Anything the per-card callback did not deliver is finished from the returned list.
+  missing.forEach((entry, index) => enqueue(entry, profiles[index] ?? null));
+  await saving;
   return results;
 }

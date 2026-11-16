@@ -23,6 +23,7 @@ import {
 import { STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
+import { startProgressiveOpening } from '@/lib/progressive-pack-opening';
 import { isLegendaryReveal, PackOpeningExperience } from './pack-opening-experience';
 
 vi.mock('next/image', async (importOriginal) => ({
@@ -518,5 +519,166 @@ describe('PackOpeningExperience legendary pull', () => {
     expect(mockedSting).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /previous card/i }));
     expect(mockedSting).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PackOpeningExperience with cards still arriving', () => {
+  const NO_VARIANT = { isFullArt: false, isShiny: false };
+
+  /** A two-card pack mounted before the server has answered. */
+  function arriving() {
+    const { opening, controller } = startProgressiveOpening({
+      ...testOpening().pack,
+      cardCount: 2,
+    });
+    return { opening, controller };
+  }
+  function lineup(controller: ReturnType<typeof arriving>['controller'], rarities: RarityTier[]) {
+    controller.setLineup({ rarities, variants: rarities.map(() => NO_VARIANT) });
+  }
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('shows the sealed pack at once and waits for the reveal order before tearing', async () => {
+    const { opening, controller } = arriving();
+    render(
+      <PackOpeningExperience opening={opening} feed={controller.feed} onComplete={() => {}} />,
+    );
+    expect(screen.getByText('Starter Folio')).toBeDefined();
+    // Well past the usual 1.4s intro, but the reveal order is still unknown.
+    await advance(3000);
+    expect(mockedPackOpen).not.toHaveBeenCalled();
+    expect(screen.queryByRole('navigation', { name: /pack cards/i })).toBeNull();
+
+    await act(async () => lineup(controller, ['COMMON', 'LEGENDARY']));
+    await advance(10);
+    // The sealed time already elapsed, so the tear follows immediately, with the right sound.
+    expect(mockedPackOpen).toHaveBeenCalledWith('LEGENDARY');
+  });
+
+  it('keeps the usual intro timing when the reveal order arrives quickly', async () => {
+    const { opening, controller } = arriving();
+    render(
+      <PackOpeningExperience opening={opening} feed={controller.feed} onComplete={() => {}} />,
+    );
+    await advance(200);
+    await act(async () => lineup(controller, ['COMMON', 'COMMON']));
+    await advance(400);
+    expect(mockedPackOpen).not.toHaveBeenCalled();
+    await advance(200);
+    expect(mockedPackOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a loader after the tear until the first card arrives, then that card', async () => {
+    const { opening, controller } = arriving();
+    render(
+      <PackOpeningExperience opening={opening} feed={controller.feed} onComplete={() => {}} />,
+    );
+    await act(async () => lineup(controller, ['COMMON', 'COMMON']));
+    await advance(1500);
+    expect(screen.getByText(/loading cards/i)).toBeDefined();
+    expect(screen.queryByRole('navigation', { name: /pack cards/i })).toBeNull();
+
+    await act(async () => controller.setCard(0, testCard('c-1', 'Alpha'), 'COMMON', NO_VARIANT));
+    await advance(10);
+    expect(screen.getByRole('button', { name: /view details for alpha/i })).toBeDefined();
+    expect(screen.getByRole('navigation', { name: /pack cards/i })).toBeDefined();
+  });
+
+  it('holds the current card until the next one arrives, then steps to it', async () => {
+    const { opening, controller } = arriving();
+    render(
+      <PackOpeningExperience opening={opening} feed={controller.feed} onComplete={() => {}} />,
+    );
+    await act(async () => {
+      lineup(controller, ['COMMON', 'RARE']);
+      controller.setCard(0, testCard('c-1', 'Alpha'), 'COMMON', NO_VARIANT);
+    });
+    await advance(1500);
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    // The second card is not here yet: stay on the first, with navigation marked busy.
+    expect(screen.getByRole('button', { name: /view details for alpha/i })).toBeDefined();
+    expect(screen.getByRole('navigation', { name: /pack cards/i }).getAttribute('aria-busy')).toBe(
+      'true',
+    );
+
+    await act(async () => controller.setCard(1, testCard('c-2', 'Beta'), 'RARE', NO_VARIANT));
+    await advance(10);
+    expect(screen.getByRole('button', { name: /view details for beta/i })).toBeDefined();
+    expect(mockedFlip).toHaveBeenCalledWith('RARE');
+  });
+
+  it('never shows a placeholder and keeps its position when later cards arrive', async () => {
+    const { opening, controller } = arriving();
+    render(
+      <PackOpeningExperience opening={opening} feed={controller.feed} onComplete={() => {}} />,
+    );
+    await act(async () => {
+      lineup(controller, ['COMMON', 'COMMON']);
+      controller.setCard(0, testCard('c-1', 'Alpha'), 'COMMON', NO_VARIANT);
+    });
+    await advance(800);
+    await advance(700);
+    await act(async () => controller.setCard(1, testCard('c-2', 'Beta'), 'COMMON', NO_VARIANT));
+    await advance(10);
+    // A later arrival does not restart the sequence or move the player.
+    expect(screen.getByRole('button', { name: /view details for alpha/i })).toBeDefined();
+    expect(mockedPackOpen).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Card 1 of 2' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Card 2 of 2' })).toBeDefined();
+  });
+
+  it('starts loading hinted artwork before its card arrives', async () => {
+    const requested: string[] = [];
+    vi.stubGlobal(
+      'Image',
+      class {
+        onload = null;
+        onerror = null;
+        set src(value: string) {
+          requested.push(value);
+        }
+      },
+    );
+    try {
+      const { opening, controller } = arriving();
+      controller.hintArtwork(0, 'https://upload.wikimedia.org/early.jpg');
+      render(
+        <PackOpeningExperience opening={opening} feed={controller.feed} onComplete={() => {}} />,
+      );
+      await advance(10);
+      expect(
+        requested.some((src) =>
+          src.includes(encodeURIComponent('https://upload.wikimedia.org/early.jpg')),
+        ),
+      ).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('finishes normally once every card has arrived', async () => {
+    const onComplete = vi.fn();
+    const { opening, controller } = arriving();
+    render(
+      <PackOpeningExperience opening={opening} feed={controller.feed} onComplete={onComplete} />,
+    );
+    await act(async () => {
+      lineup(controller, ['COMMON', 'COMMON']);
+      controller.setCard(0, testCard('c-1', 'Alpha'), 'COMMON', NO_VARIANT);
+      controller.setCard(1, testCard('c-2', 'Beta'), 'COMMON', NO_VARIANT);
+      controller.commit(['copy-1', 'copy-2']);
+    });
+    await advance(1500);
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    await advance(10);
+    fireEvent.click(screen.getByRole('button', { name: /finish opening/i }));
+    expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });

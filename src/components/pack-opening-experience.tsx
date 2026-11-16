@@ -26,7 +26,7 @@
  * owns whatever comes next (usually back to the booster stage).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
@@ -45,6 +45,7 @@ import {
 import { cn } from '@/lib/cn';
 import { useSoundEnabled } from '@/lib/settings';
 import { prefetchPackArtwork } from '@/lib/prefetch-pack-artwork';
+import type { PackCardFeed } from '@/lib/pack-card-feed';
 import {
   readPendingPackOpening,
   updatePendingPackOpening,
@@ -72,15 +73,34 @@ export function isLegendaryReveal(rarity: RarityTier | undefined): boolean {
 
 type Phase = 'sealed' | 'tearing' | 'browser';
 
+const noSubscription = () => () => undefined;
+const noVersion = () => 0;
+
 export function PackOpeningExperience({
   opening,
   onComplete,
   userId,
+  feed,
 }: {
   opening: PackOpening;
   onComplete: () => void;
   userId?: string | null;
+  /**
+   * Set when the pack is still being built: `opening.cards` are placeholders and
+   * the reveal order, artwork and cards arrive through the feed. The sequence
+   * starts at once; a card is shown as soon as it has arrived and is loaded.
+   */
+  feed?: PackCardFeed;
 }) {
+  // Re-render on every feed update without `opening` changing identity.
+  useSyncExternalStore(
+    feed ? feed.subscribe : noSubscription,
+    feed ? feed.version : noVersion,
+    noVersion,
+  );
+  const lineup = feed?.lineup() ?? null;
+  const deliveredRarities = lineup?.rarities ?? opening.deliveredRarities;
+  const variants = lineup?.variants ?? opening.variants;
   const [phase, setPhase] = useState<Phase>('sealed');
   const [preparedOpening, setPreparedOpening] = useState<PackOpening | null>(null);
   const artworkPreload = useRef<ReturnType<typeof prefetchPackArtwork> | null>(null);
@@ -88,8 +108,10 @@ export function PackOpeningExperience({
   const [pendingPosition, setPendingPosition] = useState<number | null>(null);
   useEffect(() => {
     let cancelled = false;
-    const preload = prefetchPackArtwork(opening.cards);
+    const preload = prefetchPackArtwork(opening.cards, feed);
     artworkPreload.current = preload;
+    // Artwork announced ahead of its card starts loading straight away.
+    const stopHints = feed?.onArtworkHint((index, imageUrl) => preload.hint(index, imageUrl));
     const pending = readPendingPackOpening(userId);
     const position = pending?.opening.seed === opening.seed ? pending.activeIndex : 0;
     preload.prioritize(position);
@@ -100,13 +122,17 @@ export function PackOpeningExperience({
       cancelled = true;
       artworkPreload.current = null;
       navigationRequest.current += 1;
+      stopHints?.();
       preload.dispose();
     };
-  }, [opening, userId]);
+  }, [opening, userId, feed]);
   // Browser position: which pull sits on top, which way it arrived, and
   // whether its details modal is open. A new opening is a new seed.
   const [active, setActive] = useState(0);
-  const imagesPending = Boolean(opening.cards[active]?.imageUrl) && preparedOpening !== opening;
+  // With a feed the first card may not have arrived yet, whether or not it has artwork.
+  const imagesPending = feed
+    ? preparedOpening !== opening
+    : Boolean(opening.cards[active]?.imageUrl) && preparedOpening !== opening;
   const [direction, setDirection] = useState<1 | -1>(1);
   const [details, setDetails] = useState<number | null>(null);
   const [listing, setListing] = useState<number | null>(null);
@@ -126,7 +152,7 @@ export function PackOpeningExperience({
 
   // Computed once per opening: drives both the tiered pack-rip sound and
   // the best-pull caption at the foot of the stage.
-  const bestRarity = bestDeliveredRarity(opening.deliveredRarities) ?? 'COMMON';
+  const bestRarity = bestDeliveredRarity(deliveredRarities) ?? 'COMMON';
 
   // Warm the rarity-tiered WAVs (up to ~290KB apiece) as soon as the
   // opening mounts, so the first rip/flip never stalls on a cold fetch.
@@ -136,7 +162,7 @@ export function PackOpeningExperience({
 
   const total = opening.cards.length;
   function cardAt(position: number): DisplayCard | undefined {
-    const card = opening.cards[position];
+    const card = feed ? (feed.card(position) ?? opening.cards[position]) : opening.cards[position];
     if (!card) return undefined;
     return card.userCardId && favorites[card.userCardId] !== undefined
       ? { ...card, isFavorite: favorites[card.userCardId]! }
@@ -177,16 +203,27 @@ export function PackOpeningExperience({
   useEffect(() => {
     if (use3D || resumedInBrowser.current) return;
     const pace = prefersReducedMotion() ? 0 : 1;
-    const timers: ReturnType<typeof setTimeout>[] = [
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const startedAt = Date.now();
+    let cancelled = false;
+    const schedule = () => {
+      if (cancelled) return;
+      // The sealed pack shows for 750ms in total, counting any wait for the reveal order.
+      const sealedLeft = Math.max(0, 750 * pace - (Date.now() - startedAt));
       // Sealed (laser sweep) -> tearing.
-      setTimeout(() => setPhase('tearing'), 750 * pace),
+      timers.push(setTimeout(() => setPhase('tearing'), sealedLeft));
       // Tearing (slice slides away) -> stacked browser.
-      setTimeout(() => setPhase('browser'), (750 + 650) * pace),
-    ];
+      timers.push(setTimeout(() => setPhase('browser'), sealedLeft + 650 * pace));
+    };
+    // A pack still being built tears once its reveal order is known: the tear sound and
+    // sparkles depend on the best rarity inside.
+    if (feed && !feed.lineup()) void feed.lineupReady.then(schedule);
+    else schedule();
     return () => {
+      cancelled = true;
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [opening.seed, use3D]);
+  }, [opening.seed, use3D, feed]);
 
   // Foil tear SFX lands exactly on the tearing phase (non-3D path only —
   // the 3D path plays it from `handle3DTearStart` instead, right on tap).
@@ -225,16 +262,16 @@ export function PackOpeningExperience({
     };
   }, [opening.seed, soundEnabled]);
 
-  const activeRarity = activeCard === undefined ? undefined : opening.deliveredRarities[active];
+  const activeRarity = activeCard === undefined ? undefined : deliveredRarities[active];
   // Legendary on top earns the dramatic treatment: golden aura, badge and
   // sting. Golden anticipation sparkles for any SR-or-better pull.
   const legendaryActive = activeCard !== undefined && isLegendaryReveal(activeRarity);
-  const rarePull = opening.deliveredRarities.some(
+  const rarePull = deliveredRarities.some(
     (rarity) => rarityRank(rarity) >= rarityRank('SUPER_RARE'),
   );
 
   function stepSound(target: number) {
-    const rarity = opening.deliveredRarities[target];
+    const rarity = deliveredRarities[target];
     void (isLegendaryReveal(rarity) ? playLegendaryReveal() : playCardFlip(rarity ?? 'COMMON'));
   }
 
@@ -341,7 +378,7 @@ export function PackOpeningExperience({
                     selectLabel={`View details for ${activeCard.displayTitle} (card ${active + 1} of ${total})`}
                     onFavoriteChange={(value) => favoriteChanged(activeCard, value)}
                     interactive={false}
-                    variant={opening.variants[active]}
+                    variant={variants[active]}
                   />
                 </div>
               ) : null}
@@ -372,7 +409,7 @@ export function PackOpeningExperience({
                   onClick={() => showCard(position)}
                   aria-label={`Card ${position + 1} of ${total}`}
                   aria-current={position === active ? 'true' : undefined}
-                  title={card.displayTitle}
+                  title={cardAt(position)?.displayTitle ?? card.displayTitle}
                   className={cn(
                     'h-2.5 rounded-full transition-all',
                     position === active
@@ -402,7 +439,7 @@ export function PackOpeningExperience({
           isPro={isPro}
           onClose={() => setDetails(null)}
           onChanged={() => undefined}
-          onFavoriteChange={(value) => favoriteChanged(opening.cards[details]!, value)}
+          onFavoriteChange={(value) => favoriteChanged(cardAt(details)!, value)}
           packOpening
           onListOnMarket={() => {
             setListing(details);

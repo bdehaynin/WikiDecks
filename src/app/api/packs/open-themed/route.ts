@@ -14,6 +14,16 @@
  * recycling near-duplicates would break the "every card belongs" promise
  * less than an empty slot would, but silently shrinking the pack breaks it
  * more, so the route refuses instead.
+ *
+ * ## Two response shapes
+ *
+ * By default the route answers once, with every slot, after all cards are
+ * built and the purchase is committed. A caller that sends
+ * `Accept: application/x-ndjson` gets the same opening as a stream of events
+ * instead (see `streamThemedOpening`): the reveal order first, then each card
+ * the moment it is complete, then the committed purchase. Requests that fail
+ * before any card work starts (auth, guard, coins, pool size) answer with the
+ * ordinary JSON error in both modes.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -21,20 +31,25 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { ensureCatalogueDerivedData } from '@/lib/server/catalogue-maintenance';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { finalizePackLineup } from '@/lib/packs/generation';
-import { dealThemeIndexes, getThemedPack, THEMED_PACKS } from '@/lib/packs/themed';
-import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
+import { dealThemeIndexes, getThemedPack, THEMED_PACKS, type ThemedPack } from '@/lib/packs/themed';
+import type { RarityTier } from '@/lib/scoring';
 import {
   getThemedSourceIndexCounts,
   sampleThemedSourceIndexArticle,
 } from '@/lib/server/catalogue-source-index';
-import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
+import { ndjsonResponse, wantsEventStream, type StreamEvent } from '@/lib/server/ndjson-stream';
+import {
+  commitThemedPurchase,
+  themedSlot,
+  type ThemedPackCard,
+} from '@/lib/server/themed-pack-purchase';
+import { getOrCreateWikiCards, type ResolvedWikiCard } from '@/lib/server/wiki-card-resolver';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 
 export const runtime = 'nodejs';
@@ -46,25 +61,62 @@ interface ThemedBody {
   turnstileToken?: unknown;
 }
 
-type ThemedCardRow = {
-  poolSize: number | bigint;
-  id: string;
+type ThemedCardRow = ThemedPackCard & { poolSize: number | bigint };
+
+/** An article drawn from the theme's source index, before its card exists. */
+interface SampledArticle {
   wikiTitle: string;
-  displayTitle: string;
-  snippet: string;
-  isSensitive: boolean;
-  imageUrl: string | null;
-  customImageUrl: string | null;
-  pageUrl: string | null;
+  views: number;
   rarity: RarityTier;
-  atk: number;
-  def: number;
-  pageviews: number;
-  categories: string[];
-};
+}
+
+class ThemePoolTooSmallError extends Error {}
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
   return NextResponse.json({ error: message, ...extra }, { status });
+}
+
+function poolTooSmall(theme: ThemedPack, poolSize: number) {
+  return {
+    error: `The ${theme.name} collection could not supply a full pack yet.`,
+    code: 'THEME_POOL_TOO_SMALL',
+    theme: theme.slug,
+    poolSize,
+  };
+}
+
+function toThemedCard(card: ResolvedWikiCard): ThemedPackCard {
+  return {
+    ...toPackDisplayCard(card),
+    customImageUrl: null,
+    isSensitive: card.isSensitive,
+  };
+}
+
+/**
+ * Draws distinct articles from the complete themed source index. One seeded
+ * stream and one attempt budget for the whole opening, replacements included.
+ */
+function themedSampler(theme: ThemedPack, seed: string) {
+  const random = createRandom(hashSeed(`themed:${theme.slug}:${seed}`));
+  const usedRanks = new Set<string>();
+  const usedTitles = new Set<string>();
+  const maxAttempts = theme.cardCount * 5;
+  let attempts = 0;
+  return {
+    exhausted: () => attempts >= maxAttempts,
+    async draw(count: number): Promise<SampledArticle[]> {
+      const drawn: SampledArticle[] = [];
+      while (drawn.length < count && attempts < maxAttempts) {
+        attempts += 1;
+        const article = await sampleThemedSourceIndexArticle(theme.slug, random, usedRanks);
+        if (!article || usedTitles.has(article.wikiTitle)) continue;
+        usedTitles.add(article.wikiTitle);
+        drawn.push({ wikiTitle: article.wikiTitle, views: article.views, rarity: article.rarity });
+      }
+      return drawn;
+    },
+  };
 }
 
 export async function POST(request: Request) {
@@ -100,39 +152,26 @@ export async function POST(request: Request) {
     await ensureCatalogueDerivedData();
     const sourceCounts = await getThemedSourceIndexCounts(theme.slug);
     let poolSize = Object.values(sourceCounts).reduce((sum, count) => sum + (count ?? 0), 0);
-    let pool: Array<Omit<ThemedCardRow, 'poolSize'>>;
+    let pool: ThemedPackCard[];
+
+    if (poolSize > 0 && wantsEventStream(request)) {
+      return await streamThemedOpening(userId, theme, seed, poolSize);
+    }
 
     if (poolSize > 0) {
       // Sample from the complete themed source index. Only the articles that
       // land in this pack are resolved and materialized as card rows.
-      const random = createRandom(hashSeed(`themed:${theme.slug}:${seed}`));
-      const usedRanks = new Set<string>();
-      const usedTitles = new Set<string>();
+      const sampler = themedSampler(theme, seed);
       pool = [];
-      let candidateAttempts = 0;
-      while (candidateAttempts < theme.cardCount * 5 && pool.length < theme.cardCount) {
-        const candidates: Array<{ title: string; views: number }> = [];
-        while (
-          candidates.length < theme.cardCount - pool.length &&
-          candidateAttempts < theme.cardCount * 5
-        ) {
-          candidateAttempts += 1;
-          const article = await sampleThemedSourceIndexArticle(theme.slug, random, usedRanks);
-          if (!article || usedTitles.has(article.wikiTitle)) continue;
-          usedTitles.add(article.wikiTitle);
-          candidates.push({ title: article.wikiTitle, views: article.views });
-        }
+      while (!sampler.exhausted() && pool.length < theme.cardCount) {
+        const candidates = await sampler.draw(theme.cardCount - pool.length);
         // New cards are built together in one batch, with the index's pageviews, instead of
         // one card at a time through the serial Wikipedia queue.
-        const resolved = await getOrCreateWikiCards(candidates);
+        const resolved = await getOrCreateWikiCards(
+          candidates.map((article) => ({ title: article.wikiTitle, views: article.views })),
+        );
         for (const result of resolved) {
-          if (result.kind === 'ok') {
-            pool.push({
-              ...toPackDisplayCard(result.card),
-              customImageUrl: null,
-              isSensitive: result.card.isSensitive,
-            });
-          }
+          if (result.kind === 'ok') pool.push(toThemedCard(result.card));
         }
       }
     } else {
@@ -152,7 +191,7 @@ export async function POST(request: Request) {
     }
 
     if (poolSize < theme.cardCount || pool.length < theme.cardCount) {
-      return fail(`The ${theme.name} collection could not supply a full pack yet.`, 409, {
+      return fail(poolTooSmall(theme, poolSize).error, 409, {
         code: 'THEME_POOL_TOO_SMALL',
         theme: theme.slug,
         poolSize,
@@ -172,84 +211,20 @@ export async function POST(request: Request) {
     const tiers = drawn.map((card) => card.rarity);
     const ordered = finalizePackLineup(drawn, tiers, random);
 
-    const copyPlan = planPackCopies(userId, ordered.cards, ordered.variants);
-    const result = await prisma.$transaction(async (tx) => {
-      const debited = await tx.user.updateMany({
-        where: { id: userId, coins: { gte: theme.cost } },
-        data: { coins: { decrement: theme.cost } },
-      });
-      if (debited.count === 0) return { kind: 'insufficient' as const };
-
-      // Grant every drawn card as its own instance - duplicates are real
-      // copies, one row each with its rolled treatment. No refunds: the
-      // player paid for `cardCount` cards and receives `cardCount` rows.
-      await markFirstPulls(tx, userId, ordered.cards);
-      await tx.userCard.createMany({ data: copyPlan.data });
-
-      const purchase = await tx.packPurchase.create({
-        data: {
-          userId,
-          packId: `themed:${theme.slug}`,
-          seed,
-          cost: theme.cost,
-          refunded: 0,
-          cards: {
-            create: ordered.cards.map((card, index) => ({ cardId: card.id, slot: index })),
-          },
-        },
-        select: { id: true, createdAt: true },
-      });
-
-      const after = await tx.user.findUnique({
-        where: { id: userId },
-        select: { coins: true },
-      });
-
-      return {
-        kind: 'ok' as const,
-        purchaseId: purchase.id,
-        purchasedAt: purchase.createdAt,
-        refundedCoins: 0,
-        coinsRemaining: after?.coins ?? 0,
-      };
-    });
-
+    const result = await commitThemedPurchase(userId, theme, seed, ordered.cards, ordered.variants);
     if (result.kind === 'insufficient') {
       return fail('You do not have enough WikiCoins for that pack.', 402, { required: theme.cost });
     }
 
-    const slots = ordered.cards.map((card, index) => {
-      const art = resolveCardImage({
-        wikiTitle: card.wikiTitle,
-        customImageUrl: card.customImageUrl,
-        imageUrl: card.imageUrl,
-      });
-      return {
-        slot: index,
-        rarity: ordered.tiers[index] ?? card.rarity,
-        variant: ordered.variants[index] ?? { isFullArt: false, isShiny: false },
-        card: {
-          userCardId: copyPlan.cards[index]!.userCardId,
-          id: card.id,
-          wikiTitle: card.wikiTitle,
-          displayTitle: card.displayTitle,
-          snippet: card.snippet,
-          isSensitive: card.isSensitive,
-          imageUrl: art.url,
-          pageUrl:
-            card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
-          rarity: card.rarity,
-          rarityLabel: RARITY_LABELS[card.rarity],
-          raritySlug: RARITY_SLUGS[card.rarity],
-          atk: card.atk,
-          def: card.def,
-          power: computePower(card.atk, card.def, card.rarity),
-          pageviews: card.pageviews,
-          categories: card.categories,
-          variant: ordered.variants[index] ?? { isFullArt: false, isShiny: false },
-        },
-      };
-    });
+    const slots = ordered.cards.map((card, index) =>
+      themedSlot(
+        card,
+        index,
+        ordered.tiers[index] ?? card.rarity,
+        ordered.variants[index],
+        result.userCardIds[index]!,
+      ),
+    );
 
     return NextResponse.json(
       {
@@ -268,4 +243,152 @@ export async function POST(request: Request) {
     console.error('[packs/open-themed] failed:', error);
     return fail('Could not open the themed pack.', 500);
   }
+}
+
+/**
+ * The same opening, delivered card by card in reveal order.
+ *
+ * Rarities are known from the source index as soon as the articles are drawn,
+ * so the reveal order (ascending rarity) and the variants are fixed before any
+ * card is built. Events, one JSON object per line:
+ *
+ *   `lineup`  every slot's rarity and variant, right away
+ *   `art`     a slot's artwork URL, as soon as it is known (before the card)
+ *   `slot`    a complete card, in slot order, as soon as it and every earlier
+ *             slot are ready
+ *   `done`    the committed purchase, with the owned-copy id of each slot
+ *   `error`   the opening failed; nothing was charged
+ *
+ * Cards are shown before the purchase is committed, so the work is not tied to
+ * the connection (`ndjsonResponse`): closing it does not cancel the purchase.
+ * Coins are checked up front and again, atomically, when committing.
+ */
+async function streamThemedOpening(
+  userId: string,
+  theme: ThemedPack,
+  seed: string,
+  poolSize: number,
+): Promise<Response> {
+  const owner = await prisma.user.findUnique({ where: { id: userId }, select: { coins: true } });
+  if ((owner?.coins ?? 0) < theme.cost) {
+    return fail('You do not have enough WikiCoins for that pack.', 402, { required: theme.cost });
+  }
+
+  const sampler = themedSampler(theme, seed);
+  const sampled = await sampler.draw(theme.cardCount);
+  if (poolSize < theme.cardCount || sampled.length < theme.cardCount) {
+    const body = poolTooSmall(theme, poolSize);
+    return fail(body.error, 409, { code: body.code, theme: body.theme, poolSize });
+  }
+
+  const lineupRandom = createRandom(hashSeed(`themed:${theme.slug}:${seed}:lineup`));
+  const indexes = dealThemeIndexes(
+    sampled.length,
+    theme.cardCount,
+    (i) => sampled[i]?.rarity ?? 'COMMON',
+    lineupRandom,
+  );
+  const drawn = indexes.map((i) => sampled[i]).filter((article) => article !== undefined);
+  const ordered = finalizePackLineup(
+    drawn,
+    drawn.map((article) => article.rarity),
+    lineupRandom,
+  );
+  const articles = [...ordered.cards];
+  const variants = ordered.variants;
+
+  return ndjsonResponse(
+    async (emit) => {
+      emit({
+        type: 'lineup',
+        theme: theme.slug,
+        themeName: theme.name,
+        cost: theme.cost,
+        slots: articles.map((article, slot) => ({
+          slot,
+          rarity: article.rarity,
+          variant: variants[slot] ?? { isFullArt: false, isShiny: false },
+        })),
+      });
+
+      const cards: Array<ThemedPackCard | undefined> = articles.map(() => undefined);
+      let nextSlot = 0;
+      // A card is sent only once every earlier slot has been sent: reveal order.
+      const flush = () => {
+        while (nextSlot < cards.length && cards[nextSlot]) {
+          const card = cards[nextSlot]!;
+          emit({ type: 'slot', ...themedSlot(card, nextSlot, card.rarity, variants[nextSlot]) });
+          nextSlot += 1;
+        }
+      };
+
+      let pending = articles.map((_, slot) => slot);
+      while (pending.length > 0) {
+        const round = pending;
+        const results = await getOrCreateWikiCards(
+          round.map((slot) => ({
+            title: articles[slot]!.wikiTitle,
+            views: articles[slot]!.views,
+          })),
+          {
+            onResult: (position, result) => {
+              if (result.kind !== 'ok') return;
+              cards[round[position]!] = toThemedCard(result.card);
+              flush();
+            },
+            onArtwork: (position, imageUrl) => {
+              const slot = round[position]!;
+              emit({
+                type: 'art',
+                slot,
+                imageUrl: resolveCardImage({
+                  wikiTitle: articles[slot]!.wikiTitle,
+                  customImageUrl: null,
+                  imageUrl,
+                }).url,
+              });
+            },
+          },
+        );
+        // An article that could not become a card is replaced by a fresh draw in its slot.
+        pending = round.filter((_, position) => results[position]?.kind !== 'ok');
+        if (pending.length === 0) break;
+        const replacements = await sampler.draw(pending.length);
+        if (replacements.length < pending.length) throw new ThemePoolTooSmallError();
+        pending.forEach((slot, n) => {
+          articles[slot] = replacements[n]!;
+        });
+      }
+
+      const dealt = cards as ThemedPackCard[];
+      const result = await commitThemedPurchase(userId, theme, seed, dealt, variants);
+      if (result.kind === 'insufficient') {
+        emit({
+          type: 'error',
+          status: 402,
+          error: 'You do not have enough WikiCoins for that pack.',
+          required: theme.cost,
+        });
+        return;
+      }
+      emit({
+        type: 'done',
+        purchaseId: result.purchaseId,
+        theme: theme.slug,
+        themeName: theme.name,
+        cost: theme.cost,
+        refundedCoins: result.refundedCoins,
+        coinsRemaining: result.coinsRemaining,
+        purchasedAt: result.purchasedAt,
+        userCardIds: result.userCardIds,
+      });
+    },
+    (error): StreamEvent => {
+      if (error instanceof ThemePoolTooSmallError) {
+        return { type: 'error', status: 409, ...poolTooSmall(theme, poolSize) };
+      }
+      console.error('[packs/open-themed] stream failed:', error);
+      return { type: 'error', status: 500, error: 'Could not open the themed pack.' };
+    },
+  );
 }

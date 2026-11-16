@@ -22,6 +22,7 @@
  */
 
 import type { PackOpening } from '@/lib/packs';
+import type { PackCardFeed } from '@/lib/pack-card-feed';
 import { useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import {
@@ -37,20 +38,27 @@ interface BoosterRevealProps {
   opening: PackOpening;
   /** Fired when the viewer steps past the final card. */
   onDone?: () => void;
+  /**
+   * Set while the pack is still being built: the reveal starts at once and the
+   * cards arrive through the feed. The owner saves the opening for resume once
+   * it is complete, so nothing half-built is ever stored here.
+   */
+  feed?: PackCardFeed;
 }
 
-export function BoosterReveal({ opening, onDone }: BoosterRevealProps) {
+export function BoosterReveal({ opening, onDone, feed }: BoosterRevealProps) {
   const { data: session } = useSession();
   const userId = session?.user?.id;
   useEffect(() => {
     if (
+      !feed &&
       userId &&
       opening.cards.length &&
       readPendingPackOpening(userId)?.opening.seed !== opening.seed
     ) {
       beginPendingPackOpening(userId, opening);
     }
-  }, [userId, opening]);
+  }, [userId, opening, feed]);
   const finish = () => {
     finishPendingPackOpening(userId, opening.seed);
     onDone?.();
@@ -72,5 +80,7 @@ export function BoosterReveal({ opening, onDone }: BoosterRevealProps) {
     );
   }
 
-  return <PackOpeningExperience opening={opening} userId={userId} onComplete={finish} />;
+  return (
+    <PackOpeningExperience opening={opening} userId={userId} onComplete={finish} feed={feed} />
+  );
 }

@@ -22,12 +22,15 @@ import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
 import {
   ApiError,
   errorMessage,
-  openThemedPack,
+  openThemedPackProgressive,
   toDisplayCard,
   withTurnstileStepUp,
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import type { PackCardFeed } from '@/lib/pack-card-feed';
+import { beginPendingPackOpening } from '@/lib/pack-opening-resume';
+import { completedOpening, startProgressiveOpening } from '@/lib/progressive-pack-opening';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -59,49 +62,62 @@ export function ThemedPacksPanel({
   const { requestTurnstileToken } = useTurnstileChallenge();
 
   const [theme, setTheme] = useState<ThemedPack | null>(themes[0] ?? null);
-  const [opening, setOpening] = useState<PackOpening | null>(null);
+  const [opening, setOpening] = useState<{ opening: PackOpening; feed: PackCardFeed } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBuying, setIsBuying] = useState(false);
   const handledOpenRequest = useRef(openRequest ?? 0);
 
   const discoveringCard = useDelayedFlag(isBuying, SLOW_OPEN_MS);
   const isSignedIn = Boolean(session?.user);
+  const userId = session?.user?.id;
   const canAfford = theme !== null && coins !== null && coins >= theme.cost;
 
   const buy = useCallback(async () => {
     if (isBuying || !theme) return;
     setIsBuying(true);
     setError(null);
+    // The reveal starts now, with placeholder cards; the server then reports the reveal
+    // order, each card's artwork and each card in turn, and the screen shows them as they land.
+    const { opening: provisional, controller } = startProgressiveOpening({
+      id: `themed:${theme.slug}`,
+      name: theme.name,
+      description: theme.blurb,
+      cardCount: theme.cardCount,
+      cost: theme.cost,
+      weights: OFFICIAL_DROP_WEIGHTS,
+      accent: 'from-violet-500/20 to-violet-800/5 border-violet-500/40',
+    });
+    setOpening({ opening: provisional, feed: controller.feed });
+    onOpeningChange?.(true);
     try {
       const result = await withTurnstileStepUp(
-        (token) => openThemedPack(theme.slug, token),
+        (token) =>
+          openThemedPackProgressive(theme.slug, token, {
+            onLineup: (slots) =>
+              controller.setLineup({
+                rarities: slots.map((slot) => slot.rarity),
+                variants: slots.map((slot) => slot.variant),
+              }),
+            onArtwork: (slot, imageUrl) => controller.hintArtwork(slot, imageUrl),
+            onSlot: (slot) =>
+              controller.setCard(slot.slot, toDisplayCard(slot.card), slot.rarity, slot.variant),
+          }),
         requestTurnstileToken,
       );
+      // The purchase is committed: the cards are owned, and the opening can be resumed.
+      controller.commit(result.slots.map((slot) => slot.card.userCardId));
       setCoins(result.coinsRemaining);
-      setOpening({
-        pack: {
-          id: `themed:${theme.slug}`,
-          name: theme.name,
-          description: theme.blurb,
-          cardCount: theme.cardCount,
-          cost: theme.cost,
-          weights: OFFICIAL_DROP_WEIGHTS,
-          accent: 'from-violet-500/20 to-violet-800/5 border-violet-500/40',
-        },
-        seed: result.purchaseId,
-        cards: result.slots.map((slot) => toDisplayCard(slot.card)),
-        deliveredRarities: result.slots.map((slot) => slot.rarity),
-        requestedRarities: result.slots.map((slot) => slot.rarity),
-        variants: result.slots.map((slot) => slot.variant),
-        downgraded: false,
-        source: 'database',
-        notice:
-          result.refundedCoins > 0
-            ? `${formatWikicoins(result.refundedCoins)} refunded for duplicates you already owned.`
-            : null,
-      });
-      onOpeningChange?.(true);
+      beginPendingPackOpening(
+        userId,
+        completedOpening(
+          provisional,
+          result.slots.map((slot) => ({ ...slot, card: toDisplayCard(slot.card) })),
+        ),
+      );
     } catch (cause) {
+      // Nothing was charged: close the reveal that had already started.
+      setOpening(null);
+      onOpeningChange?.(false);
       const message =
         cause instanceof ApiError && cause.status === 402
           ? `Not enough WikiCoins - a ${theme.name} pack costs ${formatWikicoins(theme.cost)}.`
@@ -113,7 +129,7 @@ export function ThemedPacksPanel({
     } finally {
       setIsBuying(false);
     }
-  }, [isBuying, theme, requestTurnstileToken, setCoins, onOpeningChange, notify]);
+  }, [isBuying, theme, requestTurnstileToken, setCoins, onOpeningChange, notify, userId]);
 
   useEffect(() => {
     if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
@@ -136,7 +152,8 @@ export function ThemedPacksPanel({
   if (opening) {
     return (
       <BoosterReveal
-        opening={opening}
+        opening={opening.opening}
+        feed={opening.feed}
         onDone={() => {
           setOpening(null);
           onOpeningChange?.(false);

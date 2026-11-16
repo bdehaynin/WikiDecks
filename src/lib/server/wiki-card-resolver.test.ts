@@ -351,9 +351,7 @@ describe('getOrCreateWikiCards', () => {
   });
 
   it('returns the stored card when a requested title redirects to it', async () => {
-    mockedFindMany
-      .mockResolvedValueOnce([] as never)
-      .mockResolvedValueOnce([row('Canonical Title')] as never);
+    mockedFind.mockResolvedValueOnce(row('Canonical Title') as never);
     mockedProfiles.mockResolvedValueOnce([profile('Canonical Title')] as never);
     const [result] = await getOrCreateWikiCards([{ title: 'Alias title' }]);
     expect(result).toEqual({
@@ -361,9 +359,7 @@ describe('getOrCreateWikiCards', () => {
       card: expect.objectContaining({ id: 'id-Canonical Title' }),
       created: false,
     });
-    expect(mockedFindMany).toHaveBeenLastCalledWith({
-      where: { wikiTitle: { in: ['Canonical Title'] } },
-    });
+    expect(mockedFind).toHaveBeenCalledWith({ where: { wikiTitle: 'Canonical Title' } });
     expect(mockedUpsert).not.toHaveBeenCalled();
   });
 
@@ -385,5 +381,94 @@ describe('getOrCreateWikiCards', () => {
     expect(await getOrCreateWikiCards([])).toEqual([]);
     expect(await getOrCreateWikiCards([{ title: '' }])).toEqual([{ kind: 'bad_title' }]);
     expect(mockedFindMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('getOrCreateWikiCards progress', () => {
+  const row = (wikiTitle: string, id = `id-${wikiTitle}`) => ({ ...STORED_ROW, id, wikiTitle });
+  const profile = (wikiTitle: string) => ({
+    ...PROFILE,
+    wikiTitle,
+    imageFileCategories: [] as string[],
+  });
+  type Hints = {
+    onProfile?: (index: number, profile: unknown) => void;
+    onMetrics?: (index: number, metrics: unknown) => void;
+  };
+
+  beforeEach(() => {
+    mockedFindMany.mockResolvedValue([] as never);
+    mockedFind.mockResolvedValue(null as never);
+    mockedUpsert.mockImplementation((async (args: { create: { wikiTitle: string } }) =>
+      row(args.create.wikiTitle, `new-${args.create.wikiTitle}`)) as never);
+  });
+
+  it('reports stored cards at once and each new card as soon as it is built', async () => {
+    mockedFindMany.mockResolvedValueOnce([row('Stored')] as never);
+    const events: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    mockedProfiles.mockImplementationOnce((async (_titles: string[], hints: Hints) => {
+      // The second card finishes first; the first one only after the gate opens.
+      hints.onProfile?.(1, profile('Quick'));
+      await gate;
+      hints.onProfile?.(0, profile('Slow'));
+      return [profile('Slow'), profile('Quick')];
+    }) as never);
+    const running = getOrCreateWikiCards(
+      [{ title: 'Slow' }, { title: 'Stored' }, { title: 'Quick' }],
+      { onResult: (position, result) => events.push(`${position}:${result.kind}`) },
+    );
+    await vi.waitFor(() => expect(events).toEqual(['1:ok', '2:ok']));
+    release();
+    const results = await running;
+    expect(events).toEqual(['1:ok', '2:ok', '0:ok']);
+    expect(
+      results.map((result) => (result.kind === 'ok' ? result.card.wikiTitle : result.kind)),
+    ).toEqual(['Slow', 'Stored', 'Quick']);
+    // Reported once each, and saved once each, even though the list is returned too.
+    expect(mockedUpsert).toHaveBeenCalledTimes(2);
+  });
+
+  it('passes on the artwork a new card will show before the card is complete', async () => {
+    const art: Array<[number, string]> = [];
+    mockedProfiles.mockImplementationOnce((async (_titles: string[], hints: Hints) => {
+      hints.onMetrics?.(0, {
+        batchedSummary: {
+          thumbnailUrl:
+            'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Early.jpg/330px-Early.jpg',
+        },
+      });
+      hints.onMetrics?.(1, { batchedSummary: { thumbnailUrl: null } });
+      hints.onMetrics?.(2, undefined);
+      return [profile('With Art'), profile('No Art'), null];
+    }) as never);
+    await getOrCreateWikiCards(
+      [
+        { title: 'Stored first' },
+        { title: 'With Art' },
+        { title: 'No Art' },
+        { title: 'Gone' },
+      ].slice(1),
+      { onArtwork: (position, url) => art.push([position, url]) },
+    );
+    expect(art).toEqual([
+      [0, 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Early.jpg/330px-Early.jpg'],
+    ]);
+  });
+
+  it('reports invalid and unbuildable titles too, and rethrows a failed save', async () => {
+    const events: string[] = [];
+    mockedProfiles.mockResolvedValueOnce([null] as never);
+    await getOrCreateWikiCards([{ title: '' }, { title: 'Gone' }], {
+      onResult: (position, result) => events.push(`${position}:${result.kind}`),
+    });
+    expect(events).toEqual(['0:bad_title', '1:not_found']);
+
+    mockedProfiles.mockResolvedValueOnce([profile('Unsaveable')] as never);
+    mockedUpsert.mockRejectedValueOnce(new Error('database unavailable'));
+    await expect(getOrCreateWikiCards([{ title: 'Unsaveable' }])).rejects.toThrow(
+      'database unavailable',
+    );
   });
 });

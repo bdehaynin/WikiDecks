@@ -15,6 +15,9 @@ import {
 } from '@/lib/api-client';
 import { formatWikicoins } from '@/lib/format';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
+import type { PackCardFeed } from '@/lib/pack-card-feed';
+import { beginPendingPackOpening } from '@/lib/pack-opening-resume';
+import { completedOpening, startProgressiveOpening } from '@/lib/progressive-pack-opening';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
@@ -35,7 +38,7 @@ export function MonthlyPacksPanel({
   > | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [opening, setOpening] = useState<PackOpening | null>(null);
+  const [opening, setOpening] = useState<{ opening: PackOpening; feed: PackCardFeed } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,34 +61,43 @@ export function MonthlyPacksPanel({
     setSelected(month);
     setBusy(true);
     setError(null);
+    // The pack animation starts now and overlaps the request. A monthly pack's rarities are
+    // only known once its cards are built, so they all land together when the server answers.
+    const edition = editions?.editions.find((entry) => entry.month === month);
+    const { opening: provisional, controller } = startProgressiveOpening({
+      id: `monthly:${month}`,
+      name: `${edition?.name ?? month} Booster`,
+      description: `Five cards created in ${month}.`,
+      cardCount: editions?.cardCount ?? 5,
+      cost: editions?.cost ?? 100,
+      weights: OFFICIAL_DROP_WEIGHTS,
+      accent: 'from-amber-400/25 to-orange-700/10 border-amber-400/40',
+    });
+    setOpening({ opening: provisional, feed: controller.feed });
+    onOpeningChange?.(true);
     try {
       const result = await withTurnstileStepUp(
         (token) => openMonthlyPack(month, token),
         requestTurnstileToken,
       );
       setCoins(result.coinsRemaining);
-      const rarities = result.slots.map((slot) => slot.rarity);
-      setOpening({
-        pack: {
-          id: `monthly:${result.month}`,
-          name: result.name,
-          description: `Five cards created in ${result.month}.`,
-          cardCount: result.slots.length,
-          cost: result.cost,
-          weights: OFFICIAL_DROP_WEIGHTS,
-          accent: 'from-amber-400/25 to-orange-700/10 border-amber-400/40',
-        },
-        seed: result.purchaseId,
-        cards: result.slots.map((slot) => toDisplayCard(slot.card)),
-        deliveredRarities: rarities,
-        requestedRarities: rarities,
+      controller.setLineup({
+        rarities: result.slots.map((slot) => slot.rarity),
         variants: result.slots.map((slot) => slot.variant),
-        downgraded: false,
-        source: 'database',
-        notice: null,
       });
-      onOpeningChange?.(true);
+      for (const slot of result.slots)
+        controller.setCard(slot.slot, toDisplayCard(slot.card), slot.rarity, slot.variant);
+      beginPendingPackOpening(
+        session?.user?.id,
+        completedOpening(
+          provisional,
+          result.slots.map((slot) => ({ ...slot, card: toDisplayCard(slot.card) })),
+        ),
+      );
     } catch (cause) {
+      // Nothing was charged: close the reveal that had already started.
+      setOpening(null);
+      onOpeningChange?.(false);
       const message =
         cause instanceof ApiError && cause.status === 402
           ? `You need ${formatWikicoins(editions?.cost ?? 100)} to open this edition.`
@@ -101,7 +113,8 @@ export function MonthlyPacksPanel({
   if (opening)
     return (
       <BoosterReveal
-        opening={opening}
+        opening={opening.opening}
+        feed={opening.feed}
         onDone={() => {
           setOpening(null);
           onOpeningChange?.(false);
@@ -179,7 +192,8 @@ export function MonthlyPacksPanel({
             className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-surface-raised p-6 shadow-2xl"
           >
             <h2 id="monthly-pack-confirm-title" className="text-lg font-bold text-ink">
-              Open {editions?.editions.find((edition) => edition.month === confirming)?.name} Booster?
+              Open {editions?.editions.find((edition) => edition.month === confirming)?.name}{' '}
+              Booster?
             </h2>
             <p className="mt-2 text-sm text-ink-secondary">
               You’ll receive five cards first created during this month’s edition.

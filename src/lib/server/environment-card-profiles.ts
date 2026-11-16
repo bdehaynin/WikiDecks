@@ -12,6 +12,8 @@ export type CardProfileHints = Pick<
   | 'qualityRetries'
   | 'withImageFileCategories'
   | 'prefetchRevisions'
+  | 'onMetrics'
+  | 'onProfile'
 >;
 
 export async function getEnvironmentCardProfile(title: string) {
