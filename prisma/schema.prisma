@@ -249,6 +249,7 @@ model Card {
   sales           MarketSale[]
   avatarUsers     User[]             @relation("UserAvatarCard")
   packDrawSlot    PackDrawSlot?
+  triviaQuestions TriviaQuestion[]
 
   @@index([rarity])
   @@index([atk])
@@ -257,6 +258,34 @@ model Card {
   @@index([primaryCategory])
   @@index([categoryKeys], type: Gin, map: "cards_categoryKeys_gin_idx")
   @@map("cards")
+}
+
+enum TriviaDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+/// A pre-generated multiple-choice trivia question for a card, grounded in
+/// its Wikipedia summary. Generated offline by `scripts/generate-trivia.ts`
+/// and read by live duels (`lib/server/trivia.ts`) so matches never call an
+/// LLM on the fly.
+model TriviaQuestion {
+  id            String           @id @default(cuid())
+  cardId        String
+  question      String
+  /// Exactly four answer choices; `correctIndex` points into this array.
+  options       String[]
+  correctIndex  Int
+  /// Shown after answering; grounds the correct choice in the source text.
+  explanation   String
+  difficulty    TriviaDifficulty @default(MEDIUM)
+  createdAt     DateTime         @default(now())
+
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId])
+  @@map("trivia_questions")
 }
 
 /// Dense, random-rank slots per rarity. Database triggers maintain these

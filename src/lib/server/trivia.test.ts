@@ -1,0 +1,265 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    triviaQuestion: {
+      count: vi.fn(),
+      createMany: vi.fn(),
+      findMany: vi.fn(),
+    },
+  },
+}));
+
+import { prisma } from '@/lib/prisma';
+import {
+  buildTriviaPrompt,
+  generateTriviaForCard,
+  getTriviaQuestions,
+  gradeTriviaAnswers,
+  publicTriviaQuestion,
+  TriviaValidationError,
+  validateTriviaGeneration,
+  withRetries,
+  type TriviaLLMClient,
+  type TriviaSourceCard,
+} from './trivia';
+
+const mock = prisma as unknown as {
+  triviaQuestion: {
+    count: ReturnType<typeof vi.fn>;
+    createMany: ReturnType<typeof vi.fn>;
+    findMany: ReturnType<typeof vi.fn>;
+  };
+};
+
+const card: TriviaSourceCard = {
+  id: 'card-1',
+  displayTitle: 'Mount Everest',
+  extract:
+    "Mount Everest is Earth's highest mountain above sea level, located in the Mahalangur Himal sub-range of the Himalayas.",
+  snippet: "Earth's highest mountain",
+  categories: ['Mountains of Nepal', 'Seven Summits'],
+};
+
+function question(overrides: Record<string, unknown> = {}) {
+  return {
+    question: 'Which mountain range contains Mount Everest?',
+    options: ['Himalayas', 'Andes', 'Alps', 'Rockies'],
+    correctIndex: 0,
+    explanation: 'The source text places Everest in the Mahalangur Himal of the Himalayas.',
+    difficulty: 'EASY',
+    ...overrides,
+  };
+}
+
+const noSleep = { sleep: async () => {}, baseDelayMs: 0 };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('validateTriviaGeneration', () => {
+  it('accepts a well-formed response with the expected count', () => {
+    const result = validateTriviaGeneration(
+      { questions: [question(), question({ question: 'Where is Mount Everest located?' })] },
+      2,
+    );
+    expect(result).toHaveLength(2);
+    expect(result[0]?.correctIndex).toBe(0);
+  });
+
+  it.each([
+    ['three options', question({ options: ['a', 'b', 'c'] })],
+    ['five options', question({ options: ['a', 'b', 'c', 'd', 'e'] })],
+    ['duplicate options', question({ options: ['Alps', 'alps', 'Andes', 'Rockies'] })],
+    ['empty option', question({ options: ['Himalayas', '  ', 'Alps', 'Rockies'] })],
+    ['correctIndex out of range', question({ correctIndex: 4 })],
+    ['negative correctIndex', question({ correctIndex: -1 })],
+    ['fractional correctIndex', question({ correctIndex: 1.5 })],
+    ['unknown difficulty', question({ difficulty: 'EXTREME' })],
+    ['missing explanation', question({ explanation: '' })],
+    ['too-short question', question({ question: 'Where?' })],
+  ])('rejects %s', (_label, bad) => {
+    expect(() => validateTriviaGeneration({ questions: [bad] }, 1)).toThrow(TriviaValidationError);
+  });
+
+  it('rejects a non-object response', () => {
+    expect(() => validateTriviaGeneration('not json', 1)).toThrow(TriviaValidationError);
+    expect(() => validateTriviaGeneration(null, 1)).toThrow(TriviaValidationError);
+  });
+
+  it('rejects a response with the wrong number of questions', () => {
+    expect(() => validateTriviaGeneration({ questions: [question()] }, 2)).toThrow(/Expected 2/);
+    expect(() =>
+      validateTriviaGeneration(
+        { questions: [question(), question({ question: 'A second valid question?' })] },
+        1,
+      ),
+    ).toThrow(/Expected 1/);
+  });
+});
+
+describe('buildTriviaPrompt', () => {
+  it('grounds the prompt in the card extract and asks for the exact count', () => {
+    const prompt = buildTriviaPrompt(card, 3);
+    expect(prompt.user).toContain(card.extract);
+    expect(prompt.user).toContain('exactly 3');
+    expect(prompt.user).toContain('Mountains of Nepal');
+    expect(prompt.system).toMatch(/SOURCE TEXT alone/);
+  });
+
+  it('falls back to the snippet when the extract is empty', () => {
+    const prompt = buildTriviaPrompt({ ...card, extract: '' }, 1);
+    expect(prompt.user).toContain(card.snippet);
+  });
+});
+
+describe('withRetries', () => {
+  it('retries transient failures and returns the eventual result', async () => {
+    const fn = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('429'))
+      .mockRejectedValueOnce(new Error('529'))
+      .mockResolvedValueOnce('ok');
+    await expect(withRetries(fn, { attempts: 3, ...noSleep })).resolves.toBe('ok');
+    expect(fn).toHaveBeenCalledTimes(3);
+  });
+
+  it('rethrows the last error once attempts are exhausted', async () => {
+    const fn = vi.fn().mockRejectedValue(new Error('still down'));
+    await expect(withRetries(fn, { attempts: 2, ...noSleep })).rejects.toThrow('still down');
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('generateTriviaForCard', () => {
+  function client(response: unknown): TriviaLLMClient & { generate: ReturnType<typeof vi.fn> } {
+    return { generate: vi.fn(async () => response) };
+  }
+
+  it('skips cards that already have enough questions without calling the LLM', async () => {
+    mock.triviaQuestion.count.mockResolvedValue(5);
+    const llm = client({ questions: [] });
+    const outcome = await generateTriviaForCard({ card, perCard: 5, client: llm });
+    expect(outcome).toEqual({ status: 'skipped', existing: 5, target: 5 });
+    expect(llm.generate).not.toHaveBeenCalled();
+    expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
+  });
+
+  it('only requests and stores the shortfall', async () => {
+    mock.triviaQuestion.count.mockResolvedValue(3);
+    mock.triviaQuestion.createMany.mockResolvedValue({ count: 2 });
+    const llm = client({
+      questions: [question(), question({ question: 'Which sub-range holds Mount Everest?' })],
+    });
+    const outcome = await generateTriviaForCard({ card, perCard: 5, client: llm, retry: noSleep });
+    expect(outcome).toEqual({ status: 'generated', inserted: 2 });
+    expect(llm.generate).toHaveBeenCalledWith(
+      expect.objectContaining({ user: expect.stringContaining('exactly 2') }),
+      2,
+    );
+    const { data } = mock.triviaQuestion.createMany.mock.calls[0]![0] as {
+      data: Array<{ cardId: string }>;
+    };
+    expect(data).toHaveLength(2);
+    expect(data.every((row) => row.cardId === 'card-1')).toBe(true);
+  });
+
+  it('is idempotent across re-runs', async () => {
+    mock.triviaQuestion.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    mock.triviaQuestion.createMany.mockResolvedValue({ count: 1 });
+    const llm = client({ questions: [question()] });
+    await generateTriviaForCard({ card, perCard: 1, client: llm, retry: noSleep });
+    const second = await generateTriviaForCard({ card, perCard: 1, client: llm, retry: noSleep });
+    expect(second.status).toBe('skipped');
+    expect(llm.generate).toHaveBeenCalledTimes(1);
+    expect(mock.triviaQuestion.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not write anything on a dry run', async () => {
+    mock.triviaQuestion.count.mockResolvedValue(0);
+    const llm = client({ questions: [question()] });
+    const outcome = await generateTriviaForCard({
+      card,
+      perCard: 1,
+      client: llm,
+      dryRun: true,
+      retry: noSleep,
+    });
+    expect(outcome).toEqual({ status: 'generated', inserted: 1 });
+    expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
+  });
+
+  it('reports invalid model output as an error and writes nothing', async () => {
+    mock.triviaQuestion.count.mockResolvedValue(0);
+    const llm = client({ questions: [question({ correctIndex: 7 })] });
+    const outcome = await generateTriviaForCard({ card, perCard: 1, client: llm, retry: noSleep });
+    expect(outcome.status).toBe('error');
+    expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
+  });
+
+  it('retries LLM failures, then reports an error without throwing', async () => {
+    mock.triviaQuestion.count.mockResolvedValue(0);
+    const llm = { generate: vi.fn().mockRejectedValue(new Error('overloaded')) };
+    const outcome = await generateTriviaForCard({
+      card,
+      perCard: 1,
+      client: llm,
+      retry: { attempts: 3, ...noSleep },
+    });
+    expect(outcome).toEqual({ status: 'error', error: 'overloaded' });
+    expect(llm.generate).toHaveBeenCalledTimes(3);
+    expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
+  });
+
+  it('reports a database write failure as an error', async () => {
+    mock.triviaQuestion.count.mockResolvedValue(0);
+    mock.triviaQuestion.createMany.mockRejectedValue(new Error('connection reset'));
+    const outcome = await generateTriviaForCard({
+      card,
+      perCard: 1,
+      client: client({ questions: [question()] }),
+      retry: noSleep,
+    });
+    expect(outcome).toEqual({ status: 'error', error: 'connection reset' });
+  });
+});
+
+describe('getTriviaQuestions', () => {
+  const rows = ['a', 'b', 'c', 'd', 'e'].map((id) => ({
+    id,
+    cardId: 'card-1',
+    ...question(),
+    difficulty: 'MEDIUM' as const,
+  }));
+
+  it('reads cached rows from the database only and returns at most `count`', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue(rows);
+    const result = await getTriviaQuestions('card-1', 3, () => 0.5);
+    expect(mock.triviaQuestion.findMany).toHaveBeenCalledWith({ where: { cardId: 'card-1' } });
+    expect(result).toHaveLength(3);
+    expect(new Set(result.map((q) => q.id)).size).toBe(3);
+  });
+
+  it('returns an empty list when the card has not been backfilled', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue([]);
+    await expect(getTriviaQuestions('card-2', 3)).resolves.toEqual([]);
+  });
+
+  it('does not query for a zero count', async () => {
+    await expect(getTriviaQuestions('card-1', 0)).resolves.toEqual([]);
+    expect(mock.triviaQuestion.findMany).not.toHaveBeenCalled();
+  });
+
+  it('strips the answer key for clients and grades against it', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue(rows.slice(0, 2));
+    const result = await getTriviaQuestions('card-1', 2, () => 0);
+    const visible = publicTriviaQuestion(result[0]!);
+    expect(visible).not.toHaveProperty('correctIndex');
+    expect(visible).not.toHaveProperty('cardId');
+    expect(gradeTriviaAnswers(result, [0, 0])).toBe(2);
+    expect(gradeTriviaAnswers(result, [1, 9])).toBe(0);
+    expect(gradeTriviaAnswers(result, ['0', null])).toBe(0);
+  });
+});
