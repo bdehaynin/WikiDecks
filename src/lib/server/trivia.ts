@@ -256,9 +256,6 @@ function obviousOptionsReason(
 // Prompt
 // ---------------------------------------------------------------------------
 
-/** Tool name the Anthropic client is forced to call, for structured output. */
-export const TRIVIA_TOOL_NAME = 'record_trivia_questions';
-
 export interface TriviaPrompt {
   system: string;
   user: string;
@@ -343,6 +340,30 @@ export interface TriviaLLMClient {
   generate(prompt: TriviaPrompt, count: number): Promise<unknown>;
 }
 
+/** JSON schema for the model's answer (structured outputs subset). */
+const TRIVIA_OUTPUT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['questions'],
+  properties: {
+    questions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['question', 'options', 'correctIndex', 'explanation', 'difficulty'],
+        properties: {
+          question: { type: 'string' },
+          options: { type: 'array', items: { type: 'string' } },
+          correctIndex: { type: 'integer' },
+          explanation: { type: 'string' },
+          difficulty: { type: 'string', enum: [...DIFFICULTIES] },
+        },
+      },
+    },
+  },
+};
+
 /** Default generation model; override with `TRIVIA_GENERATION_MODEL`. */
 export const DEFAULT_TRIVIA_MODEL = 'claude-sonnet-5-5';
 
@@ -368,55 +389,31 @@ export function createAnthropicTriviaClient(options?: {
       // cached trivia (see the module doc comment above).
       const { default: Anthropic } = await import('@anthropic-ai/sdk');
       const client = new Anthropic({ apiKey });
+      // Structured JSON output: current models reject forced tool use. The
+      // schema fixes the shape; counts and ranges are checked afterwards by
+      // `validateTriviaGeneration`, since structured outputs don't enforce them.
       const response = await client.messages.create({
         model,
-        max_tokens: 4096,
+        // Room for adaptive thinking plus up to 20 questions.
+        max_tokens: 16000,
         system: prompt.system,
         messages: [{ role: 'user', content: prompt.user }],
-        tool_choice: { type: 'tool', name: TRIVIA_TOOL_NAME },
-        tools: [
-          {
-            name: TRIVIA_TOOL_NAME,
-            description: 'Record the generated trivia questions.',
-            input_schema: {
-              type: 'object',
-              properties: {
-                questions: {
-                  type: 'array',
-                  minItems: count,
-                  maxItems: count,
-                  items: {
-                    type: 'object',
-                    properties: {
-                      question: { type: 'string' },
-                      options: {
-                        type: 'array',
-                        items: { type: 'string' },
-                        minItems: 4,
-                        maxItems: 4,
-                      },
-                      correctIndex: { type: 'integer', minimum: 0, maximum: 3 },
-                      explanation: { type: 'string' },
-                      difficulty: { type: 'string', enum: [...DIFFICULTIES] },
-                    },
-                    required: ['question', 'options', 'correctIndex', 'explanation', 'difficulty'],
-                  },
-                },
-              },
-              required: ['questions'],
-            },
-          },
-        ],
+        output_config: { format: { type: 'json_schema', schema: TRIVIA_OUTPUT_SCHEMA } },
       });
 
-      const toolUse = response.content.find(
-        (block): block is typeof block & { type: 'tool_use'; input: unknown } =>
-          block.type === 'tool_use' && block.name === TRIVIA_TOOL_NAME,
-      );
-      if (!toolUse) {
-        throw new TriviaValidationError('Model response did not include a tool_use block');
+      if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') {
+        throw new TriviaValidationError(
+          `Model stopped early (${response.stop_reason}) while writing ${count} question(s)`,
+        );
       }
-      return toolUse.input;
+      const text = response.content
+        .map((block) => (block.type === 'text' ? block.text : ''))
+        .join('');
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        throw new TriviaValidationError('Model response was not valid JSON');
+      }
     },
   };
 }
