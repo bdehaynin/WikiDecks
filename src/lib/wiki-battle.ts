@@ -7,6 +7,16 @@ export const PARTY_QUESTIONS = 15;
 export const QUESTION_MS = 15_000;
 export const REVEAL_MS = 4_000;
 export const BATTLE_EXPIRY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Time a defender has for each question once it is on screen. Questions are
+ * sent one at a time and only when the defender opens them, so the answer
+ * can't be looked up on Wikipedia first.
+ */
+export const DEFENSE_QUESTION_MS = 20_000;
+/** Network slack the server allows past the visible clock. */
+export const DEFENSE_GRACE_MS = 2_000;
+/** Stored as the answer when the clock runs out; never a real option. */
+export const TIMED_OUT = -1;
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 
 export interface BattleCard {
@@ -52,7 +62,13 @@ export interface BattleState {
   players: [Fighter, Fighter];
   turnUserId: string | null;
   quizzes: Record<string, BattleQuizQuestion[]>;
-  pending: { cardId: string; attackerId: string; answers: DefenseAnswer[] } | null;
+  pending: {
+    cardId: string;
+    attackerId: string;
+    answers: DefenseAnswer[];
+    /** When the current question was opened; null until the defender opens it. */
+    openedAt?: number | null;
+  } | null;
   history: BattleTurn[];
   winnerId: string | null;
   reason: 'ko' | 'hp' | 'forfeit' | null;
@@ -102,56 +118,249 @@ export function partyCode(random: () => number): string {
   ).join('');
 }
 
-/** Server-side article clozes; the reference site's generator is undocumented. */
+const CLOZE_STOPWORDS = new Set(
+  (
+    'about after before their there these those which where while would during through known ' +
+    'between because however although another against within without around including ' +
+    'several various become became should could others itself whose upon among'
+  ).split(' '),
+);
+const NAME_STOPWORDS = new Set(
+  (
+    'The A An In On At It Its He She His Her They Their This That These Those After Before ' +
+    'During From With When While Although However Since Following As By For Of To And But Or ' +
+    'January February March April May June July August September October November December ' +
+    'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'
+  ).split(' '),
+);
+const YEAR_PATTERN = /\b(1[0-9]{3}|20[0-2][0-9])\b/g;
+const NAME_PATTERN = /\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)*/gu;
+const WORD_PATTERN = /\b[a-z][a-z-]{5,}\b/g;
+const YEAR_OFFSETS = [1, -1, 2, -2, 3, -3, 5, -5, 7, -7, 10, -10, 12, -15, 20, -20];
+
+type ClozeKind = 'year' | 'name' | 'word';
+
+/**
+ * Backup wrong options for short articles that name too few other terms.
+ * Article terms always come first; these are matched to the answer by word
+ * ending and length so they read as the same kind of word.
+ */
+const FALLBACK_DEMONYMS = (
+  'American British French German Italian Spanish Russian Chinese Japanese Indian Canadian ' +
+  'Australian Mexican Brazilian Dutch Swedish Norwegian Polish Irish Scottish Greek Turkish ' +
+  'Egyptian Korean Persian Austrian Belgian Danish Finnish Hungarian Portuguese Argentine ' +
+  'Welsh English Roman Byzantine Ottoman Celtic Gaelic Nordic Baltic Arabic Hellenic Slavic ' +
+  'Frankish Prussian Venetian Flemish Catalan Basque Bavarian Mongolian Iranian Nigerian ' +
+  'Kenyan Chilean Peruvian Colombian Cuban Filipino Thai Vietnamese Indonesian Malaysian'
+).split(' ');
+/** Nationality-style names ("American", "Frankish"): the only names a generic list can match. */
+const DEMONYM_SHAPE = /^\p{Lu}\p{L}+(an|ish|ese|ch|ic|i)$/u;
+const FALLBACK_WORDS = (
+  'established founded designed developed published produced recorded released elected ' +
+  'appointed located situated discovered invented described composed directed organized ' +
+  'building painting writing teaching training fighting farming mining racing singing ' +
+  'national regional political cultural historical industrial medical musical natural ' +
+  'classical tropical coastal official original personal federal municipal provincial ' +
+  'scientific historic economic academic athletic romantic dramatic electronic volcanic ' +
+  'region nation station position tradition collection competition foundation expedition ' +
+  'journalist novelist scientist chemist physicist economist botanist guitarist ' +
+  'composer producer director engineer teacher painter manager minister officer soldier ' +
+  'governor senator inventor sculptor professor ambassador explorer architect merchant ' +
+  'literary military primary secondary monetary planetary visionary missionary ' +
+  'famous various numerous religious dangerous mountainous continuous ambitious ' +
+  'active creative executive defensive extensive progressive relative collective ' +
+  'community university authority minority majority territory facility ' +
+  'government settlement development movement monument instrument department tournament ' +
+  'species families villages islands rivers mountains forests churches temples castles ' +
+  'kingdom empire republic province district county village fortress cathedral harbour ' +
+  'century decade season festival campaign treaty battle council parliament dynasty'
+).split(' ');
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function containsTerm(text: string, term: string): boolean {
+  return new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(term)}(?![\\p{L}\\d])`, 'iu').test(text);
+}
+
+/** Capitalised phrases, minus sentence openers, stopwords and the title's own words. */
+function clozeNames(sentence: string, titleWords: ReadonlySet<string>): string[] {
+  const names: string[] = [];
+  const quoted = [...sentence.matchAll(/["“][^"”]*["”]/g)].map((m) => [
+    m.index ?? 0,
+    (m.index ?? 0) + m[0].length,
+  ]);
+  for (const match of sentence.matchAll(NAME_PATTERN)) {
+    const at = match.index ?? 0;
+    // Skip sentence openers and words inside quoted titles.
+    if (at === 0 || quoted.some(([from, to]) => at > from! && at < to!)) continue;
+    const words = match[0].split(/\s+/).filter((word) => !NAME_STOPWORDS.has(word));
+    const name = words.join(' ');
+    if (name.length < 4 || words.some((word) => titleWords.has(word.toLowerCase()))) continue;
+    if (!names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+function clozeWords(sentence: string, titleWords: ReadonlySet<string>): string[] {
+  return [...new Set(sentence.match(WORD_PATTERN) ?? [])].filter(
+    (word) => !CLOZE_STOPWORDS.has(word) && !titleWords.has(word),
+  );
+}
+
+/** Picks the three wrong options that look most like the answer. */
+function clozeDistractors(
+  kind: ClozeKind,
+  answer: string,
+  sentence: string,
+  pool: readonly string[],
+  random: () => number,
+): string[] | null {
+  // "an _____" only fits a vowel sound: every option must match the article.
+  const before = new RegExp(
+    `(?<![\\p{L}\\d])(a|an)\\s+(?=${escapeRegExp(answer)}(?![\\p{L}\\d]))`,
+    'iu',
+  ).exec(sentence)?.[1];
+  const vowel = (option: string) => /^[aeiou]/i.test(option);
+  const usable = (option: string) =>
+    option.toLowerCase() !== answer.toLowerCase() &&
+    !containsTerm(sentence, option) &&
+    !containsTerm(option, answer) &&
+    !containsTerm(answer, option) &&
+    (!before || vowel(option) === vowel(answer));
+  if (kind === 'year') {
+    // Years named elsewhere in the article are the strongest wrong answers.
+    const year = Number(answer);
+    const nearby = shuffled(YEAR_OFFSETS, random)
+      .map((offset) => String(year + offset))
+      .filter((option) => Number(option) <= new Date().getUTCFullYear());
+    const options = [...shuffled(pool, random), ...nearby].filter(usable);
+    return [...new Set(options)].slice(0, 3);
+  }
+  const words = answer.split(/\s+/).length;
+  const suffix = answer.slice(-2).toLowerCase();
+  const score = (option: string) =>
+    kind === 'name'
+      ? Math.abs(option.split(/\s+/).length - words) * 10 +
+        (option.toLowerCase().endsWith(suffix) ? 0 : 4) +
+        Math.abs(option.length - answer.length) / 4
+      : (option.toLowerCase().endsWith(suffix) ? 0 : 10) + Math.abs(option.length - answer.length);
+  // Article terms get a head start: a real but wrong name from the same
+  // article beats a generic one of the same shape.
+  const ranked = [
+    ...shuffled(pool, random).map((option) => ({ option, rank: score(option) - 3 })),
+    ...shuffled(
+      kind === 'word' ? FALLBACK_WORDS : DEMONYM_SHAPE.test(answer) ? FALLBACK_DEMONYMS : [],
+      random,
+    )
+      .map((option) => ({ option, rank: score(option) }))
+      .filter(({ rank }) => rank < 10),
+  ]
+    .filter(({ option }) => usable(option))
+    // A two-word name among one-word options stands out.
+    .filter(({ option }) => kind !== 'name' || score(option) < 10)
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ option }) => option);
+  const options = [...new Set(ranked)].slice(0, 3);
+  return options.length === 3 ? options : null;
+}
+
+const ABBREVIATIONS = new Set(
+  'mr mrs ms dr st jr sr vs no inc ltd co mt ft gen col lt sgt rev prof approx ca'.split(' '),
+);
+
+/** Splits on sentence ends, but not after initials ("U.S.", "W.") or abbreviations. */
+export function clozeSentences(text: string): string[] {
+  const sentences: string[] = [];
+  let current = '';
+  for (const piece of text.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)) {
+    current = current ? `${current} ${piece}` : piece;
+    const last = /([\p{L}]+)[.!?]$/u.exec(piece)?.[1] ?? '';
+    const abbreviation =
+      piece.endsWith('.') &&
+      (/^\p{Lu}$/u.test(last) ||
+        ABBREVIATIONS.has(last.toLowerCase()) ||
+        /\.\p{L}\.$/u.test(piece));
+    if (!abbreviation) {
+      sentences.push(current.trim());
+      current = '';
+    }
+  }
+  if (current.trim()) sentences.push(current.trim());
+  return sentences;
+}
+
+function shuffled<T>(items: readonly T[], random: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+  }
+  return copy;
+}
+
+/**
+ * Fill-in-the-blank questions built from the card's article text, used when
+ * a card has no pre-generated trivia. Blanks prefer years, then names, then
+ * longer words; wrong options are the same kind of term taken from elsewhere
+ * in the article (other years it mentions, other people and places it names,
+ * words with the same ending), never generic filler, and never a term the
+ * question sentence itself shows.
+ */
 export function articleQuiz(
   card: BattleCard,
   random: () => number,
   limit = 3,
 ): BattleQuizQuestion[] {
-  const sentences = (card.snippet.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) ?? []).filter(
-    (sentence) => sentence.trim().length > 30 && sentence.length < 500,
+  const sentences = clozeSentences(card.snippet).filter(
+    (sentence) => sentence.length > 30 && sentence.length < 500,
   );
+  const titleWords = new Set(
+    card.title
+      .toLowerCase()
+      .split(/[^\p{L}\d]+/u)
+      .filter(Boolean),
+  );
+  const text = sentences.join(' ');
+  const pools: Record<ClozeKind, string[]> = {
+    year: [...new Set(text.match(YEAR_PATTERN) ?? [])],
+    name: [...new Set(sentences.flatMap((sentence) => clozeNames(sentence, titleWords)))],
+    word: [...new Set(sentences.flatMap((sentence) => clozeWords(sentence, titleWords)))],
+  };
   const questions: BattleQuizQuestion[] = [];
   const used = new Set<string>();
-  // Prefer different sentences, then reuse a short lead with a different blank.
-  for (const sentence of [...sentences, ...sentences, ...sentences]) {
-    const candidates = (sentence.match(/\b[A-Za-z][A-Za-z'-]{4,}\b/g) ?? []).filter(
-      (word) =>
-        !card.title.toLowerCase().includes(word.toLowerCase()) &&
-        !/^(about|after|before|their|there|these|those|which|where|while|would|during|through|known)$/i.test(
-          word,
-        ),
-    );
-    const answer = candidates.find((word) => !used.has(word.toLowerCase()));
-    if (!answer) continue;
-    used.add(answer.toLowerCase());
-    const distractors = [
-      'architecture',
-      'chemistry',
-      'politics',
-      'literature',
-      'geography',
-      'astronomy',
-      'philosophy',
-      'engineering',
-      'agriculture',
-      'language',
-      'mathematics',
-      'medicine',
-    ].filter((word) => !sentence.toLowerCase().includes(word));
-    if (distractors.length < 3) continue;
-    const options = [answer, ...distractors.slice(0, 3)];
-    for (let i = 3; i > 0; i -= 1) {
-      const j = Math.floor(random() * (i + 1));
-      [options[i], options[j]] = [options[j]!, options[i]!];
-    }
-    questions.push({
-      id: `article-${questions.length}`,
-      prompt: `Complete the Wikipedia summary of “${card.title}”: ${sentence.trim().replaceAll(new RegExp(`\\b${answer}\\b`, 'gi'), '_____')}`,
-      options: options as [string, string, string, string],
-      answerIndex: options.indexOf(answer) as 0 | 1 | 2 | 3,
-    });
+  // One blank per sentence: a second blank in the same sentence would show
+  // the first question's answer.
+  for (const sentence of sentences) {
     if (questions.length >= limit) break;
+    const candidates: Array<[ClozeKind, string]> = [
+      ...[...new Set(sentence.match(YEAR_PATTERN) ?? [])]
+        .filter((year) => !titleWords.has(year))
+        .map((year) => ['year', year] as [ClozeKind, string]),
+      ...clozeNames(sentence, titleWords).map((name) => ['name', name] as [ClozeKind, string]),
+      ...clozeWords(sentence, titleWords)
+        .sort((a, b) => b.length - a.length)
+        .map((word) => ['word', word] as [ClozeKind, string]),
+    ];
+    for (const [kind, answer] of candidates) {
+      if (used.has(answer.toLowerCase())) continue;
+      const wrong = clozeDistractors(kind, answer, sentence, pools[kind], random);
+      if (!wrong || wrong.length < 3) continue;
+      used.add(answer.toLowerCase());
+      const options = shuffled([answer, ...wrong], random) as [string, string, string, string];
+      const blanked = sentence.replace(
+        new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(answer)}(?![\\p{L}\\d])`, 'gu'),
+        '_____',
+      );
+      questions.push({
+        id: `article-${questions.length}`,
+        prompt: `Complete the Wikipedia summary of “${card.title}”: ${blanked}`,
+        options,
+        answerIndex: options.indexOf(answer) as 0 | 1 | 2 | 3,
+      });
+      break;
+    }
   }
   return questions;
 }
@@ -200,6 +409,30 @@ export function resolveDefense(state: BattleState): boolean {
   return true;
 }
 
+/**
+ * Records a timed-out answer if the open question's clock (plus grace) has
+ * run out, then resolves the turn if that was its last question. Runs on
+ * every read and action, so an abandoned question can't stall the battle.
+ */
+export function expireDefense(
+  state: BattleState,
+  now: number,
+): { changed: boolean; ended: boolean } {
+  const pending = state.pending;
+  if (!pending?.openedAt || now <= pending.openedAt + DEFENSE_QUESTION_MS + DEFENSE_GRACE_MS) {
+    return { changed: false, ended: false };
+  }
+  const question = state.quizzes[pending.cardId]?.[pending.answers.length];
+  if (!question) return { changed: false, ended: false };
+  pending.answers.push({
+    questionId: question.id,
+    submitted: TIMED_OUT,
+    correctOption: question.answerIndex,
+  });
+  pending.openedAt = null;
+  return { changed: true, ended: resolveDefense(state) };
+}
+
 /** Advance by server deadlines, including absent players and disconnected hosts. */
 export function advanceParty(state: PartyState, now: number): boolean {
   let changed = false;
@@ -243,6 +476,9 @@ export function advanceParty(state: PartyState, now: number): boolean {
 export function publicBattle(state: BattleState) {
   const pending = state.pending;
   const quiz = pending ? (state.quizzes[pending.cardId] ?? []) : [];
+  const openedAt = pending?.openedAt ?? null;
+  // Answered questions plus the open one: later questions stay on the server.
+  const shown = pending ? quiz.slice(0, pending.answers.length + (openedAt ? 1 : 0)) : [];
   return {
     players: state.players.map((p) => ({ ...p, deck: p.deck.map(publicCard) })),
     turnUserId: state.turnUserId,
@@ -250,7 +486,13 @@ export function publicBattle(state: BattleState) {
     winnerId: state.winnerId,
     reason: state.reason,
     pending: pending
-      ? { ...pending, questions: quiz.map(({ answerIndex: _key, ...q }) => q) }
+      ? {
+          ...pending,
+          openedAt,
+          deadline: openedAt ? openedAt + DEFENSE_QUESTION_MS : null,
+          total: quiz.length,
+          questions: shown.map(({ answerIndex: _key, ...q }) => q),
+        }
       : null,
   };
 }
@@ -298,6 +540,7 @@ export function publicParty(state: PartyState, viewerId: string) {
 
 export type BattleView = ReturnType<typeof publicBattle> & {
   id: string;
+  serverTime: number;
   status: string;
   expiresAt: string;
   headToHead: [number, number];

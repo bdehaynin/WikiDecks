@@ -10,11 +10,13 @@ export const battleActionSchema = z.discriminatedUnion('action', [
     cardIds: z.array(z.string().min(1).max(128)).length(3),
   }),
   z.object({ action: z.literal('submit_attack'), cardId: z.string().min(1).max(128) }),
+  z.object({ action: z.literal('open_question'), cardId: z.string().min(1).max(128) }),
   z.object({
     action: z.literal('submit_single_answer'),
     cardId: z.string().min(1).max(128),
     questionId: z.string().min(1).max(128),
-    answer: z.number().int().min(0).max(3),
+    // -1: the defender's clock ran out.
+    answer: z.number().int().min(-1).max(3),
   }),
 ]);
 export const partyActionSchema = z.discriminatedUnion('action', [
