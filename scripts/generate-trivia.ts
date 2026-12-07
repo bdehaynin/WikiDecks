@@ -18,6 +18,7 @@ import { prisma } from '../src/lib/prisma';
 import {
   createAnthropicTriviaClient,
   generateTriviaForCard,
+  triviaSource,
   type TriviaSourceCard,
 } from '../src/lib/server/trivia';
 
@@ -94,7 +95,8 @@ async function main() {
       });
       if (!page.length) break;
       for (const card of page) {
-        if (card._count.triviaQuestions < perCard && cards.length < limit) cards.push(card);
+        if (card._count.triviaQuestions < perCard && triviaSource(card) && cards.length < limit)
+          cards.push(card);
       }
       cursor = page.at(-1)!.id;
     }
@@ -107,6 +109,7 @@ async function main() {
   let generated = 0;
   let skipped = 0;
   let failed = 0;
+  let rejected = 0;
   let processed = 0;
 
   await runBounded(cards, concurrency, async (card) => {
@@ -117,22 +120,31 @@ async function main() {
       dryRun,
     });
     processed += 1;
-    if (outcome.status === 'skipped') {
+    if (outcome.status === 'skipped' || outcome.status === 'no_source') {
       skipped += 1;
       report({ event: 'skipped', cardId: card.id, title: card.displayTitle, ...outcome });
     } else if (outcome.status === 'generated') {
       generated += outcome.inserted;
+      rejected += outcome.rejected.length;
       report({ event: 'generated', cardId: card.id, title: card.displayTitle, ...outcome });
     } else {
       failed += 1;
       report({ event: 'error', cardId: card.id, title: card.displayTitle, ...outcome });
     }
     if (processed % 25 === 0) {
-      report({ event: 'progress', processed, total: cards.length, generated, skipped, failed });
+      report({
+        event: 'progress',
+        processed,
+        total: cards.length,
+        generated,
+        rejected,
+        skipped,
+        failed,
+      });
     }
   });
 
-  report({ event: 'complete', total: cards.length, generated, skipped, failed, dryRun });
+  report({ event: 'complete', total: cards.length, generated, rejected, skipped, failed, dryRun });
   if (failed > 0) process.exitCode = 1;
 }
 

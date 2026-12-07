@@ -27,14 +27,15 @@ import {
 } from '@/lib/wiki-battle';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
 import { loadTriviaQuizzes, withTrivia } from '@/lib/server/trivia';
+import { TACTICAL_QUESTIONS_PER_RARITY, tacticalQuestionsForRarity } from '@/lib/battles';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 
 type Tx = Prisma.TransactionClient;
 const random = () => randomInt(0, 0x1000000) / 0x1000000;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const liveBattle = ['pending', 'deck_selection', 'active'];
-/** Questions per card in a 1v1 battle, matching `articleQuiz`'s maximum. */
-const DUEL_QUIZ_SIZE = 3;
+/** Most questions any card asks in a 1v1 battle (Ultra Rare and Legendary). */
+const MAX_DUEL_QUESTIONS = Math.max(...Object.values(TACTICAL_QUESTIONS_PER_RARITY));
 const terminalParty = ['finished', 'cancelled'];
 
 async function currentNames(
@@ -390,17 +391,18 @@ export async function battleAction(
           const deck = await ownedCards(tx, viewerId, input.cardIds, id);
           const deckTrivia = await loadTriviaQuizzes(
             deck.map((card) => card.id),
-            DUEL_QUIZ_SIZE,
+            MAX_DUEL_QUESTIONS,
             random,
           );
           for (const card of deck) {
+            const count = tacticalQuestionsForRarity(card.rarity);
             const quiz = withTrivia(
               deckTrivia.get(card.id),
-              articleQuiz(card, random),
-              DUEL_QUIZ_SIZE,
+              articleQuiz(card, random, count),
+              count,
             );
             requireRule(
-              quiz.length >= 2,
+              quiz.length >= Math.min(2, count),
               `“${card.title}” does not have enough article text for a quiz. Choose another card.`,
             );
           }
@@ -412,15 +414,17 @@ export async function battleAction(
             const cards = state.players.flatMap((p) => p.deck);
             const trivia = await loadTriviaQuizzes(
               cards.map((card) => card.id),
-              DUEL_QUIZ_SIZE,
+              MAX_DUEL_QUESTIONS,
               random,
             );
-            for (const card of cards)
+            for (const card of cards) {
+              const count = tacticalQuestionsForRarity(card.rarity);
               state.quizzes[card.copyId] = withTrivia(
                 trivia.get(card.id),
-                articleQuiz(card, random),
-                DUEL_QUIZ_SIZE,
+                articleQuiz(card, random, count),
+                count,
               );
+            }
             for (const card of state.players.flatMap((p) => p.deck)) card.snippet = '';
             status = 'active';
             state.turnUserId = state.players[randomInt(2)]!.id;

@@ -18,6 +18,7 @@ import {
   getTriviaQuestions,
   gradeTriviaAnswers,
   loadTriviaQuizzes,
+  obviousQuestionReason,
   withTrivia,
   publicTriviaQuestion,
   TriviaValidationError,
@@ -108,12 +109,42 @@ describe('buildTriviaPrompt', () => {
     expect(prompt.user).toContain(card.extract);
     expect(prompt.user).toContain('exactly 3');
     expect(prompt.user).toContain('Mountains of Nepal');
-    expect(prompt.system).toMatch(/SOURCE TEXT alone/);
+    expect(prompt.system).toMatch(/Never make the answer guessable from the card title/);
+    expect(prompt.system).toMatch(/A person who knows the topic/);
   });
 
   it('falls back to the snippet when the extract is empty', () => {
     const prompt = buildTriviaPrompt({ ...card, extract: '' }, 1);
     expect(prompt.user).toContain(card.snippet);
+  });
+});
+
+describe('obviousQuestionReason', () => {
+  it('accepts a question whose answer needs knowledge of the topic', () => {
+    expect(obviousQuestionReason(question(), card.displayTitle)).toBeNull();
+  });
+
+  it.each([
+    ['repeats a title word', question({ options: ['Everest Base', 'Andes', 'Alps', 'Rockies'] })],
+    ['is the title itself', question({ options: ['mount everest', 'Andes', 'Alps', 'Rockies'] })],
+    ['ignores accents and case', question({ options: ['ÉVEREST', 'Andes', 'Alps', 'Rockies'] })],
+  ])('rejects an answer that %s', (_label, bad) => {
+    expect(obviousQuestionReason(bad, card.displayTitle)).toBe('answer appears in the card title');
+  });
+
+  it('rejects a question whose wording contains its answer', () => {
+    const leaky = question({
+      question: 'Mount Everest sits in the Himalayas range of which region?',
+    });
+    expect(obviousQuestionReason(leaky, card.displayTitle)).toBe('answer appears in the question');
+  });
+
+  it('does not match answers on partial words', () => {
+    const fine = question({
+      question: 'Which range is the Himalaya-adjacent Karakoram compared to?',
+      options: ['Himalayas', 'Andes', 'Alps', 'Rockies'],
+    });
+    expect(obviousQuestionReason(fine, card.displayTitle)).toBeNull();
   });
 });
 
@@ -132,6 +163,60 @@ describe('withRetries', () => {
     const fn = vi.fn().mockRejectedValue(new Error('still down'));
     await expect(withRetries(fn, { attempts: 2, ...noSleep })).rejects.toThrow('still down');
     expect(fn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('generateTriviaForCard quality rules', () => {
+  function client(response: unknown): TriviaLLMClient & { generate: ReturnType<typeof vi.fn> } {
+    return { generate: vi.fn(async () => response) };
+  }
+
+  it('skips cards with no article text without calling the LLM', async () => {
+    const llm = client({ questions: [] });
+    const outcome = await generateTriviaForCard({
+      card: { ...card, extract: ' ', snippet: '' },
+      perCard: 3,
+      client: llm,
+    });
+    expect(outcome).toEqual({ status: 'no_source' });
+    expect(llm.generate).not.toHaveBeenCalled();
+    expect(mock.triviaQuestion.count).not.toHaveBeenCalled();
+  });
+
+  it('drops questions that give their answer away and stores the rest', async () => {
+    mock.triviaQuestion.count.mockResolvedValue(0);
+    mock.triviaQuestion.createMany.mockResolvedValue({ count: 1 });
+    const obvious = question({
+      question: 'What is the name of this mountain?',
+      options: ['Everest', 'K2', 'Denali', 'Kilimanjaro'],
+    });
+    const outcome = await generateTriviaForCard({
+      card,
+      perCard: 2,
+      client: client({ questions: [question(), obvious] }),
+      retry: noSleep,
+    });
+    expect(outcome).toEqual({
+      status: 'generated',
+      inserted: 1,
+      rejected: ['answer appears in the card title: What is the name of this mountain?'],
+    });
+    const { data } = mock.triviaQuestion.createMany.mock.calls[0]![0] as {
+      data: Array<{ question: string }>;
+    };
+    expect(data.map((row) => row.question)).toEqual([question().question]);
+  });
+
+  it('writes nothing when every question is rejected', async () => {
+    mock.triviaQuestion.count.mockResolvedValue(0);
+    const outcome = await generateTriviaForCard({
+      card,
+      perCard: 1,
+      client: client({ questions: [question({ options: ['Everest', 'K2', 'Denali', 'Lhotse'] })] }),
+      retry: noSleep,
+    });
+    expect(outcome).toMatchObject({ status: 'generated', inserted: 0 });
+    expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
   });
 });
 
@@ -156,7 +241,7 @@ describe('generateTriviaForCard', () => {
       questions: [question(), question({ question: 'Which sub-range holds Mount Everest?' })],
     });
     const outcome = await generateTriviaForCard({ card, perCard: 5, client: llm, retry: noSleep });
-    expect(outcome).toEqual({ status: 'generated', inserted: 2 });
+    expect(outcome).toEqual({ status: 'generated', inserted: 2, rejected: [] });
     expect(llm.generate).toHaveBeenCalledWith(
       expect.objectContaining({ user: expect.stringContaining('exactly 2') }),
       2,
@@ -189,7 +274,7 @@ describe('generateTriviaForCard', () => {
       dryRun: true,
       retry: noSleep,
     });
-    expect(outcome).toEqual({ status: 'generated', inserted: 1 });
+    expect(outcome).toEqual({ status: 'generated', inserted: 1, rejected: [] });
     expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
   });
 

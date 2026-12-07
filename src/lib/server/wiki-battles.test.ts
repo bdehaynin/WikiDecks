@@ -233,6 +233,35 @@ describe('battle persistence and permissions', () => {
     expect(ids('b2')).toHaveLength(3);
     expect(ids('a2').every((id) => id.startsWith('article-'))).toBe(true);
   });
+  it('asks more questions for rarer cards, up to five for Legendary', async () => {
+    const rarities: Record<string, BattleCard['rarity']> = {
+      a1: 'LEGENDARY',
+      a2: 'COMMON',
+      a3: 'SUPER_RARE',
+    };
+    const base = tx.userCard.findMany.getMockImplementation()!;
+    tx.userCard.findMany.mockImplementation((async (args: { where: { id: { in: string[] } } }) =>
+      ((await base(args)) as Array<{ id: string; card: { rarity: BattleCard['rarity'] } }>).map(
+        (row) => ({
+          ...row,
+          card: { ...row.card, rarity: rarities[row.id] ?? row.card.rarity },
+        }),
+      )) as never);
+    mockTrivia({
+      a1: ['1', '2', '3', '4', '5', '6'].map((id) => cachedQuestion(id)),
+      a2: [cachedQuestion('7'), cachedQuestion('8')],
+    });
+    battle.status = 'deck_selection';
+    await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    await battleAction('match', 'b', { action: 'submit_deck', cardIds: ['b1', 'b2', 'b3'] });
+    expect(loadTriviaQuizzes).toHaveBeenLastCalledWith(expect.any(Array), 5, expect.any(Function));
+    const quiz = (copyId: string) => battle.state.quizzes[copyId]!;
+    expect(quiz('a1')).toHaveLength(5);
+    expect(quiz('a1').every((q) => q.id.startsWith('trivia-'))).toBe(true);
+    expect(quiz('a2').map((q) => q.id)).toEqual(['trivia-7']);
+    expect(quiz('a3').length).toBeLessThanOrEqual(4);
+    expect(quiz('b1')).toHaveLength(3);
+  });
   it('accepts a card without article text when it has enough cached trivia', async () => {
     battle.status = 'deck_selection';
     tx.userCard.findMany.mockImplementation((async ({
