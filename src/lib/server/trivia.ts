@@ -26,6 +26,7 @@ import { z } from 'zod';
 
 import { prisma } from '@/lib/prisma';
 import type { TriviaDifficulty } from '@/generated/prisma/client';
+import type { BattleQuizQuestion } from '@/lib/battles';
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -432,4 +433,58 @@ export async function getTriviaQuestions(
   if (!rows.length) return [];
 
   return shuffle(rows, random).slice(0, take).map(toRecord);
+}
+
+/** A cached trivia question in the shape every 4-option battle engine stores. */
+export function toBattleQuestion(record: TriviaQuestionRecord): BattleQuizQuestion {
+  return {
+    id: `trivia-${record.id}`,
+    prompt: record.question,
+    options: record.options,
+    answerIndex: record.correctIndex,
+  };
+}
+
+/**
+ * Up to `perCard` cached questions per card, shuffled, in one query. Reads
+ * outside any caller transaction on purpose: a failed read (e.g. a database
+ * not yet migrated) is logged and returns an empty map, so matches fall back
+ * to their built quizzes instead of aborting the caller's transaction.
+ */
+export async function loadTriviaQuizzes(
+  cardIds: readonly string[],
+  perCard: number,
+  random: () => number = Math.random,
+): Promise<Map<string, BattleQuizQuestion[]>> {
+  const ids = [...new Set(cardIds)];
+  const take = Math.max(0, Math.floor(perCard));
+  const quizzes = new Map<string, BattleQuizQuestion[]>();
+  if (!ids.length || take === 0) return quizzes;
+
+  let rows: Awaited<ReturnType<typeof prisma.triviaQuestion.findMany>>;
+  try {
+    rows = await prisma.triviaQuestion.findMany({ where: { cardId: { in: ids } } });
+  } catch (error) {
+    console.error('[trivia] cached question read failed; using built quizzes:', error);
+    return quizzes;
+  }
+
+  const byCard = new Map<string, typeof rows>();
+  for (const row of rows) byCard.set(row.cardId, [...(byCard.get(row.cardId) ?? []), row]);
+  for (const [cardId, cardRows] of byCard) {
+    quizzes.set(
+      cardId,
+      shuffle(cardRows, random).slice(0, take).map(toRecord).map(toBattleQuestion),
+    );
+  }
+  return quizzes;
+}
+
+/** Cached trivia first, then built questions, capped at `count`. */
+export function withTrivia(
+  trivia: readonly BattleQuizQuestion[] | undefined,
+  built: readonly BattleQuizQuestion[],
+  count: number,
+): BattleQuizQuestion[] {
+  return [...(trivia ?? []), ...built].slice(0, Math.max(0, Math.floor(count)));
 }

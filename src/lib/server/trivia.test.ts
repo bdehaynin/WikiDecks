@@ -17,6 +17,8 @@ import {
   generateTriviaForCard,
   getTriviaQuestions,
   gradeTriviaAnswers,
+  loadTriviaQuizzes,
+  withTrivia,
   publicTriviaQuestion,
   TriviaValidationError,
   validateTriviaGeneration,
@@ -223,6 +225,72 @@ describe('generateTriviaForCard', () => {
       retry: noSleep,
     });
     expect(outcome).toEqual({ status: 'error', error: 'connection reset' });
+  });
+});
+
+describe('loadTriviaQuizzes', () => {
+  const row = (id: string, cardId: string, correctIndex = 1) => ({
+    id,
+    cardId,
+    ...question({ correctIndex }),
+    difficulty: 'MEDIUM' as const,
+  });
+
+  it('groups by card in one query, caps per card, and uses the battle shape', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue([
+      row('1', 'card-1'),
+      row('2', 'card-1'),
+      row('3', 'card-1'),
+      row('4', 'card-2', 3),
+    ]);
+    const result = await loadTriviaQuizzes(['card-1', 'card-2', 'card-1', 'card-3'], 2, () => 0);
+    expect(mock.triviaQuestion.findMany).toHaveBeenCalledOnce();
+    expect(mock.triviaQuestion.findMany).toHaveBeenCalledWith({
+      where: { cardId: { in: ['card-1', 'card-2', 'card-3'] } },
+    });
+    expect(result.get('card-1')).toHaveLength(2);
+    expect(result.has('card-3')).toBe(false);
+    expect(result.get('card-2')).toEqual([
+      {
+        id: 'trivia-4',
+        prompt: question().question,
+        options: question().options,
+        answerIndex: 3,
+      },
+    ]);
+  });
+
+  it('skips the query for no cards or a zero count', async () => {
+    await expect(loadTriviaQuizzes([], 3)).resolves.toEqual(new Map());
+    await expect(loadTriviaQuizzes(['card-1'], 0)).resolves.toEqual(new Map());
+    expect(mock.triviaQuestion.findMany).not.toHaveBeenCalled();
+  });
+
+  it('returns an empty map instead of throwing when the read fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mock.triviaQuestion.findMany.mockRejectedValue(new Error('relation does not exist'));
+    await expect(loadTriviaQuizzes(['card-1'], 3)).resolves.toEqual(new Map());
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+});
+
+describe('withTrivia', () => {
+  const q = (id: string) => ({
+    id,
+    prompt: id,
+    options: ['a', 'b', 'c', 'd'] as [string, string, string, string],
+    answerIndex: 0 as const,
+  });
+
+  it('puts cached questions first and caps the total', () => {
+    expect(withTrivia([q('t1')], [q('b1'), q('b2'), q('b3')], 3).map((x) => x.id)).toEqual([
+      't1',
+      'b1',
+      'b2',
+    ]);
+    expect(withTrivia(undefined, [q('b1')], 3).map((x) => x.id)).toEqual(['b1']);
+    expect(withTrivia([q('t1'), q('t2')], [q('b1')], 1).map((x) => x.id)).toEqual(['t1']);
   });
 });
 

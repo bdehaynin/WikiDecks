@@ -49,7 +49,7 @@ export async function GET(request: Request) {
     }
 
     const count = tacticalQuestionsForRarity(card.rarity);
-    const quiz = getCachedQuiz(card, count);
+    const quiz = await getCachedQuiz(card, count);
     return NextResponse.json({
       cardId: card.id,
       displayTitle: card.displayTitle,
