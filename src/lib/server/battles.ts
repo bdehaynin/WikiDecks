@@ -49,6 +49,7 @@ import {
 import { validateDeck } from '../duels';
 import { consumeDuelAllowance } from './duels';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import { loadTriviaQuizzes, withTrivia } from './trivia';
 import {
   parseBattleCardSnapshots,
   snapshotBattleCard,
@@ -71,18 +72,20 @@ const quizCache = new Map<string, CachedQuiz>();
 
 /**
  * Keyed quiz for a card, shared by the questions endpoint and both engines
- * so one article yields one QCM everywhere. TTL-bound and per-process -
- * worst case a restart re-rolls a round, never a wrong grade.
+ * so one article yields one QCM everywhere. Pre-generated trivia comes
+ * first; built questions fill any gap. TTL-bound and per-process - worst
+ * case a restart re-rolls a round, never a wrong grade.
  */
-export function getCachedQuiz(
+export async function getCachedQuiz(
   card: BattleQuizCard & { id: string },
   count: number,
   random: () => number = Math.random,
-): BattleQuizQuestion[] {
+): Promise<BattleQuizQuestion[]> {
   const key = `${card.id}:${count}`;
   const cached = quizCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.quiz;
-  const quiz = generateBattleQuiz(card, count, random);
+  const trivia = (await loadTriviaQuizzes([card.id], count, random)).get(card.id);
+  const quiz = withTrivia(trivia, generateBattleQuiz(card, count, random), count);
   quizCache.set(key, { quiz, expiresAt: Date.now() + QUIZ_CACHE_TTL_MS });
   if (quizCache.size > 500) {
     const oldest = [...quizCache.entries()].sort((a, b) => a[1].expiresAt - b[1].expiresAt)[0];
@@ -526,7 +529,7 @@ export async function playTurn(
 
     const quizCard = toQuizCard(copy);
     const count = tacticalQuestionsForRarity(copy.card.rarity);
-    const quiz = getCachedQuiz(quizCard, count);
+    const quiz = await getCachedQuiz(quizCard, count);
     const defenderHp = userId === duel.challengerId ? duel.opponentHp : duel.challengerHp;
 
     await tx.tacticalDuel.update({
@@ -1418,7 +1421,10 @@ export async function launchRoom(
     if (snapshots.some((snapshot) => snapshot === null)) return { kind: 'not_found' } as const;
     const validSnapshots = snapshots as BattleCardSnapshot[];
     const first = toCopyFromSnapshot(validSnapshots[0]!);
-    const quiz = getCachedQuiz(toQuizCard(first), tacticalQuestionsForRarity(first.card.rarity));
+    const quiz = await getCachedQuiz(
+      toQuizCard(first),
+      tacticalQuestionsForRarity(first.card.rarity),
+    );
 
     await tx.battleRoom.update({
       where: { id: roomId },
@@ -1544,7 +1550,7 @@ export async function answerRound(
           ? toCopyFromSnapshot(snapshots.get(nextId)!)
           : await loadCopy(tx, nextId);
         const nextQuiz = next
-          ? getCachedQuiz(toQuizCard(next), tacticalQuestionsForRarity(next.card.rarity))
+          ? await getCachedQuiz(toQuizCard(next), tacticalQuestionsForRarity(next.card.rarity))
           : [];
         await tx.battleRoom.update({
           where: { id: roomId },

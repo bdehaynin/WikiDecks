@@ -26,12 +26,15 @@ import {
   type PartyView,
 } from '@/lib/wiki-battle';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
+import { loadTriviaQuizzes, withTrivia } from '@/lib/server/trivia';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 
 type Tx = Prisma.TransactionClient;
 const random = () => randomInt(0, 0x1000000) / 0x1000000;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const liveBattle = ['pending', 'deck_selection', 'active'];
+/** Questions per card in a 1v1 battle, matching `articleQuiz`'s maximum. */
+const DUEL_QUIZ_SIZE = 3;
 const terminalParty = ['finished', 'cancelled'];
 
 async function currentNames(
@@ -385,8 +388,17 @@ export async function battleAction(
             400,
           );
           const deck = await ownedCards(tx, viewerId, input.cardIds, id);
+          const deckTrivia = await loadTriviaQuizzes(
+            deck.map((card) => card.id),
+            DUEL_QUIZ_SIZE,
+            random,
+          );
           for (const card of deck) {
-            const quiz = articleQuiz(card, random);
+            const quiz = withTrivia(
+              deckTrivia.get(card.id),
+              articleQuiz(card, random),
+              DUEL_QUIZ_SIZE,
+            );
             requireRule(
               quiz.length >= 2,
               `“${card.title}” does not have enough article text for a quiz. Choose another card.`,
@@ -397,8 +409,18 @@ export async function battleAction(
           me.hp = me.maxHp;
           requireRule(me.maxHp > 0, 'Your deck must have some defense.', 400);
           if (other.deck.length === 3) {
-            for (const card of state.players.flatMap((p) => p.deck))
-              state.quizzes[card.copyId] = articleQuiz(card, random);
+            const cards = state.players.flatMap((p) => p.deck);
+            const trivia = await loadTriviaQuizzes(
+              cards.map((card) => card.id),
+              DUEL_QUIZ_SIZE,
+              random,
+            );
+            for (const card of cards)
+              state.quizzes[card.copyId] = withTrivia(
+                trivia.get(card.id),
+                articleQuiz(card, random),
+                DUEL_QUIZ_SIZE,
+              );
             for (const card of state.players.flatMap((p) => p.deck)) card.snippet = '';
             status = 'active';
             state.turnUserId = state.players[randomInt(2)]!.id;
@@ -599,8 +621,9 @@ export async function partyAction(
             requireRule(state.phase === 'lobby', 'Card proposals are closed.');
             const [card] = await ownedCards(tx, viewerId, [input.cardId], party.id);
             requireRule(card && partyEligible(card.rarity), 'Propose a Rare or higher card.');
+            const proposedTrivia = await loadTriviaQuizzes([card.id], 1, random);
             requireRule(
-              articleQuiz(card, random).length > 0,
+              proposedTrivia.has(card.id) || articleQuiz(card, random).length > 0,
               'This card needs article text for a quiz.',
             );
             // Lobby polls need metadata, not hundreds of full article extracts.
@@ -655,8 +678,14 @@ export async function partyAction(
                 selected.add(card.id);
               }
             }
+            const poolTrivia = await loadTriviaQuizzes(
+              pool.map((entry) => entry.card.id),
+              1,
+              random,
+            );
             state.questions = pool.flatMap((entry) => {
-              const quiz = articleQuiz(entry.card, random);
+              const cached = poolTrivia.get(entry.card.id);
+              const quiz = cached?.length ? cached : articleQuiz(entry.card, random);
               return quiz.length
                 ? [
                     {

@@ -196,7 +196,7 @@ export async function persistProfile(profile: CardProfile) {
     import('./battles'),
     import('../battles'),
   ]);
-  getCachedQuiz(
+  await getCachedQuiz(
     {
       id: created.id,
       displayTitle: created.displayTitle,
