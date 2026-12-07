@@ -8,7 +8,8 @@
  *
  *   - **Generation** (`generateTriviaForCard`): called by
  *     `scripts/generate-trivia.ts`. Builds a grounding prompt from the
- *     card's Wikipedia article, asks an injected `TriviaLLMClient` for new
+ *     body of the card's Wikipedia article (past the lead the card shows),
+ *     asks an injected `TriviaLLMClient` for new
  *     questions in batches, strictly validates them, drops obvious and
  *     repeated ones, and stores only the shortfall needed to reach the
  *     card's pool size (idempotent re-runs). Pools grow with rarity
@@ -40,13 +41,13 @@ import type { BattleQuizQuestion } from '@/lib/battles';
 export interface TriviaSourceCard {
   id: string;
   displayTitle: string;
-  /// Falls back to `snippet` when the full lead extract hasn't been
-  /// backfilled yet (see `Card.extract` in the Prisma schema).
+  /// The card's own text (lead extract, else `snippet`). Players can read it,
+  /// so it is sent to the model only as facts to avoid, never as a source.
   extract: string;
   snippet: string;
   categories: readonly string[];
-  /// Full article plain text, fetched by the generator script only. Gives a
-  /// card enough facts for a pool of distinct questions; never stored.
+  /// Full article plain text, fetched by the generator script only. Questions
+  /// come from its body past the lead; never stored.
   article?: string;
 }
 
@@ -304,11 +305,22 @@ export interface TriviaPrompt {
 export const MAX_TRIVIA_SOURCE_CHARS = 12_000;
 
 /**
- * The Wikipedia text questions are drawn from: the full article when the
- * generator fetched it, else the lead extract, else the snippet.
+ * An article without its lead: everything from the first section heading on.
+ * The lead is what a card shows (`extract`, `snippet`), so it is left out.
+ */
+export function articleBody(article: string): string {
+  const firstHeading = article.search(/^==[^=].*==\s*$/m);
+  return firstHeading >= 0 ? article.slice(firstHeading).trim() : '';
+}
+
+/**
+ * The Wikipedia text questions are drawn from: the article body past its
+ * lead, as fetched by the generator. Never the card's own text - players can
+ * read that while answering - so a card with no fetched article, or one that
+ * is only a lead, has no source and gets no trivia.
  */
 export function triviaSource(card: TriviaSourceCard): string {
-  const text = card.article?.trim() || card.extract.trim() || card.snippet.trim();
+  const text = articleBody(card.article ?? '');
   return text.length > MAX_TRIVIA_SOURCE_CHARS ? text.slice(0, MAX_TRIVIA_SOURCE_CHARS) : text;
 }
 
@@ -339,12 +351,15 @@ export function buildTriviaPrompt(
 
   const system = [
     'You write multiple-choice trivia questions for a trading card game built on',
-    'Wikipedia articles. Players see the card title before answering.',
+    'Wikipedia articles. Players can read the card - its title and CARD TEXT -',
+    'while answering.',
     '',
     'Rules for every question:',
     '- Ask only about facts stated in the ARTICLE TEXT. The question, the correct',
     '  answer and the explanation must all trace back to it. Never use outside',
     '  knowledge for the correct answer.',
+    '- Never ask about anything the CARD TEXT states or makes guessable: a',
+    '  player could just read the answer off the card.',
     "- Never make the answer guessable from the card title. Don't ask what the",
     "  subject is called, and don't use a correct answer that repeats a word from",
     '  the title.',
@@ -376,6 +391,9 @@ export function buildTriviaPrompt(
   const user = [
     `Card title: "${card.displayTitle}"`,
     categories.length ? `Categories: ${categories.slice(0, 6).join(', ')}` : null,
+    '',
+    'CARD TEXT (shown to players; do not ask about these facts):',
+    card.extract.trim() || card.snippet.trim() || '(none)',
     '',
     'ARTICLE TEXT:',
     triviaSource(card),

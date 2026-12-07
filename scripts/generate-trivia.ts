@@ -3,8 +3,9 @@
  * (`TriviaQuestion`) so live duels never call an LLM on the fly.
  *
  * All generation/validation logic lives in `src/lib/server/trivia.ts`; this
- * is a thin CLI that selects cards, fetches each one's full article text,
- * runs a bounded number of them concurrently, and reports progress.
+ * is a thin CLI that selects cards, fetches each one's article body (past
+ * the lead the card itself shows), runs a bounded number of them
+ * concurrently, and reports progress.
  *
  * Each card gets its rarity's pool (`TRIVIA_POOL_PER_RARITY`), capped by
  * how much article text there is. `--per-card` overrides the pool size.
@@ -103,11 +104,7 @@ async function main() {
       });
       if (!page.length) break;
       for (const card of page) {
-        if (
-          card._count.triviaQuestions < poolFor(card.rarity) &&
-          triviaSource(card) &&
-          cards.length < limit
-        )
+        if (card._count.triviaQuestions < poolFor(card.rarity) && cards.length < limit)
           cards.push(card);
       }
       cursor = page.at(-1)!.id;
@@ -125,8 +122,9 @@ async function main() {
   let processed = 0;
 
   await runBounded(cards, concurrency, async (selected) => {
-    // The full article gives a pool distinct facts to draw on; the lead
-    // extract stays the fallback when Wikipedia can't be reached.
+    // Questions come from the article body only, never the card's own text
+    // (players can read it); a fetch failure means no source, so the card is
+    // skipped and picked up by the next run.
     const article = await getArticlePlainText(selected.wikiTitle).catch(() => '');
     const card: SelectedCard = { ...selected, article };
     const perCard = triviaPoolTarget(
