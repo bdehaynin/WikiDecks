@@ -15,7 +15,7 @@ const source = readFileSync(
 
 describe('daily_attempted cap', () => {
   it('matches the largest daily limit the importer accepts', () => {
-    expect(source).toMatch(new RegExp(`'CATALOGUE_DAILY_LIMIT',[^)]*1,\s*1000000\)`));
+    expect(source).toMatch(/'CATALOGUE_DAILY_LIMIT',\s*\w+,\s*1,\s*1000000\)/);
     const dir = path.join(process.cwd(), 'prisma', 'migrations');
     let cap: number | undefined;
     for (const name of readdirSync(dir).sort()) {
@@ -26,7 +26,8 @@ describe('daily_attempted cap', () => {
       } catch {
         continue;
       }
-      for (const m of sql.matchAll(/daily_attempted\s+BETWEEN\s+0\s+AND\s+(\d+)/gi)) cap = Number(m[1]);
+      for (const m of sql.matchAll(/daily_attempted\s+BETWEEN\s+0\s+AND\s+(\d+)/gi))
+        cap = Number(m[1]);
     }
     expect(cap).toBeGreaterThanOrEqual(MAX_DAILY_LIMIT);
   });
