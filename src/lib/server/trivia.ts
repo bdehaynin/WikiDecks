@@ -151,6 +151,107 @@ export function validateTriviaGeneration(
   return parsed.data.questions;
 }
 
+const TITLE_STOPWORDS = new Set([
+  'and',
+  'the',
+  'for',
+  'from',
+  'with',
+  'del',
+  'des',
+  'der',
+  'die',
+  'las',
+  'los',
+  'von',
+]);
+
+function normalize(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function significantWords(text: string): string[] {
+  return normalize(text)
+    .split(' ')
+    .filter((word) => word.length >= 3 && !TITLE_STOPWORDS.has(word));
+}
+
+function containsPhrase(haystack: string, needle: string): boolean {
+  return needle.length > 0 && ` ${haystack} `.includes(` ${needle} `);
+}
+
+/**
+ * Why a question would be answerable without knowing the topic, or null.
+ * Players see the card title, so a correct answer that repeats a title word
+ * gives itself away, as does a question whose wording contains the answer,
+ * or wrong options that are filler, a different type, or a different length.
+ */
+export function obviousQuestionReason(
+  question: Pick<ValidatedTriviaQuestion, 'question' | 'options' | 'correctIndex'>,
+  title: string,
+): string | null {
+  const answer = normalize(question.options[question.correctIndex] ?? '');
+  if (!answer) return null;
+  const titleWords = new Set(significantWords(title));
+  if (
+    containsPhrase(normalize(title), answer) ||
+    significantWords(answer).some((word) => titleWords.has(word))
+  ) {
+    return 'answer appears in the card title';
+  }
+  if (containsPhrase(normalize(question.question), answer)) {
+    return 'answer appears in the question';
+  }
+  return obviousOptionsReason(question);
+}
+
+const FILLER_OPTION =
+  /^(all|none|both|neither) of (the )?(above|these|them)$|^(i don t know|not sure|n a|unknown|other|none)$/;
+// Options are compared after normalize(), so punctuation is already spaces.
+const NUMBER_OPTION = /^((c|ca|about|approx|approximately|around|over|under|nearly) )?\d/;
+const YEAR_OPTION = /^\d{4}$/;
+
+/** Why the wrong options make the correct one easy to spot, or null. */
+function obviousOptionsReason(
+  question: Pick<ValidatedTriviaQuestion, 'options' | 'correctIndex'>,
+): string | null {
+  const options = question.options.map((option) => normalize(option));
+  const answer = options[question.correctIndex] ?? '';
+  const wrong = options.filter((_, index) => index !== question.correctIndex);
+
+  if (options.some((option) => FILLER_OPTION.test(option))) return 'filler option';
+
+  const answerIsNumber = NUMBER_OPTION.test(answer);
+  if (wrong.some((option) => NUMBER_OPTION.test(option) !== answerIsNumber)) {
+    return 'options mix numbers and words';
+  }
+  if (YEAR_OPTION.test(answer)) {
+    const year = Number(answer);
+    if (wrong.some((option) => YEAR_OPTION.test(option) && Math.abs(Number(option) - year) > 150)) {
+      return 'wrong years are too far from the answer';
+    }
+  }
+
+  for (const [index, option] of options.entries()) {
+    if (options.some((other, j) => j !== index && containsPhrase(other, option))) {
+      return 'options overlap';
+    }
+  }
+
+  const lengths = question.options.map((option) => option.trim().length + 6);
+  if (Math.max(...lengths) / Math.min(...lengths) > 3) return 'options differ too much in length';
+  const answerLength = lengths[question.correctIndex] ?? 0;
+  const longestWrong = Math.max(...lengths.filter((_, index) => index !== question.correctIndex));
+  if (answerLength > longestWrong * 1.6) return 'answer is much longer than the other options';
+
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Prompt
 // ---------------------------------------------------------------------------
@@ -163,35 +264,65 @@ export interface TriviaPrompt {
   user: string;
 }
 
+/** The Wikipedia text questions are drawn from: the lead extract, else the snippet. */
+export function triviaSource(card: TriviaSourceCard): string {
+  return card.extract.trim() || card.snippet.trim();
+}
+
 /**
- * Builds the grounding prompt. The source text is the only thing the model
- * is allowed to draw facts from - distractors may be invented, but the
- * question, correct answer and explanation must all trace back to it.
+ * Builds the grounding prompt. Every fact in a question, its correct answer
+ * and its explanation must come from the article text; only the wrong
+ * options may be invented. Questions should reward knowing the topic, not
+ * reading the card's title.
  */
 export function buildTriviaPrompt(card: TriviaSourceCard, count: number): TriviaPrompt {
-  const source = card.extract.trim() || card.snippet.trim();
   const categories = card.categories.filter((category) => category.trim().length > 0);
 
   const system = [
-    'You write multiple-choice trivia questions for a Wikipedia-based trading',
-    'card game. Every question must be answerable from the SOURCE TEXT alone -',
-    'never invent facts not stated or clearly implied there. Distractor options',
-    'may be plausible-sounding inventions, but the correct answer and the',
-    'explanation must both be grounded in the source text.',
-  ].join(' ');
+    'You write multiple-choice trivia questions for a trading card game built on',
+    'Wikipedia articles. Players see the card title before answering.',
+    '',
+    'Rules for every question:',
+    '- Ask only about facts stated in the ARTICLE TEXT. The question, the correct',
+    '  answer and the explanation must all trace back to it. Never use outside',
+    '  knowledge for the correct answer.',
+    "- Never make the answer guessable from the card title. Don't ask what the",
+    "  subject is called, and don't use a correct answer that repeats a word from",
+    '  the title.',
+    "- Never put the correct answer, or part of it, in the question's wording.",
+    '- Ask about substance: what the subject is, did, caused or is known for;',
+    '  where, when, who, how or why. A person who knows the topic should be able',
+    '  to answer, or reason their way to the answer from what they know.',
+    "- Don't ask about the article's wording, about trivial figures only someone",
+    '  who just read the text would remember, or about anything ambiguous.',
+    '- Wrong options must be tempting to someone who only half-knows the topic:',
+    '  - The same kind of thing as the answer: a year close to the real one for',
+    '    a year, a nearby or comparable city for a city, a person from the same',
+    '    field and era for a person, a related concept for a concept.',
+    '  - Drawn from the same topic area. Prefer real names, places and dates that',
+    '    are related to the subject but wrong; invent only when nothing real fits.',
+    '  - Clearly false according to the article, never partly true.',
+    '  - The same length, format and level of detail as the answer, so the',
+    "    correct one doesn't stand out as the longest, most specific or only",
+    '    qualified option.',
+    '  - No joke options, no "all/none of the above", no options from an',
+    '    unrelated field, and no two options that overlap or mean the same.',
+    '- Label difficulty honestly: EASY for what most people who know the topic',
+    '  would know, MEDIUM for what a fan would know, HARD for what only a',
+    '  specialist would know.',
+  ].join('\n');
 
   const user = [
-    `Card: "${card.displayTitle}"`,
+    `Card title: "${card.displayTitle}"`,
     categories.length ? `Categories: ${categories.slice(0, 6).join(', ')}` : null,
     '',
-    'SOURCE TEXT:',
-    source || '(no summary available - ask only about the title itself)',
+    'ARTICLE TEXT:',
+    triviaSource(card),
     '',
-    `Write exactly ${count} distinct multiple-choice question(s) about this card.`,
-    'Each question needs exactly 4 options (one correct, three wrong but',
-    'plausible), a 0-based correctIndex, a one-to-two sentence explanation',
-    'citing the source text, and a difficulty of EASY, MEDIUM or HARD. Avoid',
-    'duplicate or near-duplicate questions.',
+    `Write exactly ${count} distinct question(s) about this subject, each on a`,
+    'different fact. Each needs exactly 4 options (one correct), a 0-based',
+    'correctIndex, a one-to-two sentence explanation citing the article text,',
+    'and a difficulty of EASY, MEDIUM or HARD.',
   ]
     .filter((line) => line !== null)
     .join('\n');
@@ -327,14 +458,16 @@ export async function withRetries<T>(fn: () => Promise<T>, options?: RetryOption
 
 export type TriviaGenerationOutcome =
   | { status: 'skipped'; existing: number; target: number }
-  | { status: 'generated'; inserted: number }
+  | { status: 'no_source' }
+  | { status: 'generated'; inserted: number; rejected: string[] }
   | { status: 'error'; error: string };
 
 /**
  * Tops a card's cached trivia up to `perCard` questions. Idempotent: cards
  * that already have enough are skipped without calling the LLM, and a
  * partial existing set only asks for the shortfall rather than regenerating
- * everything.
+ * everything. Cards with no article text are skipped. Questions that give
+ * their answer away are dropped; the next run asks for replacements.
  */
 export async function generateTriviaForCard(options: {
   card: TriviaSourceCard;
@@ -346,6 +479,7 @@ export async function generateTriviaForCard(options: {
   const { card, perCard, client, dryRun = false, retry } = options;
   const target = Math.max(0, Math.floor(perCard));
   if (target === 0) return { status: 'skipped', existing: 0, target: 0 };
+  if (!triviaSource(card)) return { status: 'no_source' };
 
   const existing = await prisma.triviaQuestion.count({ where: { cardId: card.id } });
   const shortfall = target - existing;
@@ -354,9 +488,16 @@ export async function generateTriviaForCard(options: {
   try {
     const prompt = buildTriviaPrompt(card, shortfall);
     const raw = await withRetries(() => client.generate(prompt, shortfall), retry);
-    const questions = validateTriviaGeneration(raw, shortfall);
+    const rejected: string[] = [];
+    const questions = validateTriviaGeneration(raw, shortfall).filter((question) => {
+      const reason = obviousQuestionReason(question, card.displayTitle);
+      if (reason) rejected.push(`${reason}: ${question.question}`);
+      return !reason;
+    });
 
-    if (dryRun) return { status: 'generated', inserted: questions.length };
+    if (dryRun || !questions.length) {
+      return { status: 'generated', inserted: dryRun ? questions.length : 0, rejected };
+    }
 
     const result = await prisma.triviaQuestion.createMany({
       data: questions.map((question) => ({
@@ -368,7 +509,7 @@ export async function generateTriviaForCard(options: {
         difficulty: question.difficulty,
       })),
     });
-    return { status: 'generated', inserted: result.count };
+    return { status: 'generated', inserted: result.count, rejected };
   } catch (error) {
     return { status: 'error', error: error instanceof Error ? error.message : String(error) };
   }

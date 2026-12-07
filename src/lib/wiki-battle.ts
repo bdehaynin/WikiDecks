@@ -103,7 +103,11 @@ export function partyCode(random: () => number): string {
 }
 
 /** Server-side article clozes; the reference site's generator is undocumented. */
-export function articleQuiz(card: BattleCard, random: () => number): BattleQuizQuestion[] {
+export function articleQuiz(
+  card: BattleCard,
+  random: () => number,
+  limit = 3,
+): BattleQuizQuestion[] {
   const sentences = (card.snippet.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) ?? []).filter(
     (sentence) => sentence.trim().length > 30 && sentence.length < 500,
   );
@@ -147,7 +151,7 @@ export function articleQuiz(card: BattleCard, random: () => number): BattleQuizQ
       options: options as [string, string, string, string],
       answerIndex: options.indexOf(answer) as 0 | 1 | 2 | 3,
     });
-    if (questions.length === 3) break;
+    if (questions.length >= limit) break;
   }
   return questions;
 }

@@ -39,12 +39,12 @@ const CARD: BattleQuizCard = {
 };
 
 describe('tacticalQuestionsForRarity', () => {
-  it('follows the spec ladder C1/PC2/R3/SR4/UR,L5', () => {
+  it('follows the ladder C1/PC1/R2/SR3/UR4/L5', () => {
     expect(tacticalQuestionsForRarity('COMMON')).toBe(1);
-    expect(tacticalQuestionsForRarity('PC')).toBe(2);
-    expect(tacticalQuestionsForRarity('RARE')).toBe(3);
-    expect(tacticalQuestionsForRarity('SUPER_RARE')).toBe(4);
-    expect(tacticalQuestionsForRarity('ULTRA_RARE')).toBe(5);
+    expect(tacticalQuestionsForRarity('PC')).toBe(1);
+    expect(tacticalQuestionsForRarity('RARE')).toBe(2);
+    expect(tacticalQuestionsForRarity('SUPER_RARE')).toBe(3);
+    expect(tacticalQuestionsForRarity('ULTRA_RARE')).toBe(4);
     expect(tacticalQuestionsForRarity('LEGENDARY')).toBe(5);
   });
 });
