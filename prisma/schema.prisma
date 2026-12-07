@@ -282,10 +282,28 @@ model TriviaQuestion {
   difficulty    TriviaDifficulty @default(MEDIUM)
   createdAt     DateTime         @default(now())
 
-  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  card   Card         @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  seenBy TriviaSeen[]
 
   @@index([cardId])
   @@map("trivia_questions")
+}
+
+/// When a player was last asked a cached trivia question, so a card's next
+/// quiz for them prefers questions they haven't seen. `userId` is a plain
+/// string with no foreign key; `cardId` is copied from the question so the
+/// read for a deck runs in parallel with the pool read.
+model TriviaSeen {
+  userId     String
+  questionId String
+  cardId     String
+  seenAt     DateTime @default(now())
+
+  question TriviaQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, questionId])
+  @@index([userId, cardId])
+  @@map("trivia_seen")
 }
 
 /// Dense, random-rank slots per rarity. Database triggers maintain these

@@ -44,6 +44,25 @@ export function tacticalQuestionsForRarity(rarity: RarityTier): number {
   return TACTICAL_QUESTIONS_PER_RARITY[rarity] ?? 3;
 }
 
+/**
+ * Pre-generated trivia kept per card, by rarity: about four or five turns'
+ * worth, so a player meets new questions on a card for its next four or
+ * five plays before any repeat. Commons are most of the catalogue, so their
+ * pool stays small.
+ */
+export const TRIVIA_POOL_PER_RARITY: Record<RarityTier, number> = {
+  COMMON: 5,
+  PC: 5,
+  RARE: 8,
+  SUPER_RARE: 12,
+  ULTRA_RARE: 16,
+  LEGENDARY: 20,
+};
+
+export function triviaPoolForRarity(rarity: RarityTier): number {
+  return TRIVIA_POOL_PER_RARITY[rarity] ?? 8;
+}
+
 /** One issued battle question, answer key included (server-side only). */
 export interface BattleQuizQuestion {
   id: string;

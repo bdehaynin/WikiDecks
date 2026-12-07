@@ -26,7 +26,7 @@ import {
   type PartyView,
 } from '@/lib/wiki-battle';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
-import { loadTriviaQuizzes, withTrivia } from '@/lib/server/trivia';
+import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
 import { TACTICAL_QUESTIONS_PER_RARITY, tacticalQuestionsForRarity } from '@/lib/battles';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 
@@ -411,20 +411,30 @@ export async function battleAction(
           me.hp = me.maxHp;
           requireRule(me.maxHp > 0, 'Your deck must have some defense.', 400);
           if (other.deck.length === 3) {
-            const cards = state.players.flatMap((p) => p.deck);
-            const trivia = await loadTriviaQuizzes(
-              cards.map((card) => card.id),
-              MAX_DUEL_QUESTIONS,
-              random,
+            // A deck's questions are answered by the other player, so each
+            // deck is picked against its opponent's history: unseen first.
+            await Promise.all(
+              state.players.map(async (player) => {
+                const opponent = state.players.find((p) => p.id !== player.id);
+                const counts = new Map(
+                  player.deck.map((card) => [card.id, tacticalQuestionsForRarity(card.rarity)]),
+                );
+                const trivia = await loadTriviaQuizzes(
+                  player.deck.map((card) => card.id),
+                  (cardId) => counts.get(cardId) ?? 0,
+                  random,
+                  opponent?.id,
+                );
+                for (const card of player.deck) {
+                  const count = tacticalQuestionsForRarity(card.rarity);
+                  state.quizzes[card.copyId] = withTrivia(
+                    trivia.get(card.id),
+                    articleQuiz(card, random, count),
+                    count,
+                  );
+                }
+              }),
             );
-            for (const card of cards) {
-              const count = tacticalQuestionsForRarity(card.rarity);
-              state.quizzes[card.copyId] = withTrivia(
-                trivia.get(card.id),
-                articleQuiz(card, random, count),
-                count,
-              );
-            }
             for (const card of state.players.flatMap((p) => p.deck)) card.snippet = '';
             status = 'active';
             state.turnUserId = state.players[randomInt(2)]!.id;
@@ -439,6 +449,7 @@ export async function battleAction(
             'Choose an unused card in your deck.',
           );
           state.pending = { cardId: input.cardId, attackerId: viewerId, answers: [] };
+          await markTriviaSeen(other.id, state.quizzes[input.cardId] ?? []);
         } else if (input.action === 'submit_single_answer') {
           const pending = state.pending;
           requireRule(

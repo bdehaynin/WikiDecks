@@ -3,24 +3,31 @@
  * (`TriviaQuestion`) so live duels never call an LLM on the fly.
  *
  * All generation/validation logic lives in `src/lib/server/trivia.ts`; this
- * is a thin CLI that selects cards, runs a bounded number of them
- * concurrently, and reports progress.
+ * is a thin CLI that selects cards, fetches each one's full article text,
+ * runs a bounded number of them concurrently, and reports progress.
+ *
+ * Each card gets its rarity's pool (`TRIVIA_POOL_PER_RARITY`), capped by
+ * how much article text there is. `--per-card` overrides the pool size.
  *
  * Usage:
- *   tsx scripts/generate-trivia.ts --per-card=5
- *   tsx scripts/generate-trivia.ts --card-id=abc123 --per-card=5
- *   tsx scripts/generate-trivia.ts --limit=200 --concurrency=4 --dry-run
+ *   npm run trivia:generate -- --limit=200
+ *   npm run trivia:generate -- --card-id=abc123 --dry-run
+ *   npm run trivia:generate -- --per-card=5 --concurrency=4
  */
 import 'dotenv/config';
 import { z } from 'zod';
 
+import { tacticalQuestionsForRarity, triviaPoolForRarity } from '../src/lib/battles';
 import { prisma } from '../src/lib/prisma';
+import type { RarityTier } from '../src/lib/scoring';
 import {
   createAnthropicTriviaClient,
   generateTriviaForCard,
+  triviaPoolTarget,
   triviaSource,
   type TriviaSourceCard,
 } from '../src/lib/server/trivia';
+import { getArticlePlainText } from '../src/lib/wikipedia';
 
 const arg = (name: string) =>
   process.argv.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -47,12 +54,10 @@ async function runBounded<T>(
 }
 
 async function main() {
-  const perCard = z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(20)
-    .parse(arg('per-card') ?? '5');
+  const perCardArg = arg('per-card');
+  const perCardOverride =
+    perCardArg === undefined ? null : z.coerce.number().int().min(1).max(40).parse(perCardArg);
+  const poolFor = (rarity: RarityTier) => perCardOverride ?? triviaPoolForRarity(rarity);
   const limit = z.coerce
     .number()
     .int()
@@ -71,15 +76,18 @@ async function main() {
   const select = {
     id: true,
     displayTitle: true,
+    wikiTitle: true,
+    rarity: true,
     extract: true,
     snippet: true,
     categories: true,
     _count: { select: { triviaQuestions: true } },
   } as const;
 
-  // `--limit` counts only cards still short of `--per-card`, so repeated runs
+  // `--limit` counts only cards still short of their pool, so repeated runs
   // move on to new cards instead of re-selecting already-filled ones.
-  const cards: TriviaSourceCard[] = [];
+  type SelectedCard = TriviaSourceCard & { wikiTitle: string; rarity: RarityTier };
+  const cards: SelectedCard[] = [];
   if (cardId) {
     const card = await prisma.card.findUnique({ where: { id: cardId }, select });
     if (!card) throw new Error(`No card found with id ${cardId}`);
@@ -95,7 +103,11 @@ async function main() {
       });
       if (!page.length) break;
       for (const card of page) {
-        if (card._count.triviaQuestions < perCard && triviaSource(card) && cards.length < limit)
+        if (
+          card._count.triviaQuestions < poolFor(card.rarity) &&
+          triviaSource(card) &&
+          cards.length < limit
+        )
           cards.push(card);
       }
       cursor = page.at(-1)!.id;
@@ -112,7 +124,16 @@ async function main() {
   let rejected = 0;
   let processed = 0;
 
-  await runBounded(cards, concurrency, async (card) => {
+  await runBounded(cards, concurrency, async (selected) => {
+    // The full article gives a pool distinct facts to draw on; the lead
+    // extract stays the fallback when Wikipedia can't be reached.
+    const article = await getArticlePlainText(selected.wikiTitle).catch(() => '');
+    const card: SelectedCard = { ...selected, article };
+    const perCard = triviaPoolTarget(
+      poolFor(card.rarity),
+      tacticalQuestionsForRarity(card.rarity),
+      triviaSource(card).length,
+    );
     const outcome = await generateTriviaForCard({
       card,
       perCard,

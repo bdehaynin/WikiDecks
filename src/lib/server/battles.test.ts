@@ -7,6 +7,7 @@ vi.mock('./duels', () => ({ consumeDuelAllowance: vi.fn() }));
 vi.mock('./trivia', async (importOriginal) => ({
   ...(await importOriginal<typeof TriviaModule>()),
   loadTriviaQuizzes: vi.fn(async () => new Map()),
+  markTriviaSeen: vi.fn(async () => {}),
 }));
 vi.mock('@/lib/prisma', () => {
   const tx = {
@@ -143,8 +144,8 @@ describe('getCachedQuiz', () => {
     vi.mocked(loadTriviaQuizzes).mockResolvedValue(
       new Map([['card-x', [cached('1'), cached('2')]]]),
     );
-    const result = await getCachedQuiz(quizCard, 4);
-    expect(loadTriviaQuizzes).toHaveBeenCalledWith(['card-x'], 4, expect.any(Function));
+    const result = await getCachedQuiz(quizCard, 4, Math.random, 'viewer');
+    expect(loadTriviaQuizzes).toHaveBeenCalledWith(['card-x'], 4, expect.any(Function), 'viewer');
     expect(result.map((q) => q.id)).toEqual(['trivia-1', 'trivia-2', 'title-word', 'card-atk']);
   });
 
@@ -153,10 +154,21 @@ describe('getCachedQuiz', () => {
     expect(result.map((q) => q.id)).toEqual(['title-word', 'card-atk', 'snippet-word']);
   });
 
-  it('reuses the per-process cache instead of re-reading', async () => {
-    await getCachedQuiz(quizCard, 2);
-    await getCachedQuiz(quizCard, 2);
-    expect(loadTriviaQuizzes).toHaveBeenCalledOnce();
+  it('picks trivia fresh on every call so a card plays differently', async () => {
+    vi.mocked(loadTriviaQuizzes)
+      .mockResolvedValueOnce(new Map([['card-x', [cached('1'), cached('2')]]]))
+      .mockResolvedValueOnce(new Map([['card-x', [cached('3'), cached('4')]]]));
+    const first = await getCachedQuiz(quizCard, 2);
+    const second = await getCachedQuiz(quizCard, 2);
+    expect(loadTriviaQuizzes).toHaveBeenCalledTimes(2);
+    expect(first.map((q) => q.id)).toEqual(['trivia-1', 'trivia-2']);
+    expect(second.map((q) => q.id)).toEqual(['trivia-3', 'trivia-4']);
+  });
+
+  it('caches only the built fallback quiz', async () => {
+    const first = await getCachedQuiz(quizCard, 2, () => 0.1);
+    const second = await getCachedQuiz(quizCard, 2, () => 0.9);
+    expect(second).toEqual(first);
   });
 });
 

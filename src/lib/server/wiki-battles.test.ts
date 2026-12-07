@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { articleQuiz, type BattleCard, type BattleState, type PartyState } from '@/lib/wiki-battle';
 import { battleAction, challengeFriend, createParty, partyAction } from '@/lib/server/wiki-battles';
 import { prisma } from '@/lib/prisma';
-import { loadTriviaQuizzes } from '@/lib/server/trivia';
+import { loadTriviaQuizzes, markTriviaSeen } from '@/lib/server/trivia';
 import type * as TriviaModule from '@/lib/server/trivia';
 import type { BattleQuizQuestion } from '@/lib/battles';
 
@@ -24,6 +24,7 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/trivia', async (importOriginal) => ({
   ...(await importOriginal<typeof TriviaModule>()),
   loadTriviaQuizzes: vi.fn(async () => new Map()),
+  markTriviaSeen: vi.fn(async () => {}),
 }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -253,7 +254,14 @@ describe('battle persistence and permissions', () => {
     battle.status = 'deck_selection';
     await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
     await battleAction('match', 'b', { action: 'submit_deck', cardIds: ['b1', 'b2', 'b3'] });
-    expect(loadTriviaQuizzes).toHaveBeenLastCalledWith(expect.any(Array), 5, expect.any(Function));
+    // Each deck is picked for the opponent who answers it, with its own counts.
+    const deckA = vi
+      .mocked(loadTriviaQuizzes)
+      .mock.calls.find(([ids, , , viewer]) => viewer === 'b' && ids.includes('a1'));
+    expect(deckA).toBeDefined();
+    const perCard = deckA![1];
+    expect(typeof perCard === 'function' ? perCard('a1') : perCard).toBe(5);
+    expect(typeof perCard === 'function' ? perCard('a2') : perCard).toBe(1);
     const quiz = (copyId: string) => battle.state.quizzes[copyId]!;
     expect(quiz('a1')).toHaveLength(5);
     expect(quiz('a1').every((q) => q.id.startsWith('trivia-'))).toBe(true);
@@ -316,6 +324,8 @@ describe('battle persistence and permissions', () => {
     battle.state.turnUserId = 'a';
     battle.state.quizzes.c1 = articleQuiz(card, () => 0.5);
     await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
+    // The defender is the one asked, so their history records the questions.
+    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1);
     const q = battle.state.quizzes.c1![0]!;
     const answer = {
       action: 'submit_single_answer' as const,
