@@ -34,7 +34,7 @@ type Tx = Prisma.TransactionClient;
 const random = () => randomInt(0, 0x1000000) / 0x1000000;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const liveBattle = ['pending', 'deck_selection', 'active'];
-/** Most questions any card asks in a 1v1 battle (Ultra Rare and Legendary). */
+/** Most questions any card asks in a 1v1 battle (Legendary). */
 const MAX_DUEL_QUESTIONS = Math.max(...Object.values(TACTICAL_QUESTIONS_PER_RARITY));
 const terminalParty = ['finished', 'cancelled'];
 

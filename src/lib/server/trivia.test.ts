@@ -146,6 +146,40 @@ describe('obviousQuestionReason', () => {
     });
     expect(obviousQuestionReason(fine, card.displayTitle)).toBeNull();
   });
+
+  it.each([
+    ['filler option', ['Himalayas', 'Andes', 'Alps', 'None of the above']],
+    ['options mix numbers and words', ['Himalayas', 'Andes', 'Alps', '1953']],
+    ['options overlap', ['Himalayas', 'Eastern Himalayas', 'Alps', 'Rockies']],
+    [
+      'options differ too much in length',
+      ['Himalayas', 'Andes', 'Alps', 'Ural Mountains of central western Russia'],
+    ],
+    [
+      'answer is much longer than the other options',
+      ['Greater Himalayan range', 'Andes', 'Alps', 'Pyrenees'],
+    ],
+  ])('rejects wrong options when %s', (reason, options) => {
+    expect(obviousQuestionReason(question({ options }), card.displayTitle)).toBe(reason);
+  });
+
+  it('rejects wrong years far from the answer, and accepts close ones', () => {
+    const years = (options: string[]) =>
+      obviousQuestionReason(
+        question({ question: 'In which year was the summit first reached?', options }),
+        card.displayTitle,
+      );
+    expect(years(['1953', '1921', '1975', '1500'])).toBe('wrong years are too far from the answer');
+    expect(years(['1953', '1921', '1975', '1936'])).toBeNull();
+  });
+
+  it('treats punctuated and qualified numbers as numbers', () => {
+    const heights = question({
+      question: 'How tall is the mountain?',
+      options: ['8,849 m', '8,611 m', 'c. 8,000 m', 'About 9,100 m'],
+    });
+    expect(obviousQuestionReason(heights, card.displayTitle)).toBeNull();
+  });
 });
 
 describe('withRetries', () => {

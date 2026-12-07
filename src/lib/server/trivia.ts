@@ -188,7 +188,8 @@ function containsPhrase(haystack: string, needle: string): boolean {
 /**
  * Why a question would be answerable without knowing the topic, or null.
  * Players see the card title, so a correct answer that repeats a title word
- * gives itself away, as does a question whose wording contains the answer.
+ * gives itself away, as does a question whose wording contains the answer,
+ * or wrong options that are filler, a different type, or a different length.
  */
 export function obviousQuestionReason(
   question: Pick<ValidatedTriviaQuestion, 'question' | 'options' | 'correctIndex'>,
@@ -206,6 +207,48 @@ export function obviousQuestionReason(
   if (containsPhrase(normalize(question.question), answer)) {
     return 'answer appears in the question';
   }
+  return obviousOptionsReason(question);
+}
+
+const FILLER_OPTION =
+  /^(all|none|both|neither) of (the )?(above|these|them)$|^(i don t know|not sure|n a|unknown|other|none)$/;
+// Options are compared after normalize(), so punctuation is already spaces.
+const NUMBER_OPTION = /^((c|ca|about|approx|approximately|around|over|under|nearly) )?\d/;
+const YEAR_OPTION = /^\d{4}$/;
+
+/** Why the wrong options make the correct one easy to spot, or null. */
+function obviousOptionsReason(
+  question: Pick<ValidatedTriviaQuestion, 'options' | 'correctIndex'>,
+): string | null {
+  const options = question.options.map((option) => normalize(option));
+  const answer = options[question.correctIndex] ?? '';
+  const wrong = options.filter((_, index) => index !== question.correctIndex);
+
+  if (options.some((option) => FILLER_OPTION.test(option))) return 'filler option';
+
+  const answerIsNumber = NUMBER_OPTION.test(answer);
+  if (wrong.some((option) => NUMBER_OPTION.test(option) !== answerIsNumber)) {
+    return 'options mix numbers and words';
+  }
+  if (YEAR_OPTION.test(answer)) {
+    const year = Number(answer);
+    if (wrong.some((option) => YEAR_OPTION.test(option) && Math.abs(Number(option) - year) > 150)) {
+      return 'wrong years are too far from the answer';
+    }
+  }
+
+  for (const [index, option] of options.entries()) {
+    if (options.some((other, j) => j !== index && containsPhrase(other, option))) {
+      return 'options overlap';
+    }
+  }
+
+  const lengths = question.options.map((option) => option.trim().length + 6);
+  if (Math.max(...lengths) / Math.min(...lengths) > 3) return 'options differ too much in length';
+  const answerLength = lengths[question.correctIndex] ?? 0;
+  const longestWrong = Math.max(...lengths.filter((_, index) => index !== question.correctIndex));
+  if (answerLength > longestWrong * 1.6) return 'answer is much longer than the other options';
+
   return null;
 }
 
@@ -252,9 +295,18 @@ export function buildTriviaPrompt(card: TriviaSourceCard, count: number): Trivia
     '  to answer, or reason their way to the answer from what they know.',
     "- Don't ask about the article's wording, about trivial figures only someone",
     '  who just read the text would remember, or about anything ambiguous.',
-    '- Make the three wrong options plausible to someone who knows the topic',
-    '  only roughly: same type as the answer (a year for a year, a country for a',
-    '  country), similar length, nothing absurd. They may be invented.',
+    '- Wrong options must be tempting to someone who only half-knows the topic:',
+    '  - The same kind of thing as the answer: a year close to the real one for',
+    '    a year, a nearby or comparable city for a city, a person from the same',
+    '    field and era for a person, a related concept for a concept.',
+    '  - Drawn from the same topic area. Prefer real names, places and dates that',
+    '    are related to the subject but wrong; invent only when nothing real fits.',
+    '  - Clearly false according to the article, never partly true.',
+    '  - The same length, format and level of detail as the answer, so the',
+    "    correct one doesn't stand out as the longest, most specific or only",
+    '    qualified option.',
+    '  - No joke options, no "all/none of the above", no options from an',
+    '    unrelated field, and no two options that overlap or mean the same.',
     '- Label difficulty honestly: EASY for what most people who know the topic',
     '  would know, MEDIUM for what a fan would know, HARD for what only a',
     '  specialist would know.',

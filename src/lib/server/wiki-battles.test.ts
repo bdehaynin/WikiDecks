@@ -223,14 +223,13 @@ describe('battle persistence and permissions', () => {
     ).rejects.toThrow('already locked');
   });
   it('asks cached trivia first and fills the rest from the article', async () => {
-    mockTrivia({ a1: [cachedQuestion('1'), cachedQuestion('2')], b2: [cachedQuestion('3')] });
+    mockTrivia({ a1: [cachedQuestion('1')], b2: [cachedQuestion('3'), cachedQuestion('4')] });
     battle.status = 'deck_selection';
     await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
     await battleAction('match', 'b', { action: 'submit_deck', cardIds: ['b1', 'b2', 'b3'] });
     const ids = (copyId: string) => battle.state.quizzes[copyId]!.map((q) => q.id);
-    expect(ids('a1')).toEqual(['trivia-1', 'trivia-2', expect.stringMatching(/^article-/)]);
-    expect(ids('b2')[0]).toBe('trivia-3');
-    expect(ids('b2')).toHaveLength(3);
+    expect(ids('a1')).toEqual(['trivia-1', expect.stringMatching(/^article-/)]);
+    expect(ids('b2')).toEqual(['trivia-3', 'trivia-4']);
     expect(ids('a2').every((id) => id.startsWith('article-'))).toBe(true);
   });
   it('asks more questions for rarer cards, up to five for Legendary', async () => {
@@ -259,8 +258,7 @@ describe('battle persistence and permissions', () => {
     expect(quiz('a1')).toHaveLength(5);
     expect(quiz('a1').every((q) => q.id.startsWith('trivia-'))).toBe(true);
     expect(quiz('a2').map((q) => q.id)).toEqual(['trivia-7']);
-    expect(quiz('a3').length).toBeLessThanOrEqual(4);
-    expect(quiz('b1')).toHaveLength(3);
+    expect(quiz('a3').length).toBeLessThanOrEqual(3);
   });
   it('accepts a card without article text when it has enough cached trivia', async () => {
     battle.status = 'deck_selection';

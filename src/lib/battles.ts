@@ -27,15 +27,16 @@ import type { RarityTier } from './scoring';
 /**
  * Questions per turn, scaled by the attacking card's rarity (spec ladder).
  *
- * Distinct from the bot-duel table in `lib/duels.ts` - tactical play uses
- * the full 1-5 spread (Rare asks 3, Super Rare 4, Ultra/Legendary 5).
+ * Distinct from the bot-duel table in `lib/duels.ts`. Shared by tactical
+ * duels, group rooms and Wiki Battle 1v1: Common and Uncommon ask 1, then
+ * one more per tier up to 5 for Legendary.
  */
 export const TACTICAL_QUESTIONS_PER_RARITY: Record<RarityTier, number> = {
   COMMON: 1,
-  PC: 2,
-  RARE: 3,
-  SUPER_RARE: 4,
-  ULTRA_RARE: 5,
+  PC: 1,
+  RARE: 2,
+  SUPER_RARE: 3,
+  ULTRA_RARE: 4,
   LEGENDARY: 5,
 };
 
