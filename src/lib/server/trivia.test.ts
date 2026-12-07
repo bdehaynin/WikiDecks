@@ -14,6 +14,7 @@ vi.mock('@/lib/prisma', () => ({
 
 import { prisma } from '@/lib/prisma';
 import {
+  articleBody,
   buildTriviaPrompt,
   duplicateQuestionReason,
   generateTriviaForCard,
@@ -52,6 +53,15 @@ const card: TriviaSourceCard = {
     "Mount Everest is Earth's highest mountain above sea level, located in the Mahalangur Himal sub-range of the Himalayas.",
   snippet: "Earth's highest mountain",
   categories: ['Mountains of Nepal', 'Seven Summits'],
+  article: [
+    "Mount Everest is Earth's highest mountain above sea level.",
+    '',
+    '== Geology ==',
+    'The summit is made of Ordovician limestone formed in the Tethys Ocean.',
+    '',
+    '== Climbing ==',
+    'Tenzing Norgay and Edmund Hillary made the first confirmed ascent in 1953.',
+  ].join('\n'),
 };
 
 function question(overrides: Record<string, unknown> = {}) {
@@ -123,18 +133,28 @@ describe('validateTriviaGeneration', () => {
 });
 
 describe('buildTriviaPrompt', () => {
-  it('grounds the prompt in the card extract and asks for the exact count', () => {
+  it('grounds the prompt in the article body and asks for the exact count', () => {
     const prompt = buildTriviaPrompt(card, 3);
-    expect(prompt.user).toContain(card.extract);
+    const article = prompt.user.slice(prompt.user.indexOf('ARTICLE TEXT:'));
+    expect(article).toContain('Ordovician limestone');
+    expect(article).toContain('first confirmed ascent in 1953');
+    // The lead is the card's own text: it is not a source for questions.
+    expect(article).not.toContain("Earth's highest mountain above sea level");
     expect(prompt.user).toContain('exactly 3');
     expect(prompt.user).toContain('Mountains of Nepal');
     expect(prompt.system).toMatch(/Never make the answer guessable from the card title/);
     expect(prompt.system).toMatch(/A person who knows the topic/);
   });
 
-  it('falls back to the snippet when the extract is empty', () => {
-    const prompt = buildTriviaPrompt({ ...card, extract: '' }, 1);
-    expect(prompt.user).toContain(card.snippet);
+  it('lists the card text as facts to avoid, since players can read it', () => {
+    const prompt = buildTriviaPrompt(card, 1);
+    const cardText = prompt.user.slice(
+      prompt.user.indexOf('CARD TEXT'),
+      prompt.user.indexOf('ARTICLE TEXT:'),
+    );
+    expect(cardText).toContain(card.extract);
+    expect(prompt.system).toMatch(/Never ask about anything the CARD TEXT states/);
+    expect(buildTriviaPrompt({ ...card, extract: '' }, 1).user).toContain(card.snippet);
   });
 });
 
@@ -224,13 +244,12 @@ describe('generateTriviaForCard quality rules', () => {
     return { generate: vi.fn(async () => response) };
   }
 
-  it('skips cards with no article text without calling the LLM', async () => {
+  it.each([
+    ['no fetched article', { ...card, article: undefined }],
+    ['an article that is only a lead', { ...card, article: card.extract }],
+  ])('skips a card with %s, never falling back to its own text', async (_label, source) => {
     const llm = client({ questions: [] });
-    const outcome = await generateTriviaForCard({
-      card: { ...card, extract: ' ', snippet: '' },
-      perCard: 3,
-      client: llm,
-    });
+    const outcome = await generateTriviaForCard({ card: source, perCard: 3, client: llm });
     expect(outcome).toEqual({ status: 'no_source' });
     expect(llm.generate).not.toHaveBeenCalled();
     expect(mock.triviaQuestion.findMany).not.toHaveBeenCalled();
@@ -550,10 +569,14 @@ describe('replayable pools', () => {
     expect(triviaPoolTarget(5, 1, 200)).toBe(1);
   });
 
-  it('prefers the full article and caps the text sent to the model', () => {
-    expect(triviaSource({ ...card, article: 'Full article body.' })).toBe('Full article body.');
-    expect(triviaSource({ ...card, article: 'x'.repeat(20_000) })).toHaveLength(12_000);
-    expect(triviaSource({ ...card, article: ' ' })).toBe(card.extract);
+  it('uses the article past its lead, capped, and never the card text', () => {
+    expect(triviaSource(card).startsWith('== Geology ==')).toBe(true);
+    const long = `Lead.\n\n== History ==\n${'x'.repeat(20_000)}`;
+    expect(triviaSource({ ...card, article: long })).toHaveLength(12_000);
+    expect(triviaSource({ ...card, article: 'Only a lead paragraph.' })).toBe('');
+    expect(triviaSource({ ...card, article: undefined })).toBe('');
+    // A level-3 heading alone doesn't start the body; the first section does.
+    expect(articleBody('Lead.\n=== Sub ===\nx\n== Main ==\ny')).toBe('== Main ==\ny');
   });
 
   it('flags a question that repeats an answer or most of a question', () => {
