@@ -14,6 +14,8 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { playTurn } from '@/lib/server/battles';
 
 export const runtime = 'nodejs';
+/** Room for on-demand trivia generation, which runs after the response. */
+export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {

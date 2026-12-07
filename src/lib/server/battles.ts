@@ -50,6 +50,7 @@ import { validateDeck } from '../duels';
 import { consumeDuelAllowance } from './duels';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from './trivia';
+import { requestTriviaFor } from './trivia-on-demand';
 import {
   parseBattleCardSnapshots,
   snapshotBattleCard,
@@ -86,6 +87,8 @@ export async function getCachedQuiz(
 ): Promise<BattleQuizQuestion[]> {
   const trivia = (await loadTriviaQuizzes([card.id], count, random, viewerId)).get(card.id);
   if ((trivia?.length ?? 0) >= count) return withTrivia(trivia, [], count);
+  // No trivia yet: write it for next time; this quiz uses the built fallback.
+  if (!trivia?.length) requestTriviaFor([card.id]);
 
   const key = `${card.id}:${count}`;
   const cached = quizCache.get(key);

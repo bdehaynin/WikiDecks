@@ -239,6 +239,21 @@ describe('reference battle rules', () => {
       state.quizzes.c1![0]!.id,
     ]);
   });
+  it('sends an explanation only with an answered question', () => {
+    const state = battle();
+    state.quizzes.c1 = state.quizzes.c1!.map((q) => ({ ...q, explanation: `Why ${q.id}` }));
+    state.pending!.openedAt = 1_000;
+    expect(JSON.stringify(publicBattle(state))).not.toContain('Why');
+    const [first] = state.quizzes.c1;
+    state.pending!.answers.push({
+      questionId: first!.id,
+      submitted: first!.answerIndex,
+      correctOption: first!.answerIndex,
+    });
+    const questions = publicBattle(state).pending!.questions;
+    expect(questions[0]).toMatchObject({ explanation: `Why ${first!.id}` });
+    expect(questions[1]).not.toHaveProperty('explanation');
+  });
   it('counts a question left open past its clock as a miss and resolves the turn', () => {
     const state = battle();
     state.quizzes.c1 = state.quizzes.c1!.slice(0, 1);
@@ -309,5 +324,14 @@ describe('reference group rules', () => {
     advanceParty(state, QUESTION_MS);
     expect(publicParty(state, 'p0').reveal!.correctOption).toBe(0);
     expect(publicParty(state, 'outsider').reveal).toBeNull();
+  });
+  it('shows the explanation only once the question closes', () => {
+    const state = party();
+    state.questions[0]!.quiz.explanation = 'The answer is a, because the article says so.';
+    expect(publicParty(state, 'p0').question!.quiz.explanation).toBeNull();
+    advanceParty(state, QUESTION_MS);
+    expect(publicParty(state, 'p0').question!.quiz.explanation).toBe(
+      'The answer is a, because the article says so.',
+    );
   });
 });

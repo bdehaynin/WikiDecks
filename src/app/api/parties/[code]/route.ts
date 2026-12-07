@@ -1,8 +1,11 @@
 import { battleHttp, partyActionSchema } from '@/lib/server/wiki-battle-http';
 import { partyAction, BattleError } from '@/lib/server/wiki-battles';
+import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+/** Room for on-demand trivia generation, which runs after the response. */
+export const maxDuration = 300;
 type Context = { params: Promise<{ code: string }> };
 async function codeFrom(context: Context) {
   const code = (await context.params).code.toUpperCase();
@@ -15,7 +18,12 @@ export async function GET(_request: Request, context: Context) {
   );
 }
 export async function PATCH(request: Request, context: Context) {
-  return battleHttp(async (userId) =>
-    partyAction(await codeFrom(context), userId, partyActionSchema.parse(await request.json())),
-  );
+  return battleHttp(async (userId) => {
+    const input = partyActionSchema.parse(await request.json());
+    const view = await partyAction(await codeFrom(context), userId, input);
+    // A proposed card gets its trivia written while the lobby fills.
+    const proposed = view.players.find((p) => p.id === userId)?.card;
+    if (input.action === 'propose' && proposed) requestTriviaFor([proposed.id]);
+    return view;
+  });
 }

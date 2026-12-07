@@ -70,10 +70,16 @@ export interface BattleQuizQuestion {
   options: [string, string, string, string];
   /** Index into `options`. Never sent to the client before grading. */
   answerIndex: 0 | 1 | 2 | 3;
+  /**
+   * Why the answer is right, plus a related fact from the article; shown
+   * after answering. Only generated trivia has one. It names the answer, so
+   * it is withheld exactly like `answerIndex`.
+   */
+  explanation?: string;
 }
 
-/** Battle question as the client sees it: no answer key. */
-export type PublicBattleQuestion = Omit<BattleQuizQuestion, 'answerIndex'>;
+/** Battle question as the client sees it: no answer key, no explanation. */
+export type PublicBattleQuestion = Omit<BattleQuizQuestion, 'answerIndex' | 'explanation'>;
 
 /** Minimal card data a battle quiz is built from. */
 export interface BattleQuizCard {
@@ -88,7 +94,7 @@ export interface BattleQuizCard {
 
 /** Strip answer keys before sending questions to the client. */
 export function publicBattleQuiz(questions: readonly BattleQuizQuestion[]): PublicBattleQuestion[] {
-  return questions.map(({ answerIndex: _answerIndex, ...rest }) => rest);
+  return questions.map(({ answerIndex: _answerIndex, explanation: _explanation, ...rest }) => rest);
 }
 
 /**

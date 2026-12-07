@@ -27,6 +27,8 @@ import {
   gradeTriviaAnswers,
   loadTriviaQuizzes,
   obviousQuestionReason,
+  MAX_OPTION_WORDS,
+  MAX_QUESTION_WORDS,
   toBattleQuestion,
   withTrivia,
   publicTriviaQuestion,
@@ -169,6 +171,22 @@ describe('obviousQuestionReason', () => {
     ['ignores accents and case', question({ options: ['ÉVEREST', 'Andes', 'Alps', 'Rockies'] })],
   ])('rejects an answer that %s', (_label, bad) => {
     expect(obviousQuestionReason(bad, card.displayTitle)).toBe('answer appears in the card title');
+  });
+
+  it('rejects questions and options too long to read in 20 seconds', () => {
+    const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+    expect(
+      obviousQuestionReason(question({ question: `${words(MAX_QUESTION_WORDS)}?` }), 'Everest'),
+    ).toBeNull();
+    expect(
+      obviousQuestionReason(question({ question: `${words(MAX_QUESTION_WORDS + 1)}?` }), 'Everest'),
+    ).toBe('question is too long to read in time');
+    expect(
+      obviousQuestionReason(
+        question({ options: [words(MAX_OPTION_WORDS + 1), 'Andes', 'Alps', 'Rockies'] }),
+        'Everest',
+      ),
+    ).toBe('an option is too long to read in time');
   });
 
   it('rejects a question whose wording contains its answer', () => {
@@ -420,6 +438,7 @@ describe('loadTriviaQuizzes', () => {
         prompt: question().question,
         options: ['Andes', 'Alps', 'Rockies', 'Himalayas'],
         answerIndex: 2,
+        explanation: question().explanation,
       },
     ]);
   });

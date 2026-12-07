@@ -113,6 +113,9 @@ describe('generateBattleQuiz', () => {
     for (const question of exposed) {
       expect('answerIndex' in question).toBe(false);
     }
+    // An explanation names the answer, so it is withheld too.
+    const [withWhy] = publicBattleQuiz([{ ...quiz[0]!, explanation: 'Because.' }]);
+    expect(withWhy).not.toHaveProperty('explanation');
   });
 });
 

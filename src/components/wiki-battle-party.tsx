@@ -325,7 +325,13 @@ function PartyQuiz({
               : 'Incorrect'}{' '}
           · {view.index + 1 === view.total ? 'Final ranking' : 'Next question'} in {seconds}s
         </p>
-      ) : (
+      ) : null}
+      {reveal && question.quiz.explanation ? (
+        <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-300">
+          {question.quiz.explanation}
+        </p>
+      ) : null}
+      {reveal ? null : (
         <p role="status" className="text-sm text-slate-400">
           {view.myAnswer !== null
             ? 'Answer saved. Waiting for the reveal.'
