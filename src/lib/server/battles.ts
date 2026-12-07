@@ -49,7 +49,7 @@ import {
 import { validateDeck } from '../duels';
 import { consumeDuelAllowance } from './duels';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
-import { loadTriviaQuizzes, withTrivia } from './trivia';
+import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from './trivia';
 import {
   parseBattleCardSnapshots,
   snapshotBattleCard,
@@ -71,27 +71,34 @@ interface CachedQuiz {
 const quizCache = new Map<string, CachedQuiz>();
 
 /**
- * Keyed quiz for a card, shared by the questions endpoint and both engines
- * so one article yields one QCM everywhere. Pre-generated trivia comes
- * first; built questions fill any gap. TTL-bound and per-process - worst
- * case a restart re-rolls a round, never a wrong grade.
+ * Quiz for one turn of a card, shared by the questions endpoint and both
+ * engines. Pre-generated trivia comes first and is picked fresh every call
+ * (unseen by `viewerId` first, when given), so a card plays differently
+ * each time. Only the built fallback quiz is cached: it is derived from the
+ * article text, and building it is the expensive part. TTL-bound and
+ * per-process - worst case a restart re-rolls the fallback, never a grade.
  */
 export async function getCachedQuiz(
   card: BattleQuizCard & { id: string },
   count: number,
   random: () => number = Math.random,
+  viewerId?: string | null,
 ): Promise<BattleQuizQuestion[]> {
+  const trivia = (await loadTriviaQuizzes([card.id], count, random, viewerId)).get(card.id);
+  if ((trivia?.length ?? 0) >= count) return withTrivia(trivia, [], count);
+
   const key = `${card.id}:${count}`;
   const cached = quizCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.quiz;
-  const trivia = (await loadTriviaQuizzes([card.id], count, random)).get(card.id);
-  const quiz = withTrivia(trivia, generateBattleQuiz(card, count, random), count);
-  quizCache.set(key, { quiz, expiresAt: Date.now() + QUIZ_CACHE_TTL_MS });
-  if (quizCache.size > 500) {
-    const oldest = [...quizCache.entries()].sort((a, b) => a[1].expiresAt - b[1].expiresAt)[0];
-    if (oldest) quizCache.delete(oldest[0]);
+  let built = cached && cached.expiresAt > Date.now() ? cached.quiz : null;
+  if (!built) {
+    built = generateBattleQuiz(card, count, random);
+    quizCache.set(key, { quiz: built, expiresAt: Date.now() + QUIZ_CACHE_TTL_MS });
+    if (quizCache.size > 500) {
+      const oldest = [...quizCache.entries()].sort((a, b) => a[1].expiresAt - b[1].expiresAt)[0];
+      if (oldest) quizCache.delete(oldest[0]);
+    }
   }
-  return quiz;
+  return withTrivia(trivia, built, count);
 }
 
 /** Test seam: clear the quiz cache. */
@@ -529,7 +536,10 @@ export async function playTurn(
 
     const quizCard = toQuizCard(copy);
     const count = tacticalQuestionsForRarity(copy.card.rarity);
-    const quiz = await getCachedQuiz(quizCard, count);
+    // The defender answers, so pick against their history and record it.
+    const defenderId = userId === duel.challengerId ? duel.opponentId : duel.challengerId;
+    const quiz = await getCachedQuiz(quizCard, count, Math.random, defenderId);
+    await markTriviaSeen(defenderId, quiz);
     const defenderHp = userId === duel.challengerId ? duel.opponentHp : duel.challengerHp;
 
     await tx.tacticalDuel.update({

@@ -4,21 +4,29 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     triviaQuestion: {
-      count: vi.fn(),
       createMany: vi.fn(),
       findMany: vi.fn(),
     },
+    triviaSeen: { findMany: vi.fn() },
+    $executeRaw: vi.fn(),
   },
 }));
 
 import { prisma } from '@/lib/prisma';
 import {
   buildTriviaPrompt,
+  duplicateQuestionReason,
   generateTriviaForCard,
+  markTriviaSeen,
+  pickTrivia,
+  TRIVIA_BATCH_SIZE,
+  triviaPoolTarget,
+  triviaSource,
   getTriviaQuestions,
   gradeTriviaAnswers,
   loadTriviaQuizzes,
   obviousQuestionReason,
+  toBattleQuestion,
   withTrivia,
   publicTriviaQuestion,
   TriviaValidationError,
@@ -30,10 +38,11 @@ import {
 
 const mock = prisma as unknown as {
   triviaQuestion: {
-    count: ReturnType<typeof vi.fn>;
     createMany: ReturnType<typeof vi.fn>;
     findMany: ReturnType<typeof vi.fn>;
   };
+  triviaSeen: { findMany: ReturnType<typeof vi.fn> };
+  $executeRaw: ReturnType<typeof vi.fn>;
 };
 
 const card: TriviaSourceCard = {
@@ -57,6 +66,16 @@ function question(overrides: Record<string, unknown> = {}) {
 }
 
 const noSleep = { sleep: async () => {}, baseDelayMs: 0 };
+
+/** `n` questions already stored for the card, unlike `question()` and each other. */
+function stored(n: number) {
+  const topics = ['glaciers', 'sherpas', 'oxygen', 'permits', 'weather', 'ladders'];
+  return Array.from({ length: n }, (_, i) => ({
+    question: `Which ${topics[i]} detail applies to expedition ${i}?`,
+    options: [`Stored ${i}`, `Other ${i}a`, `Other ${i}b`, `Other ${i}c`],
+    correctIndex: 0,
+  }));
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -214,11 +233,11 @@ describe('generateTriviaForCard quality rules', () => {
     });
     expect(outcome).toEqual({ status: 'no_source' });
     expect(llm.generate).not.toHaveBeenCalled();
-    expect(mock.triviaQuestion.count).not.toHaveBeenCalled();
+    expect(mock.triviaQuestion.findMany).not.toHaveBeenCalled();
   });
 
   it('drops questions that give their answer away and stores the rest', async () => {
-    mock.triviaQuestion.count.mockResolvedValue(0);
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(0));
     mock.triviaQuestion.createMany.mockResolvedValue({ count: 1 });
     const obvious = question({
       question: 'What is the name of this mountain?',
@@ -242,7 +261,7 @@ describe('generateTriviaForCard quality rules', () => {
   });
 
   it('writes nothing when every question is rejected', async () => {
-    mock.triviaQuestion.count.mockResolvedValue(0);
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(0));
     const outcome = await generateTriviaForCard({
       card,
       perCard: 1,
@@ -260,7 +279,7 @@ describe('generateTriviaForCard', () => {
   }
 
   it('skips cards that already have enough questions without calling the LLM', async () => {
-    mock.triviaQuestion.count.mockResolvedValue(5);
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(5));
     const llm = client({ questions: [] });
     const outcome = await generateTriviaForCard({ card, perCard: 5, client: llm });
     expect(outcome).toEqual({ status: 'skipped', existing: 5, target: 5 });
@@ -269,10 +288,16 @@ describe('generateTriviaForCard', () => {
   });
 
   it('only requests and stores the shortfall', async () => {
-    mock.triviaQuestion.count.mockResolvedValue(3);
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(3));
     mock.triviaQuestion.createMany.mockResolvedValue({ count: 2 });
     const llm = client({
-      questions: [question(), question({ question: 'Which sub-range holds Mount Everest?' })],
+      questions: [
+        question(),
+        question({
+          question: 'Which sub-range holds the summit?',
+          options: ['Mahalangur Himal', 'Karakoram', 'Hindu Kush', 'Pamir'],
+        }),
+      ],
     });
     const outcome = await generateTriviaForCard({ card, perCard: 5, client: llm, retry: noSleep });
     expect(outcome).toEqual({ status: 'generated', inserted: 2, rejected: [] });
@@ -288,7 +313,7 @@ describe('generateTriviaForCard', () => {
   });
 
   it('is idempotent across re-runs', async () => {
-    mock.triviaQuestion.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    mock.triviaQuestion.findMany.mockResolvedValueOnce(stored(0)).mockResolvedValueOnce(stored(1));
     mock.triviaQuestion.createMany.mockResolvedValue({ count: 1 });
     const llm = client({ questions: [question()] });
     await generateTriviaForCard({ card, perCard: 1, client: llm, retry: noSleep });
@@ -299,7 +324,7 @@ describe('generateTriviaForCard', () => {
   });
 
   it('does not write anything on a dry run', async () => {
-    mock.triviaQuestion.count.mockResolvedValue(0);
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(0));
     const llm = client({ questions: [question()] });
     const outcome = await generateTriviaForCard({
       card,
@@ -313,7 +338,7 @@ describe('generateTriviaForCard', () => {
   });
 
   it('reports invalid model output as an error and writes nothing', async () => {
-    mock.triviaQuestion.count.mockResolvedValue(0);
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(0));
     const llm = client({ questions: [question({ correctIndex: 7 })] });
     const outcome = await generateTriviaForCard({ card, perCard: 1, client: llm, retry: noSleep });
     expect(outcome.status).toBe('error');
@@ -321,7 +346,7 @@ describe('generateTriviaForCard', () => {
   });
 
   it('retries LLM failures, then reports an error without throwing', async () => {
-    mock.triviaQuestion.count.mockResolvedValue(0);
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(0));
     const llm = { generate: vi.fn().mockRejectedValue(new Error('overloaded')) };
     const outcome = await generateTriviaForCard({
       card,
@@ -335,7 +360,7 @@ describe('generateTriviaForCard', () => {
   });
 
   it('reports a database write failure as an error', async () => {
-    mock.triviaQuestion.count.mockResolvedValue(0);
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(0));
     mock.triviaQuestion.createMany.mockRejectedValue(new Error('connection reset'));
     const outcome = await generateTriviaForCard({
       card,
@@ -369,14 +394,35 @@ describe('loadTriviaQuizzes', () => {
     });
     expect(result.get('card-1')).toHaveLength(2);
     expect(result.has('card-3')).toBe(false);
+    // random() = 0 rotates [A, B, C, D] to [B, C, D, A]; the answer follows.
     expect(result.get('card-2')).toEqual([
       {
         id: 'trivia-4',
         prompt: question().question,
-        options: question().options,
-        answerIndex: 3,
+        options: ['Andes', 'Alps', 'Rockies', 'Himalayas'],
+        answerIndex: 2,
       },
     ]);
+  });
+
+  it('serves options in a fresh order that keeps the answer correct', () => {
+    const record = {
+      id: 'q',
+      cardId: 'card-1',
+      question: 'Which range?',
+      options: ['Himalayas', 'Andes', 'Alps', 'Rockies'] as [string, string, string, string],
+      correctIndex: 1 as const,
+      explanation: 'Because the article says so.',
+      difficulty: 'MEDIUM' as const,
+    };
+    const positions = new Set<number>();
+    for (const seed of [0, 0.3, 0.6, 0.99]) {
+      const served = toBattleQuestion(record, () => seed);
+      expect([...served.options].sort()).toEqual([...record.options].sort());
+      expect(served.options[served.answerIndex]).toBe('Andes');
+      positions.add(served.answerIndex);
+    }
+    expect(positions.size).toBeGreaterThan(1);
   });
 
   it('skips the query for no cards or a zero count', async () => {
@@ -391,6 +437,185 @@ describe('loadTriviaQuizzes', () => {
     await expect(loadTriviaQuizzes(['card-1'], 3)).resolves.toEqual(new Map());
     expect(log).toHaveBeenCalled();
     log.mockRestore();
+  });
+});
+
+describe('replayable pools', () => {
+  const row = (id: string, difficulty: 'EASY' | 'MEDIUM' | 'HARD' = 'MEDIUM') => ({
+    id,
+    difficulty,
+  });
+
+  it('asks questions the player has not seen before ones they have', () => {
+    const pool = ['1', '2', '3', '4', '5'].map((id) => row(id));
+    const seenAt = new Map([
+      ['1', 300],
+      ['2', 100],
+      ['3', 200],
+    ]);
+    const picked = pickTrivia(pool, 3, seenAt, () => 0.5);
+    expect(
+      picked
+        .map((q) => q.id)
+        .slice(0, 2)
+        .sort(),
+    ).toEqual(['4', '5']);
+    // After the unseen ones, the question seen longest ago comes back first.
+    expect(picked.map((q) => q.id)).toContain('2');
+  });
+
+  it('orders a turn from easiest to hardest', () => {
+    const pool = [row('h', 'HARD'), row('e', 'EASY'), row('m', 'MEDIUM')];
+    expect(pickTrivia(pool, 3, new Map(), () => 0.5).map((q) => q.id)).toEqual(['e', 'm', 'h']);
+  });
+
+  it('gives different picks over repeated plays of the same card', () => {
+    const pool = Array.from({ length: 16 }, (_, i) => row(String(i)));
+    const seenAt = new Map<string, number>();
+    const asked: string[] = [];
+    for (let play = 0; play < 4; play += 1) {
+      for (const q of pickTrivia(pool, 4, seenAt)) {
+        asked.push(q.id);
+        seenAt.set(q.id, play);
+      }
+    }
+    // Four plays of an Ultra Rare's pool never repeat a question.
+    expect(new Set(asked).size).toBe(16);
+  });
+
+  it('reads the pool and the viewer history in parallel, with a count per card', async () => {
+    const stored = (id: string, cardId: string) => ({
+      id,
+      cardId,
+      ...question({ question: `Question ${id}?` }),
+      difficulty: 'MEDIUM' as const,
+    });
+    mock.triviaQuestion.findMany.mockResolvedValue([
+      stored('1', 'legend'),
+      stored('2', 'legend'),
+      stored('3', 'common'),
+      stored('4', 'common'),
+    ]);
+    mock.triviaSeen.findMany.mockResolvedValue([{ questionId: '3', seenAt: new Date(1) }]);
+    const result = await loadTriviaQuizzes(
+      ['legend', 'common'],
+      (cardId) => (cardId === 'legend' ? 2 : 1),
+      () => 0.5,
+      'viewer',
+    );
+    expect(mock.triviaSeen.findMany).toHaveBeenCalledWith({
+      where: { userId: 'viewer', cardId: { in: ['legend', 'common'] } },
+      select: { questionId: true, seenAt: true },
+    });
+    expect(result.get('legend')).toHaveLength(2);
+    expect(result.get('common')!.map((q) => q.id)).toEqual(['trivia-4']);
+  });
+
+  it('skips the history read without a viewer and survives a failed one', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue([]);
+    await loadTriviaQuizzes(['card-1'], 1);
+    expect(mock.triviaSeen.findMany).not.toHaveBeenCalled();
+
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mock.triviaQuestion.findMany.mockResolvedValue([
+      { id: '1', cardId: 'card-1', ...question(), difficulty: 'EASY' as const },
+    ]);
+    mock.triviaSeen.findMany.mockRejectedValue(new Error('relation does not exist'));
+    const result = await loadTriviaQuizzes(['card-1'], 1, Math.random, 'viewer');
+    expect(result.get('card-1')).toHaveLength(1);
+    log.mockRestore();
+  });
+
+  it('records only cached trivia as seen, in one statement, without throwing', async () => {
+    await markTriviaSeen('viewer', [{ id: 'trivia-a' }, { id: 'title-word' }, { id: 'trivia-b' }]);
+    expect(mock.$executeRaw).toHaveBeenCalledOnce();
+    const values = mock.$executeRaw.mock.calls[0]!.slice(1);
+    expect(values).toEqual(['viewer', ['a', 'b']]);
+
+    mock.$executeRaw.mockClear();
+    await markTriviaSeen('viewer', [{ id: 'title-word' }]);
+    await markTriviaSeen(null, [{ id: 'trivia-a' }]);
+    expect(mock.$executeRaw).not.toHaveBeenCalled();
+
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mock.$executeRaw.mockRejectedValue(new Error('down'));
+    await expect(markTriviaSeen('viewer', [{ id: 'trivia-a' }])).resolves.toBeUndefined();
+    log.mockRestore();
+  });
+
+  it('sizes a pool by rarity, capped by the source text, never below one turn', () => {
+    expect(triviaPoolTarget(20, 5, 20_000)).toBe(20);
+    expect(triviaPoolTarget(20, 5, 3_000)).toBe(10);
+    expect(triviaPoolTarget(20, 5, 400)).toBe(5);
+    expect(triviaPoolTarget(5, 1, 200)).toBe(1);
+  });
+
+  it('prefers the full article and caps the text sent to the model', () => {
+    expect(triviaSource({ ...card, article: 'Full article body.' })).toBe('Full article body.');
+    expect(triviaSource({ ...card, article: 'x'.repeat(20_000) })).toHaveLength(12_000);
+    expect(triviaSource({ ...card, article: ' ' })).toBe(card.extract);
+  });
+
+  it('flags a question that repeats an answer or most of a question', () => {
+    const existing = [question()];
+    expect(
+      duplicateQuestionReason(
+        question({ question: 'Name the range Everest belongs to.' }),
+        existing,
+      ),
+    ).toBe('repeats an existing answer');
+    expect(
+      duplicateQuestionReason(
+        question({
+          question: 'Which mountain range contains Mount Everest today?',
+          options: ['Karakoram', 'Andes', 'Alps', 'Rockies'],
+        }),
+        existing,
+      ),
+    ).toBe('repeats an existing question');
+    expect(
+      duplicateQuestionReason(
+        question({
+          question: 'Which country shares the summit with Nepal?',
+          options: ['China', 'India', 'Bhutan', 'Pakistan'],
+        }),
+        existing,
+      ),
+    ).toBeNull();
+  });
+
+  it('generates large pools in batches that know what is already asked', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue([]);
+    mock.triviaQuestion.createMany.mockImplementation(async ({ data }: { data: unknown[] }) => ({
+      count: data.length,
+    }));
+    const topics = 'glacier ridge valley summit river pass lake peak forest canyon delta'.split(
+      ' ',
+    );
+    let made = 0;
+    const llm = {
+      generate: vi.fn(async (_prompt: unknown, count: number) => ({
+        questions: Array.from({ length: count }, () => {
+          const topic = topics[made]!;
+          made += 1;
+          return question({
+            question: `What shaped the ${topic} and its ${topic}side?`,
+            options: [`${topic} one`, `${topic} two`, `${topic} three`, `${topic} four`],
+          });
+        }),
+      })),
+    };
+    const outcome = await generateTriviaForCard({
+      card,
+      perCard: TRIVIA_BATCH_SIZE + 3,
+      client: llm,
+      retry: noSleep,
+    });
+    expect(outcome).toEqual({ status: 'generated', inserted: TRIVIA_BATCH_SIZE + 3, rejected: [] });
+    expect(llm.generate.mock.calls.map(([, count]) => count)).toEqual([TRIVIA_BATCH_SIZE, 3]);
+    const secondPrompt = llm.generate.mock.calls[1]![0] as { user: string };
+    expect(secondPrompt.user).toContain('ALREADY ASKED');
+    expect(secondPrompt.user).toContain('What shaped the glacier and its glacierside?');
   });
 });
 

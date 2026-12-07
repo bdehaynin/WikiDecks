@@ -8,12 +8,16 @@
  *
  *   - **Generation** (`generateTriviaForCard`): called by
  *     `scripts/generate-trivia.ts`. Builds a grounding prompt from the
- *     card's own Wikipedia summary, asks an injected `TriviaLLMClient` for
- *     new questions, strictly validates the response, and upserts only the
- *     shortfall needed to reach the target count (idempotent re-runs).
- *   - **Reads** (`getTriviaQuestions`): called from duel code. Pulls the
- *     cached rows for a card and shuffles a subset - no network call, no
- *     LLM, nothing to retry.
+ *     card's Wikipedia article, asks an injected `TriviaLLMClient` for new
+ *     questions in batches, strictly validates them, drops obvious and
+ *     repeated ones, and stores only the shortfall needed to reach the
+ *     card's pool size (idempotent re-runs). Pools grow with rarity
+ *     (`TRIVIA_POOL_PER_RARITY`) so a card plays differently each time.
+ *   - **Reads** (`loadTriviaQuizzes`): called from duel code. One round trip
+ *     reads a deck's pools and the answering player's history
+ *     (`TriviaSeen`); `pickTrivia` serves unseen questions first, easiest
+ *     to hardest, and `markTriviaSeen` records them. No network call to
+ *     Wikipedia or an LLM, nothing to retry.
  *
  * The LLM call itself is behind the `TriviaLLMClient` interface so this
  * module (and its tests) never import `@anthropic-ai/sdk` directly; the real
@@ -41,6 +45,9 @@ export interface TriviaSourceCard {
   extract: string;
   snippet: string;
   categories: readonly string[];
+  /// Full article plain text, fetched by the generator script only. Gives a
+  /// card enough facts for a pool of distinct questions; never stored.
+  article?: string;
 }
 
 /** One validated question, as it is stored and read back. */
@@ -252,6 +259,38 @@ function obviousOptionsReason(
   return null;
 }
 
+/** A card's stored question, as far as the duplicate check needs it. */
+export type ExistingTriviaQuestion = Pick<
+  ValidatedTriviaQuestion,
+  'question' | 'options' | 'correctIndex'
+>;
+
+function wordSet(text: string): Set<string> {
+  return new Set(significantWords(text));
+}
+
+/**
+ * Why a new question repeats one the card already has, or null: the same
+ * correct answer, or a question sharing most of its words with another.
+ */
+export function duplicateQuestionReason(
+  question: ExistingTriviaQuestion,
+  existing: readonly ExistingTriviaQuestion[],
+): string | null {
+  const answer = normalize(question.options[question.correctIndex] ?? '');
+  const words = wordSet(question.question);
+  for (const other of existing) {
+    if (answer && normalize(other.options[other.correctIndex] ?? '') === answer) {
+      return 'repeats an existing answer';
+    }
+    const otherWords = wordSet(other.question);
+    const shared = [...words].filter((word) => otherWords.has(word)).length;
+    const union = new Set([...words, ...otherWords]).size;
+    if (union > 0 && shared / union >= 0.6) return 'repeats an existing question';
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Prompt
 // ---------------------------------------------------------------------------
@@ -261,9 +300,28 @@ export interface TriviaPrompt {
   user: string;
 }
 
-/** The Wikipedia text questions are drawn from: the lead extract, else the snippet. */
+/** Longest source text sent to the model; the start of an article holds its key facts. */
+export const MAX_TRIVIA_SOURCE_CHARS = 12_000;
+
+/**
+ * The Wikipedia text questions are drawn from: the full article when the
+ * generator fetched it, else the lead extract, else the snippet.
+ */
 export function triviaSource(card: TriviaSourceCard): string {
-  return card.extract.trim() || card.snippet.trim();
+  const text = card.article?.trim() || card.extract.trim() || card.snippet.trim();
+  return text.length > MAX_TRIVIA_SOURCE_CHARS ? text.slice(0, MAX_TRIVIA_SOURCE_CHARS) : text;
+}
+
+/** Roughly one good question per this many characters of source text. */
+const SOURCE_CHARS_PER_QUESTION = 300;
+
+/**
+ * How many questions to keep for a card: its rarity's pool, but no more than
+ * its source text can support, and never fewer than one turn's worth.
+ */
+export function triviaPoolTarget(pool: number, asked: number, sourceLength: number): number {
+  const supported = Math.floor(sourceLength / SOURCE_CHARS_PER_QUESTION);
+  return Math.max(asked, Math.min(pool, supported));
 }
 
 /**
@@ -272,7 +330,11 @@ export function triviaSource(card: TriviaSourceCard): string {
  * options may be invented. Questions should reward knowing the topic, not
  * reading the card's title.
  */
-export function buildTriviaPrompt(card: TriviaSourceCard, count: number): TriviaPrompt {
+export function buildTriviaPrompt(
+  card: TriviaSourceCard,
+  count: number,
+  existing: readonly string[] = [],
+): TriviaPrompt {
   const categories = card.categories.filter((category) => category.trim().length > 0);
 
   const system = [
@@ -306,7 +368,9 @@ export function buildTriviaPrompt(card: TriviaSourceCard, count: number): Trivia
     '    unrelated field, and no two options that overlap or mean the same.',
     '- Label difficulty honestly: EASY for what most people who know the topic',
     '  would know, MEDIUM for what a fan would know, HARD for what only a',
-    '  specialist would know.',
+    '  specialist would know. Spread a batch across all three levels.',
+    '- Never repeat a fact, an answer or a question already asked about this',
+    '  subject. Cover a different part of the article instead.',
   ].join('\n');
 
   const user = [
@@ -316,6 +380,9 @@ export function buildTriviaPrompt(card: TriviaSourceCard, count: number): Trivia
     'ARTICLE TEXT:',
     triviaSource(card),
     '',
+    ...(existing.length
+      ? ['ALREADY ASKED (do not repeat these facts):', ...existing.map((q) => `- ${q}`), '']
+      : []),
     `Write exactly ${count} distinct question(s) about this subject, each on a`,
     'different fact. Each needs exactly 4 options (one correct), a 0-based',
     'correctIndex, a one-to-two sentence explanation citing the article text,',
@@ -459,12 +526,20 @@ export type TriviaGenerationOutcome =
   | { status: 'generated'; inserted: number; rejected: string[] }
   | { status: 'error'; error: string };
 
+/** Most questions asked of the model in one call; larger asks get samey. */
+export const TRIVIA_BATCH_SIZE = 8;
+
 /**
  * Tops a card's cached trivia up to `perCard` questions. Idempotent: cards
  * that already have enough are skipped without calling the LLM, and a
  * partial existing set only asks for the shortfall rather than regenerating
- * everything. Cards with no article text are skipped. Questions that give
- * their answer away are dropped; the next run asks for replacements.
+ * everything. Cards with no article text are skipped.
+ *
+ * The shortfall is asked for in batches of at most `TRIVIA_BATCH_SIZE`, each
+ * told what is already asked so the pool covers different facts. Questions
+ * that give their answer away or repeat another are dropped; the next run
+ * asks for replacements. Each batch is saved as it passes, so an error part
+ * way keeps the earlier batches.
  */
 export async function generateTriviaForCard(options: {
   card: TriviaSourceCard;
@@ -478,37 +553,63 @@ export async function generateTriviaForCard(options: {
   if (target === 0) return { status: 'skipped', existing: 0, target: 0 };
   if (!triviaSource(card)) return { status: 'no_source' };
 
-  const existing = await prisma.triviaQuestion.count({ where: { cardId: card.id } });
-  const shortfall = target - existing;
-  if (shortfall <= 0) return { status: 'skipped', existing, target };
+  const stored = await prisma.triviaQuestion.findMany({
+    where: { cardId: card.id },
+    select: { question: true, options: true, correctIndex: true },
+  });
+  const known: ExistingTriviaQuestion[] = stored.map((row) => ({
+    question: row.question,
+    options: row.options,
+    correctIndex: row.correctIndex,
+  }));
+  const shortfall = target - known.length;
+  if (shortfall <= 0) return { status: 'skipped', existing: known.length, target };
 
+  let inserted = 0;
+  const rejected: string[] = [];
   try {
-    const prompt = buildTriviaPrompt(card, shortfall);
-    const raw = await withRetries(() => client.generate(prompt, shortfall), retry);
-    const rejected: string[] = [];
-    const questions = validateTriviaGeneration(raw, shortfall).filter((question) => {
-      const reason = obviousQuestionReason(question, card.displayTitle);
-      if (reason) rejected.push(`${reason}: ${question.question}`);
-      return !reason;
-    });
-
-    if (dryRun || !questions.length) {
-      return { status: 'generated', inserted: dryRun ? questions.length : 0, rejected };
+    for (let remaining = shortfall; remaining > 0;) {
+      const count = Math.min(TRIVIA_BATCH_SIZE, remaining);
+      remaining -= count;
+      const prompt = buildTriviaPrompt(
+        card,
+        count,
+        known.map((question) => question.question),
+      );
+      const raw = await withRetries(() => client.generate(prompt, count), retry);
+      const accepted: ValidatedTriviaQuestion[] = [];
+      for (const question of validateTriviaGeneration(raw, count)) {
+        const reason =
+          obviousQuestionReason(question, card.displayTitle) ??
+          duplicateQuestionReason(question, known);
+        if (reason) {
+          rejected.push(`${reason}: ${question.question}`);
+        } else {
+          accepted.push(question);
+          known.push(question);
+        }
+      }
+      if (!accepted.length) continue;
+      if (dryRun) {
+        inserted += accepted.length;
+        continue;
+      }
+      const result = await prisma.triviaQuestion.createMany({
+        data: accepted.map((question) => ({
+          cardId: card.id,
+          question: question.question,
+          options: question.options,
+          correctIndex: question.correctIndex,
+          explanation: question.explanation,
+          difficulty: question.difficulty,
+        })),
+      });
+      inserted += result.count;
     }
-
-    const result = await prisma.triviaQuestion.createMany({
-      data: questions.map((question) => ({
-        cardId: card.id,
-        question: question.question,
-        options: question.options,
-        correctIndex: question.correctIndex,
-        explanation: question.explanation,
-        difficulty: question.difficulty,
-      })),
-    });
-    return { status: 'generated', inserted: result.count, rejected };
+    return { status: 'generated', inserted, rejected };
   } catch (error) {
-    return { status: 'error', error: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    return { status: 'error', error: inserted ? `${message} (after saving ${inserted})` : message };
   }
 }
 
@@ -574,48 +675,133 @@ export async function getTriviaQuestions(
 }
 
 /** A cached trivia question in the shape every 4-option battle engine stores. */
-export function toBattleQuestion(record: TriviaQuestionRecord): BattleQuizQuestion {
+export function toBattleQuestion(
+  record: TriviaQuestionRecord,
+  random: () => number = Math.random,
+): BattleQuizQuestion {
+  // Generated answers cluster in the middle positions, so serve the options
+  // in a fresh order; the answer index follows its option.
+  const [a = 0, b = 1, c = 2, d = 3] = shuffle([0, 1, 2, 3] as const, random);
+  const order = [a, b, c, d] as const;
+  const options = record.options;
   return {
     id: `trivia-${record.id}`,
     prompt: record.question,
-    options: record.options,
-    answerIndex: record.correctIndex,
+    options: [options[a], options[b], options[c], options[d]],
+    answerIndex: order.indexOf(record.correctIndex) as BattleQuizQuestion['answerIndex'],
   };
 }
 
+const DIFFICULTY_ORDER: Record<TriviaDifficulty, number> = { EASY: 0, MEDIUM: 1, HARD: 2 };
+
 /**
- * Up to `perCard` cached questions per card, shuffled, in one query. Reads
- * outside any caller transaction on purpose: a failed read (e.g. a database
- * not yet migrated) is logged and returns an empty map, so matches fall back
- * to their built quizzes instead of aborting the caller's transaction.
+ * Chooses `take` questions from a card's pool for one player: questions they
+ * have never seen first (in random order), then the ones they saw longest
+ * ago. The chosen set is asked from easiest to hardest.
+ */
+export function pickTrivia<T extends { id: string; difficulty: TriviaDifficulty }>(
+  pool: readonly T[],
+  take: number,
+  seenAt: ReadonlyMap<string, number> = new Map(),
+  random: () => number = Math.random,
+): T[] {
+  const unseen = shuffle(
+    pool.filter((row) => !seenAt.has(row.id)),
+    random,
+  );
+  const seen = shuffle(
+    pool.filter((row) => seenAt.has(row.id)),
+    random,
+  ).sort((a, b) => (seenAt.get(a.id) ?? 0) - (seenAt.get(b.id) ?? 0));
+  return [...unseen, ...seen]
+    .slice(0, Math.max(0, Math.floor(take)))
+    .sort((a, b) => DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty]);
+}
+
+/**
+ * Up to `perCard` cached questions per card (a number, or a count per card
+ * id so each card's pick is final). With a `viewerId` (the player
+ * who will answer), questions they haven't seen come first; see
+ * `pickTrivia`. The pool and the viewer's history are read in parallel, so
+ * a whole deck costs one round trip.
+ *
+ * Reads outside any caller transaction on purpose: a failed read (e.g. a
+ * database not yet migrated) is logged and returns an empty map, so matches
+ * fall back to their built quizzes instead of aborting the caller's
+ * transaction. A failed history read only loses the unseen preference.
  */
 export async function loadTriviaQuizzes(
   cardIds: readonly string[],
-  perCard: number,
+  perCard: number | ((cardId: string) => number),
   random: () => number = Math.random,
+  viewerId?: string | null,
 ): Promise<Map<string, BattleQuizQuestion[]>> {
-  const ids = [...new Set(cardIds)];
-  const take = Math.max(0, Math.floor(perCard));
+  const takeFor = (cardId: string) =>
+    Math.max(0, Math.floor(typeof perCard === 'number' ? perCard : perCard(cardId)));
+  const ids = [...new Set(cardIds)].filter((cardId) => takeFor(cardId) > 0);
   const quizzes = new Map<string, BattleQuizQuestion[]>();
-  if (!ids.length || take === 0) return quizzes;
+  if (!ids.length) return quizzes;
 
-  let rows: Awaited<ReturnType<typeof prisma.triviaQuestion.findMany>>;
-  try {
-    rows = await prisma.triviaQuestion.findMany({ where: { cardId: { in: ids } } });
-  } catch (error) {
-    console.error('[trivia] cached question read failed; using built quizzes:', error);
-    return quizzes;
-  }
+  const [rows, history] = await Promise.all([
+    prisma.triviaQuestion.findMany({ where: { cardId: { in: ids } } }).catch((error: unknown) => {
+      console.error('[trivia] cached question read failed; using built quizzes:', error);
+      return null;
+    }),
+    viewerId
+      ? prisma.triviaSeen
+          .findMany({
+            where: { userId: viewerId, cardId: { in: ids } },
+            select: { questionId: true, seenAt: true },
+          })
+          .catch((error: unknown) => {
+            console.error('[trivia] seen-question read failed; picking at random:', error);
+            return [];
+          })
+      : Promise.resolve([]),
+  ]);
+  if (!rows) return quizzes;
 
+  const seenAt = new Map(history.map((row) => [row.questionId, row.seenAt.getTime()]));
   const byCard = new Map<string, typeof rows>();
   for (const row of rows) byCard.set(row.cardId, [...(byCard.get(row.cardId) ?? []), row]);
   for (const [cardId, cardRows] of byCard) {
     quizzes.set(
       cardId,
-      shuffle(cardRows, random).slice(0, take).map(toRecord).map(toBattleQuestion),
+      pickTrivia(cardRows, takeFor(cardId), seenAt, random).map((row) =>
+        toBattleQuestion(toRecord(row), random),
+      ),
     );
   }
   return quizzes;
+}
+
+const TRIVIA_ID_PREFIX = 'trivia-';
+
+/**
+ * Records that `viewerId` was just asked these questions, so their next
+ * quizzes prefer others. Takes battle questions as served; built (non-trivia)
+ * questions are ignored. One statement, and never throws: a failed write only
+ * means a question may come round again sooner.
+ */
+export async function markTriviaSeen(
+  viewerId: string | null | undefined,
+  questions: readonly Pick<BattleQuizQuestion, 'id'>[],
+): Promise<void> {
+  const ids = questions
+    .map((question) => question.id)
+    .filter((id) => id.startsWith(TRIVIA_ID_PREFIX))
+    .map((id) => id.slice(TRIVIA_ID_PREFIX.length));
+  if (!viewerId || !ids.length) return;
+  try {
+    await prisma.$executeRaw`
+      INSERT INTO "trivia_seen" ("userId", "questionId", "cardId", "seenAt")
+      SELECT ${viewerId}, q."id", q."cardId", NOW()
+      FROM "trivia_questions" q
+      WHERE q."id" = ANY(${ids}::text[])
+      ON CONFLICT ("userId", "questionId") DO UPDATE SET "seenAt" = EXCLUDED."seenAt"`;
+  } catch (error) {
+    console.error('[trivia] could not record seen questions:', error);
+  }
 }
 
 /** Cached trivia first, then built questions, capped at `count`. */
