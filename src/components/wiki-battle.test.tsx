@@ -136,6 +136,20 @@ describe('battle player experience', () => {
     expect(screen.getByText(state.quizzes.copy![1]!.prompt)).toBeTruthy();
     expect(updateBattle).toHaveBeenCalledTimes(3);
   });
+  it("shows the answer's explanation once it has been answered", async () => {
+    state.quizzes.copy![0]!.explanation = 'Fun fact from the article.';
+    render(<WikiBattleMatch id="battle" />);
+    expect(await screen.findByRole('button', { name: 'Start defending' })).toBeTruthy();
+    expect(screen.queryByText('Fun fact from the article.')).toBeNull();
+    cleanup();
+    state.pending!.answers.push({
+      questionId: state.quizzes.copy![0]!.id,
+      submitted: 1,
+      correctOption: 0,
+    });
+    render(<WikiBattleMatch id="battle" />);
+    expect(await screen.findByText('Fun fact from the article.')).toBeTruthy();
+  });
   it('records a miss once when the clock runs out', async () => {
     state.pending!.openedAt = Date.now() - 21_000;
     vi.mocked(updateBattle).mockImplementation(async () => matchView());

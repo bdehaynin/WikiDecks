@@ -5,7 +5,8 @@ export const PARTY_MIN = 3;
 export const PARTY_MAX = 300;
 export const PARTY_QUESTIONS = 15;
 export const QUESTION_MS = 15_000;
-export const REVEAL_MS = 4_000;
+/** Long enough to read the answer's explanation before the next question. */
+export const REVEAL_MS = 6_000;
 export const BATTLE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 /**
  * Time a defender has for each question once it is on screen. Questions are
@@ -491,7 +492,10 @@ export function publicBattle(state: BattleState) {
           openedAt,
           deadline: openedAt ? openedAt + DEFENSE_QUESTION_MS : null,
           total: quiz.length,
-          questions: shown.map(({ answerIndex: _key, ...q }) => q),
+          // An explanation names the answer: only answered questions carry one.
+          questions: shown.map(({ answerIndex: _key, explanation, ...q }, i) =>
+            i < pending.answers.length && explanation ? { ...q, explanation } : q,
+          ),
         }
       : null,
   };
@@ -520,6 +524,8 @@ export function publicParty(state: PartyState, viewerId: string) {
               id: question.quiz.id,
               prompt: question.quiz.prompt,
               options: question.quiz.options,
+              // Names the answer, so only once the question has closed.
+              explanation: state.phase === 'reveal' ? (question.quiz.explanation ?? null) : null,
             },
           }
         : null,

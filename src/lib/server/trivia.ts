@@ -193,6 +193,11 @@ function containsPhrase(haystack: string, needle: string): boolean {
   return needle.length > 0 && ` ${haystack} `.includes(` ${needle} `);
 }
 
+/** Hard limits; the prompt asks for well under them. */
+export const MAX_QUESTION_WORDS = 32;
+export const MAX_OPTION_WORDS = 10;
+const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+
 /**
  * Why a question would be answerable without knowing the topic, or null.
  * Players see the card title, so a correct answer that repeats a title word
@@ -214,6 +219,12 @@ export function obviousQuestionReason(
   }
   if (containsPhrase(normalize(question.question), answer)) {
     return 'answer appears in the question';
+  }
+  // Duels give 20 seconds per question: it and its options must read fast.
+  if (wordCount(question.question) > MAX_QUESTION_WORDS)
+    return 'question is too long to read in time';
+  if (question.options.some((option) => wordCount(option) > MAX_OPTION_WORDS)) {
+    return 'an option is too long to read in time';
   }
   return obviousOptionsReason(question);
 }
@@ -367,8 +378,14 @@ export function buildTriviaPrompt(
     '- Ask about substance: what the subject is, did, caused or is known for;',
     '  where, when, who, how or why. A person who knows the topic should be able',
     '  to answer, or reason their way to the answer from what they know.',
+    '- Make it fun to answer. Prefer facts that are surprising, memorable or',
+    '  tell a story - the kind a player would want to repeat to a friend - over',
+    '  dry statistics, exact measurements and minor dates.',
     "- Don't ask about the article's wording, about trivial figures only someone",
     '  who just read the text would remember, or about anything ambiguous.',
+    '- Players have 20 seconds per question, so keep it quick to read: one plain',
+    '  sentence of at most 25 words, with no lead-in clauses, and options of a few',
+    '  words each. Vary how questions start; not every one should be "Which".',
     '- Wrong options must be tempting to someone who only half-knows the topic:',
     '  - The same kind of thing as the answer: a year close to the real one for',
     '    a year, a nearby or comparable city for a city, a person from the same',
@@ -403,8 +420,10 @@ export function buildTriviaPrompt(
       : []),
     `Write exactly ${count} distinct question(s) about this subject, each on a`,
     'different fact. Each needs exactly 4 options (one correct), a 0-based',
-    'correctIndex, a one-to-two sentence explanation citing the article text,',
-    'and a difficulty of EASY, MEDIUM or HARD.',
+    'correctIndex, an explanation and a difficulty of EASY, MEDIUM or HARD.',
+    'The explanation is shown to the player right after they answer: in at most',
+    '40 words, confirm the answer and add one related, interesting detail from',
+    "the article that the question didn't mention.",
   ]
     .filter((line) => line !== null)
     .join('\n');
@@ -707,6 +726,7 @@ export function toBattleQuestion(
     prompt: record.question,
     options: [options[a], options[b], options[c], options[d]],
     answerIndex: order.indexOf(record.correctIndex) as BattleQuizQuestion['answerIndex'],
+    explanation: record.explanation,
   };
 }
 

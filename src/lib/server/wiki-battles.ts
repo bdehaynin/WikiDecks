@@ -29,7 +29,12 @@ import {
 } from '@/lib/wiki-battle';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
-import { TACTICAL_QUESTIONS_PER_RARITY, tacticalQuestionsForRarity } from '@/lib/battles';
+import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
+import {
+  TACTICAL_QUESTIONS_PER_RARITY,
+  tacticalQuestionsForRarity,
+  type BattleQuizQuestion,
+} from '@/lib/battles';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 
 type Tx = Prisma.TransactionClient;
@@ -318,6 +323,24 @@ async function ownedCards(
   });
 }
 
+/**
+ * Quizzes are built when both decks lock, often before a card's trivia has
+ * been written (see trivia-on-demand.ts). When the card attacks, a quiz made
+ * only of backup questions is rebuilt from its trivia if that is ready now,
+ * picked against the defender's history.
+ */
+async function refreshQuizForAttack(
+  card: BattleCard,
+  quiz: BattleQuizQuestion[],
+  defenderId: string,
+  random: () => number,
+): Promise<BattleQuizQuestion[]> {
+  if (quiz.some((question) => question.id.startsWith('trivia-'))) return quiz;
+  const count = tacticalQuestionsForRarity(card.rarity);
+  const trivia = (await loadTriviaQuizzes([card.id], count, random, defenderId)).get(card.id);
+  return trivia?.length ? withTrivia(trivia, quiz, count) : quiz;
+}
+
 export type BattleAction =
   | { action: 'read' | 'accept' | 'withdraw_invite' | 'decline' | 'forfeit' }
   | { action: 'submit_deck'; cardIds: string[] }
@@ -414,11 +437,14 @@ export async function battleAction(
               articleQuiz(card, random, count),
               count,
             );
+            // One question per article sentence keeps answers from leaking,
+            // so a very short summary can give none. Its trivia is written
+            // from the full article in the background, so it can be tried
+            // again shortly.
+            if (!quiz.length) requestTriviaFor([card.id]);
             requireRule(
-              // One question per article sentence keeps answers from leaking,
-              // so short summaries may give fewer than the rarity asks for.
               quiz.length >= 1,
-              `“${card.title}” does not have enough article text for a quiz. Choose another card.`,
+              `“${card.title}” has no quiz questions yet. They are being written from its article: try again in a minute, or choose another card.`,
             );
           }
           me.deck = deck;
@@ -469,6 +495,12 @@ export async function battleAction(
             answers: [],
             openedAt: null,
           };
+          state.quizzes[input.cardId] = await refreshQuizForAttack(
+            me.deck.find((c) => c.copyId === input.cardId)!,
+            state.quizzes[input.cardId] ?? [],
+            other.id,
+            random,
+          );
           await markTriviaSeen(other.id, state.quizzes[input.cardId] ?? []);
         } else if (input.action === 'open_question') {
           const pending = state.pending;

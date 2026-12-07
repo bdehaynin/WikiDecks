@@ -17,6 +17,8 @@ import { getCachedQuiz } from '@/lib/server/battles';
 import { publicBattleQuiz, tacticalQuestionsForRarity } from '@/lib/battles';
 
 export const runtime = 'nodejs';
+/** Room for on-demand trivia generation, which runs after the response. */
+export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {

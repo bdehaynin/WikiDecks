@@ -432,6 +432,11 @@ function DefenseQuiz({
   const shown = open ? answeredCount : answeredCount - 1;
   const question = shown >= 0 ? pending.questions[shown] : undefined;
   const answered = question ? pending.answers.find((a) => a.questionId === question.id) : undefined;
+  // Only answered questions carry one; it names the answer.
+  const explanation =
+    question && 'explanation' in question
+      ? (question.explanation as string | undefined)
+      : undefined;
   const seconds = useSecondsLeft(open ? pending.deadline : null, view.serverTime);
   const limit = Math.round(DEFENSE_QUESTION_MS / 1000);
   // When the clock runs out, record the miss once; the server would too.
@@ -501,6 +506,9 @@ function DefenseQuiz({
               ? 'Time’s up — this question counts as a miss.'
               : 'Incorrect — this answer increases the damage.'}
         </p>
+      ) : null}
+      {answered && explanation ? (
+        <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-300">{explanation}</p>
       ) : null}
       {defending && !open ? (
         <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
