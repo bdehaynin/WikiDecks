@@ -17,6 +17,8 @@ import {
   publicBattle,
   publicParty,
   QUESTION_MS,
+  TIMED_OUT,
+  expireDefense,
   resolveDefense,
   type BattleCard,
   type BattleState,
@@ -319,7 +321,7 @@ async function ownedCards(
 export type BattleAction =
   | { action: 'read' | 'accept' | 'withdraw_invite' | 'decline' | 'forfeit' }
   | { action: 'submit_deck'; cardIds: string[] }
-  | { action: 'submit_attack'; cardId: string }
+  | { action: 'submit_attack' | 'open_question'; cardId: string }
   | { action: 'submit_single_answer'; cardId: string; questionId: string; answer: number };
 
 export async function battleAction(
@@ -342,7 +344,18 @@ export async function battleAction(
       let status = battle.status;
       let changed = false;
       let pay = false;
-      if (battle.expiresAt.getTime() <= Date.now() && liveBattle.includes(status)) {
+      const now = Date.now();
+      const expired = battle.expiresAt.getTime() <= now && liveBattle.includes(status);
+      if (!expired && status === 'active') {
+        // A question left open past its clock counts as a wrong answer.
+        const timeout = expireDefense(state, now);
+        changed ||= timeout.changed;
+        if (timeout.ended) {
+          status = 'completed';
+          pay = true;
+        }
+      }
+      if (expired) {
         status = 'cancelled';
         state.quizzes = {};
         state.pending = null;
@@ -402,7 +415,9 @@ export async function battleAction(
               count,
             );
             requireRule(
-              quiz.length >= Math.min(2, count),
+              // One question per article sentence keeps answers from leaking,
+              // so short summaries may give fewer than the rarity asks for.
+              quiz.length >= 1,
               `“${card.title}” does not have enough article text for a quiz. Choose another card.`,
             );
           }
@@ -448,8 +463,22 @@ export async function battleAction(
             me.deck.some((c) => c.copyId === input.cardId) && !me.used.includes(input.cardId),
             'Choose an unused card in your deck.',
           );
-          state.pending = { cardId: input.cardId, attackerId: viewerId, answers: [] };
+          state.pending = {
+            cardId: input.cardId,
+            attackerId: viewerId,
+            answers: [],
+            openedAt: null,
+          };
           await markTriviaSeen(other.id, state.quizzes[input.cardId] ?? []);
+        } else if (input.action === 'open_question') {
+          const pending = state.pending;
+          requireRule(
+            status === 'active' && pending && pending.attackerId !== viewerId,
+            'There is no attack for you to defend.',
+          );
+          requireRule(pending.cardId === input.cardId, 'This attack has already ended.');
+          // Opening twice keeps the first clock: reloading never buys time.
+          pending.openedAt ??= now;
         } else if (input.action === 'submit_single_answer') {
           const pending = state.pending;
           requireRule(
@@ -462,9 +491,10 @@ export async function battleAction(
           if (!existing) {
             const q = quiz[pending.answers.length];
             requireRule(q && q.id === input.questionId, 'Answer the current question.');
+            requireRule(pending.openedAt, 'Open the question first.');
             requireRule(
               Number.isInteger(input.answer) &&
-                input.answer >= 0 &&
+                input.answer >= TIMED_OUT &&
                 input.answer < q.options.length,
               'Invalid answer.',
               400,
@@ -474,6 +504,7 @@ export async function battleAction(
               submitted: input.answer,
               correctOption: q.answerIndex,
             });
+            pending.openedAt = null;
             if (resolveDefense(state)) {
               status = 'completed';
               pay = true;
@@ -531,6 +562,7 @@ export async function battleAction(
         status,
         expiresAt: battle.expiresAt.toISOString(),
         headToHead: wins as [number, number],
+        serverTime: now,
       };
     },
     { timeout: 15_000 },

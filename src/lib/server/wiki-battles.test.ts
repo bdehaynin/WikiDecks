@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { articleQuiz, type BattleCard, type BattleState, type PartyState } from '@/lib/wiki-battle';
+import {
+  articleQuiz,
+  DEFENSE_GRACE_MS,
+  DEFENSE_QUESTION_MS,
+  TIMED_OUT,
+  type BattleCard,
+  type BattleState,
+  type PartyState,
+} from '@/lib/wiki-battle';
 import { battleAction, challengeFriend, createParty, partyAction } from '@/lib/server/wiki-battles';
 import { prisma } from '@/lib/prisma';
 import { loadTriviaQuizzes, markTriviaSeen } from '@/lib/server/trivia';
@@ -334,12 +342,59 @@ describe('battle persistence and permissions', () => {
       answer: q.answerIndex,
     };
     await expect(battleAction('match', 'a', answer)).rejects.toThrow('defend');
+    await expect(battleAction('match', 'b', answer)).rejects.toThrow('Open the question');
+    await expect(
+      battleAction('match', 'a', { action: 'open_question', cardId: 'c1' }),
+    ).rejects.toThrow('defend');
+    const opened = await battleAction('match', 'b', { action: 'open_question', cardId: 'c1' });
+    expect(opened.pending!.questions.map((question) => question.id)).toEqual([q.id]);
     const first = await battleAction('match', 'b', answer);
     const second = await battleAction('match', 'b', { ...answer, answer: (q.answerIndex + 1) % 4 });
     expect(second.pending!.answers).toEqual(first.pending!.answers);
     expect(second.pending!.answers).toHaveLength(1);
     expect(second.pending!.answers[0]!.correctOption).toBe(q.answerIndex);
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('keeps the first clock when a question is reopened and counts late answers as misses', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000_000);
+      battle.status = 'active';
+      battle.state.players[0].deck = [card];
+      for (const player of battle.state.players) {
+        player.hp = 10000;
+        player.maxHp = 10000;
+      }
+      battle.state.turnUserId = 'a';
+      battle.state.quizzes.c1 = [cachedQuestion('one'), cachedQuestion('two')];
+      await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
+      await battleAction('match', 'b', { action: 'open_question', cardId: 'c1' });
+      vi.setSystemTime(1_015_000);
+      const reopened = await battleAction('match', 'b', { action: 'open_question', cardId: 'c1' });
+      expect(reopened.pending!.openedAt).toBe(1_000_000);
+      expect(reopened.serverTime).toBe(1_015_000);
+      // Past the clock and its grace, the right answer no longer counts.
+      vi.setSystemTime(1_000_000 + DEFENSE_QUESTION_MS + DEFENSE_GRACE_MS + 1);
+      const late = await battleAction('match', 'b', {
+        action: 'submit_single_answer',
+        cardId: 'c1',
+        questionId: 'trivia-one',
+        answer: 0,
+      });
+      expect(late.pending!.answers).toEqual([
+        { questionId: 'trivia-one', submitted: TIMED_OUT, correctOption: 0 },
+      ]);
+      expect(late.pending!.openedAt).toBeNull();
+      // An abandoned question resolves on the next read, whoever reads it.
+      await battleAction('match', 'b', { action: 'open_question', cardId: 'c1' });
+      vi.setSystemTime(1_100_000);
+      const read = await battleAction('match', 'a', { action: 'read' });
+      expect(read.pending).toBeNull();
+      expect(read.history[0]).toMatchObject({ correct: 0, total: 2, damage: card.atk });
+      expect(read.turnUserId).toBe('b');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('settles a forfeit once, pays 50/10, and releases locked cards', async () => {
     battle.status = 'deck_selection';
