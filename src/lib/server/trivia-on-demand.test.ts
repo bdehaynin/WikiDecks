@@ -8,6 +8,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     $queryRaw: vi.fn(),
     card: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    triviaQuestion: { count: vi.fn() },
   },
 }));
 vi.mock('@/lib/wikipedia', () => ({ getArticlePlainText: vi.fn() }));
@@ -25,6 +26,7 @@ import {
   generateClaimedTrivia,
   requestTriviaFor,
   TRIVIA_NO_SOURCE_RETRY_MS,
+  TRIVIA_SHORT_RETRY_MS,
 } from '@/lib/server/trivia-on-demand';
 
 const queryRaw = vi.mocked(prisma.$queryRaw);
@@ -47,13 +49,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('claimCardsForTrivia', () => {
-  it('claims unclaimed cards without trivia in one update, deduplicating ids', async () => {
+  it('claims unclaimed cards below their rarity pool in one update, deduplicating ids', async () => {
     queryRaw.mockResolvedValueOnce([{ started: 0n }] as never);
     queryRaw.mockResolvedValueOnce([{ id: 'a' }, { id: 'b' }] as never);
     expect(await claimCardsForTrivia(['a', 'b', 'a', ''])).toEqual(['a', 'b']);
     const update = queryRaw.mock.calls[1]!;
-    expect(update.join(' ')).toContain('NOT EXISTS');
-    expect(update.slice(1)).toContainEqual(['a', 'b']);
+    expect(update.join(' ')).toContain('< p.pool');
+    const values = update.slice(1);
+    expect(values).toContainEqual(['a', 'b']);
+    // Each rarity is paired with its pool size (5 for Common, 20 for Legendary).
+    const rarities = values.find((v) => Array.isArray(v) && v.includes('LEGENDARY')) as string[];
+    const pools = values[values.indexOf(rarities) + 1] as number[];
+    expect(pools[rarities.indexOf('COMMON')]).toBe(5);
+    expect(pools[rarities.indexOf('LEGENDARY')]).toBe(20);
     expect(prisma.card.updateMany).not.toHaveBeenCalled();
   });
   it('stops at the daily budget and releases claims past it', async () => {
@@ -61,6 +69,8 @@ describe('claimCardsForTrivia', () => {
     queryRaw.mockResolvedValueOnce([{ started: 5n }] as never);
     expect(await claimCardsForTrivia(['a'])).toEqual([]);
     expect(queryRaw).toHaveBeenCalledOnce();
+    // Cards written for today count even once their claim has moved on.
+    expect(queryRaw.mock.calls[0]!.join(' ')).toContain('"createdAt" >');
 
     queryRaw.mockResolvedValueOnce([{ started: 4n }] as never);
     queryRaw.mockResolvedValueOnce([{ id: 'a' }, { id: 'b' }, { id: 'c' }] as never);
@@ -85,6 +95,7 @@ describe('generateClaimedTrivia', () => {
       inserted: 1,
       rejected: [],
     });
+    vi.mocked(prisma.triviaQuestion.count).mockResolvedValue(20);
     const outcomes = await generateClaimedTrivia(['a', 'b'], { generate: vi.fn() });
     expect(outcomes.get('a')).toMatchObject({ status: 'generated' });
     const asked = vi
@@ -121,6 +132,36 @@ describe('generateClaimedTrivia', () => {
     expect(errors).toHaveBeenCalledTimes(2);
     errors.mockRestore();
   });
+  it('spaces the next top-up by how full the pool ended', async () => {
+    vi.mocked(prisma.card.findMany).mockResolvedValue([
+      row('full'),
+      row('short'),
+      row('done'),
+    ] as never);
+    vi.mocked(getArticlePlainText).mockResolvedValue(body(12_000));
+    vi.mocked(generateTriviaForCard).mockImplementation(async ({ card }) =>
+      card.id === 'done'
+        ? { status: 'skipped', existing: 20, target: 20 }
+        : { status: 'generated', inserted: 4, rejected: ['too long'] },
+    );
+    vi.mocked(prisma.triviaQuestion.count).mockImplementation((async (args: {
+      where: { cardId: string };
+    }) => (args.where.cardId === 'full' ? 20 : 17)) as never);
+    const before = Date.now();
+    await generateClaimedTrivia(['full', 'short', 'done'], { generate: vi.fn() });
+    const waits = new Map(
+      vi
+        .mocked(prisma.card.update)
+        .mock.calls.map(([args]) => [
+          args.where.id,
+          (args.data.triviaRequestedAt as Date).getTime() - before,
+        ]),
+    );
+    expect(waits.get('full')).toBeGreaterThanOrEqual(TRIVIA_NO_SOURCE_RETRY_MS);
+    expect(waits.get('done')).toBeGreaterThanOrEqual(TRIVIA_NO_SOURCE_RETRY_MS);
+    expect(waits.get('short')).toBeGreaterThanOrEqual(TRIVIA_SHORT_RETRY_MS);
+    expect(waits.get('short')).toBeLessThan(TRIVIA_NO_SOURCE_RETRY_MS);
+  });
 });
 
 describe('requestTriviaFor', () => {
@@ -134,6 +175,7 @@ describe('requestTriviaFor', () => {
       inserted: 8,
       rejected: [],
     });
+    vi.mocked(prisma.triviaQuestion.count).mockResolvedValue(8);
     requestTriviaFor(['a', 'b']);
     expect(after).toHaveBeenCalledOnce();
     expect(generateTriviaForCard).not.toHaveBeenCalled();

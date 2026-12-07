@@ -87,8 +87,9 @@ export async function getCachedQuiz(
 ): Promise<BattleQuizQuestion[]> {
   const trivia = (await loadTriviaQuizzes([card.id], count, random, viewerId)).get(card.id);
   if ((trivia?.length ?? 0) >= count) return withTrivia(trivia, [], count);
-  // No trivia yet: write it for next time; this quiz uses the built fallback.
-  if (!trivia?.length) requestTriviaFor([card.id]);
+  // Not enough trivia yet: top the pool up for next time; this quiz mixes in
+  // the built fallback.
+  requestTriviaFor([card.id]);
 
   const key = `${card.id}:${count}`;
   const cached = quizCache.get(key);
