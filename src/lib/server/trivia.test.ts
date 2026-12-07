@@ -19,6 +19,7 @@ import {
   gradeTriviaAnswers,
   loadTriviaQuizzes,
   obviousQuestionReason,
+  toBattleQuestion,
   withTrivia,
   publicTriviaQuestion,
   TriviaValidationError,
@@ -369,14 +370,35 @@ describe('loadTriviaQuizzes', () => {
     });
     expect(result.get('card-1')).toHaveLength(2);
     expect(result.has('card-3')).toBe(false);
+    // random() = 0 rotates [A, B, C, D] to [B, C, D, A]; the answer follows.
     expect(result.get('card-2')).toEqual([
       {
         id: 'trivia-4',
         prompt: question().question,
-        options: question().options,
-        answerIndex: 3,
+        options: ['Andes', 'Alps', 'Rockies', 'Himalayas'],
+        answerIndex: 2,
       },
     ]);
+  });
+
+  it('serves options in a fresh order that keeps the answer correct', () => {
+    const record = {
+      id: 'q',
+      cardId: 'card-1',
+      question: 'Which range?',
+      options: ['Himalayas', 'Andes', 'Alps', 'Rockies'] as [string, string, string, string],
+      correctIndex: 1 as const,
+      explanation: 'Because the article says so.',
+      difficulty: 'MEDIUM' as const,
+    };
+    const positions = new Set<number>();
+    for (const seed of [0, 0.3, 0.6, 0.99]) {
+      const served = toBattleQuestion(record, () => seed);
+      expect([...served.options].sort()).toEqual([...record.options].sort());
+      expect(served.options[served.answerIndex]).toBe('Andes');
+      positions.add(served.answerIndex);
+    }
+    expect(positions.size).toBeGreaterThan(1);
   });
 
   it('skips the query for no cards or a zero count', async () => {

@@ -574,12 +574,20 @@ export async function getTriviaQuestions(
 }
 
 /** A cached trivia question in the shape every 4-option battle engine stores. */
-export function toBattleQuestion(record: TriviaQuestionRecord): BattleQuizQuestion {
+export function toBattleQuestion(
+  record: TriviaQuestionRecord,
+  random: () => number = Math.random,
+): BattleQuizQuestion {
+  // Generated answers cluster in the middle positions, so serve the options
+  // in a fresh order; the answer index follows its option.
+  const [a = 0, b = 1, c = 2, d = 3] = shuffle([0, 1, 2, 3] as const, random);
+  const order = [a, b, c, d] as const;
+  const options = record.options;
   return {
     id: `trivia-${record.id}`,
     prompt: record.question,
-    options: record.options,
-    answerIndex: record.correctIndex,
+    options: [options[a], options[b], options[c], options[d]],
+    answerIndex: order.indexOf(record.correctIndex) as BattleQuizQuestion['answerIndex'],
   };
 }
 
@@ -612,7 +620,9 @@ export async function loadTriviaQuizzes(
   for (const [cardId, cardRows] of byCard) {
     quizzes.set(
       cardId,
-      shuffle(cardRows, random).slice(0, take).map(toRecord).map(toBattleQuestion),
+      shuffle(cardRows, random)
+        .slice(0, take)
+        .map((row) => toBattleQuestion(toRecord(row), random)),
     );
   }
   return quizzes;
