@@ -1,9 +1,12 @@
 import { battleHttp, battleActionSchema } from '@/lib/server/wiki-battle-http';
 import { battleAction } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
+import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+/** Room for on-demand trivia generation, which runs after the response. */
+export const maxDuration = 300;
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Context) {
   return battleHttp(async (userId) =>
@@ -15,6 +18,11 @@ export async function PATCH(request: Request, context: Context) {
     const input = battleActionSchema.parse(await request.json());
     const view = await battleAction((await context.params).id, userId, input);
     const other = view.players.find((p) => p.id !== userId)!;
+    // A locked deck's cards get their trivia written now, so it is ready
+    // by the time they attack.
+    if (input.action === 'submit_deck') {
+      requestTriviaFor(view.players.find((p) => p.id === userId)!.deck.map((card) => card.id));
+    }
     if (
       input.action === 'accept' ||
       input.action === 'submit_attack' ||

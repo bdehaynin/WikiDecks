@@ -57,6 +57,7 @@ function matchView() {
     status: 'active',
     expiresAt: new Date(Date.now() + 3600000).toISOString(),
     headToHead: [0, 0] as [number, number],
+    serverTime: Date.now(),
   };
 }
 function partyView() {
@@ -96,30 +97,72 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('battle player experience', () => {
-  it('submits a defense on first click and reveals it without a submit-all step', async () => {
+  it('shows each question only once it is opened, saves the first click, and offers the next', async () => {
     vi.mocked(updateBattle).mockImplementation(async (_id, action) => {
-      if (action.action === 'submit_single_answer')
+      if (action.action === 'open_question') state.pending!.openedAt ??= Date.now();
+      if (action.action === 'submit_single_answer') {
         state.pending!.answers.push({
           questionId: action.questionId,
           submitted: action.answer,
-          correctOption: state.quizzes.copy![0]!.answerIndex,
+          correctOption: state.quizzes.copy![state.pending!.answers.length]!.answerIndex,
         });
+        state.pending!.openedAt = null;
+      }
       return matchView();
     });
     render(<WikiBattleMatch id="battle" />);
-    const option = state.quizzes.copy![0]!.options[0];
-    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`A.*${option}`) }));
+    const first = state.quizzes.copy![0]!;
+    fireEvent.click(await screen.findByRole('button', { name: 'Start defending' }));
+    expect(screen.queryByText(first.prompt)).toBeNull();
+    await waitFor(() =>
+      expect(updateBattle).toHaveBeenCalledWith('battle', {
+        action: 'open_question',
+        cardId: 'copy',
+      }),
+    );
+    expect(await screen.findByText(first.prompt)).toBeTruthy();
+    expect(screen.getByRole('timer').textContent).toBe('20s');
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`A.*${first.options[0]}`) }));
+    await waitFor(() =>
+      expect(updateBattle).toHaveBeenCalledWith('battle', {
+        action: 'submit_single_answer',
+        cardId: 'copy',
+        questionId: first.id,
+        answer: 0,
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Next question' }));
+    expect(await screen.findByText('Question 2/3')).toBeTruthy();
+    expect(screen.getByText(state.quizzes.copy![1]!.prompt)).toBeTruthy();
+    expect(updateBattle).toHaveBeenCalledTimes(3);
+  });
+  it("shows the answer's explanation once it has been answered", async () => {
+    state.quizzes.copy![0]!.explanation = 'Fun fact from the article.';
+    render(<WikiBattleMatch id="battle" />);
+    expect(await screen.findByRole('button', { name: 'Start defending' })).toBeTruthy();
+    expect(screen.queryByText('Fun fact from the article.')).toBeNull();
+    cleanup();
+    state.pending!.answers.push({
+      questionId: state.quizzes.copy![0]!.id,
+      submitted: 1,
+      correctOption: 0,
+    });
+    render(<WikiBattleMatch id="battle" />);
+    expect(await screen.findByText('Fun fact from the article.')).toBeTruthy();
+  });
+  it('records a miss once when the clock runs out', async () => {
+    state.pending!.openedAt = Date.now() - 21_000;
+    vi.mocked(updateBattle).mockImplementation(async () => matchView());
+    render(<WikiBattleMatch id="battle" />);
     await waitFor(() =>
       expect(updateBattle).toHaveBeenCalledWith('battle', {
         action: 'submit_single_answer',
         cardId: 'copy',
         questionId: state.quizzes.copy![0]!.id,
-        answer: 0,
+        answer: -1,
       }),
     );
-    expect(await screen.findByRole('button', { name: 'Next question' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
-    expect(screen.getByText('Question 2/3')).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 300));
     expect(updateBattle).toHaveBeenCalledTimes(1);
   });
   it('restores a saved defense on reload and prevents an attacker answering their own quiz', async () => {
@@ -129,17 +172,20 @@ describe('battle player experience', () => {
       correctOption: 0,
     });
     render(<WikiBattleMatch id="battle" />);
-    expect(await screen.findByText('Question 2/3')).toBeTruthy();
+    expect(await screen.findByText('Question 1/3')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Next question' })).toBeTruthy();
     cleanup();
     state.pending!.attackerId = 'b';
+    state.pending!.openedAt = Date.now();
     state.players[1].deck = [card];
     render(<WikiBattleMatch id="battle" />);
     expect(await screen.findByText('Live: Alpha is answering')).toBeTruthy();
     expect(
       screen
-        .getByRole('button', { name: new RegExp(`A.*${state.quizzes.copy![0]!.options[0]}`) })
+        .getByRole('button', { name: new RegExp(`A.*${state.quizzes.copy![1]!.options[0]}`) })
         .hasAttribute('disabled'),
     ).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Next question' })).toBeNull();
     expect(updateBattle).not.toHaveBeenCalled();
   });
   it('saves one group choice immediately and disables replacing a persisted choice', async () => {

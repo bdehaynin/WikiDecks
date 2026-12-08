@@ -227,6 +227,10 @@ model Card {
   statsSourceIndexId String?  @map("stats_source_index_id") @db.VarChar(32)
   atk                Int      @default(10)
   def                Int      @default(10)
+  /// When a duel last asked for this card's trivia to be generated: claims
+  /// the card so concurrent requests generate it once, and spaces retries.
+  /// Set in the future when the article has no body to write questions from.
+  triviaRequestedAt DateTime? @map("trivia_requested_at")
   /// 30-day pageview total at the time the card was generated.
   pageviews          Int      @default(0)
   /// Category names, `Category:` prefix stripped.
@@ -267,6 +271,7 @@ model Card {
   firstPulledByUserId String?
   firstPulledAt   DateTime?
   packDrawSlot    PackDrawSlot?
+  triviaQuestions TriviaQuestion[]
 
   @@index([rarity])
   @@index([atk])
@@ -321,6 +326,52 @@ model ThemedPackSourceCount {
 
   @@id([version, snapshotId, packSlug, rarity])
   @@map("themed_pack_source_counts")
+}
+
+enum TriviaDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+/// A pre-generated multiple-choice trivia question for a card, grounded in
+/// its Wikipedia summary. Generated offline by `scripts/generate-trivia.ts`
+/// and read by live duels (`lib/server/trivia.ts`) so matches never call an
+/// LLM on the fly.
+model TriviaQuestion {
+  id            String           @id @default(cuid())
+  cardId        String
+  question      String
+  /// Exactly four answer choices; `correctIndex` points into this array.
+  options       String[]
+  correctIndex  Int
+  /// Shown after answering; grounds the correct choice in the source text.
+  explanation   String
+  difficulty    TriviaDifficulty @default(MEDIUM)
+  createdAt     DateTime         @default(now())
+
+  card   Card         @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  seenBy TriviaSeen[]
+
+  @@index([cardId])
+  @@map("trivia_questions")
+}
+
+/// When a player was last asked a cached trivia question, so a card's next
+/// quiz for them prefers questions they haven't seen. `userId` is a plain
+/// string with no foreign key; `cardId` is copied from the question so the
+/// read for a deck runs in parallel with the pool read.
+model TriviaSeen {
+  userId     String
+  questionId String
+  cardId     String
+  seenAt     DateTime @default(now())
+
+  question TriviaQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, questionId])
+  @@index([userId, cardId])
+  @@map("trivia_seen")
 }
 
 /// Dense, random-rank slots per rarity. Database triggers maintain these

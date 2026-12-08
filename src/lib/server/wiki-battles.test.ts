@@ -1,9 +1,41 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { articleQuiz, type BattleCard, type BattleState, type PartyState } from '@/lib/wiki-battle';
+import {
+  articleQuiz,
+  DEFENSE_GRACE_MS,
+  DEFENSE_QUESTION_MS,
+  TIMED_OUT,
+  type BattleCard,
+  type BattleState,
+  type PartyState,
+} from '@/lib/wiki-battle';
 import { battleAction, challengeFriend, createParty, partyAction } from '@/lib/server/wiki-battles';
 import { prisma } from '@/lib/prisma';
+import { loadTriviaQuizzes, markTriviaSeen } from '@/lib/server/trivia';
+import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
+import type * as TriviaModule from '@/lib/server/trivia';
+import type { BattleQuizQuestion } from '@/lib/battles';
+
+const cachedQuestion = (id: string): BattleQuizQuestion => ({
+  id: `trivia-${id}`,
+  prompt: `Cached question ${id}?`,
+  options: ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
+  answerIndex: 0,
+});
+const mockTrivia = (entries: Record<string, BattleQuizQuestion[]>) =>
+  vi
+    .mocked(loadTriviaQuizzes)
+    .mockImplementation(
+      async (ids) =>
+        new Map(ids.filter((id) => entries[id]).map((id) => [id, entries[id]!] as const)),
+    );
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/trivia-on-demand', () => ({ requestTriviaFor: vi.fn() }));
+vi.mock('@/lib/server/trivia', async (importOriginal) => ({
+  ...(await importOriginal<typeof TriviaModule>()),
+  loadTriviaQuizzes: vi.fn(async () => new Map()),
+  markTriviaSeen: vi.fn(async () => {}),
+}));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     $transaction: vi.fn(),
@@ -126,6 +158,7 @@ function fakeTx() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockTrivia({});
   battle = {
     id: 'match',
     challengerId: 'a',
@@ -200,6 +233,89 @@ describe('battle persistence and permissions', () => {
       battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
     ).rejects.toThrow('already locked');
   });
+  it('asks cached trivia first and fills the rest from the article', async () => {
+    mockTrivia({ a1: [cachedQuestion('1')], b2: [cachedQuestion('3'), cachedQuestion('4')] });
+    battle.status = 'deck_selection';
+    await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    await battleAction('match', 'b', { action: 'submit_deck', cardIds: ['b1', 'b2', 'b3'] });
+    const ids = (copyId: string) => battle.state.quizzes[copyId]!.map((q) => q.id);
+    expect(ids('a1')).toEqual(['trivia-1', expect.stringMatching(/^article-/)]);
+    expect(ids('b2')).toEqual(['trivia-3', 'trivia-4']);
+    expect(ids('a2').every((id) => id.startsWith('article-'))).toBe(true);
+  });
+  it('asks more questions for rarer cards, up to five for Legendary', async () => {
+    const rarities: Record<string, BattleCard['rarity']> = {
+      a1: 'LEGENDARY',
+      a2: 'COMMON',
+      a3: 'SUPER_RARE',
+    };
+    const base = tx.userCard.findMany.getMockImplementation()!;
+    tx.userCard.findMany.mockImplementation((async (args: { where: { id: { in: string[] } } }) =>
+      ((await base(args)) as Array<{ id: string; card: { rarity: BattleCard['rarity'] } }>).map(
+        (row) => ({
+          ...row,
+          card: { ...row.card, rarity: rarities[row.id] ?? row.card.rarity },
+        }),
+      )) as never);
+    mockTrivia({
+      a1: ['1', '2', '3', '4', '5', '6'].map((id) => cachedQuestion(id)),
+      a2: [cachedQuestion('7'), cachedQuestion('8')],
+    });
+    battle.status = 'deck_selection';
+    await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    await battleAction('match', 'b', { action: 'submit_deck', cardIds: ['b1', 'b2', 'b3'] });
+    // Each deck is picked for the opponent who answers it, with its own counts.
+    const deckA = vi
+      .mocked(loadTriviaQuizzes)
+      .mock.calls.find(([ids, , , viewer]) => viewer === 'b' && ids.includes('a1'));
+    expect(deckA).toBeDefined();
+    const perCard = deckA![1];
+    expect(typeof perCard === 'function' ? perCard('a1') : perCard).toBe(5);
+    expect(typeof perCard === 'function' ? perCard('a2') : perCard).toBe(1);
+    const quiz = (copyId: string) => battle.state.quizzes[copyId]!;
+    expect(quiz('a1')).toHaveLength(5);
+    expect(quiz('a1').every((q) => q.id.startsWith('trivia-'))).toBe(true);
+    expect(quiz('a2').map((q) => q.id)).toEqual(['trivia-7']);
+    expect(quiz('a3').length).toBeLessThanOrEqual(3);
+  });
+  it('accepts a card without article text when it has enough cached trivia', async () => {
+    battle.status = 'deck_selection';
+    tx.userCard.findMany.mockImplementation((async ({
+      where,
+    }: {
+      where: { id: { in: string[] } };
+    }) =>
+      where.id.in.map((id) => ({
+        id,
+        userId: 'a',
+        inAuction: false,
+        card: {
+          id,
+          displayTitle: card.title,
+          wikiTitle: card.title,
+          imageUrl: null,
+          customImageUrl: null,
+          rarity: card.rarity,
+          atk: card.atk,
+          def: card.def,
+          snippet: '',
+          extract: '',
+        },
+      }))) as never);
+    await expect(
+      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
+    ).rejects.toThrow('no quiz questions yet');
+    // The rejected cards get their trivia written for the next try.
+    expect(requestTriviaFor).toHaveBeenCalledWith(['a1']);
+    mockTrivia(
+      Object.fromEntries(
+        ['a1', 'a2', 'a3'].map((id) => [id, [cachedQuestion(`${id}x`), cachedQuestion(`${id}y`)]]),
+      ),
+    );
+    await expect(
+      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
+    ).resolves.toBeDefined();
+  });
   it('rejects duplicate decks, wrong ownership, and auctioned cards', async () => {
     battle.status = 'deck_selection';
     await expect(
@@ -220,6 +336,8 @@ describe('battle persistence and permissions', () => {
     battle.state.turnUserId = 'a';
     battle.state.quizzes.c1 = articleQuiz(card, () => 0.5);
     await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
+    // The defender is the one asked, so their history records the questions.
+    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1);
     const q = battle.state.quizzes.c1![0]!;
     const answer = {
       action: 'submit_single_answer' as const,
@@ -228,12 +346,83 @@ describe('battle persistence and permissions', () => {
       answer: q.answerIndex,
     };
     await expect(battleAction('match', 'a', answer)).rejects.toThrow('defend');
+    await expect(battleAction('match', 'b', answer)).rejects.toThrow('Open the question');
+    await expect(
+      battleAction('match', 'a', { action: 'open_question', cardId: 'c1' }),
+    ).rejects.toThrow('defend');
+    const opened = await battleAction('match', 'b', { action: 'open_question', cardId: 'c1' });
+    expect(opened.pending!.questions.map((question) => question.id)).toEqual([q.id]);
     const first = await battleAction('match', 'b', answer);
     const second = await battleAction('match', 'b', { ...answer, answer: (q.answerIndex + 1) % 4 });
     expect(second.pending!.answers).toEqual(first.pending!.answers);
     expect(second.pending!.answers).toHaveLength(1);
     expect(second.pending!.answers[0]!.correctOption).toBe(q.answerIndex);
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('swaps in trivia written since the decks locked when the card attacks', async () => {
+    battle.status = 'active';
+    battle.state.players[0].deck = [card, { ...card, copyId: 'c2', id: 'other' }];
+    for (const player of battle.state.players) {
+      player.hp = 10000;
+      player.maxHp = 10000;
+    }
+    battle.state.turnUserId = 'a';
+    battle.state.quizzes.c1 = articleQuiz(card, () => 0.5, 2);
+    battle.state.quizzes.c2 = [cachedQuestion('kept')];
+    mockTrivia({ earth: [cachedQuestion('new')], other: [cachedQuestion('unused')] });
+    await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
+    // Trivia first, then the backup questions, up to the rarity's count.
+    expect(battle.state.quizzes.c1!.map((q) => q.id)).toEqual(['trivia-new', 'article-0']);
+    expect(loadTriviaQuizzes).toHaveBeenCalledWith(['earth'], 2, expect.any(Function), 'b');
+    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1);
+    // A quiz that already has trivia is left as it is.
+    vi.mocked(loadTriviaQuizzes).mockClear();
+    battle.state.pending = null;
+    battle.state.turnUserId = 'a';
+    await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c2' });
+    expect(battle.state.quizzes.c2!.map((q) => q.id)).toEqual(['trivia-kept']);
+    expect(loadTriviaQuizzes).not.toHaveBeenCalled();
+  });
+  it('keeps the first clock when a question is reopened and counts late answers as misses', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000_000);
+      battle.status = 'active';
+      battle.state.players[0].deck = [card];
+      for (const player of battle.state.players) {
+        player.hp = 10000;
+        player.maxHp = 10000;
+      }
+      battle.state.turnUserId = 'a';
+      battle.state.quizzes.c1 = [cachedQuestion('one'), cachedQuestion('two')];
+      await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
+      await battleAction('match', 'b', { action: 'open_question', cardId: 'c1' });
+      vi.setSystemTime(1_015_000);
+      const reopened = await battleAction('match', 'b', { action: 'open_question', cardId: 'c1' });
+      expect(reopened.pending!.openedAt).toBe(1_000_000);
+      expect(reopened.serverTime).toBe(1_015_000);
+      // Past the clock and its grace, the right answer no longer counts.
+      vi.setSystemTime(1_000_000 + DEFENSE_QUESTION_MS + DEFENSE_GRACE_MS + 1);
+      const late = await battleAction('match', 'b', {
+        action: 'submit_single_answer',
+        cardId: 'c1',
+        questionId: 'trivia-one',
+        answer: 0,
+      });
+      expect(late.pending!.answers).toEqual([
+        { questionId: 'trivia-one', submitted: TIMED_OUT, correctOption: 0 },
+      ]);
+      expect(late.pending!.openedAt).toBeNull();
+      // An abandoned question resolves on the next read, whoever reads it.
+      await battleAction('match', 'b', { action: 'open_question', cardId: 'c1' });
+      vi.setSystemTime(1_100_000);
+      const read = await battleAction('match', 'a', { action: 'read' });
+      expect(read.pending).toBeNull();
+      expect(read.history[0]).toMatchObject({ correct: 0, total: 2, damage: card.atk });
+      expect(read.turnUserId).toBe('b');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('settles a forfeit once, pays 50/10, and releases locked cards', async () => {
     battle.status = 'deck_selection';
@@ -302,6 +491,29 @@ describe('group persistence and permissions', () => {
     await expect(partyAction('ABC234', 'b', { action: 'propose', cardId: 'b1' })).rejects.toThrow(
       'Rare',
     );
+  });
+  it('starts a group from cached trivia even when proposals carry no article text', async () => {
+    party.state.players = ['a', 'b', 'c'].map((id) => ({
+      id,
+      username: id,
+      score: 0,
+      card: { ...card, id: `${id}-card`, copyId: `${id}1`, snippet: '' },
+    }));
+    await expect(partyAction('ABC234', 'a', { action: 'start' })).rejects.toThrow(
+      'No cards available',
+    );
+    mockTrivia({
+      'a-card': [cachedQuestion('a')],
+      'b-card': [cachedQuestion('b')],
+      'c-card': [cachedQuestion('c')],
+    });
+    await partyAction('ABC234', 'a', { action: 'start' });
+    expect(party.state.phase).toBe('question');
+    expect(party.state.questions.map((q) => q.quiz.id).sort()).toEqual([
+      'trivia-a',
+      'trivia-b',
+      'trivia-c',
+    ]);
   });
   it('migrates hosting on lobby departure and releases the proposal', async () => {
     await partyAction('ABC234', 'b', { action: 'join' });

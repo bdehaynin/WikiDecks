@@ -220,7 +220,7 @@ export async function persistProfile(
     import('./battles'),
     import('../battles'),
   ]);
-  getCachedQuiz(
+  await getCachedQuiz(
     {
       id: created.id,
       displayTitle: created.displayTitle,

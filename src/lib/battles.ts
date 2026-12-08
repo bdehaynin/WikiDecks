@@ -27,20 +27,40 @@ import type { RarityTier } from './scoring';
 /**
  * Questions per turn, scaled by the attacking card's rarity (spec ladder).
  *
- * Distinct from the bot-duel table in `lib/duels.ts` - tactical play uses
- * the full 1-5 spread (Rare asks 3, Super Rare 4, Ultra/Legendary 5).
+ * Distinct from the bot-duel table in `lib/duels.ts`. Shared by tactical
+ * duels, group rooms and Wiki Battle 1v1: Common and Uncommon ask 1, then
+ * one more per tier up to 5 for Legendary.
  */
 export const TACTICAL_QUESTIONS_PER_RARITY: Record<RarityTier, number> = {
   COMMON: 1,
-  PC: 2,
-  RARE: 3,
-  SUPER_RARE: 4,
-  ULTRA_RARE: 5,
+  PC: 1,
+  RARE: 2,
+  SUPER_RARE: 3,
+  ULTRA_RARE: 4,
   LEGENDARY: 5,
 };
 
 export function tacticalQuestionsForRarity(rarity: RarityTier): number {
   return TACTICAL_QUESTIONS_PER_RARITY[rarity] ?? 3;
+}
+
+/**
+ * Pre-generated trivia kept per card, by rarity: about four or five turns'
+ * worth, so a player meets new questions on a card for its next four or
+ * five plays before any repeat. Commons are most of the catalogue, so their
+ * pool stays small.
+ */
+export const TRIVIA_POOL_PER_RARITY: Record<RarityTier, number> = {
+  COMMON: 5,
+  PC: 5,
+  RARE: 8,
+  SUPER_RARE: 12,
+  ULTRA_RARE: 16,
+  LEGENDARY: 20,
+};
+
+export function triviaPoolForRarity(rarity: RarityTier): number {
+  return TRIVIA_POOL_PER_RARITY[rarity] ?? 8;
 }
 
 /** One issued battle question, answer key included (server-side only). */
@@ -50,10 +70,16 @@ export interface BattleQuizQuestion {
   options: [string, string, string, string];
   /** Index into `options`. Never sent to the client before grading. */
   answerIndex: 0 | 1 | 2 | 3;
+  /**
+   * Why the answer is right, plus a related fact from the article; shown
+   * after answering. Only generated trivia has one. It names the answer, so
+   * it is withheld exactly like `answerIndex`.
+   */
+  explanation?: string;
 }
 
-/** Battle question as the client sees it: no answer key. */
-export type PublicBattleQuestion = Omit<BattleQuizQuestion, 'answerIndex'>;
+/** Battle question as the client sees it: no answer key, no explanation. */
+export type PublicBattleQuestion = Omit<BattleQuizQuestion, 'answerIndex' | 'explanation'>;
 
 /** Minimal card data a battle quiz is built from. */
 export interface BattleQuizCard {
@@ -68,7 +94,7 @@ export interface BattleQuizCard {
 
 /** Strip answer keys before sending questions to the client. */
 export function publicBattleQuiz(questions: readonly BattleQuizQuestion[]): PublicBattleQuestion[] {
-  return questions.map(({ answerIndex: _answerIndex, ...rest }) => rest);
+  return questions.map(({ answerIndex: _answerIndex, explanation: _explanation, ...rest }) => rest);
 }
 
 /**

@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as TriviaModule from './trivia';
 
 vi.mock('server-only', () => ({}));
 vi.mock('./guilds', () => ({ awardBattlePoints: vi.fn(async () => ({})) }));
 vi.mock('./duels', () => ({ consumeDuelAllowance: vi.fn() }));
+vi.mock('./trivia', async (importOriginal) => ({
+  ...(await importOriginal<typeof TriviaModule>()),
+  loadTriviaQuizzes: vi.fn(async () => new Map()),
+  markTriviaSeen: vi.fn(async () => {}),
+}));
 vi.mock('@/lib/prisma', () => {
   const tx = {
     $queryRaw: vi.fn(async () => []),
@@ -27,13 +33,16 @@ import {
   createChallenge,
   acceptChallenge,
   answerInvite,
+  clearQuizCache,
   createRoom,
+  getCachedQuiz,
   getRoom,
   getTacticalDuel,
   launchRoom,
   playTurn,
 } from './battles';
 import { consumeDuelAllowance } from './duels';
+import { loadTriviaQuizzes } from './trivia';
 import { snapshotBattleCard, type BattleCardSnapshotCard } from './battle-card-snapshots';
 import { battleRoundPoints } from '../battles';
 
@@ -96,6 +105,8 @@ function cardData(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearQuizCache();
+  vi.mocked(loadTriviaQuizzes).mockResolvedValue(new Map());
   mock.userCard.findMany.mockResolvedValue([]);
   mock.tacticalDuel.findFirst.mockResolvedValue(null);
   mock.roomMember.findFirst.mockResolvedValue(null);
@@ -108,6 +119,56 @@ beforeEach(() => {
     used: 1,
     limit: 3,
     resetsAt: new Date(),
+  });
+});
+
+describe('getCachedQuiz', () => {
+  const quizCard = {
+    id: 'card-x',
+    displayTitle: 'Mount Everest',
+    atk: 40,
+    def: 50,
+    pageviews: 1000,
+    snippet: 'Highest mountain above sea level',
+    categories: ['Mountains'],
+    rarity: 'ULTRA_RARE' as const,
+  };
+  const cached = (id: string) => ({
+    id: `trivia-${id}`,
+    prompt: `Cached ${id}?`,
+    options: ['w', 'x', 'y', 'z'] as [string, string, string, string],
+    answerIndex: 2 as const,
+  });
+
+  it('asks cached trivia first and tops up with built questions', async () => {
+    vi.mocked(loadTriviaQuizzes).mockResolvedValue(
+      new Map([['card-x', [cached('1'), cached('2')]]]),
+    );
+    const result = await getCachedQuiz(quizCard, 4, Math.random, 'viewer');
+    expect(loadTriviaQuizzes).toHaveBeenCalledWith(['card-x'], 4, expect.any(Function), 'viewer');
+    expect(result.map((q) => q.id)).toEqual(['trivia-1', 'trivia-2', 'title-word', 'card-atk']);
+  });
+
+  it('falls back to built questions when no trivia is cached', async () => {
+    const result = await getCachedQuiz(quizCard, 3);
+    expect(result.map((q) => q.id)).toEqual(['title-word', 'card-atk', 'snippet-word']);
+  });
+
+  it('picks trivia fresh on every call so a card plays differently', async () => {
+    vi.mocked(loadTriviaQuizzes)
+      .mockResolvedValueOnce(new Map([['card-x', [cached('1'), cached('2')]]]))
+      .mockResolvedValueOnce(new Map([['card-x', [cached('3'), cached('4')]]]));
+    const first = await getCachedQuiz(quizCard, 2);
+    const second = await getCachedQuiz(quizCard, 2);
+    expect(loadTriviaQuizzes).toHaveBeenCalledTimes(2);
+    expect(first.map((q) => q.id)).toEqual(['trivia-1', 'trivia-2']);
+    expect(second.map((q) => q.id)).toEqual(['trivia-3', 'trivia-4']);
+  });
+
+  it('caches only the built fallback quiz', async () => {
+    const first = await getCachedQuiz(quizCard, 2, () => 0.1);
+    const second = await getCachedQuiz(quizCard, 2, () => 0.9);
+    expect(second).toEqual(first);
   });
 });
 
