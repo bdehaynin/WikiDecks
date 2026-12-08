@@ -25,21 +25,21 @@ Persistent header card: guild **name** + `Modifier` button (leader), **descripti
   `Bordure verte = tu peux donner` hint), `Activité récente` feed
   (`A → B · Card +500 IP · relative date`).
 - **Chat**: mixed feed, date-grouped: join events (`X a rejoint la guilde.
-  Dites bonjour !`), gift events (`X a offert « Card » à Y (+N IP)`), free
+Dites bonjour !`), gift events (`X a offert « Card » à Y (+N IP)`), free
   messages with time (`23:58`), composer with `Envoyer` button.
 - **Membres**: member rows (avatar, name, role, join date, friend state, per-row
   Message button) with leader-only actions per row (`Transférer le rôle de chef`,
   `Expulser de la guilde`, both with `confirm()` dialogs); footer admin panel:
   `Transférez le rôle de chef à un membre avant de quitter, ou dissolvez la
-  guilde en partant seul.` + red `Quitter la guilde` (`Départ…` while leaving).
+guilde en partant seul.` + red `Quitter la guilde` (`Départ…` while leaving).
   (List rows render from `GET /api/guilds/members?limit=50&offset=`; only the
   admin footer was captured in the snapshot — row fields come from the API shape
   below.)
 - **Classement**: `Classement hebdomadaire des guildes. Réinitialisation chaque
-  lundi (UTC).` + `Comment ça marche ?` rules dialog (§4); ranked rows when the
+lundi (UTC).` + `Comment ça marche ?` rules dialog (§4); ranked rows when the
   guild scores, else `Aucune guilde n'a encore marqué de points cette semaine.`
 - **No-guild view** (chunk-observed, not rendered here): `Guildes — Créez une
-  guilde ou attendez l'invitation d'un ami` with create form + invitation panel
+guilde ou attendez l'invitation d'un ami` with create form + invitation panel
   `Invitation de guilde — Vous avez été invité à rejoindre <name>` (§2).
 
 ## 2. Membership systems
@@ -69,7 +69,7 @@ confirm and clears all local guild state on success.
 
 1. **In-app invite** (leader): `+ Inviter` → `Inviter des amis` modal listing
    friends (empty state: `Aucun ami à inviter — Ajoutez des amis depuis la page
-   Amis`) → `POST /api/guilds/invite {user_id}` per friend. Push type
+Amis`) → `POST /api/guilds/invite {user_id}` per friend. Push type
    `guild_invite` routes to `/guild` (notification router, observed).
 2. **Invite link**: `/guild?invite=<guildId>&name=<guildName>` opens the
    invitation panel (`Vous avez été invité à rejoindre`) → accept calls
@@ -81,10 +81,10 @@ confirm and clears all local guild state on success.
 
 - **Requesting:** `PUT /api/guilds/wishlist {card_id}` sets `Ma demande`
   (failure: `Impossible d'enregistrer la demande`); `DELETE
-  /api/guilds/wishlist` clears it (`Retirer la demande`). One active request per
+/api/guilds/wishlist` clears it (`Retirer la demande`). One active request per
   member (**inferred** — single `my_wishlist` slot in the home payload).
 - **Giving:** each entry carries `is_self, can_donate, owned_copy_ids[],
-  recipient_received_today, created_at`. Donatable entries get a green ring
+recipient_received_today, created_at`. Donatable entries get a green ring
   (`Bordure verte = tu peux donner`); donating posts
   `POST /api/guilds/wishlist/donate {wishlist_id, user_card_id}` using the
   donor's **first owned copy** (`owned_copy_ids[0]`), i.e. you can only give a
@@ -109,18 +109,18 @@ countdown (`Reset 4 j 9 h`). `Classement des guildes` rules (full text,
 observed):
 
 - `Chaque semaine, les guildes s'affrontent sur l'activité cumulée de leurs
-  membres. Le classement se réinitialise chaque lundi à minuit (UTC).`
+membres. Le classement se réinitialise chaque lundi à minuit (UTC).`
 - `Comment gagner des points — Combats : 500 points par combat gagné contre un
-  autre joueur. Enchères : 1 point par wikibidou gagné lors d'une vente aux
-  enchères. Influence prolétarienne : points selon la rareté de la carte offerte
-  sur la liste de souhaits (ex. C = 100 pts).`
+autre joueur. Enchères : 1 point par wikibidou gagné lors d'une vente aux
+enchères. Influence prolétarienne : points selon la rareté de la carte offerte
+sur la liste de souhaits (ex. C = 100 pts).`
 - `Le score de la guilde est la somme de l'activité de tous ses membres
-  éligibles sur la semaine en cours.` Client math (observed):
+éligibles sur la semaine en cours.` Client math (observed):
   battles-part × 500 + auction-wb-part × 1 + IP-part.
 - `Récompenses (lundi) — 1er : 100 wb par membre · 2e : 50 wb par membre ·
-  3e : 25 wb par membre.`
+3e : 25 wb par membre.`
 - `Les membres sanctionnés ne contribuent pas au score de leur guilde. Le
-  classement est mis à jour toutes les 5 minutes.`
+classement est mis à jour toutes les 5 minutes.`
 - The Accueil panel mirrors this per category with guild vs `Toi` splits
   (`0 pts (0 combat gagné)`, `250 pts (250 wb vendus)` …) and French-pluralised
   unit labels (`combat(s) gagné(s)`, `wb vendu(s)`, `carte(s) offerte(s)`).
@@ -128,7 +128,7 @@ observed):
 ## 5. Chat and realtime (observed)
 
 - Read: `GET /api/guilds/chat` (`cache: no-store`); send: `POST /api/guilds/chat
-  {content}` with spinner `Envoyer`. Message length limits: none found in the
+{content}` with spinner `Envoyer`. Message length limits: none found in the
   client (**unknown**, server-enforced if at all).
 - Live updates are **Supabase postgres_changes**, not polling:
   `guild-chat:<guildId>` subscribes to `INSERT` on `guild_messages`
@@ -159,22 +159,22 @@ observed):
 
 ## 7. API inventory (all chunk-observed)
 
-| Method + route | Purpose |
-|---|---|
-| `GET /api/guilds/home` | Header, weekly panel, wishlist, activity, karma fields |
-| `GET /api/guilds/members?limit=&offset=` (+ `?ids_only=1`) | Member roster / id set |
-| `GET /api/guilds/leaderboard` | Global weekly board + week window |
-| `GET /api/guilds/chat` / `POST /api/guilds/chat {content}` | Read / send chat |
-| `POST /api/guilds {name, description}` | Create guild |
-| `PATCH /api/guilds` | Edit name/description (leader) |
-| `POST /api/guilds/join {guild_id}` | Accept invite-link |
-| `POST /api/guilds/invite {user_id}` | Invite a friend (leader) |
-| `POST /api/guilds/leave` | Leave (dissolves if last) |
-| `POST /api/guilds/transfer-leadership {user_id}` | Pass leader role |
-| `POST /api/guilds/kick {user_id}` | Expel member (leader, confirmed) |
-| `PUT /api/guilds/wishlist {card_id}` / `DELETE /api/guilds/wishlist` | Set / clear my request |
-| `POST /api/guilds/wishlist/donate {wishlist_id, user_card_id}` | Give a copy |
-| `GET /api/guilds/zevent-standings` | Charity-event board |
+| Method + route                                                       | Purpose                                                |
+| -------------------------------------------------------------------- | ------------------------------------------------------ |
+| `GET /api/guilds/home`                                               | Header, weekly panel, wishlist, activity, karma fields |
+| `GET /api/guilds/members?limit=&offset=` (+ `?ids_only=1`)           | Member roster / id set                                 |
+| `GET /api/guilds/leaderboard`                                        | Global weekly board + week window                      |
+| `GET /api/guilds/chat` / `POST /api/guilds/chat {content}`           | Read / send chat                                       |
+| `POST /api/guilds {name, description}`                               | Create guild                                           |
+| `PATCH /api/guilds`                                                  | Edit name/description (leader)                         |
+| `POST /api/guilds/join {guild_id}`                                   | Accept invite-link                                     |
+| `POST /api/guilds/invite {user_id}`                                  | Invite a friend (leader)                               |
+| `POST /api/guilds/leave`                                             | Leave (dissolves if last)                              |
+| `POST /api/guilds/transfer-leadership {user_id}`                     | Pass leader role                                       |
+| `POST /api/guilds/kick {user_id}`                                    | Expel member (leader, confirmed)                       |
+| `PUT /api/guilds/wishlist {card_id}` / `DELETE /api/guilds/wishlist` | Set / clear my request                                 |
+| `POST /api/guilds/wishlist/donate {wishlist_id, user_card_id}`       | Give a copy                                            |
+| `GET /api/guilds/zevent-standings`                                   | Charity-event board                                    |
 
 ## 8. Follow-up findings: former unknowns (14 Oct 2026, read-only)
 
@@ -230,8 +230,8 @@ payout/distribution, history/season):
 - **Size cap:** no constant, no `N / MAX` display, no full-guild error string.
   Largest guild seen: 13 members. Cap is server-side only — **unknown**.
 - **Creation gates:** no cost, level, or PRO requirement strings; only name ≤30
-  + description ≤200 validation. One-guild-at-a-time is structural (create view
-  renders only when guildless). Server rejections **unknown**.
+  - description ≤200 validation. One-guild-at-a-time is structural (create view
+    renders only when guildless). Server rejections **unknown**.
 - **Invite expiry:** no duration/validity/single-use strings; links carry the raw
   guild id (`/guild?invite=<id>&name=`). **Unknown.**
 - **Payout execution:** no distribution mechanics, history, or past-season data

@@ -212,7 +212,10 @@ export function computeQuality(pGood: number, pFeatured: number): number {
  * Delegates so there is exactly one definition of the cutoffs. `LEGENDARY`
  * is the ceiling: no view count mints anything rarer.
  */
-export function computeRarity(pageviews30d: number, thresholds?: readonly RarityThreshold[]): {
+export function computeRarity(
+  pageviews30d: number,
+  thresholds?: readonly RarityThreshold[],
+): {
   rarity: RarityTier;
   threshold: number;
 } {
@@ -228,7 +231,10 @@ export function computePower(atk: number, def: number, rarity: RarityTier): numb
  * The single entry point used by the rest of the app: turn raw metrics into a
  * complete, explained stat line.
  */
-export function computeCardStats(metrics: WikipediaMetrics, thresholds?: readonly RarityThreshold[]): CardStats {
+export function computeCardStats(
+  metrics: WikipediaMetrics,
+  thresholds?: readonly RarityThreshold[],
+): CardStats {
   const { rarity, threshold } = computeRarity(metrics.pageviews30d, thresholds);
   const qScore =
     typeof metrics.qScore === 'number' && Number.isFinite(metrics.qScore)

@@ -417,11 +417,7 @@ export function buildPackShowcaseSelections(
  * the active pack, with its neighbors faded behind it, over the selected
  * booster panel.
  */
-export function PackShowcase({
-  themes,
-}: {
-  themes: readonly ThemedPack[];
-}) {
+export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
   const { coins } = usePlayer();
   const { status: sessionStatus, data: session } = useSession();
   const userId = session?.user?.id;
@@ -431,14 +427,18 @@ export function PackShowcase({
     setResumed(userId && pending ? { userId, opening: pending.opening } : null);
   }, [userId]);
   const selections = buildPackShowcaseSelections(themes);
-  const defaultIndex = Math.max(0, selections.findIndex((entry) => entry.id === 'free'));
+  const defaultIndex = Math.max(
+    0,
+    selections.findIndex((entry) => entry.id === 'free'),
+  );
   const [index, setIndex] = useState(defaultIndex);
   const [isOpening, setIsOpening] = useState(false);
   const [monthlyOpening, setMonthlyOpening] = useState(false);
   const [openRequest, setOpenRequest] = useState(0);
-  const [confirmingPack, setConfirmingPack] = useState<
-    Extract<PackShowcaseSelection, { kind: 'themed' }> | null
-  >(null);
+  const [confirmingPack, setConfirmingPack] = useState<Extract<
+    PackShowcaseSelection,
+    { kind: 'themed' }
+  > | null>(null);
   const current = selections[index % selections.length]!;
   const selectPack = (nextIndex: number) => {
     setIsOpening(false);

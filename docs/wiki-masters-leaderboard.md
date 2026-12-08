@@ -8,9 +8,9 @@ authenticated read-only session. Labels: **observed** (UI/payload/chunk string),
 
 - `/leaderboard` renders a static card: `Classement` title + Medal icon +
   `Classement en maintenance` + `On répare le classement ce week-end. Il sera
-  de retour très bientôt !`
+de retour très bientôt !`
 - `GET /api/leaderboard` → `{"error":"Classement en maintenance",
-  "maintenance":true}` — the outage is server-flagged, not just a UI stub.
+"maintenance":true}` — the outage is server-flagged, not just a UI stub.
 - The deployed page chunk (`0dcbpvz8l.488.js`, 4.8 KB) contains **only** the
   maintenance view plus generic pull-to-refresh/avatar components: no ranking
   table, no fetch call, no scoring logic ships to the client at all.
@@ -34,11 +34,11 @@ anywhere in the client, API, profile, or achievements).
   leaderboard, season, league or podium (full-text sweep) — the board is not
   wired into achievements.
 - **Profile** (`/profile` + `GET /api/my-collection/stats`, `GET
-  /api/showcase`): collection-focused (counts, categories, showcase, friends);
+/api/showcase`): collection-focused (counts, categories, showcase, friends);
   no rank, score, or leaderboard fields surface.
 - **Community rules** (integrity only, no mechanics): multi-accounts banned when
   used to `manipuler des classements` (§4); `collusion pour fausser des
-  classements, des concours ou des récompenses` banned (§6) — confirming rankings
+classements, des concours ou des récompenses` banned (§6) — confirming rankings
   and contests carry rewards worth protecting, without saying what they are.
 - Notification router, push types, Supabase direct reads: no rank-related
   channel, event, or table reference anywhere observed.

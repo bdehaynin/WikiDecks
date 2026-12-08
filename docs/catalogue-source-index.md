@@ -113,7 +113,6 @@ Run Python tests with `PYTHONPATH=scripts` and
 Actual run results are recorded after activation in the dated calibration report and
 the ignored cache's Preview/Production publication reports and `verification.json`.
 
-
 ## Ready Preview deployment — 2026-10-14
 
 - Preview: https://wiki-decks-b9l6mxwyc-wiki-decks.vercel.app

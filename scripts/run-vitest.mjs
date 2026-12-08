@@ -9,7 +9,8 @@ const env = { ...process.env };
 // The Windows desktop sandbox can delete its per-command TEMP directory while
 // Vite is still loading transformed modules. Keep Vitest's temporary modules
 // in the ignored project temp folder for the duration of the run.
-const sandboxTempPattern = /[\\/]AppData[\\/]Local[\\/]Packages[\\/]sandbox\.[^\\/]+[\\/]AC[\\/]Temp(?:[\\/]|$)/i;
+const sandboxTempPattern =
+  /[\\/]AppData[\\/]Local[\\/]Packages[\\/]sandbox\.[^\\/]+[\\/]AC[\\/]Temp(?:[\\/]|$)/i;
 const hasEphemeralSandboxTemp = [env.TEMP, env.TMP].some(
   (tempPath) => tempPath && sandboxTempPattern.test(tempPath),
 );

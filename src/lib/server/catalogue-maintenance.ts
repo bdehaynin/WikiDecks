@@ -328,17 +328,18 @@ async function createRoutines(execute: (sql: string) => Promise<unknown>): Promi
  */
 export async function ensureCatalogueDerivedData(): Promise<void> {
   try {
-    const [slotCount, cardCount, unkeyedCount, statCount, triggers, taxonomyState] = await Promise.all([
-      prisma.packDrawSlot.count(),
-      prisma.card.count(),
-      prisma.card.count({ where: { categoryKeys: { isEmpty: true } } }),
-      prisma.categorySetStat.count(),
-      prisma.$queryRaw<Array<{ tgname: string }>>`
+    const [slotCount, cardCount, unkeyedCount, statCount, triggers, taxonomyState] =
+      await Promise.all([
+        prisma.packDrawSlot.count(),
+        prisma.card.count(),
+        prisma.card.count({ where: { categoryKeys: { isEmpty: true } } }),
+        prisma.categorySetStat.count(),
+        prisma.$queryRaw<Array<{ tgname: string }>>`
           SELECT tgname FROM pg_trigger
           WHERE NOT tgisinternal AND tgrelid = 'cards'::regclass
         `,
-      prisma.themedPackTaxonomyState.findUnique({ where: { id: 1 } }),
-    ]);
+        prisma.themedPackTaxonomyState.findUnique({ where: { id: 1 } }),
+      ]);
     const legacyStatsPresent = triggers.some((trigger) =>
       ['cards_category_set_stats_insert_delete', 'cards_category_set_stats_update'].includes(
         trigger.tgname,

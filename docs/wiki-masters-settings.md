@@ -40,8 +40,8 @@ optimistic UI + rollback and a `Session expirée` path. Push uses
   cooldown** — client (`isUsernameChangeOnCooldown`: < 604 800 000 ms since
   `username_changed_at`, shows next date via `nextUsernameChangeAllowedAt`) and
   server (`USERNAME_CHANGE_COOLDOWN` error → `Vous ne pouvez changer de nom
-  d'utilisateur qu'une fois par semaine. Prochaine modification possible le
-  <date>.`). Save = direct `profiles.update({username})`.
+d'utilisateur qu'une fois par semaine. Prochaine modification possible le
+<date>.`). Save = direct `profiles.update({username})`.
 - Interactions: username propagates to battles, guilds, chat, rankings,
   leaderboards (single identity everywhere); cooldown state lives on the profile
   row (`username_changed_at`).
@@ -49,12 +49,12 @@ optimistic UI + rollback and a `Session expirée` path. Push uses
 ## 3. WikiMasters PRO — subscription (Stripe + App Store)
 
 - Displayed benefits (observed): `Paquets plus vite — un nouveau paquet toutes
-  les 3 minutes au lieu de 10` · `Pack PRO chaque jour — 15 cartes de rareté ++,
-  gratuit une fois par jour` · `Plus de défis — jusqu'à 20 batailles par jour au
-  lieu de 3` (matches `BATTLE_CHALLENGES_PER_DAY_PREMIUM = 20`) · `Plus
-  d'enchères — 10 enchères actives au lieu de 5` · `Vue du marché — historique
-  des ventes, graphique de prix et stats par rareté`. Price: `9,99 $ CAD / mois
-  — facturé par Stripe, annulation depuis le portail client.`
+les 3 minutes au lieu de 10` · `Pack PRO chaque jour — 15 cartes de rareté ++,
+gratuit une fois par jour` · `Plus de défis — jusqu'à 20 batailles par jour au
+lieu de 3` (matches `BATTLE_CHALLENGES_PER_DAY_PREMIUM = 20`) · `Plus
+d'enchères — 10 enchères actives au lieu de 5` · `Vue du marché — historique
+des ventes, graphique de prix et stats par rareté`. Price: `9,99 $ CAD / mois
+— facturé par Stripe, annulation depuis le portail client.`
 - Mechanics (observed): `S'abonner au PRO` → `POST /api/checkout {kind:"pro"}`
   → Stripe URL redirect (`Impossible de démarrer l'abonnement` on failure);
   existing subscribers manage via `POST /api/billing/portal` → Stripe customer
@@ -70,10 +70,10 @@ optimistic UI + rollback and a `Session expirée` path. Push uses
 ## 4. Acheter des WikiBidous — coin packs (Stripe)
 
 - Offers observed: `2 500 WB — 4,99 $` (`kind: "wb_2500"`), `5 000 WB —
-  8,99 $`, each `WikiBidous à dépenser sur le marché`; note: `Les achats sont
-  non-remboursables.` Flow: per-pack button → `POST /api/checkout {kind}` →
+8,99 $`, each `WikiBidous à dépenser sur le marché`; note: `Les achats sont
+non-remboursables.` Flow: per-pack button → `POST /api/checkout {kind}` →
   Stripe; return deep-link `?wb_purchase=success|cancelled` → banner `Achat
-  réussi ! Vos WikiBidous ont été crédités.` (auto-clears after 5 s).
+réussi ! Vos WikiBidous ont été crédités.` (auto-clears after 5 s).
 - Interactions: WB spend at market auctions; earn paths seen elsewhere
   (battles +50/+10, achievements, guild Monday payouts). Server crediting
   **unknown** beyond the success banner.
@@ -81,7 +81,7 @@ optimistic UI + rollback and a `Session expirée` path. Push uses
 ## 5. Communauté — Discord (external link)
 
 - `Rejoins le serveur Discord pour les actus du jeu, l'entraide et les échanges
-  avec les autres joueurs.` + `Rejoindre Discord`. Plain outbound link; no
+avec les autres joueurs.` + `Rejoindre Discord`. Plain outbound link; no
   account linking observed.
 
 ## 6. Notifications — web push (device + account)
@@ -103,12 +103,12 @@ optimistic UI + rollback and a `Session expirée` path. Push uses
 ## 7. Contenu sensible — blur + blocked words (account-side)
 
 - Master switch: `role="switch"` reading `Images sensibles visibles /
-  floutées` + `Floute les images de cartes signalées comme inappropriées par
-  les joueurs.` Persists via direct `profiles.update({hide_sensitive})`
+floutées` + `Floute les images de cartes signalées comme inappropriées par
+les joueurs.` Persists via direct `profiles.update({hide_sensitive})`
   (optimistic flip, rollback + `Impossible d'enregistrer ce réglage.` on error).
 - `Mots bloqués`: `Floute aussi les cartes dont le titre, la catégorie ou le
-  résumé contient l'un de ces mots. Actif uniquement quand le floutage est
-  activé.` Add box (`Ajouter un mot`, `Aucun mot bloqué.` empty state). Rules
+résumé contient l'un de ces mots. Actif uniquement quand le floutage est
+activé.` Add box (`Ajouter un mot`, `Aucun mot bloqué.` empty state). Rules
   (observed): unicode-aware split on non-letters/digits, **≤40 chars/word**
   (`Un mot ne peut pas dépasser 40 caractères.`), normalised comparison
   (`normaliser`, so accents/case fold), dedupe messages, **max 200 words**
@@ -132,7 +132,7 @@ optimistic UI + rollback and a `Session expirée` path. Push uses
 ## 9. Zone dangereuse — delete account (account-side, destructive)
 
 - Copy: `Supprimer définitivement votre compte et retirer toutes vos cartes du
-  jeu.` + `Supprimer mon compte`. Flow (observed, not executed):
+jeu.` + `Supprimer mon compte`. Flow (observed, not executed):
   `window.confirm` — PRO variant adds `…et annulera votre abonnement Pro.`
   (`Supprimer votre compte définitivement ? Cette action est irréversible…`) →
   `DELETE /api/account` → App Store subscribers get an extra alert (cancel

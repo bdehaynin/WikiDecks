@@ -60,15 +60,15 @@ button per friend, never clicked here). Quota is returned inline
 
 All mutations are `PATCH /api/battles/<id>` with an `action` body (chunk-observed):
 
-| Action | Body | Observed effect |
-|---|---|---|
-| `accept` | `{action:"accept"}` | Challenge → deck selection; broadcasts realtime `battle_updated {newStatus:"deck_selection"}` |
-| `withdraw_invite` | `{action:"withdraw_invite"}` | Challenger cancels pending → `cancelled`, back to `/battle` |
-| `decline` | `{action:"decline"}` | Opponent declines → `cancelled`, back to `/battle` |
-| `submit_deck` | `{action:"submit_deck", card_ids:[3 ids]}` | Locks your 3-card deck; broadcasts `deck_ready` |
-| `submit_attack` | `{action:"submit_attack", attack_card_id}` | Starts your attack; server returns `game_state` incl. `pendingAttack.questions`; broadcasts `attack_submitted` |
+| Action                 | Body                                                    | Observed effect                                                                                                                  |
+| ---------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `accept`               | `{action:"accept"}`                                     | Challenge → deck selection; broadcasts realtime `battle_updated {newStatus:"deck_selection"}`                                    |
+| `withdraw_invite`      | `{action:"withdraw_invite"}`                            | Challenger cancels pending → `cancelled`, back to `/battle`                                                                      |
+| `decline`              | `{action:"decline"}`                                    | Opponent declines → `cancelled`, back to `/battle`                                                                               |
+| `submit_deck`          | `{action:"submit_deck", card_ids:[3 ids]}`              | Locks your 3-card deck; broadcasts `deck_ready`                                                                                  |
+| `submit_attack`        | `{action:"submit_attack", attack_card_id}`              | Starts your attack; server returns `game_state` incl. `pendingAttack.questions`; broadcasts `attack_submitted`                   |
 | `submit_single_answer` | `{action:"submit_single_answer", questionId, answerId}` | Answers one question immediately on select; returns `game_state` + `last_turn` when the turn grades; broadcasts `defense_graded` |
-| `forfeit` | `{action:"forfeit"}` | Abandon (confirm dialog `Abandonner et perdre la bataille ?` → `Confirmer l'abandon`); state refetched |
+| `forfeit`              | `{action:"forfeit"}`                                    | Abandon (confirm dialog `Abandonner et perdre la bataille ?` → `Confirmer l'abandon`); state refetched                           |
 
 Reads: `GET /api/battles` → `{battles[16 in this account], challenge_quota:{used:0, limit:3, resets_at:"2026-10-15T00:00:00.000Z"}}`
 (daily quota resets at **midnight UTC**; client constants
@@ -80,7 +80,7 @@ and the help fallback reads `3 par jour (20 pour Pro/VIP)`). `GET
 ### 1.2.1 Invitation, accept/refuse, and card selection (observed)
 
 - **Who can be challenged:** the `Défier un ami` modal (`Choisir un adversaire —
-  Sélectionnez un ami à défier`, search field `battle-friend-search`,
+Sélectionnez un ami à défier`, search field `battle-friend-search`,
   `Rechercher…`) lists **accepted friendships only** (`GET /api/friends` →
   `friendships.filter(status === "accepted")`, one row per friend + `Défier`,
   `Annuler` to close). Sending = `POST /api/battles {opponent_id}`; the invitee
@@ -94,12 +94,12 @@ and the help fallback reads `3 par jour (20 pour Pro/VIP)`). `GET
   pending + I'm opponent → `decline`, anything live → `forfeit`
   (failure toast: `Impossible d'annuler la bataille.`).
 - **Expiry:** both the pending and deck views carry the note `La bataille est
-  annulée sans vainqueur 24 h après [le défi / l'envoi du défi] si elle n'est
-  pas terminée.` — unanswered/unfinished battles auto-cancel with **no winner**
+annulée sans vainqueur 24 h après [le défi / l'envoi du défi] si elle n'est
+pas terminée.` — unanswered/unfinished battles auto-cancel with **no winner**
   24 h after the challenge.
 - **Card selection:** the deck view reads `Sélection du deck — Choisissez 3
-  cartes pour affronter <username>` + `Vos PV seront la somme des DEF de vos
-  cartes`. `Choisir mon deck` opens a card-picker modal whose confirm calls
+cartes pour affronter <username>` + `Vos PV seront la somme des DEF de vos
+cartes`. `Choisir mon deck` opens a card-picker modal whose confirm calls
   `submit_deck` with the picked id list (`card_ids`); the picker grid itself
   lazy-loads a chunk that never renders without an active selection, so its
   filters/validation strings are **unobserved** (no constraint strings beyond
@@ -114,17 +114,17 @@ and the help fallback reads `3 par jour (20 pour Pro/VIP)`). `GET
 - Phases in `game_state.phase`: `"attack"` then `"quiz"`. Attacker picks one unused
   card (`Une carte déjà utilisée ne peut plus attaquer`); server generates the quiz
   on the **attack card** and returns it as `pendingAttack {attackCardId,
-  attackerUserId, questions[]}`; phase flips to `quiz` and the **defender** answers.
+attackerUserId, questions[]}`; phase flips to `quiz` and the **defender** answers.
 - Turns strictly alternate until each side has attacked 3 times (6 turns max, one
   per card). Observed battles: `turnNumber:7` after 6 played turns; `usedCardIds`
   length 3 per player. First attacker looks random — see §4.1 (4 vs 5 split).
 - No turn timer was found anywhere in the 1v1 chunk (no countdown/deadline strings);
   progression is event-driven over realtime (below). Answers are submitted
   **one by one, immediately on select** (`Les réponses sont enregistrées
-  automatiquement.`), each `submit_single_answer` returning the grading for that
+automatiquement.`), each `submit_single_answer` returning the grading for that
   question; the turn grades when the last question is answered.
 - Live spectating: each client broadcasts `quiz_progress {answers,
-  currentQuestionIndex, lastResult}` on the battle channel; the attacker's screen
+currentQuestionIndex, lastResult}` on the battle channel; the attacker's screen
   shows `En direct : <username> répond` plus a read-only mirror of the defender's
   current question. Question reveal styling: correct option green
   (`correctOptionId`), wrong pick red (`submittedId`), the rest dimmed.
@@ -133,8 +133,8 @@ and the help fallback reads `3 par jour (20 pour Pro/VIP)`). `GET
   unbadged or absent).
 - Realtime: private Supabase channel **`battle:<battleId`**, broadcast events
   `attack_submitted, defense_graded, deck_ready, forfeit, game_state_sync,
-  battle_updated, quiz_progress`. Push notifications route `battle_invite /
-  battle_accepted → /battle`, `battle_turn / battle_finished → /battle/<id>`
+battle_updated, quiz_progress`. Push notifications route `battle_invite /
+battle_accepted → /battle`, `battle_turn / battle_finished → /battle/<id>`
   (chunk-observed notification router; a `custom`-type `duel_id` routes to
   `/battle/duels/<duel_id>`, purpose **unknown**).
 
@@ -148,14 +148,15 @@ usedCardIds[]}`. Example: maxHp 11243 vs 13984 and 21886 vs 24244 (= deck DEF su
 correctCount, allCorrect, damageDealt, defenderHpBefore, defenderHpAfter}`.
 
 Real turns (battle `6281…`, challenger Spleenance vs opponent Wiki-Yugi):
-| # | Attacker | Card | ATK | Q | Correct | Damage |
-|---|---|---|---|---|---|---|
-| 1 | Opp | Herbert Mullin | 4925 | 2 | 1 | 2463 |
-| 2 | Chall | Général Grievous | 6146 | 3 | 2 | 2049 |
-| 3 | Opp | Ugo Bienvenu | 6439 | 3 | 2 | 2146 |
-| 4 | Chall | Persona 6 | 5177 | 3 | 3 | 0 |
-| 5 | Opp | Joseph d'Arimathie | 6555 | 3 | 2 | 2185 |
-| 6 | Chall | Syndrome du personnage principal | 5876 | 3 | 3 | 0 |
+
+| #   | Attacker | Card                             | ATK  | Q   | Correct | Damage |
+| --- | -------- | -------------------------------- | ---- | --- | ------- | ------ |
+| 1   | Opp      | Herbert Mullin                   | 4925 | 2   | 1       | 2463   |
+| 2   | Chall    | Général Grievous                 | 6146 | 3   | 2       | 2049   |
+| 3   | Opp      | Ugo Bienvenu                     | 6439 | 3   | 2       | 2146   |
+| 4   | Chall    | Persona 6                        | 5177 | 3   | 3       | 0      |
+| 5   | Opp      | Joseph d'Arimathie               | 6555 | 3   | 2       | 2185   |
+| 6   | Chall    | Syndrome du personnage principal | 5876 | 3   | 3       | 0      |
 
 ### 1.5 Damage formula and rounding (observed, verified)
 
@@ -168,9 +169,9 @@ Verified on 9 non-zero real turns, e.g. 4925×1/2=2462.5→**2463**,
 
 - KO: a defender reaching 0 HP ends the battle immediately. Headlines: winner
   `K.O. ! — Votre adversaire n'a plus de PV`, loser `Plus de PV — Vous avez subi
-  trop de dégâts (…)`.
+trop de dégâts (…)`.
 - No KO after 6 turns: `Victoire aux PV ! / Défaite aux PV — Toutes les cartes
-  d'attaque ont été jouées…` (seen live: `Vous aviez le plus de vie restante`,
+d'attaque ont été jouées…` (seen live: `Vous aviez le plus de vie restante`,
   final HP 11935/13984 vs 4449/11243). Tiebreak order per help: remaining/max
   ratio → raw HP → last turn's defender wins a perfect tie.
 - Result screen: trophy/frown icon, `Victoire ! / Défaite`, `vs <username>`,
@@ -190,7 +191,7 @@ Verified on 9 non-zero real turns, e.g. 4925×1/2=2462.5→**2463**,
 ### 1.7 Questions: what is established (observed + inferred)
 
 - Question object (client-rendered): `{id, prompt, options:[{id, text}],
-  difficulty}`. Multiple choice, single select; option count is server-decided and
+difficulty}`. Multiple choice, single select; option count is server-decided and
   was not recoverable from the client (never hardcoded there) — **unknown**
   (plausibly 4, unverified).
 - Generation is **server-side**: questions arrive inside `pendingAttack` after
@@ -213,7 +214,7 @@ Internally named **parties** (`/api/parties`, Supabase RPCs `*_party`, realtime
 ### 2.1 Entry and interface (observed)
 
 - `/battle` modal `Bataille de groupe — De 3 à 300 joueurs sur les mêmes
-  questions.` → `Créer un groupe` (primary) + `0/3 groupes créés aujourd'hui` +
+questions.` → `Créer un groupe` (primary) + `0/3 groupes créés aujourd'hui` +
   `OU` + `Rejoindre avec un code`: 6-char uppercase input (`ABC123` placeholder,
   `maxlength=6`, wide tracking) + `Rejoindre` (disabled until complete).
 - `POST /api/parties` creates the group (request observed in chunk; **never
@@ -221,8 +222,8 @@ Internally named **parties** (`/api/parties`, Supabase RPCs `*_party`, realtime
   `/battle/groupe/<code>`. `GET /api/parties` → `{party_quota}`.
 - Bogus code shows `Aucun groupe avec ce code.` + `Retour aux batailles`.
 - Lobby (chunk-observed strings): `Code du groupe` with copy button (`Copier le
-  code`), live `playerCount / 300` and proposal counts (`N carte(s)`), `Votre
-  carte` card-proposal panel, `Proposer une carte` button, host-only
+code`), live `playerCount / 300` and proposal counts (`N carte(s)`), `Votre
+carte` card-proposal panel, `Proposer une carte` button, host-only
   `Lancer la partie` (`Lancement…` while starting) vs guests'
   `En attente de l'hôte…`, `Quitter le groupe` for members, and the gate
   `Il faut au moins 3 joueurs pour lancer la partie.` Host status comes from the
@@ -230,15 +231,15 @@ Internally named **parties** (`/api/parties`, Supabase RPCs `*_party`, realtime
 
 ### 2.2 Constants (observed, shared module `97700`)
 
-| Constant | Value |
-|---|---|
-| `PARTY_CODE_LENGTH` | 6 |
-| Code alphabet | `ABCDEFGHJKMNPQRSTVWXYZ23456789` (no ambiguous I/L/O/0/1) |
-| `PARTY_MIN_PLAYERS` / `PARTY_MAX_PLAYERS` | 3 / 300 |
-| `PARTY_MAX_QUESTIONS` | 15 |
-| `PARTY_QUESTION_SECONDS` | 15 s |
-| `PARTY_PROPOSAL_RARITIES` | `["R","SR","UR","L"]` (Rare and up) |
-| `PARTY_CREATIONS_PER_DAY_PREMIUM` | 10 (free quota observed as 3/day in UI) |
+| Constant                                  | Value                                                     |
+| ----------------------------------------- | --------------------------------------------------------- |
+| `PARTY_CODE_LENGTH`                       | 6                                                         |
+| Code alphabet                             | `ABCDEFGHJKMNPQRSTVWXYZ23456789` (no ambiguous I/L/O/0/1) |
+| `PARTY_MIN_PLAYERS` / `PARTY_MAX_PLAYERS` | 3 / 300                                                   |
+| `PARTY_MAX_QUESTIONS`                     | 15                                                        |
+| `PARTY_QUESTION_SECONDS`                  | 15 s                                                      |
+| `PARTY_PROPOSAL_RARITIES`                 | `["R","SR","UR","L"]` (Rare and up)                       |
+| `PARTY_CREATIONS_PER_DAY_PREMIUM`         | 10 (free quota observed as 3/day in UI)                   |
 
 ### 2.3 Lifecycle and server API (observed in chunk)
 
@@ -251,35 +252,35 @@ path and, as fallback, by joined clients with probability `3/playerCount`).
 
 - **Lobby**: each member proposes **one Rare-or-higher collection card**
   (`Proposez une carte Rare ou plus de votre collection.`). `La partie tire 15
-  cartes au hasard parmi celles proposées — complétées par des cartes du
-  catalogue s'il en manque.` Card metadata is read from Supabase `cards` with the
+cartes au hasard parmi celles proposées — complétées par des cartes du
+catalogue s'il en manque.` Card metadata is read from Supabase `cards` with the
   same field list as 1v1 (`id, wikipedia_title, wikipedia_url, image_url,
-  hide_image, category, q_score, rarity, atk, def, pageviews, lang, created_at`);
+hide_image, category, q_score, rarity, atk, def, pageviews, lang, created_at`);
   the client's list mapping explicitly zeroes `q_score`/`pageviews`.
   Non-members hitting a live game see `Vous n'avez pas encore rejoint ce groupe`
   (lobby) or `Cette partie a déjà commencé.` Join of a full/started group and
   kick/expel flows were not reachable read-only (**unknown**; no kick strings in
   the client).
 - **Launch**: host only, needs ≥3 players. Start broadcasts `started
-  {questionCount, endsAt, serverTime}`. Failure to generate yields
+{questionCount, endsAt, serverTime}`. Failure to generate yields
   `Partie annulée — Le groupe a été fermé ou les questions n'ont pas pu être
-  générées.`
+générées.`
 - **Questions**: phase sequence over the private channel — `lobby → started →
-  question → reveal → … → waiting → finished / cancelled`. `La partie commence —
-  <Q> questions, <N> joueurs.` Every question is tied to one drawn card, shown
+question → reveal → … → waiting → finished / cancelled`. `La partie commence —
+<Q> questions, <N> joueurs.` Every question is tied to one drawn card, shown
   small with `Proposée par <username>` (or catalogue card when topped up).
   All players answer the **same question simultaneously** within 15 s
   (`PARTY_QUESTION_SECONDS`, client ticks down from server `endsAt`; stragglers
   are advanced by `advance_party_if_due`: host calls it 150 ms after expiry,
   guests after 1200–2200 ms randomised — chunk-observed).
 - **Reveal**: per question `{correctOptionId, counts{optionId:n},
-  answeredTotal, endsAt, isLast}`. Personal banner: `+X points` / `Raté` /
+answeredTotal, endsAt, isLast}`. Personal banner: `+X points` / `Raté` /
   `Pas de réponse`, with `La majorité s'est trompée !` (≥20-pt gain) and
   `Moins de 10 % des joueurs ont trouvé !` (≥30). `N réponse(s) · Question
-  suivante dans M s` (or `Classement final` when last).
+suivante dans M s` (or `Classement final` when last).
 - **End**: `Classement final — <N> joueur(s) · <Q> question(s)`, top-3 card,
   full scrollable ranking (`Classement · N joueurs`), personal `Votre place
-  #rank · score pts`. No Wikibidous/monetary reward strings exist anywhere in
+#rank · score pts`. No Wikibidous/monetary reward strings exist anywhere in
   the group client — groups award **points and rank only** (observed absence).
 - Realtime: `channel('party:<CODE>', {config:{private:true}})` with broadcast
   events `lobby, started, question, reveal, waiting, finished, cancelled`;
@@ -288,6 +289,7 @@ path and, as fallback, by joined clients with probability `3/playerCount`).
 ### 2.4 Scoring (observed, exact)
 
 Rules panel `Comment on marque des points` (full text, observed):
+
 - `15 secondes par question, tout le monde répond en même temps.`
 - `Bonne réponse : 10 pts`
 - `Bonne réponse que la majorité n'a pas choisie : 20 pts`
@@ -324,17 +326,17 @@ fields anywhere in the client).
 
 First-attacker role across the account's 9 played battles (C = challenger first):
 
-| Battle | I am | First | Winner |
-|---|---|---|---|
-| 401a… | C | C | opponent |
-| 5b76… | O | C | challenger |
-| 6281… | O | O | me (=opponent) |
-| 1d2b… | C | C | opponent |
-| cbc7… | C | O | me (=challenger) |
-| 5b9c… | C | O | opponent |
-| 38cd… | O | C | challenger |
-| f92f… | C | O | me (=challenger) |
-| 991c… | C | O | me (=challenger) |
+| Battle | I am | First | Winner           |
+| ------ | ---- | ----- | ---------------- |
+| 401a…  | C    | C     | opponent         |
+| 5b76…  | O    | C     | challenger       |
+| 6281…  | O    | O     | me (=opponent)   |
+| 1d2b…  | C    | C     | opponent         |
+| cbc7…  | C    | O     | me (=challenger) |
+| 5b9c…  | C    | O     | opponent         |
+| 38cd…  | O    | C     | challenger       |
+| f92f…  | C    | O     | me (=challenger) |
+| 991c…  | C    | O     | me (=challenger) |
 
 4 challenger-first vs 5 opponent-first, no correlation with the viewer's role,
 relative deck strength (checked both HP orderings — mixed), or eventual winner.
@@ -380,18 +382,18 @@ game residue. Statuses observed: `completed`, `cancelled` only.
 per-battle patterns `3,3,3,3,3,3` / `3,2,3,2,3` / `2,2,2,2,3,2` etc.
 Article-length (fr.wikipedia `prop=info`) vs count:
 
-| Card | Bytes | Questions |
-|---|---|---|
-| Mort aux cons | 3 733 | 3 |
-| Passeport israélien | 4 270 | 2 |
-| Howa Type 20 | 5 025 | 2 |
-| Huawei P9 | 2 720 | 2 |
-| Diotime | 11 493 | 2 |
-| Herbert Mullin | 12 719 | 2 |
-| Signature | 17 275 | 2 |
-| Orfevre | 20 695 | 2 |
-| Berger australien | 23 546 | 3 |
-| Cergy | 96 580 | 3 |
+| Card                | Bytes  | Questions |
+| ------------------- | ------ | --------- |
+| Mort aux cons       | 3 733  | 3         |
+| Passeport israélien | 4 270  | 2         |
+| Howa Type 20        | 5 025  | 2         |
+| Huawei P9           | 2 720  | 2         |
+| Diotime             | 11 493 | 2         |
+| Herbert Mullin      | 12 719 | 2         |
+| Signature           | 17 275 | 2         |
+| Orfevre             | 20 695 | 2         |
+| Berger australien   | 23 546 | 3         |
+| Cergy               | 96 580 | 3         |
 
 A 3.7 KB article yields 3 questions while a 20.7 KB one yields 2 — **question
 count is not a function of article length.** Cause is server-side and remains
@@ -420,20 +422,20 @@ count is not a function of article length.** Cause is server-side and remains
 
 `partyErrorMessage` (shared module `97700`) enumerates every server rejection:
 
-| Code | Message |
-|---|---|
-| `party_not_found` | Aucun groupe avec ce code. |
-| `party_locked` | La partie a déjà commencé. |
-| `party_full` | Ce groupe est complet (300 joueurs). |
-| `party_not_open` | Ce groupe n'accepte plus de changements. |
-| `not_a_member` | Vous n'êtes pas dans ce groupe. |
-| `not_host` | Seul l'hôte peut lancer la partie. |
-| `card_rarity_too_low` | Seules les cartes Rare et plus peuvent être proposées. |
-| `card_not_owned` | Vous ne possédez pas cette carte. |
-| `question_closed` | Trop tard pour cette question. |
-| `no_questions` | Aucune carte disponible pour lancer la partie. |
-| `not_enough_players*` | Il faut au moins 3 joueurs pour lancer la partie. |
-| `party_daily_limit*` | Vous avez atteint votre limite de groupes pour aujourd'hui. |
+| Code                  | Message                                                     |
+| --------------------- | ----------------------------------------------------------- |
+| `party_not_found`     | Aucun groupe avec ce code.                                  |
+| `party_locked`        | La partie a déjà commencé.                                  |
+| `party_full`          | Ce groupe est complet (300 joueurs).                        |
+| `party_not_open`      | Ce groupe n'accepte plus de changements.                    |
+| `not_a_member`        | Vous n'êtes pas dans ce groupe.                             |
+| `not_host`            | Seul l'hôte peut lancer la partie.                          |
+| `card_rarity_too_low` | Seules les cartes Rare et plus peuvent être proposées.      |
+| `card_not_owned`      | Vous ne possédez pas cette carte.                           |
+| `question_closed`     | Trop tard pour cette question.                              |
+| `no_questions`        | Aucune carte disponible pour lancer la partie.              |
+| `not_enough_players*` | Il faut au moins 3 joueurs pour lancer la partie.           |
+| `party_daily_limit*`  | Vous avez atteint votre limite de groupes pour aujourd'hui. |
 
 Plus observed behaviours: non-member opening a live game sees `Vous n'avez pas
 encore rejoint ce groupe.` (lobby) / `Cette partie a déjà commencé.`; late

@@ -71,11 +71,7 @@ async function main() {
     ?.split('=')[1];
   if (!expectedHost)
     throw new Error('Pass --expected-host=<independently verified direct database hostname>.');
-  const connectionString = assertSourceIndexTarget(
-    process.env,
-    expectedHost,
-    publicationTarget,
-  );
+  const connectionString = assertSourceIndexTarget(process.env, expectedHost, publicationTarget);
   const client = new Client({
     connectionString,
     application_name: `wikidecks-${publicationTarget}-source-index`,

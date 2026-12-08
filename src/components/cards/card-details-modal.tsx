@@ -513,373 +513,376 @@ export function CardDetailsModal({
           <div className="flex min-w-0 flex-col gap-3 md:max-h-[calc(92vh-2.5rem)]">
             <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto md:pr-1">
               <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="truncate text-xl font-bold text-ink">{card.displayTitle}</h2>
-              </div>
-              <div className="flex shrink-0 items-center gap-2 pr-8 md:pr-0">
-                {owner || card.userCardId ? (
-                  <CardFavoriteButton
-                    userCardId={owner?.userCardId ?? card.userCardId!}
-                    title={card.displayTitle}
-                    isFavorite={favorite}
-                    variant="pill"
-                    onChanged={(value) => {
-                      setFavoriteState(value);
-                      onFavoriteChange?.(value);
-                      onChanged();
-                    }}
-                  />
-                ) : packOpening ? null : (
+                <div className="min-w-0">
+                  <h2 className="truncate text-xl font-bold text-ink">{card.displayTitle}</h2>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 pr-8 md:pr-0">
+                  {owner || card.userCardId ? (
+                    <CardFavoriteButton
+                      userCardId={owner?.userCardId ?? card.userCardId!}
+                      title={card.displayTitle}
+                      isFavorite={favorite}
+                      variant="pill"
+                      onChanged={(value) => {
+                        setFavoriteState(value);
+                        onFavoriteChange?.(value);
+                        onChanged();
+                      }}
+                    />
+                  ) : packOpening ? null : (
+                    <button
+                      type="button"
+                      onClick={() => void toggleWish()}
+                      disabled={wishPending}
+                      aria-pressed={wished}
+                      aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
+                      className="flex h-9 w-9 items-center justify-center text-amber-500 dark:text-amber-300"
+                    >
+                      <Star
+                        className="h-7 w-7"
+                        fill={wished ? 'currentColor' : 'none'}
+                        aria-hidden
+                      />
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => void toggleWish()}
-                    disabled={wishPending}
-                    aria-pressed={wished}
-                    aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-                    className="flex h-9 w-9 items-center justify-center text-amber-500 dark:text-amber-300"
+                    onClick={onClose}
+                    aria-label="Close details"
+                    className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:static"
                   >
-                    <Star className="h-7 w-7" fill={wished ? 'currentColor' : 'none'} aria-hidden />
+                    <X className="h-4 w-4" aria-hidden />
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close details"
-                  className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:static"
-                >
-                  <X className="h-4 w-4" aria-hidden />
-                </button>
+                </div>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span
-                className={cn(
-                  'rounded-md px-2 py-0.5 text-sm font-semibold',
-                  RARITY_CHIP[card.rarity],
-                )}
-              >
-                {card.rarityLabel}
-              </span>
-              {/* Segmented control */}
-              <div
-                className="inline-flex gap-1 rounded-lg bg-surface-sunken p-0.5 ring-1 ring-surface-border"
-                role="tablist"
-                aria-label="Card panels"
-              >
-                <PanelTab
-                  active={tab === 'details'}
-                  onClick={() => setTab('details')}
-                  label="Details"
-                />
-                <PanelTab
-                  active={tab === 'market'}
-                  onClick={() => setTab('market')}
-                  label={
-                    <>
-                      Market{' '}
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-600 ring-1 ring-inset ring-amber-500/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30">
-                        <Crown className="h-2.5 w-2.5" aria-hidden />
-                        Pro
-                      </span>
-                    </>
-                  }
-                />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    'rounded-md px-2 py-0.5 text-sm font-semibold',
+                    RARITY_CHIP[card.rarity],
+                  )}
+                >
+                  {card.rarityLabel}
+                </span>
+                {/* Segmented control */}
+                <div
+                  className="inline-flex gap-1 rounded-lg bg-surface-sunken p-0.5 ring-1 ring-surface-border"
+                  role="tablist"
+                  aria-label="Card panels"
+                >
+                  <PanelTab
+                    active={tab === 'details'}
+                    onClick={() => setTab('details')}
+                    label="Details"
+                  />
+                  <PanelTab
+                    active={tab === 'market'}
+                    onClick={() => setTab('market')}
+                    label={
+                      <>
+                        Market{' '}
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-600 ring-1 ring-inset ring-amber-500/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30">
+                          <Crown className="h-2.5 w-2.5" aria-hidden />
+                          Pro
+                        </span>
+                      </>
+                    }
+                  />
+                </div>
               </div>
-            </div>
-            <p className="text-base leading-relaxed text-ink-body">
-              {cardSummary(card.snippet, card.extract)}
-            </p>
-            {marketSearchHref && !owner ? (
-              <Link href={marketSearchHref} className="btn-ghost w-fit">
-                <Store className="h-4 w-4" aria-hidden />
-                Find on market
-              </Link>
-            ) : null}
-            {tab === 'details' ? (
-              <>
-                {tagCopyId ? (
-                  <section aria-label="Card tags" className="space-y-2">
-                    <label
-                      htmlFor="card-new-tag"
-                      className="text-xs font-semibold uppercase tracking-wide text-ink-muted"
-                    >
-                      Tags
-                    </label>
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        if (!newTag.trim() || tagCreateLock.current) return;
-                        tagCreateLock.current = true;
-                        setColorPending(true);
-                        void (async () => {
-                          try {
-                            if (newTagColor) await saveColor(newTag, newTagColor);
-                            await saveTags([...tags, newTag]);
-                          } catch {
-                            setTagError('Could not save the tag color. Please try again.');
-                          } finally {
-                            tagCreateLock.current = false;
-                            setColorPending(false);
-                          }
-                        })();
-                      }}
-                      className="space-y-2"
-                    >
-                      <div className="relative">
-                        <input
-                          id="card-new-tag"
-                          value={newTag}
-                          onChange={(event) => setNewTag(event.target.value)}
-                          onFocus={() => setTagSuggestOpen(true)}
-                          onBlur={() => {
-                            // Let a suggestion's onClick fire before the list closes.
-                            window.setTimeout(() => setTagSuggestOpen(false), 120);
-                          }}
-                          placeholder="Add a tag…"
-                          maxLength={TAG_MAX_LENGTH}
-                          role="combobox"
-                          aria-expanded={tagSuggestOpen && tagSuggestions.length > 0}
-                          aria-controls="card-tag-suggestions"
-                          autoComplete="off"
-                          disabled={
-                            tagPending ||
-                            colorPending ||
-                            tagLoading ||
-                            tagReadFailed ||
-                            tags.length >= MAX_TAGS_PER_CARD
-                          }
-                          className="w-full min-w-0 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-emerald-400 focus:outline-none focus-visible:ring-inset"
-                        />
-                        {tagSuggestOpen && tagSuggestions.length > 0 ? (
-                          <ul
-                            id="card-tag-suggestions"
-                            role="listbox"
-                            aria-label="Existing tags"
-                            className="absolute inset-x-0 top-full z-10 mt-1 max-h-48 overflow-y-auto rounded-xl border border-surface-border bg-surface-raised p-1 shadow-lg"
-                          >
-                            {tagSuggestions.map((tag) => (
-                              <li key={tag}>
-                                <button
-                                  type="button"
-                                  role="option"
-                                  aria-selected={false}
-                                  onMouseDown={(event) => event.preventDefault()}
-                                  onClick={() => pickTagSuggestion(tag)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-ink-body hover:bg-white/5"
-                                >
-                                  <span
-                                    aria-hidden
-                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                    style={{ backgroundColor: tagColor(tag, tagColors) }}
-                                  />
-                                  <span className="truncate">{tag}</span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
-                      </div>
-                      {newTag.trim() ? (
-                        <div className="flex items-center gap-2 rounded-xl border border-surface-border bg-emerald-500/5 px-3 py-1">
-                          <button
-                            type="submit"
+              <p className="text-base leading-relaxed text-ink-body">
+                {cardSummary(card.snippet, card.extract)}
+              </p>
+              {marketSearchHref && !owner ? (
+                <Link href={marketSearchHref} className="btn-ghost w-fit">
+                  <Store className="h-4 w-4" aria-hidden />
+                  Find on market
+                </Link>
+              ) : null}
+              {tab === 'details' ? (
+                <>
+                  {tagCopyId ? (
+                    <section aria-label="Card tags" className="space-y-2">
+                      <label
+                        htmlFor="card-new-tag"
+                        className="text-xs font-semibold uppercase tracking-wide text-ink-muted"
+                      >
+                        Tags
+                      </label>
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          if (!newTag.trim() || tagCreateLock.current) return;
+                          tagCreateLock.current = true;
+                          setColorPending(true);
+                          void (async () => {
+                            try {
+                              if (newTagColor) await saveColor(newTag, newTagColor);
+                              await saveTags([...tags, newTag]);
+                            } catch {
+                              setTagError('Could not save the tag color. Please try again.');
+                            } finally {
+                              tagCreateLock.current = false;
+                              setColorPending(false);
+                            }
+                          })();
+                        }}
+                        className="space-y-2"
+                      >
+                        <div className="relative">
+                          <input
+                            id="card-new-tag"
+                            value={newTag}
+                            onChange={(event) => setNewTag(event.target.value)}
+                            onFocus={() => setTagSuggestOpen(true)}
+                            onBlur={() => {
+                              // Let a suggestion's onClick fire before the list closes.
+                              window.setTimeout(() => setTagSuggestOpen(false), 120);
+                            }}
+                            placeholder="Add a tag…"
+                            maxLength={TAG_MAX_LENGTH}
+                            role="combobox"
+                            aria-expanded={tagSuggestOpen && tagSuggestions.length > 0}
+                            aria-controls="card-tag-suggestions"
+                            autoComplete="off"
                             disabled={
                               tagPending ||
                               colorPending ||
                               tagLoading ||
                               tagReadFailed ||
-                              !newTag.trim() ||
                               tags.length >= MAX_TAGS_PER_CARD
                             }
-                            aria-label="Create tag"
-                            className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink-body"
-                          >
-                            Create{' '}
-                            <span
-                              className="truncate rounded-full border px-2 py-0.5 text-xs"
-                              style={tagColorStyle(newTag, {
-                                ...tagColors,
-                                ...(newTagColor
-                                  ? { [newTag.toLowerCase().trim()]: newTagColor }
-                                  : {}),
-                              })}
+                            className="w-full min-w-0 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-emerald-400 focus:outline-none focus-visible:ring-inset"
+                          />
+                          {tagSuggestOpen && tagSuggestions.length > 0 ? (
+                            <ul
+                              id="card-tag-suggestions"
+                              role="listbox"
+                              aria-label="Existing tags"
+                              className="absolute inset-x-0 top-full z-10 mt-1 max-h-48 overflow-y-auto rounded-xl border border-surface-border bg-surface-raised p-1 shadow-lg"
                             >
-                              {newTag.trim() || 'tag'}
-                            </span>
-                          </button>
-                          <input
-                            type="color"
-                            aria-label="New tag color"
-                            value={newTagColor ?? tagColor(newTag, tagColors)}
-                            onChange={(event) => setNewTagColor(event.target.value)}
-                            disabled={tagPending || colorPending || tagLoading || tagReadFailed}
-                            className="h-11 w-11 shrink-0 cursor-pointer rounded-lg border border-surface-border bg-transparent p-1"
-                          />{' '}
+                              {tagSuggestions.map((tag) => (
+                                <li key={tag}>
+                                  <button
+                                    type="button"
+                                    role="option"
+                                    aria-selected={false}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onClick={() => pickTagSuggestion(tag)}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-ink-body hover:bg-white/5"
+                                  >
+                                    <span
+                                      aria-hidden
+                                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                      style={{ backgroundColor: tagColor(tag, tagColors) }}
+                                    />
+                                    <span className="truncate">{tag}</span>
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
                         </div>
+                        {newTag.trim() ? (
+                          <div className="flex items-center gap-2 rounded-xl border border-surface-border bg-emerald-500/5 px-3 py-1">
+                            <button
+                              type="submit"
+                              disabled={
+                                tagPending ||
+                                colorPending ||
+                                tagLoading ||
+                                tagReadFailed ||
+                                !newTag.trim() ||
+                                tags.length >= MAX_TAGS_PER_CARD
+                              }
+                              aria-label="Create tag"
+                              className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink-body"
+                            >
+                              Create{' '}
+                              <span
+                                className="truncate rounded-full border px-2 py-0.5 text-xs"
+                                style={tagColorStyle(newTag, {
+                                  ...tagColors,
+                                  ...(newTagColor
+                                    ? { [newTag.toLowerCase().trim()]: newTagColor }
+                                    : {}),
+                                })}
+                              >
+                                {newTag.trim() || 'tag'}
+                              </span>
+                            </button>
+                            <input
+                              type="color"
+                              aria-label="New tag color"
+                              value={newTagColor ?? tagColor(newTag, tagColors)}
+                              onChange={(event) => setNewTagColor(event.target.value)}
+                              disabled={tagPending || colorPending || tagLoading || tagReadFailed}
+                              className="h-11 w-11 shrink-0 cursor-pointer rounded-lg border border-surface-border bg-transparent p-1"
+                            />{' '}
+                          </div>
+                        ) : null}
+                      </form>
+                      <div className="flex flex-wrap gap-1.5">
+                        {tags.map((tag) => (
+                          <button
+                            key={tag}
+                            style={tagColorStyle(tag, tagColors)}
+                            type="button"
+                            disabled={tagPending || colorPending}
+                            onClick={() => void saveTags(tags.filter((value) => value !== tag))}
+                            aria-label={`Remove tag ${tag}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-surface-border px-2.5 py-1 text-xs text-ink-body hover:border-red-400/50 hover:text-red-200"
+                          >
+                            {tag}
+                            <X className="h-3 w-3" aria-hidden />
+                          </button>
+                        ))}
+                      </div>
+                      {tagError ? (
+                        <p role="alert" className="text-xs text-red-300">
+                          {tagError}
+                        </p>
                       ) : null}
-                    </form>
-                    <div className="flex flex-wrap gap-1.5">
-                      {tags.map((tag) => (
-                        <button
-                          key={tag}
-                          style={tagColorStyle(tag, tagColors)}
-                          type="button"
-                          disabled={tagPending || colorPending}
-                          onClick={() => void saveTags(tags.filter((value) => value !== tag))}
-                          aria-label={`Remove tag ${tag}`}
-                          className="inline-flex items-center gap-1 rounded-full border border-surface-border px-2.5 py-1 text-xs text-ink-body hover:border-red-400/50 hover:text-red-200"
-                        >
-                          {tag}
-                          <X className="h-3 w-3" aria-hidden />
-                        </button>
-                      ))}
-                    </div>
-                    {tagError ? (
-                      <p role="alert" className="text-xs text-red-300">
-                        {tagError}
-                      </p>
-                    ) : null}
-                  </section>
-                ) : null}
-                {/* Stats grid */}
-                <dl className="grid grid-cols-2 gap-2">
-                  <StatTile
-                    label="Attack"
-                    value={formatNumber(card.atk)}
-                    icon={<Swords className="h-6 w-6" aria-hidden fill="currentColor" />}
-                  />
-                  <StatTile
-                    label="Defense"
-                    value={formatNumber(card.def)}
-                    icon={<Shield className="h-6 w-6" aria-hidden fill="currentColor" />}
-                  />
-                </dl>
-
-                <dl className="space-y-1 text-sm text-ink-muted" aria-label="Article metrics">
-                  <div className="flex gap-1">
-                    <dt>Q-Score:</dt>
-                    <dd>{qScore}</dd>
-                  </div>
-                  <div className="flex gap-1">
-                    <dt>Copies owned:</dt>
-                    <dd>{ownedCount ?? '—'}</dd>
-                  </div>
-                  <div className="flex gap-1">
-                    <dt>Views (30d):</dt>
-                    <dd>{formatNumber(card.pageviews)}</dd>
-                  </div>
-                </dl>
-                {card.firstPulledByUsername ? (
-                  <p className="text-xs text-ink-muted">
-                    First pulled by{' '}
-                    <span className="font-semibold text-ink-secondary">
-                      {card.firstPulledByUsername}
-                    </span>
-                    {card.firstPulledAt
-                      ? ` · ${new Date(card.firstPulledAt).toLocaleDateString()}`
-                      : ''}
-                  </p>
-                ) : null}
-                {/* A freshly acquired card should be listed, not wished for. */}
-                {packOpening ? (
-                  <button type="button" onClick={onListOnMarket} className="btn-primary w-full">
-                    <Gavel className="h-4 w-4" aria-hidden />
-                    List on the market
-                  </button>
-                ) : wished && wishEntry ? (
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
-                    <input
-                      type="checkbox"
-                      checked={wishEntry.notify}
-                      disabled={wishPending}
-                      onChange={(event) => void changeWishNotifications(event.target.checked)}
-                      className="h-4 w-4 rounded border-surface-border bg-surface-raised text-blue-500"
+                    </section>
+                  ) : null}
+                  {/* Stats grid */}
+                  <dl className="grid grid-cols-2 gap-2">
+                    <StatTile
+                      label="Attack"
+                      value={formatNumber(card.atk)}
+                      icon={<Swords className="h-6 w-6" aria-hidden fill="currentColor" />}
                     />
-                    <span className="inline-flex items-center gap-1">
-                      {wishEntry.notify ? (
-                        <Bell className="h-3.5 w-3.5" aria-hidden />
-                      ) : (
-                        <BellOff className="h-3.5 w-3.5" aria-hidden />
-                      )}
-                      Notify me about this card
-                    </span>
-                  </label>
-                ) : null}
+                    <StatTile
+                      label="Defense"
+                      value={formatNumber(card.def)}
+                      icon={<Shield className="h-6 w-6" aria-hidden fill="currentColor" />}
+                    />
+                  </dl>
 
-                {/* Attribution + external link */}
-                <div className="space-y-1.5 text-xs text-ink-muted">
-                  <a
-                    href={card.pageUrl || articleUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-base font-medium text-emerald-400 hover:text-emerald-300"
-                  >
-                    View article on Wikipedia
-                    <ArrowRight className="h-4 w-4" aria-hidden />
-                  </a>
-                  <p>{attributionText()}</p>
-                  {artwork ? (
-                    <div className="space-y-1">
-                      <p>Artwork: {artwork.credit}. Cropped for card display.</p>
-                      <p className="flex flex-wrap gap-x-3 gap-y-1">
-                        <a
-                          href={artwork.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-400 hover:text-blue-300"
-                        >
-                          View artwork source
-                        </a>
-                        <a
-                          href={artwork.licenseUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-400 hover:text-blue-300"
-                        >
-                          Artwork license
-                        </a>
-                      </p>
+                  <dl className="space-y-1 text-sm text-ink-muted" aria-label="Article metrics">
+                    <div className="flex gap-1">
+                      <dt>Q-Score:</dt>
+                      <dd>{qScore}</dd>
                     </div>
+                    <div className="flex gap-1">
+                      <dt>Copies owned:</dt>
+                      <dd>{ownedCount ?? '—'}</dd>
+                    </div>
+                    <div className="flex gap-1">
+                      <dt>Views (30d):</dt>
+                      <dd>{formatNumber(card.pageviews)}</dd>
+                    </div>
+                  </dl>
+                  {card.firstPulledByUsername ? (
+                    <p className="text-xs text-ink-muted">
+                      First pulled by{' '}
+                      <span className="font-semibold text-ink-secondary">
+                        {card.firstPulledByUsername}
+                      </span>
+                      {card.firstPulledAt
+                        ? ` · ${new Date(card.firstPulledAt).toLocaleDateString()}`
+                        : ''}
+                    </p>
                   ) : null}
-                  {tagLoading ? <p className="text-xs text-ink-muted">Loading tags…</p> : null}
-                  {tagReadFailed ? (
-                    <button
-                      type="button"
-                      onClick={() => setTagReadAttempt((value) => value + 1)}
-                      className="text-xs text-emerald-300 underline"
-                    >
-                      Retry loading tags
+                  {/* A freshly acquired card should be listed, not wished for. */}
+                  {packOpening ? (
+                    <button type="button" onClick={onListOnMarket} className="btn-primary w-full">
+                      <Gavel className="h-4 w-4" aria-hidden />
+                      List on the market
                     </button>
+                  ) : wished && wishEntry ? (
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
+                      <input
+                        type="checkbox"
+                        checked={wishEntry.notify}
+                        disabled={wishPending}
+                        onChange={(event) => void changeWishNotifications(event.target.checked)}
+                        className="h-4 w-4 rounded border-surface-border bg-surface-raised text-blue-500"
+                      />
+                      <span className="inline-flex items-center gap-1">
+                        {wishEntry.notify ? (
+                          <Bell className="h-3.5 w-3.5" aria-hidden />
+                        ) : (
+                          <BellOff className="h-3.5 w-3.5" aria-hidden />
+                        )}
+                        Notify me about this card
+                      </span>
+                    </label>
                   ) : null}
-                </div>
 
-              </>
-            ) : (
-              <MarketPanel
-                displayTitle={card.displayTitle}
-                isPro={isPro}
-                history={historyState?.cardId === card.id ? (historyState.history ?? null) : null}
-                loading={
-                  !historyState ||
-                  historyState.cardId !== card.id ||
-                  historyState.status === 'loading'
-                }
-                error={historyState?.cardId === card.id ? (historyState.error ?? null) : null}
-                onRetry={() => {
-                  setHistoryState(null);
-                  setHistoryRetry((value) => value + 1);
-                }}
-              />
-            )}
+                  {/* Attribution + external link */}
+                  <div className="space-y-1.5 text-xs text-ink-muted">
+                    <a
+                      href={card.pageUrl || articleUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-base font-medium text-emerald-400 hover:text-emerald-300"
+                    >
+                      View article on Wikipedia
+                      <ArrowRight className="h-4 w-4" aria-hidden />
+                    </a>
+                    <p>{attributionText()}</p>
+                    {artwork ? (
+                      <div className="space-y-1">
+                        <p>Artwork: {artwork.credit}. Cropped for card display.</p>
+                        <p className="flex flex-wrap gap-x-3 gap-y-1">
+                          <a
+                            href={artwork.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-400 hover:text-blue-300"
+                          >
+                            View artwork source
+                          </a>
+                          <a
+                            href={artwork.licenseUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-400 hover:text-blue-300"
+                          >
+                            Artwork license
+                          </a>
+                        </p>
+                      </div>
+                    ) : null}
+                    {tagLoading ? <p className="text-xs text-ink-muted">Loading tags…</p> : null}
+                    {tagReadFailed ? (
+                      <button
+                        type="button"
+                        onClick={() => setTagReadAttempt((value) => value + 1)}
+                        className="text-xs text-emerald-300 underline"
+                      >
+                        Retry loading tags
+                      </button>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <MarketPanel
+                  displayTitle={card.displayTitle}
+                  isPro={isPro}
+                  history={historyState?.cardId === card.id ? (historyState.history ?? null) : null}
+                  loading={
+                    !historyState ||
+                    historyState.cardId !== card.id ||
+                    historyState.status === 'loading'
+                  }
+                  error={historyState?.cardId === card.id ? (historyState.error ?? null) : null}
+                  onRetry={() => {
+                    setHistoryState(null);
+                    setHistoryRetry((value) => value + 1);
+                  }}
+                />
+              )}
 
-            {feedback ? (
-              <p role="status" className="text-xs text-ink-secondary">
-                {feedback}
-              </p>
-            ) : null}
+              {feedback ? (
+                <p role="status" className="text-xs text-ink-secondary">
+                  {feedback}
+                </p>
+              ) : null}
 
-            {auctionId ? <AuctionBidHistory auctionId={auctionId} /> : null}
+              {auctionId ? <AuctionBidHistory auctionId={auctionId} /> : null}
             </div>
 
             {/* Owner actions: pinned footer so Sell/Discard stay reachable

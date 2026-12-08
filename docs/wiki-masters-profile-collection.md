@@ -20,11 +20,11 @@ Sections: **Histoire** (top categories with counts: `Internet & memes ×39`…),
 Amis seulement` + mobile `Profil public` switch (`Rendre privé / public`).
 
 - **Avatar editing** (chunk-observed): `PATCH /api/profile/<id>
-  {avatar_pos_x, avatar_pos_y, avatar_user_card_id?}` (reposition + pick an
+{avatar_pos_x, avatar_pos_y, avatar_user_card_id?}` (reposition + pick an
   owned card as avatar image) or `{clear_avatar: true}`. Position defaults 50/50.
 - **Profile APIs** (observed): `GET /api/my-collection/stats`,
   `GET /api/showcase`, `GET /api/my-collection`, `PUT /api/showcase/gallery
-  {gallery_index, name}`, `PATCH /api/profile/<id>`.
+{gallery_index, name}`, `PATCH /api/profile/<id>`.
 
 ## 2. Collection stats (observed)
 
@@ -43,7 +43,7 @@ a hex color). 3 duplicate copies account for total − unique.
   `galleryCountForCards = cards ≤ 0 ? 1 : min(10, max(1, ceil(cards / 5000)))` —
   one gallery per 5 000 cards; this account (4 096) has exactly 1.
 - Slot mechanics: `Choisir une carte` picker modal fills a slot, `Retirer de la
-  vitrine` (× button) empties it; galleries renamable
+vitrine` (× button) empties it; galleries renamable
   (`PUT /api/showcase/gallery`). Empty state: `Aucune carte en vitrine.`
 - **Snapshots:** each pinned slot freezes `snapshot_atk/def/rarity` plus
   `is_shiny` at pin time — observed drift proves it (`L'École d'Athènes`:
@@ -58,8 +58,8 @@ a hex color). 3 duplicate copies account for total − unique.
   4096 ÷ 82). Tiles show rarity badge, title, snippet, category chips,
   `+N` extra-copy count, ATK/DEF.
 - List API (observed): `GET /api/my-collection?page=&q=&rarities=&tagId=…
-  &untagged=&sort=&stats=0|1` (stats inlined on page 1 only); 401 → `Session
-  expirée — reconnecte-toi pour vo[ir]…`.
+&untagged=&sort=&stats=0|1` (stats inlined on page 1 only); 401 → `Session
+expirée — reconnecte-toi pour vo[ir]…`.
 
 ## 5. Bulk selection mode (observed)
 
@@ -70,20 +70,20 @@ Actions (all chunk-observed):
 - **Favorite:** direct `user_cards.update({starred})` for the id set —
   `N carte(s) mise(s) en favori (verrouillée(s)).` / un-favorite mirrors.
   Favorites are a **lock**: `Carte en favori : verrouillée. Retirez-la des
-  favoris pour la vendre, la défausser ou l'échanger.` (amber banner in the
+favoris pour la vendre, la défausser ou l'échanger.` (amber banner in the
   card modal; same lock family as battles/auctions/trades).
 - **Discard:** `POST /api/user-cards/bulk-discard {card_ids[]}` (single:
   `POST /api/user-cards/<id>/discard`). Single-discard modal: `Défausser cette
-  carte ? — Vous en avez N. Un exemplaire sera retiré définitivement…` with a
+carte ? — Vous en avez N. Un exemplaire sera retiré définitivement…` with a
   **+1 WB** chip on the button (destroy one copy → +1 Wikibidou, then
   `broadcastWikibidousBalanceRefresh`). Failures: `Impossible de défausser`,
   `Erreur réseau`.
 - **Tags:** apply = `user_card_tags.upsert({onConflict:
-  "user_card_id,tag_id"})`, remove in batches of 100
+"user_card_id,tag_id"})`, remove in batches of 100
   (`delete…in(user_card_id, slice(a, a+100))`), with added/skipped tallies.
   Tag CRUD: create (`Nouvelle étiquette…`, ≤48 chars, random default color,
   `Une étiquette avec ce nom existe déjà.` on 23505 conflict, `Étiquette
-  créée.`), rename (same uniqueness rule, `Étiquette renommée.`), recolor
+créée.`), rename (same uniqueness rule, `Étiquette renommée.`), recolor
   (hex `#rrggbb` validated, `Couleur invalide…`, `Couleur mise à jour.`),
   delete with `window.confirm` quoting affected card count
   (`Supprimer « X » ? Elle sera retirée de N cartes…`).
@@ -100,7 +100,7 @@ states. Tabs **Détails / Marché**; star toggle; tag editor; friend trade picke
 (`center 28%` anchor, 1.15× + 12px blur when sensitive-hidden).
 
 - **Market tab:** `GET /api/marketplace/mine` → `{sellingCount,
-  maxConcurrentAuctions}` (cap constant `MAX_CONCURRENT_AUCTIONS_REGULAR`);
+maxConcurrentAuctions}` (cap constant `MAX_CONCURRENT_AUCTIONS_REGULAR`);
   the actual list-for-sale form lives in the marketplace chunk (not loaded
   here — sale mechanics out of scope for this doc).
 - **Locks:** favorite lock (above) and escrow lock (`Carte verrouillée par X`

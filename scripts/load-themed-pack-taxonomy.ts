@@ -98,7 +98,8 @@ async function main() {
     );
     articleRows += articleBatch.length;
     articleBatch = [];
-    if (articleRows % 100_000 === 0) console.log(`Loaded ${articleRows.toLocaleString()} themed source ranks`);
+    if (articleRows % 100_000 === 0)
+      console.log(`Loaded ${articleRows.toLocaleString()} themed source ranks`);
   }
 
   try {
@@ -176,16 +177,22 @@ async function main() {
       if (
         !packSlug ||
         !['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'].includes(rarity ?? '') ||
-        !Number.isSafeInteger(themeRank) || themeRank < 0 ||
-        !Number.isSafeInteger(sourceRank) || sourceRank < 0 ||
+        !Number.isSafeInteger(themeRank) ||
+        themeRank < 0 ||
+        !Number.isSafeInteger(sourceRank) ||
+        sourceRank < 0 ||
         extra !== undefined
       ) {
-        throw new Error(`Malformed article-index row near row ${articleRows + articleBatch.length + 2}`);
+        throw new Error(
+          `Malformed article-index row near row ${articleRows + articleBatch.length + 2}`,
+        );
       }
       const rankKey = `${packSlug}:${rarity}`;
       const expectedRank = nextThemeRanks.get(rankKey) ?? 0;
       if (themeRank !== expectedRank) {
-        throw new Error(`Non-dense theme rank for ${rankKey}: expected ${expectedRank}, found ${themeRank}`);
+        throw new Error(
+          `Non-dense theme rank for ${rankKey}: expected ${expectedRank}, found ${themeRank}`,
+        );
       }
       nextThemeRanks.set(rankKey, expectedRank + 1);
       articleBatch.push({ packSlug, rarity: rarity!, themeRank, sourceRank });

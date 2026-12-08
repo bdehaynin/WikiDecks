@@ -31,3 +31,8 @@ WIKIMASTERS_PACK_UX.md
 WIKIMASTERS_PRIVATE_SPEC.md
 WIKIMASTERS_SOCIAL.md
 wikimasters_architecture_blueprint.md
+
+# Written by scripts/catalogue_index/curate_*.py (json.dumps / registry
+# template); formatting them by hand would be undone on the next run.
+data/collection-set*.en.json
+src/lib/categories/curated-sets.ts
