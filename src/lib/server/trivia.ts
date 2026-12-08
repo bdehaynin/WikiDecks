@@ -229,6 +229,27 @@ export function obviousQuestionReason(
   return obviousOptionsReason(question);
 }
 
+// Stand-ins for the subject that read like a form rather than a quiz host.
+// Matched on normalize()d text, so apostrophes are spaces ("subject s").
+// "the subject of a film" and "the passage of the act" are fine.
+const STIFF_WORDING =
+  /\bthis (subject|person|individual|figure|article|text|passage|entry)\b|\bthe (subject|article|passage)\b(?! of\b)|\baccording to (the|this) (article|text|passage|source|wikipedia)\b/;
+
+/**
+ * Why a question or its explanation reads stiffly, or null: it calls the
+ * subject "the subject", "this person" and the like, or cites "the article"
+ * instead of just stating the fact.
+ */
+export function stiffWordingReason(
+  question: Pick<ValidatedTriviaQuestion, 'question' | 'explanation'>,
+): string | null {
+  if (STIFF_WORDING.test(normalize(question.question))) return 'stiff wording in the question';
+  if (STIFF_WORDING.test(normalize(question.explanation))) {
+    return 'stiff wording in the explanation';
+  }
+  return null;
+}
+
 const FILLER_OPTION =
   /^(all|none|both|neither) of (the )?(above|these|them)$|^(i don t know|not sure|n a|unknown|other|none)$/;
 // Options are compared after normalize(), so punctuation is already spaces.
@@ -312,8 +333,12 @@ export interface TriviaPrompt {
   user: string;
 }
 
-/** Longest source text sent to the model; the start of an article holds its key facts. */
-export const MAX_TRIVIA_SOURCE_CHARS = 12_000;
+/**
+ * Longest source text sent to the model (about 6,000 tokens). Longer articles
+ * are cut down evenly across their sections rather than at the end, so
+ * questions can come from the whole article and not just its opening sections.
+ */
+export const MAX_TRIVIA_SOURCE_CHARS = 24_000;
 
 /**
  * An article without its lead: everything from the first section heading on.
@@ -324,15 +349,80 @@ export function articleBody(article: string): string {
   return firstHeading >= 0 ? article.slice(firstHeading).trim() : '';
 }
 
+/** A section shorter than this after cutting is dropped rather than kept as a stub. */
+const MIN_SECTION_CHARS = 120;
+
+/** `text` split before each heading of exactly `level` equals signs. */
+function splitAtHeadings(text: string, level: number): string[] {
+  const marks = '='.repeat(level);
+  const heading = new RegExp(`^${marks}[^=].*[^=]${marks}[ \\t]*$`, 'gm');
+  const starts = [...text.matchAll(heading)].map((match) => match.index);
+  if (!starts.length) return [text];
+  if (starts[0] !== 0) starts.unshift(0);
+  return starts.map((start, i) => text.slice(start, starts[i + 1]).trim()).filter(Boolean);
+}
+
+/** The start of `text`, at most `budget` long, ending on a paragraph or sentence. */
+function cutAtBoundary(text: string, budget: number): string {
+  if (text.length <= budget) return text;
+  const head = text.slice(0, budget);
+  const floor = budget * 0.6;
+  const paragraph = head.lastIndexOf('\n');
+  if (paragraph >= floor) return head.slice(0, paragraph).trim();
+  const sentence = Math.max(head.lastIndexOf('. '), head.lastIndexOf('.\n'));
+  if (sentence >= floor) return head.slice(0, sentence + 1).trim();
+  const space = head.lastIndexOf(' ');
+  return (space >= floor ? head.slice(0, space) : head).trim();
+}
+
+/**
+ * Shares `budget` characters between `parts` (joined by newlines): each gets
+ * an equal share, and a part shorter than its share passes what it doesn't
+ * use on to the longer ones.
+ */
+function shareBudget(parts: readonly string[], budget: number): number[] {
+  const shares = new Array<number>(parts.length).fill(0);
+  let left = budget - (parts.length - 1);
+  const bySize = parts.map((part, index) => ({ index, size: part.length }));
+  bySize.sort((a, b) => a.size - b.size);
+  for (const [i, { index, size }] of bySize.entries()) {
+    const share = Math.max(0, Math.min(size, Math.floor(left / (bySize.length - i))));
+    shares[index] = share;
+    left -= share;
+  }
+  return shares;
+}
+
+/**
+ * `text` cut down to `budget` characters, sharing the cut evenly between its
+ * sections at `level` equals signs (then their subsections) so every part of
+ * the article stays represented.
+ */
+function fitSections(text: string, budget: number, level: number): string {
+  if (text.length <= budget) return text;
+  if (level > 4) return cutAtBoundary(text, budget);
+  const parts = splitAtHeadings(text, level);
+  if (parts.length <= 1) return fitSections(text, budget, level + 1);
+  const shares = shareBudget(parts, budget);
+  return parts
+    .map((part, i) => {
+      const fitted = fitSections(part, shares[i] ?? 0, level + 1);
+      // A whole short section stays; one cut down to a stub goes.
+      return fitted === part || fitted.length >= MIN_SECTION_CHARS ? fitted : '';
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+
 /**
  * The Wikipedia text questions are drawn from: the article body past its
- * lead, as fetched by the generator. Never the card's own text - players can
- * read that while answering - so a card with no fetched article, or one that
- * is only a lead, has no source and gets no trivia.
+ * lead, as fetched by the generator, cut evenly across its sections when it
+ * is long. Never the card's own text - players can read that while
+ * answering - so a card with no fetched article, or one that is only a lead,
+ * has no source and gets no trivia.
  */
 export function triviaSource(card: TriviaSourceCard): string {
-  const text = articleBody(card.article ?? '');
-  return text.length > MAX_TRIVIA_SOURCE_CHARS ? text.slice(0, MAX_TRIVIA_SOURCE_CHARS) : text;
+  return fitSections(articleBody(card.article ?? ''), MAX_TRIVIA_SOURCE_CHARS, 2);
 }
 
 /** Roughly one good question per this many characters of source text. */
@@ -403,6 +493,16 @@ export function buildTriviaPrompt(
     '  specialist would know. Spread a batch across all three levels.',
     '- Never repeat a fact, an answer or a question already asked about this',
     '  subject. Cover a different part of the article instead.',
+    '- Cover the whole article. Its sections start with lines like "== Early',
+    '  life ==". Take no more than two questions in this batch from any one',
+    '  section, and favour sections that the questions already asked have not',
+    '  covered.',
+    '- Write like a quiz host talking to friends. Refer to the subject by name,',
+    '  or as he, she, it or they once it is clear who you mean - unless the',
+    '  name is the answer. Never use stand-ins such as "the subject", "this',
+    '  person", "this figure", "the article", "the text" or "according to the',
+    '  article", and never a bare job title like "the mathematician" in place',
+    '  of the name. The same goes for explanations.',
   ].join('\n');
 
   const user = [
@@ -618,6 +718,7 @@ export async function generateTriviaForCard(options: {
       for (const question of validateTriviaGeneration(raw, count)) {
         const reason =
           obviousQuestionReason(question, card.displayTitle) ??
+          stiffWordingReason(question) ??
           duplicateQuestionReason(question, known);
         if (reason) {
           rejected.push(`${reason}: ${question.question}`);

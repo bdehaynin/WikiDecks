@@ -27,6 +27,8 @@ import {
   gradeTriviaAnswers,
   loadTriviaQuizzes,
   obviousQuestionReason,
+  stiffWordingReason,
+  MAX_TRIVIA_SOURCE_CHARS,
   MAX_OPTION_WORDS,
   MAX_QUESTION_WORDS,
   toBattleQuestion,
@@ -590,12 +592,93 @@ describe('replayable pools', () => {
 
   it('uses the article past its lead, capped, and never the card text', () => {
     expect(triviaSource(card).startsWith('== Geology ==')).toBe(true);
-    const long = `Lead.\n\n== History ==\n${'x'.repeat(20_000)}`;
-    expect(triviaSource({ ...card, article: long })).toHaveLength(12_000);
+    const long = `Lead.\n\n== History ==\n${'x '.repeat(20_000)}`;
+    expect(triviaSource({ ...card, article: long }).length).toBeLessThanOrEqual(
+      MAX_TRIVIA_SOURCE_CHARS,
+    );
     expect(triviaSource({ ...card, article: 'Only a lead paragraph.' })).toBe('');
     expect(triviaSource({ ...card, article: undefined })).toBe('');
     // A level-3 heading alone doesn't start the body; the first section does.
     expect(articleBody('Lead.\n=== Sub ===\nx\n== Main ==\ny')).toBe('== Main ==\ny');
+  });
+
+  it('cuts a long article evenly across its sections instead of keeping only the start', () => {
+    const sentences = (word: string, count: number) =>
+      Array.from({ length: count }, (_, i) => `${word} fact ${i}.`).join(' ');
+    const sections = ['Early life', 'Career', 'War work', 'Later life', 'Legacy'];
+    const article = [
+      'Lead paragraph.',
+      ...sections.map((name) => `== ${name} ==\n${sentences(name, 1_500)}`),
+      '== Honours ==\nA short section that fits whole, kept as it is in the source.',
+    ].join('\n\n');
+    const source = triviaSource({ ...card, article });
+    expect(source.length).toBeLessThanOrEqual(MAX_TRIVIA_SOURCE_CHARS);
+    expect(source.length).toBeGreaterThan(MAX_TRIVIA_SOURCE_CHARS * 0.9);
+    for (const name of sections) {
+      const share = source.split(`== ${name} ==`)[1]?.split('\n==')[0] ?? '';
+      expect(share.length).toBeGreaterThan(MAX_TRIVIA_SOURCE_CHARS / 7);
+      // Cut on a sentence, never mid-word.
+      expect(share.trim().endsWith('.')).toBe(true);
+    }
+    expect(source).toContain('A short section that fits whole');
+  });
+
+  it('spreads a long section across its subsections', () => {
+    const filler = (word: string) => `${word} detail. `.repeat(2_500);
+    const article = [
+      'Lead.',
+      `== Career ==\n${filler('Intro')}`,
+      `=== Bletchley Park ===\n${filler('Codes')}`,
+      `=== Manchester ===\n${filler('Computers')}`,
+    ].join('\n');
+    const source = triviaSource({ ...card, article });
+    expect(source.length).toBeLessThanOrEqual(MAX_TRIVIA_SOURCE_CHARS);
+    expect(source).toContain('=== Bletchley Park ===');
+    expect(source).toContain('=== Manchester ===');
+    expect(source).toContain('Computers detail.');
+  });
+
+  it('flags stand-ins for the subject in a question or its explanation', () => {
+    const plain = { question: 'Where did Turing break codes?', explanation: 'At Bletchley Park.' };
+    expect(stiffWordingReason(plain)).toBeNull();
+    expect(
+      stiffWordingReason({ ...plain, question: "Where did the subject's team break codes?" }),
+    ).toBe('stiff wording in the question');
+    expect(stiffWordingReason({ ...plain, question: 'Where did this person break codes?' })).toBe(
+      'stiff wording in the question',
+    );
+    expect(
+      stiffWordingReason({ ...plain, explanation: 'According to the article, it was Hut 8.' }),
+    ).toBe('stiff wording in the explanation');
+    // Ordinary uses of the same words are fine.
+    expect(
+      stiffWordingReason({ ...plain, question: 'Turing was the subject of which 2014 film?' }),
+    ).toBeNull();
+    expect(
+      stiffWordingReason({ ...plain, explanation: 'The passage of the act came in 2013.' }),
+    ).toBeNull();
+  });
+
+  it('drops a generated question with stiff wording', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue([]);
+    const client = {
+      generate: vi.fn().mockResolvedValue({
+        questions: [question({ question: 'In which range does the subject sit?' })],
+      }),
+    };
+    const outcome = await generateTriviaForCard({ card, perCard: 1, client, dryRun: true });
+    expect(outcome).toEqual({
+      status: 'generated',
+      inserted: 0,
+      rejected: ['stiff wording in the question: In which range does the subject sit?'],
+    });
+  });
+
+  it('asks for questions spread across sections, in natural wording', () => {
+    const { system } = buildTriviaPrompt(card, 4);
+    expect(system).toContain('Cover the whole article');
+    expect(system).toContain('no more than two questions in this batch from any one');
+    expect(system).toContain('"the subject"');
   });
 
   it('flags a question that repeats an answer or most of a question', () => {
