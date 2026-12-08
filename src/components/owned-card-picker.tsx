@@ -18,6 +18,16 @@ const PAGE_SIZE = 60;
 const CONTROL =
   'min-h-11 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400';
 const EMPTY_IDS: ReadonlySet<string> = new Set();
+const RARE_OR_HIGHER: RarityTier[] = ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'];
+
+/**
+ * The API ORs `rarity` and `rarities` together, so a chosen tier is sent
+ * alone: sending the Rare+ list with it would bring every Rare+ card back.
+ */
+function rarityQuery(rarity: RarityTier | '', rareOrHigher: boolean) {
+  if (rarity) return { rarity, rarities: undefined };
+  return { rarity: null, rarities: rareOrHigher ? RARE_OR_HIGHER : undefined };
+}
 
 /** Collapse copies of the same card into one entry that keeps the first copy. */
 function stackCopies(cards: CollectionCard[]): { card: CollectionCard; count: number }[] {
@@ -77,8 +87,7 @@ export function OwnedCardPicker({
     setError(null);
     void getCollection({
       q: query,
-      rarity: rarity || null,
-      rarities: rareOrHigher ? ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] : undefined,
+      ...rarityQuery(rarity, rareOrHigher),
       favoritesOnly: filter === 'favorites',
       tag: filter.startsWith('tag:') ? filter.slice(4) : null,
       sort,
@@ -111,8 +120,7 @@ export function OwnedCardPicker({
     try {
       const result = await getCollection({
         q: query,
-        rarity: rarity || null,
-        rarities: rareOrHigher ? ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] : undefined,
+        ...rarityQuery(rarity, rareOrHigher),
         favoritesOnly: filter === 'favorites',
         tag: filter.startsWith('tag:') ? filter.slice(4) : null,
         sort,
@@ -137,7 +145,8 @@ export function OwnedCardPicker({
     (card) =>
       !excludedIds.has(card.userCardId) &&
       (!battle || !card.inAuction) &&
-      (!rareOrHigher || ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'].includes(card.rarity)) &&
+      (!rareOrHigher || RARE_OR_HIGHER.includes(card.rarity)) &&
+      (!rarity || card.rarity === rarity) &&
       (!forSale || (!card.inAuction && !card.isFavorite)),
   );
   // Selling: identical copies collapse into one tile with a count; choosing it

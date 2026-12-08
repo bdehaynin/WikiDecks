@@ -55,6 +55,32 @@ describe('shared owned-card picker', () => {
       expect(collection).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Planet' })),
     );
   });
+  it('sends a chosen tier alone when only Rare or higher cards are allowed', async () => {
+    collection.mockResolvedValue(
+      result([
+        card('Rare', { rarity: 'RARE' }),
+        card('Legend', { rarity: 'LEGENDARY' }),
+        card('Plain', { rarity: 'COMMON' }),
+      ]),
+    );
+    render(<OwnedCardPicker rareOrHigher onClose={() => {}} onSelect={() => {}} />);
+    await screen.findByRole('button', { name: 'Legend' });
+    expect(collection).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        rarity: null,
+        rarities: ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'],
+      }),
+    );
+    expect(screen.queryByRole('button', { name: 'Plain' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Rarity'), { target: { value: 'RARE' } });
+    await waitFor(() =>
+      expect(collection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ rarity: 'RARE', rarities: undefined }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Legend' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Rare' })).toBeTruthy();
+  });
   it('appends later pages rather than limiting selection to the first page', async () => {
     collection
       .mockResolvedValueOnce(result([card('Alpha')], 2))
