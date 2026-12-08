@@ -326,9 +326,9 @@ describe('OFFICIAL_DROP_WEIGHTS', () => {
     // Interior points only: exact edges are binary-float ambiguous.
     const cases: Array<[number, RarityTier]> = [
       [0, 'COMMON'],
-      [0.70, 'COMMON'],
+      [0.7, 'COMMON'],
       [0.72, 'PC'],
-      [0.90, 'PC'],
+      [0.9, 'PC'],
       [0.91, 'RARE'],
       [0.96, 'RARE'],
       [0.975, 'SUPER_RARE'],
@@ -353,10 +353,10 @@ describe('OFFICIAL_DROP_WEIGHTS', () => {
     }
     // Broad deterministic bands guard against table corruption without
     // treating a finite random sample as an exact forecast.
-    expect((counts.get('COMMON') ?? 0) / draws).toBeGreaterThan(0.70);
+    expect((counts.get('COMMON') ?? 0) / draws).toBeGreaterThan(0.7);
     expect((counts.get('COMMON') ?? 0) / draws).toBeLessThan(0.74);
     expect((counts.get('PC') ?? 0) / draws).toBeGreaterThan(0.17);
-    expect((counts.get('PC') ?? 0) / draws).toBeLessThan(0.20);
+    expect((counts.get('PC') ?? 0) / draws).toBeLessThan(0.2);
     expect((counts.get('RARE') ?? 0) / draws).toBeGreaterThan(0.055);
     expect((counts.get('RARE') ?? 0) / draws).toBeLessThan(0.075);
     expect((counts.get('SUPER_RARE') ?? 0) / draws).toBeGreaterThan(0.018);
@@ -383,7 +383,11 @@ describe('rollBoosterRarities and ensureMinimumRarity', () => {
     const line: RarityTier[] = ['COMMON', 'COMMON', 'COMMON', 'COMMON', 'COMMON'];
     // random() = 0 picks slot 0.
     expect(ensureMinimumRarity(line, 'PC', () => 0)).toEqual([
-      'PC', 'COMMON', 'COMMON', 'COMMON', 'COMMON',
+      'PC',
+      'COMMON',
+      'COMMON',
+      'COMMON',
+      'COMMON',
     ]);
   });
 

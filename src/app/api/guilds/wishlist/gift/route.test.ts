@@ -79,5 +79,4 @@ describe('POST /api/guilds/wishlist/gift', () => {
     mockedGift.mockResolvedValue({ kind: 'self_gift' });
     expect((await POST(post({ userCardId: 'c-9' }))).status).toBe(400);
   });
-
 });

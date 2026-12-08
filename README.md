@@ -750,9 +750,9 @@ only by spends, recharges and signup (10/10) - no login path resets them.
 
 ### WikiMasters-matched drop rates (Standard Booster, per card)
 
-| C       | PC      | R      | SR     | UR     | L       |
-| ------- | ------- | ------ | ------ | ------ | ------- |
-| 71.799% | 18.78%  | 6.51%  | 2.41%  | 0.44%  | 0.061%  |
+| C       | PC     | R     | SR    | UR    | L      |
+| ------- | ------ | ----- | ----- | ----- | ------ |
+| 71.799% | 18.78% | 6.51% | 2.41% | 0.44% | 0.061% |
 
 These per-card rates match the WikiMasters figures documented in
 `docs/wiki-masters-packs.md` §8. The Standard Booster also guarantees at least

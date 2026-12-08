@@ -211,7 +211,8 @@ export async function getThemedSourceIndexCounts(
   `;
   const counts: Partial<Record<RarityTier, number>> = {};
   for (const row of rows) counts[row.rarity] = Number(row.count);
-  if (themedCountsCache.size >= 256) themedCountsCache.delete(themedCountsCache.keys().next().value!);
+  if (themedCountsCache.size >= 256)
+    themedCountsCache.delete(themedCountsCache.keys().next().value!);
   themedCountsCache.set(cacheKey, { expires: Date.now() + 60_000, counts });
   return counts;
 }
