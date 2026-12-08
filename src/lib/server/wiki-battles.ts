@@ -17,6 +17,8 @@ import {
   publicBattle,
   publicParty,
   QUESTION_MS,
+  TIMED_OUT,
+  expireDefense,
   resolveDefense,
   type BattleCard,
   type BattleState,
@@ -26,12 +28,21 @@ import {
   type PartyView,
 } from '@/lib/wiki-battle';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
+import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
+import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
+import {
+  TACTICAL_QUESTIONS_PER_RARITY,
+  tacticalQuestionsForRarity,
+  type BattleQuizQuestion,
+} from '@/lib/battles';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 
 type Tx = Prisma.TransactionClient;
 const random = () => randomInt(0, 0x1000000) / 0x1000000;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const liveBattle = ['pending', 'deck_selection', 'active'];
+/** Most questions any card asks in a 1v1 battle (Legendary). */
+const MAX_DUEL_QUESTIONS = Math.max(...Object.values(TACTICAL_QUESTIONS_PER_RARITY));
 const terminalParty = ['finished', 'cancelled'];
 
 async function currentNames(
@@ -312,10 +323,28 @@ async function ownedCards(
   });
 }
 
+/**
+ * Quizzes are built when both decks lock, often before a card's trivia has
+ * been written (see trivia-on-demand.ts). When the card attacks, a quiz made
+ * only of backup questions is rebuilt from its trivia if that is ready now,
+ * picked against the defender's history.
+ */
+async function refreshQuizForAttack(
+  card: BattleCard,
+  quiz: BattleQuizQuestion[],
+  defenderId: string,
+  random: () => number,
+): Promise<BattleQuizQuestion[]> {
+  if (quiz.some((question) => question.id.startsWith('trivia-'))) return quiz;
+  const count = tacticalQuestionsForRarity(card.rarity);
+  const trivia = (await loadTriviaQuizzes([card.id], count, random, defenderId)).get(card.id);
+  return trivia?.length ? withTrivia(trivia, quiz, count) : quiz;
+}
+
 export type BattleAction =
   | { action: 'read' | 'accept' | 'withdraw_invite' | 'decline' | 'forfeit' }
   | { action: 'submit_deck'; cardIds: string[] }
-  | { action: 'submit_attack'; cardId: string }
+  | { action: 'submit_attack' | 'open_question'; cardId: string }
   | { action: 'submit_single_answer'; cardId: string; questionId: string; answer: number };
 
 export async function battleAction(
@@ -338,7 +367,18 @@ export async function battleAction(
       let status = battle.status;
       let changed = false;
       let pay = false;
-      if (battle.expiresAt.getTime() <= Date.now() && liveBattle.includes(status)) {
+      const now = Date.now();
+      const expired = battle.expiresAt.getTime() <= now && liveBattle.includes(status);
+      if (!expired && status === 'active') {
+        // A question left open past its clock counts as a wrong answer.
+        const timeout = expireDefense(state, now);
+        changed ||= timeout.changed;
+        if (timeout.ended) {
+          status = 'completed';
+          pay = true;
+        }
+      }
+      if (expired) {
         status = 'cancelled';
         state.quizzes = {};
         state.pending = null;
@@ -385,11 +425,26 @@ export async function battleAction(
             400,
           );
           const deck = await ownedCards(tx, viewerId, input.cardIds, id);
+          const deckTrivia = await loadTriviaQuizzes(
+            deck.map((card) => card.id),
+            MAX_DUEL_QUESTIONS,
+            random,
+          );
           for (const card of deck) {
-            const quiz = articleQuiz(card, random);
+            const count = tacticalQuestionsForRarity(card.rarity);
+            const quiz = withTrivia(
+              deckTrivia.get(card.id),
+              articleQuiz(card, random, count),
+              count,
+            );
+            // One question per article sentence keeps answers from leaking,
+            // so a very short summary can give none. Its trivia is written
+            // from the full article in the background, so it can be tried
+            // again shortly.
+            if (!quiz.length) requestTriviaFor([card.id]);
             requireRule(
-              quiz.length >= 2,
-              `“${card.title}” does not have enough article text for a quiz. Choose another card.`,
+              quiz.length >= 1,
+              `“${card.title}” has no quiz questions yet. They are being written from its article: try again in a minute, or choose another card.`,
             );
           }
           me.deck = deck;
@@ -397,8 +452,30 @@ export async function battleAction(
           me.hp = me.maxHp;
           requireRule(me.maxHp > 0, 'Your deck must have some defense.', 400);
           if (other.deck.length === 3) {
-            for (const card of state.players.flatMap((p) => p.deck))
-              state.quizzes[card.copyId] = articleQuiz(card, random);
+            // A deck's questions are answered by the other player, so each
+            // deck is picked against its opponent's history: unseen first.
+            await Promise.all(
+              state.players.map(async (player) => {
+                const opponent = state.players.find((p) => p.id !== player.id);
+                const counts = new Map(
+                  player.deck.map((card) => [card.id, tacticalQuestionsForRarity(card.rarity)]),
+                );
+                const trivia = await loadTriviaQuizzes(
+                  player.deck.map((card) => card.id),
+                  (cardId) => counts.get(cardId) ?? 0,
+                  random,
+                  opponent?.id,
+                );
+                for (const card of player.deck) {
+                  const count = tacticalQuestionsForRarity(card.rarity);
+                  state.quizzes[card.copyId] = withTrivia(
+                    trivia.get(card.id),
+                    articleQuiz(card, random, count),
+                    count,
+                  );
+                }
+              }),
+            );
             for (const card of state.players.flatMap((p) => p.deck)) card.snippet = '';
             status = 'active';
             state.turnUserId = state.players[randomInt(2)]!.id;
@@ -412,7 +489,28 @@ export async function battleAction(
             me.deck.some((c) => c.copyId === input.cardId) && !me.used.includes(input.cardId),
             'Choose an unused card in your deck.',
           );
-          state.pending = { cardId: input.cardId, attackerId: viewerId, answers: [] };
+          state.pending = {
+            cardId: input.cardId,
+            attackerId: viewerId,
+            answers: [],
+            openedAt: null,
+          };
+          state.quizzes[input.cardId] = await refreshQuizForAttack(
+            me.deck.find((c) => c.copyId === input.cardId)!,
+            state.quizzes[input.cardId] ?? [],
+            other.id,
+            random,
+          );
+          await markTriviaSeen(other.id, state.quizzes[input.cardId] ?? []);
+        } else if (input.action === 'open_question') {
+          const pending = state.pending;
+          requireRule(
+            status === 'active' && pending && pending.attackerId !== viewerId,
+            'There is no attack for you to defend.',
+          );
+          requireRule(pending.cardId === input.cardId, 'This attack has already ended.');
+          // Opening twice keeps the first clock: reloading never buys time.
+          pending.openedAt ??= now;
         } else if (input.action === 'submit_single_answer') {
           const pending = state.pending;
           requireRule(
@@ -425,9 +523,10 @@ export async function battleAction(
           if (!existing) {
             const q = quiz[pending.answers.length];
             requireRule(q && q.id === input.questionId, 'Answer the current question.');
+            requireRule(pending.openedAt, 'Open the question first.');
             requireRule(
               Number.isInteger(input.answer) &&
-                input.answer >= 0 &&
+                input.answer >= TIMED_OUT &&
                 input.answer < q.options.length,
               'Invalid answer.',
               400,
@@ -437,6 +536,7 @@ export async function battleAction(
               submitted: input.answer,
               correctOption: q.answerIndex,
             });
+            pending.openedAt = null;
             if (resolveDefense(state)) {
               status = 'completed';
               pay = true;
@@ -494,6 +594,7 @@ export async function battleAction(
         status,
         expiresAt: battle.expiresAt.toISOString(),
         headToHead: wins as [number, number],
+        serverTime: now,
       };
     },
     { timeout: 15_000 },
@@ -599,8 +700,9 @@ export async function partyAction(
             requireRule(state.phase === 'lobby', 'Card proposals are closed.');
             const [card] = await ownedCards(tx, viewerId, [input.cardId], party.id);
             requireRule(card && partyEligible(card.rarity), 'Propose a Rare or higher card.');
+            const proposedTrivia = await loadTriviaQuizzes([card.id], 1, random);
             requireRule(
-              articleQuiz(card, random).length > 0,
+              proposedTrivia.has(card.id) || articleQuiz(card, random).length > 0,
               'This card needs article text for a quiz.',
             );
             // Lobby polls need metadata, not hundreds of full article extracts.
@@ -655,8 +757,14 @@ export async function partyAction(
                 selected.add(card.id);
               }
             }
+            const poolTrivia = await loadTriviaQuizzes(
+              pool.map((entry) => entry.card.id),
+              1,
+              random,
+            );
             state.questions = pool.flatMap((entry) => {
-              const quiz = articleQuiz(entry.card, random);
+              const cached = poolTrivia.get(entry.card.id);
+              const quiz = cached?.length ? cached : articleQuiz(entry.card, random);
               return quiz.length
                 ? [
                     {

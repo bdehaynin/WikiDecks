@@ -572,6 +572,40 @@ export async function fetchMediaWikiJson<T>(
   return fetchJson(`${config.wikipediaOrigin}/w/api.php?${query.toString()}`, schema, options);
 }
 
+const articleTextSchema = z.object({
+  query: z
+    .object({
+      pages: z.array(z.object({ extract: z.string().optional() }).passthrough()).optional(),
+    })
+    .optional(),
+});
+
+/** Sections that list sources or links rather than facts about the subject. */
+const REFERENCE_SECTION =
+  /\n==+\s*(See also|References|Notes|Citations|Sources|Bibliography|Further reading|External links|Footnotes)\s*==+/i;
+
+/**
+ * An article's full body as plain text, cut before its reference sections.
+ * Used offline by the trivia generator to ground a pool of questions in more
+ * than the lead; not cached, so a batch run doesn't hold every article.
+ */
+export async function getArticlePlainText(title: string): Promise<string> {
+  const data = await fetchMediaWikiJson(
+    {
+      prop: 'extracts',
+      explaintext: '1',
+      exsectionformat: 'wiki',
+      redirects: '1',
+      titles: title,
+    },
+    articleTextSchema,
+    { cache: false },
+  );
+  const text = data.query?.pages?.[0]?.extract ?? '';
+  const cut = text.search(REFERENCE_SECTION);
+  return (cut >= 0 ? text.slice(0, cut) : text).replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // ---------------------------------------------------------------------------
 // Response schemas
 // ---------------------------------------------------------------------------

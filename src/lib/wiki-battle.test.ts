@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   advanceParty,
   articleQuiz,
+  clozeSentences,
+  DEFENSE_GRACE_MS,
+  DEFENSE_QUESTION_MS,
+  expireDefense,
   partyCode,
   partyEligible,
   partyPoints,
@@ -82,20 +86,79 @@ function party(players = 3): PartyState {
 }
 
 describe('reference battle rules', () => {
-  it('generates three unique article questions independently of rarity, and supports short summaries', () => {
+  it('generates article questions independently of rarity, one per sentence', () => {
     const quiz = articleQuiz(card, () => 0.5);
     expect(quiz).toHaveLength(3);
     expect(new Set(quiz.map((q) => q.id)).size).toBe(3);
-    for (const q of quiz) {
+    const sentences = clozeSentences(card.snippet);
+    quiz.forEach((q, i) => {
       expect(q.options).toHaveLength(4);
       expect(new Set(q.options).size).toBe(4);
-      expect(q.prompt).not.toContain(q.options[q.answerIndex]);
-      expect(card.snippet).toContain(q.options[q.answerIndex]);
-    }
+      const answer = q.options[q.answerIndex]!;
+      expect(q.prompt).not.toContain(answer);
+      expect(card.snippet).toContain(answer);
+      // Each question blanks its own sentence, so none shows another's answer.
+      expect(q.prompt).toContain(sentences[i]!.replace(answer, '_____'));
+    });
     expect(articleQuiz({ ...card, rarity: 'LEGENDARY' }, () => 0.5)).toEqual(quiz);
     expect(articleQuiz({ ...card, snippet: card.snippet.split('.')[0]! }, () => 0.5)).toHaveLength(
-      3,
+      1,
     );
+  });
+  it('blanks years and names with the same kind of wrong option from the article', () => {
+    const article = {
+      ...card,
+      title: 'Marie Curie',
+      snippet:
+        'Marie Curie was a physicist who moved from Warsaw to Paris in 1891. ' +
+        'She married Pierre Curie in 1895 after meeting him through Józef Kowalski. ' +
+        'Their daughter Irène Joliot-Curie was born in 1897 and studied with Paul Langevin. ' +
+        'In 1903 she shared a prize with Henri Becquerel.',
+    };
+    const quiz = articleQuiz(article, () => 0.3, 4);
+    expect(quiz).toHaveLength(4);
+    for (const q of quiz) {
+      const answer = q.options[q.answerIndex]!;
+      // Years come first and their wrong options are years too.
+      expect(answer).toMatch(/^\d{4}$/);
+      for (const option of q.options) expect(option).toMatch(/^\d{4}$/);
+      // No wrong option is shown elsewhere in the question.
+      for (const option of q.options) {
+        if (option !== answer) expect(q.prompt).not.toContain(option);
+      }
+    }
+    // Real years from elsewhere in the article are the preferred wrong options.
+    expect(quiz[0]!.options.filter((o) => ['1895', '1897', '1903'].includes(o)).length).toBe(3);
+  });
+  it('never blanks a year the title shows, and matches “a”/“an” before the blank', () => {
+    const season = {
+      ...card,
+      title: '1996 Currie Cup',
+      snippet:
+        'The 1996 Currie Cup was the 58th season of the competition in South Africa. ' +
+        'Natal won the final against Transvaal at Kings Park in Durban.',
+    };
+    for (const q of articleQuiz(season, () => 0.5, 3)) {
+      expect(q.options[q.answerIndex]).not.toBe('1996');
+    }
+    const boxer = {
+      ...card,
+      title: 'Iain Weaver',
+      snippet: 'Iain Weaver is an English professional boxer from the city of Leeds.',
+    };
+    const [question] = articleQuiz(boxer, () => 0.5, 1);
+    expect(question!.prompt).toContain('an _____');
+    for (const option of question!.options) expect(option).toMatch(/^[AEIOU]/);
+  });
+  it('splits sentences at real ends only, not initials or abbreviations', () => {
+    expect(
+      clozeSentences(
+        'Robert W. Merkle, Jr. was a U.S. Attorney in Florida. He ran for governor in 1990.',
+      ),
+    ).toEqual([
+      'Robert W. Merkle, Jr. was a U.S. Attorney in Florida.',
+      'He ran for governor in 1990.',
+    ]);
   });
   it('cannot generate a quiz without article text', () => {
     expect(articleQuiz({ ...card, snippet: '' }, () => 0.5)).toEqual([]);
@@ -159,13 +222,48 @@ describe('reference battle rules', () => {
     resolveDefense(state);
     expect(state.winnerId).toBe('b');
   });
-  it('never exposes unanswered keys, pre-generated quizzes, or article text', () => {
+  it('never exposes unanswered keys, pre-generated quizzes, article text, or unopened questions', () => {
     const state = battle();
     const view = publicBattle(state);
     expect(JSON.stringify(view)).not.toContain('answerIndex');
     expect(JSON.stringify(view)).not.toContain('snippet');
     expect(view).not.toHaveProperty('quizzes');
-    expect(view.pending!.questions).toHaveLength(3);
+    // Nothing is shown until the defender opens the first question.
+    expect(view.pending).toMatchObject({ total: 3, openedAt: null, deadline: null, questions: [] });
+    state.pending!.openedAt = 1_000;
+    expect(publicBattle(state).pending).toMatchObject({
+      openedAt: 1_000,
+      deadline: 1_000 + DEFENSE_QUESTION_MS,
+    });
+    expect(publicBattle(state).pending!.questions.map((q) => q.id)).toEqual([
+      state.quizzes.c1![0]!.id,
+    ]);
+  });
+  it('sends an explanation only with an answered question', () => {
+    const state = battle();
+    state.quizzes.c1 = state.quizzes.c1!.map((q) => ({ ...q, explanation: `Why ${q.id}` }));
+    state.pending!.openedAt = 1_000;
+    expect(JSON.stringify(publicBattle(state))).not.toContain('Why');
+    const [first] = state.quizzes.c1;
+    state.pending!.answers.push({
+      questionId: first!.id,
+      submitted: first!.answerIndex,
+      correctOption: first!.answerIndex,
+    });
+    const questions = publicBattle(state).pending!.questions;
+    expect(questions[0]).toMatchObject({ explanation: `Why ${first!.id}` });
+    expect(questions[1]).not.toHaveProperty('explanation');
+  });
+  it('counts a question left open past its clock as a miss and resolves the turn', () => {
+    const state = battle();
+    state.quizzes.c1 = state.quizzes.c1!.slice(0, 1);
+    expect(expireDefense(state, 50_000)).toEqual({ changed: false, ended: false });
+    state.pending!.openedAt = 1_000;
+    const deadline = 1_000 + DEFENSE_QUESTION_MS + DEFENSE_GRACE_MS;
+    expect(expireDefense(state, deadline)).toEqual({ changed: false, ended: false });
+    expect(expireDefense(state, deadline + 1)).toEqual({ changed: true, ended: false });
+    expect(state.pending).toBeNull();
+    expect(state.history[0]).toMatchObject({ correct: 0, total: 1, damage: card.atk });
   });
 });
 
@@ -226,5 +324,14 @@ describe('reference group rules', () => {
     advanceParty(state, QUESTION_MS);
     expect(publicParty(state, 'p0').reveal!.correctOption).toBe(0);
     expect(publicParty(state, 'outsider').reveal).toBeNull();
+  });
+  it('shows the explanation only once the question closes', () => {
+    const state = party();
+    state.questions[0]!.quiz.explanation = 'The answer is a, because the article says so.';
+    expect(publicParty(state, 'p0').question!.quiz.explanation).toBeNull();
+    advanceParty(state, QUESTION_MS);
+    expect(publicParty(state, 'p0').question!.quiz.explanation).toBe(
+      'The answer is a, because the article says so.',
+    );
   });
 });

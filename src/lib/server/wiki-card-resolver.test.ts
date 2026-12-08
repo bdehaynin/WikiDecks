@@ -146,7 +146,7 @@ describe('getOrCreateWikiCard', () => {
       number,
     ];
     expect(quizCard).toEqual(expect.objectContaining({ id: 'card-9', atk: 80 }));
-    expect(count).toBe(3);
+    expect(count).toBe(2);
   });
 
   it('reuses the stored row when the canonical title already exists', async () => {

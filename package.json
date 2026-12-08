@@ -36,12 +36,14 @@
     "verify": "npm run typecheck && npm run lint && npm run format:check",
     "cards:restat": "tsx scripts/restat-cards.ts",
     "sets:publish": "tsx scripts/publish-collection-sets.ts",
-    "cards:themed-taxonomy": "tsx scripts/load-themed-pack-taxonomy.ts"
+    "cards:themed-taxonomy": "tsx scripts/load-themed-pack-taxonomy.ts",
+    "trivia:generate": "tsx --conditions=react-server scripts/generate-trivia.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@marsidev/react-turnstile": "^1.6.1",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",

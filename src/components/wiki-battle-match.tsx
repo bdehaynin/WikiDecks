@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Flag, Shield, Trophy } from 'lucide-react';
 import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
-import type { BattleView } from '@/lib/wiki-battle';
+import { DEFENSE_QUESTION_MS, TIMED_OUT, type BattleView } from '@/lib/wiki-battle';
 import type { CollectionCard } from '@/lib/api-client';
 import {
   BattleCardFace,
@@ -299,6 +299,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     view={view}
                     userId={userId}
                     busy={busy}
+                    onOpen={() =>
+                      void mutate({ action: 'open_question', cardId: view.pending!.cardId })
+                    }
                     onAnswer={(questionId, answer) =>
                       void mutate({
                         action: 'submit_single_answer',
@@ -383,28 +386,67 @@ export function WikiBattleMatch({ id }: { id: string }) {
   );
 }
 
+/**
+ * Whole seconds left until `deadline` (server clock), ticking locally. Null
+ * until the first tick for this deadline, so a fresh question never reads
+ * as already expired.
+ */
+function useSecondsLeft(deadline: number | null, serverTime: number): number | null {
+  const [left, setLeft] = useState<{ deadline: number; seconds: number } | null>(null);
+  useEffect(() => {
+    if (deadline === null) return;
+    const offset = serverTime - Date.now();
+    const tick = () =>
+      setLeft({
+        deadline,
+        seconds: Math.max(0, Math.ceil((deadline - Date.now() - offset) / 1000)),
+      });
+    tick();
+    const timer = setInterval(tick, 200);
+    return () => clearInterval(timer);
+  }, [deadline, serverTime]);
+  return deadline !== null && left?.deadline === deadline ? left.seconds : null;
+}
+
 function DefenseQuiz({
   view,
   userId,
   busy,
+  onOpen,
   onAnswer,
 }: {
   view: BattleView;
   userId: string;
   busy: boolean;
+  onOpen: () => void;
   onAnswer: (id: string, answer: number) => void;
 }) {
   const pending = view.pending!;
   const defending = pending.attackerId !== userId;
-  const [index, setIndex] = useState(pending.answers.length);
-  const shown = defending
-    ? Math.min(index, pending.questions.length - 1)
-    : Math.max(0, pending.answers.length - 1);
-  const question = pending.questions[shown]!;
-  const answered = pending.answers.find((a) => a.questionId === question.id);
   const attacker = view.players.find((p) => p.id === pending.attackerId)!;
   const defender = view.players.find((p) => p.id !== pending.attackerId)!;
   const card = attacker.deck.find((c) => c.copyId === pending.cardId)!;
+  const open = pending.openedAt !== null;
+  const answeredCount = pending.answers.length;
+  // The open question, else the one just answered (for its result).
+  const shown = open ? answeredCount : answeredCount - 1;
+  const question = shown >= 0 ? pending.questions[shown] : undefined;
+  const answered = question ? pending.answers.find((a) => a.questionId === question.id) : undefined;
+  // Only answered questions carry one; it names the answer.
+  const explanation =
+    question && 'explanation' in question
+      ? (question.explanation as string | undefined)
+      : undefined;
+  const seconds = useSecondsLeft(open ? pending.deadline : null, view.serverTime);
+  const limit = Math.round(DEFENSE_QUESTION_MS / 1000);
+  // When the clock runs out, record the miss once; the server would too.
+  const timedOut = useRef<string | null>(null);
+  useEffect(() => {
+    if (!defending || !open || !question || seconds !== 0 || busy) return;
+    if (timedOut.current === question.id) return;
+    timedOut.current = question.id;
+    onAnswer(question.id, TIMED_OUT);
+  }, [defending, open, question, seconds, busy, onAnswer]);
   return (
     <section className="panel space-y-5 p-6">
       <div className="flex flex-wrap items-start gap-4">
@@ -414,21 +456,43 @@ function DefenseQuiz({
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-slate-400">
-            Up to {card.atk.toLocaleString()} damage · answers save automatically
+            Up to {card.atk.toLocaleString()} damage · {pending.total}{' '}
+            {pending.total === 1 ? 'question' : 'questions'}, {limit} seconds each
           </p>
         </div>
-        <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-300">
-          Question {shown + 1}/{pending.questions.length}
-        </span>
+        {question ? (
+          <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-300">
+            Question {shown + 1}/{pending.total}
+          </span>
+        ) : null}
+        {open ? (
+          <div
+            role="timer"
+            aria-label={`${seconds ?? limit} seconds remaining`}
+            className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-300' : 'bg-blue-500/10 text-blue-300'}`}
+          >
+            {seconds ?? limit}s
+          </div>
+        ) : null}
       </div>
-      <p className="text-lg text-ink">{question.prompt}</p>
-      <QuizOptions
-        options={question.options}
-        chosen={answered?.submitted ?? null}
-        correct={answered?.correctOption}
-        disabled={!defending || busy || !!answered}
-        onAnswer={(answer) => onAnswer(question.id, answer)}
-      />
+      {question ? (
+        <>
+          <p className="text-lg text-ink">{question.prompt}</p>
+          <QuizOptions
+            options={question.options}
+            chosen={answered && answered.submitted >= 0 ? answered.submitted : null}
+            correct={answered?.correctOption}
+            disabled={!defending || busy || !!answered || seconds === 0}
+            onAnswer={(answer) => onAnswer(question.id, answer)}
+          />
+        </>
+      ) : (
+        <p className="text-ink-muted">
+          {defending
+            ? `Each question appears when you open it, and you have ${limit} seconds to answer. Wrong or late answers add to the damage.`
+            : `Waiting for ${defender.username} to start defending.`}
+        </p>
+      )}
       {answered ? (
         <p
           role="status"
@@ -438,18 +502,23 @@ function DefenseQuiz({
         >
           {answered.submitted === answered.correctOption
             ? 'Correct — attack blocked for this question.'
-            : 'Incorrect — this answer increases the damage.'}
+            : answered.submitted === TIMED_OUT
+              ? 'Time’s up — this question counts as a miss.'
+              : 'Incorrect — this answer increases the damage.'}
         </p>
       ) : null}
-      {defending && answered && shown + 1 < pending.questions.length ? (
-        <button type="button" className="btn-primary" onClick={() => setIndex(shown + 1)}>
-          Next question
+      {answered && explanation ? (
+        <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-300">{explanation}</p>
+      ) : null}
+      {defending && !open ? (
+        <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
+          {answeredCount === 0 ? 'Start defending' : 'Next question'}
         </button>
       ) : null}
       {!defending ? (
         <p className="text-xs text-slate-500">
-          {pending.answers.length}/{pending.questions.length} answers recorded. The turn resolves
-          after the final answer.
+          {answeredCount}/{pending.total} answers recorded. The turn resolves after the final
+          answer.
         </p>
       ) : null}
     </section>

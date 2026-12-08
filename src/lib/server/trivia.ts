@@ -1,0 +1,852 @@
+/**
+ * lib/server/trivia.ts
+ * ---------------------------------------------------------------------------
+ * Pre-generated trivia questions, cached in Postgres (`TriviaQuestion`) so
+ * live duels read from the database instead of calling an LLM on the fly.
+ *
+ * Two halves live in this file:
+ *
+ *   - **Generation** (`generateTriviaForCard`): called by
+ *     `scripts/generate-trivia.ts`. Builds a grounding prompt from the
+ *     body of the card's Wikipedia article (past the lead the card shows),
+ *     asks an injected `TriviaLLMClient` for new
+ *     questions in batches, strictly validates them, drops obvious and
+ *     repeated ones, and stores only the shortfall needed to reach the
+ *     card's pool size (idempotent re-runs). Pools grow with rarity
+ *     (`TRIVIA_POOL_PER_RARITY`) so a card plays differently each time.
+ *   - **Reads** (`loadTriviaQuizzes`): called from duel code. One round trip
+ *     reads a deck's pools and the answering player's history
+ *     (`TriviaSeen`); `pickTrivia` serves unseen questions first, easiest
+ *     to hardest, and `markTriviaSeen` records them. No network call to
+ *     Wikipedia or an LLM, nothing to retry.
+ *
+ * The LLM call itself is behind the `TriviaLLMClient` interface so this
+ * module (and its tests) never import `@anthropic-ai/sdk` directly; the real
+ * client lives in `createAnthropicTriviaClient` below and is wired up only
+ * by the script.
+ */
+
+import 'server-only';
+import { z } from 'zod';
+
+import { prisma } from '@/lib/prisma';
+import type { TriviaDifficulty } from '@/generated/prisma/client';
+import type { BattleQuizQuestion } from '@/lib/battles';
+
+// ---------------------------------------------------------------------------
+// Shared types
+// ---------------------------------------------------------------------------
+
+/** Minimal card data a trivia question is grounded in. */
+export interface TriviaSourceCard {
+  id: string;
+  displayTitle: string;
+  /// The card's own text (lead extract, else `snippet`). Players can read it,
+  /// so it is sent to the model only as facts to avoid, never as a source.
+  extract: string;
+  snippet: string;
+  categories: readonly string[];
+  /// Full article plain text, fetched by the generator script only. Questions
+  /// come from its body past the lead; never stored.
+  article?: string;
+}
+
+/** One validated question, as it is stored and read back. */
+export interface TriviaQuestionRecord {
+  id: string;
+  cardId: string;
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: 0 | 1 | 2 | 3;
+  explanation: string;
+  difficulty: TriviaDifficulty;
+}
+
+/** Trivia question as the client sees it: no answer key. */
+export type PublicTriviaQuestion = Omit<TriviaQuestionRecord, 'correctIndex' | 'cardId'>;
+
+export function publicTriviaQuestion(question: TriviaQuestionRecord): PublicTriviaQuestion {
+  const { correctIndex: _correctIndex, cardId: _cardId, ...rest } = question;
+  return rest;
+}
+
+/** Grade submitted answers against the stored key (out-of-range = wrong). */
+export function gradeTriviaAnswers(
+  questions: readonly TriviaQuestionRecord[],
+  answers: readonly unknown[],
+): number {
+  let correct = 0;
+  for (let i = 0; i < questions.length; i += 1) {
+    const question = questions[i];
+    const answer = answers[i];
+    if (
+      question &&
+      Number.isInteger(answer) &&
+      (answer as number) >= 0 &&
+      (answer as number) <= 3 &&
+      answer === question.correctIndex
+    ) {
+      correct += 1;
+    }
+  }
+  return correct;
+}
+
+// ---------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------
+
+const DIFFICULTIES = ['EASY', 'MEDIUM', 'HARD'] as const satisfies readonly TriviaDifficulty[];
+
+/**
+ * Shape the LLM must return. Kept intentionally strict: four distinct,
+ * non-empty options, an in-range answer key, and a non-trivial explanation -
+ * a model that can satisfy this has almost certainly read the source text
+ * rather than padded with filler.
+ */
+export const triviaQuestionSchema = z
+  .object({
+    question: z.string().trim().min(10).max(300),
+    options: z.array(z.string().trim().min(1).max(120)).length(4),
+    correctIndex: z.number().int().min(0).max(3),
+    explanation: z.string().trim().min(10).max(500),
+    difficulty: z.enum(DIFFICULTIES),
+  })
+  .refine(
+    (question) =>
+      new Set(question.options.map((option) => option.toLowerCase())).size ===
+      question.options.length,
+    { message: 'options must be four distinct strings' },
+  );
+
+export const triviaGenerationResponseSchema = z.object({
+  questions: z.array(triviaQuestionSchema),
+});
+
+export type ValidatedTriviaQuestion = z.infer<typeof triviaQuestionSchema>;
+
+export class TriviaValidationError extends Error {
+  constructor(
+    message: string,
+    public readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = 'TriviaValidationError';
+  }
+}
+
+/**
+ * Parse and validate a raw LLM response, then enforce the count the caller
+ * actually asked for - a model that returns too few (or pads with extras)
+ * fails loudly instead of silently under/over-filling the cache.
+ */
+export function validateTriviaGeneration(
+  raw: unknown,
+  expectedCount: number,
+): ValidatedTriviaQuestion[] {
+  const parsed = triviaGenerationResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new TriviaValidationError(
+      `Trivia generation response failed validation: ${parsed.error.message}`,
+      parsed.error,
+    );
+  }
+  if (parsed.data.questions.length !== expectedCount) {
+    throw new TriviaValidationError(
+      `Expected ${expectedCount} questions, got ${parsed.data.questions.length}`,
+    );
+  }
+  return parsed.data.questions;
+}
+
+const TITLE_STOPWORDS = new Set([
+  'and',
+  'the',
+  'for',
+  'from',
+  'with',
+  'del',
+  'des',
+  'der',
+  'die',
+  'las',
+  'los',
+  'von',
+]);
+
+function normalize(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function significantWords(text: string): string[] {
+  return normalize(text)
+    .split(' ')
+    .filter((word) => word.length >= 3 && !TITLE_STOPWORDS.has(word));
+}
+
+function containsPhrase(haystack: string, needle: string): boolean {
+  return needle.length > 0 && ` ${haystack} `.includes(` ${needle} `);
+}
+
+/** Hard limits; the prompt asks for well under them. */
+export const MAX_QUESTION_WORDS = 32;
+export const MAX_OPTION_WORDS = 10;
+const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+
+/**
+ * Why a question would be answerable without knowing the topic, or null.
+ * Players see the card title, so a correct answer that repeats a title word
+ * gives itself away, as does a question whose wording contains the answer,
+ * or wrong options that are filler, a different type, or a different length.
+ */
+export function obviousQuestionReason(
+  question: Pick<ValidatedTriviaQuestion, 'question' | 'options' | 'correctIndex'>,
+  title: string,
+): string | null {
+  const answer = normalize(question.options[question.correctIndex] ?? '');
+  if (!answer) return null;
+  const titleWords = new Set(significantWords(title));
+  if (
+    containsPhrase(normalize(title), answer) ||
+    significantWords(answer).some((word) => titleWords.has(word))
+  ) {
+    return 'answer appears in the card title';
+  }
+  if (containsPhrase(normalize(question.question), answer)) {
+    return 'answer appears in the question';
+  }
+  // Duels give 20 seconds per question: it and its options must read fast.
+  if (wordCount(question.question) > MAX_QUESTION_WORDS)
+    return 'question is too long to read in time';
+  if (question.options.some((option) => wordCount(option) > MAX_OPTION_WORDS)) {
+    return 'an option is too long to read in time';
+  }
+  return obviousOptionsReason(question);
+}
+
+const FILLER_OPTION =
+  /^(all|none|both|neither) of (the )?(above|these|them)$|^(i don t know|not sure|n a|unknown|other|none)$/;
+// Options are compared after normalize(), so punctuation is already spaces.
+const NUMBER_OPTION = /^((c|ca|about|approx|approximately|around|over|under|nearly) )?\d/;
+const YEAR_OPTION = /^\d{4}$/;
+
+/** Why the wrong options make the correct one easy to spot, or null. */
+function obviousOptionsReason(
+  question: Pick<ValidatedTriviaQuestion, 'options' | 'correctIndex'>,
+): string | null {
+  const options = question.options.map((option) => normalize(option));
+  const answer = options[question.correctIndex] ?? '';
+  const wrong = options.filter((_, index) => index !== question.correctIndex);
+
+  if (options.some((option) => FILLER_OPTION.test(option))) return 'filler option';
+
+  const answerIsNumber = NUMBER_OPTION.test(answer);
+  if (wrong.some((option) => NUMBER_OPTION.test(option) !== answerIsNumber)) {
+    return 'options mix numbers and words';
+  }
+  if (YEAR_OPTION.test(answer)) {
+    const year = Number(answer);
+    if (wrong.some((option) => YEAR_OPTION.test(option) && Math.abs(Number(option) - year) > 150)) {
+      return 'wrong years are too far from the answer';
+    }
+  }
+
+  for (const [index, option] of options.entries()) {
+    if (options.some((other, j) => j !== index && containsPhrase(other, option))) {
+      return 'options overlap';
+    }
+  }
+
+  const lengths = question.options.map((option) => option.trim().length + 6);
+  if (Math.max(...lengths) / Math.min(...lengths) > 3) return 'options differ too much in length';
+  const answerLength = lengths[question.correctIndex] ?? 0;
+  const longestWrong = Math.max(...lengths.filter((_, index) => index !== question.correctIndex));
+  if (answerLength > longestWrong * 1.6) return 'answer is much longer than the other options';
+
+  return null;
+}
+
+/** A card's stored question, as far as the duplicate check needs it. */
+export type ExistingTriviaQuestion = Pick<
+  ValidatedTriviaQuestion,
+  'question' | 'options' | 'correctIndex'
+>;
+
+function wordSet(text: string): Set<string> {
+  return new Set(significantWords(text));
+}
+
+/**
+ * Why a new question repeats one the card already has, or null: the same
+ * correct answer, or a question sharing most of its words with another.
+ */
+export function duplicateQuestionReason(
+  question: ExistingTriviaQuestion,
+  existing: readonly ExistingTriviaQuestion[],
+): string | null {
+  const answer = normalize(question.options[question.correctIndex] ?? '');
+  const words = wordSet(question.question);
+  for (const other of existing) {
+    if (answer && normalize(other.options[other.correctIndex] ?? '') === answer) {
+      return 'repeats an existing answer';
+    }
+    const otherWords = wordSet(other.question);
+    const shared = [...words].filter((word) => otherWords.has(word)).length;
+    const union = new Set([...words, ...otherWords]).size;
+    if (union > 0 && shared / union >= 0.6) return 'repeats an existing question';
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Prompt
+// ---------------------------------------------------------------------------
+
+export interface TriviaPrompt {
+  system: string;
+  user: string;
+}
+
+/** Longest source text sent to the model; the start of an article holds its key facts. */
+export const MAX_TRIVIA_SOURCE_CHARS = 12_000;
+
+/**
+ * An article without its lead: everything from the first section heading on.
+ * The lead is what a card shows (`extract`, `snippet`), so it is left out.
+ */
+export function articleBody(article: string): string {
+  const firstHeading = article.search(/^==[^=].*==\s*$/m);
+  return firstHeading >= 0 ? article.slice(firstHeading).trim() : '';
+}
+
+/**
+ * The Wikipedia text questions are drawn from: the article body past its
+ * lead, as fetched by the generator. Never the card's own text - players can
+ * read that while answering - so a card with no fetched article, or one that
+ * is only a lead, has no source and gets no trivia.
+ */
+export function triviaSource(card: TriviaSourceCard): string {
+  const text = articleBody(card.article ?? '');
+  return text.length > MAX_TRIVIA_SOURCE_CHARS ? text.slice(0, MAX_TRIVIA_SOURCE_CHARS) : text;
+}
+
+/** Roughly one good question per this many characters of source text. */
+const SOURCE_CHARS_PER_QUESTION = 300;
+
+/**
+ * How many questions to keep for a card: its rarity's pool, but no more than
+ * its source text can support, and never fewer than one turn's worth.
+ */
+export function triviaPoolTarget(pool: number, asked: number, sourceLength: number): number {
+  const supported = Math.floor(sourceLength / SOURCE_CHARS_PER_QUESTION);
+  return Math.max(asked, Math.min(pool, supported));
+}
+
+/**
+ * Builds the grounding prompt. Every fact in a question, its correct answer
+ * and its explanation must come from the article text; only the wrong
+ * options may be invented. Questions should reward knowing the topic, not
+ * reading the card's title.
+ */
+export function buildTriviaPrompt(
+  card: TriviaSourceCard,
+  count: number,
+  existing: readonly string[] = [],
+): TriviaPrompt {
+  const categories = card.categories.filter((category) => category.trim().length > 0);
+
+  const system = [
+    'You write multiple-choice trivia questions for a trading card game built on',
+    'Wikipedia articles. Players can read the card - its title and CARD TEXT -',
+    'while answering.',
+    '',
+    'Rules for every question:',
+    '- Ask only about facts stated in the ARTICLE TEXT. The question, the correct',
+    '  answer and the explanation must all trace back to it. Never use outside',
+    '  knowledge for the correct answer.',
+    '- Never ask about anything the CARD TEXT states or makes guessable: a',
+    '  player could just read the answer off the card.',
+    "- Never make the answer guessable from the card title. Don't ask what the",
+    "  subject is called, and don't use a correct answer that repeats a word from",
+    '  the title.',
+    "- Never put the correct answer, or part of it, in the question's wording.",
+    '- Ask about substance: what the subject is, did, caused or is known for;',
+    '  where, when, who, how or why. A person who knows the topic should be able',
+    '  to answer, or reason their way to the answer from what they know.',
+    '- Make it fun to answer. Prefer facts that are surprising, memorable or',
+    '  tell a story - the kind a player would want to repeat to a friend - over',
+    '  dry statistics, exact measurements and minor dates.',
+    "- Don't ask about the article's wording, about trivial figures only someone",
+    '  who just read the text would remember, or about anything ambiguous.',
+    '- Players have 20 seconds per question, so keep it quick to read: one plain',
+    '  sentence of at most 25 words, with no lead-in clauses, and options of a few',
+    '  words each. Vary how questions start; not every one should be "Which".',
+    '- Wrong options must be tempting to someone who only half-knows the topic:',
+    '  - The same kind of thing as the answer: a year close to the real one for',
+    '    a year, a nearby or comparable city for a city, a person from the same',
+    '    field and era for a person, a related concept for a concept.',
+    '  - Drawn from the same topic area. Prefer real names, places and dates that',
+    '    are related to the subject but wrong; invent only when nothing real fits.',
+    '  - Clearly false according to the article, never partly true.',
+    '  - The same length, format and level of detail as the answer, so the',
+    "    correct one doesn't stand out as the longest, most specific or only",
+    '    qualified option.',
+    '  - No joke options, no "all/none of the above", no options from an',
+    '    unrelated field, and no two options that overlap or mean the same.',
+    '- Label difficulty honestly: EASY for what most people who know the topic',
+    '  would know, MEDIUM for what a fan would know, HARD for what only a',
+    '  specialist would know. Spread a batch across all three levels.',
+    '- Never repeat a fact, an answer or a question already asked about this',
+    '  subject. Cover a different part of the article instead.',
+  ].join('\n');
+
+  const user = [
+    `Card title: "${card.displayTitle}"`,
+    categories.length ? `Categories: ${categories.slice(0, 6).join(', ')}` : null,
+    '',
+    'CARD TEXT (shown to players; do not ask about these facts):',
+    card.extract.trim() || card.snippet.trim() || '(none)',
+    '',
+    'ARTICLE TEXT:',
+    triviaSource(card),
+    '',
+    ...(existing.length
+      ? ['ALREADY ASKED (do not repeat these facts):', ...existing.map((q) => `- ${q}`), '']
+      : []),
+    `Write exactly ${count} distinct question(s) about this subject, each on a`,
+    'different fact. Each needs exactly 4 options (one correct), a 0-based',
+    'correctIndex, an explanation and a difficulty of EASY, MEDIUM or HARD.',
+    'The explanation is shown to the player right after they answer: in at most',
+    '40 words, confirm the answer and add one related, interesting detail from',
+    "the article that the question didn't mention.",
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+
+  return { system, user };
+}
+
+// ---------------------------------------------------------------------------
+// LLM client seam
+// ---------------------------------------------------------------------------
+
+/**
+ * Abstraction over whichever LLM call actually produces questions. Kept
+ * separate from `@anthropic-ai/sdk` so this module - and anything that
+ * imports it - never pulls that dependency in just to read cached trivia.
+ */
+export interface TriviaLLMClient {
+  generate(prompt: TriviaPrompt, count: number): Promise<unknown>;
+}
+
+/** JSON schema for the model's answer (structured outputs subset). */
+const TRIVIA_OUTPUT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['questions'],
+  properties: {
+    questions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['question', 'options', 'correctIndex', 'explanation', 'difficulty'],
+        properties: {
+          question: { type: 'string' },
+          options: { type: 'array', items: { type: 'string' } },
+          correctIndex: { type: 'integer' },
+          explanation: { type: 'string' },
+          difficulty: { type: 'string', enum: [...DIFFICULTIES] },
+        },
+      },
+    },
+  },
+};
+
+/** Default generation model; override with `TRIVIA_GENERATION_MODEL`. */
+export const DEFAULT_TRIVIA_MODEL = 'claude-sonnet-5-5';
+
+/**
+ * Real client, built lazily so importing this module never requires
+ * `ANTHROPIC_API_KEY` or the SDK unless generation actually runs.
+ */
+export function createAnthropicTriviaClient(options?: {
+  apiKey?: string;
+  model?: string;
+}): TriviaLLMClient {
+  const apiKey = options?.apiKey ?? process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    throw new Error(
+      'ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add a key from https://console.anthropic.com/settings/keys.',
+    );
+  }
+  const model = options?.model ?? process.env.TRIVIA_GENERATION_MODEL ?? DEFAULT_TRIVIA_MODEL;
+
+  return {
+    async generate(prompt, count) {
+      // Imported lazily: keeps the SDK out of every module that merely reads
+      // cached trivia (see the module doc comment above).
+      const { default: Anthropic } = await import('@anthropic-ai/sdk');
+      const client = new Anthropic({ apiKey });
+      // Structured JSON output: current models reject forced tool use. The
+      // schema fixes the shape; counts and ranges are checked afterwards by
+      // `validateTriviaGeneration`, since structured outputs don't enforce them.
+      const response = await client.messages.create({
+        model,
+        // Room for adaptive thinking plus up to 20 questions.
+        max_tokens: 16000,
+        system: prompt.system,
+        messages: [{ role: 'user', content: prompt.user }],
+        output_config: { format: { type: 'json_schema', schema: TRIVIA_OUTPUT_SCHEMA } },
+      });
+
+      if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') {
+        throw new TriviaValidationError(
+          `Model stopped early (${response.stop_reason}) while writing ${count} question(s)`,
+        );
+      }
+      const text = response.content
+        .map((block) => (block.type === 'text' ? block.text : ''))
+        .join('');
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        throw new TriviaValidationError('Model response was not valid JSON');
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Retry
+// ---------------------------------------------------------------------------
+
+export interface RetryOptions {
+  attempts?: number;
+  baseDelayMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** Exponential backoff with full jitter; retries any thrown error. */
+export async function withRetries<T>(fn: () => Promise<T>, options?: RetryOptions): Promise<T> {
+  const attempts = Math.max(1, options?.attempts ?? 3);
+  const baseDelayMs = options?.baseDelayMs ?? 1000;
+  const sleep =
+    options?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      if (attempt === attempts - 1) break;
+      const delay = baseDelayMs * 2 ** attempt * (0.5 + Math.random() * 0.5);
+      await sleep(delay);
+    }
+  }
+  throw lastError;
+}
+
+// ---------------------------------------------------------------------------
+// Generation (writes)
+// ---------------------------------------------------------------------------
+
+export type TriviaGenerationOutcome =
+  | { status: 'skipped'; existing: number; target: number }
+  | { status: 'no_source' }
+  | { status: 'generated'; inserted: number; rejected: string[] }
+  | { status: 'error'; error: string };
+
+/** Most questions asked of the model in one call; larger asks get samey. */
+export const TRIVIA_BATCH_SIZE = 8;
+
+/**
+ * Tops a card's cached trivia up to `perCard` questions. Idempotent: cards
+ * that already have enough are skipped without calling the LLM, and a
+ * partial existing set only asks for the shortfall rather than regenerating
+ * everything. Cards with no article text are skipped.
+ *
+ * The shortfall is asked for in batches of at most `TRIVIA_BATCH_SIZE`, each
+ * told what is already asked so the pool covers different facts. Questions
+ * that give their answer away or repeat another are dropped; the next run
+ * asks for replacements. Each batch is saved as it passes, so an error part
+ * way keeps the earlier batches.
+ */
+export async function generateTriviaForCard(options: {
+  card: TriviaSourceCard;
+  perCard: number;
+  client: TriviaLLMClient;
+  dryRun?: boolean;
+  retry?: RetryOptions;
+}): Promise<TriviaGenerationOutcome> {
+  const { card, perCard, client, dryRun = false, retry } = options;
+  const target = Math.max(0, Math.floor(perCard));
+  if (target === 0) return { status: 'skipped', existing: 0, target: 0 };
+  if (!triviaSource(card)) return { status: 'no_source' };
+
+  const stored = await prisma.triviaQuestion.findMany({
+    where: { cardId: card.id },
+    select: { question: true, options: true, correctIndex: true },
+  });
+  const known: ExistingTriviaQuestion[] = stored.map((row) => ({
+    question: row.question,
+    options: row.options,
+    correctIndex: row.correctIndex,
+  }));
+  const shortfall = target - known.length;
+  if (shortfall <= 0) return { status: 'skipped', existing: known.length, target };
+
+  let inserted = 0;
+  const rejected: string[] = [];
+  try {
+    for (let remaining = shortfall; remaining > 0;) {
+      const count = Math.min(TRIVIA_BATCH_SIZE, remaining);
+      remaining -= count;
+      const prompt = buildTriviaPrompt(
+        card,
+        count,
+        known.map((question) => question.question),
+      );
+      const raw = await withRetries(() => client.generate(prompt, count), retry);
+      const accepted: ValidatedTriviaQuestion[] = [];
+      for (const question of validateTriviaGeneration(raw, count)) {
+        const reason =
+          obviousQuestionReason(question, card.displayTitle) ??
+          duplicateQuestionReason(question, known);
+        if (reason) {
+          rejected.push(`${reason}: ${question.question}`);
+        } else {
+          accepted.push(question);
+          known.push(question);
+        }
+      }
+      if (!accepted.length) continue;
+      if (dryRun) {
+        inserted += accepted.length;
+        continue;
+      }
+      const result = await prisma.triviaQuestion.createMany({
+        data: accepted.map((question) => ({
+          cardId: card.id,
+          question: question.question,
+          options: question.options,
+          correctIndex: question.correctIndex,
+          explanation: question.explanation,
+          difficulty: question.difficulty,
+        })),
+      });
+      inserted += result.count;
+    }
+    return { status: 'generated', inserted, rejected };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { status: 'error', error: inserted ? `${message} (after saving ${inserted})` : message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Reads (duels)
+// ---------------------------------------------------------------------------
+
+function shuffle<T>(items: readonly T[], random: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    const left = copy[i];
+    const right = copy[j];
+    if (left !== undefined && right !== undefined) {
+      copy[i] = right;
+      copy[j] = left;
+    }
+  }
+  return copy;
+}
+
+function toRecord(row: {
+  id: string;
+  cardId: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  difficulty: TriviaDifficulty;
+}): TriviaQuestionRecord {
+  const [a, b, c, d] = row.options;
+  return {
+    id: row.id,
+    cardId: row.cardId,
+    question: row.question,
+    options: [a ?? '', b ?? '', c ?? '', d ?? ''],
+    correctIndex: (row.correctIndex >= 0 && row.correctIndex <= 3 ? row.correctIndex : 0) as
+      0 | 1 | 2 | 3,
+    explanation: row.explanation,
+    difficulty: row.difficulty,
+  };
+}
+
+/**
+ * Reads up to `count` pre-generated questions for a card, in random order.
+ * No network call and no LLM - this is the only thing live duels should
+ * call. Returns fewer than `count` (or none) when the cache hasn't been
+ * backfilled for this card yet; callers should fall back to the existing
+ * algorithmic quiz (`generateBattleQuiz` in `lib/battles.ts`) in that case.
+ */
+export async function getTriviaQuestions(
+  cardId: string,
+  count: number,
+  random: () => number = Math.random,
+): Promise<TriviaQuestionRecord[]> {
+  const take = Math.max(0, Math.floor(count));
+  if (take === 0) return [];
+
+  const rows = await prisma.triviaQuestion.findMany({ where: { cardId } });
+  if (!rows.length) return [];
+
+  return shuffle(rows, random).slice(0, take).map(toRecord);
+}
+
+/** A cached trivia question in the shape every 4-option battle engine stores. */
+export function toBattleQuestion(
+  record: TriviaQuestionRecord,
+  random: () => number = Math.random,
+): BattleQuizQuestion {
+  // Generated answers cluster in the middle positions, so serve the options
+  // in a fresh order; the answer index follows its option.
+  const [a = 0, b = 1, c = 2, d = 3] = shuffle([0, 1, 2, 3] as const, random);
+  const order = [a, b, c, d] as const;
+  const options = record.options;
+  return {
+    id: `trivia-${record.id}`,
+    prompt: record.question,
+    options: [options[a], options[b], options[c], options[d]],
+    answerIndex: order.indexOf(record.correctIndex) as BattleQuizQuestion['answerIndex'],
+    explanation: record.explanation,
+  };
+}
+
+const DIFFICULTY_ORDER: Record<TriviaDifficulty, number> = { EASY: 0, MEDIUM: 1, HARD: 2 };
+
+/**
+ * Chooses `take` questions from a card's pool for one player: questions they
+ * have never seen first (in random order), then the ones they saw longest
+ * ago. The chosen set is asked from easiest to hardest.
+ */
+export function pickTrivia<T extends { id: string; difficulty: TriviaDifficulty }>(
+  pool: readonly T[],
+  take: number,
+  seenAt: ReadonlyMap<string, number> = new Map(),
+  random: () => number = Math.random,
+): T[] {
+  const unseen = shuffle(
+    pool.filter((row) => !seenAt.has(row.id)),
+    random,
+  );
+  const seen = shuffle(
+    pool.filter((row) => seenAt.has(row.id)),
+    random,
+  ).sort((a, b) => (seenAt.get(a.id) ?? 0) - (seenAt.get(b.id) ?? 0));
+  return [...unseen, ...seen]
+    .slice(0, Math.max(0, Math.floor(take)))
+    .sort((a, b) => DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty]);
+}
+
+/**
+ * Up to `perCard` cached questions per card (a number, or a count per card
+ * id so each card's pick is final). With a `viewerId` (the player
+ * who will answer), questions they haven't seen come first; see
+ * `pickTrivia`. The pool and the viewer's history are read in parallel, so
+ * a whole deck costs one round trip.
+ *
+ * Reads outside any caller transaction on purpose: a failed read (e.g. a
+ * database not yet migrated) is logged and returns an empty map, so matches
+ * fall back to their built quizzes instead of aborting the caller's
+ * transaction. A failed history read only loses the unseen preference.
+ */
+export async function loadTriviaQuizzes(
+  cardIds: readonly string[],
+  perCard: number | ((cardId: string) => number),
+  random: () => number = Math.random,
+  viewerId?: string | null,
+): Promise<Map<string, BattleQuizQuestion[]>> {
+  const takeFor = (cardId: string) =>
+    Math.max(0, Math.floor(typeof perCard === 'number' ? perCard : perCard(cardId)));
+  const ids = [...new Set(cardIds)].filter((cardId) => takeFor(cardId) > 0);
+  const quizzes = new Map<string, BattleQuizQuestion[]>();
+  if (!ids.length) return quizzes;
+
+  const [rows, history] = await Promise.all([
+    prisma.triviaQuestion.findMany({ where: { cardId: { in: ids } } }).catch((error: unknown) => {
+      console.error('[trivia] cached question read failed; using built quizzes:', error);
+      return null;
+    }),
+    viewerId
+      ? prisma.triviaSeen
+          .findMany({
+            where: { userId: viewerId, cardId: { in: ids } },
+            select: { questionId: true, seenAt: true },
+          })
+          .catch((error: unknown) => {
+            console.error('[trivia] seen-question read failed; picking at random:', error);
+            return [];
+          })
+      : Promise.resolve([]),
+  ]);
+  if (!rows) return quizzes;
+
+  const seenAt = new Map(history.map((row) => [row.questionId, row.seenAt.getTime()]));
+  const byCard = new Map<string, typeof rows>();
+  for (const row of rows) byCard.set(row.cardId, [...(byCard.get(row.cardId) ?? []), row]);
+  for (const [cardId, cardRows] of byCard) {
+    quizzes.set(
+      cardId,
+      pickTrivia(cardRows, takeFor(cardId), seenAt, random).map((row) =>
+        toBattleQuestion(toRecord(row), random),
+      ),
+    );
+  }
+  return quizzes;
+}
+
+const TRIVIA_ID_PREFIX = 'trivia-';
+
+/**
+ * Records that `viewerId` was just asked these questions, so their next
+ * quizzes prefer others. Takes battle questions as served; built (non-trivia)
+ * questions are ignored. One statement, and never throws: a failed write only
+ * means a question may come round again sooner.
+ */
+export async function markTriviaSeen(
+  viewerId: string | null | undefined,
+  questions: readonly Pick<BattleQuizQuestion, 'id'>[],
+): Promise<void> {
+  const ids = questions
+    .map((question) => question.id)
+    .filter((id) => id.startsWith(TRIVIA_ID_PREFIX))
+    .map((id) => id.slice(TRIVIA_ID_PREFIX.length));
+  if (!viewerId || !ids.length) return;
+  try {
+    await prisma.$executeRaw`
+      INSERT INTO "trivia_seen" ("userId", "questionId", "cardId", "seenAt")
+      SELECT ${viewerId}, q."id", q."cardId", NOW()
+      FROM "trivia_questions" q
+      WHERE q."id" = ANY(${ids}::text[])
+      ON CONFLICT ("userId", "questionId") DO UPDATE SET "seenAt" = EXCLUDED."seenAt"`;
+  } catch (error) {
+    console.error('[trivia] could not record seen questions:', error);
+  }
+}
+
+/** Cached trivia first, then built questions, capped at `count`. */
+export function withTrivia(
+  trivia: readonly BattleQuizQuestion[] | undefined,
+  built: readonly BattleQuizQuestion[],
+  count: number,
+): BattleQuizQuestion[] {
+  return [...(trivia ?? []), ...built].slice(0, Math.max(0, Math.floor(count)));
+}
