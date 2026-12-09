@@ -9,6 +9,7 @@ vi.mock('./trivia', async (importOriginal) => ({
   loadTriviaQuizzes: vi.fn(async () => new Map()),
   markTriviaSeen: vi.fn(async () => {}),
 }));
+vi.mock('./trivia-on-demand', () => ({ requestTriviaFor: vi.fn() }));
 vi.mock('@/lib/prisma', () => {
   const tx = {
     $queryRaw: vi.fn(async () => []),
@@ -43,6 +44,7 @@ import {
 } from './battles';
 import { consumeDuelAllowance } from './duels';
 import { loadTriviaQuizzes } from './trivia';
+import { requestTriviaFor } from './trivia-on-demand';
 import { snapshotBattleCard, type BattleCardSnapshotCard } from './battle-card-snapshots';
 import { battleRoundPoints } from '../battles';
 
@@ -163,6 +165,14 @@ describe('getCachedQuiz', () => {
     expect(loadTriviaQuizzes).toHaveBeenCalledTimes(2);
     expect(first.map((q) => q.id)).toEqual(['trivia-1', 'trivia-2']);
     expect(second.map((q) => q.id)).toEqual(['trivia-3', 'trivia-4']);
+  });
+
+  it('queues trivia for a played card that lacks it, but not when only warming', async () => {
+    await getCachedQuiz(quizCard, 2);
+    expect(requestTriviaFor).toHaveBeenCalledWith(['card-x']);
+    vi.mocked(requestTriviaFor).mockClear();
+    await getCachedQuiz(quizCard, 2, Math.random, null, { requestTrivia: false });
+    expect(requestTriviaFor).not.toHaveBeenCalled();
   });
 
   it('caches only the built fallback quiz', async () => {

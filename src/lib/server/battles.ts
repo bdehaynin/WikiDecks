@@ -84,12 +84,15 @@ export async function getCachedQuiz(
   count: number,
   random: () => number = Math.random,
   viewerId?: string | null,
+  options: { requestTrivia?: boolean } = {},
 ): Promise<BattleQuizQuestion[]> {
   const trivia = (await loadTriviaQuizzes([card.id], count, random, viewerId)).get(card.id);
   if ((trivia?.length ?? 0) >= count) return withTrivia(trivia, [], count);
   // Not enough trivia yet: top the pool up for next time; this quiz mixes in
-  // the built fallback.
-  requestTriviaFor([card.id]);
+  // the built fallback. Callers that only warm the cache (a card just minted
+  // by a pack or a search) opt out, so trivia is paid for only once a card is
+  // actually played.
+  if (options.requestTrivia !== false) requestTriviaFor([card.id]);
 
   const key = `${card.id}:${count}`;
   const cached = quizCache.get(key);
