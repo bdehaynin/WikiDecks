@@ -331,10 +331,11 @@ describe('generateTriviaForCard', () => {
     mock.triviaQuestion.createMany.mockResolvedValue({ count: 2 });
     const llm = client({
       questions: [
-        question(),
+        question({ explanation: 'Everest sits in the Himalayas.' }),
         question({
           question: 'Which sub-range holds the summit?',
           options: ['Mahalangur Himal', 'Karakoram', 'Hindu Kush', 'Pamir'],
+          explanation: 'It is one of several sub-ranges along the border.',
         }),
       ],
     });
@@ -703,10 +704,34 @@ describe('replayable pools', () => {
         question({
           question: 'Which country shares the summit with Nepal?',
           options: ['China', 'India', 'Bhutan', 'Pakistan'],
+          explanation: 'The border between Nepal and China runs across the summit.',
         }),
         existing,
       ),
     ).toBeNull();
+  });
+
+  it('flags two questions about the same story, where one gives the other away', () => {
+    const school = question({
+      question: 'Which school did Turing start at in 1926?',
+      options: ['Sherborne School', 'Eton College', 'Harrow School', 'Rugby School'],
+      explanation: 'He cycled 60 miles from Southampton to get there during the General Strike.',
+    });
+    const ride = question({
+      question: 'From which city did Turing cycle to school during the 1926 General Strike?',
+      options: ['Southampton', 'Portsmouth', 'Bristol', 'Exeter'],
+      explanation: 'He rode about 60 miles, stopping overnight at an inn.',
+    });
+    expect(duplicateQuestionReason(ride, [school])).toBe(
+      'another question already gives this answer away',
+    );
+    expect(duplicateQuestionReason(school, [ride])).toBe("gives away another question's answer");
+  });
+
+  it('tells the model what was already asked, with the answers', () => {
+    const { user } = buildTriviaPrompt(card, 2, ['Which range? (answer: Himalayas)']);
+    expect(user).toContain('do not mention these answers');
+    expect(user).toContain('- Which range? (answer: Himalayas)');
   });
 
   it('generates large pools in batches that know what is already asked', async () => {
