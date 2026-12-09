@@ -193,6 +193,56 @@ describe('index-supplied pageviews', () => {
   });
 });
 
+describe('articles newer than the pageview window', () => {
+  /** Pageviews exist only for windows ending after `createdOn` (YYYYMMDD). */
+  function stubNewArticle(title: string, createdOn: string) {
+    const pageviewEnds: string[] = [];
+    stubWikimedia([{ title, revid: 1100 }]);
+    const routed = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = new URL(String(input instanceof Request ? input.url : input));
+        if (url.pathname.includes('/metrics/pageviews/')) {
+          const end = url.pathname.split('/').pop()!.slice(0, 8);
+          pageviewEnds.push(end);
+          return end > createdOn
+            ? jsonResponse({ items: [{ article: 'X', views: 4800, timestamp: `${createdOn}00` }] })
+            : jsonResponse({ type: 'not_found' }, 404);
+        }
+        return routed(input);
+      }),
+    );
+    return pageviewEnds;
+  }
+
+  it('measures an article missing from the fixed window over the latest complete days', async () => {
+    const ends = stubNewArticle('Hydration Created In November', '20261115');
+    const [profile] = await getCardProfiles(['Hydration Created In November'], window);
+    expect(ends[0]).toBe('20260930');
+    expect(ends).toHaveLength(2);
+    expect(profile?.pageviews).toBe(4800);
+    expect(profile?.rarity).not.toBe('COMMON');
+    expect((profile?.pageviewWindow.endDate ?? '') > '2026-09-30').toBe(true);
+    expect(profile?.degraded).not.toContain('pageviews');
+  });
+
+  it('keeps the window count, with no second request, when the article had views in it', async () => {
+    const ends = stubNewArticle('Hydration Existed In September', '20260801');
+    const [profile] = await getCardProfiles(['Hydration Existed In September'], window);
+    expect(ends).toEqual(['20260930']);
+    expect(profile?.pageviews).toBe(4800);
+    expect(profile?.pageviewWindow.endDate).toBe('2026-09-30');
+  });
+
+  it('does not re-measure without a fixed window', async () => {
+    const ends = stubNewArticle('Hydration No Window', '29991231');
+    const [profile] = await getCardProfiles(['Hydration No Window']);
+    expect(ends).toHaveLength(1);
+    expect(profile?.pageviews).toBe(0);
+  });
+});
+
 describe('batched PageImages thumbnail', () => {
   it('serves the artwork fallback from the metrics batch without a pageimages request', async () => {
     const requests = stubWikimedia([

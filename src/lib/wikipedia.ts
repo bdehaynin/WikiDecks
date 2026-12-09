@@ -1906,6 +1906,28 @@ export interface CardProfileOptions {
   };
 }
 
+/**
+ * Live pageviews for a card. With a fixed window (the active source index's), an article
+ * with no traffic in it usually did not exist yet: a monthly edition or a search can mint
+ * an article created after the window closed. Recording that as zero would make every new
+ * article a weak Common, so it is measured over the latest complete days instead: the same
+ * 30-day count the rarity thresholds use, just from a window in which the article exists.
+ */
+async function livePageviewSummary(
+  canonical: string,
+  options: CardProfileOptions,
+): Promise<PageviewSummary> {
+  const window = { days: options.pageviewDays, endDate: options.endDate };
+  const inWindow = await getPageviewSummary(canonical, window);
+  if (inWindow.totalViews > 0 || !options.endDate) return inWindow;
+  const now = new Date();
+  const latestComplete = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1),
+  );
+  if (latestComplete.getTime() <= options.endDate.getTime()) return inWindow;
+  return getPageviewSummary(canonical, { days: options.pageviewDays, endDate: latestComplete });
+}
+
 async function knownPageviewSummary(
   canonical: string,
   indexViews: number,
@@ -2150,7 +2172,7 @@ async function composeCardProfile(
         )
       : Promise.reject(new Error('summary skipped')),
     indexViews === undefined
-      ? getPageviewSummary(canonical, { days: options.pageviewDays, endDate: options.endDate })
+      ? livePageviewSummary(canonical, options)
       : knownPageviewSummary(canonical, indexViews, options),
     getArticleQuality(metrics.revisionId, { retries: options.qualityRetries }),
   ]);
