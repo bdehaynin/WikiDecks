@@ -295,7 +295,7 @@ function obviousOptionsReason(
 /** A card's stored question, as far as the duplicate check needs it. */
 export type ExistingTriviaQuestion = Pick<
   ValidatedTriviaQuestion,
-  'question' | 'options' | 'correctIndex'
+  'question' | 'options' | 'correctIndex' | 'explanation'
 >;
 
 function wordSet(text: string): Set<string> {
@@ -304,7 +304,10 @@ function wordSet(text: string): Set<string> {
 
 /**
  * Why a new question repeats one the card already has, or null: the same
- * correct answer, or a question sharing most of its words with another.
+ * correct answer, a question sharing most of its words with another, or two
+ * questions where one's wording or explanation names the other's answer.
+ * That last case is usually two questions about the same story, and a player
+ * who has seen one would be handed the answer to the other.
  */
 export function duplicateQuestionReason(
   question: ExistingTriviaQuestion,
@@ -320,6 +323,16 @@ export function duplicateQuestionReason(
     const shared = [...words].filter((word) => otherWords.has(word)).length;
     const union = new Set([...words, ...otherWords]).size;
     if (union > 0 && shared / union >= 0.6) return 'repeats an existing question';
+    if (answer && containsPhrase(normalize(`${other.question} ${other.explanation}`), answer)) {
+      return 'another question already gives this answer away';
+    }
+    const otherAnswer = normalize(other.options[other.correctIndex] ?? '');
+    if (
+      otherAnswer &&
+      containsPhrase(normalize(`${question.question} ${question.explanation}`), otherAnswer)
+    ) {
+      return "gives away another question's answer";
+    }
   }
   return null;
 }
@@ -493,6 +506,9 @@ export function buildTriviaPrompt(
     '  specialist would know. Spread a batch across all three levels.',
     '- Never repeat a fact, an answer or a question already asked about this',
     '  subject. Cover a different part of the article instead.',
+    '- Give each question its own story, event or fact. Never ask two questions',
+    '  about the same anecdote, even from different angles, and never let an',
+    "  explanation mention another question's answer.",
     '- Cover the whole article. Its sections start with lines like "== Early',
     '  life ==". Take no more than two questions in this batch from any one',
     '  section, and favour sections that the questions already asked have not',
@@ -516,7 +532,11 @@ export function buildTriviaPrompt(
     triviaSource(card),
     '',
     ...(existing.length
-      ? ['ALREADY ASKED (do not repeat these facts):', ...existing.map((q) => `- ${q}`), '']
+      ? [
+          'ALREADY ASKED (do not repeat these facts or stories, and do not mention these answers):',
+          ...existing.map((q) => `- ${q}`),
+          '',
+        ]
       : []),
     `Write exactly ${count} distinct question(s) about this subject, each on a`,
     'different fact. Each needs exactly 4 options (one correct), a 0-based',
@@ -692,12 +712,13 @@ export async function generateTriviaForCard(options: {
 
   const stored = await prisma.triviaQuestion.findMany({
     where: { cardId: card.id },
-    select: { question: true, options: true, correctIndex: true },
+    select: { question: true, options: true, correctIndex: true, explanation: true },
   });
   const known: ExistingTriviaQuestion[] = stored.map((row) => ({
     question: row.question,
     options: row.options,
     correctIndex: row.correctIndex,
+    explanation: row.explanation,
   }));
   const shortfall = target - known.length;
   if (shortfall <= 0) return { status: 'skipped', existing: known.length, target };
@@ -711,7 +732,10 @@ export async function generateTriviaForCard(options: {
       const prompt = buildTriviaPrompt(
         card,
         count,
-        known.map((question) => question.question),
+        known.map(
+          (question) =>
+            `${question.question} (answer: ${question.options[question.correctIndex] ?? ''})`,
+        ),
       );
       const raw = await withRetries(() => client.generate(prompt, count), retry);
       const accepted: ValidatedTriviaQuestion[] = [];
