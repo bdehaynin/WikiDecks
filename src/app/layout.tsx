@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { DM_Sans, JetBrains_Mono, Nunito, Outfit } from 'next/font/google';
+import { preload } from 'react-dom';
 
 import { AuthProvider } from '@/components/auth-provider';
 import { PlayerProvider } from '@/components/player-provider';
@@ -14,39 +14,18 @@ import { APP_NAME, APP_SHORT_TAGLINE, APP_TAGLINE } from '@/lib/brand';
 import { PriceProvider } from '@/components/price-provider';
 import { TagColorProvider } from '@/components/tag-color-provider';
 import { AccountSettingsSync } from '@/components/account-settings-sync';
+import './fonts.css';
 import './globals.css';
 
-// Brand wordmark font (weights 800/900 only), self-hosted by next/font.
-const nunito = Nunito({
-  subsets: ['latin'],
-  weight: ['800', '900'],
-  variable: '--font-nunito',
-  display: 'swap',
-});
-
-// Body copy.
-const dmSans = DM_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-dm-sans',
-  display: 'swap',
-});
-
-// Headings and titles.
-const outfit = Outfit({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-outfit',
-  display: 'swap',
-});
-
-// Numbers, counters and prices.
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-jetbrains-mono',
-  display: 'swap',
-});
+// Fonts are self-hosted from public/fonts (see fonts.css) so builds never
+// need to reach Google. Preloading the Latin files keeps text from
+// flashing in the fallback font, as next/font did.
+const PRELOADED_FONTS = [
+  '/fonts/nunito-latin.ee40bb09.woff2',
+  '/fonts/dm-sans-latin.13971731.woff2',
+  '/fonts/outfit-latin.7b0b24f3.woff2',
+  '/fonts/jetbrains-mono-latin.558ca1a6.woff2',
+];
 
 const DISPLAY_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? APP_NAME;
 
@@ -109,11 +88,11 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  for (const href of PRELOADED_FONTS) {
+    preload(href, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
+  }
   return (
-    <html
-      lang="en"
-      className={`${nunito.variable} ${dmSans.variable} ${outfit.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang="en">
       <body className="min-h-screen font-sans">
         {/*
           AuthProvider must wrap PlayerProvider: the latter reads the session to
