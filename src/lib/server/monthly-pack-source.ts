@@ -4,60 +4,76 @@ import type { MonthlyEdition } from '@/lib/packs/monthly';
 
 const responseSchema = z.object({
   query: z.object({
-    recentchanges: z.array(
+    logevents: z.array(
       z.object({
         ns: z.number(),
-        title: z.string(),
+        // Missing when an admin has hidden the log entry.
+        title: z.string().optional(),
         timestamp: z.string(),
       }),
     ),
   }),
-  continue: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });
 
-const MAX_MONTHLY_CANDIDATES = 5_000;
+/**
+ * Points in the month each draw samples from, and log entries read at each.
+ * A creation-log request takes Wikipedia several seconds whatever its size,
+ * so a draw makes a few large requests, all at once (Wikimedia allows three
+ * in parallel), rather than many small ones.
+ */
+export const MONTHLY_SAMPLE_POINTS = 3;
+export const MONTHLY_TITLES_PER_POINT = 500;
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /**
- * Enumerate new main-namespace pages created in a completed calendar month.
- * The first 5,000 pages are sufficient as a broad, cached draw pool; every
- * result still comes from the exact month interval in Wikimedia's source API.
+ * New main-namespace articles from across a completed calendar month, as
+ * candidates for one monthly booster.
+ *
+ * Reads Wikipedia's page-creation log, which is kept permanently. (The
+ * recent-changes feed used before keeps only 30 days, so older editions came
+ * back empty and the newest lost its first days.) Each draw samples the pages
+ * created just before a few random hours of the month, so a pack can hold
+ * articles from any day rather than only the month's last few. Hours are
+ * whole, so repeated draws reuse cached log pages.
  */
-export async function getMonthlyPackTitles(edition: MonthlyEdition): Promise<string[]> {
-  const titles = new Set<string>();
-  let continuation: Record<string, string | number> | undefined;
-
-  while (titles.size < MAX_MONTHLY_CANDIDATES) {
-    const params: Record<string, string> = {
-      list: 'recentchanges',
-      rcprop: 'title|timestamp',
-      rctype: 'new',
-      rcnamespace: '0',
-      rcstart: new Date(new Date(edition.end).getTime() - 1).toISOString(),
-      rcend: edition.start,
-      rcdir: 'older',
-      rclimit: 'max',
-    };
-    if (continuation) {
-      for (const [key, value] of Object.entries(continuation)) params[key] = String(value);
-    }
-
-    const result = await fetchMediaWikiJson(params, responseSchema);
-    for (const change of result.query.recentchanges) {
-      if (change.ns !== 0) continue;
-      const timestamp = Date.parse(change.timestamp);
-      if (
-        Number.isFinite(timestamp) &&
-        timestamp >= Date.parse(edition.start) &&
-        timestamp < Date.parse(edition.end)
-      ) {
-        titles.add(change.title);
-      }
-      if (titles.size >= MAX_MONTHLY_CANDIDATES) break;
-    }
-
-    continuation = result.continue;
-    if (!continuation || result.query.recentchanges.length === 0) break;
+export async function getMonthlyPackTitles(
+  edition: MonthlyEdition,
+  random: () => number = Math.random,
+): Promise<string[]> {
+  const start = Date.parse(edition.start);
+  const end = Date.parse(edition.end);
+  const hours = Math.max(1, Math.floor((end - start) / HOUR_MS));
+  const points = new Set<number>();
+  for (let attempt = 0; points.size < MONTHLY_SAMPLE_POINTS && attempt < 50; attempt += 1) {
+    points.add(start + (1 + Math.floor(random() * hours)) * HOUR_MS);
   }
 
+  const pages = await Promise.all(
+    [...points].map((point) =>
+      fetchMediaWikiJson(
+        {
+          list: 'logevents',
+          letype: 'create',
+          lenamespace: '0',
+          leprop: 'title|timestamp',
+          ledir: 'older',
+          lestart: new Date(Math.min(point, end) - 1).toISOString(),
+          leend: edition.start,
+          lelimit: String(MONTHLY_TITLES_PER_POINT),
+        },
+        responseSchema,
+      ),
+    ),
+  );
+
+  const titles = new Set<string>();
+  for (const page of pages) {
+    for (const event of page.query.logevents) {
+      const timestamp = Date.parse(event.timestamp);
+      if (event.ns !== 0 || !event.title || !(timestamp >= start && timestamp < end)) continue;
+      titles.add(event.title);
+    }
+  }
   return [...titles];
 }

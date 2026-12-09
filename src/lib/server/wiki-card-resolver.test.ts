@@ -147,6 +147,8 @@ describe('getOrCreateWikiCard', () => {
     ];
     expect(quizCard).toEqual(expect.objectContaining({ id: 'card-9', atk: 80 }));
     expect(count).toBe(2);
+    // Minting a card must not queue paid trivia generation.
+    expect(mockedWarm.mock.calls[0]?.[4]).toEqual({ requestTrivia: false });
   });
 
   it('reuses the stored row when the canonical title already exists', async () => {

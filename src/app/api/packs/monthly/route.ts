@@ -20,6 +20,7 @@ import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 import { getMonthlyPackTitles } from '@/lib/server/monthly-pack-source';
 import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
+import { normalizeTitle } from '@/lib/wikipedia';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -61,7 +62,9 @@ export async function POST(request: Request) {
   if (!guard.allowed) return fail(guard.message, guard.status, guard.code);
 
   try {
-    const titles = await getMonthlyPackTitles(edition);
+    const seed = randomUUID();
+    const random = createRandom(hashSeed(`monthly:${edition.month}:${seed}`));
+    const titles = await getMonthlyPackTitles(edition, random);
     if (titles.length < MONTHLY_PACK_CARD_COUNT) {
       return fail(
         'This edition does not have enough eligible new articles yet.',
@@ -70,8 +73,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const seed = randomUUID();
-    const random = createRandom(hashSeed(`monthly:${edition.month}:${seed}`));
     const shuffled = [...titles];
     for (let index = shuffled.length - 1; index > 0; index -= 1) {
       const target = Math.floor(random() * (index + 1));
@@ -87,8 +88,11 @@ export async function POST(request: Request) {
       const batch = shuffled.slice(batchStart, batchStart + MONTHLY_RESOLVE_BATCH);
       if (batch.length === 0) break;
       const resolved = await getOrCreateWikiCards(batch.map((title) => ({ title })));
-      for (const result of resolved) {
+      for (const [index, result] of resolved.entries()) {
         if (result.kind !== 'ok' || result.card.isSensitive || seen.has(result.card.id)) continue;
+        // A redirect created this month resolves to an older article; that card
+        // is not new to the month, so leave it out.
+        if (normalizeTitle(result.card.wikiTitle) !== normalizeTitle(batch[index] ?? '')) continue;
         seen.add(result.card.id);
         cards.push(toPackDisplayCard(result.card));
         if (cards.length >= MONTHLY_PACK_CARD_COUNT) break;

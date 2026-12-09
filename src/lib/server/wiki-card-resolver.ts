@@ -232,6 +232,11 @@ export async function persistProfile(
       rarity: created.rarity,
     },
     tacticalQuestionsForRarity(created.rarity),
+    Math.random,
+    null,
+    // Warming only: a minted card gets trivia once it is played, not here,
+    // or every pack opening would spend generation budget.
+    { requestTrivia: false },
   );
   return created;
 }
