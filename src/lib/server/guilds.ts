@@ -27,17 +27,16 @@ import {
   GUILD_CREATE_COST,
   GUILD_MAX_MEMBERS,
   guildWeek,
+  DUEL_WIN_SCORE_POINTS,
   monthlyPayouts,
-  playerScore,
   previousSeasonKey,
-  rankPlayers,
   type GuildInput,
 } from '@/lib/guilds';
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
 import type { AvatarCardView } from '@/lib/avatar';
-import { RARITY_LABELS } from '@/lib/scoring';
+import { RARITY_LABELS, RARITY_POWER_BONUS } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 
@@ -972,14 +971,8 @@ export async function postGuildMessage(
 // ---------------------------------------------------------------------------
 
 const LEADERBOARD_SIZE = 20;
-/**
- * Candidate bound per dimension: the top 200 collectors plus the top 200
- * duelists are merged, scored and sliced to 20. A player outside both
- * top-200s cannot mathematically crack the top 20 unless 200+ players share
- * the exact same card count *and* duel total - at which point the board is a
- * tie flatland anyway.
- */
-const LEADERBOARD_CANDIDATES = 200;
+/** How long a computed board is reused: rankings move slowly, the query is a full scan. */
+export const LEADERBOARD_CACHE_MS = 60_000;
 
 export interface LeaderboardPlayer {
   userId: string;
@@ -1000,73 +993,107 @@ export interface LeaderboardGuild {
   score: number;
 }
 
-export async function getLeaderboard(): Promise<{
-  players: LeaderboardPlayer[];
-  guilds: LeaderboardGuild[];
-}> {
-  const [byCards, byDuels] = await Promise.all([
-    prisma.user.findMany({
-      select: {
-        id: true,
-        username: true,
-        avatar: true,
-        avatarCardId: true,
-        avatarFocalX: true,
-        avatarFocalY: true,
-        avatarCard: { select: avatarCardSelect },
-        collection: { select: { card: { select: { atk: true, def: true, rarity: true } } } },
-        _count: { select: { collection: true, duelsWon: true } },
-        achievements: { select: { achievement: { select: { code: true } } } },
-      },
-      orderBy: { collection: { _count: 'desc' } },
-      take: LEADERBOARD_CANDIDATES,
-    }),
-    prisma.user.findMany({
-      select: {
-        id: true,
-        username: true,
-        avatar: true,
-        avatarCardId: true,
-        avatarFocalX: true,
-        avatarFocalY: true,
-        avatarCard: { select: avatarCardSelect },
-        collection: { select: { card: { select: { atk: true, def: true, rarity: true } } } },
-        _count: { select: { collection: true, duelsWon: true } },
-        achievements: { select: { achievement: { select: { code: true } } } },
-      },
-      orderBy: { duelsWon: { _count: 'desc' } },
-      take: LEADERBOARD_CANDIDATES,
-    }),
+interface RankedPlayerRow {
+  id: string;
+  username: string;
+  cardCount: bigint;
+  duelsWon: bigint;
+  score: bigint;
+}
+
+/**
+ * Ranks every player in one aggregate: collection power (ATK + DEF + rarity
+ * bonus per copy, as `collectionValue`) plus `DUEL_WIN_SCORE_POINTS` per duel
+ * won. Only the top rows leave the database.
+ */
+async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
+  const rarities = Object.keys(RARITY_POWER_BONUS);
+  const bonuses = Object.values(RARITY_POWER_BONUS);
+  return prisma.$queryRaw<RankedPlayerRow[]>`
+    WITH power AS (
+      SELECT uc."userId", COUNT(*)::bigint AS card_count,
+        SUM(c.atk + c.def + b.bonus)::bigint AS collection
+      FROM user_cards uc
+      JOIN cards c ON c.id = uc."cardId"
+      JOIN unnest(${rarities}::text[], ${bonuses}::int[]) AS b(rarity, bonus)
+        ON b.rarity = c.rarity::text
+      GROUP BY uc."userId"
+    ), wins AS (
+      SELECT "winnerId" AS "userId", COUNT(*)::bigint AS duels_won
+      FROM duels WHERE "winnerId" IS NOT NULL
+      GROUP BY "winnerId"
+    )
+    SELECT u.id, u.username,
+      COALESCE(p.card_count, 0)::bigint AS "cardCount",
+      COALESCE(w.duels_won, 0)::bigint AS "duelsWon",
+      (COALESCE(p.collection, 0) + COALESCE(w.duels_won, 0) * ${DUEL_WIN_SCORE_POINTS})::bigint
+        AS score
+    FROM users u
+    LEFT JOIN power p ON p."userId" = u.id
+    LEFT JOIN wins w ON w."userId" = u.id
+    ORDER BY score DESC, "cardCount" DESC, u.username ASC
+    LIMIT ${take}
+  `;
+}
+
+type Leaderboard = { players: LeaderboardPlayer[]; guilds: LeaderboardGuild[] };
+let cachedBoard: { at: number; board: Promise<Leaderboard> } | null = null;
+
+/** Drops the cached board (tests, or after a known large change). */
+export function clearLeaderboardCache(): void {
+  cachedBoard = null;
+}
+
+/**
+ * The all-time player board and weekly guild board, reused for
+ * `LEADERBOARD_CACHE_MS`. Concurrent callers share one in-flight query, and a
+ * failed query is not cached.
+ */
+export function getLeaderboard(now: number = Date.now()): Promise<Leaderboard> {
+  if (cachedBoard && now - cachedBoard.at < LEADERBOARD_CACHE_MS) return cachedBoard.board;
+  const board = computeLeaderboard();
+  const entry = { at: now, board };
+  cachedBoard = entry;
+  board.catch(() => {
+    if (cachedBoard === entry) cachedBoard = null;
+  });
+  return board;
+}
+
+async function computeLeaderboard(): Promise<Leaderboard> {
+  const [ranked, guildRows] = await Promise.all([
+    queryRankedPlayers(LEADERBOARD_SIZE),
+    queryRankedGuilds('', LEADERBOARD_SIZE),
   ]);
+  const details = await prisma.user.findMany({
+    where: { id: { in: ranked.map((row) => row.id) } },
+    select: {
+      id: true,
+      avatar: true,
+      avatarCardId: true,
+      avatarFocalX: true,
+      avatarFocalY: true,
+      avatarCard: { select: avatarCardSelect },
+      achievements: { select: { achievement: { select: { code: true } } } },
+    },
+  });
+  const byId = new Map(details.map((row) => [row.id, row]));
 
-  const merged = new Map<string, (typeof byCards)[number]>();
-  for (const row of [...byCards, ...byDuels]) merged.set(row.id, row);
-
-  const players = rankPlayers(
-    [...merged.values()].map((row) => ({
+  const players = ranked.map((row) => {
+    const detail = byId.get(row.id);
+    return {
       userId: row.id,
       username: row.username,
-      cardCount: row._count.collection,
-      duelsWon: row._count.duelsWon,
-      score: playerScore(
-        row.collection.map((copy) => copy.card),
-        row._count.duelsWon,
-      ),
-    })),
-  ).slice(0, LEADERBOARD_SIZE);
+      cardCount: Number(row.cardCount),
+      duelsWon: Number(row.duelsWon),
+      score: Number(row.score),
+      avatar: detail?.avatar ?? null,
+      avatarCard: detail ? toAvatarCardView(detail) : null,
+      achievements: detail?.achievements.map((entry) => entry.achievement.code) ?? [],
+    };
+  });
 
-  const withAchievements = new Map(
-    [...merged.values()].map((row) => [
-      row.id,
-      row.achievements.map((entry) => entry.achievement.code),
-    ]),
-  );
-  const avatarById = new Map([...merged.values()].map((row) => [row.id, row.avatar]));
-  const avatarCardById = new Map(
-    [...merged.values()].map((row) => [row.id, toAvatarCardView(row)]),
-  );
-
-  const guilds = (await queryRankedGuilds('', LEADERBOARD_SIZE)).map((row) => ({
+  const guilds = guildRows.map((row) => ({
     guildId: row.id,
     name: row.name,
     memberCount: Number(row.memberCount),
@@ -1074,13 +1101,5 @@ export async function getLeaderboard(): Promise<{
     score: Number(row.score),
   }));
 
-  return {
-    players: players.map((entry) => ({
-      ...entry,
-      avatar: avatarById.get(entry.userId) ?? null,
-      avatarCard: avatarCardById.get(entry.userId) ?? null,
-      achievements: withAchievements.get(entry.userId) ?? [],
-    })),
-    guilds,
-  };
+  return { players, guilds };
 }
