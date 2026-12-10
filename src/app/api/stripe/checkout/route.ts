@@ -27,6 +27,7 @@ import { NextResponse } from 'next/server';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { PAYMENT_HOLD_MESSAGE } from '@/lib/server/payment-reversals';
 import { prisma } from '@/lib/prisma';
 import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { getOrCreateProCheckout } from '@/lib/server/pro-checkout';
@@ -104,10 +105,14 @@ export async function POST(request: Request) {
         stripeCustomerId: true,
         subscriptionTier: true,
         subscriptionExpiresAt: true,
+        paymentHoldAt: true,
       },
     });
     if (!user) {
       return fail('Account no longer exists.', 401);
+    }
+    if (user.paymentHoldAt) {
+      return fail(PAYMENT_HOLD_MESSAGE, 403, { code: 'PAYMENT_HOLD' });
     }
 
     let customerId = user.stripeCustomerId;

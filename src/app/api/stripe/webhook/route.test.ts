@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as PaymentReversals from '@/lib/server/payment-reversals';
 
 const mocks = vi.hoisted(() => ({
   constructEvent: vi.fn(),
@@ -8,6 +9,10 @@ const mocks = vi.hoisted(() => ({
   user: vi.fn(),
   list: vi.fn(),
   transaction: vi.fn(),
+  sessions: vi.fn(),
+  charge: vi.fn(),
+  reverse: vi.fn(),
+  holdCustomer: vi.fn(),
 }));
 
 vi.mock('@/lib/stripe', () => ({
@@ -16,7 +21,14 @@ vi.mock('@/lib/stripe', () => ({
   getStripe: () => ({
     webhooks: { constructEvent: mocks.constructEvent },
     subscriptions: { retrieve: mocks.retrieve, list: mocks.list },
+    checkout: { sessions: { list: mocks.sessions } },
+    charges: { retrieve: mocks.charge },
   }),
+}));
+vi.mock('@/lib/server/payment-reversals', async (importOriginal) => ({
+  ...(await importOriginal<typeof PaymentReversals>()),
+  reverseCheckoutSession: mocks.reverse,
+  holdCustomer: mocks.holdCustomer,
 }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -293,5 +305,69 @@ describe('Stripe webhook', () => {
     expect((await POST(request())).status).toBe(200);
     expect(mocks.updateMany).not.toHaveBeenCalled();
     log.mockRestore();
+  });
+
+  describe('refunds and disputes', () => {
+    const charge = {
+      id: 'ch_1',
+      amount: 1000,
+      amount_refunded: 500,
+      payment_intent: 'pi_1',
+      customer: 'cus_test',
+    };
+    const session = { id: 'cs_1', metadata: { kind: 'coins', userId: 'user_test' } };
+
+    beforeEach(() => {
+      mocks.reverse.mockResolvedValue({
+        kind: 'coins',
+        userId: 'user_test',
+        reversed: 0,
+        shortfall: 0,
+        held: false,
+      });
+    });
+
+    it('reverses the refunded share of the checkout behind the charge', async () => {
+      mocks.sessions.mockResolvedValue({ data: [session] });
+      mocks.constructEvent.mockReturnValue({ type: 'charge.refunded', data: { object: charge } });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.sessions).toHaveBeenCalledWith({ payment_intent: 'pi_1', limit: 1 });
+      expect(mocks.reverse).toHaveBeenCalledWith(session, 0.5, 'refund');
+    });
+
+    it('reverses the whole charge on a dispute, fetching the charge first', async () => {
+      mocks.sessions.mockResolvedValue({ data: [session] });
+      mocks.charge.mockResolvedValue(charge);
+      mocks.constructEvent.mockReturnValue({
+        type: 'charge.dispute.created',
+        data: { object: { id: 'dp_1', charge: 'ch_1' } },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.charge).toHaveBeenCalledWith('ch_1');
+      expect(mocks.reverse).toHaveBeenCalledWith(session, 1, 'dispute');
+    });
+
+    it('holds the customer when a disputed charge has no checkout session', async () => {
+      mocks.sessions.mockResolvedValue({ data: [] });
+      mocks.charge.mockResolvedValue({ ...charge, payment_intent: null });
+      mocks.holdCustomer.mockResolvedValue('user_test');
+      mocks.constructEvent.mockReturnValue({
+        type: 'charge.dispute.created',
+        data: { object: { id: 'dp_2', charge: 'ch_1' } },
+      });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.holdCustomer).toHaveBeenCalledWith('cus_test');
+      expect(mocks.reverse).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('ignores refunds of charges it never sold through Checkout', async () => {
+      mocks.sessions.mockResolvedValue({ data: [] });
+      mocks.constructEvent.mockReturnValue({ type: 'charge.refunded', data: { object: charge } });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.reverse).not.toHaveBeenCalled();
+      expect(mocks.holdCustomer).not.toHaveBeenCalled();
+    });
   });
 });
