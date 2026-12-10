@@ -170,6 +170,7 @@ model User {
   tacticalStarted      TacticalDuel[]        @relation("TacticalChallenger")
   wikiBattlesStarted   WikiBattle[]          @relation("WikiBattleChallenger")
   wikiBattlesAgainst   WikiBattle[]          @relation("WikiBattleOpponent")
+  battleDecks          BattleDeck[]
   wikiPartiesHosted    WikiParty[]           @relation("WikiPartyHost")
   wikiPartiesCreated   WikiParty[]           @relation("WikiPartyCreator")
   tacticalAgainst      TacticalDuel[]        @relation("TacticalOpponent")
@@ -1063,6 +1064,24 @@ model WebPushSubscription {
 
   @@index([userId])
   @@map("web_push_subscriptions")
+}
+
+/// A named Wiki Battle deck a player saved to reuse (see
+/// `lib/server/battle-decks.ts`). Stores copy ids only: a copy that was later
+/// traded, sold or dusted simply drops out when the deck is loaded.
+model BattleDeck {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String   @db.VarChar(40)
+  /// Exactly three `UserCard` ids, in the order they were chosen.
+  userCardIds String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("battle_decks")
 }
 
 model WikiBattle {
