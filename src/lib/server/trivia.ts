@@ -681,7 +681,12 @@ export type TriviaGenerationOutcome =
   | { status: 'skipped'; existing: number; target: number }
   | { status: 'no_source' }
   | { status: 'generated'; inserted: number; rejected: string[] }
-  | { status: 'error'; error: string };
+  /**
+   * `invalidOutput`: the model answered but its output was unusable
+   * (refusal, cut off, malformed or the wrong count). Those calls are billed
+   * and tend to repeat, unlike a timeout or an API outage.
+   */
+  | { status: 'error'; error: string; invalidOutput?: true };
 
 /** Most questions asked of the model in one call; larger asks get samey. */
 export const TRIVIA_BATCH_SIZE = 8;
@@ -771,7 +776,11 @@ export async function generateTriviaForCard(options: {
     return { status: 'generated', inserted, rejected };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { status: 'error', error: inserted ? `${message} (after saving ${inserted})` : message };
+    return {
+      status: 'error',
+      error: inserted ? `${message} (after saving ${inserted})` : message,
+      ...(error instanceof TriviaValidationError ? { invalidOutput: true as const } : {}),
+    };
   }
 }
 

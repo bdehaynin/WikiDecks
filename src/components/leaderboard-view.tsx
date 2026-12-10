@@ -33,7 +33,7 @@ import {
   WEEKLY_PLAYER_TOP_PERCENT_REWARD,
   WEEKLY_PLAYER_TOP_REWARDS,
 } from '@/lib/weekly-board';
-import { formatNumber } from '@/lib/format';
+import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { UserAvatar } from './user-avatar';
@@ -376,7 +376,7 @@ function HallOfFame({
                     ) : null}
                   </p>
                   <p className="text-[11px] tabular-nums text-slate-500">
-                    {formatNumber(player.cardCount)} cards · {formatNumber(player.duelsWon)} duels
+                    {formatCount(player.cardCount, 'card')} · {formatCount(player.duelsWon, 'duel')}{' '}
                     won
                   </p>
                 </div>

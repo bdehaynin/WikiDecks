@@ -45,7 +45,7 @@ import {
 import { type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
 import { stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
-import { formatNumber } from '@/lib/format';
+import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
@@ -979,7 +979,7 @@ function CollectionEmptyState({
         title="Nothing matches those filters"
         description={
           ownedCount > 0
-            ? `You have ${formatNumber(ownedCount)} cards, but none match. Try a different search term or widen the rarity filter.`
+            ? `You have ${formatCount(ownedCount, 'card')}, but none match. Try a different search term or widen the rarity filter.`
             : 'Try a different search term or widen the rarity filter.'
         }
         action={
