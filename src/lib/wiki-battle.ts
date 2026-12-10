@@ -367,6 +367,27 @@ export function articleQuiz(
 }
 
 /** Resolves exactly one defense after all of its persisted answers arrive. */
+/** WikiCoins for winning and for losing a finished Wiki Battle. */
+export const WIKI_BATTLE_WIN_COINS = 50;
+export const WIKI_BATTLE_LOSS_COINS = 10;
+
+/**
+ * Coins a player receives when a battle ends. A forfeit pays the player who
+ * quit nothing, and pays nobody when it comes before the first attack has
+ * resolved: otherwise two accounts could farm coins by creating and
+ * forfeiting battles without playing them.
+ */
+export function battleCoins(
+  state: Pick<BattleState, 'winnerId' | 'reason'> & { history: readonly unknown[] },
+  playerId: string,
+): number {
+  if (!state.winnerId) return 0;
+  const won = playerId === state.winnerId;
+  if (state.reason === 'forfeit')
+    return won && state.history.length > 0 ? WIKI_BATTLE_WIN_COINS : 0;
+  return won ? WIKI_BATTLE_WIN_COINS : WIKI_BATTLE_LOSS_COINS;
+}
+
 export function resolveDefense(state: BattleState): boolean {
   const pending = state.pending;
   if (!pending) return false;

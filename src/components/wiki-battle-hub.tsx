@@ -222,8 +222,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 then raw HP. An exact tie goes to the last defender.
               </li>
               <li>
-                The winner earns 50 WikiCoins; the loser earns 10. Forfeiting awards the same
-                amounts. Unfinished challenges expire after 24 hours with no reward.
+                The winner earns 50 WikiCoins; the loser earns 10. A player who forfeits earns
+                nothing, and a forfeit before the first attack pays no one. Unfinished challenges
+                expire after 24 hours with no reward.
               </li>
               <li>
                 Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.
