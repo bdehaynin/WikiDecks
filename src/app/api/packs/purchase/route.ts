@@ -38,6 +38,8 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
+import { timedRoute } from '@/lib/server/request-timing';
+
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
@@ -88,7 +90,7 @@ interface CatalogueCard {
   categories: string[];
 }
 
-export async function POST(request: Request) {
+export const POST = timedRoute('pack.purchase', async (request, timer) => {
   // 1. Authentication, before any database work.
   const userId = await getCurrentUserId();
   if (!userId) {
@@ -117,6 +119,7 @@ export async function POST(request: Request) {
     ip: clientIpFromHeaders(request.headers),
   });
   if (!guard.allowed) return fail(guard.message, guard.status, { code: guard.code });
+  timer.mark('guard');
 
   // 3. Draw from the bounded, rarity-stratified database sampler. Loading the
   //    entire cards table here makes pack purchases scale linearly with catalog size.
@@ -146,6 +149,7 @@ export async function POST(request: Request) {
   }
 
   try {
+    timer.mark('draw');
     const result = await prisma.$transaction(async (tx) => {
       /*
        * 5. Deduct coins atomically.
@@ -280,7 +284,7 @@ export async function POST(request: Request) {
     console.error('[purchase] transaction failed:', error);
     return fail('The purchase could not be completed. You have not been charged.', 500);
   }
-}
+});
 
 // ---------------------------------------------------------------------------
 // Deterministic draw

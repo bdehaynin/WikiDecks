@@ -486,26 +486,27 @@ wiki-masters-english/
 
 ## Available scripts
 
-| Script                  | Description                                        |
-| ----------------------- | -------------------------------------------------- |
-| `npm run dev`           | Start the dev server                               |
-| `npm run build`         | Production build                                   |
-| `npm start`             | Serve the production build                         |
-| `npm run typecheck`     | `tsc --noEmit`                                     |
-| `npm run test`          | Vitest suite (unit + mocked-tx engine/route tests) |
-| `npm run test:watch`    | Vitest in watch mode                               |
-| `npm run lint`          | ESLint (flat config)                               |
-| `npm run lint:fix`      | ESLint with autofix                                |
-| `npm run format`        | Prettier write                                     |
-| `npm run format:check`  | Prettier check                                     |
-| `npm run verify`        | typecheck + lint + format:check                    |
-| `npm run db:generate`   | Generate the Prisma client                         |
-| `npm run db:push`       | Push schema straight to the database (dev)         |
-| `npm run db:migrate`    | Create/apply a migration                           |
-| `npm run db:deploy`     | Apply migrations (production)                      |
-| `npm run db:studio`     | Prisma Studio                                      |
-| `npm run db:seed`       | Generate 25 cards + the demo account               |
-| `npm run cards:preview` | Print live stat breakdowns (balance tuning)        |
+| Script                   | Description                                         |
+| ------------------------ | --------------------------------------------------- |
+| `npm run dev`            | Start the dev server                                |
+| `npm run build`          | Production build                                    |
+| `npm start`              | Serve the production build                          |
+| `npm run typecheck`      | `tsc --noEmit`                                      |
+| `npm run test`           | Vitest suite (unit + mocked-tx engine/route tests)  |
+| `npm run test:watch`     | Vitest in watch mode                                |
+| `npm run lint`           | ESLint (flat config)                                |
+| `npm run lint:fix`       | ESLint with autofix                                 |
+| `npm run format`         | Prettier write                                      |
+| `npm run format:check`   | Prettier check                                      |
+| `npm run verify`         | typecheck + lint + format:check                     |
+| `npm run db:generate`    | Generate the Prisma client                          |
+| `npm run db:push`        | Push schema straight to the database (dev)          |
+| `npm run db:migrate`     | Create/apply a migration                            |
+| `npm run db:deploy`      | Apply migrations (production)                       |
+| `npm run db:studio`      | Prisma Studio                                       |
+| `npm run db:seed`        | Generate 25 cards + the demo account                |
+| `npm run cards:preview`  | Print live stat breakdowns (balance tuning)         |
+| `npm run timings:report` | Median/p90 pack-opening times (`-- 30` for 30 days) |
 
 ---
 
@@ -720,8 +721,12 @@ Requires a session. Returns `{ url }` for the Stripe Customer Portal.
 
 Stripe only — HMAC-signed, no session. Handles `checkout.session.completed`
 (credit coins once via `CoinPurchase`, or activate PRO),
-`customer.subscription.updated` (tier follows status) and
-`customer.subscription.deleted` (tier back to FREE). Always test with the
+`customer.subscription.updated` (tier follows status),
+`customer.subscription.deleted` (tier back to FREE), and `charge.refunded` /
+`charge.dispute.created` (take back the refunded share of coins, packs or a
+cosmetic, and set `users.paymentHoldAt` to block new checkouts; see
+`lib/server/payment-reversals.ts`). The Stripe endpoint must subscribe to all
+six events. Always test with the
 Stripe CLI: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
 
 ### `POST /api/packs/free` (retired) and `POST /api/packs/pro-daily`
@@ -774,6 +779,18 @@ sequence, all honoring the settings mute switch live and stopping when the
 tab is hidden. A Legendary top card earns the dramatic
 treatment: golden aura, slow 1.6s flip, pre-flip stage shiver, expanded
 focus and the sting (all motion-safe for reduced-motion players).
+
+### Pack opening timings
+
+Every pack-opening route (`open-free`, `open-themed`, `purchase`,
+`pro-daily`, `monthly`) is wrapped in `timedRoute`
+([`src/lib/server/request-timing.ts`](src/lib/server/request-timing.ts)).
+Each response carries a `Server-Timing` header (phases `guard`, `draw`,
+`finish`, and `stream` for streamed themed packs), and each call is saved to
+`request_timings` for 30 days after the response is sent. Vercel Hobby keeps
+logs for only an hour, so this table is the record. Run
+`npm run timings:report` against production to see median, p90 and max per
+route.
 
 ### Sensitive content filtering
 

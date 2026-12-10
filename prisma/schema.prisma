@@ -1309,6 +1309,23 @@ model UserCosmetic {
   @@map("user_cosmetics")
 }
 
+/// Server-side duration of routes players wait on, such as pack openings
+/// (see `lib/server/request-timing.ts`). One row per call; kept 30 days.
+model RequestTiming {
+  id        BigInt   @id @default(autoincrement())
+  /// Route label, e.g. `pack.open-free`.
+  name      String
+  status    Int
+  totalMs   Int
+  /// Milliseconds per phase, e.g. `{ "load": 40, "draw": 310 }`.
+  phases    Json
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([createdAt])
+  @@map("request_timings")
+}
+
 /// Shared rate-limit log (see `lib/server/shared-rate-limit.ts`): one row per
 /// allowed attempt, so limits hold across server instances. `bucket` is a
 /// hash of the limiter name and key, never a raw email or IP. Rows older
