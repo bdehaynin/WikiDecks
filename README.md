@@ -1020,9 +1020,9 @@ The UI lives at `/login` and `/register`.
 ## Deployment
 
 Production is Vercel + managed PostgreSQL (Supabase or Neon) + Stripe. The
-app is stateless apart from the database: sessions are JWTs, rate-limit
-buckets and Wikipedia caches are per-process (acceptable until horizontal
-scaling — then Redis).
+app is stateless apart from the database: sessions are JWTs, sign-in and
+registration rate limits are counted in Postgres (`rate_limit_hits`) so they
+hold across instances, and Wikipedia caches are per-process.
 
 ### 1. Database (Supabase / Neon)
 
@@ -1204,11 +1204,11 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   server-side denylist, so a stolen cookie stays valid until it expires
   (30 days). Acceptable for a game, not for anything else. The fix is either
   database sessions (one query per request) or a token-version column.
-- **Authentication rate limits are per-process.** Registration and sign-in
-  IP/email buckets live in a module `Map`; serverless instances do not share
-  them and cold starts reset them. Replace them with shared atomic counters and
-  edge-level abuse controls before public growth. Pack-opening limits already
-  use a database-backed per-user window.
+- **Authentication rate limits fail open.** Registration and sign-in limits
+  are counted in Postgres across instances (`lib/server/shared-rate-limit.ts`),
+  with the per-instance limit as a first check. If the shared count errors,
+  only the per-instance limit applies. Edge-level abuse controls are still
+  worth adding before public growth.
 - **No email verification or password reset.** Both need an email provider.
 - **Auction bid history lives in `bids`, not on the row.** `Auction` tracks
   the standing bid only; every escrowed offer (including outbid ones) is a

@@ -36,7 +36,8 @@ import GoogleProvider from 'next-auth/providers/google';
 import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { verifyPassword } from '@/lib/auth/password';
-import { clientIpFromHeaders, loginEmailLimiter, loginIpLimiter } from '@/lib/rate-limit';
+import { clientIpFromHeaders } from '@/lib/rate-limit';
+import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
 
 /**
  * Best-effort client identity for the sign-in throttle. NextAuth v4 hands
@@ -74,9 +75,11 @@ export function ipFromSignInRequest(req: unknown): string {
  * from the email bucket, denying when either ceiling is hit. Exported for
  * tests; the sign-in flow calls it before any database work.
  */
-export function loginAttemptAllowed(ip: string, email: string): boolean {
-  const byIp = loginIpLimiter.attempt(`ip:${ip}`);
-  const byEmail = loginEmailLimiter.attempt(`email:${email}`);
+export async function loginAttemptAllowed(ip: string, email: string): Promise<boolean> {
+  const [byIp, byEmail] = await Promise.all([
+    loginIpLimiter.attempt(`ip:${ip}`),
+    loginEmailLimiter.attempt(`email:${email}`),
+  ]);
   return byIp.allowed && byEmail.allowed;
 }
 
@@ -250,7 +253,7 @@ export const authOptions: NextAuthOptions = {
         // Throttle before any database work: a denied attempt learns
         // nothing and costs the attacker a bucket slot, not us a query.
         // The response stays identical to a bad password either way.
-        if (!loginAttemptAllowed(ipFromSignInRequest(req), email)) {
+        if (!(await loginAttemptAllowed(ipFromSignInRequest(req), email))) {
           console.warn('[auth] throttled sign-in attempt');
           return null;
         }
