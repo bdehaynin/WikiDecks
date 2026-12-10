@@ -284,6 +284,7 @@ function cardFace(
     copyId,
     id: card.id,
     title: card.displayTitle,
+    wikiTitle: card.wikiTitle,
     image: resolveCardImage(card).url,
     rarity: card.rarity,
     atk: card.atk,

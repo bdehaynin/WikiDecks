@@ -26,6 +26,8 @@ export interface BattleCard {
   copyId: string;
   id: string;
   title: string;
+  /** Canonical Wikipedia title for links; battles stored before it fall back to `title`. */
+  wikiTitle?: string;
   image: string | null;
   rarity: RarityTier;
   atk: number;
@@ -48,6 +50,16 @@ export interface DefenseAnswer {
   correctOption: number;
 }
 
+/** One answered defense question, kept after the turn for the battle recap. */
+export interface QuestionReview {
+  prompt: string;
+  answer: string;
+  /** The option the defender chose; null when the clock ran out. */
+  chosen: string | null;
+  correct: boolean;
+  explanation?: string;
+}
+
 export interface BattleTurn {
   attackerId: string;
   defenderId: string;
@@ -57,6 +69,21 @@ export interface BattleTurn {
   damage: number;
   hpBefore: number;
   hpAfter: number;
+  /** Battles stored before recaps existed have none. */
+  review?: QuestionReview[];
+}
+
+/**
+ * Link to the card's Wikipedia article that scrolls to and highlights the
+ * answer (a text fragment). Browsers without text-fragment support, or an
+ * answer worded differently in the article, simply open the article.
+ */
+export function articleFactUrl(card: Pick<BattleCard, 'title' | 'wikiTitle'>, answer: string) {
+  const page = `https://en.wikipedia.org/wiki/${encodeURIComponent((card.wikiTitle ?? card.title).replace(/ /g, '_'))}`;
+  const fragment = answer.trim();
+  if (!fragment) return page;
+  // `-`, `,` and `&` have meaning inside a text directive.
+  return `${page}#:~:text=${encodeURIComponent(fragment).replace(/-/g, '%2D')}`;
 }
 
 export interface BattleState {
@@ -359,6 +386,8 @@ export function articleQuiz(
         prompt: `Complete the Wikipedia summary of “${card.title}”: ${blanked}`,
         options,
         answerIndex: options.indexOf(answer) as 0 | 1 | 2 | 3,
+        // The full sentence, shown once answered: it names the answer.
+        explanation: `The summary reads: “${sentence.trim()}”`,
       });
       break;
     }
@@ -366,7 +395,6 @@ export function articleQuiz(
   return questions;
 }
 
-/** Resolves exactly one defense after all of its persisted answers arrive. */
 /** WikiCoins for winning and for losing a finished Wiki Battle. */
 export const WIKI_BATTLE_WIN_COINS = 50;
 export const WIKI_BATTLE_LOSS_COINS = 10;
@@ -388,6 +416,7 @@ export function battleCoins(
   return won ? WIKI_BATTLE_WIN_COINS : WIKI_BATTLE_LOSS_COINS;
 }
 
+/** Resolves exactly one defense after all of its persisted answers arrive. */
 export function resolveDefense(state: BattleState): boolean {
   const pending = state.pending;
   if (!pending) return false;
@@ -397,6 +426,18 @@ export function resolveDefense(state: BattleState): boolean {
   const quiz = state.quizzes[card.copyId]!;
   if (pending.answers.length !== quiz.length) return false;
   const correct = pending.answers.filter((a) => a.submitted === a.correctOption).length;
+  const review = quiz.map((question) => {
+    const answer = pending.answers.find((a) => a.questionId === question.id);
+    const chosen =
+      answer && answer.submitted >= 0 ? (question.options[answer.submitted] ?? null) : null;
+    return {
+      prompt: question.prompt,
+      answer: question.options[question.answerIndex],
+      chosen,
+      correct: answer !== undefined && answer.submitted === question.answerIndex,
+      ...(question.explanation ? { explanation: question.explanation } : {}),
+    };
+  });
   const damage = tacticalDamage(card.atk, quiz.length - correct, quiz.length);
   const hpBefore = defender.hp;
   defender.hp = Math.max(0, defender.hp - damage);
@@ -410,6 +451,7 @@ export function resolveDefense(state: BattleState): boolean {
     damage,
     hpBefore,
     hpAfter: defender.hp,
+    review,
   });
   state.pending = null;
   state.turnUserId = defender.id;

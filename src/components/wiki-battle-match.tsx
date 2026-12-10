@@ -22,6 +22,7 @@ import {
 } from '@/components/wiki-battle-shared';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ModalShell } from '@/components/modal-shell';
+import { BattleRecap, FactExplanation } from '@/components/battle-fact';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 
 export function WikiBattleMatch({ id }: { id: string }) {
@@ -269,6 +270,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     </Link>
                   </section>
                 ) : null}
+                {view.status === 'completed' ? (
+                  <BattleRecap history={view.history} players={view.players} />
+                ) : null}
                 {view.status === 'active' && !view.pending ? (
                   <section className="panel space-y-4 p-5">
                     <h2 className="font-semibold text-ink">
@@ -515,8 +519,12 @@ function DefenseQuiz({
               : 'Incorrect — this answer increases the damage.'}
         </p>
       ) : null}
-      {answered && explanation ? (
-        <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-300">{explanation}</p>
+      {answered && question ? (
+        <FactExplanation
+          card={card}
+          answer={question.options[answered.correctOption] ?? ''}
+          explanation={explanation}
+        />
       ) : null}
       {defending && !open ? (
         <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
