@@ -1,8 +1,8 @@
 /**
  * lib/share.ts
  * ---------------------------------------------------------------------------
- * Profile sharing: URL construction plus clipboard copying with a legacy
- * fallback.
+ * Profile and card sharing: URL construction, the system share sheet, and
+ * clipboard copying with a legacy fallback.
  *
  * Profiles are addressed by user id (`/profile?userId=…` - there is no
  * username route, so the builder takes the id, never the name). Copying
@@ -49,4 +49,40 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Catalogue card ids are cuids; catalog-only articles (`source:<pageId>`) have no share page. */
+export function isShareableCardId(id: string): boolean {
+  return /^[a-z0-9]{20,40}$/i.test(id);
+}
+
+/** Public share page for a card (`/card/<id>`, open to signed-out visitors). */
+export function buildCardShareUrl(origin: string, cardId: string): string {
+  return `${origin.trim().replace(/\/+$/, '')}/card/${encodeURIComponent(cardId)}`;
+}
+
+export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed';
+
+/**
+ * Opens the system share sheet where there is one (phones), otherwise copies
+ * the link. Dismissing the share sheet is not an error.
+ */
+export async function shareLink(
+  data: { title: string; text: string; url: string },
+  share: ((data: ShareData) => Promise<void>) | undefined = typeof navigator !== 'undefined' &&
+  typeof navigator.share === 'function'
+    ? (payload) => navigator.share(payload)
+    : undefined,
+  copy: (text: string) => Promise<boolean> = copyTextToClipboard,
+): Promise<ShareOutcome> {
+  if (share) {
+    try {
+      await share(data);
+      return 'shared';
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return 'cancelled';
+      // Fall through to copying (e.g. sharing is not allowed in this frame).
+    }
+  }
+  return (await copy(data.url)) ? 'copied' : 'failed';
 }

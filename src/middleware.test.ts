@@ -11,7 +11,7 @@ import { getToken } from 'next-auth/jwt';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { middleware } from './middleware';
+import { isSharedCardPath, middleware } from './middleware';
 
 vi.mock('next-auth/jwt', () => ({ getToken: vi.fn() }));
 
@@ -56,11 +56,25 @@ describe('middleware, signed out', () => {
     expect(locationOf(response)).toBe('http://localhost/');
   });
 
-  it.each(['/', '/login', '/register', '/catalog', '/catalog/'])(
-    'lets signed-out visitors open %s',
-    async (path) => {
-      const response = await middleware(request(path));
-      expect(locationOf(response)).toBe('');
+  it.each([
+    '/',
+    '/login',
+    '/register',
+    '/catalog',
+    '/catalog/',
+    '/card/clx0abc123def456ghi789jk',
+    '/card/clx0abc123def456ghi789jk/opengraph-image',
+  ])('lets signed-out visitors open %s', async (path) => {
+    const response = await middleware(request(path));
+    expect(locationOf(response)).toBe('');
+  });
+});
+
+describe('shared card paths', () => {
+  it.each(['/card', '/card/', '/card/a/b', '/card/../collection', '/cards/x'])(
+    'keeps %s behind sign-in',
+    (path) => {
+      expect(isSharedCardPath(path)).toBe(false);
     },
   );
 });
