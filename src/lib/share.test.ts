@@ -13,6 +13,7 @@ import {
   copyTextToClipboard,
   isShareableCardId,
   shareLink,
+  touchShareSheet,
 } from './share';
 
 describe('buildProfileShareUrl', () => {
@@ -94,5 +95,34 @@ describe('card sharing', () => {
     await expect(shareLink(data, undefined, vi.fn().mockResolvedValue(false))).resolves.toBe(
       'failed',
     );
+  });
+});
+
+describe('touchShareSheet', () => {
+  function stub(share: unknown, coarse: boolean) {
+    vi.stubGlobal('navigator', { share });
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: coarse }) });
+  }
+
+  it('uses the share sheet on touch devices', () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    stub(share, true);
+    const sheet = touchShareSheet();
+    expect(sheet).toBeTypeOf('function');
+    void sheet?.({ url: 'https://x.test' });
+    expect(share).toHaveBeenCalledWith({ url: 'https://x.test' });
+    vi.unstubAllGlobals();
+  });
+
+  it('copies instead on a desktop, even where a share dialog exists', () => {
+    stub(vi.fn(), false);
+    expect(touchShareSheet()).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it('copies when the browser has no share sheet', () => {
+    stub(undefined, true);
+    expect(touchShareSheet()).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 });

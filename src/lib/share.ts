@@ -64,15 +64,25 @@ export function buildCardShareUrl(origin: string, cardId: string): string {
 export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed';
 
 /**
- * Opens the system share sheet where there is one (phones), otherwise copies
- * the link. Dismissing the share sheet is not an error.
+ * The system share sheet on touch devices, or undefined. Desktop Chrome and
+ * Safari have a share dialog too, but on a desktop players expect the link
+ * to be copied.
+ */
+export function touchShareSheet(): ((data: ShareData) => Promise<void>) | undefined {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return undefined;
+  if (typeof window === 'undefined' || !window.matchMedia?.('(pointer: coarse)').matches) {
+    return undefined;
+  }
+  return (payload) => navigator.share(payload);
+}
+
+/**
+ * Opens the share sheet on phones and tablets, otherwise copies the link.
+ * Dismissing the share sheet is not an error.
  */
 export async function shareLink(
   data: { title: string; text: string; url: string },
-  share: ((data: ShareData) => Promise<void>) | undefined = typeof navigator !== 'undefined' &&
-  typeof navigator.share === 'function'
-    ? (payload) => navigator.share(payload)
-    : undefined,
+  share: ((data: ShareData) => Promise<void>) | undefined = touchShareSheet(),
   copy: (text: string) => Promise<boolean> = copyTextToClipboard,
 ): Promise<ShareOutcome> {
   if (share) {
