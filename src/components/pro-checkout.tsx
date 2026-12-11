@@ -23,6 +23,7 @@ import {
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
 } from '@/lib/products';
+import { PURCHASES_PAUSED_LABEL, PURCHASES_PAUSED_MESSAGE, purchasesPaused } from '@/lib/purchases';
 import { errorMessage, openBillingPortal, startCheckout } from '@/lib/api-client';
 import { usePlayer } from './player-provider';
 import { CurrencySelector, usePrices } from './price-provider';
@@ -46,6 +47,7 @@ function redirectToSession(url: string | null): void {
 export function ProCheckout() {
   const { formatPrice, chargeFor } = usePrices();
   const { isPro, refresh } = usePlayer();
+  const paused = purchasesPaused();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,6 +126,11 @@ export function ProCheckout() {
   return (
     <div className="space-y-8">
       <CurrencySelector />
+      {paused ? (
+        <p role="status" className="panel px-4 py-2.5 text-sm text-ink">
+          {PURCHASES_PAUSED_MESSAGE}
+        </p>
+      ) : null}
       {error ? (
         <p
           role="alert"
@@ -174,7 +181,7 @@ export function ProCheckout() {
             <button
               type="button"
               onClick={() => void subscribe()}
-              disabled={pending !== null}
+              disabled={paused || pending !== null}
               className="btn-primary mt-5"
             >
               {pending === 'pro' ? (
@@ -182,7 +189,11 @@ export function ProCheckout() {
               ) : (
                 <Crown className="h-4 w-4" aria-hidden />
               )}
-              {pending === 'pro' ? 'Starting checkout…' : 'Subscribe to PRO'}
+              {paused
+                ? PURCHASES_PAUSED_LABEL
+                : pending === 'pro'
+                  ? 'Starting checkout…'
+                  : 'Subscribe to PRO'}
             </button>
           )}
         </div>
@@ -217,11 +228,15 @@ export function ProCheckout() {
                 <button
                   type="button"
                   onClick={() => void buyBundle(bundle.id, bundle.priceCents)}
-                  disabled={pending !== null}
+                  disabled={paused || pending !== null}
                   className="btn-primary mt-4 w-full"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {busy ? 'Starting checkout…' : `Buy for ${formatPrice(bundle.priceCents)}`}
+                  {paused
+                    ? PURCHASES_PAUSED_LABEL
+                    : busy
+                      ? 'Starting checkout…'
+                      : `Buy for ${formatPrice(bundle.priceCents)}`}
                 </button>
               </li>
             );
@@ -253,7 +268,7 @@ export function ProCheckout() {
           <button
             type="button"
             onClick={() => void recharge()}
-            disabled={pending !== null}
+            disabled={paused || pending !== null}
             className="btn-primary mt-4 w-full sm:mt-0 sm:w-auto"
           >
             {pending === 'packs' ? (
@@ -261,9 +276,11 @@ export function ProCheckout() {
             ) : (
               <PackageOpen className="h-4 w-4" aria-hidden />
             )}
-            {pending === 'packs'
-              ? 'Starting checkout…'
-              : `Recharge for ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
+            {paused
+              ? PURCHASES_PAUSED_LABEL
+              : pending === 'packs'
+                ? 'Starting checkout…'
+                : `Recharge for ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
           </button>
         </div>
       </section>

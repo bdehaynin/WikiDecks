@@ -4,6 +4,14 @@
  * @see https://nextjs.org/docs/app/api-reference/config/next-config-js
  */
 
+/**
+ * Real-money sales are off in Production unless PAYMENTS_ENABLED=true, and
+ * off anywhere else when PAYMENTS_ENABLED=false. See src/lib/purchases.ts.
+ */
+const purchasesPaused = process.env.PAYMENTS_ENABLED
+  ? process.env.PAYMENTS_ENABLED !== 'true'
+  : process.env.VERCEL_ENV === 'production';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -56,6 +64,7 @@ const nextConfig = {
 
   env: {
     NEXT_PUBLIC_APP_NAME: 'WikiDecks',
+    NEXT_PUBLIC_PURCHASES_PAUSED: String(purchasesPaused),
   },
 
   /**

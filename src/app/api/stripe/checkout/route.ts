@@ -31,6 +31,7 @@ import { prisma } from '@/lib/prisma';
 import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { getOrCreateProCheckout } from '@/lib/server/pro-checkout';
 import { PriceChangedError, resolveCharge } from '@/lib/server/charge-currency';
+import { PURCHASES_PAUSED_MESSAGE, purchasesPaused } from '@/lib/purchases';
 import {
   getAppUrl,
   getCheckoutIntegrationIdentifier,
@@ -59,6 +60,10 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 }
 
 export async function POST(request: Request) {
+  if (purchasesPaused()) {
+    return fail(PURCHASES_PAUSED_MESSAGE, 503, { code: 'PURCHASES_PAUSED' });
+  }
+
   const userId = await getCurrentUserId();
   if (!userId) {
     return fail('You must be signed in to check out.', 401);

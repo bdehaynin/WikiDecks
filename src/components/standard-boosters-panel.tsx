@@ -48,6 +48,7 @@ import type { PackOpening } from '@/lib/packs';
 import { usePrices } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY, TIER_LIMITS } from '@/lib/pro';
 import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS } from '@/lib/products';
+import { PURCHASES_PAUSED_LABEL, purchasesPaused } from '@/lib/purchases';
 import { formatCountdownShort } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
@@ -226,12 +227,14 @@ export function StandardBoostersPanel({
             <button
               type="button"
               onClick={() => void recharge()}
-              disabled={isRecharging}
+              disabled={purchasesPaused() || isRecharging}
               className="w-full rounded-xl bg-emerald-500 px-4 py-3.5 text-base font-bold text-white transition-transform hover:scale-[1.01] disabled:opacity-50"
             >
-              {isRecharging
-                ? 'Redirecting…'
-                : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
+              {purchasesPaused()
+                ? `Pack restocks: ${PURCHASES_PAUSED_LABEL.toLowerCase()}`
+                : isRecharging
+                  ? 'Redirecting…'
+                  : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
             </button>
           ) : null}
           {stock.boosters <= 0 && !isPro ? <ProCard /> : null}
@@ -364,10 +367,14 @@ export function ProCard() {
       <button
         type="button"
         onClick={() => void subscribe()}
-        disabled={pending}
+        disabled={purchasesPaused() || pending}
         className="relative mt-5 block w-full rounded-xl bg-gradient-to-r from-amber-500 to-violet-600 px-4 py-3.5 text-center text-base font-bold text-white transition-transform hover:scale-[1.01] disabled:opacity-60"
       >
-        {pending ? 'Opening checkout…' : 'Subscribe to PRO'}
+        {purchasesPaused()
+          ? PURCHASES_PAUSED_LABEL
+          : pending
+            ? 'Opening checkout…'
+            : 'Subscribe to PRO'}
       </button>
     </section>
   );

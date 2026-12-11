@@ -14,6 +14,7 @@ import { Loader2 } from 'lucide-react';
 
 import { errorMessage, startCheckout } from '@/lib/api-client';
 import { COIN_BUNDLES } from '@/lib/products';
+import { PURCHASES_PAUSED_LABEL, purchasesPaused } from '@/lib/purchases';
 
 import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
@@ -26,6 +27,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
   const { formatPrice, chargeFor } = usePrices();
   const { isPro } = usePlayer();
   const { notify } = useToast();
+  const paused = purchasesPaused();
   const [pending, setPending] = useState<string | null>(null);
 
   async function buy(bundleId: string, priceCents: number) {
@@ -73,14 +75,18 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
               <button
                 type="button"
                 onClick={() => void buy(bundle.id, bundle.priceCents)}
-                disabled={pending !== null}
-                aria-label={`Buy ${bundle.label} for ${formatPrice(bundle.priceCents)}`}
+                disabled={paused || pending !== null}
+                aria-label={
+                  paused
+                    ? `${bundle.label}: ${PURCHASES_PAUSED_LABEL}`
+                    : `Buy ${bundle.label} for ${formatPrice(bundle.priceCents)}`
+                }
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--pro-action-bg)] px-3 py-2 text-sm font-bold text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] transition-colors hover:bg-[var(--pro-action-hover)] disabled:opacity-50"
               >
                 {pending === bundle.id ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                 ) : null}
-                {formatPrice(bundle.priceCents)}
+                {paused ? PURCHASES_PAUSED_LABEL : formatPrice(bundle.priceCents)}
               </button>
             </li>
           ))}
