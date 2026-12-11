@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as StripeModule from '@/lib/stripe';
 
 const mocks = vi.hoisted(() => ({
@@ -52,6 +52,22 @@ beforeEach(() => {
     id: 'cs_test',
     url: 'https://checkout.stripe.com/test',
   });
+});
+
+describe('paused purchases', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['packs', 'coins', 'pro'])(
+    'refuses a %s checkout before touching Stripe',
+    async (kind) => {
+      vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'true');
+      const response = await POST(request('packs', { kind }));
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ code: 'PURCHASES_PAUSED' });
+      expect(mocks.createCustomer).not.toHaveBeenCalled();
+      expect(mocks.createCheckout).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('Stripe checkout customer identity', () => {

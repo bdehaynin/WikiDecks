@@ -17,6 +17,7 @@
 
 import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
+import { PURCHASES_PAUSED_MESSAGE, purchasesPaused } from '@/lib/purchases';
 
 export type CosmeticSlot = 'mat' | 'room';
 
@@ -227,6 +228,9 @@ export async function buyCosmetic(
 
   // Real-money path.
   if (item.priceCents !== null && item.priceCents !== undefined && item.priceCents > 0) {
+    if (purchasesPaused()) {
+      return { kind: 'payments_unavailable', message: PURCHASES_PAUSED_MESSAGE } as const;
+    }
     try {
       const session = await createStripeSession({
         id: item.id,

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 
 import { COIN_BUNDLES } from '@/lib/products';
+import { PURCHASES_PAUSED_LABEL, purchasesPaused } from '@/lib/purchases';
 import {
   deleteAccount,
   errorMessage,
@@ -294,7 +295,7 @@ export function SettingsView() {
         </p>
         <button
           type="button"
-          disabled={pendingCheckout !== null}
+          disabled={pendingCheckout !== null || (!isPro && purchasesPaused())}
           onClick={() => void managePro()}
           className="btn-primary w-full sm:w-auto"
         >
@@ -303,7 +304,9 @@ export function SettingsView() {
             ? 'Opening…'
             : isPro
               ? 'Manage subscription'
-              : 'Subscribe to PRO'}
+              : purchasesPaused()
+                ? PURCHASES_PAUSED_LABEL
+                : 'Subscribe to PRO'}
         </button>
         {isPro ? <ProDailyPackPanel /> : null}
       </section>
@@ -335,11 +338,11 @@ export function SettingsView() {
                 <button
                   type="button"
                   onClick={() => void buyBundle(bundle.id, bundle.priceCents)}
-                  disabled={pendingCheckout !== null}
+                  disabled={purchasesPaused() || pendingCheckout !== null}
                   className="btn-primary"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {busy ? 'Starting…' : 'Buy'}
+                  {purchasesPaused() ? PURCHASES_PAUSED_LABEL : busy ? 'Starting…' : 'Buy'}
                 </button>
               </li>
             );
