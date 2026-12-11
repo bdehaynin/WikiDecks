@@ -17,6 +17,7 @@ import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
+import type { BattleLadder } from '@/lib/server/battle-ladder';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1800,6 +1801,8 @@ export interface LeaderboardResponse {
   guilds: LeaderboardGuild[];
   /** Null when the weekly board could not be loaded. */
   weekly: WeeklyPlayerBoard | null;
+  /** Ranked Wiki Battle ladder for the current season; null when unavailable. */
+  ladder: BattleLadder | null;
 }
 
 export function getLeaderboard(): Promise<LeaderboardResponse> {

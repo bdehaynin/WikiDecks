@@ -1,5 +1,6 @@
 import { evaluateTacticalEnd, tacticalDamage, type BattleQuizQuestion } from '@/lib/battles';
 import type { RarityTier } from '@/lib/scoring';
+import type { BattleRatingResult } from './battle-rating';
 
 export const PARTY_MIN = 3;
 export const PARTY_MAX = 300;
@@ -613,6 +614,8 @@ export type BattleView = ReturnType<typeof publicBattle> & {
   status: string;
   expiresAt: string;
   headToHead: [number, number];
+  /** Ranked ladder outcome once the battle is completed (null when unrated). */
+  rating?: BattleRatingResult | null;
 };
 export type PartyView = ReturnType<typeof publicParty> & {
   code: string;

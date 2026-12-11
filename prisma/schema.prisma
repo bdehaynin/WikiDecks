@@ -171,6 +171,7 @@ model User {
   wikiBattlesStarted   WikiBattle[]          @relation("WikiBattleChallenger")
   wikiBattlesAgainst   WikiBattle[]          @relation("WikiBattleOpponent")
   battleDecks          BattleDeck[]
+  battleRatings        BattleRating[]
   wikiPartiesHosted    WikiParty[]           @relation("WikiPartyHost")
   wikiPartiesCreated   WikiParty[]           @relation("WikiPartyCreator")
   tacticalAgainst      TacticalDuel[]        @relation("TacticalOpponent")
@@ -1091,6 +1092,10 @@ model WikiBattle {
   status       String   @default("pending")
   cardIds      String[] @default([])
   state        Json
+  /// Season this battle counted towards on the ranked ladder; null when unrated.
+  ratingSeason String?  @db.VarChar(7)
+  /// What the battle did to the ladder (`BattleRatingResult`), set on completion.
+  rating       Json?
   createdAt    DateTime @default(now())
   expiresAt    DateTime
   updatedAt    DateTime @updatedAt
@@ -1100,7 +1105,29 @@ model WikiBattle {
   @@index([challengerId, createdAt])
   @@index([opponentId, status])
   @@index([cardIds], type: Gin)
+  @@index([challengerId, opponentId, ratingSeason])
   @@map("wiki_battles")
+}
+
+/// Ranked Wiki Battle ladder: one row per player per monthly UTC season
+/// (see `lib/battle-rating.ts` and `lib/server/battle-ladder.ts`).
+model BattleRating {
+  id        String   @id @default(cuid())
+  userId    String
+  season    String   @db.VarChar(7)
+  rating    Int
+  peak      Int
+  games     Int      @default(0)
+  wins      Int      @default(0)
+  losses    Int      @default(0)
+  draws     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, season])
+  @@index([season, rating])
+  @@map("battle_ratings")
 }
 
 /// Timed simultaneous quizzes. creatorId remains fixed when hosting changes,

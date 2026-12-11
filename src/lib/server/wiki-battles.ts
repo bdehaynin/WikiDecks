@@ -37,6 +37,8 @@ import {
   type BattleQuizQuestion,
 } from '@/lib/battles';
 import { matchesBlockedWords } from '@/lib/content-preferences';
+import type { BattleRatingResult } from '@/lib/battle-rating';
+import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 
 type Tx = Prisma.TransactionClient;
 const random = () => randomInt(0, 0x1000000) / 0x1000000;
@@ -157,7 +159,7 @@ export async function battleHub(userId: string) {
     },
     data: { status: 'cancelled', cardIds: [] },
   });
-  const [battles, parties, challengeQuota, partyQuota] = await Promise.all([
+  const [battles, parties, challengeQuota, partyQuota, ladder] = await Promise.all([
     prisma.wikiBattle.findMany({
       where: { OR: [{ challengerId: userId }, { opponentId: userId }] },
       select: {
@@ -179,6 +181,10 @@ export async function battleHub(userId: string) {
     }),
     prisma.$transaction((tx) => quota(tx, userId, 'battle')),
     prisma.$transaction((tx) => quota(tx, userId, 'party')),
+    ladderStanding(userId, now).catch((error: unknown) => {
+      console.error('[battles] ladder standing failed:', error);
+      return null;
+    }),
   ]);
   return {
     battles: battles.map((b) => {
@@ -195,6 +201,7 @@ export async function battleHub(userId: string) {
     parties: parties.map((p) => ({ code: p.code, status: p.status, players: p.memberIds.length })),
     challengeQuota,
     partyQuota,
+    ladder,
   };
 }
 
@@ -369,6 +376,7 @@ export async function battleAction(
       let status = battle.status;
       let changed = false;
       let pay = false;
+      let rating = (battle.rating ?? null) as BattleRatingResult | null;
       const now = Date.now();
       const expired = battle.expiresAt.getTime() <= now && liveBattle.includes(status);
       if (!expired && status === 'active') {
@@ -558,6 +566,7 @@ export async function battleAction(
             data: { coins: { increment: coins } },
           });
         }
+        rating = await applyBattleRating(tx, id, state, new Date(now));
       }
       if (changed)
         await tx.wikiBattle.update({
@@ -568,6 +577,9 @@ export async function battleAction(
             cardIds: ['deck_selection', 'active'].includes(status)
               ? state.players.flatMap((p) => p.deck.map((c) => c.copyId))
               : [],
+            ...(pay && rating
+              ? { rating: json(rating), ratingSeason: rating.rated ? rating.season : null }
+              : {}),
           },
         });
       const past =
@@ -599,6 +611,7 @@ export async function battleAction(
         expiresAt: battle.expiresAt.toISOString(),
         headToHead: wins as [number, number],
         serverTime: now,
+        rating,
       };
     },
     { timeout: 15_000 },

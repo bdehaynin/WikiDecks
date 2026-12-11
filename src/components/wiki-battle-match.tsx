@@ -22,6 +22,7 @@ import {
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ModalShell } from '@/components/modal-shell';
 import { BattleRecap, FactExplanation } from '@/components/battle-fact';
+import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 
@@ -266,6 +267,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           <p className="mt-1 text-amber-300">
                             +{battleCoins(view, p.id)} WikiCoins
                           </p>
+                          <RatingChange result={view.rating} playerId={p.id} />
                           <p className="mt-2 text-xs text-slate-400">
                             {
                               view.history.filter(
@@ -277,6 +279,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         </div>
                       ))}
                     </div>
+                    <UnratedNote result={view.rating} attacks={view.history.length} />
                     <p className="text-xs text-slate-500">{view.history.length} turns played</p>
                     <Link className="btn-primary" href="/battle">
                       New battle

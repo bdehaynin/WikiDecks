@@ -51,6 +51,23 @@ function board(overrides: Partial<LeaderboardResponse['weekly']> = {}): Leaderbo
       lastWeek: null,
       ...overrides,
     },
+    ladder: null,
+  };
+}
+
+function ladderEntry(rank: number, username: string, rating: number) {
+  return {
+    rank,
+    userId: username,
+    username,
+    rating,
+    peak: rating + 10,
+    games: 5,
+    wins: 3,
+    losses: 2,
+    draws: 0,
+    avatar: null,
+    avatarCard: null,
   };
 }
 
@@ -153,5 +170,62 @@ describe('LeaderboardView', () => {
     mocks.getLeaderboard.mockRejectedValue(new Error('Boom'));
     render(<LeaderboardView />);
     expect((await screen.findByRole('alert')).textContent).toBe('Boom');
+  });
+
+  it('shows the battle ladder with my standing and last season', async () => {
+    mocks.getLeaderboard.mockResolvedValue({
+      ...board(),
+      ladder: {
+        season: '2026-12',
+        label: 'December 2026',
+        endsAt: new Date(Date.now() + 2 * 86_400_000 + 3_600_000 + 60_000).toISOString(),
+        entries: [ladderEntry(1, 'Ada', 1104), ladderEntry(2, 'Bo', 1040)],
+        me: { ...ladderEntry(14, 'Me', 960), userId: 'me' },
+        myStartRating: null,
+        previous: { label: 'November 2026', champions: [{ username: 'Cy', rating: 1300 }] },
+      },
+    });
+    render(<LeaderboardView />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Battle ladder' }));
+    const ladder = screen.getByRole('region', { name: 'Wiki Battle ladder' });
+    expect(ladder.textContent).toContain('Wiki Battle ladder · December 2026');
+    expect(ladder.textContent).toContain('Season ends in 2d 1h');
+    expect(within(ladder).getByText('1,104')).toBeTruthy();
+    const mine = within(ladder).getByRole('list', { name: 'Your standing' });
+    expect(mine.textContent).toContain('Me');
+    expect(mine.textContent).toContain('960');
+    expect(within(mine).getByLabelText('Rank 14')).toBeTruthy();
+    expect(ladder.textContent).toContain('up to 3 times a season');
+    const last = screen.getByRole('region', { name: 'Last season' });
+    expect(last.textContent).toContain('November 2026 champions');
+    expect(last.textContent).toContain('Cy');
+  });
+
+  it('tells a new player where they start on the ladder', async () => {
+    mocks.getLeaderboard.mockResolvedValue({
+      ...board(),
+      ladder: {
+        season: '2026-12',
+        label: 'December 2026',
+        endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+        entries: [],
+        me: null,
+        myStartRating: 1100,
+        previous: { label: 'November 2026', champions: [] },
+      },
+    });
+    render(<LeaderboardView />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Battle ladder' }));
+    const ladder = screen.getByRole('region', { name: 'Wiki Battle ladder' });
+    expect(ladder.textContent).toContain('No ranked battles yet this season');
+    expect(ladder.textContent).toContain('You start this season at 1,100.');
+    expect(screen.getByText('No ranked battles were played last season.')).toBeTruthy();
+  });
+
+  it('keeps the other boards when the ladder is unavailable', async () => {
+    mocks.getLeaderboard.mockResolvedValue(board());
+    render(<LeaderboardView />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Battle ladder' }));
+    expect(screen.getByText(/battle ladder is unavailable/)).toBeTruthy();
   });
 });
