@@ -9,6 +9,11 @@ export const maxDuration = 300;
  * Daily, after the catalogue import (07:17 UTC, at most an hour): rebuild the card
  * lists of the themes on sale and of next week's theme, so the Commons and
  * Uncommons imported for them that morning join them the same day.
+ *
+ * The only place the lists are built: the shop and pack opening never rebuild
+ * one (each scans the whole catalogue, 14-56 s). After a deploy that adds or
+ * changes a theme on sale, run this job by hand from the Vercel project's
+ * Cron Jobs settings.
  */
 export async function GET(request: Request) {
   if (!process.env.CRON_SECRET)
