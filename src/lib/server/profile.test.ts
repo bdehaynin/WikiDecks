@@ -21,6 +21,7 @@ vi.mock('@/lib/prisma', () => ({
     user: { findUnique: vi.fn() },
     duel: { count: vi.fn() },
     tacticalDuel: { count: vi.fn() },
+    wikiBattle: { count: vi.fn() },
     auction: { count: vi.fn() },
     trade: { count: vi.fn() },
     card: { count: vi.fn() },
@@ -33,7 +34,7 @@ describe('getPlayerProfile duel stats', () => {
     vi.clearAllMocks();
   });
 
-  it('counts completed tactical duels alongside legacy duels for played/won totals', async () => {
+  it('counts completed wiki battles and tactical duels alongside legacy duels for played/won totals', async () => {
     const { prisma } = await import('@/lib/prisma');
     const { getPlayerProfile } = await import('./profile');
 
@@ -64,12 +65,17 @@ describe('getPlayerProfile duel stats', () => {
       const where = (args as { where?: { winnerId?: unknown } } | undefined)?.where;
       return Promise.resolve(where && 'winnerId' in where ? 1 : 3);
     }) as never);
+    // Wiki battles (the 1v1 mode on /battle): 5 completed, 2 of them wins.
+    vi.mocked(prisma.wikiBattle.count).mockImplementation(((args: unknown) => {
+      const where = (args as { where?: { state?: unknown } } | undefined)?.where;
+      return Promise.resolve(where && 'state' in where ? 2 : 5);
+    }) as never);
     vi.mocked(prisma.auction.count).mockResolvedValue(0);
     vi.mocked(prisma.trade.count).mockResolvedValue(0);
     vi.mocked(prisma.card.count).mockResolvedValue(0);
 
     const { profile } = await getPlayerProfile('u-1');
-    expect(profile?.stats.duelsPlayed).toBe(4);
-    expect(profile?.stats.duelsWon).toBe(3);
+    expect(profile?.stats.duelsPlayed).toBe(9);
+    expect(profile?.stats.duelsWon).toBe(5);
   });
 });
