@@ -283,6 +283,16 @@ describe('persistProfile', () => {
     };
     expect(upsertArgs.create.isSensitive).toBe(true);
   });
+
+  it('skips the quiz warm-up when a bulk import asks it to', async () => {
+    mockedUpsert.mockResolvedValue(STORED_ROW as never);
+    mockedWarm.mockClear();
+    await persistProfile(PROFILE as never, { fileCategories: [], warmQuiz: false });
+    expect(mockedUpsert).toHaveBeenCalled();
+    expect(mockedWarm).not.toHaveBeenCalled();
+    await persistProfile(PROFILE as never, { fileCategories: [] });
+    expect(mockedWarm).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('getOrCreateWikiCards', () => {

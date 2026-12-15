@@ -19,6 +19,7 @@ import { decodeBrowseChunk } from './catalogue-browse';
 import {
   runScheduledCatalogueEnrichment,
   DAILY_ENRICHMENT_LIMIT,
+  isConcurrentWriteConflict,
 } from './scheduled-catalogue-enrichment';
 import { assertSourceIndexTarget } from './source-index-import-guard';
 import {
@@ -655,4 +656,57 @@ it('does not overlap batches on the Vercel path by default', async () => {
   // 20-article batches, selected and reserved one at a time.
   expect(profiles.mock.calls.map(([titles]) => titles.length)).toEqual([20, 10]);
   expect(daily).toBe(30);
+});
+it('saves several cards of a batch at once when asked to', async () => {
+  vi.stubEnv('CATALOGUE_BATCH_SIZE', '6');
+  vi.stubEnv('CATALOGUE_PERSIST_CONCURRENCY', '3');
+  setMembers = members(6);
+  profiles.mockImplementation(asProfiles);
+  let running = 0;
+  let peak = 0;
+  persist.mockImplementation(async (profile: CardProfile) => {
+    running += 1;
+    peak = Math.max(peak, running);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    running -= 1;
+    return { id: profile.wikiTitle, wikiTitle: profile.wikiTitle, isSensitive: false };
+  });
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 6,
+  });
+  expect(peak).toBe(3);
+  expect(result).toMatchObject({ newRows: 6, attempted: 6 });
+  // Started in batch order, committed once with the batch's own cursor.
+  expect(persist.mock.calls.map(([profile]) => profile.wikiTitle)).toEqual(members(6));
+  expect(commits()).toEqual([[null, null, 'M05', 6]]);
+});
+it('retries a card whose save collided with another card being saved', async () => {
+  setMembers = ['Second'];
+  persist
+    .mockRejectedValueOnce(Object.assign(new Error('deadlock detected'), { code: 'P2034' }))
+    .mockImplementation(async (profile: CardProfile) => ({
+      id: profile.wikiTitle,
+      wikiTitle: profile.wikiTitle,
+      isSensitive: false,
+    }));
+  const result = await run();
+  expect(persist).toHaveBeenCalledTimes(2);
+  expect(result).toMatchObject({ newRows: 1 });
+});
+it('recognises concurrent write conflicts and nothing else', () => {
+  expect(isConcurrentWriteConflict({ code: 'P2034' })).toBe(true);
+  expect(isConcurrentWriteConflict({ code: 'P2002' })).toBe(true);
+  expect(
+    isConcurrentWriteConflict({
+      code: 'P2010',
+      meta: { driverAdapterError: { cause: { originalCode: '40P01' } } },
+    }),
+  ).toBe(true);
+  expect(isConcurrentWriteConflict(new Error('deadlock detected'))).toBe(true);
+  expect(isConcurrentWriteConflict({ code: '57014' })).toBe(false);
+  expect(isConcurrentWriteConflict(new Error('permission denied for table cards'))).toBe(false);
+  expect(isConcurrentWriteConflict(null)).toBe(false);
 });
