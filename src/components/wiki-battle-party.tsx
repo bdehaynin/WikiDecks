@@ -17,6 +17,7 @@ import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { useToast } from '@/components/toast-provider';
 import type { PartyView } from '@/lib/wiki-battle';
 import { FactExplanation } from '@/components/battle-fact';
+import { formatCount } from '@/lib/format';
 
 export function WikiBattleParty({ code }: { code: string }) {
   const { data: session, status } = useSession();
@@ -98,7 +99,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                   ) : (
                     <>
                       <p className="text-xs text-blue-300">
-                        {view.players.filter((p) => p.card).length} cards proposed
+                        {formatCount(view.players.filter((p) => p.card).length, 'card')} proposed
                       </p>
                       <ul className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
                         {view.players.map((p) => (
