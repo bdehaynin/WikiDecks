@@ -1,0 +1,9 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Device frame (test branch only)</title>
+<style>body{margin:0;background:#222;font:12px sans-serif;color:#ccc}#bar{padding:4px 8px}iframe{border:0;background:#fff;display:block;margin:0 8px}</style></head>
+<body><div id="bar"></div><iframe id="f"></iframe>
+<script>
+var q=new URLSearchParams(location.search);var w=+(q.get('w')||390),h=+(q.get('h')||844),p=q.get('p')||'/';
+var f=document.getElementById('f');f.width=w;f.height=h;f.src=p;
+document.getElementById('bar').textContent=w+'x'+h+' '+p;
+</script></body></html>
