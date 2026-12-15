@@ -11,6 +11,7 @@ import { settleDueAuctions } from '@/lib/server/auctions';
 import { GET, POST } from './route';
 
 vi.mock('@/lib/server/auctions', () => ({ settleDueAuctions: vi.fn() }));
+vi.mock('@/lib/server/bots', () => ({ runDailyBotTick: vi.fn(async () => null) }));
 
 const mockedSettle = vi.mocked(settleDueAuctions);
 

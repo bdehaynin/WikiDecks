@@ -2,10 +2,12 @@ import { z } from 'zod';
 import { battleHttp } from '@/lib/server/wiki-battle-http';
 import { battleHub, challengeFriend } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
+import { scheduleBotTick } from '@/lib/server/bots';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 export async function GET() {
+  scheduleBotTick();
   return battleHttp(battleHub);
 }
 export async function POST(request: Request) {

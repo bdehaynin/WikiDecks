@@ -68,6 +68,11 @@ model User {
   /// player: no password, no sign-in, kept out of every ranking, cannot be
   /// befriended, messaged or traded with, and never bids.
   isHouse               Boolean             @default(false)
+  /// Player run by the game (see `lib/bots.ts`). Unlike house accounts it
+  /// carries no label, but it never signs in, bids against a player, messages,
+  /// befriends or trades, never scores (`guildScoringDisabled`) and stays out of every
+  /// ranking, the ladder and the market price history.
+  isBot                 Boolean             @default(false)
   coins                 Int                 @default(0)
   avatar                String?
   /// Profile picture sourced from an owned card (`Card.id`, the article —
@@ -202,6 +207,7 @@ model User {
   authTokens           AuthToken[]
 
   @@index([createdAt])
+  @@index([isBot])
   @@map("users")
 }
 
@@ -1655,4 +1661,14 @@ model CatalogueBrowseChunk {
   @@index([snapshotId, sort, rarity, firstKey], map: "catalogue_browse_first")
   @@index([snapshotId, sort, rarity, lastKey], map: "catalogue_browse_last")
   @@map("catalogue_browse_chunks")
+}
+
+/// One row per UTC day the game-run players' daily routine ran (top-ups,
+/// listings, guild seats). The primary key makes the routine run once a day
+/// however many cron ticks or page loads try it.
+model BotTick {
+  day   String   @id @db.VarChar(10)
+  ranAt DateTime @default(now())
+
+  @@map("bot_ticks")
 }

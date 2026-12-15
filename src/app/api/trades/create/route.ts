@@ -61,6 +61,8 @@ export async function POST(request: Request) {
     switch (result.kind) {
       case 'receiver_not_found':
         return fail('Player not found.', 404);
+      case 'not_accepting':
+        return fail(`${result.username} isn't accepting trade offers right now.`, 403);
       case 'self_trade':
         return fail('You cannot trade with yourself.', 400);
       case 'not_owned':

@@ -39,6 +39,7 @@ import {
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
+import { botsEnabledFlag } from '@/lib/bots';
 
 type Tx = Prisma.TransactionClient;
 const random = () => randomInt(0, 0x1000000) / 0x1000000;
@@ -199,17 +200,51 @@ export async function battleHub(userId: string) {
       };
     }),
     parties: parties.map((p) => ({ code: p.code, status: p.status, players: p.memberIds.length })),
+    quickMatch: botsEnabledFlag(process.env.BOTS_ENABLED),
     challengeQuota,
     partyQuota,
     ladder,
   };
 }
 
+/**
+ * Lock the challenger, check their daily challenge quota and store a new
+ * pending battle. Shared by friend challenges and quick matches.
+ */
+export async function createPendingBattle(tx: Tx, challengerId: string, opponentId: string) {
+  // One lock protects both independent daily creation quotas across requests.
+  await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${challengerId} FOR UPDATE`;
+  const allowance = await quota(tx, challengerId, 'battle');
+  requireRule(
+    allowance.used < allowance.limit,
+    'Daily challenge limit reached. Resets at midnight UTC.',
+    429,
+  );
+  const [challenger, opponent] = await Promise.all([user(tx, challengerId), user(tx, opponentId)]);
+  const state: BattleState = {
+    players: [emptyFighter(challenger), emptyFighter(opponent)],
+    turnUserId: null,
+    quizzes: {},
+    pending: null,
+    history: [],
+    winnerId: null,
+    reason: null,
+  };
+  const battle = await tx.wikiBattle.create({
+    data: {
+      challengerId,
+      opponentId,
+      state: json(state),
+      expiresAt: new Date(Date.now() + BATTLE_EXPIRY_MS),
+    },
+    select: { id: true },
+  });
+  return { id: battle.id };
+}
+
 export async function challengeFriend(challengerId: string, opponentId: string) {
   requireRule(challengerId !== opponentId, 'You cannot challenge yourself.', 400);
   return prisma.$transaction(async (tx) => {
-    // One lock protects both independent daily creation quotas across requests.
-    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${challengerId} FOR UPDATE`;
     const friendship = await tx.friendship.findFirst({
       where: {
         status: 'ACCEPTED',
@@ -221,35 +256,7 @@ export async function challengeFriend(challengerId: string, opponentId: string) 
       select: { id: true },
     });
     requireRule(friendship, 'You can only challenge an accepted friend.', 403);
-    const allowance = await quota(tx, challengerId, 'battle');
-    requireRule(
-      allowance.used < allowance.limit,
-      'Daily challenge limit reached. Resets at midnight UTC.',
-      429,
-    );
-    const [challenger, opponent] = await Promise.all([
-      user(tx, challengerId),
-      user(tx, opponentId),
-    ]);
-    const state: BattleState = {
-      players: [emptyFighter(challenger), emptyFighter(opponent)],
-      turnUserId: null,
-      quizzes: {},
-      pending: null,
-      history: [],
-      winnerId: null,
-      reason: null,
-    };
-    const battle = await tx.wikiBattle.create({
-      data: {
-        challengerId,
-        opponentId,
-        state: json(state),
-        expiresAt: new Date(Date.now() + BATTLE_EXPIRY_MS),
-      },
-      select: { id: true },
-    });
-    return { id: battle.id };
+    return createPendingBattle(tx, challengerId, opponentId);
   });
 }
 
@@ -556,9 +563,19 @@ export async function battleAction(
         changed = true;
       }
       if (pay) {
+        // Players run by the game earn no coins: their rewards would only
+        // mint coins nobody plays with (see lib/bots.ts).
+        const bots = new Set(
+          (
+            await tx.user.findMany({
+              where: { id: { in: state.players.map((p) => p.id) }, isBot: true },
+              select: { id: true },
+            })
+          ).map((row) => row.id),
+        );
         // The match row lock and balance updates make settlement exactly once.
         for (const p of [...state.players].sort((a, b) => a.id.localeCompare(b.id))) {
-          const coins = battleCoins(state, p.id);
+          const coins = bots.has(p.id) ? 0 : battleCoins(state, p.id);
           if (coins === 0) continue;
           await tx.user.update({
             where: { id: p.id },

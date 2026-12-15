@@ -2,6 +2,7 @@ import { battleHttp, battleActionSchema } from '@/lib/server/wiki-battle-http';
 import { battleAction } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
 import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
+import { isBotUser, runBotTurns } from '@/lib/server/bots';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -9,15 +10,33 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Context) {
-  return battleHttp(async (userId) =>
-    battleAction((await context.params).id, userId, { action: 'read' }),
-  );
+  return battleHttp(async (userId) => {
+    const id = (await context.params).id;
+    const view = await battleAction(id, userId, { action: 'read' });
+    // Against a player run by the game, its moves are played before the
+    // player sees the board, so they never wait on it.
+    if (view.status === 'completed') return view;
+    const moved = await runBotTurns(id);
+    return moved ? battleAction(id, userId, { action: 'read' }) : view;
+  });
 }
 export async function PATCH(request: Request, context: Context) {
   return battleHttp(async (userId) => {
     const input = battleActionSchema.parse(await request.json());
-    const view = await battleAction((await context.params).id, userId, input);
+    const id = (await context.params).id;
+    let view = await battleAction(id, userId, input);
     const other = view.players.find((p) => p.id !== userId)!;
+    if (await isBotUser(other.id)) {
+      // The bot answers and attacks right away; nobody to notify.
+      if (view.status !== 'completed') {
+        await runBotTurns(id);
+        view = await battleAction(id, userId, { action: 'read' });
+      }
+      if (input.action === 'submit_deck') {
+        requestTriviaFor(view.players.find((p) => p.id === userId)!.deck.map((card) => card.id));
+      }
+      return view;
+    }
     // A locked deck's cards get their trivia written now, so it is ready
     // by the time they attack.
     if (input.action === 'submit_deck') {

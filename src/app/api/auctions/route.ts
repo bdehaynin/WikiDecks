@@ -34,6 +34,7 @@ import { createAuction } from '@/lib/auctions/engine';
 import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
 import { parseAuctionSort, parsePriceRange, sortAuctions, withinPriceRange } from '@/lib/market';
 import { TIER_LIMITS } from '@/lib/pro';
+import { scheduleBotTick } from '@/lib/server/bots';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -47,6 +48,9 @@ const LIST_LIMIT = 60;
 const BOARD_FETCH_LIMIT = 100;
 
 export async function GET(request: Request) {
+  // Players run by the game do their daily round (create, list, guild seats)
+  // after the response, at most once a day; a no-op unless BOTS_ENABLED=1.
+  scheduleBotTick();
   const { searchParams } = new URL(request.url);
   const callerId = await getCurrentUserId().catch(() => null);
 
