@@ -41,8 +41,8 @@ export async function GET(request: Request) {
 
   try {
     const matches = await prisma.user.findMany({
-      // Game-run accounts are not players and never show in player search.
-      where: { username: { contains: q, mode: 'insensitive' }, isHouse: false },
+      // Game-run accounts (house and bots) never show in player search.
+      where: { username: { contains: q, mode: 'insensitive' }, isHouse: false, isBot: false },
       select: {
         id: true,
         username: true,

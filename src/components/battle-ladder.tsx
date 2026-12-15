@@ -9,7 +9,12 @@
 import Link from 'next/link';
 import { Crown, Medal, Swords, Trophy } from 'lucide-react';
 
-import { RATED_GAMES_PER_PAIR, seasonLabel, type BattleRatingResult } from '@/lib/battle-rating';
+import {
+  QUICK_MATCH_UNRATED_NOTE,
+  RATED_GAMES_PER_PAIR,
+  seasonLabel,
+  type BattleRatingResult,
+} from '@/lib/battle-rating';
 import type { BattleLadder, LadderEntry } from '@/lib/server/battle-ladder';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -50,7 +55,9 @@ export function UnratedNote({
   attacks: number;
 }) {
   let text: string | null = null;
-  if (result && !result.rated) {
+  if (result && !result.rated && result.reason === 'practice') {
+    text = QUICK_MATCH_UNRATED_NOTE;
+  } else if (result && !result.rated) {
     text = `Unrated: these two players have already played ${RATED_GAMES_PER_PAIR} ranked battles in ${seasonLabel(result.season)}.`;
   } else if (!result && attacks === 0) {
     text = 'Unrated: the battle ended before the first attack.';

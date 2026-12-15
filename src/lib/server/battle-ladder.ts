@@ -66,6 +66,9 @@ export async function applyBattleRating(
   if (!scores) return null;
   const season = seasonKey(now);
   const [a, b] = ids;
+  // Quick matches against players run by the game never touch the ladder.
+  const bots = await tx.user.count({ where: { id: { in: [a, b] }, isBot: true } });
+  if (bots > 0) return { season, rated: false, reason: 'practice' };
   const earlier = await tx.wikiBattle.count({
     where: {
       id: { not: battleId },
@@ -187,13 +190,13 @@ export async function getBattleLadder(
   const last = previousSeason(season);
   const [rows, champions, mine] = await Promise.all([
     prisma.battleRating.findMany({
-      where: { season, games: { gt: 0 }, user: { isHouse: false } },
+      where: { season, games: { gt: 0 }, user: { isHouse: false, isBot: false } },
       orderBy: [{ rating: 'desc' }, { games: 'desc' }, { updatedAt: 'asc' }],
       take: LADDER_SIZE,
       select: entrySelect,
     }),
     prisma.battleRating.findMany({
-      where: { season: last, games: { gt: 0 }, user: { isHouse: false } },
+      where: { season: last, games: { gt: 0 }, user: { isHouse: false, isBot: false } },
       orderBy: [{ rating: 'desc' }, { games: 'desc' }, { updatedAt: 'asc' }],
       take: 3,
       select: { rating: true, user: { select: { username: true } } },
