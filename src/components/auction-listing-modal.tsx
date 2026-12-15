@@ -161,7 +161,7 @@ export function AuctionListingModal({
     }
     if (!Number.isSafeInteger(bid) || bid < 1 || bid > AUCTION_MAX_STARTING_BID) {
       setFeedback(
-        `The starting price must be between 1 and ${formatWikicoins(AUCTION_MAX_STARTING_BID)} WikiCoins.`,
+        `The starting price must be between 1 and ${formatWikicoins(AUCTION_MAX_STARTING_BID)}.`,
       );
       return;
     }
@@ -363,7 +363,7 @@ export function AuctionListingModal({
               </button>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)} WikiCoins.
+              From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)}.
             </p>
           </div>
 
