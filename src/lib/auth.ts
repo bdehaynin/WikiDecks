@@ -249,6 +249,43 @@ export const authOptions: NextAuthOptions = {
           }),
         ]
       : []),
+    // TEST BRANCH ONLY (test/e2e-2026-12-15, never merged): passwordless
+    // sign-in for e2e_ fixture accounts on this one Preview.
+    ...(process.env.VERCEL_ENV === 'preview' &&
+    process.env.VERCEL_GIT_COMMIT_REF === 'test/e2e-2026-12-15'
+      ? [
+          CredentialsProvider({
+            id: 'e2e',
+            name: 'E2E fixture',
+            credentials: { username: { label: 'Username', type: 'text' } },
+            async authorize(credentials) {
+              const username = credentials?.username?.trim() ?? '';
+              if (!/^e2e_[a-z0-9]{1,16}$/.test(username)) return null;
+              const user =
+                (await prisma.user.findUnique({
+                  where: { username },
+                  select: { id: true, username: true, email: true, avatar: true },
+                })) ??
+                (await prisma.user.create({
+                  data: {
+                    email: `${username.replace('_', '-')}@example.com`,
+                    username,
+                    coins: 0,
+                    freeBoosters: 10,
+                  },
+                  select: { id: true, username: true, email: true, avatar: true },
+                }));
+              return {
+                id: user.id,
+                email: user.email,
+                name: user.username,
+                username: user.username,
+                avatar: user.avatar,
+              };
+            },
+          }),
+        ]
+      : []),
     CredentialsProvider({
       name: 'Email and password',
       credentials: {
