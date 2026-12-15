@@ -36,8 +36,6 @@ import { tacticalQuestionsForRarity } from '@/lib/battles';
 import { notifyWishlisters } from './auctions';
 import { BattleError, battleAction, createPendingBattle } from './wiki-battles';
 
-type Tx = Prisma.TransactionClient;
-
 /**
  * Bots join guilds as plain members (no chat, gifts or donations). One
  * switch, so the owner's choice is a one-line change.
@@ -54,33 +52,69 @@ const LIVE_BATTLE = ['pending', 'deck_selection', 'active'];
 // Creation
 // ---------------------------------------------------------------------------
 
-/** Random playable cards of a tier, preferring ones that already have trivia. */
+interface CatalogueSize {
+  total: number;
+  byTier: Partial<Record<RarityTier, number>>;
+}
+
+/** Card counts per tier, from the rarity index (cheap even on a large catalogue). */
+async function catalogueSize(): Promise<CatalogueSize> {
+  const rows = await prisma.$queryRaw<Array<{ rarity: string; n: number }>>`
+    SELECT rarity::text AS rarity, COUNT(*)::int AS n FROM cards GROUP BY rarity
+  `;
+  const byTier: Partial<Record<RarityTier, number>> = {};
+  let total = 0;
+  for (const row of rows) {
+    byTier[row.rarity as RarityTier] = row.n;
+    total += row.n;
+  }
+  return { total, byTier };
+}
+
+/**
+ * Random playable cards of a tier, preferring ones that already have trivia,
+ * and never one in `avoid`. A small tier is read through the rarity index; a
+ * large one is read from a sample of the table sized to the need, because a
+ * full scan of a big tier (or a fixed 2% sample of a big catalogue) takes
+ * seconds per call.
+ */
 async function pickCards(
-  tx: Tx,
   rarity: RarityTier,
   count: number,
-  taken: ReadonlySet<string>,
+  avoid: readonly string[],
+  size: CatalogueSize,
 ): Promise<string[]> {
   if (count <= 0) return [];
-  // Cards another bot already holds are skipped, so the roster's lots and
-  // decks do not all show the same few cards.
-  const avoid = taken.size ? [...taken] : [''];
-  const withTrivia = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+  const skip = avoid.length ? [...avoid] : [''];
+  const playable = Prisma.sql`c.rarity = ${rarity}::"Rarity" AND NOT c."isSensitive"
+      AND (c."imageUrl" IS NOT NULL OR c."customImageUrl" IS NOT NULL)`;
+  const withTrivia = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
     SELECT c.id FROM (SELECT DISTINCT "cardId" FROM trivia_questions) t
     JOIN cards c ON c.id = t."cardId"
-    WHERE c.rarity = ${rarity}::"Rarity" AND NOT c."isSensitive"
-      AND (c."imageUrl" IS NOT NULL OR c."customImageUrl" IS NOT NULL)
-      AND c.id <> ALL(${avoid}::text[])
+    WHERE ${playable} AND c.id <> ALL(${skip}::text[])
     ORDER BY random() LIMIT ${count}
   `);
   const ids = withTrivia.map((row) => row.id);
-  for (const sample of [Prisma.sql`TABLESAMPLE SYSTEM (2)`, Prisma.empty]) {
+  if (ids.length >= count) return ids;
+
+  // Sampling reads about `want * total / tier` rows; the index reads `tier`.
+  const tier = Math.max(size.byTier[rarity] ?? 0, 1);
+  const want = (count - ids.length) * 4;
+  const sampledRows = (want * size.total) / tier;
+  const sources =
+    tier <= sampledRows
+      ? [Prisma.sql`cards c`]
+      : [
+          Prisma.raw(
+            `cards c TABLESAMPLE SYSTEM (${Math.min(100, Math.max(0.1, (100 * want) / tier)).toFixed(3)})`,
+          ),
+          Prisma.sql`cards c`,
+        ];
+  for (const source of sources) {
     if (ids.length >= count) break;
-    const more = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-      SELECT c.id FROM cards c ${sample}
-      WHERE c.rarity = ${rarity}::"Rarity" AND NOT c."isSensitive"
-        AND (c."imageUrl" IS NOT NULL OR c."customImageUrl" IS NOT NULL)
-        AND c.id <> ALL(${[...ids, ...avoid]}::text[])
+    const more = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT c.id FROM ${source}
+      WHERE ${playable} AND c.id <> ALL(${[...ids, ...skip]}::text[])
       ORDER BY random() LIMIT ${count - ids.length}
     `);
     ids.push(...more.map((row) => row.id));
@@ -88,24 +122,44 @@ async function pickCards(
   return ids;
 }
 
-/** Creates the roster's missing bots, each with a starter collection. */
+/**
+ * Creates the roster's missing bots, each with a starter collection. Cards
+ * are picked first, outside the transaction, one query per tier for the
+ * whole roster, so the transaction itself only writes rows.
+ */
 async function createMissingBots(now: Date): Promise<number> {
+  const existing = await prisma.user.findMany({
+    where: { OR: BOT_ROSTER.map((name) => ({ username: { equals: name, mode: 'insensitive' as const } })) },
+    select: { username: true },
+  });
+  const takenNames = new Set(existing.map((row) => row.username.toLowerCase()));
+  const missing = BOT_ROSTER.filter((name) => !takenNames.has(name.toLowerCase()));
+  if (missing.length === 0) return 0;
+
+  const held = await prisma.userCard.findMany({
+    where: { user: { isBot: true } },
+    select: { cardId: true },
+    distinct: ['cardId'],
+  });
+  const avoid = held.map((row) => row.cardId);
+  const size = await catalogueSize();
+  const pool: Partial<Record<RarityTier, string[]>> = {};
+  for (const tier of RARITY_TIERS) {
+    const cards = await pickCards(tier, (BOT_STARTER_CARDS[tier] ?? 0) * missing.length, avoid, size);
+    pool[tier] = cards;
+    avoid.push(...cards);
+  }
+
   return prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('bot-roster', 0))`;
       let created = 0;
-      const held = await tx.userCard.findMany({
-        where: { user: { isBot: true } },
-        select: { cardId: true },
-        distinct: ['cardId'],
-      });
-      const taken = new Set(held.map((row) => row.cardId));
-      for (const username of BOT_ROSTER) {
+      for (const username of missing) {
         const nameHolder = await tx.user.findFirst({
           where: { username: { equals: username, mode: 'insensitive' } },
           select: { id: true },
         });
-        // A player who already holds the name keeps it; that bot is skipped.
+        // A player (or a parallel run) already holds the name; skip that bot.
         if (nameHolder) continue;
         const bot = await tx.user.create({
           data: {
@@ -123,9 +177,8 @@ async function createMissingBots(now: Date): Promise<number> {
         let avatarCardId: string | null = null;
         // Highest tier first, so the profile photo is the best card.
         for (const tier of [...RARITY_TIERS].reverse()) {
-          const cards = await pickCards(tx, tier, BOT_STARTER_CARDS[tier] ?? 0, taken);
+          const cards = (pool[tier] ?? []).splice(0, BOT_STARTER_CARDS[tier] ?? 0);
           if (cards.length === 0) continue;
-          for (const id of cards) taken.add(id);
           avatarCardId ??= cards[0]!;
           await tx.userCard.createMany({
             data: cards.map((cardId) => ({ userId: bot.id, cardId, acquiredAt: now })),
@@ -138,7 +191,7 @@ async function createMissingBots(now: Date): Promise<number> {
       }
       return created;
     },
-    { timeout: 120_000 },
+    { timeout: 60_000 },
   );
 }
 
@@ -161,6 +214,9 @@ export interface BotTickResult {
  * `bot_ticks` row makes it run once per day however often it is called; a
  * failed run removes its row so the next call retries.
  */
+/** A started run older than this with no finish is treated as cut off. */
+const BOT_TICK_STALE_MS = 10 * 60_000;
+
 export async function runDailyBotTick(now: Date = new Date()): Promise<BotTickResult> {
   const result: BotTickResult = {
     skipped: null,
@@ -172,8 +228,13 @@ export async function runDailyBotTick(now: Date = new Date()): Promise<BotTickRe
   };
   if (!botsEnabled()) return { ...result, skipped: 'disabled' };
   const day = utcDayKey(now);
+  // A claim whose run never finished (the function was stopped mid-run) is
+  // taken over after BOT_TICK_STALE_MS, so one cut-off run cannot block a day.
+  const staleBefore = new Date(now.getTime() - BOT_TICK_STALE_MS);
   const claimed = await prisma.$executeRaw`
-    INSERT INTO bot_ticks (day, "ranAt") VALUES (${day}, ${now}) ON CONFLICT (day) DO NOTHING
+    INSERT INTO bot_ticks (day, "ranAt") VALUES (${day}, ${now})
+    ON CONFLICT (day) DO UPDATE SET "ranAt" = EXCLUDED."ranAt"
+    WHERE bot_ticks."finishedAt" IS NULL AND bot_ticks."ranAt" < ${staleBefore}
   `;
   if (claimed === 0) return { ...result, skipped: 'already_ran' };
   try {
@@ -194,6 +255,7 @@ export async function runDailyBotTick(now: Date = new Date()): Promise<BotTickRe
     }
     if (BOTS_JOIN_GUILDS) result.joinedGuilds = await seatBotsInGuilds();
     result.listed = await listBotCards(now);
+    await prisma.$executeRaw`UPDATE bot_ticks SET "finishedAt" = NOW() WHERE day = ${day}`;
     return result;
   } catch (error) {
     await prisma.$executeRaw`DELETE FROM bot_ticks WHERE day = ${day}`.catch(() => undefined);
