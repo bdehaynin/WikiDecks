@@ -25,6 +25,7 @@ import { BattleRecap, FactExplanation } from '@/components/battle-fact';
 import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
+import { formatCount } from '@/lib/format';
 
 export function WikiBattleMatch({ id }: { id: string }) {
   const { data: session, status } = useSession();
@@ -269,12 +270,13 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           </p>
                           <RatingChange result={view.rating} playerId={p.id} />
                           <p className="mt-2 text-xs text-slate-400">
-                            {
+                            {formatCount(
                               view.history.filter(
                                 (h) => h.defenderId === p.id && h.correct === h.total,
-                              ).length
-                            }{' '}
-                            perfect defenses · {view.headToHead[i]} head-to-head wins
+                              ).length,
+                              'perfect defense',
+                            )}{' '}
+                            · {formatCount(view.headToHead[i] ?? 0, 'head-to-head win')}
                           </p>
                         </div>
                       ))}
@@ -355,9 +357,13 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           <span>
                             {turn.correct}/{turn.total} defended
                           </span>
-                          <strong className="font-mono text-red-300">
-                            −{turn.damage.toLocaleString()} HP
-                          </strong>
+                          {turn.damage > 0 ? (
+                            <strong className="font-mono text-red-300">
+                              −{turn.damage.toLocaleString()} HP
+                            </strong>
+                          ) : (
+                            <strong className="font-mono text-emerald-300">No damage</strong>
+                          )}
                         </li>
                       ))}
                     </ol>
