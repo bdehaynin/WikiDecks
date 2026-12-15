@@ -134,7 +134,7 @@ export function ProCheckout() {
       {error ? (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           {error}
@@ -217,7 +217,7 @@ export function ProCheckout() {
                 <h3 className="text-base font-semibold text-ink">{bundle.label}</h3>
                 <p className="mt-0.5 text-xs text-slate-500">{bundle.blurb}</p>
                 <p className="mt-3 flex items-baseline gap-2">
-                  <span className="flex items-center gap-1 font-mono text-lg tabular-nums text-amber-300">
+                  <span className="flex items-center gap-1 font-mono text-lg tabular-nums text-amber-700 dark:text-amber-300">
                     <WikicoinIcon />
                     {bundle.coins.toLocaleString('en-US')}
                   </span>
@@ -257,7 +257,7 @@ export function ProCheckout() {
             <h3 className="text-base font-semibold text-ink">{PACK_RECHARGE_LABEL}</h3>
             <p className="mt-0.5 text-xs text-slate-500">{PACK_RECHARGE_BLURB}</p>
             <p className="mt-3 flex items-baseline gap-2">
-              <span className="font-mono text-lg tabular-nums text-emerald-300">
+              <span className="font-mono text-lg tabular-nums text-emerald-700 dark:text-emerald-300">
                 {PACK_RECHARGE_PACKS} boosters
               </span>
               <span className="font-mono text-sm tabular-nums text-ink-muted">

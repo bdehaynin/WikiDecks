@@ -196,7 +196,7 @@ export function AuctionListingModal({
           Loading your collection…
         </p>
       ) : cards === null && feedback ? (
-        <p role="alert" className="py-4 text-sm text-red-300">
+        <p role="alert" className="py-4 text-sm text-red-700 dark:text-red-300">
           {feedback}
         </p>
       ) : listable.length === 0 ? (
@@ -255,7 +255,7 @@ export function AuctionListingModal({
                   <p className="text-[11px] uppercase tracking-wider text-slate-500">
                     Average sale
                   </p>
-                  <p className="mt-0.5 flex items-center justify-end gap-1 font-semibold text-emerald-300">
+                  <p className="mt-0.5 flex items-center justify-end gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
                     {averageLoading
                       ? 'Loading…'
                       : averageFailed
@@ -394,7 +394,7 @@ export function AuctionListingModal({
           {feedback ? (
             <p
               role="alert"
-              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
             >
               {feedback}
             </p>

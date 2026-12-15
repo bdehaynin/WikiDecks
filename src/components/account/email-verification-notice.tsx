@@ -19,7 +19,7 @@ export function EmailVerificationNotice({ verified }: { verified: boolean | unde
   if (verified === undefined) return null;
   if (verified) {
     return (
-      <p className="inline-flex items-center gap-1.5 text-xs text-emerald-300">
+      <p className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300">
         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
         Email confirmed: you can reset your password by email.
       </p>

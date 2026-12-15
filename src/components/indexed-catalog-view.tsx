@@ -227,7 +227,7 @@ export function IndexedCatalogView() {
         </div>
       </div>
       {error ? (
-        <p role="alert" className="panel border-red-400/40 p-4 text-red-200">
+        <p role="alert" className="panel border-red-400/40 p-4 text-red-700 dark:text-red-200">
           {error}{' '}
           <button className="btn-ghost ml-3" onClick={() => void load()}>
             Retry

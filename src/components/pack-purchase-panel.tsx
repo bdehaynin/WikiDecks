@@ -200,7 +200,7 @@ export function PackPurchasePanel({
         always spelled out.
       */}
       {coins !== null && !canAfford && !isBuying ? (
-        <p className="mt-3 flex items-start gap-2 text-xs text-amber-300">
+        <p className="mt-3 flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300">
           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           You need {formatNumber(pack.cost - coins)} more coins for this pack. Try the{' '}
           <Link href={`/pack?packId=starter-folio`} className="underline underline-offset-2">
@@ -216,8 +216,8 @@ export function PackPurchasePanel({
           className={cn(
             'mt-4 rounded-lg border px-4 py-2.5 text-xs',
             failure.kind === 'coins'
-              ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-              : 'border-red-500/30 bg-red-500/10 text-red-200',
+              ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-200'
+              : 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-200',
           )}
         >
           {failure.message}

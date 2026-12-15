@@ -143,7 +143,7 @@ export function MonthlyPacksPanel({
               </div>
               <div className="flex items-center justify-between text-xs text-ink-secondary">
                 <span>{editions.cardCount} cards</span>
-                <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
                   <WikicoinIcon className="h-3.5 w-3.5" /> {formatWikicoins(editions.cost)}
                 </span>
               </div>

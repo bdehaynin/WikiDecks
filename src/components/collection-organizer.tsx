@@ -88,7 +88,7 @@ export function CollectionOrganizer({
         <ModalShell title="Manage collection tags" onClose={() => setOpen(false)} wide>
           <div className="space-y-5">
             {error ? (
-              <p role="alert" className="text-sm text-red-300">
+              <p role="alert" className="text-sm text-red-700 dark:text-red-300">
                 {error}
               </p>
             ) : null}
@@ -235,7 +235,7 @@ export function CollectionOrganizer({
                       Save color
                     </button>
                     <button
-                      className="btn-ghost text-red-300"
+                      className="btn-ghost text-red-700 dark:text-red-300"
                       disabled={busy}
                       onClick={() => void act('delete', selected)}
                     >

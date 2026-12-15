@@ -70,7 +70,7 @@ export function BattleRecap({
                 <li key={j} className="rounded-lg bg-surface-sunken p-3">
                   <p className="text-sm text-ink">{q.prompt}</p>
                   <p
-                    className={`mt-1 flex items-center gap-1.5 text-sm ${q.correct ? 'text-emerald-300' : 'text-red-300'}`}
+                    className={`mt-1 flex items-center gap-1.5 text-sm ${q.correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}`}
                   >
                     {q.correct ? (
                       <Check className="h-4 w-4 shrink-0" aria-label="Correct" />

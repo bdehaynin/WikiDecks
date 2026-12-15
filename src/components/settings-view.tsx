@@ -216,7 +216,7 @@ export function SettingsView() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {purchaseBanner ? (
-        <p role="status" className="rounded-xl bg-blue-500/10 p-4 text-sm text-blue-200">
+        <p role="status" className="rounded-xl bg-blue-500/10 p-4 text-sm text-blue-700 dark:text-blue-200">
           {purchaseBanner}
         </p>
       ) : null}
@@ -334,7 +334,7 @@ export function SettingsView() {
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-ink">{bundle.label}</p>
-                  <p className="font-mono text-sm tabular-nums text-amber-300">
+                  <p className="font-mono text-sm tabular-nums text-amber-700 dark:text-amber-300">
                     {formatPrice(bundle.priceCents)}
                   </p>
                 </div>
@@ -436,7 +436,7 @@ function DangerZone({ username }: { username: string }) {
       className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/5 p-4"
       aria-label="Danger zone"
     >
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-red-300">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-300">
         <ShieldAlert className="h-4 w-4" aria-hidden />
         Danger zone
       </h2>

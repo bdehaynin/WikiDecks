@@ -154,7 +154,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
               {validated ? null : (
                 <p
                   role="note"
-                  className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200"
+                  className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-200"
                 >
                   These odds are provisional and may change before this pack is finalized.
                 </p>

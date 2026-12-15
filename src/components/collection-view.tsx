@@ -458,7 +458,7 @@ export function CollectionView() {
             aria-pressed={multiSelect}
             className={cn(
               'btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm',
-              multiSelect && 'border-emerald-400/40 text-emerald-300',
+              multiSelect && 'border-emerald-400/40 text-emerald-700 dark:text-emerald-300',
             )}
           >
             {multiSelect ? (
@@ -609,14 +609,14 @@ export function CollectionView() {
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
       ) : null}
 
       {sessionExpired ? (
-        <p role="alert" className="text-sm text-amber-300">
+        <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
           Your session expired.{' '}
           <Link href="/login?callbackUrl=/collection">Sign in again to view your collection.</Link>
         </p>
@@ -643,7 +643,7 @@ export function CollectionView() {
               return (
                 <li key={stack.key} className="relative">
                   {card.lockReason ? (
-                    <p className="mb-1 text-xs text-amber-300">Locked · {card.lockReason}</p>
+                    <p className="mb-1 text-xs text-amber-700 dark:text-amber-300">Locked · {card.lockReason}</p>
                   ) : null}
                   <WikiCard
                     card={card}
@@ -740,7 +740,7 @@ export function CollectionView() {
 
           {multiSelect ? (
             <div className="fixed inset-x-3 bottom-4 z-30 mx-auto flex max-w-4xl flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2">
-              <span className="mr-1 text-sm text-ink-secondary">
+              <span className="mr-1 text-sm text-slate-300">
                 <strong className="text-emerald-300">{selectedIds.size}</strong> selected
               </span>
               <button
@@ -796,7 +796,7 @@ export function CollectionView() {
               </button>
               <button
                 type="button"
-                className="btn-ghost border-red-500/30 text-red-300 hover:bg-red-500/10 hover:text-red-200"
+                className="btn-ghost border-red-500/30 text-red-700 dark:text-red-300 hover:bg-red-500/10 hover:text-red-200"
                 onClick={() => setConfirmBulkDust(true)}
                 disabled={selectedIds.size === 0 || bulkBusy}
               >
@@ -804,7 +804,7 @@ export function CollectionView() {
               </button>
               {bulkBusy ? (
                 <Loader2
-                  className="h-4 w-4 animate-spin text-emerald-300"
+                  className="h-4 w-4 animate-spin text-emerald-700 dark:text-emerald-300"
                   aria-label="Updating cards"
                 />
               ) : null}

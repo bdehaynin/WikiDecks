@@ -110,7 +110,7 @@ export function BattleCardFace({
           style={{ backgroundImage: `url(${JSON.stringify(card.image)})` }}
         />
       ) : (
-        <div className="flex h-28 items-center justify-center bg-blue-500/10 text-3xl text-blue-300">
+        <div className="flex h-28 items-center justify-center bg-blue-500/10 text-3xl text-blue-700 dark:text-blue-300">
           W
         </div>
       )}
@@ -120,8 +120,8 @@ export function BattleCardFace({
           {RARITY_LABELS[card.rarity] ?? card.rarity}
         </p>
         <div className="flex justify-between font-mono text-xs">
-          <span className="text-red-300">{card.atk.toLocaleString()} ATK</span>
-          <span className="text-blue-300">{card.def.toLocaleString()} DEF</span>
+          <span className="text-red-700 dark:text-red-300">{card.atk.toLocaleString()} ATK</span>
+          <span className="text-blue-700 dark:text-blue-300">{card.def.toLocaleString()} DEF</span>
         </div>
       </div>
     </div>
@@ -156,9 +156,9 @@ export function QuizOptions({
           className={cn(
             'flex min-h-16 items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors disabled:cursor-default',
             correct === i
-              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
+              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-800 dark:text-emerald-100'
               : correct !== undefined && chosen === i
-                ? 'border-red-400 bg-red-500/20 text-red-100'
+                ? 'border-red-400 bg-red-500/20 text-red-800 dark:text-red-100'
                 : chosen === i
                   ? 'border-blue-400 bg-blue-500/20 text-white'
                   : 'border-surface-border bg-surface-sunken text-ink-body enabled:hover:border-blue-400',

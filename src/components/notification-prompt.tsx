@@ -101,12 +101,12 @@ export function NotificationPrompt() {
             type="button"
             onClick={dismiss}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-white/10 hover:text-ink"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-ink"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-ink-muted">
+        <p className="mt-3 text-sm leading-relaxed text-slate-400">
           Get notified when someone offers you a trade, outbids you on an auction, or a friend
           challenges you.
         </p>

@@ -566,7 +566,7 @@ function RelationshipAction({
     case 'self':
       return <span className="text-xs text-slate-500">That&apos;s you</span>;
     case 'friends':
-      return <span className="text-xs font-medium text-emerald-300">Friends</span>;
+      return <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Friends</span>;
     case 'pending_out':
       return <span className="text-xs text-slate-500">Request sent</span>;
     case 'pending_in':
