@@ -51,6 +51,9 @@ const globalForPrisma = globalThis as unknown as {
  */
 let instance: PrismaClient | undefined;
 
+/** See `transactionOptions` in `resolveClient`. */
+export const TRANSACTION_MAX_WAIT_MS = 10_000;
+
 function resolveClient(): PrismaClient {
   const expectedPreviewHost = process.env.WIKIDECKS_EXPECTED_PREVIEW_DATABASE_HOST;
   if (process.env.VERCEL_ENV === 'preview' && expectedPreviewHost) {
@@ -88,6 +91,14 @@ function resolveClient(): PrismaClient {
   const client = new PrismaClient({
     adapter,
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
+    // How long an interactive transaction may wait to start: get a pool
+    // connection and send BEGIN. Prisma's 2 s default is shorter than
+    // opening a connection to a Neon compute that scaled to zero (it
+    // suspends after 5 idle minutes) or, in development, from outside the
+    // US. Either failed with P2028 "Unable to start a transaction in the
+    // given time" (5 of 6 battle reads after a 12 s pause, from Japan).
+    // Each transaction's own `timeout` still bounds the work inside it.
+    transactionOptions: { maxWait: TRANSACTION_MAX_WAIT_MS },
   });
 
   // Cache for the lifetime of this module instance in *all* environments.
