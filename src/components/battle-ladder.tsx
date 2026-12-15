@@ -105,7 +105,7 @@ export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
 }
 
 function rankTone(rank: number): string | null {
-  if (rank === 1) return 'text-amber-300';
+  if (rank === 1) return 'text-amber-700 dark:text-amber-300';
   if (rank === 2) return 'text-ink-secondary';
   if (rank === 3) return 'text-amber-600';
   return null;
@@ -134,7 +134,7 @@ function LadderRow({ entry, isSelf }: { entry: LadderEntry; isSelf: boolean }) {
         <p className="flex flex-wrap items-center gap-1.5 truncate text-sm text-ink-body">
           {entry.username}
           {isSelf ? (
-            <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-300">
+            <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
               You
             </span>
           ) : null}
@@ -144,7 +144,7 @@ function LadderRow({ entry, isSelf }: { entry: LadderEntry; isSelf: boolean }) {
           {formatNumber(entry.peak)}
         </p>
       </div>
-      <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-300">
+      <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
         {formatNumber(entry.rating)}
       </span>
     </li>
@@ -234,7 +234,7 @@ export function BattleLadderBoard({
                   <span className="mr-2 font-mono text-slate-500">{index + 1}</span>
                   {champion.username}
                 </span>
-                <span className="font-mono text-sm tabular-nums text-amber-300">
+                <span className="font-mono text-sm tabular-nums text-amber-700 dark:text-amber-300">
                   {formatNumber(champion.rating)}
                 </span>
               </li>

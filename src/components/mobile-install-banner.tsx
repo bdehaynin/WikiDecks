@@ -140,20 +140,20 @@ export function InstallGuideModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-white/10 hover:text-ink"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-ink"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
         {inApp ? (
           <>
-            <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-secondary">
+            <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
               <li>
                 This page is open inside another app, which does not allow installation. Open its
                 menu and tap <strong>&ldquo;Open in browser&rdquo;</strong>, or copy the link into{' '}
                 {os === 'ios' ? 'Safari' : 'Chrome'}.
               </li>
-              <li className="font-mono text-xs tabular-nums text-ink-muted">
+              <li className="font-mono text-xs tabular-nums text-slate-400">
                 {typeof window !== 'undefined' ? window.location.origin : ''}
               </li>
             </ol>
@@ -180,7 +180,7 @@ export function InstallGuideModal({
             Install
           </button>
         ) : os === 'ios' && (safariVersion ?? 0) >= 26 ? (
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-secondary">
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
             <li>
               Tap the {safariVersion && safariVersion >= 27 ? 'Page Menu' : 'More'} button, then
               choose <strong>Share</strong>. With a top or bottom toolbar, tap the Share icon{' '}
@@ -198,7 +198,7 @@ export function InstallGuideModal({
             </li>
           </ol>
         ) : (
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-secondary">
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
             {os === 'ios' ? (
               <>
                 <li>
@@ -317,12 +317,12 @@ export function MobileInstallBanner() {
               type="button"
               onClick={dismiss}
               aria-label="Close"
-              className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-white/10 hover:text-ink"
+              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-ink"
             >
               <X className="h-5 w-5" aria-hidden />
             </button>
           </div>
-          <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+          <p className="mt-2 text-sm leading-relaxed text-slate-400">
             Launch WikiDecks from your home screen and play in a dedicated app window.
           </p>
           <button

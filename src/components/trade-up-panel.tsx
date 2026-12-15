@@ -234,7 +234,7 @@ export function TradeUpPanel({
                   <span className="font-mono tabular-nums text-ink">{CRAFT_COUNTS[entry]}</span>{' '}
                   {RARITY_LABELS[entry]} copies
                 </td>
-                <td className="px-3 py-2 font-medium text-emerald-300">
+                <td className="px-3 py-2 font-medium text-emerald-700 dark:text-emerald-300">
                   1 {RARITY_LABELS[SUCCESSORS[entry] as RarityTier]}
                 </td>
               </tr>
@@ -357,7 +357,7 @@ export function TradeUpPanel({
             type="button"
             onClick={onDiscardCommons}
             disabled={discardCommonsBusy || discardCommonsDisabled || isBulking || isCrafting}
-            className="btn-ghost text-red-300"
+            className="btn-ghost text-red-700 dark:text-red-300"
           >
             {discardCommonsBusy ? 'Checking cards…' : 'Discard non-favorite Commons'}
           </button>
@@ -367,7 +367,7 @@ export function TradeUpPanel({
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -402,7 +402,7 @@ export function TradeUpPanel({
             You traded {result.consumedCount} {RARITY_LABELS[tier]} card
             {result.consumedCount === 1 ? '' : 's'} for 1 {result.reward.rarityLabel} card:{' '}
             <span className="font-semibold text-ink">{result.reward.displayTitle}</span>{' '}
-            <span className="font-mono tabular-nums text-amber-300">
+            <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
               ({formatNumber(result.reward.power)} power)
             </span>
           </p>

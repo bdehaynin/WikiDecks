@@ -131,7 +131,7 @@ export function UsernameEditor({
       <p
         id="username-feedback"
         role={feedback ? 'alert' : 'status'}
-        className={`text-xs ${availability === 'available' && !feedback ? 'text-emerald-300' : 'text-ink-muted'}`}
+        className={`text-xs ${availability === 'available' && !feedback ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted'}`}
       >
         {feedback ||
           (cooldown && deadline
@@ -236,7 +236,7 @@ export function ContentPreferences() {
           {words.map((word) => (
             <li
               key={word}
-              className="flex items-center gap-1 rounded-full bg-blue-500/10 pl-3 text-xs text-blue-200"
+              className="flex items-center gap-1 rounded-full bg-blue-500/10 pl-3 text-xs text-blue-700 dark:text-blue-200"
             >
               <span>{word}</span>
               <button
@@ -254,7 +254,7 @@ export function ContentPreferences() {
         {!words.length ? <p className="mt-3 text-xs text-slate-500">No blocked words.</p> : null}
       </div>
       {error ? (
-        <p role="alert" className="text-xs text-red-300">
+        <p role="alert" className="text-xs text-red-700 dark:text-red-300">
           {error}
         </p>
       ) : null}
@@ -360,7 +360,7 @@ export function PrivacySettings() {
         Friends can always message and challenge you. Trades are not affected.
       </p>
       {error ? (
-        <p role="alert" className="text-xs text-red-300">
+        <p role="alert" className="text-xs text-red-700 dark:text-red-300">
           {error}
         </p>
       ) : null}
@@ -403,7 +403,7 @@ export function NotificationSettings() {
   return (
     <section className="panel space-y-3 p-5 sm:p-6" aria-label="Notifications">
       <h2 className="flex items-center gap-2 font-semibold text-ink">
-        <Bell className="h-4 w-4 text-blue-300" aria-hidden />
+        <Bell className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden />
         Notifications
       </h2>
       {state === 'denied' ? (
@@ -451,7 +451,7 @@ export function NotificationSettings() {
         />
       ) : null}
       {error ? (
-        <p role="alert" className="text-xs text-red-300">
+        <p role="alert" className="text-xs text-red-700 dark:text-red-300">
           {error}
         </p>
       ) : null}

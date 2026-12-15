@@ -294,7 +294,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                               className={cn(
                                 'mt-0.5 rounded-md p-1',
                                 fresh
-                                  ? 'bg-blue-500/15 text-blue-300'
+                                  ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
                                   : 'bg-surface-sunken text-slate-500',
                               )}
                             >

@@ -65,7 +65,7 @@ export function CatalogFilterBar({
         className={cn(
           'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
           wishlistOnly
-            ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300'
+            ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
             : 'border-transparent bg-white/5 text-ink-muted hover:border-emerald-500/40 hover:text-emerald-300',
         )}
       >

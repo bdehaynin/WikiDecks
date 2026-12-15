@@ -328,7 +328,7 @@ export function TradeProposalModal({
         <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           <h2 className="col-start-1 row-start-1 min-w-0 truncate text-base font-semibold text-ink sm:max-w-[25%]">
             {isCounter ? 'Counter ' : 'Trade with '}
-            <span className="text-blue-300">{receiverUsername}</span>
+            <span className="text-blue-700 dark:text-blue-300">{receiverUsername}</span>
           </h2>
           <p
             className="col-span-2 row-start-2 min-w-0 truncate pb-2 text-center text-xs tabular-nums text-ink-muted sm:absolute sm:left-1/2 sm:top-1/2 sm:col-span-1 sm:col-start-auto sm:row-start-auto sm:max-w-[50%] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:pb-0 sm:text-sm"
@@ -391,13 +391,13 @@ export function TradeProposalModal({
                   className={cn(
                     'border-b-2 px-3 py-2 text-sm font-medium transition-colors',
                     tab === entry.id
-                      ? 'border-emerald-400 text-emerald-300'
+                      ? 'border-emerald-400 text-emerald-700 dark:text-emerald-300'
                       : 'border-transparent text-ink-muted hover:text-ink-body',
                   )}
                 >
                   {entry.label}
                   {entry.count > 0 ? (
-                    <span className="ml-1.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-emerald-300">
+                    <span className="ml-1.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300">
                       {entry.count}
                     </span>
                   ) : null}
@@ -433,7 +433,7 @@ export function TradeProposalModal({
                   <WikicoinIcon className="h-4 w-4 text-[10px]" />
                   <span>{coinButtonLabel}</span>
                   {visibleCoinValue !== null && visibleCoinValue > 0 ? (
-                    <span className="rounded-full bg-blue-500/15 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-blue-200">
+                    <span className="rounded-full bg-blue-500/15 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-blue-700 dark:text-blue-200">
                       {formatNumber(visibleCoinValue)}
                     </span>
                   ) : null}
@@ -477,7 +477,7 @@ export function TradeProposalModal({
                       <p className="mt-2 text-xs tabular-nums text-slate-500">
                         Balance: {coins === null ? '-' : formatWikicoins(coins)}
                         {overBalance ? (
-                          <span className="ml-2 text-red-300">Insufficient balance</span>
+                          <span className="ml-2 text-red-700 dark:text-red-300">Insufficient balance</span>
                         ) : null}
                       </p>
                     ) : null}
@@ -564,7 +564,7 @@ export function TradeProposalModal({
             {feedback ? (
               <p
                 role="alert"
-                className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+                className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
               >
                 {feedback}
               </p>

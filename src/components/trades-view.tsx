@@ -157,7 +157,7 @@ export function TradesView() {
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -343,11 +343,11 @@ function TradeCard({
         <h2 className="text-sm font-semibold text-ink">
           {isSender ? (
             <>
-              Offer to <span className="text-blue-300">{other}</span>
+              Offer to <span className="text-blue-700 dark:text-blue-300">{other}</span>
             </>
           ) : (
             <>
-              Request from <span className="text-blue-300">{other}</span>
+              Request from <span className="text-blue-700 dark:text-blue-300">{other}</span>
             </>
           )}
         </h2>
@@ -383,7 +383,7 @@ function TradeCard({
       {feedback ? (
         <p
           role="status"
-          className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-blue-200"
+          className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-blue-700 dark:text-blue-200"
         >
           {feedback}
         </p>
@@ -410,7 +410,7 @@ function TradeCard({
                 type="button"
                 onClick={() => onCounter(trade)}
                 disabled={isWorking}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-amber-400/15 px-4 py-2 text-sm font-semibold text-amber-300 ring-1 ring-inset ring-amber-400/40 transition-colors hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-amber-400/15 px-4 py-2 text-sm font-semibold text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-400/40 transition-colors hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ArrowLeftRight className="h-4 w-4" aria-hidden />
                 Counter-offer
@@ -419,7 +419,7 @@ function TradeCard({
                 type="button"
                 onClick={() => void act('REJECT')}
                 disabled={isWorking}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-300 ring-1 ring-inset ring-red-500/40 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-700 dark:text-red-300 ring-1 ring-inset ring-red-500/40 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <X className="h-4 w-4" aria-hidden />
                 Reject
@@ -469,7 +469,7 @@ function SideColumn({
     <div>
       <div className="mb-1.5 flex items-baseline justify-between">
         <h3 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">{title}</h3>
-        <span className="font-mono text-xs tabular-nums text-amber-300">
+        <span className="font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
           {formatNumber(power)} PWR
         </span>
       </div>
@@ -482,7 +482,7 @@ function SideColumn({
               aria-label={`View card: ${slot.card.displayTitle}`}
               className="flex w-full items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-1.5 text-left text-sm ring-1 ring-surface-border transition hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             >
-              <Eye className="h-4 w-4 shrink-0 text-blue-300" aria-hidden />
+              <Eye className="h-4 w-4 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden />
               <span className="min-w-0 flex-1 truncate text-ink-body">
                 {slot.card.displayTitle}
               </span>
@@ -496,7 +496,7 @@ function SideColumn({
         {coins > 0 ? (
           <li className="flex items-center gap-1.5 rounded-lg bg-surface-sunken px-2.5 py-1.5 text-sm ring-1 ring-surface-border">
             <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
-            <span className="font-mono tabular-nums text-amber-300">+{formatWikicoins(coins)}</span>
+            <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">+{formatWikicoins(coins)}</span>
           </li>
         ) : null}
       </ul>
@@ -569,9 +569,9 @@ function StatusPill({ status }: { status: string }) {
     <span
       className={cn(
         'rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ring-1 ring-inset',
-        status === 'PENDING' && 'bg-blue-500/10 text-blue-300 ring-blue-500/30',
-        status === 'ACCEPTED' && 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/30',
-        status === 'REJECTED' && 'bg-red-500/10 text-red-300 ring-red-500/30',
+        status === 'PENDING' && 'bg-blue-500/10 text-blue-700 dark:text-blue-300 ring-blue-500/30',
+        status === 'ACCEPTED' && 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-emerald-500/30',
+        status === 'REJECTED' && 'bg-red-500/10 text-red-700 dark:text-red-300 ring-red-500/30',
         status === 'CANCELLED' && 'bg-slate-500/10 text-ink-muted ring-slate-500/30',
       )}
     >

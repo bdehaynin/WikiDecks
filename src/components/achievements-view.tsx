@@ -171,7 +171,7 @@ export function AchievementsView() {
     <div className="space-y-6">
       {claimableCount > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5">
-          <p role="status" className="text-sm text-amber-200">
+          <p role="status" className="text-sm text-amber-700 dark:text-amber-200">
             {claimableCount} reward{claimableCount === 1 ? '' : 's'} ready to claim.
           </p>
           <button
@@ -237,7 +237,7 @@ function AchievementCard({
             className={cn(
               'mt-0.5 rounded-lg p-1.5',
               entry.unlocked
-                ? 'bg-amber-400/15 text-amber-300'
+                ? 'bg-amber-400/15 text-amber-700 dark:text-amber-300'
                 : 'bg-surface-sunken text-slate-600',
             )}
           >
@@ -253,7 +253,7 @@ function AchievementCard({
           </div>
         </div>
         {entry.rewardWB > 0 ? (
-          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
             <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />+{formatNumber(entry.rewardWB)}
           </span>
         ) : (
@@ -294,7 +294,7 @@ function AchievementCard({
           {claiming ? 'Claiming…' : `Claim +${formatWikicoins(entry.rewardWB)}`}
         </button>
       ) : entry.claimed ? (
-        <p className="text-center text-xs font-medium text-emerald-300">Claimed</p>
+        <p className="text-center text-xs font-medium text-emerald-700 dark:text-emerald-300">Claimed</p>
       ) : null}
     </li>
   );

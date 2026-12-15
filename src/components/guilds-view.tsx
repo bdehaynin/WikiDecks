@@ -124,7 +124,7 @@ export function GuildsView() {
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -234,7 +234,7 @@ function GuildBrowser({
       {joinError ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {joinError}
         </p>
@@ -284,7 +284,7 @@ function GuildBrowser({
                 </div>
                 <div className="ml-auto">
                   <dt className="sr-only">Weekly score</dt>
-                  <dd className="font-mono tabular-nums text-amber-300">
+                  <dd className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
                     {formatNumber(guild.score)} pts / week
                   </dd>
                 </div>
@@ -469,7 +469,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
           {feedback ? (
             <p
               role="alert"
-              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
             >
               {feedback}
             </p>
@@ -561,7 +561,7 @@ function GuildChat({ guildId }: { guildId: string }) {
                   {new Date(message.createdAt).toLocaleDateString()}
                 </p>
               ) : null}
-              <span className="font-medium text-blue-300">{message.author.username}</span>{' '}
+              <span className="font-medium text-blue-700 dark:text-blue-300">{message.author.username}</span>{' '}
               <span className="text-[11px] tabular-nums text-slate-600">
                 {new Date(message.createdAt).toLocaleTimeString([], {
                   hour: '2-digit',
@@ -580,7 +580,7 @@ function GuildChat({ guildId }: { guildId: string }) {
       {feedback ? (
         <p
           role="alert"
-          className="mb-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+          className="mb-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
         >
           {feedback}
         </p>

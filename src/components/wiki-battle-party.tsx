@@ -55,7 +55,7 @@ export function WikiBattleParty({ code }: { code: string }) {
         </Link>
         <header className="flex flex-wrap items-center gap-3">
           <div className="flex-1">
-            <p className="text-xs uppercase tracking-widest text-blue-300">Group battle</p>
+            <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">Group battle</p>
             <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-ink">{code}</h1>
           </div>
           <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
@@ -64,7 +64,7 @@ export function WikiBattleParty({ code }: { code: string }) {
           </button>
         </header>
         {error ? (
-          <p role="alert" className="panel p-5 text-red-300">
+          <p role="alert" className="panel p-5 text-red-700 dark:text-red-300">
             {error}{' '}
             <button type="button" className="underline" onClick={() => void load()}>
               Retry
@@ -98,7 +98,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                     </button>
                   ) : (
                     <>
-                      <p className="text-xs text-blue-300">
+                      <p className="text-xs text-blue-700 dark:text-blue-300">
                         {formatCount(view.players.filter((p) => p.card).length, 'card')} proposed
                       </p>
                       <ul className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
@@ -108,7 +108,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                             key={p.id}
                           >
                             {p.id === view.hostId ? (
-                              <Crown className="h-4 w-4 text-amber-300" aria-label="Host" />
+                              <Crown className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-label="Host" />
                             ) : null}
                             <div className="min-w-0">
                               <p className="truncate text-sm text-ink">
@@ -201,14 +201,14 @@ export function WikiBattleParty({ code }: { code: string }) {
             {view.phase === 'finished' || (me && view.phase !== 'lobby') ? (
               <section className="panel space-y-4 p-6">
                 <h2 className="flex items-center gap-2 text-xl font-semibold text-ink">
-                  <Trophy className="h-5 w-5 text-amber-300" aria-hidden />
+                  <Trophy className="h-5 w-5 text-amber-700 dark:text-amber-300" aria-hidden />
                   {view.phase === 'finished' ? 'Final ranking' : 'Leaderboard'}
                 </h2>
                 <p className="text-sm text-ink-muted">
                   {view.players.length} players · {view.total} questions
                 </p>
                 {me ? (
-                  <p className="rounded-xl bg-blue-500/10 p-4 text-blue-200">
+                  <p className="rounded-xl bg-blue-500/10 p-4 text-blue-700 dark:text-blue-200">
                     Your place: #{view.ranking.find((p) => p.id === userId)?.rank} · {me.score}{' '}
                     points
                   </p>
@@ -220,7 +220,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                       className={`flex items-center gap-3 rounded-lg p-3 ${p.id === userId ? 'bg-blue-500/10 text-white' : 'bg-surface-sunken text-ink-secondary'}`}
                     >
                       <span
-                        className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-300' : 'text-slate-500'}`}
+                        className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500'}`}
                       >
                         #{p.rank}
                       </span>
@@ -296,7 +296,7 @@ function PartyQuiz({
     <section className="panel space-y-5 p-6">
       <div className="flex items-start gap-4">
         <div className="flex-1">
-          <p className="text-xs uppercase tracking-widest text-blue-300">
+          <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             Question {view.index + 1}/{view.total}
           </p>
           <h2 className="mt-2 text-lg font-semibold text-ink">{question.card.title}</h2>
@@ -307,7 +307,7 @@ function PartyQuiz({
         <div
           role="timer"
           aria-label={`${formatCount(seconds, 'second')} remaining`}
-          className={`rounded-xl px-4 py-3 font-mono text-2xl font-bold ${seconds <= 5 && !reveal ? 'bg-red-500/15 text-red-300' : 'bg-blue-500/10 text-blue-300'}`}
+          className={`rounded-xl px-4 py-3 font-mono text-2xl font-bold ${seconds <= 5 && !reveal ? 'bg-red-500/15 text-red-700 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
         >
           {seconds}s
         </div>
@@ -324,7 +324,7 @@ function PartyQuiz({
       {reveal ? (
         <p
           role="status"
-          className={view.myAnswer === correct ? 'text-emerald-300' : 'text-ink-muted'}
+          className={view.myAnswer === correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted'}
         >
           {view.myAnswer === null
             ? 'No answer'

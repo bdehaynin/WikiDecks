@@ -451,17 +451,17 @@ function RoomBoard({
             <span className="min-w-0 flex-1 truncate text-sm text-ink-body">
               {member.username}
               {member.isHost ? (
-                <span className="ml-1 text-[11px] text-amber-300">(host)</span>
+                <span className="ml-1 text-[11px] text-amber-700 dark:text-amber-300">(host)</span>
               ) : null}
             </span>
             {view.status === 'LOBBY' ? (
               <span
-                className={cn('text-[11px]', member.ready ? 'text-emerald-300' : 'text-slate-500')}
+                className={cn('text-[11px]', member.ready ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500')}
               >
                 {member.ready ? 'Ready' : 'Not ready'}
               </span>
             ) : (
-              <span className="font-mono text-xs tabular-nums text-amber-300">
+              <span className="font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
                 {member.score} pts
               </span>
             )}
@@ -616,7 +616,7 @@ function RoomBoard({
                   {entry.userId === userId ? ' (you)' : ''}
                 </span>
                 <span className="font-mono tabular-nums text-ink-muted">{entry.score} pts</span>
-                <span className="font-mono tabular-nums text-amber-300">+{entry.payout ?? 0}</span>
+                <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">+{entry.payout ?? 0}</span>
               </li>
             ))}
           </ol>

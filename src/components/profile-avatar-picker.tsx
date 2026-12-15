@@ -136,7 +136,7 @@ export function ProfileAvatarPickerModal({
                     {card.displayTitle}
                   </span>
                   {card.snippet ? (
-                    <span className="block truncate px-3 text-center text-[11px] text-ink-muted">
+                    <span className="block truncate px-3 text-center text-[11px] text-slate-400">
                       {card.snippet}
                     </span>
                   ) : null}
@@ -181,10 +181,10 @@ function FocalSlider({
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between text-sm">
-        <label htmlFor={id} className="text-ink-secondary">
+        <label htmlFor={id} className="text-slate-300">
           {label}
         </label>
-        <span className="font-mono tabular-nums text-ink-muted">{value}%</span>
+        <span className="font-mono tabular-nums text-slate-400">{value}%</span>
       </div>
       <input
         id={id}
@@ -233,7 +233,7 @@ export function ProfileAvatarCropModal({
   return (
     <ModalShell title="Adjust framing" onClose={onClose} wide sheet>
       <div className="space-y-5 overflow-y-auto px-4 py-3">
-        <p className="text-sm text-ink-muted">
+        <p className="text-sm text-slate-400">
           {current && current.cardId === card.cardId
             ? `Re-center "${card.displayTitle}" in the circle.`
             : `Move the focal point to center the subject in the circle.`}

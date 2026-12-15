@@ -78,7 +78,7 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
   return (
     <div className="space-y-3">
       {error ? (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {error}
         </p>
       ) : null}
@@ -223,7 +223,7 @@ export function GuildHubDashboard({
           {formatCount(guild.memberCount, 'member')} · {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
         {guild.isHouse ? (
-          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-100">
+          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-100">
             <HouseBadge />
             <span>
               Starter guild run by the game. It is not ranked on the guild boards and earns no
@@ -247,7 +247,7 @@ export function GuildHubDashboard({
         </nav>
       </header>
       {error ? (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {error}
         </p>
       ) : null}
@@ -297,7 +297,7 @@ export function GuildHubDashboard({
               {score?.gifts ?? 0} card{(score?.gifts ?? 0) === 1 ? '' : 's'} gifted this week ·{' '}
               {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
             </p>
-            <p className="text-xs text-emerald-300">
+            <p className="text-xs text-emerald-700 dark:text-emerald-300">
               {home?.donors.map((d) => `${d.username}: ${d.points}`).join(' · ')}
             </p>
           </section>
@@ -416,7 +416,7 @@ export function GuildHubDashboard({
                         Transfer leadership
                       </button>
                       <button
-                        className="btn-ghost text-red-300"
+                        className="btn-ghost text-red-700 dark:text-red-300"
                         disabled={busy}
                         onClick={() => {
                           if (window.confirm(`Remove ${m.username} from the guild?`))
@@ -432,12 +432,12 @@ export function GuildHubDashboard({
             </div>
           ))}
           {guild.role === 'LEADER' && guild.memberCount > 1 ? (
-            <p className="text-xs text-amber-300">
+            <p className="text-xs text-amber-700 dark:text-amber-300">
               Transfer leadership to a member before leaving.
             </p>
           ) : null}
           <button
-            className="btn-ghost text-red-300"
+            className="btn-ghost text-red-700 dark:text-red-300"
             disabled={busy || (guild.role === 'LEADER' && guild.memberCount > 1)}
             onClick={() => void leave()}
           >
@@ -462,7 +462,7 @@ export function GuildHubDashboard({
             {data?.board.entries.map((e, index) => (
               <li
                 key={e.guildId}
-                className={`flex justify-between gap-3 rounded-lg p-3 ${e.guildId === guild.id ? 'bg-blue-500/10 text-blue-200' : 'text-ink-secondary'}`}
+                className={`flex justify-between gap-3 rounded-lg p-3 ${e.guildId === guild.id ? 'bg-blue-500/10 text-blue-700 dark:text-blue-200' : 'text-ink-secondary'}`}
               >
                 <span>
                   {index + 1}. {e.name}
@@ -479,7 +479,7 @@ export function GuildHubDashboard({
       {modal === 'edit' ? (
         <ModalShell title="Edit guild" onClose={() => setModal(null)}>
           {error ? (
-            <p role="alert" className="text-sm text-red-300">
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
               {error}
             </p>
           ) : null}
@@ -519,7 +519,7 @@ export function GuildHubDashboard({
       {modal === 'invite' ? (
         <ModalShell title="Invite friends" onClose={() => setModal(null)}>
           {error ? (
-            <p role="alert" className="text-sm text-red-300">
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
               {error}
             </p>
           ) : null}
@@ -554,7 +554,7 @@ export function GuildHubDashboard({
             {!inviteableFriends.length ? (
               <p className="text-sm text-ink-muted">
                 You have no friends to invite yet.{' '}
-                <Link href="/friends" className="text-blue-300">
+                <Link href="/friends" className="text-blue-700 dark:text-blue-300">
                   Add friends
                 </Link>{' '}
                 to invite them here.
@@ -660,7 +660,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       className="h-[min(92vh,900px)] max-h-[92vh] max-w-[min(96vw,1280px)]"
     >
       <div className="border-y border-surface-border px-4 py-3 sm:px-5">
-        <p className="mb-3 text-sm text-ink-muted">Add one card to your guild’s wishlist.</p>
+        <p className="mb-3 text-sm text-slate-400">Add one card to your guild’s wishlist.</p>
         <div className="flex flex-wrap items-center gap-2">
           <input
             className={`${CONTROL} min-w-0 flex-1 basis-64`}

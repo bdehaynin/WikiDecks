@@ -308,7 +308,7 @@ export function DuelsView() {
       {error && stage.name !== 'setup' ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -375,7 +375,7 @@ function SetupStage(props: {
               <>
                 {' '}
                 ·{' '}
-                <Link href="/pro" className="text-amber-300 underline underline-offset-2">
+                <Link href="/pro" className="text-amber-700 dark:text-amber-300 underline underline-offset-2">
                   PRO gets 20
                 </Link>
               </>
@@ -511,7 +511,7 @@ function SetupStage(props: {
                 </button>
               </div>
               {rival ? (
-                <p className="text-xs text-green-300">
+                <p className="text-xs text-green-700 dark:text-green-300">
                   Found <span className="font-semibold">{rival.username}</span> - they will field
                   their 3 strongest cards.
                 </p>
@@ -529,7 +529,7 @@ function SetupStage(props: {
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -612,7 +612,7 @@ function VersusStage({
           <li key={index} className="panel space-y-3 p-4">
             <h2 className="flex items-center justify-between text-sm font-semibold text-ink">
               <span>Round {index + 1}</span>
-              <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-300 ring-1 ring-inset ring-violet-500/40">
+              <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300 ring-1 ring-inset ring-violet-500/40">
                 {round.questionCount} question{round.questionCount === 1 ? '' : 's'} ·{' '}
                 {round.challenger.rarityLabel}
               </span>
@@ -686,9 +686,9 @@ function StatCompare({
         return (
           <div key={row.label}>
             <div className="mb-1 flex items-center justify-between font-mono text-xs tabular-nums">
-              <span className="text-blue-300">{row.left}</span>
+              <span className="text-blue-700 dark:text-blue-300">{row.left}</span>
               <span className="text-slate-500">{row.label}</span>
-              <span className="text-red-300">{row.right}</span>
+              <span className="text-red-700 dark:text-red-300">{row.right}</span>
             </div>
             <div
               className="flex h-2 overflow-hidden rounded-full bg-surface-sunken"
@@ -919,7 +919,7 @@ function ResultStage({
           Trivia: {totalCorrect}/{totalQuestions} correct (+{totalCorrect * 10} bonus points)
         </p>
 
-        <p className="flex items-center gap-1.5 text-sm text-amber-300">
+        <p className="flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-300">
           <WikicoinIcon />+{formatWikicoins(granted)}
         </p>
       </div>
@@ -994,7 +994,7 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
                   {entry.challengerScore}-{entry.opponentScore}
                 </span>
               ) : (
-                <span className="text-xs text-amber-300">Pending</span>
+                <span className="text-xs text-amber-700 dark:text-amber-300">Pending</span>
               )}
             </div>
             {entry.rounds && entry.rounds.length > 0 ? (
@@ -1014,21 +1014,21 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
 function OutcomeBadge({ entry }: { entry: DuelHistoryEntry }) {
   if (entry.status !== 'COMPLETED') {
     return (
-      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-500/40">
+      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/40">
         Pending
       </span>
     );
   }
   if (entry.winner === 'challenger') {
     return (
-      <span className="rounded-full bg-green-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-green-300 ring-1 ring-inset ring-green-500/40">
+      <span className="rounded-full bg-green-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-green-700 dark:text-green-300 ring-1 ring-inset ring-green-500/40">
         Won
       </span>
     );
   }
   if (entry.winner === 'opponent') {
     return (
-      <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-300 ring-1 ring-inset ring-red-500/40">
+      <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-700 dark:text-red-300 ring-1 ring-inset ring-red-500/40">
         Lost
       </span>
     );
