@@ -2,19 +2,26 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BOT_COIN_CEILING,
+  BOT_LISTING_MAX_HOURS,
+  BOT_LISTING_MIN_HOURS,
+  BOT_NAME_SUFFIX,
+  BOT_ROSTER,
   BOT_COIN_FLOOR,
   BOT_DAILY_BUY_BUDGET,
   BOT_DAILY_BUYS_PER_SELLER,
   botAnswer,
   botAttackCard,
+  botBidAmount,
   botCoinAdjustment,
   botFairPrice,
   botLastCallPrice,
+  botListingHours,
   botListingPrices,
   botsEnabledFlag,
   utcDayKey,
   utcDayStart,
 } from './bots';
+import { hasBotLabel } from './username';
 
 describe('botsEnabledFlag', () => {
   it('is on only for "1"', () => {
@@ -103,5 +110,44 @@ describe('utc day helpers', () => {
     const now = new Date('2026-12-15T23:59:00Z');
     expect(utcDayKey(now)).toBe('2026-12-15');
     expect(utcDayStart(now).toISOString()).toBe('2026-12-15T00:00:00.000Z');
+  });
+});
+
+describe('BOT_ROSTER', () => {
+  it('has 200 unique, labelled names that follow the player rules', () => {
+    expect(BOT_ROSTER).toHaveLength(200);
+    expect(new Set(BOT_ROSTER.map((name) => name.toLowerCase())).size).toBe(200);
+    for (const name of BOT_ROSTER) {
+      expect(name).toMatch(/^[a-zA-Z0-9_-]{3,24}$/);
+      expect(name.endsWith(BOT_NAME_SUFFIX)).toBe(true);
+      expect(hasBotLabel(name)).toBe(true);
+    }
+  });
+
+  it('keeps the first bots first', () => {
+    expect(BOT_ROSTER[0]).toBe('Marginalia_PNJ');
+  });
+});
+
+describe('botBidAmount', () => {
+  it('bids at least the minimum and never above the fair price', () => {
+    const fair = botFairPrice('RARE');
+    for (const roll of [0, 0.5, 0.999]) {
+      const amount = botBidAmount('RARE', 40, () => roll);
+      expect(amount).not.toBeNull();
+      expect(amount!).toBeGreaterThanOrEqual(40);
+      expect(amount!).toBeLessThanOrEqual(fair);
+    }
+  });
+
+  it('passes once the minimum is above the fair price', () => {
+    expect(botBidAmount('RARE', botFairPrice('RARE') + 1, () => 0)).toBeNull();
+  });
+});
+
+describe('botListingHours', () => {
+  it('stays within the spread', () => {
+    expect(botListingHours(() => 0)).toBe(BOT_LISTING_MIN_HOURS);
+    expect(botListingHours(() => 0.9999)).toBe(BOT_LISTING_MAX_HOURS);
   });
 });
