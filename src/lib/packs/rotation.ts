@@ -60,8 +60,10 @@ export interface RotatingThemeDefinition {
 }
 
 const MEDIA = 'albums|songs|singles|musicians|bands';
-const SPORTS = 'football|basketball|baseball|soccer|hockey|rugby|cricket|athletes|players|coaches|sports|teams|clubs';
-const PEOPLE = 'actors|actresses|directors|producers|writers|cast members|businesspeople|executives';
+const SPORTS =
+  'football|basketball|baseball|soccer|hockey|rugby|cricket|athletes|players|coaches|sports|teams|clubs';
+const PEOPLE =
+  'actors|actresses|directors|producers|writers|cast members|businesspeople|executives';
 
 /** Wikipedia maintenance categories ("Articles containing ... text") say nothing about the subject. */
 const MAINTENANCE =
@@ -365,7 +367,10 @@ export type TierCounts = Partial<Record<RarityTier, number>>;
 function weightsFrom(floor: RarityTier): Record<RarityTier, number> {
   const minimum = rarityRank(floor);
   return Object.fromEntries(
-    RARITY_TIERS.map((tier) => [tier, rarityRank(tier) >= minimum ? OFFICIAL_DROP_WEIGHTS[tier] : 0]),
+    RARITY_TIERS.map((tier) => [
+      tier,
+      rarityRank(tier) >= minimum ? OFFICIAL_DROP_WEIGHTS[tier] : 0,
+    ]),
   ) as Record<RarityTier, number>;
 }
 
@@ -424,7 +429,10 @@ export function planRotatingLineup(input: {
   const floors: RarityTier[] = rolled.map(() => 'COMMON');
 
   const best = () =>
-    rolled.reduce((top, tier, index) => (rarityRank(tier) > rarityRank(rolled[top]!) ? index : top), 0);
+    rolled.reduce(
+      (top, tier, index) => (rarityRank(tier) > rarityRank(rolled[top]!) ? index : top),
+      0,
+    );
 
   if (cardCount > 0 && !rolled.some((tier) => rarityRank(tier) >= rarityRank(input.guarantee))) {
     const slot = Math.min(Math.floor(input.random() * cardCount), cardCount - 1);
@@ -436,7 +444,11 @@ export function planRotatingLineup(input: {
   }
 
   let pityApplied = false;
-  if (input.pity && cardCount > 0 && !rolled.some((tier) => rarityRank(tier) >= rarityRank('SUPER_RARE'))) {
+  if (
+    input.pity &&
+    cardCount > 0 &&
+    !rolled.some((tier) => rarityRank(tier) >= rarityRank('SUPER_RARE'))
+  ) {
     const slot = best();
     rolled[slot] = drawRarity(weightsFrom('SUPER_RARE'), input.random);
     floors[slot] = 'SUPER_RARE';
@@ -467,7 +479,10 @@ export function simulateRotatingRates(
   random: () => number,
   samples = 4000,
 ): Record<RarityTier, number> {
-  const tally = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<RarityTier, number>;
+  const tally = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
+    RarityTier,
+    number
+  >;
   let dealt = 0;
   for (let i = 0; i < samples; i += 1) {
     const plan = planRotatingLineup({ counts, guarantee, random });

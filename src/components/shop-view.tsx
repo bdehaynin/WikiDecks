@@ -211,7 +211,7 @@ function ShopSection({
                 <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                   <span className="truncate">{item.name}</span>
                   {item.isProExclusive ? (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-700 ring-1 ring-inset ring-amber-400/30 dark:text-amber-300">
                       <Crown className="h-2.5 w-2.5" aria-hidden />
                       Pro
                     </span>
@@ -225,7 +225,7 @@ function ShopSection({
                 </p>
                 <div className="mt-3 flex gap-2">
                   {equipped ? (
-                    <span className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+                    <span className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
                       <Check className="h-3.5 w-3.5" aria-hidden />
                       Equipped
                     </span>
@@ -269,7 +269,10 @@ function ShopSection({
                 {!isPro && item.isProExclusive ? (
                   <p className="mt-1.5 text-center text-[11px] text-slate-500">
                     PRO members only.{' '}
-                    <Link href="/pro" className="text-amber-700 dark:text-amber-300 hover:text-amber-200">
+                    <Link
+                      href="/pro"
+                      className="text-amber-700 hover:text-amber-200 dark:text-amber-300"
+                    >
                       Upgrade
                     </Link>
                   </p>

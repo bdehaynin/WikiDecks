@@ -543,10 +543,7 @@ export function advanceParty(state: PartyState, now: number): boolean {
  * whether the other side has locked in (`deckReady`), never which cards, so
  * the second player cannot counter-pick the first one's deck.
  */
-export function publicBattle(
-  state: BattleState,
-  options: { hideOpponentDecksFor?: string } = {},
-) {
+export function publicBattle(state: BattleState, options: { hideOpponentDecksFor?: string } = {}) {
   const pending = state.pending;
   const quiz = pending ? (state.quizzes[pending.cardId] ?? []) : [];
   const openedAt = pending?.openedAt ?? null;

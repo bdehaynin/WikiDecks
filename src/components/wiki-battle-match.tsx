@@ -71,7 +71,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
           <>
             <header className="flex items-center gap-3">
               <div className="flex-1">
-                <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">1v1 battle</p>
+                <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
+                  1v1 battle
+                </p>
                 <h1 className="mt-1 text-2xl font-bold text-ink">vs {other.username}</h1>
               </div>
               {['active', 'deck_selection'].includes(view.status) ? (
@@ -87,7 +89,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
             </header>
             {view.status === 'pending' ? (
               <section className="panel space-y-4 p-8 text-center">
-                <Shield className="mx-auto h-10 w-10 text-blue-700 dark:text-blue-300" aria-hidden />
+                <Shield
+                  className="mx-auto h-10 w-10 text-blue-700 dark:text-blue-300"
+                  aria-hidden
+                />
                 <h2 className="text-xl font-semibold text-ink">
                   {view.players[1]!.id === userId
                     ? `${other.username} challenges you to battle!`
@@ -135,7 +140,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   change once locked.
                 </p>
                 {me.deck.length ? (
-                  <p role="status" className="rounded-xl bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-300">
+                  <p
+                    role="status"
+                    className="rounded-xl bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-300"
+                  >
                     Your deck is locked. Waiting for {other.username} to choose their cards…
                   </p>
                 ) : (
@@ -170,7 +178,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       {deck.length < 3 ? (
                         <button
                           type="button"
-                          className="min-h-48 rounded-xl border border-dashed border-blue-400/40 bg-blue-500/5 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10"
+                          className="min-h-48 rounded-xl border border-dashed border-blue-400/40 bg-blue-500/5 text-blue-700 hover:bg-blue-500/10 dark:text-blue-300"
                           onClick={() => setPicker(true)}
                         >
                           + Choose a card ({deck.length}/3)
@@ -257,7 +265,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     }`}
                   >
                     {view.winnerId === userId ? (
-                      <Trophy className="mx-auto h-12 w-12 text-amber-700 dark:text-amber-300" aria-hidden />
+                      <Trophy
+                        className="mx-auto h-12 w-12 text-amber-700 dark:text-amber-300"
+                        aria-hidden
+                      />
                     ) : (
                       <Shield className="mx-auto h-12 w-12 text-ink-muted" aria-hidden />
                     )}
@@ -293,7 +304,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       ))}
                     </div>
                     <UnratedNote result={view.rating} attacks={view.history.length} />
-                    <p className="text-xs text-slate-500">{view.history.length} turns played</p>
+                    <p className="text-xs text-slate-500">
+                      {formatCount(view.history.length, 'turn')} played
+                    </p>
                     <Link className="btn-primary" href="/battle">
                       New battle
                     </Link>
@@ -373,7 +386,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                               −{turn.damage.toLocaleString()} HP
                             </strong>
                           ) : (
-                            <strong className="font-mono text-emerald-700 dark:text-emerald-300">No damage</strong>
+                            <strong className="font-mono text-emerald-700 dark:text-emerald-300">
+                              No damage
+                            </strong>
                           )}
                         </li>
                       ))}
@@ -543,7 +558,9 @@ function DefenseQuiz({
         <p
           role="status"
           className={
-            answered.submitted === answered.correctOption ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-300'
+            answered.submitted === answered.correctOption
+              ? 'text-emerald-700 dark:text-emerald-300'
+              : 'text-red-600 dark:text-red-300'
           }
         >
           {answered.submitted === answered.correctOption

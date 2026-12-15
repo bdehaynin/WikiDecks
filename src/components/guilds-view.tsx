@@ -561,7 +561,9 @@ function GuildChat({ guildId }: { guildId: string }) {
                   {new Date(message.createdAt).toLocaleDateString()}
                 </p>
               ) : null}
-              <span className="font-medium text-blue-700 dark:text-blue-300">{message.author.username}</span>{' '}
+              <span className="font-medium text-blue-700 dark:text-blue-300">
+                {message.author.username}
+              </span>{' '}
               <span className="text-[11px] tabular-nums text-slate-600">
                 {new Date(message.createdAt).toLocaleTimeString([], {
                   hour: '2-digit',

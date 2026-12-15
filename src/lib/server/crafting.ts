@@ -165,8 +165,108 @@ export function validateBulkTradeUpInput(
 // importing generated internals.
 type Tx = Pick<
   typeof prisma,
-  'userCard' | 'auction' | 'tradeCard' | 'card' | '$queryRaw' | 'tacticalDuel' | 'roomMember'
+  | 'userCard'
+  | 'auction'
+  | 'tradeCard'
+  | 'card'
+  | 'packDrawCounter'
+  | 'packDrawSlot'
+  | '$queryRaw'
+  | 'tacticalDuel'
+  | 'roomMember'
 >;
+
+const REWARD_SELECT = {
+  id: true,
+  wikiTitle: true,
+  displayTitle: true,
+  snippet: true,
+  extract: true,
+  imageUrl: true,
+  customImageUrl: true,
+  pageUrl: true,
+  rarity: true,
+  atk: true,
+  def: true,
+  pageviews: true,
+  categories: true,
+} as const;
+
+/** A uniformly random id among the cards matching `where`, or null. */
+async function randomCardIdWhere(
+  tx: Tx,
+  where: { rarity: RarityTier; categoryKeys?: { has: string }; categories?: { has: string } },
+): Promise<string | null> {
+  const count = await tx.card.count({ where });
+  if (count === 0) return null;
+  const row = await tx.card.findFirst({
+    where,
+    orderBy: { id: 'asc' },
+    skip: Math.floor(Math.random() * count),
+    select: { id: true },
+  });
+  return row?.id ?? null;
+}
+
+/** Random slots tried at once before a tagged draw counts its whole pool. */
+const TAGGED_SAMPLE_SLOTS = 64;
+
+/**
+ * One uniformly random card of `rarity`, carrying `tag` when given, without
+ * loading the pool. The full catalogue has over 160,000 Super Rares, and
+ * reading them all (with their article text) ran a Rare trade-up past its
+ * transaction timeout in Production.
+ *
+ * The pack-draw slot table maps a random rank straight to a card (triggers
+ * keep one dense slot per card and rarity). A tagged draw tries a batch of
+ * random slots and keeps the first card carrying the tag: each slot is a
+ * uniform pick, so the first match is uniform over the tagged cards. Only
+ * when the batch misses (a narrow tag, hence a small pool) does it count
+ * the tagged cards through the indexed case-folded `categoryKeys`. Both
+ * paths keep the exact, case-sensitive `categories` match the draw has
+ * always used.
+ */
+async function pickRewardCard(tx: Tx, rarity: RarityTier, tag: string | null) {
+  const counter = await tx.packDrawCounter.findUnique({
+    where: { rarity },
+    select: { nextSlot: true },
+  });
+  const slots = counter?.nextSlot ?? 0;
+  const randomSlot = () => Math.floor(Math.random() * slots);
+  let id: string | null = null;
+  if (tag) {
+    if (slots > 0) {
+      const sample = Array.from({ length: TAGGED_SAMPLE_SLOTS }, randomSlot);
+      const [hit] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT draw_slot."cardId" AS id
+        FROM unnest(${sample}::integer[]) WITH ORDINALITY AS pick(slot, n)
+        JOIN "pack_draw_slots" draw_slot
+          ON draw_slot.rarity = ${rarity}::"Rarity" AND draw_slot.slot = pick.slot
+        JOIN "cards" card ON card.id = draw_slot."cardId"
+        WHERE ${tag} = ANY(card.categories)
+        ORDER BY pick.n
+        LIMIT 1
+      `;
+      id = hit?.id ?? null;
+    }
+    id ??= await randomCardIdWhere(tx, {
+      rarity,
+      categoryKeys: { has: tag.trim().toLowerCase() },
+      categories: { has: tag },
+    });
+  } else {
+    if (slots > 0) {
+      const slot = await tx.packDrawSlot.findUnique({
+        where: { rarity_slot: { rarity, slot: randomSlot() } },
+        select: { cardId: true },
+      });
+      id = slot?.cardId ?? null;
+    }
+    // A database without slot rows (pushed, never migrated) still draws.
+    id ??= await randomCardIdWhere(tx, { rarity });
+  }
+  return id ? tx.card.findUnique({ where: { id }, select: REWARD_SELECT }) : null;
+}
 
 interface LoadedCopy {
   id: string;
@@ -189,36 +289,10 @@ async function craftGroupReward(
 
   const inheritedTag = sharedCollectionTag(group.map((copy) => copy.card.categories));
 
-  const poolWhere = { rarity: toTier as RarityTier };
-  const cardSelect = {
-    id: true,
-    wikiTitle: true,
-    displayTitle: true,
-    snippet: true,
-    extract: true,
-    imageUrl: true,
-    customImageUrl: true,
-    pageUrl: true,
-    rarity: true,
-    atk: true,
-    def: true,
-    pageviews: true,
-    categories: true,
-  } as const;
-  let candidates = await tx.card.findMany({
-    where: inheritedTag ? { ...poolWhere, categories: { has: inheritedTag } } : poolWhere,
-    select: cardSelect,
-  });
-  let effectiveTag = inheritedTag;
-  if (candidates.length === 0 && inheritedTag) {
-    candidates = await tx.card.findMany({ where: poolWhere, select: cardSelect });
-    effectiveTag = null;
-  }
-  if (candidates.length === 0) return { ok: false, reason: 'exhausted' };
-
-  const picked = candidates[
-    Math.floor(Math.random() * candidates.length)
-  ] as (typeof candidates)[number];
+  let picked = inheritedTag ? await pickRewardCard(tx, toTier, inheritedTag) : null;
+  const effectiveTag = picked ? inheritedTag : null;
+  picked ??= await pickRewardCard(tx, toTier, null);
+  if (!picked) return { ok: false, reason: 'exhausted' };
   const variant = rollCardVariant(toTier, Math.random);
   await tx.userCard.create({
     data: {

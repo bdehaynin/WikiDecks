@@ -1,4 +1,5 @@
 import type { RarityTier } from '../scoring';
+import { isMaintenanceCategory } from '../categories/popular';
 
 /** Per-card shiny odds: one in three thousand pulls. */
 export const SHINY_ODDS_ONE_IN = 3_000;
@@ -45,7 +46,10 @@ export function hasVariant(variant: CardVariant): boolean {
  * Normalises (trim + lowercase) before intersecting, but returns the
  * display form from the first list that carries it. Empty intersections -
  * including any empty input - yield null, which sends the crafter to the
- * global pool.
+ * global pool. Maintenance categories ("Articles with short description",
+ * "Living people") never count: nearly every article carries one, so it
+ * would steer nothing and read as "from the Articles with short description
+ * collection".
  */
 export function sharedCollectionTag(categories: ReadonlyArray<readonly string[]>): string | null {
   if (categories.length === 0) return null;
@@ -55,7 +59,7 @@ export function sharedCollectionTag(categories: ReadonlyArray<readonly string[]>
   const rest = categories.slice(1).map((list) => new Set(list.map(normalise)));
   for (const tag of first) {
     const key = normalise(tag);
-    if (key === '') continue;
+    if (key === '' || isMaintenanceCategory(key)) continue;
     if (rest.every((set) => set.has(key))) return tag.trim();
   }
   return null;

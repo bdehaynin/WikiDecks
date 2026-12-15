@@ -55,12 +55,36 @@ const FIRST_BOTS = [
 ];
 
 const NAME_STARTS = [
-  'Amber', 'Brisk', 'Cobalt', 'Dusty', 'Eager', 'Fable', 'Gilded', 'Hazel',
-  'Ivory', 'Jolly', 'Kindly', 'Lucky', 'Misty', 'Noble', 'Olive', 'Plucky',
+  'Amber',
+  'Brisk',
+  'Cobalt',
+  'Dusty',
+  'Eager',
+  'Fable',
+  'Gilded',
+  'Hazel',
+  'Ivory',
+  'Jolly',
+  'Kindly',
+  'Lucky',
+  'Misty',
+  'Noble',
+  'Olive',
+  'Plucky',
 ];
 const NAME_ENDS = [
-  'Atlas', 'Codex', 'Folio', 'Glossary', 'Index', 'Ledger',
-  'Margin', 'Quill', 'Scroll', 'Tome', 'Verse', 'Wren',
+  'Atlas',
+  'Codex',
+  'Folio',
+  'Glossary',
+  'Index',
+  'Ledger',
+  'Margin',
+  'Quill',
+  'Scroll',
+  'Tome',
+  'Verse',
+  'Wren',
 ];
 
 /**
@@ -93,7 +117,9 @@ export const BOT_TOP_CARD_CHANCES: Readonly<Partial<Record<RarityTier, number>>>
 /** One new bot's starter collection: the fixed set plus any lucky top card. */
 export function botStarterCards(random: () => number): Partial<Record<RarityTier, number>> {
   const cards: Partial<Record<RarityTier, number>> = { ...BOT_STARTER_CARDS };
-  for (const [tier, chance] of Object.entries(BOT_TOP_CARD_CHANCES) as Array<[RarityTier, number]>) {
+  for (const [tier, chance] of Object.entries(BOT_TOP_CARD_CHANCES) as Array<
+    [RarityTier, number]
+  >) {
     if (random() < chance) cards[tier] = (cards[tier] ?? 0) + 1;
   }
   return cards;
@@ -139,7 +165,8 @@ function unitHash(text: string): number {
  * never bid above it.
  */
 export function botCardValue(tier: RarityTier, cardId: string): number {
-  const share = BOT_VALUE_MIN_SHARE + (BOT_VALUE_MAX_SHARE - BOT_VALUE_MIN_SHARE) * unitHash(cardId);
+  const share =
+    BOT_VALUE_MIN_SHARE + (BOT_VALUE_MAX_SHARE - BOT_VALUE_MIN_SHARE) * unitHash(cardId);
   return Math.max(1, Math.round(botFairPrice(tier) * share));
 }
 
@@ -161,7 +188,10 @@ export const BOT_LISTING_MAX_HOURS = 36;
 
 /** Hours a new bot listing runs: spread out so lots keep closing. */
 export function botListingHours(random: () => number): number {
-  return BOT_LISTING_MIN_HOURS + Math.floor(random() * (BOT_LISTING_MAX_HOURS - BOT_LISTING_MIN_HOURS + 1));
+  return (
+    BOT_LISTING_MIN_HOURS +
+    Math.floor(random() * (BOT_LISTING_MAX_HOURS - BOT_LISTING_MIN_HOURS + 1))
+  );
 }
 
 /**

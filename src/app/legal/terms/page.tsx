@@ -107,11 +107,10 @@ export default function TermsPage() {
         />
         <p>
           Prices are set in US dollars, not Canadian dollars. If you choose another currency, the
-          exact amount in that currency is shown before you pay and is the amount charged. Sales
-          tax (GST/HST/PST): {sellerField(SELLER.vat)}. The payment page shows the itemized price,
-          any tax and the total before you pay, and that total is what you are charged. There are
-          no other fees from us; your bank may charge its own fees for a foreign-currency
-          payment.
+          exact amount in that currency is shown before you pay and is the amount charged. Sales tax
+          (GST/HST/PST): {sellerField(SELLER.vat)}. The payment page shows the itemized price, any
+          tax and the total before you pay, and that total is what you are charged. There are no
+          other fees from us; your bank may charge its own fees for a foreign-currency payment.
         </p>
       </Section>
 
@@ -135,9 +134,9 @@ export default function TermsPage() {
         <p>
           PRO starts when the first payment is confirmed and renews automatically every month on the
           same day, at the price shown when you subscribed. If the price changes, we tell you before
-          it applies so you can cancel first. You can cancel at any time in Settings
-          (Manage billing). Cancelling stops future payments; PRO stays active until the end of the
-          month already paid.
+          it applies so you can cancel first. You can cancel at any time in Settings (Manage
+          billing). Cancelling stops future payments; PRO stays active until the end of the month
+          already paid.
         </p>
       </Section>
 
@@ -151,8 +150,8 @@ export default function TermsPage() {
         <p>
           If you are a consumer in British Columbia, the Business Practices and Consumer Protection
           Act gives you rights that these terms cannot take away. For example, you may cancel if we
-          did not give you the required information before the sale, did not send you a copy of
-          the contract, or did not deliver within 30 days of the supply date. To cancel, write to{' '}
+          did not give you the required information before the sale, did not send you a copy of the
+          contract, or did not deliver within 30 days of the supply date. To cancel, write to{' '}
           <Mail address={SELLER.contactEmail} />. After a valid cancellation we refund you in full,
           in the way you paid, within 15 days of your notice.
         </p>

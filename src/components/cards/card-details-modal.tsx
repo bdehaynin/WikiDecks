@@ -876,7 +876,7 @@ export function CardDetailsModal({
                       <button
                         type="button"
                         onClick={() => setTagReadAttempt((value) => value + 1)}
-                        className="text-xs text-emerald-700 dark:text-emerald-300 underline"
+                        className="text-xs text-emerald-700 underline dark:text-emerald-300"
                       >
                         Retry loading tags
                       </button>

@@ -243,13 +243,13 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
             <MiniCard card={at(cards, 6)} />
           </div>
           <div className="flex gap-2 text-[10px] font-medium">
-            <span className="rounded-full bg-blue-500/15 px-2.5 py-1 text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-500/30">
+            <span className="rounded-full bg-blue-500/15 px-2.5 py-1 text-blue-700 ring-1 ring-inset ring-blue-500/30 dark:text-blue-300">
               Science
             </span>
-            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30">
+            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-amber-700 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300">
               History
             </span>
-            <span className="rounded-full bg-pink-500/15 px-2.5 py-1 text-pink-700 dark:text-pink-300 ring-1 ring-inset ring-pink-500/30">
+            <span className="rounded-full bg-pink-500/15 px-2.5 py-1 text-pink-700 ring-1 ring-inset ring-pink-500/30 dark:text-pink-300">
               For trade
             </span>
           </div>
@@ -283,7 +283,9 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
             <p className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
               Live auction
             </p>
-            <p className="mt-1 font-mono text-lg font-bold tabular-nums text-amber-700 dark:text-amber-300">1 240</p>
+            <p className="mt-1 font-mono text-lg font-bold tabular-nums text-amber-700 dark:text-amber-300">
+              1 240
+            </p>
             <p className="text-[11px] text-ink-muted">7 bids</p>
             <p className="mt-2 border-t border-[var(--border)] pt-2 font-mono text-xs tabular-nums text-ink-body">
               02:14:09

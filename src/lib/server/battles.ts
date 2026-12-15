@@ -569,10 +569,10 @@ export function tacticalIdleWinner(duel: {
   if (nothingPlayed || brokenStart) return null;
   const absentee = tacticalAbsentee(duel);
   return absentee === duel.challengerId
-      ? duel.opponentId
-      : absentee === duel.opponentId
-        ? duel.challengerId
-        : null;
+    ? duel.opponentId
+    : absentee === duel.opponentId
+      ? duel.challengerId
+      : null;
 }
 
 /**

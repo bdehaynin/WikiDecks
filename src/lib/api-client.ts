@@ -484,11 +484,10 @@ export async function startCheckout(
     const version = (error.body as { version?: unknown }).version;
     const accepted = await requestSalesTermsConsent();
     if (!accepted || typeof version !== 'string') {
-      throw new ApiError(
-        428,
-        'Accept the Terms of Sale to continue to payment.',
-        { error: 'Accept the Terms of Sale to continue to payment.', code: 'TERMS_DECLINED' },
-      );
+      throw new ApiError(428, 'Accept the Terms of Sale to continue to payment.', {
+        error: 'Accept the Terms of Sale to continue to payment.',
+        code: 'TERMS_DECLINED',
+      });
     }
     await acceptSalesTerms(version);
     return attempt();
@@ -514,7 +513,10 @@ export function requestPasswordReset(email: string): Promise<{ ok: boolean }> {
 }
 
 /** Set a new password from an emailed reset link. */
-export function resetPassword(token: string, password: string): Promise<{ ok: boolean; email: string }> {
+export function resetPassword(
+  token: string,
+  password: string,
+): Promise<{ ok: boolean; email: string }> {
   return request<{ ok: boolean; email: string }>('/api/auth/reset-password', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -532,7 +534,11 @@ export function verifyEmail(token: string): Promise<{ ok: boolean; email: string
 }
 
 /** Send the signed-in player a new email confirmation link. */
-export function resendVerificationEmail(): Promise<{ ok: boolean; sent?: boolean; alreadyVerified?: boolean }> {
+export function resendVerificationEmail(): Promise<{
+  ok: boolean;
+  sent?: boolean;
+  alreadyVerified?: boolean;
+}> {
   return request<{ ok: boolean; sent?: boolean; alreadyVerified?: boolean }>(
     '/api/account/verification',
     { method: 'POST' },
@@ -2280,9 +2286,11 @@ export function getThread(
 ): Promise<{ messages: DirectMessageView[]; canSend?: boolean; closedReason?: string | null }> {
   const params = new URLSearchParams({ with: userId });
   if (before) params.set('before', before);
-  return request<{ messages: DirectMessageView[]; canSend?: boolean; closedReason?: string | null }>(
-    `/api/messages?${params.toString()}`,
-  );
+  return request<{
+    messages: DirectMessageView[];
+    canSend?: boolean;
+    closedReason?: string | null;
+  }>(`/api/messages?${params.toString()}`);
 }
 
 /** Whisper to a friend (friends-only). */
@@ -2387,9 +2395,7 @@ export interface ProfileContact {
 }
 
 /** Another player's public showcase. */
-export function getPublicProfile(
-  userId: string,
-): Promise<{
+export function getPublicProfile(userId: string): Promise<{
   profile: PlayerProfileView;
   relationship?: ProfileRelationship | null;
   contact?: ProfileContact | null;
@@ -2398,9 +2404,7 @@ export function getPublicProfile(
     profile: PlayerProfileView;
     relationship?: ProfileRelationship | null;
     contact?: ProfileContact | null;
-  }>(
-    `/api/users/profile?userId=${encodeURIComponent(userId)}`,
-  );
+  }>(`/api/users/profile?userId=${encodeURIComponent(userId)}`);
 }
 
 export interface WishlistCardView {

@@ -63,7 +63,9 @@ export function ProfileActions({
 
   async function challenge() {
     if (challenging) return;
-    if (!window.confirm(`Challenge ${username} to a battle? This uses one of your daily challenges.`))
+    if (
+      !window.confirm(`Challenge ${username} to a battle? This uses one of your daily challenges.`)
+    )
       return;
     setChallenging(true);
     try {

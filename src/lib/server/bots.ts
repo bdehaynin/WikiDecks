@@ -499,7 +499,6 @@ async function listBotCards(now: Date, botIds: readonly string[], perBot: number
   return listed.length;
 }
 
-
 // ---------------------------------------------------------------------------
 // Quick match and bot battle turns
 // ---------------------------------------------------------------------------

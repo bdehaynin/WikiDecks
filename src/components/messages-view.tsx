@@ -220,7 +220,9 @@ function Conversation({
     try {
       const thread = await getThread(userId);
       setMessages(thread.messages);
-      setClosedReason(thread.canSend === false ? (thread.closedReason ?? 'You cannot reply here.') : null);
+      setClosedReason(
+        thread.canSend === false ? (thread.closedReason ?? 'You cannot reply here.') : null,
+      );
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 403) {
         setClosedReason(cause.message);

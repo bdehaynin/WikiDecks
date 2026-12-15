@@ -294,7 +294,9 @@ function AchievementCard({
           {claiming ? 'Claiming…' : `Claim +${formatWikicoins(entry.rewardWB)}`}
         </button>
       ) : entry.claimed ? (
-        <p className="text-center text-xs font-medium text-emerald-700 dark:text-emerald-300">Claimed</p>
+        <p className="text-center text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          Claimed
+        </p>
       ) : null}
     </li>
   );

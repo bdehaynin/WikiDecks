@@ -55,7 +55,11 @@ describe('botLastCallPrice', () => {
 
   it('respects the per-seller cap and the daily budget', () => {
     expect(
-      botLastCallPrice({ ...lot, startingBid: 10, boughtFromSellerToday: BOT_DAILY_BUYS_PER_SELLER }),
+      botLastCallPrice({
+        ...lot,
+        startingBid: 10,
+        boughtFromSellerToday: BOT_DAILY_BUYS_PER_SELLER,
+      }),
     ).toBeNull();
     expect(
       botLastCallPrice({ ...lot, startingBid: 10, spentToday: BOT_DAILY_BUY_BUDGET }),

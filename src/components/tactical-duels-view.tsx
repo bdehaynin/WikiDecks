@@ -532,7 +532,7 @@ function DuelBoard({
       {view.status === 'COMPLETED' ? (
         <p
           role="status"
-          className="rounded-xl bg-amber-400/10 px-4 py-3 text-center text-sm text-amber-700 dark:text-amber-200 ring-1 ring-inset ring-amber-400/30"
+          className="rounded-xl bg-amber-400/10 px-4 py-3 text-center text-sm text-amber-700 ring-1 ring-inset ring-amber-400/30 dark:text-amber-200"
         >
           <Trophy className="mr-1.5 inline h-4 w-4" aria-hidden />
           {view.abandoned

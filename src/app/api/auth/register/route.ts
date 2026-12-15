@@ -170,7 +170,10 @@ export async function POST(request: Request) {
     try {
       await sendVerificationEmail(user, request.url);
     } catch (error) {
-      console.error('[auth/register] verification email failed:', error instanceof Error ? error.message : error);
+      console.error(
+        '[auth/register] verification email failed:',
+        error instanceof Error ? error.message : error,
+      );
     }
 
     return NextResponse.json({ user }, { status: 201 });

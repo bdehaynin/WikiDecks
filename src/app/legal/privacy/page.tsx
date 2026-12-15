@@ -56,8 +56,8 @@ export default function PrivacyPage() {
             </>,
             <>
               <strong>Security:</strong> to stop abuse we count requests per IP address, but we only
-              store a one-way hash of the address, and these counters expire within an hour. A
-              bot check from Cloudflare runs on signup and sign-in (legitimate interest).
+              store a one-way hash of the address, and these counters expire within an hour. A bot
+              check from Cloudflare runs on signup and sign-in (legitimate interest).
             </>,
             <>
               <strong>Emails:</strong> we email you to confirm your address and to reset your
@@ -82,10 +82,10 @@ export default function PrivacyPage() {
           ]}
         />
         <p>
-          Some of these providers are in the United States, so your data may be stored and
-          processed outside Canada and may be accessible to authorities there under local law. For
-          players in the European Union, transfers rely on the EU-US Data Privacy Framework or the
-          European Commission’s standard contractual clauses. We never sell your data.
+          Some of these providers are in the United States, so your data may be stored and processed
+          outside Canada and may be accessible to authorities there under local law. For players in
+          the European Union, transfers rely on the EU-US Data Privacy Framework or the European
+          Commission’s standard contractual clauses. We never sell your data.
         </p>
       </Section>
 
@@ -95,9 +95,9 @@ export default function PrivacyPage() {
           <Link href="/settings" className={linkClass}>
             Settings
           </Link>
-          , we erase it from our database, purchase history included. Stripe keeps its own record
-          of your payments for as long as financial law requires. Single-use email links expire
-          within 48 hours and are deleted soon after.
+          , we erase it from our database, purchase history included. Stripe keeps its own record of
+          your payments for as long as financial law requires. Single-use email links expire within
+          48 hours and are deleted soon after.
         </p>
       </Section>
 
@@ -130,9 +130,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="8. Changes">
-        <p>
-          If we change this policy, we update the date at the top of this page.
-        </p>
+        <p>If we change this policy, we update the date at the top of this page.</p>
       </Section>
     </LegalPage>
   );

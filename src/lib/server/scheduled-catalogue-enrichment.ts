@@ -449,7 +449,9 @@ export async function runScheduledCatalogueEnrichment(
         if (error instanceof WikipediaBudgetExceededError) return await pause('budget');
         console.error(
           '[catalogue-enrichment] rotating theme queue failed:',
-          error instanceof Error ? `${error.name}: ${error.message.slice(0, 300)}` : 'Unknown error',
+          error instanceof Error
+            ? `${error.name}: ${error.message.slice(0, 300)}`
+            : 'Unknown error',
         );
       }
     }
