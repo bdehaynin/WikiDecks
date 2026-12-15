@@ -1354,6 +1354,8 @@ export interface TacticalDuelView {
   openTurn: TacticalTurn | null;
   turnOpen: boolean;
   resolvedAt: string | null;
+  /** Closed after a day with no move, so no WikiCoins were paid. */
+  abandoned: boolean;
 }
 
 /** Challenge another player with a 3-copy deck. */
