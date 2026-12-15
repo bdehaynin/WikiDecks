@@ -249,11 +249,22 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   ))}
                 </div>
                 {view.status === 'completed' ? (
-                  <section className="panel space-y-4 bg-gradient-to-b from-amber-500/10 to-transparent p-8 text-center">
-                    <Trophy className="mx-auto h-12 w-12 text-amber-300" aria-hidden />
+                  <section
+                    className={`panel space-y-4 p-8 text-center ${
+                      view.winnerId === userId
+                        ? 'bg-gradient-to-b from-amber-500/10 to-transparent'
+                        : ''
+                    }`}
+                  >
+                    {view.winnerId === userId ? (
+                      <Trophy className="mx-auto h-12 w-12 text-amber-300" aria-hidden />
+                    ) : (
+                      <Shield className="mx-auto h-12 w-12 text-slate-400" aria-hidden />
+                    )}
                     <h2 className="text-3xl font-bold text-ink">
                       {view.winnerId === userId ? 'Victory!' : view.winnerId ? 'Defeat' : 'Draw'}
                     </h2>
+                    <LastTurnSummary view={view} userId={userId} />
                     <p className="text-sm text-slate-400">
                       {view.reason === 'forfeit'
                         ? 'Battle ended by forfeit.'
@@ -561,5 +572,25 @@ function DefenseQuiz({
         </p>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * The battle's closing defense resolves straight into the result screen, so
+ * the player never sees how that last question round went. Say it here.
+ */
+function LastTurnSummary({ view, userId }: { view: BattleView; userId: string }) {
+  if (view.reason === 'forfeit') return null;
+  const last = view.history.at(-1);
+  if (!last) return null;
+  const name = (id: string) => view.players.find((p) => p.id === id)?.username ?? 'Your opponent';
+  const attacker = last.attackerId === userId ? 'You' : name(last.attackerId);
+  const defender = last.defenderId === userId ? 'You' : name(last.defenderId);
+  const outcome = last.damage > 0 ? `${last.damage.toLocaleString()} HP lost` : 'no damage';
+  return (
+    <p className="text-sm text-ink-body">
+      Last turn: {attacker} attacked with {last.card.title}. {defender} defended {last.correct}/
+      {last.total}, {outcome}.
+    </p>
   );
 }
