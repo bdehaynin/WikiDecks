@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
+
+import { timedRoute } from '@/lib/server/request-timing';
 import { z } from 'zod';
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -45,7 +47,7 @@ export async function GET() {
 /** Candidates built per round: the pack size plus a margin for sensitive or missing pages. */
 const MONTHLY_RESOLVE_BATCH = 8;
 
-export async function POST(request: Request) {
+export const POST = timedRoute('pack.monthly', async (request, timer) => {
   const userId = await getCurrentUserId();
   if (!userId) return fail('Sign in to open a monthly booster.', 401);
 
@@ -60,6 +62,7 @@ export async function POST(request: Request) {
     ip: clientIpFromHeaders(request.headers),
   });
   if (!guard.allowed) return fail(guard.message, guard.status, guard.code);
+  timer.mark('guard');
 
   try {
     const seed = randomUUID();
@@ -108,6 +111,7 @@ export async function POST(request: Request) {
       random,
     );
     const copyPlan = planPackCopies(userId, ordered.cards, ordered.variants, edition.month);
+    timer.mark('draw');
     const result = await prisma.$transaction(async (tx) => {
       const debit = await tx.user.updateMany({
         where: { id: userId, coins: { gte: MONTHLY_PACK_COST } },
@@ -182,4 +186,4 @@ export async function POST(request: Request) {
     console.error('[packs/monthly] failed:', error);
     return fail('Could not open this monthly booster.', 500);
   }
-}
+});

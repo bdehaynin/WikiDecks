@@ -17,7 +17,10 @@
  * Each card is claimed with one conditional UPDATE on `trivia_requested_at`,
  * so concurrent requests on any instance generate it once. After a run the
  * claim is moved into the future to space the next look at the card:
- * - failed run: retried by the next duel after `TRIVIA_RETRY_MS`;
+ * - failed run (timeout, API outage): retried by the next duel after
+ *   `TRIVIA_RETRY_MS`;
+ * - run the model answered unusably (refusal, cut off, malformed): those
+ *   calls are billed and tend to repeat, so `TRIVIA_SHORT_RETRY_MS`;
  * - still short after a run: `TRIVIA_SHORT_RETRY_MS`, so rejections can't
  *   loop on the API;
  * - full for what its article supports, or no body: `TRIVIA_NO_SOURCE_RETRY_MS`.
@@ -146,6 +149,14 @@ export async function generateClaimedTrivia(
         outcomes.set(row.id, outcome);
         if (outcome.status === 'error') {
           console.error('[trivia-on-demand] generation failed', row.id, outcome.error);
+          // A 15-minute retry suits outages, but a card the model keeps
+          // answering unusably would be paid for again on every duel.
+          if (outcome.invalidOutput) {
+            await prisma.card.update({
+              where: { id: row.id },
+              data: { triviaRequestedAt: new Date(Date.now() + TRIVIA_SHORT_RETRY_MS) },
+            });
+          }
           return;
         }
         let wait = TRIVIA_NO_SOURCE_RETRY_MS;

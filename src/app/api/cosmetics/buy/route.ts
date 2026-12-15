@@ -17,6 +17,7 @@ import { prisma } from '@/lib/prisma';
 import { buyCosmetic } from '@/lib/server/cosmetics';
 import { getAppUrl, getStripe } from '@/lib/stripe';
 import { resolveCharge } from '@/lib/server/charge-currency';
+import { PaymentHoldError } from '@/lib/server/payment-reversals';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -46,9 +47,10 @@ export async function POST(request: Request) {
       const stripe = getStripe();
       const user = await prisma.user.findUnique({
         where: { id: userId },
-        select: { email: true, username: true, stripeCustomerId: true },
+        select: { email: true, username: true, stripeCustomerId: true, paymentHoldAt: true },
       });
       if (!user) throw new Error('Account no longer exists.');
+      if (user.paymentHoldAt) throw new PaymentHoldError();
       let customerId = user.stripeCustomerId;
       if (!customerId) {
         const customer = await stripe.customers.create({
@@ -112,6 +114,9 @@ export async function POST(request: Request) {
         );
     }
   } catch (error) {
+    if (error instanceof PaymentHoldError) {
+      return fail(error.message, 403, { code: 'PAYMENT_HOLD' });
+    }
     console.error('[cosmetics/buy] failed:', stripeErrorSummary(error));
     return fail('Could not complete the purchase.', 500);
   }

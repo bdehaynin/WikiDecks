@@ -486,26 +486,27 @@ wiki-masters-english/
 
 ## Available scripts
 
-| Script                  | Description                                        |
-| ----------------------- | -------------------------------------------------- |
-| `npm run dev`           | Start the dev server                               |
-| `npm run build`         | Production build                                   |
-| `npm start`             | Serve the production build                         |
-| `npm run typecheck`     | `tsc --noEmit`                                     |
-| `npm run test`          | Vitest suite (unit + mocked-tx engine/route tests) |
-| `npm run test:watch`    | Vitest in watch mode                               |
-| `npm run lint`          | ESLint (flat config)                               |
-| `npm run lint:fix`      | ESLint with autofix                                |
-| `npm run format`        | Prettier write                                     |
-| `npm run format:check`  | Prettier check                                     |
-| `npm run verify`        | typecheck + lint + format:check                    |
-| `npm run db:generate`   | Generate the Prisma client                         |
-| `npm run db:push`       | Push schema straight to the database (dev)         |
-| `npm run db:migrate`    | Create/apply a migration                           |
-| `npm run db:deploy`     | Apply migrations (production)                      |
-| `npm run db:studio`     | Prisma Studio                                      |
-| `npm run db:seed`       | Generate 25 cards + the demo account               |
-| `npm run cards:preview` | Print live stat breakdowns (balance tuning)        |
+| Script                   | Description                                         |
+| ------------------------ | --------------------------------------------------- |
+| `npm run dev`            | Start the dev server                                |
+| `npm run build`          | Production build                                    |
+| `npm start`              | Serve the production build                          |
+| `npm run typecheck`      | `tsc --noEmit`                                      |
+| `npm run test`           | Vitest suite (unit + mocked-tx engine/route tests)  |
+| `npm run test:watch`     | Vitest in watch mode                                |
+| `npm run lint`           | ESLint (flat config)                                |
+| `npm run lint:fix`       | ESLint with autofix                                 |
+| `npm run format`         | Prettier write                                      |
+| `npm run format:check`   | Prettier check                                      |
+| `npm run verify`         | typecheck + lint + format:check                     |
+| `npm run db:generate`    | Generate the Prisma client                          |
+| `npm run db:push`        | Push schema straight to the database (dev)          |
+| `npm run db:migrate`     | Create/apply a migration                            |
+| `npm run db:deploy`      | Apply migrations (production)                       |
+| `npm run db:studio`      | Prisma Studio                                       |
+| `npm run db:seed`        | Generate 25 cards + the demo account                |
+| `npm run cards:preview`  | Print live stat breakdowns (balance tuning)         |
+| `npm run timings:report` | Median/p90 pack-opening times (`-- 30` for 30 days) |
 
 ---
 
@@ -720,8 +721,12 @@ Requires a session. Returns `{ url }` for the Stripe Customer Portal.
 
 Stripe only — HMAC-signed, no session. Handles `checkout.session.completed`
 (credit coins once via `CoinPurchase`, or activate PRO),
-`customer.subscription.updated` (tier follows status) and
-`customer.subscription.deleted` (tier back to FREE). Always test with the
+`customer.subscription.updated` (tier follows status),
+`customer.subscription.deleted` (tier back to FREE), and `charge.refunded` /
+`charge.dispute.created` (take back the refunded share of coins, packs or a
+cosmetic, and set `users.paymentHoldAt` to block new checkouts; see
+`lib/server/payment-reversals.ts`). The Stripe endpoint must subscribe to all
+six events. Always test with the
 Stripe CLI: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
 
 ### `POST /api/packs/free` (retired) and `POST /api/packs/pro-daily`
@@ -774,6 +779,18 @@ sequence, all honoring the settings mute switch live and stopping when the
 tab is hidden. A Legendary top card earns the dramatic
 treatment: golden aura, slow 1.6s flip, pre-flip stage shiver, expanded
 focus and the sting (all motion-safe for reduced-motion players).
+
+### Pack opening timings
+
+Every pack-opening route (`open-free`, `open-themed`, `purchase`,
+`pro-daily`, `monthly`) is wrapped in `timedRoute`
+([`src/lib/server/request-timing.ts`](src/lib/server/request-timing.ts)).
+Each response carries a `Server-Timing` header (phases `guard`, `draw`,
+`finish`, and `stream` for streamed themed packs), and each call is saved to
+`request_timings` for 30 days after the response is sent. Vercel Hobby keeps
+logs for only an hour, so this table is the record. Run
+`npm run timings:report` against production to see median, p90 and max per
+route.
 
 ### Sensitive content filtering
 
@@ -1020,9 +1037,9 @@ The UI lives at `/login` and `/register`.
 ## Deployment
 
 Production is Vercel + managed PostgreSQL (Supabase or Neon) + Stripe. The
-app is stateless apart from the database: sessions are JWTs, rate-limit
-buckets and Wikipedia caches are per-process (acceptable until horizontal
-scaling — then Redis).
+app is stateless apart from the database: sessions are JWTs, sign-in and
+registration rate limits are counted in Postgres (`rate_limit_hits`) so they
+hold across instances, and Wikipedia caches are per-process.
 
 ### 1. Database (Supabase / Neon)
 
@@ -1204,11 +1221,11 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   server-side denylist, so a stolen cookie stays valid until it expires
   (30 days). Acceptable for a game, not for anything else. The fix is either
   database sessions (one query per request) or a token-version column.
-- **Authentication rate limits are per-process.** Registration and sign-in
-  IP/email buckets live in a module `Map`; serverless instances do not share
-  them and cold starts reset them. Replace them with shared atomic counters and
-  edge-level abuse controls before public growth. Pack-opening limits already
-  use a database-backed per-user window.
+- **Authentication rate limits fail open.** Registration and sign-in limits
+  are counted in Postgres across instances (`lib/server/shared-rate-limit.ts`),
+  with the per-instance limit as a first check. If the shared count errors,
+  only the per-instance limit applies. Edge-level abuse controls are still
+  worth adding before public growth.
 - **No email verification or password reset.** Both need an email provider.
 - **Auction bid history lives in `bids`, not on the row.** `Auction` tracks
   the standing bid only; every escrowed offer (including outbid ones) is a

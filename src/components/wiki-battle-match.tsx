@@ -5,7 +5,13 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Flag, Shield, Trophy } from 'lucide-react';
 import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
-import { DEFENSE_QUESTION_MS, TIMED_OUT, type BattleView } from '@/lib/wiki-battle';
+import {
+  battleCoins,
+  DEFENSE_QUESTION_MS,
+  TIMED_OUT,
+  WIKI_BATTLE_WIN_COINS,
+  type BattleView,
+} from '@/lib/wiki-battle';
 import type { CollectionCard } from '@/lib/api-client';
 import {
   BattleCardFace,
@@ -244,7 +250,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         <div key={p.id} className="rounded-xl bg-surface-sunken p-4">
                           <p className="font-semibold text-ink">{p.username}</p>
                           <p className="mt-1 text-amber-300">
-                            +{view.winnerId ? (p.id === view.winnerId ? 50 : 10) : 0} WikiCoins
+                            +{battleCoins(view, p.id)} WikiCoins
                           </p>
                           <p className="mt-2 text-xs text-slate-400">
                             {
@@ -366,7 +372,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
         {forfeit ? (
           <ModalShell title="Forfeit this battle?" onClose={() => !busy && setForfeit(false)}>
             <p className="text-sm text-slate-300">
-              Your opponent wins and receives 50 WikiCoins. You receive 10.
+              {view && view.history.length > 0
+                ? `Your opponent wins and receives ${WIKI_BATTLE_WIN_COINS} WikiCoins. You receive nothing.`
+                : 'Your opponent wins. No WikiCoins are paid for a battle forfeited before the first attack.'}
             </p>
             <button
               type="button"

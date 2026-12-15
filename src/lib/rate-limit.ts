@@ -6,8 +6,8 @@
  * Pure apart from the clock (injectable via `nowMs` for tests): each key
  * gets at most `limit` attempts per `windowMs`, and a rejected caller learns
  * how many seconds to wait. The store is a module-level `Map` deliberately -
- * this is per-process state, so a multi-instance deployment needs Redis (see
- * README > Known gaps). For a single Node process it is exact.
+ * this is per-process state; `SharedRateLimiter` adds the cross-instance
+ * count. For a single Node process it is exact.
  */
 
 export interface RateLimitDecision {
@@ -52,17 +52,8 @@ export class SlidingWindowLimiter {
   }
 }
 
-/** Registration abuse guard: 10 accounts per 10 minutes per IP. */
-export const registerLimiter = new SlidingWindowLimiter(10, 10 * 60 * 1000);
-
-/**
- * Credential-stuffing guards for sign-in: 20 attempts per 10 minutes per
- * IP (roomy enough for shared NAT, tight enough to blunt spraying) plus 10
- * attempts per 15 minutes per email (blunts targeted guessing even when the
- * attacker rotates addresses). Either ceiling denies the attempt.
- */
-export const loginIpLimiter = new SlidingWindowLimiter(20, 10 * 60 * 1000);
-export const loginEmailLimiter = new SlidingWindowLimiter(10, 15 * 60 * 1000);
+// The app's limiters live in `lib/server/shared-rate-limit.ts`, which layers a
+// Postgres-backed count over this per-instance limiter.
 
 /** Best-effort client identity for limiting: first forwarded address. */
 export function clientIpFromHeaders(headers: Headers): string {

@@ -8,7 +8,13 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { formatBidTime, formatCountdownShort, formatNumber, formatWikicoins } from './format';
+import {
+  formatBidTime,
+  formatCount,
+  formatCountdownShort,
+  formatNumber,
+  formatWikicoins,
+} from './format';
 
 describe('formatNumber', () => {
   it('groups thousands', () => {
@@ -41,5 +47,14 @@ describe('formatBidTime', () => {
 
   it('degrades garbage to an em dash', () => {
     expect(formatBidTime('not-a-date')).toBe('-');
+  });
+});
+
+describe('formatCount', () => {
+  it('uses the singular only for exactly one', () => {
+    expect(formatCount(1, 'card')).toBe('1 card');
+    expect(formatCount(0, 'card')).toBe('0 cards');
+    expect(formatCount(1200, 'unique card')).toBe('1,200 unique cards');
+    expect(formatCount(2, 'copy', 'copies')).toBe('2 copies');
   });
 });

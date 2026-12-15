@@ -30,7 +30,8 @@ import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
-import { clientIpFromHeaders, registerLimiter } from '@/lib/rate-limit';
+import { clientIpFromHeaders } from '@/lib/rate-limit';
+import { registerLimiter } from '@/lib/server/shared-rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
 
@@ -60,7 +61,7 @@ function fail(message: string, status: number, field?: string) {
 export async function POST(request: Request) {
   // Abuse guard first: enumeration and mass-creation cost nothing to attempt,
   // so they must cost little to reject. Runs before JSON parsing on purpose.
-  const decision = registerLimiter.attempt(clientIpFromHeaders(request.headers));
+  const decision = await registerLimiter.attempt(clientIpFromHeaders(request.headers));
   if (!decision.allowed) {
     return NextResponse.json(
       { error: 'Too many registration attempts. Try again shortly.' },

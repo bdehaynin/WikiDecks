@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   advanceParty,
   articleQuiz,
+  battleCoins,
   clozeSentences,
   DEFENSE_GRACE_MS,
   DEFENSE_QUESTION_MS,
@@ -333,5 +334,27 @@ describe('reference group rules', () => {
     expect(publicParty(state, 'p0').question!.quiz.explanation).toBe(
       'The answer is a, because the article says so.',
     );
+  });
+});
+
+describe('battleCoins', () => {
+  const attack = [{}];
+  it('pays 50 to the winner and 10 to the loser of a played-out battle', () => {
+    const state = { winnerId: 'a', reason: 'ko' as const, history: attack };
+    expect(battleCoins(state, 'a')).toBe(50);
+    expect(battleCoins(state, 'b')).toBe(10);
+  });
+  it('pays nothing on a draw', () => {
+    expect(battleCoins({ winnerId: null, reason: 'hp', history: attack }, 'a')).toBe(0);
+  });
+  it('never pays the player who forfeits', () => {
+    const state = { winnerId: 'b', reason: 'forfeit' as const, history: attack };
+    expect(battleCoins(state, 'a')).toBe(0);
+    expect(battleCoins(state, 'b')).toBe(50);
+  });
+  it('pays no one for a forfeit before the first attack', () => {
+    const state = { winnerId: 'b', reason: 'forfeit' as const, history: [] };
+    expect(battleCoins(state, 'a')).toBe(0);
+    expect(battleCoins(state, 'b')).toBe(0);
   });
 });

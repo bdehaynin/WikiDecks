@@ -1,0 +1,106 @@
+/**
+ * lib/server/shared-rate-limit.ts
+ * ---------------------------------------------------------------------------
+ * Rate limits that hold across server instances.
+ *
+ * `SlidingWindowLimiter` (lib/rate-limit.ts) keeps its log in process memory,
+ * so on Vercel every instance has its own budget. `SharedRateLimiter` keeps
+ * that limiter as a free first check, then records each allowed attempt in
+ * Postgres (`rate_limit_hits`) and counts the window there.
+ *
+ * - **One round trip:** counting and recording are one statement. Two
+ *   requests racing for the last slot can both pass, so a burst may overshoot
+ *   by the number of concurrent requests; that is fine for abuse guards.
+ * - **Fails open:** if the shared check errors, the per-instance limit still
+ *   applies and the error is logged once. A limiter outage must never lock
+ *   people out of signing in.
+ * - **No personal data:** buckets are a SHA-256 of the limiter name and key,
+ *   so emails and IPs never land in the table.
+ */
+
+import { createHash } from 'node:crypto';
+
+import { prisma } from '@/lib/prisma';
+import { SlidingWindowLimiter, type RateLimitDecision } from '@/lib/rate-limit';
+
+/** Rows older than this are pruned; it exceeds every window in use. */
+const RETENTION_MS = 60 * 60 * 1000;
+/** Share of checks that also prune expired rows. */
+const PRUNE_PROBABILITY = 0.02;
+
+export interface RateLimitStore {
+  /** Counts `bucket`'s attempts in the window and records this one if allowed. */
+  hit(bucket: string, limit: number, windowMs: number, now: Date): Promise<RateLimitDecision>;
+}
+
+export const postgresRateLimitStore: RateLimitStore = {
+  async hit(bucket, limit, windowMs, now) {
+    const cutoff = new Date(now.getTime() - windowMs);
+    const [row] = await prisma.$queryRaw<Array<{ hits: number; oldest: Date | null }>>`
+      WITH recent AS (
+        SELECT count(*)::int AS hits, min("at") AS oldest
+        FROM "rate_limit_hits"
+        WHERE "bucket" = ${bucket} AND "at" > ${cutoff}
+      ), recorded AS (
+        INSERT INTO "rate_limit_hits" ("bucket", "at")
+        SELECT ${bucket}, ${now} FROM recent WHERE hits < ${limit}
+        RETURNING 1
+      )
+      SELECT hits, oldest FROM recent
+    `;
+    if (Math.random() < PRUNE_PROBABILITY) {
+      await prisma.$executeRaw`
+        DELETE FROM "rate_limit_hits" WHERE "at" < ${new Date(now.getTime() - RETENTION_MS)}
+      `;
+    }
+    const hits = Number(row?.hits ?? 0);
+    if (hits < limit) return { allowed: true, retryAfterSeconds: 0 };
+    const oldest = row?.oldest ? new Date(row.oldest).getTime() : now.getTime();
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((oldest + windowMs - now.getTime()) / 1000)),
+    };
+  },
+};
+
+let warnedUnavailable = false;
+
+export class SharedRateLimiter {
+  private readonly local: SlidingWindowLimiter;
+
+  constructor(
+    private readonly name: string,
+    private readonly limit: number,
+    private readonly windowMs: number,
+    private readonly store: RateLimitStore = postgresRateLimitStore,
+  ) {
+    this.local = new SlidingWindowLimiter(limit, windowMs);
+  }
+
+  async attempt(key: string, nowMs: number = Date.now()): Promise<RateLimitDecision> {
+    const local = this.local.attempt(key, nowMs);
+    if (!local.allowed) return local;
+    const bucket = createHash('sha256').update(`${this.name}\u0000${key}`).digest('hex');
+    try {
+      return await this.store.hit(bucket, this.limit, this.windowMs, new Date(nowMs));
+    } catch (error) {
+      if (!warnedUnavailable) {
+        warnedUnavailable = true;
+        console.error('[rate-limit] shared store unavailable; using per-instance limits', error);
+      }
+      return local;
+    }
+  }
+}
+
+/** Registration abuse guard: 10 accounts per 10 minutes per IP. */
+export const registerLimiter = new SharedRateLimiter('register', 10, 10 * 60 * 1000);
+
+/**
+ * Credential-stuffing guards for sign-in: 20 attempts per 10 minutes per
+ * IP (roomy enough for shared NAT, tight enough to blunt spraying) plus 10
+ * attempts per 15 minutes per email (blunts targeted guessing even when the
+ * attacker rotates addresses). Either ceiling denies the attempt.
+ */
+export const loginIpLimiter = new SharedRateLimiter('login-ip', 20, 10 * 60 * 1000);
+export const loginEmailLimiter = new SharedRateLimiter('login-email', 10, 15 * 60 * 1000);

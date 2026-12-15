@@ -132,6 +132,24 @@ describe('generateClaimedTrivia', () => {
     expect(errors).toHaveBeenCalledTimes(2);
     errors.mockRestore();
   });
+  it('parks a card the model answers unusably instead of retrying it in 15 minutes', async () => {
+    vi.mocked(prisma.card.findMany).mockResolvedValue([row('a')] as never);
+    vi.mocked(getArticlePlainText).mockResolvedValue(body(3_000));
+    vi.mocked(generateTriviaForCard).mockResolvedValue({
+      status: 'error',
+      error: 'Model stopped early (refusal)',
+      invalidOutput: true,
+    });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const before = Date.now();
+    await generateClaimedTrivia(['a'], { generate: vi.fn() });
+    const parked = vi.mocked(prisma.card.update).mock.calls[0]![0];
+    expect(parked.where).toEqual({ id: 'a' });
+    const wait = (parked.data.triviaRequestedAt as Date).getTime() - before;
+    expect(wait).toBeGreaterThanOrEqual(TRIVIA_SHORT_RETRY_MS);
+    expect(wait).toBeLessThan(TRIVIA_NO_SOURCE_RETRY_MS);
+    errors.mockRestore();
+  });
   it('spaces the next top-up by how full the pool ended', async () => {
     vi.mocked(prisma.card.findMany).mockResolvedValue([
       row('full'),

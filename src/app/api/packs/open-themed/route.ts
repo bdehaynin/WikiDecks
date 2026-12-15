@@ -29,6 +29,8 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
+import { timedRoute } from '@/lib/server/request-timing';
+
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
@@ -119,7 +121,7 @@ function themedSampler(theme: ThemedPack, seed: string) {
   };
 }
 
-export async function POST(request: Request) {
+export const POST = timedRoute('pack.open-themed', async (request, timer) => {
   const userId = await getCurrentUserId();
   if (!userId) {
     return fail('You must be signed in to open a themed pack.', 401);
@@ -144,6 +146,7 @@ export async function POST(request: Request) {
     ip: clientIpFromHeaders(request.headers),
   });
   if (!guard.allowed) return fail(guard.message, guard.status, { code: guard.code });
+  timer.mark('guard');
 
   const seed = randomUUID();
 
@@ -211,6 +214,7 @@ export async function POST(request: Request) {
     const tiers = drawn.map((card) => card.rarity);
     const ordered = finalizePackLineup(drawn, tiers, random);
 
+    timer.mark('draw');
     const result = await commitThemedPurchase(userId, theme, seed, ordered.cards, ordered.variants);
     if (result.kind === 'insufficient') {
       return fail('You do not have enough WikiCoins for that pack.', 402, { required: theme.cost });
@@ -243,7 +247,7 @@ export async function POST(request: Request) {
     console.error('[packs/open-themed] failed:', error);
     return fail('Could not open the themed pack.', 500);
   }
-}
+});
 
 /**
  * The same opening, delivered card by card in reveal order.

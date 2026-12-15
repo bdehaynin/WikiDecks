@@ -18,7 +18,11 @@ import {
 } from './auth';
 
 vi.mock('@/lib/prisma', () => ({
-  prisma: { user: { findUnique: vi.fn(), create: vi.fn() } },
+  prisma: {
+    user: { findUnique: vi.fn(), create: vi.fn() },
+    $queryRaw: vi.fn().mockResolvedValue([{ hits: 0, oldest: null }]),
+    $executeRaw: vi.fn(),
+  },
 }));
 
 import { prisma } from '@/lib/prisma';
@@ -103,20 +107,20 @@ describe('ipFromSignInRequest', () => {
 });
 
 describe('loginAttemptAllowed', () => {
-  it('caps one email after ten attempts', () => {
+  it('caps one email after ten attempts', async () => {
     const email = `throttle-target-${Date.now()}@example.com`;
     for (let i = 0; i < 10; i += 1) {
-      expect(loginAttemptAllowed(`10.0.0.${i}`, email)).toBe(true);
+      expect(await loginAttemptAllowed(`10.0.0.${i}`, email)).toBe(true);
     }
-    expect(loginAttemptAllowed('10.9.9.9', email)).toBe(false);
+    expect(await loginAttemptAllowed('10.9.9.9', email)).toBe(false);
   });
 
-  it('caps one IP after twenty attempts across emails', () => {
+  it('caps one IP after twenty attempts across emails', async () => {
     const ip = `192.0.2.${(Number(Date.now() % 200) + 1).toString()}`;
     for (let i = 0; i < 20; i += 1) {
-      expect(loginAttemptAllowed(ip, `spray-${Date.now()}-${i}@example.com`)).toBe(true);
+      expect(await loginAttemptAllowed(ip, `spray-${Date.now()}-${i}@example.com`)).toBe(true);
     }
-    expect(loginAttemptAllowed(ip, `spray-${Date.now()}-last@example.com`)).toBe(false);
+    expect(await loginAttemptAllowed(ip, `spray-${Date.now()}-last@example.com`)).toBe(false);
   });
 });
 

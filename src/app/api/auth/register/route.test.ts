@@ -16,7 +16,11 @@ import { prisma } from '@/lib/prisma';
 import { POST } from './route';
 
 vi.mock('@/lib/prisma', () => ({
-  prisma: { user: { findFirst: vi.fn(), create: vi.fn() } },
+  prisma: {
+    user: { findFirst: vi.fn(), create: vi.fn() },
+    $queryRaw: vi.fn().mockResolvedValue([{ hits: 0, oldest: null }]),
+    $executeRaw: vi.fn(),
+  },
 }));
 
 const mockedFind = vi.mocked(prisma.user.findFirst);
