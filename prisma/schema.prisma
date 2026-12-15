@@ -294,6 +294,7 @@ model Card {
   wantedBy        GuildWishlist[]
   profileWantedBy ProfileWishlist[]
   purchases       PackPurchaseCard[]
+  rotatingThemes  RotatingThemeCard[]
   sales           MarketSale[]
   avatarUsers     User[]             @relation("UserAvatarCard")
   firstPulledBy   User?              @relation("CardFirstPuller", fields: [firstPulledByUserId], references: [id], onDelete: SetNull)
@@ -381,6 +382,29 @@ model ThemedPackPrimarySourceCount {
 
   @@id([version, snapshotId, packSlug, rarity])
   @@map("themed_pack_primary_source_counts")
+}
+
+/// Cards of a weekly rotating theme (see src/lib/packs/rotation.ts), rebuilt
+/// from category-name patterns by `rebuild_rotating_theme_cards`.
+model RotatingThemeCard {
+  themeSlug String @map("theme_slug")
+  cardId    String @map("card_id")
+
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@id([themeSlug, cardId])
+  @@index([cardId])
+  @@map("rotating_theme_cards")
+}
+
+/// When each rotating theme's card list was last rebuilt, and from which rules.
+model RotatingThemeBuild {
+  themeSlug String   @id @map("theme_slug")
+  ruleHash  String   @map("rule_hash")
+  cardCount Int      @map("card_count")
+  builtAt   DateTime @default(now()) @map("built_at")
+
+  @@map("rotating_theme_builds")
 }
 
 enum TriviaDifficulty {

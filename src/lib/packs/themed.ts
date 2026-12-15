@@ -22,8 +22,17 @@ export interface ThemedPack {
   cost: number;
   /** Cards dealt per pack. */
   cardCount: number;
-  /** Kept for existing panel callers; all themed packs are permanent now. */
-  kind: 'core';
+  /**
+   * `core`: the eight broad permanent themes (no longer on sale).
+   * `rotating`: a narrow weekly theme from `rotation.ts`.
+   */
+  kind: 'core' | 'rotating';
+  /** Rotating themes only: every pack holds at least one card of this tier or better. */
+  guarantee?: RarityTier;
+  /** Rotating themes only: the newest theme of the week, sold as the featured pack. */
+  featured?: boolean;
+  /** Rotating themes only: when the theme leaves the shop (ISO date). */
+  endsAt?: string;
 }
 
 /** Cards dealt per themed pack. */
@@ -130,7 +139,14 @@ export const CORE_THEMED_PACKS: readonly ThemedPack[] = [
   ),
 ];
 
-/** Compatibility export; rotating featured packs have been retired. */
+/**
+ * The broad permanent themes are retired from the shop: the Standard Booster
+ * is the only permanent pack, next to the weekly rotating themes
+ * (`rotation.ts`). Kept as a switch so the old opening path stays tested.
+ */
+export const CORE_THEMED_PACKS_ON_SALE = false;
+
+/** Compatibility export; the rotating themes live in `rotation.ts`. */
 export const FEATURED_THEMED_PACKS: readonly ThemedPack[] = [];
 
 export const THEMED_PACKS: readonly ThemedPack[] = CORE_THEMED_PACKS;

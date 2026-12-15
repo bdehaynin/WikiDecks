@@ -631,6 +631,41 @@ export function openThemedPack(
   });
 }
 
+/** A weekly themed booster on sale, as `GET /api/packs/rotation` describes it. */
+export interface RotatingThemeInfo {
+  slug: string;
+  name: string;
+  blurb: string;
+  cost: number;
+  cardCount: number;
+  guarantee: RarityTier;
+  featured: boolean;
+  startsAt: string;
+  endsAt: string;
+  totalCards: number;
+  counts: Partial<Record<RarityTier, number>>;
+  /** Per-card rates the theme really deals, in percent. */
+  rates: Record<RarityTier, number>;
+  headline: {
+    id: string;
+    wikiTitle: string;
+    displayTitle: string;
+    rarity: RarityTier;
+    imageUrl: string | null;
+  } | null;
+}
+
+export interface RotationInfo {
+  themes: RotatingThemeInfo[];
+  next: { slug: string; name: string; startsAt: string } | null;
+  pityPacks: number;
+}
+
+/** The weekly themed boosters on sale now, with their real rates and headline cards. */
+export function fetchRotation(): Promise<RotationInfo> {
+  return request<RotationInfo>('/api/packs/rotation');
+}
+
 /** Called as a pack that is still being built reports its progress, in this order. */
 export interface PackProgressHandlers {
   /** Every slot's rarity and variant, in reveal order, before any card. */
@@ -687,6 +722,8 @@ export async function openThemedPackProgressive(
   theme: string,
   turnstileToken: string | null | undefined,
   handlers: PackProgressHandlers,
+  /** Price the shop showed: a weekly theme whose price changed since is refused, not charged. */
+  expectedCost?: number,
 ): Promise<ThemedPackResult> {
   let response: Response;
   try {
@@ -697,7 +734,11 @@ export async function openThemedPackProgressive(
         'Content-Type': 'application/json',
         Accept: 'application/x-ndjson, application/json',
       },
-      body: JSON.stringify({ theme, ...(turnstileToken ? { turnstileToken } : {}) }),
+      body: JSON.stringify({
+        theme,
+        ...(turnstileToken ? { turnstileToken } : {}),
+        ...(expectedCost !== undefined ? { expectedCost } : {}),
+      }),
     });
   } catch {
     throw new ApiError(0, 'Could not reach the server. Check your connection and try again.', null);

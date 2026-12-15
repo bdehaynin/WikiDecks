@@ -64,6 +64,11 @@ vi.mock('@/lib/server/wiki-card-resolver', () => ({
   },
 }));
 vi.mock('@/lib/server/pack-resolver', () => ({ toPackDisplayCard: mocks.toPackDisplayCard }));
+// These tests cover the broad permanent themes' opening path, which the shop has retired.
+vi.mock('@/lib/packs/themed', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/packs/themed')>()),
+  CORE_THEMED_PACKS_ON_SALE: true,
+}));
 
 import { POST } from './route';
 
