@@ -7,9 +7,14 @@
  *
  * ## Rules (do not loosen without the owner's say-so)
  *
- * - Generous, never competing. A bot never bids. It only buys a player's lot
- *   at the close, when no player bid on it, so no player ever pays more
- *   because of a bot. It pays at least the seller's reserve.
+ * - Generous, never competing with players. On a player's lot a bot never
+ *   bids: it only buys it at the close, when no player bid on it, paying at
+ *   least the seller's reserve. Bots do bid on other bots' lots, so the
+ *   market is lively, but only on lots no player has bid on, and never above
+ *   the fair price, so a player who wants a bot's card never pays more than
+ *   about the fair price because of bots.
+ * - Labelled: every bot name ends in "_PNJ" (French for NPC), and players
+ *   cannot take a name with that ending (`lib/username.ts`).
  * - Fair sellers. Bots list cards from their own collection at the fair
  *   price table below, a little under it to open.
  * - Out of every ranking: the Hall of Fame, guild boards and weekly boards
@@ -25,14 +30,18 @@
  */
 
 import type { RarityTier } from '@/lib/scoring';
+import { BOT_NAME_LABEL } from '@/lib/username';
 
 /** Bots exist only while this is "1" (set per environment). */
 export function botsEnabledFlag(value: string | undefined): boolean {
   return value === '1';
 }
 
-/** Usernames follow the player rules (letters, digits, `_`), no label. */
-export const BOT_ROSTER: readonly string[] = [
+/** Every bot name carries this ending, so players can always tell them apart. */
+export const BOT_NAME_SUFFIX = `_${BOT_NAME_LABEL}`;
+
+/** The first bots, kept by name (they existed before the label). */
+const FIRST_BOTS = [
   'Marginalia',
   'FootnoteFox',
   'IbidAndCo',
@@ -42,6 +51,25 @@ export const BOT_ROSTER: readonly string[] = [
   'SidebarSam',
   'NovaArchive',
 ];
+
+const NAME_STARTS = [
+  'Amber', 'Brisk', 'Cobalt', 'Dusty', 'Eager', 'Fable', 'Gilded', 'Hazel',
+  'Ivory', 'Jolly', 'Kindly', 'Lucky', 'Misty', 'Noble', 'Olive', 'Plucky',
+];
+const NAME_ENDS = [
+  'Atlas', 'Codex', 'Folio', 'Glossary', 'Index', 'Ledger',
+  'Margin', 'Quill', 'Scroll', 'Tome', 'Verse', 'Wren',
+];
+
+/**
+ * The full roster: the first bots, then 192 names built from the two lists
+ * above, in a fixed order, so every environment creates the same bots.
+ * Each fits the player rules (letters, digits, `_`, at most 24 characters).
+ */
+export const BOT_ROSTER: readonly string[] = [
+  ...FIRST_BOTS,
+  ...NAME_ENDS.flatMap((end) => NAME_STARTS.map((start) => `${start}${end}`)),
+].map((name) => `${name}${BOT_NAME_SUFFIX}`);
 
 /** Starter collection minted once when a bot is created. */
 export const BOT_STARTER_CARDS: Readonly<Partial<Record<RarityTier, number>>> = {
@@ -79,9 +107,38 @@ export const BOT_DAILY_BUYS_PER_SELLER = 3;
 export const BOT_COIN_FLOOR = 1_500;
 export const BOT_COIN_CEILING = 4_000;
 
-/** Live listings each bot keeps, and how long one runs. */
+/** Live listings each bot keeps, and how long one runs (a spread of hours). */
 export const BOT_MAX_LISTINGS = 2;
-export const BOT_LISTING_HOURS = 48;
+export const BOT_LISTING_MIN_HOURS = 6;
+export const BOT_LISTING_MAX_HOURS = 36;
+
+/** Hours a new bot listing runs: spread out so lots keep closing. */
+export function botListingHours(random: () => number): number {
+  return BOT_LISTING_MIN_HOURS + Math.floor(random() * (BOT_LISTING_MAX_HOURS - BOT_LISTING_MIN_HOURS + 1));
+}
+
+/**
+ * Market activity runs at most this often (on page views), and each run does
+ * a small batch, so no single request carries much work.
+ */
+export const BOT_ACTIVITY_INTERVAL_MS = 5 * 60_000;
+/** Bots created per run until the roster is complete. */
+export const BOT_CREATE_BATCH = 20;
+/** New bot listings per run. */
+export const BOT_LISTINGS_PER_RUN = 12;
+/** Bot bids on other bots' lots per run. */
+export const BOT_BIDS_PER_RUN = 10;
+
+/**
+ * A bot's bid on another bot's lot, or null when it passes: the lowest
+ * accepted bid plus a small random step, never above the fair price.
+ */
+export function botBidAmount(tier: RarityTier, minimum: number, random: () => number): number | null {
+  const fair = botFairPrice(tier);
+  if (!Number.isInteger(minimum) || minimum < 1 || minimum > fair) return null;
+  const step = Math.floor(random() * Math.max(1, Math.round(fair * 0.05)));
+  return Math.min(fair, minimum + step);
+}
 
 /** Share of quiz answers a bot gets right when it defends. */
 export const BOT_ACCURACY = 0.5;

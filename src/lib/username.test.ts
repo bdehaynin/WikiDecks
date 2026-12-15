@@ -7,7 +7,13 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { parseUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from './username';
+import {
+  hasBotLabel,
+  parseUsername,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+  usernameBlocked,
+} from './username';
 
 describe('parseUsername', () => {
   it('accepts trimmed names in the 3-20 window', () => {
@@ -39,5 +45,17 @@ describe('parseUsername', () => {
     expect(parseUsername('Ada Lovelace')).toEqual({ ok: false, reason: 'BAD_CHARS' });
     expect(parseUsername('ada@home')).toEqual({ ok: false, reason: 'BAD_CHARS' });
     expect(parseUsername('naïve')).toEqual({ ok: false, reason: 'BAD_CHARS' });
+  });
+});
+
+describe('bot name label', () => {
+  it('reserves names ending in PNJ for players run by the game', () => {
+    for (const name of ['Marginalia_PNJ', 'foo-pnj', 'BarPNJ', 'x_p-n_j']) {
+      expect(hasBotLabel(name)).toBe(true);
+      expect(usernameBlocked(name)).toBe(true);
+    }
+    for (const name of ['PNJfan', 'Pinja', 'Marginalia']) {
+      expect(hasBotLabel(name)).toBe(false);
+    }
   });
 });
