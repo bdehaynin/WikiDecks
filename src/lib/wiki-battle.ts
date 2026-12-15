@@ -538,14 +538,29 @@ export function advanceParty(state: PartyState, now: number): boolean {
   return changed;
 }
 
-export function publicBattle(state: BattleState) {
+/**
+ * `hideOpponentDecksFor`: during deck selection, the named viewer sees only
+ * whether the other side has locked in (`deckReady`), never which cards, so
+ * the second player cannot counter-pick the first one's deck.
+ */
+export function publicBattle(
+  state: BattleState,
+  options: { hideOpponentDecksFor?: string } = {},
+) {
   const pending = state.pending;
   const quiz = pending ? (state.quizzes[pending.cardId] ?? []) : [];
   const openedAt = pending?.openedAt ?? null;
   // Answered questions plus the open one: later questions stay on the server.
   const shown = pending ? quiz.slice(0, pending.answers.length + (openedAt ? 1 : 0)) : [];
   return {
-    players: state.players.map((p) => ({ ...p, deck: p.deck.map(publicCard) })),
+    players: state.players.map((p) => ({
+      ...p,
+      deckReady: p.deck.length > 0,
+      deck:
+        options.hideOpponentDecksFor && p.id !== options.hideOpponentDecksFor
+          ? []
+          : p.deck.map(publicCard),
+    })),
     turnUserId: state.turnUserId,
     history: state.history.map((turn) => ({ ...turn, card: publicCard(turn.card) })),
     winnerId: state.winnerId,

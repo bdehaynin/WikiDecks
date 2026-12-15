@@ -83,6 +83,9 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
   const loadingRef = useRef(false);
+  // Polls run every few seconds: report a failure once per outage, not on
+  // every tick (a flaky connection used to stack identical toasts).
+  const failingRef = useRef(false);
   const seenActionIds = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
@@ -103,8 +106,12 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       if (balanceChanged) window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
       if (saleCompleted) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
       setItems(result.notifications);
+      failingRef.current = false;
     } catch (cause) {
-      notifyRef.current(errorMessage(cause, 'Could not load notifications.'));
+      if (!failingRef.current) {
+        failingRef.current = true;
+        notifyRef.current(errorMessage(cause, 'Could not load notifications.'));
+      }
     } finally {
       loadingRef.current = false;
     }

@@ -8,7 +8,27 @@ async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, befor
     where: { status: 'ACTIVE', OR: [{ challengerId: userId }, { opponentId: userId }] },
     select: { challengerDeck: true, opponentDeck: true },
   });
-  const fielded = battles.flatMap((battle) => [...battle.challengerDeck, ...battle.opponentDeck]);
+  // Copies fielded in a Wiki Battle or a Wiki Party are locked the same way
+  // as tactical duels (see battle-copy-lock.ts), and copies pinned to the
+  // profile showcase would silently leave an empty slot if dusted.
+  const referenced = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT DISTINCT x AS "id" FROM "wiki_battles", unnest("cardIds") AS x
+    WHERE "status" IN ('deck_selection', 'active') AND "expiresAt" > CURRENT_TIMESTAMP
+      AND x IN (SELECT "id" FROM "user_cards" WHERE "userId" = ${userId})
+    UNION
+    SELECT DISTINCT x AS "id" FROM "wiki_parties", unnest("cardIds") AS x
+    WHERE "status" IN ('lobby', 'question', 'reveal') AND "expiresAt" > CURRENT_TIMESTAMP
+      AND x IN (SELECT "id" FROM "user_cards" WHERE "userId" = ${userId})
+  `);
+  const owner = await tx.user.findUnique({
+    where: { id: userId },
+    select: { showcaseCards: true },
+  });
+  const fielded = [
+    ...battles.flatMap((battle) => [...battle.challengerDeck, ...battle.opponentDeck]),
+    ...referenced.map((row) => row.id),
+    ...(owner?.showcaseCards ?? []).filter(Boolean),
+  ];
   return {
     userId,
     acquiredAt: { lte: before },

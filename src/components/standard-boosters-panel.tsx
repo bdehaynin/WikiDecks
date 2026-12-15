@@ -75,6 +75,7 @@ export function StandardBoostersPanel({
 
   const [stock, setStock] = useState<BoosterState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,11 +86,14 @@ export function StandardBoostersPanel({
 
   const load = useCallback(async () => {
     lastLoadRef.current = Date.now();
+    setLoadFailed(false);
     try {
       setStock(await getBoosters());
     } catch {
-      // Offline or signed out: the paid panels below still work.
+      // Offline or signed out: the paid panels below still work, and the
+      // panel offers a retry instead of "Checking…" forever.
       setStock(null);
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -133,6 +137,9 @@ export function StandardBoostersPanel({
       setStock({
         boosters: result.boosters,
         cap: stock?.cap ?? 10,
+        // Keep the tier's refill rate: dropping it made PRO members see the
+        // FREE upgrade card after every opening.
+        refillMinutes: stock?.refillMinutes,
         nextRefillAt: result.nextRefillAt,
       });
       await refreshPlayer();
@@ -151,6 +158,7 @@ export function StandardBoostersPanel({
     refreshPlayer,
     notify,
     stock?.cap,
+    stock?.refillMinutes,
   ]);
 
   useEffect(() => {
@@ -201,7 +209,21 @@ export function StandardBoostersPanel({
       aria-label="Standard booster"
       className="mx-auto flex w-full max-w-md flex-col items-center gap-2"
     >
-      {isLoading || !stock ? (
+      {!isLoading && !stock && loadFailed ? (
+        <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-slate-500">
+          <p>Couldn’t check your boosters right now.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setIsLoading(true);
+              void load();
+            }}
+            className="font-semibold text-emerald-400 hover:text-emerald-300"
+          >
+            Try again
+          </button>
+        </div>
+      ) : isLoading || !stock ? (
         <p className="py-6 text-center text-sm text-slate-500" aria-busy="true">
           Checking your stockpile…
         </p>

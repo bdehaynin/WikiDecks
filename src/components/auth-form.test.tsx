@@ -23,6 +23,9 @@ describe('safeCallbackUrl', () => {
     expect(safeCallbackUrl('')).toBe('/pack');
     expect(safeCallbackUrl('https://evil.example/phish')).toBe('/pack');
     expect(safeCallbackUrl('http://evil.example/')).toBe('/pack');
+    expect(safeCallbackUrl('/\\evil.example')).toBe('/pack');
+    expect(safeCallbackUrl('/\\/evil.example')).toBe('/pack');
+    expect(safeCallbackUrl('/\tevil')).toBe('/pack');
     expect(safeCallbackUrl('//evil.example/')).toBe('/pack');
     expect(safeCallbackUrl('javascript:alert(1)')).toBe('/pack');
   });

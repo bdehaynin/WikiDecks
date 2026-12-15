@@ -35,6 +35,7 @@ import { registerLimiter } from '@/lib/server/shared-rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
 import { sendVerificationEmail } from '@/lib/server/account-emails';
+import { usernameBlocked } from '@/lib/username';
 
 export const runtime = 'nodejs';
 
@@ -123,14 +124,20 @@ export async function POST(request: Request) {
       'username',
     );
   }
+  // Same reserved names as a rename in settings (no staff impersonation).
+  if (usernameBlocked(username, process.env.USERNAME_BLOCKED_WORDS)) {
+    return fail('This username contains a word that is not allowed.', 400, 'username');
+  }
 
   const strengthError = validatePasswordStrength(password);
   if (strengthError) return fail(strengthError, 400, 'password');
 
   // Hash before touching the database: an existing account should not cost the
   // request ~100 ms of scrypt work it will not use.
+  // Case-insensitive, like the availability check and renames: "Ada" and
+  // "ada" must not be two different players.
   const existing = await prisma.user.findFirst({
-    where: { OR: [{ email }, { username }] },
+    where: { OR: [{ email }, { username: { equals: username, mode: 'insensitive' } }] },
     select: { email: true, username: true },
   });
 

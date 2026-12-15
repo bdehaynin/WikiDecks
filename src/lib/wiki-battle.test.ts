@@ -404,3 +404,31 @@ describe('learning recap', () => {
     expect(review[2]!.explanation).toContain('The summary reads');
   });
 });
+
+describe('publicBattle deck privacy', () => {
+  it('hides the other deck from a viewer during deck selection, but says it is ready', () => {
+    const card = {
+      id: 'c1',
+      copyId: 'copy-1',
+      title: 'Ada Lovelace',
+      snippet: 'secret',
+    } as unknown as BattleState['players'][number]['deck'][number];
+    const state = {
+      players: [
+        { id: 'a', username: 'A', deck: [card], hp: 1, maxHp: 1, used: [] },
+        { id: 'b', username: 'B', deck: [card], hp: 1, maxHp: 1, used: [] },
+      ],
+      turnUserId: null,
+      quizzes: {},
+      pending: null,
+      history: [],
+      winnerId: null,
+      reason: null,
+    } as unknown as BattleState;
+    const view = publicBattle(state, { hideOpponentDecksFor: 'a' });
+    expect(view.players[0]!.deck).toHaveLength(1);
+    expect(view.players[1]!.deck).toHaveLength(0);
+    expect(view.players[1]!.deckReady).toBe(true);
+    expect(publicBattle(state).players[1]!.deck).toHaveLength(1);
+  });
+});
