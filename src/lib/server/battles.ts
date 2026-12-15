@@ -515,9 +515,11 @@ function tacticalAbsentee(duel: {
 /**
  * Close an abandoned duel inside a transaction that already holds its row
  * lock. The absent player forfeits: the other player is recorded as the
- * winner, but a forfeit pays no WikiCoins and no guild points, so walking
- * away from a duel can never be used to farm rewards. Completing the duel
- * releases every fielded copy.
+ * winner. When nobody has played a card yet, or the duel never got a playable
+ * start (no turn holder, an empty deck), nobody is to blame and it ends as a
+ * draw instead. Either way an abandoned duel pays no WikiCoins and no guild
+ * points, so walking away can never be used to farm rewards. Completing the
+ * duel releases every fielded copy.
  */
 async function settleIdleForfeit(
   tx: Prisma.TransactionClient,
@@ -527,16 +529,13 @@ async function settleIdleForfeit(
     opponentId: string;
     turnUserId: string | null;
     currentAttack: unknown;
+    usedCards: string[];
+    challengerDeck: string[];
+    opponentDeck: string[];
   },
   now: Date,
 ): Promise<void> {
-  const absentee = tacticalAbsentee(duel);
-  const winnerId =
-    absentee === duel.challengerId
-      ? duel.opponentId
-      : absentee === duel.opponentId
-        ? duel.challengerId
-        : null;
+  const winnerId = tacticalIdleWinner(duel);
   await tx.tacticalDuel.update({
     where: { id: duel.id },
     data: {
@@ -547,6 +546,53 @@ async function settleIdleForfeit(
       resolvedAt: now,
     },
   });
+}
+
+/**
+ * Who wins a duel that was abandoned: the player who was not holding it up,
+ * or nobody (a draw) when no card was ever played or the duel could not
+ * properly start.
+ */
+export function tacticalIdleWinner(duel: {
+  challengerId: string;
+  opponentId: string;
+  turnUserId: string | null;
+  currentAttack: unknown;
+  usedCards: string[];
+  challengerDeck: string[];
+  opponentDeck: string[];
+}): string | null {
+  const attack = duel.currentAttack as { byUserId?: unknown } | null;
+  const attackPending = !!attack && typeof attack.byUserId === 'string';
+  const nothingPlayed = duel.usedCards.length === 0 && !attackPending;
+  const brokenStart = duel.challengerDeck.length === 0 || duel.opponentDeck.length === 0;
+  if (nothingPlayed || brokenStart) return null;
+  const absentee = tacticalAbsentee(duel);
+  return absentee === duel.challengerId
+      ? duel.opponentId
+      : absentee === duel.opponentId
+        ? duel.challengerId
+        : null;
+}
+
+/**
+ * A finished duel that did not reach a normal end (a player out of HP, or
+ * both sides having played every card) was closed for inactivity.
+ */
+export function tacticalDuelWasAbandoned(duel: {
+  status: string;
+  challengerHp: number;
+  opponentHp: number;
+  usedCards: string[];
+  challengerDeck: string[];
+  opponentDeck: string[];
+}): boolean {
+  if (duel.status !== TACTICAL_STATUS.COMPLETED) return false;
+  if (duel.usedCards.length === 0) return true;
+  if (duel.challengerHp <= 0 || duel.opponentHp <= 0) return false;
+  const challengerUsed = duel.usedCards.filter((id) => duel.challengerDeck.includes(id)).length;
+  const opponentUsed = duel.usedCards.filter((id) => duel.opponentDeck.includes(id)).length;
+  return !(challengerUsed >= 3 && opponentUsed >= 3);
 }
 
 /**
@@ -566,6 +612,9 @@ export async function forfeitIdleTacticalDuel(duelId: string): Promise<boolean> 
         opponentId: true,
         turnUserId: true,
         currentAttack: true,
+        usedCards: true,
+        challengerDeck: true,
+        opponentDeck: true,
         updatedAt: true,
       },
     });
@@ -902,6 +951,8 @@ export interface TacticalDuelView {
   openTurn: OpenTurn | null;
   turnOpen: boolean;
   resolvedAt: string | null;
+  /** Closed after a day with no move, so no WikiCoins were paid. */
+  abandoned: boolean;
 }
 
 export async function getTacticalDuel(
@@ -1019,6 +1070,7 @@ export async function getTacticalDuel(
       openTurn,
       turnOpen: attack !== null && quiz !== null,
       resolvedAt: duel.resolvedAt?.toISOString() ?? null,
+      abandoned: tacticalDuelWasAbandoned(duel),
     },
   };
 }

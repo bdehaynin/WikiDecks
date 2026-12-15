@@ -535,11 +535,17 @@ function DuelBoard({
           className="rounded-xl bg-amber-400/10 px-4 py-3 text-center text-sm text-amber-200 ring-1 ring-inset ring-amber-400/30"
         >
           <Trophy className="mr-1.5 inline h-4 w-4" aria-hidden />
-          {view.winnerId === null
-            ? 'Draw. Both players receive the draw reward.'
-            : view.winnerId === userId
-              ? 'Victory! WikiCoins earned.'
-              : 'Defeat. The other player receives the winning reward.'}
+          {view.abandoned
+            ? view.winnerId === null
+              ? 'Draw. Nobody played for a day, so the duel ended without rewards.'
+              : view.winnerId === userId
+                ? 'Victory. The other player stopped playing for a day, so the duel ended without rewards.'
+                : 'Defeat. You did not play for a day, so the duel ended without rewards.'
+            : view.winnerId === null
+              ? 'Draw. Both players receive the draw reward.'
+              : view.winnerId === userId
+                ? 'Victory! WikiCoins earned.'
+                : 'Defeat. The other player receives the winning reward.'}
         </p>
       ) : null}
 

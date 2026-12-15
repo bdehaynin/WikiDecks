@@ -42,6 +42,7 @@ import {
   getTacticalDuel,
   launchRoom,
   playTurn,
+  tacticalDuelWasAbandoned,
 } from './battles';
 import { consumeDuelAllowance } from './duels';
 import { loadTriviaQuizzes } from './trivia';
@@ -581,6 +582,70 @@ describe('abandoned tactical duels', () => {
     mock.tacticalDuel.findUnique.mockResolvedValue({ ...activeDuel(), updatedAt: new Date() });
     expect(await forfeitIdleTacticalDuel('duel')).toBe(false);
     expect(mock.tacticalDuel.update).not.toHaveBeenCalled();
+  });
+
+  it('ends as a draw when nobody has played a card yet', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      ...activeDuel(),
+      usedCards: [],
+      currentQuiz: null,
+      currentAttack: null,
+      turnUserId: 'a',
+      updatedAt: longAgo(),
+    });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(true);
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ status: 'COMPLETED', winnerId: null }),
+    });
+    expect(mock.user.update).not.toHaveBeenCalled();
+  });
+
+  it('ends as a draw when the duel could not start properly', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      ...activeDuel(),
+      usedCards: ['a1'],
+      opponentDeck: [],
+      currentQuiz: null,
+      currentAttack: null,
+      turnUserId: null,
+      updatedAt: longAgo(),
+    });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(true);
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ winnerId: null }),
+    });
+  });
+
+  it('still forfeits a defender who never answered the first attack', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      ...activeDuel(),
+      usedCards: [],
+      updatedAt: longAgo(),
+    });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(true);
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ winnerId: 'a' }),
+    });
+  });
+
+  it('tells an abandoned duel apart from a normal finish', () => {
+    const base = {
+      status: 'COMPLETED',
+      challengerHp: 50,
+      opponentHp: 40,
+      challengerDeck: ['a1', 'a2', 'a3'],
+      opponentDeck: ['b1', 'b2', 'b3'],
+    };
+    expect(tacticalDuelWasAbandoned({ ...base, usedCards: [] })).toBe(true);
+    expect(tacticalDuelWasAbandoned({ ...base, usedCards: ['a1', 'b1'] })).toBe(true);
+    expect(
+      tacticalDuelWasAbandoned({ ...base, usedCards: ['a1', 'a2', 'a3', 'b1', 'b2', 'b3'] }),
+    ).toBe(false);
+    expect(tacticalDuelWasAbandoned({ ...base, opponentHp: 0, usedCards: ['a1'] })).toBe(false);
+    expect(tacticalDuelWasAbandoned({ ...base, status: 'ACTIVE', usedCards: [] })).toBe(false);
   });
 
   it('closes an idle duel only once', async () => {
