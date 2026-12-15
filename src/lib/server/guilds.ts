@@ -255,7 +255,7 @@ export async function leaveGuild(userId: string): Promise<LeaveGuildResult> {
 
     const guild = await tx.guild.findUnique({
       where: { id: membership.guildId },
-      select: { id: true, leaderId: true },
+      select: { id: true, leaderId: true, isHouse: true },
     });
     if (!guild) {
       // Guild row vanished but the membership survived it (should be
@@ -272,8 +272,9 @@ export async function leaveGuild(userId: string): Promise<LeaveGuildResult> {
 
     const isLeader = guild.leaderId === userId || membership.role === 'LEADER';
 
-    if (others.length === 0) {
-      // Last member out: the guild goes with them (messages cascade).
+    if (others.length === 0 && !guild.isHouse) {
+      // Last member out: the guild goes with them (messages cascade). The
+      // game's starter guild stays open for the next newcomer.
       await tx.guild.delete({ where: { id: guild.id } });
       return { kind: 'ok', guildDeleted: true, newLeaderId: null } as const;
     }
@@ -306,6 +307,8 @@ export interface GuildListEntry {
   cardCount: number;
   score: number;
   createdAt: string;
+  /** Starter guild run by the game (shown with a "run by the game" label). */
+  isHouse: boolean;
 }
 
 interface RankedGuildRow {
@@ -317,6 +320,7 @@ interface RankedGuildRow {
   monthlyPoints: number;
   coinsVault: number;
   maxMembers: number;
+  isHouse: boolean;
   leader: string;
   memberCount: bigint;
   cardCount: bigint;
@@ -325,7 +329,11 @@ interface RankedGuildRow {
 }
 
 /** Aggregate guild scores in Postgres so global rankings do not depend on a recent-guild window. */
-async function queryRankedGuilds(search: string, take: number): Promise<RankedGuildRow[]> {
+async function queryRankedGuilds(
+  search: string,
+  take: number,
+  includeStarter: boolean,
+): Promise<RankedGuildRow[]> {
   const week = guildWeek();
   return prisma.$queryRaw<RankedGuildRow[]>`
     WITH roster AS (
@@ -344,17 +352,19 @@ async function queryRankedGuilds(search: string, take: number): Promise<RankedGu
       FROM guilds g LEFT JOIN roster r ON r."guildId" = g.id LEFT JOIN weekly w ON w."guildId" = g.id
     )
     SELECT g.id, g.name, g.tag, g.description, g."iconUrl", g."monthlyPoints", g."coinsVault",
-      g."maxMembers", leader.username AS leader, gt.member_count AS "memberCount",
+      g."maxMembers", g."isHouse", leader.username AS leader, gt.member_count AS "memberCount",
       gt.card_count AS "cardCount", gt.score, g."createdAt"
     FROM guild_totals gt JOIN guilds g ON g.id = gt.id JOIN users leader ON leader.id = g."leaderId"
     WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
+      AND (${includeStarter} OR NOT g."isHouse")
     ORDER BY gt.score DESC, g.id ASC LIMIT ${take}
   `;
 }
 
 /** Return the globally highest-ranked guilds without transferring member collections to the app. */
 export async function listGuilds(search: string): Promise<{ guilds: GuildListEntry[] }> {
-  const rows = await queryRankedGuilds(search, BROWSE_LIMIT);
+  // Browsing lists the game's starter guild too (labelled); boards do not.
+  const rows = await queryRankedGuilds(search, BROWSE_LIMIT, true);
   return {
     guilds: rows.map((row) => ({
       id: row.id,
@@ -370,6 +380,7 @@ export async function listGuilds(search: string): Promise<{ guilds: GuildListEnt
       cardCount: Number(row.cardCount),
       score: Number(row.score),
       createdAt: row.createdAt.toISOString(),
+      isHouse: row.isHouse,
     })),
   };
 }
@@ -395,6 +406,8 @@ export interface MyGuild {
   cardCount: number;
   score: number;
   roster: GuildRosterEntry[];
+  /** Starter guild run by the game. */
+  isHouse: boolean;
 }
 
 /** The caller's guild with a scored roster, or null when guildless. */
@@ -449,6 +462,7 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
       cardCount: roster.reduce((sum, entry) => sum + entry.cardCount, 0),
       score: weekly.reduce((total, w) => total + w._sum.points, 0),
       roster,
+      isHouse: guild.isHouse === true,
     },
   };
 }
@@ -461,6 +475,7 @@ export type DonateResult =
   | { kind: 'ok'; guildId: string; donated: number; coins: number; vault: number }
   | { kind: 'not_found' }
   | { kind: 'not_member' }
+  | { kind: 'starter_guild' }
   | { kind: 'bad_amount' }
   | { kind: 'insufficient' };
 
@@ -474,9 +489,11 @@ export async function donateToVault(userId: string, amount: number): Promise<Don
   return prisma.$transaction(async (tx) => {
     const membership = await tx.guildMember.findUnique({
       where: { userId },
-      select: { guildId: true },
+      select: { guildId: true, guild: { select: { isHouse: true } } },
     });
     if (!membership) return { kind: 'not_member' } as const;
+    // The game's starter guild takes no player coins: its vault has no owner.
+    if (membership.guild.isHouse) return { kind: 'starter_guild' } as const;
 
     const debited = await tx.user.updateMany({
       where: { id: userId, coins: { gte: amount } },
@@ -713,6 +730,8 @@ export interface GuildDetailView {
   monthlyPoints: number;
   coinsVault: number;
   leaderId: string;
+  /** Starter guild run by the game. */
+  isHouse: boolean;
   myRole: string | null;
   roster: Array<{
     userId: string;
@@ -751,6 +770,7 @@ export async function getGuildDetail(
       monthlyPoints: true,
       coinsVault: true,
       leaderId: true,
+      isHouse: true,
       members: {
         select: {
           userId: true,
@@ -796,6 +816,7 @@ export async function getGuildDetail(
       monthlyPoints: guild.monthlyPoints,
       coinsVault: guild.coinsVault,
       leaderId: guild.leaderId,
+      isHouse: guild.isHouse === true,
       myRole: viewerId
         ? (guild.members.find((entry) => entry.userId === viewerId)?.role ?? null)
         : null,
@@ -858,7 +879,9 @@ export async function runMonthlyReset(
       };
     }
 
+    // The game's starter guild never takes a season payout.
     const board = await tx.guild.findMany({
+      where: { isHouse: false },
       select: { id: true, name: true, monthlyPoints: true },
     });
     const payouts = monthlyPayouts(
@@ -1031,6 +1054,7 @@ async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
     FROM users u
     LEFT JOIN power p ON p."userId" = u.id
     LEFT JOIN wins w ON w."userId" = u.id
+    WHERE NOT u."isHouse"
     ORDER BY score DESC, "cardCount" DESC, u.username ASC
     LIMIT ${take}
   `;
@@ -1063,7 +1087,7 @@ export function getLeaderboard(now: number = Date.now()): Promise<Leaderboard> {
 async function computeLeaderboard(): Promise<Leaderboard> {
   const [ranked, guildRows] = await Promise.all([
     queryRankedPlayers(LEADERBOARD_SIZE),
-    queryRankedGuilds('', LEADERBOARD_SIZE),
+    queryRankedGuilds('', LEADERBOARD_SIZE, false),
   ]);
   const details = await prisma.user.findMany({
     where: { id: { in: ranked.map((row) => row.id) } },

@@ -19,6 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { HouseBadge, HouseLotRules, HouseMerchantNote } from '@/components/house-badge';
 import { useSession } from 'next-auth/react';
 import {
   ArrowLeft,
@@ -502,6 +503,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                   onRetry={() => setMarketStatsRetry((value) => value + 1)}
                 />
               ) : null}
+              <HouseMerchantNote />
               {/* ---------------------------------------------------------- Toolbar */}
               <div className="panel flex flex-wrap items-end gap-3 p-4">
                 <div className="min-w-[13rem] flex-1">
@@ -749,8 +751,11 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
           Your listing · {auction.bidsCount} bid{auction.bidsCount === 1 ? '' : 's'}
         </p>
       ) : (
-        <p className="truncate text-slate-500">
-          Sold by <span className="text-slate-300">{auction.seller.username}</span>
+        <p className="flex min-w-0 items-center gap-1.5 text-slate-500">
+          <span className="truncate">
+            Sold by <span className="text-slate-300">{auction.seller.username}</span>
+          </span>
+          {auction.seller.isHouse ? <HouseBadge /> : null}
         </p>
       )}
     </div>
@@ -1391,10 +1396,12 @@ function AuctionPage({
                 <>
                   Listed by{' '}
                   <span className="font-semibold text-emerald-300">{auction.seller.username}</span>
+                  {auction.seller.isHouse ? <HouseBadge className="ml-2 align-middle" /> : null}
                 </>
               )}
             </p>
           </div>
+          {auction.seller.isHouse ? <HouseLotRules /> : null}
 
           <div className="panel space-y-3 p-4">
             <div className="flex items-center justify-between gap-3">

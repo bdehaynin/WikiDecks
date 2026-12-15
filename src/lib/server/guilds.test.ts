@@ -216,6 +216,7 @@ describe('guild directory ranking', () => {
         monthlyPoints: 25,
         coinsVault: 100,
         maxMembers: 20,
+        isHouse: false,
         leader: 'captain',
         memberCount: 3n,
         cardCount: 125n,
@@ -240,6 +241,7 @@ describe('guild directory ranking', () => {
           cardCount: 125,
           score: 8765,
           createdAt: createdAt.toISOString(),
+          isHouse: false,
         },
       ],
     });
@@ -256,5 +258,6 @@ describe('guild directory ranking', () => {
     expect(sql).toContain('ORDER BY gt.score DESC, g.id ASC');
     expect(parameters).toContain('Old');
     expect(parameters).toContain(100);
+    expect(parameters).toContain(true);
   });
 });

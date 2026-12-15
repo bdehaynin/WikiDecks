@@ -45,6 +45,7 @@ export async function weeklyGuildBoard(tx: Prisma.TransactionClient = prisma, no
     FROM guild_activities a JOIN guilds g ON g.id = a."guildId"
     JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
     WHERE a."createdAt" >= ${week.start} AND a."createdAt" < ${week.end}
+      AND NOT g."isHouse"
     GROUP BY g.id, g.name ORDER BY score DESC, g.id ASC
   `);
   return {

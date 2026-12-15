@@ -391,7 +391,8 @@ export interface AuctionListing {
   createdAt: string;
   updatedAt?: string;
   bidsCount: number;
-  seller: { id: string; username: string };
+  /** `isHouse`: listed by Quill the Merchant, the game-run seller. */
+  seller: { id: string; username: string; isHouse?: boolean };
   isSeller: boolean;
   isHighestBidder: boolean;
   card: AuctionListingCard;
@@ -1635,6 +1636,8 @@ export interface GuildListEntry {
   cardCount: number;
   score: number;
   createdAt: string;
+  /** Starter guild run by the game. */
+  isHouse?: boolean;
 }
 
 export interface GuildRosterEntry {
@@ -1658,6 +1661,7 @@ export interface MyGuild {
   cardCount: number;
   score: number;
   roster: GuildRosterEntry[];
+  isHouse?: boolean;
 }
 
 export interface GuildChatMessage {
@@ -1755,6 +1759,7 @@ export interface GuildDetail {
   monthlyPoints: number;
   coinsVault: number;
   leaderId: string;
+  isHouse?: boolean;
   myRole: string | null;
   roster: Array<{
     userId: string;
@@ -2306,7 +2311,11 @@ export interface PlayerProfileView {
     avatar: string | null;
     /** Card photo with its saved frame (null when never set). */
     avatarCard: AvatarCardView | null;
+    /** Game-run account, not a player. */
+    isHouse?: boolean;
   };
+  /** What a game-run account does; null for players. */
+  houseNote?: string | null;
   stats: {
     cards: number;
     duelsPlayed: number;

@@ -64,6 +64,10 @@ model User {
   /// units, and `Int` keeps values trivially serialisable across the
   /// server/client boundary (unlike `Decimal`).
   guildScoringDisabled  Boolean             @default(false)
+  /// Game-run account (the house merchant, the starter-guild guides). Never a
+  /// player: no password, no sign-in, kept out of every ranking, cannot be
+  /// befriended, messaged or traded with, and never bids.
+  isHouse               Boolean             @default(false)
   coins                 Int                 @default(0)
   avatar                String?
   /// Profile picture sourced from an owned card (`Card.id`, the article —
@@ -769,6 +773,10 @@ model Guild {
   accessType    String   @default("OPEN")
   /// Roster ceiling. Fixed at 20 by the join guard, not the database.
   maxMembers    Int      @default(20)
+  /// Starter guild run by the game (led by a house account that is not a
+  /// member). Shown with a "run by the game" label, kept out of the guild
+  /// boards and season rewards, never deleted when its last member leaves.
+  isHouse       Boolean  @default(false)
   leaderId      String
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

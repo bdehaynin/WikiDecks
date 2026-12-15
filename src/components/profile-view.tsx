@@ -42,6 +42,7 @@ import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
+import { HouseBadge } from './house-badge';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
@@ -259,6 +260,14 @@ export function ProfileView({ userId }: { userId: string | null }) {
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-xl font-bold text-ink">{profile.user.username}</h2>
+            {profile.user.isHouse ? (
+              <div className="mt-1 space-y-1">
+                <HouseBadge />
+                {profile.houseNote ? (
+                  <p className="text-sm text-amber-100">{profile.houseNote}</p>
+                ) : null}
+              </div>
+            ) : null}
             {profile.user.profileTitle ? (
               <p className="mt-0.5 text-sm font-medium text-amber-300">
                 {profile.user.profileTitle}
