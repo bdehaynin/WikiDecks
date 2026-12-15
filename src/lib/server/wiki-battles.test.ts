@@ -13,6 +13,7 @@ import { prisma } from '@/lib/prisma';
 import { loadTriviaQuizzes, markTriviaSeen } from '@/lib/server/trivia';
 import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 import { applyBattleRating } from '@/lib/server/battle-ladder';
+import { recordGuildActivity } from '@/lib/server/guild-activity';
 import type * as TriviaModule from '@/lib/server/trivia';
 import type { BattleQuizQuestion } from '@/lib/battles';
 
@@ -31,6 +32,7 @@ const mockTrivia = (entries: Record<string, BattleQuizQuestion[]>) =>
     );
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/guild-activity', () => ({ recordGuildActivity: vi.fn() }));
 vi.mock('@/lib/server/trivia-on-demand', () => ({ requestTriviaFor: vi.fn() }));
 vi.mock('@/lib/server/battle-ladder', () => ({
   applyBattleRating: vi.fn(async () => ({
@@ -452,6 +454,7 @@ describe('battle persistence and permissions', () => {
     );
     await battleAction('match', 'b', { action: 'read' });
     expect(tx.user.update).not.toHaveBeenCalled();
+    expect(recordGuildActivity).not.toHaveBeenCalled();
     expect(battle.cardIds).toEqual([]);
   });
   it('pays only the winner when a battle is forfeited after an attack', async () => {
@@ -470,6 +473,10 @@ describe('battle persistence and permissions', () => {
     expect(tx.user.update.mock.calls).toEqual([
       [{ where: { id: 'b' }, select: { id: true }, data: { coins: { increment: 50 } } }],
     ]);
+    // The win also scores for the winner's guild and the weekly board, once.
+    expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
+      [tx, 'b', 'wikibattle:match', 'BATTLE', 500],
+    ]);
     // Rated once, inside the completing transaction, and stored on the battle.
     expect(applyBattleRating).toHaveBeenCalledOnce();
     expect(vi.mocked(applyBattleRating).mock.calls[0]![1]).toBe('match');
@@ -478,6 +485,7 @@ describe('battle persistence and permissions', () => {
     // Reading the finished battle returns the stored result without rating it again.
     const again = await battleAction('match', 'b', { action: 'read' });
     expect(applyBattleRating).toHaveBeenCalledOnce();
+    expect(recordGuildActivity).toHaveBeenCalledOnce();
     expect(again.rating).toMatchObject({ season: '2026-12', rated: true });
   });
   it('cancels expired matches without paying either player', async () => {
