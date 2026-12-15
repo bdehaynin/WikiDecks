@@ -14,12 +14,13 @@ import { GET } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { user: { findUnique: vi.fn(), update: vi.fn() } },
+  prisma: { user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() } },
 }));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
 const mockedFind = vi.mocked(prisma.user.findUnique);
 const mockedUpdate = vi.mocked(prisma.user.update);
+const mockedUpdateMany = vi.mocked(prisma.user.updateMany);
 
 const T0 = new Date('2026-10-12T12:00:00.000Z').getTime();
 
@@ -50,16 +51,32 @@ describe('GET /api/packs/boosters', () => {
     expect(mockedFind).not.toHaveBeenCalled();
   });
 
-  it('anchors a legacy null stamp so the timer accrues across reloads', async () => {
+  it('stocks a legacy null-stamp row to 10/10 and persists it with its anchor', async () => {
     mockedUserId.mockResolvedValue('u-1');
     mockedFind.mockResolvedValue(holder({ freeBoosters: 0, lastPackRefillAt: null }) as never);
-    mockedUpdate.mockResolvedValue({} as never);
+    mockedUpdateMany.mockResolvedValue({ count: 1 } as never);
     const res = await GET();
     expect(res.status).toBe(200);
     const body = (await res.json()) as { boosters: number; cap: number };
-    expect(body.boosters).toBe(0);
+    expect(body.boosters).toBe(10);
     expect(body.cap).toBe(10);
-    // The reconciled anchor is persisted: the next read measures from it.
+    // Count and anchor are persisted together, only while the stamp is still null.
+    expect(mockedUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'u-1', lastPackRefillAt: null },
+      data: { freeBoosters: 10, lastPackRefillAt: new Date(T0) },
+    });
+    expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+
+  it('anchors an unusable future stamp without touching the count', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedFind.mockResolvedValue(
+      holder({ freeBoosters: 3, lastPackRefillAt: new Date(T0 + 60 * 60_000) }) as never,
+    );
+    mockedUpdate.mockResolvedValue({} as never);
+    const res = await GET();
+    const body = (await res.json()) as { boosters: number };
+    expect(body.boosters).toBe(3);
     expect(mockedUpdate).toHaveBeenCalledWith({
       where: { id: 'u-1' },
       data: { lastPackRefillAt: new Date(T0) },
@@ -81,7 +98,7 @@ describe('GET /api/packs/boosters', () => {
   it('reads through even when the anchor repair fails', async () => {
     mockedUserId.mockResolvedValue('u-1');
     mockedFind.mockResolvedValue(holder() as never);
-    mockedUpdate.mockRejectedValue(new Error('db down'));
+    mockedUpdateMany.mockRejectedValue(new Error('db down'));
     const res = await GET();
     expect(res.status).toBe(200);
   });
