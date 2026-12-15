@@ -391,7 +391,7 @@ export interface AuctionListing {
   createdAt: string;
   updatedAt?: string;
   bidsCount: number;
-  /** `isHouse`: listed by Quill the Merchant, the game-run seller. */
+  /** `isHouse`: listed by a game-run account (none sell today). */
   seller: { id: string; username: string; isHouse?: boolean };
   isSeller: boolean;
   isHighestBidder: boolean;
