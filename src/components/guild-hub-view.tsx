@@ -18,7 +18,7 @@ import {
   type MyGuild,
   type PurchasedCard,
 } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -220,7 +220,7 @@ export function GuildHubDashboard({
           {guild.description || 'Collect cards, share with guildmates, and compete each week.'}
         </p>
         <p className="text-xs text-slate-500">
-          {guild.memberCount} members · {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
+          {formatCount(guild.memberCount, 'member')} · {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
         {guild.isHouse ? (
           <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-100">
