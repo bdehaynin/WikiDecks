@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceParty,
+  articleFactUrl,
   articleQuiz,
   battleCoins,
   clozeSentences,
@@ -13,6 +14,7 @@ import {
   publicBattle,
   publicParty,
   resolveDefense,
+  TIMED_OUT,
   QUESTION_MS,
   REVEAL_MS,
   type BattleCard,
@@ -356,5 +358,49 @@ describe('battleCoins', () => {
     const state = { winnerId: 'b', reason: 'forfeit' as const, history: [] };
     expect(battleCoins(state, 'a')).toBe(0);
     expect(battleCoins(state, 'b')).toBe(0);
+  });
+});
+
+describe('learning recap', () => {
+  it('links to the article with the answer as a text fragment', () => {
+    expect(articleFactUrl({ title: 'Earth' }, 'third planet')).toBe(
+      'https://en.wikipedia.org/wiki/Earth#:~:text=third%20planet',
+    );
+    expect(
+      articleFactUrl({ title: 'Jay-Z (rapper)', wikiTitle: 'Jay-Z' }, 'Roc-A-Fella, Inc. & co'),
+    ).toBe('https://en.wikipedia.org/wiki/Jay-Z#:~:text=Roc%2DA%2DFella%2C%20Inc.%20%26%20co');
+    expect(articleFactUrl({ title: 'New York City' }, '  ')).toBe(
+      'https://en.wikipedia.org/wiki/New_York_City',
+    );
+  });
+
+  it('explains a fill-in-the-blank question with its full sentence', () => {
+    const [question] = articleQuiz(card, () => 0.5);
+    expect(question!.explanation).toMatch(/^The summary reads: “.+”$/);
+    expect(question!.explanation).toContain(question!.options[question!.answerIndex]);
+  });
+
+  it('keeps each answered question in the turn history', () => {
+    const state = battle();
+    const quiz = state.quizzes.c1!;
+    state.pending!.answers = quiz.map((q, i) => ({
+      questionId: q.id,
+      submitted: i === 0 ? TIMED_OUT : i === 1 ? (q.answerIndex + 1) % 4 : q.answerIndex,
+      correctOption: q.answerIndex,
+    }));
+    resolveDefense(state);
+    const review = state.history[0]!.review!;
+    expect(review).toHaveLength(quiz.length);
+    expect(review[0]).toMatchObject({
+      chosen: null,
+      correct: false,
+      answer: quiz[0]!.options[quiz[0]!.answerIndex],
+    });
+    expect(review[1]).toMatchObject({
+      correct: false,
+      chosen: quiz[1]!.options[(quiz[1]!.answerIndex + 1) % 4],
+    });
+    expect(review[2]).toMatchObject({ correct: true, prompt: quiz[2]!.prompt });
+    expect(review[2]!.explanation).toContain('The summary reads');
   });
 });

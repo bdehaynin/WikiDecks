@@ -40,6 +40,7 @@ import {
   ArrowRight,
   Loader2,
   Recycle,
+  Share2,
   Shield,
   Swords,
   Store,
@@ -85,7 +86,9 @@ import { cardSummary } from '@/lib/card-summary';
 import { useTagColors } from '../tag-color-provider';
 import { tagColor, tagColorStyle } from '@/lib/tag-colors';
 import { formatNumber } from '@/lib/format';
+import { PriceHistoryChart } from '@/components/cards/price-history-chart';
 import { cn } from '@/lib/cn';
+import { buildCardShareUrl, isShareableCardId, shareLink } from '@/lib/share';
 import { TIER_LIMITS } from '@/lib/pro';
 import { MAX_TAGS_PER_CARD, TAG_MAX_LENGTH, parseTagList } from '@/lib/tags';
 
@@ -422,6 +425,16 @@ export function CardDetailsModal({
       setWishPending(false);
     }
   }
+
+  const shareCard = async () => {
+    const outcome = await shareLink({
+      title: `${card.displayTitle} · ${card.rarityLabel}`,
+      text: `${card.displayTitle}, a ${card.rarityLabel} card on WikiDecks`,
+      url: buildCardShareUrl(window.location.origin, card.id),
+    });
+    if (outcome === 'copied') tell('Link copied. Anyone with it can see this card.', 'success');
+    if (outcome === 'failed') tell('Could not share this card from this browser.', 'error');
+  };
 
   const wished = isWishlisted(wishlist, card.id);
   const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
@@ -813,15 +826,27 @@ export function CardDetailsModal({
 
                   {/* Attribution + external link */}
                   <div className="space-y-1.5 text-xs text-ink-muted">
-                    <a
-                      href={card.pageUrl || articleUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-base font-medium text-emerald-400 hover:text-emerald-300"
-                    >
-                      View article on Wikipedia
-                      <ArrowRight className="h-4 w-4" aria-hidden />
-                    </a>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <a
+                        href={card.pageUrl || articleUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-base font-medium text-emerald-400 hover:text-emerald-300"
+                      >
+                        View article on Wikipedia
+                        <ArrowRight className="h-4 w-4" aria-hidden />
+                      </a>
+                      {isShareableCardId(card.id) ? (
+                        <button
+                          type="button"
+                          onClick={() => void shareCard()}
+                          className="inline-flex items-center gap-1 text-base font-medium text-ink-secondary hover:text-ink-body"
+                        >
+                          <Share2 className="h-4 w-4" aria-hidden />
+                          Share card
+                        </button>
+                      ) : null}
+                    </div>
                     <p>{attributionText()}</p>
                     {artwork ? (
                       <div className="space-y-1">
@@ -1194,22 +1219,34 @@ function MarketPanel({
       <p className="mb-2 text-[11px] text-ink-muted">
         Range {formatWikicoins(history.stats.minSold)}–{formatWikicoins(history.stats.maxSold)}
       </p>
-      <ul className="space-y-1.5">
-        {history.points.map((point) => (
-          <li key={`${point.soldAt}-${point.price}`} className="flex items-center gap-2 text-xs">
-            <span className="w-16 shrink-0 font-mono tabular-nums text-amber-300">
-              {formatNumber(point.price)}
-            </span>
-            <span
-              className="h-2.5 rounded bg-blue-500/60"
-              style={{ width: `${Math.max(4, Math.round((point.price / max) * 100))}%` }}
-            />
-            <span className="shrink-0 text-ink-muted">
-              {new Date(point.soldAt).toLocaleDateString()}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
+        <PriceHistoryChart
+          points={history.points}
+          average={history.stats.avgSold}
+          windowDays={history.windowDays}
+        />
+      </div>
+      <details className="mt-2">
+        <summary className="cursor-pointer text-[11px] text-ink-muted">
+          All {formatNumber(history.points.length)} sales
+        </summary>
+        <ul className="mt-2 space-y-1.5">
+          {history.points.map((point) => (
+            <li key={`${point.soldAt}-${point.price}`} className="flex items-center gap-2 text-xs">
+              <span className="w-16 shrink-0 font-mono tabular-nums text-amber-300">
+                {formatNumber(point.price)}
+              </span>
+              <span
+                className="h-2.5 rounded bg-blue-500/60"
+                style={{ width: `${Math.max(4, Math.round((point.price / max) * 100))}%` }}
+              />
+              <span className="shrink-0 text-ink-muted">
+                {new Date(point.soldAt).toLocaleDateString()}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
     </div>
   );
 }
