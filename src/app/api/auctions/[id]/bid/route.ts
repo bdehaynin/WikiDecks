@@ -72,6 +72,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           return fail('That listing has no buyout price. Bid on it instead.', 409, {
             code: 'NO_BUYOUT',
           });
+        case 'bid_above_buyout':
+          return fail('Bidding has passed the instant-buy price. Bid on it instead.', 409, {
+            code: 'BID_ABOVE_BUYOUT',
+          });
         case 'insufficient':
           return fail('You do not have enough WikiCoins for the buyout price.', 402, {
             code: 'INSUFFICIENT_FUNDS',
