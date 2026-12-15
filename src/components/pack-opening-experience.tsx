@@ -351,7 +351,7 @@ export function PackOpeningExperience({
               <p
                 role="status"
                 aria-label="Legendary pull"
-                className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-400/40"
+                className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-700 ring-1 ring-inset ring-amber-400/40 dark:text-amber-300"
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden />
                 Legendary pull

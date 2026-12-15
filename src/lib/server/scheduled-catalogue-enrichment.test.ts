@@ -47,7 +47,8 @@ let bytes: number,
   incomplete: string[],
   existingTitles: string[],
   failCommit: boolean,
-  nameChunks: unknown[];
+  nameChunks: unknown[],
+  themeQueue: string[];
 const query = vi.fn();
 const end = vi.fn(async () => {});
 const client = { connect: vi.fn(async () => {}), query, end } as unknown as Client;
@@ -77,6 +78,7 @@ beforeEach(() => {
   existingTitles = [];
   failCommit = false;
   nameChunks = [];
+  themeQueue = [];
   vi.mocked(getActiveSourceIndex).mockResolvedValue({ id: snapshot } as never);
   vi.mocked(decodeBrowseChunk).mockReturnValue([
     ['001', 1, 'First', 100, 1000],
@@ -173,6 +175,10 @@ beforeEach(() => {
     if (sql.includes('RETURNING daily_attempted')) {
       daily += Number(args[1]);
       return { rows: [{ daily_attempted: daily }], rowCount: 1 };
+    }
+    if (sql.startsWith('UPDATE rotating_theme_import_queue')) {
+      const taken = themeQueue.splice(0, Number(args[0]));
+      return { rows: taken.map((wiki_title) => ({ wiki_title })), rowCount: taken.length };
     }
     if (sql.startsWith('SELECT active_snapshot_id'))
       return { rows: [{ active_snapshot_id: snapshot }], rowCount: 1 };
@@ -709,4 +715,43 @@ it('recognises concurrent write conflicts and nothing else', () => {
   expect(isConcurrentWriteConflict({ code: '57014' })).toBe(false);
   expect(isConcurrentWriteConflict(new Error('permission denied for table cards'))).toBe(false);
   expect(isConcurrentWriteConflict(null)).toBe(false);
+});
+it('imports articles queued for the rotating themes before walking the index', async () => {
+  setBackfillDone = true;
+  themeQueue = ['Sooper Yooper'];
+  const result = await run();
+  expect(profiles).toHaveBeenCalledTimes(1);
+  expect(profiles.mock.calls[0]![0]).toEqual(['Sooper Yooper']);
+  expect(result.newRows).toBe(1);
+  expect(themeQueue).toEqual([]);
+});
+it('queues the rotating themes once per run and keeps importing when that fails', async () => {
+  setBackfillDone = true;
+  const seedThemeImports = vi.fn(async () => {
+    throw new Error('permission denied for table rotating_theme_import_queue');
+  });
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 1,
+    seedThemeImports,
+  });
+  expect(seedThemeImports).toHaveBeenCalledTimes(1);
+  expect(result.newRows).toBe(1);
+  expect(result.themeImports).toBeUndefined();
+  errors.mockRestore();
+});
+it('reports what the rotating theme queue added', async () => {
+  setBackfillDone = true;
+  const queued = [{ slug: 'dinosaurs', queued: 120 }];
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 1,
+    seedThemeImports: async () => queued,
+  });
+  expect(result.themeImports).toEqual(queued);
 });

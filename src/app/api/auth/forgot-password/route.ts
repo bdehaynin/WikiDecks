@@ -13,10 +13,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { sendPasswordResetEmail } from '@/lib/server/account-emails';
-import {
-  passwordResetEmailLimiter,
-  passwordResetIpLimiter,
-} from '@/lib/server/shared-rate-limit';
+import { passwordResetEmailLimiter, passwordResetIpLimiter } from '@/lib/server/shared-rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,7 +51,10 @@ export async function POST(request: Request) {
       });
       if (user) await sendPasswordResetEmail(user, request.url);
     } catch (error) {
-      console.error('[auth/forgot-password] failed:', error instanceof Error ? error.message : error);
+      console.error(
+        '[auth/forgot-password] failed:',
+        error instanceof Error ? error.message : error,
+      );
     }
   }
 

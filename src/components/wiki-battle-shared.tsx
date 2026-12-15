@@ -166,7 +166,9 @@ export function QuizOptions({
         >
           <span className="font-mono text-xs opacity-60">{String.fromCharCode(65 + i)}</span>
           <span className="flex-1">{option}</span>
-          {counts ? <span className="font-mono text-xs">{formatCount(counts[i] ?? 0, 'vote')}</span> : null}
+          {counts ? (
+            <span className="font-mono text-xs">{formatCount(counts[i] ?? 0, 'vote')}</span>
+          ) : null}
         </button>
       ))}
     </div>

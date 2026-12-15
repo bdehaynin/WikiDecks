@@ -255,6 +255,7 @@ export async function placeBid(
   bidderId: string,
   amount: number,
   maxBid?: number,
+  options: { botOnly?: boolean } = {},
 ): Promise<PlaceBidResult> {
   try {
     return await auctionTransaction(async (tx) => {
@@ -277,6 +278,16 @@ export async function placeBid(
       if (auction.status !== 'ACTIVE') return { kind: 'not_active' } as const;
       if (isAuctionExpired(auction.expiresAt)) return { kind: 'ended' } as const;
       if (auction.sellerId === bidderId) return { kind: 'own_auction' } as const;
+      if (options.botOnly) {
+        // A bot's bid (lib/server/bots.ts): only on a lot no player has bid
+        // on. Checked here, inside the bid's own transaction, so a player's
+        // bid that lands first always stops it.
+        const playerBid = await tx.bid.findFirst({
+          where: { auctionId, bidder: { isBot: false } },
+          select: { id: true },
+        });
+        if (playerBid) return { kind: 'outpaced' } as const;
+      }
 
       const minimum = minNextBid(auction);
       if (!Number.isInteger(amount) || amount < minimum) {
@@ -545,10 +556,7 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
   }
 }
 
-async function settleOneAuctionTx(
-  auctionId: string,
-  now: Date,
-): Promise<SettledAuction | null> {
+async function settleOneAuctionTx(auctionId: string, now: Date): Promise<SettledAuction | null> {
   return auctionTransaction(async (tx): Promise<SettledAuction | null> => {
     const auction = await tx.auction.findUnique({
       where: { id: auctionId },

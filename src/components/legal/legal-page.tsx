@@ -50,8 +50,8 @@ export function LegalPage({
         >
           <p className="font-semibold text-ink">WikiDecks is a free personal project for now.</p>
           <p>
-            Real-money purchases are not open. The publisher details marked [To be completed]
-            will be filled in before any sale opens, and these pages will be updated then.
+            Real-money purchases are not open. The publisher details marked [To be completed] will
+            be filled in before any sale opens, and these pages will be updated then.
           </p>
         </aside>
       )}

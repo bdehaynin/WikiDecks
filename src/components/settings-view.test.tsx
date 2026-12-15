@@ -27,6 +27,7 @@ vi.mock('@/components/settings-account-controls', () => ({
   ContentPreferences: () => null,
   UsernameEditor: () => null,
   NotificationSettings: () => null,
+  PrivacySettings: () => null,
   AppearanceSwitch: () => null,
 }));
 vi.mock('@/lib/web-push', () => ({ detachWebPushBeforeSignOut: vi.fn() }));

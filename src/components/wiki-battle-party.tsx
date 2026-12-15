@@ -55,7 +55,9 @@ export function WikiBattleParty({ code }: { code: string }) {
         </Link>
         <header className="flex flex-wrap items-center gap-3">
           <div className="flex-1">
-            <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">Group battle</p>
+            <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
+              Group battle
+            </p>
             <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-ink">{code}</h1>
           </div>
           <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
@@ -108,7 +110,10 @@ export function WikiBattleParty({ code }: { code: string }) {
                             key={p.id}
                           >
                             {p.id === view.hostId ? (
-                              <Crown className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-label="Host" />
+                              <Crown
+                                className="h-4 w-4 text-amber-700 dark:text-amber-300"
+                                aria-label="Host"
+                              />
                             ) : null}
                             <div className="min-w-0">
                               <p className="truncate text-sm text-ink">
@@ -324,7 +329,9 @@ function PartyQuiz({
       {reveal ? (
         <p
           role="status"
-          className={view.myAnswer === correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted'}
+          className={
+            view.myAnswer === correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted'
+          }
         >
           {view.myAnswer === null
             ? 'No answer'

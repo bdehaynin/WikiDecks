@@ -57,4 +57,19 @@ describe('sharedCollectionTag', () => {
     expect(sharedCollectionTag([[]])).toBeNull();
     expect(sharedCollectionTag([[''], ['']])).toBeNull();
   });
+
+  it('skips maintenance categories nearly every article shares', () => {
+    expect(
+      sharedCollectionTag([
+        ['Articles with short description', 'Living people', 'Physics'],
+        ['Living people', 'Articles with short description', 'physics'],
+      ]),
+    ).toBe('Physics');
+    expect(
+      sharedCollectionTag([
+        ['Articles with short description', 'Living people'],
+        ['Articles with short description', 'Living people'],
+      ]),
+    ).toBeNull();
+  });
 });

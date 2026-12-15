@@ -51,6 +51,8 @@ export interface CarouselItem {
   id: string;
   name: string;
   meta: string;
+  /** Replaces the cover's edition label, e.g. for this week's featured theme. */
+  coverLabel?: string;
 }
 
 interface PackCoverStyle {
@@ -61,6 +63,11 @@ interface PackCoverStyle {
 }
 
 function coverStyle(item: CarouselItem): PackCoverStyle {
+  const style = baseCoverStyle(item);
+  return item.coverLabel ? { ...style, label: item.coverLabel } : style;
+}
+
+function baseCoverStyle(item: CarouselItem): PackCoverStyle {
   if (item.id === 'free') {
     return {
       background: 'from-emerald-300 via-teal-700 to-slate-950',
@@ -408,7 +415,14 @@ export function PackCarousel({
 
 export type PackShowcaseSelection =
   | { kind: 'free'; id: string; name: string; meta: string }
-  | { kind: 'themed'; id: string; name: string; meta: string; theme: ThemedPack }
+  | {
+      kind: 'themed';
+      id: string;
+      name: string;
+      meta: string;
+      coverLabel?: string;
+      theme: ThemedPack;
+    }
   | { kind: 'pro'; id: string; name: string; meta: string };
 
 export function buildPackShowcaseSelections(
@@ -422,6 +436,7 @@ export function buildPackShowcaseSelections(
       id: `theme:${theme.slug}`,
       name: theme.name,
       meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
+      ...(theme.featured ? { coverLabel: 'FEATURED THIS WEEK' } : {}),
       theme,
     })),
   ];
@@ -551,7 +566,10 @@ export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
             </h2>
             <p className="mt-2 text-sm text-ink-secondary">
               Open <span className="font-semibold text-ink">{confirmingPack.name}</span> for{' '}
-              <span className="font-semibold text-amber-700 dark:text-amber-300">{formatWikicoins(price)}</span>?
+              <span className="font-semibold text-amber-700 dark:text-amber-300">
+                {formatWikicoins(price)}
+              </span>
+              ?
             </p>
             <p className="mt-2 text-xs text-ink-muted">
               {sessionStatus === 'unauthenticated'

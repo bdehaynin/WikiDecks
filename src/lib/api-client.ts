@@ -484,11 +484,10 @@ export async function startCheckout(
     const version = (error.body as { version?: unknown }).version;
     const accepted = await requestSalesTermsConsent();
     if (!accepted || typeof version !== 'string') {
-      throw new ApiError(
-        428,
-        'Accept the Terms of Sale to continue to payment.',
-        { error: 'Accept the Terms of Sale to continue to payment.', code: 'TERMS_DECLINED' },
-      );
+      throw new ApiError(428, 'Accept the Terms of Sale to continue to payment.', {
+        error: 'Accept the Terms of Sale to continue to payment.',
+        code: 'TERMS_DECLINED',
+      });
     }
     await acceptSalesTerms(version);
     return attempt();
@@ -514,7 +513,10 @@ export function requestPasswordReset(email: string): Promise<{ ok: boolean }> {
 }
 
 /** Set a new password from an emailed reset link. */
-export function resetPassword(token: string, password: string): Promise<{ ok: boolean; email: string }> {
+export function resetPassword(
+  token: string,
+  password: string,
+): Promise<{ ok: boolean; email: string }> {
   return request<{ ok: boolean; email: string }>('/api/auth/reset-password', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -532,7 +534,11 @@ export function verifyEmail(token: string): Promise<{ ok: boolean; email: string
 }
 
 /** Send the signed-in player a new email confirmation link. */
-export function resendVerificationEmail(): Promise<{ ok: boolean; sent?: boolean; alreadyVerified?: boolean }> {
+export function resendVerificationEmail(): Promise<{
+  ok: boolean;
+  sent?: boolean;
+  alreadyVerified?: boolean;
+}> {
   return request<{ ok: boolean; sent?: boolean; alreadyVerified?: boolean }>(
     '/api/account/verification',
     { method: 'POST' },
@@ -631,6 +637,41 @@ export function openThemedPack(
   });
 }
 
+/** A weekly themed booster on sale, as `GET /api/packs/rotation` describes it. */
+export interface RotatingThemeInfo {
+  slug: string;
+  name: string;
+  blurb: string;
+  cost: number;
+  cardCount: number;
+  guarantee: RarityTier;
+  featured: boolean;
+  startsAt: string;
+  endsAt: string;
+  totalCards: number;
+  counts: Partial<Record<RarityTier, number>>;
+  /** Per-card rates the theme really deals, in percent. */
+  rates: Record<RarityTier, number>;
+  headline: {
+    id: string;
+    wikiTitle: string;
+    displayTitle: string;
+    rarity: RarityTier;
+    imageUrl: string | null;
+  } | null;
+}
+
+export interface RotationInfo {
+  themes: RotatingThemeInfo[];
+  next: { slug: string; name: string; startsAt: string } | null;
+  pityPacks: number;
+}
+
+/** The weekly themed boosters on sale now, with their real rates and headline cards. */
+export function fetchRotation(): Promise<RotationInfo> {
+  return request<RotationInfo>('/api/packs/rotation');
+}
+
 /** Called as a pack that is still being built reports its progress, in this order. */
 export interface PackProgressHandlers {
   /** Every slot's rarity and variant, in reveal order, before any card. */
@@ -687,6 +728,8 @@ export async function openThemedPackProgressive(
   theme: string,
   turnstileToken: string | null | undefined,
   handlers: PackProgressHandlers,
+  /** Price the shop showed: a weekly theme whose price changed since is refused, not charged. */
+  expectedCost?: number,
 ): Promise<ThemedPackResult> {
   let response: Response;
   try {
@@ -697,7 +740,11 @@ export async function openThemedPackProgressive(
         'Content-Type': 'application/json',
         Accept: 'application/x-ndjson, application/json',
       },
-      body: JSON.stringify({ theme, ...(turnstileToken ? { turnstileToken } : {}) }),
+      body: JSON.stringify({
+        theme,
+        ...(turnstileToken ? { turnstileToken } : {}),
+        ...(expectedCost !== undefined ? { expectedCost } : {}),
+      }),
     });
   } catch {
     throw new ApiError(0, 'Could not reach the server. Check your connection and try again.', null);
@@ -2239,9 +2286,11 @@ export function getThread(
 ): Promise<{ messages: DirectMessageView[]; canSend?: boolean; closedReason?: string | null }> {
   const params = new URLSearchParams({ with: userId });
   if (before) params.set('before', before);
-  return request<{ messages: DirectMessageView[]; canSend?: boolean; closedReason?: string | null }>(
-    `/api/messages?${params.toString()}`,
-  );
+  return request<{
+    messages: DirectMessageView[];
+    canSend?: boolean;
+    closedReason?: string | null;
+  }>(`/api/messages?${params.toString()}`);
 }
 
 /** Whisper to a friend (friends-only). */
@@ -2346,9 +2395,7 @@ export interface ProfileContact {
 }
 
 /** Another player's public showcase. */
-export function getPublicProfile(
-  userId: string,
-): Promise<{
+export function getPublicProfile(userId: string): Promise<{
   profile: PlayerProfileView;
   relationship?: ProfileRelationship | null;
   contact?: ProfileContact | null;
@@ -2357,9 +2404,7 @@ export function getPublicProfile(
     profile: PlayerProfileView;
     relationship?: ProfileRelationship | null;
     contact?: ProfileContact | null;
-  }>(
-    `/api/users/profile?userId=${encodeURIComponent(userId)}`,
-  );
+  }>(`/api/users/profile?userId=${encodeURIComponent(userId)}`);
 }
 
 export interface WishlistCardView {

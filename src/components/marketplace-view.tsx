@@ -247,14 +247,12 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   // Countdowns under an hour show seconds, so they must tick every second;
   // longer ones only show minutes and can refresh on the slow tick.
   const hasSecondsCountdown = useRef(false);
-  hasSecondsCountdown.current = [
-    ...auctions,
-    ...myListings,
-    ...(bids?.active ?? []),
-  ].some((item) => {
-    const left = new Date(item.expiresAt).getTime() - now;
-    return left > 0 && left < 60 * 60_000;
-  });
+  hasSecondsCountdown.current = [...auctions, ...myListings, ...(bids?.active ?? [])].some(
+    (item) => {
+      const left = new Date(item.expiresAt).getTime() - now;
+      return left > 0 && left < 60 * 60_000;
+    },
+  );
 
   useEffect(() => {
     let last = Date.now();
@@ -762,7 +760,9 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
         </div>
       </div>
       {auction.isHighestBidder ? (
-        <p className="font-medium text-emerald-700 dark:text-emerald-300">You hold the highest bid</p>
+        <p className="font-medium text-emerald-700 dark:text-emerald-300">
+          You hold the highest bid
+        </p>
       ) : auction.isSeller ? (
         <p className="truncate text-slate-500">
           Your listing · {auction.bidsCount} bid{auction.bidsCount === 1 ? '' : 's'}
@@ -1022,12 +1022,15 @@ function LiveBidsSection({
                 </div>
                 <p className="flex items-center justify-between gap-2 text-slate-500">
                   <span className="truncate">
-                    Your bid <span className="text-ink-secondary">{formatNumber(bid.myBid ?? 0)}</span>
+                    Your bid{' '}
+                    <span className="text-ink-secondary">{formatNumber(bid.myBid ?? 0)}</span>
                   </span>
                   <span
                     className={cn(
                       'shrink-0 font-semibold',
-                      bid.winning ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-300',
+                      bid.winning
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-red-600 dark:text-red-300',
                     )}
                   >
                     {bid.winning ? 'Winning' : 'Outbid'}
@@ -1343,7 +1346,8 @@ function AuctionPage({
       };
       onBid(next);
       if (result.proxyDefended) {
-        const text = 'Another player’s automatic bid is higher, so they keep the lead. None of your WikiCoins were taken.';
+        const text =
+          'Another player’s automatic bid is higher, so they keep the lead. None of your WikiCoins were taken.';
         setFeedback({ kind: 'error', text });
         notify(text);
       } else {
@@ -1409,7 +1413,9 @@ function AuctionPage({
               ) : (
                 <>
                   Listed by{' '}
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">{auction.seller.username}</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                    {auction.seller.username}
+                  </span>
                 </>
               )}
             </p>
@@ -1435,7 +1441,7 @@ function AuctionPage({
               </span>
             </div>
             {auction.isHighestBidder ? (
-              <p className="rounded-lg bg-emerald-500/10 px-3 py-1.5 text-center text-xs font-medium text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+              <p className="rounded-lg bg-emerald-500/10 px-3 py-1.5 text-center text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
                 You hold the highest bid
               </p>
             ) : null}
@@ -1584,7 +1590,10 @@ function AuctionPage({
         />
       ) : (
         <p className="rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-          <Link href="/pro" className="font-medium text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200">
+          <Link
+            href="/pro"
+            className="font-medium text-amber-700 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200"
+          >
             PRO members
           </Link>{' '}
           see this card&apos;s completed sale prices here before bidding.

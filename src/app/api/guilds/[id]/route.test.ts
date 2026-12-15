@@ -33,6 +33,7 @@ const HUB = {
     coinsVault: 1200,
     leaderId: 'u-1',
     myRole: 'MEMBER',
+    isHouse: false,
     roster: [],
     wishlist: [],
   },

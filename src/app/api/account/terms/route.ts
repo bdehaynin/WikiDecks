@@ -30,7 +30,11 @@ export async function POST(request: Request) {
   }
   if (body.version !== SALES_TERMS_VERSION) {
     return NextResponse.json(
-      { error: 'The Terms of Sale changed. Reload the page and review them again.', code: 'TERMS_OUTDATED', version: SALES_TERMS_VERSION },
+      {
+        error: 'The Terms of Sale changed. Reload the page and review them again.',
+        code: 'TERMS_OUTDATED',
+        version: SALES_TERMS_VERSION,
+      },
       { status: 409 },
     );
   }

@@ -39,6 +39,11 @@ async function main() {
       ? `Time spent: choosing articles ${seconds(report.timings.selectMs)} s, Wikipedia ${seconds(report.timings.wikipediaMs)} s, saving cards ${seconds(report.timings.persistMs)} s, committing ${seconds(report.timings.commitMs)} s (fetching and saving overlap).`
       : '',
     `Pageviews taken from the index: ${report.pageviewsFromIndex ?? 0} of ${report.attempted}. Check against the API: ${report.pageviewSamples ?? 0} sampled, ${report.pageviewMismatches ?? 0} differing.`,
+    report.themeImports?.length
+      ? `Rotating themes queued: ${report.themeImports
+          .map((theme) => `${theme.slug} ${theme.skipped ?? theme.queued}`)
+          .join(', ')}.`
+      : '',
     `Cards scored with fallback quality: ${report.qualityFallbacks ?? 0}. Batches retried: ${report.batchRetries ?? 0}.`,
     `Card tables size: ${report.catalogueBytes === null ? 'not measured' : (report.catalogueBytes / 1024 ** 2).toFixed(1) + ' MiB'}.`,
     report.retryAt ? `Resume no earlier than ${report.retryAt}.` : '',

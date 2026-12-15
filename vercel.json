@@ -9,6 +9,10 @@
     {
       "path": "/api/cron/guild-weekly-reset",
       "schedule": "0 0 * * 1"
+    },
+    {
+      "path": "/api/cron/rotating-themes",
+      "schedule": "30 8 * * *"
     }
   ],
   "buildCommand": "npm run db:deploy && npm run build"

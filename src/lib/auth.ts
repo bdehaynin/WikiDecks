@@ -37,6 +37,7 @@ import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { verifyPassword } from '@/lib/auth/password';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
+import { hasBotLabel } from '@/lib/username';
 import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
 
 /**
@@ -109,9 +110,10 @@ export function sanitizeOAuthUsername(name: string | null | undefined, email: st
   const localPart = email.split('@')[0] ?? '';
   const raw = (name ?? '').trim() || localPart;
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
-  if (cleaned.length >= 3) return cleaned;
+  // A name ending in "PNJ" is the label of players run by the game.
+  if (cleaned.length >= 3 && !hasBotLabel(cleaned)) return cleaned;
   const fromEmail = localPart.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
-  if (fromEmail.length >= 3) return fromEmail;
+  if (fromEmail.length >= 3 && !hasBotLabel(fromEmail)) return fromEmail;
   return 'trainer';
 }
 

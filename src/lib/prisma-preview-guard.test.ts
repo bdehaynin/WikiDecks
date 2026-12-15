@@ -63,6 +63,8 @@ describe('deployment Preview database guard', () => {
     await client.$disconnect();
     expect(adapter).toHaveBeenCalledWith({
       connectionString: 'postgresql://test:fake@ep-production.example.net/db?sslmode=verify-full',
+      // A connection that never comes fails instead of hanging the request.
+      connectionTimeoutMillis: 30_000,
     });
   });
   it('guards the Production endpoint when the source index is enabled', async () => {

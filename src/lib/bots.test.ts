@@ -2,19 +2,31 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BOT_COIN_CEILING,
+  BOT_LISTING_MAX_HOURS,
+  BOT_LISTING_MIN_HOURS,
+  BOT_NAME_SUFFIX,
+  BOT_ROSTER,
+  BOT_STARTER_CARDS,
+  BOT_VALUE_MAX_SHARE,
+  BOT_VALUE_MIN_SHARE,
   BOT_COIN_FLOOR,
   BOT_DAILY_BUY_BUDGET,
   BOT_DAILY_BUYS_PER_SELLER,
   botAnswer,
   botAttackCard,
+  botBidAmount,
+  botCardValue,
   botCoinAdjustment,
+  botStarterCards,
   botFairPrice,
   botLastCallPrice,
+  botListingHours,
   botListingPrices,
   botsEnabledFlag,
   utcDayKey,
   utcDayStart,
 } from './bots';
+import { hasBotLabel } from './username';
 
 describe('botsEnabledFlag', () => {
   it('is on only for "1"', () => {
@@ -43,7 +55,11 @@ describe('botLastCallPrice', () => {
 
   it('respects the per-seller cap and the daily budget', () => {
     expect(
-      botLastCallPrice({ ...lot, startingBid: 10, boughtFromSellerToday: BOT_DAILY_BUYS_PER_SELLER }),
+      botLastCallPrice({
+        ...lot,
+        startingBid: 10,
+        boughtFromSellerToday: BOT_DAILY_BUYS_PER_SELLER,
+      }),
     ).toBeNull();
     expect(
       botLastCallPrice({ ...lot, startingBid: 10, spentToday: BOT_DAILY_BUY_BUDGET }),
@@ -51,12 +67,28 @@ describe('botLastCallPrice', () => {
   });
 });
 
+describe('botCardValue', () => {
+  it('stays in the range for its rarity and is the same for one card', () => {
+    const fair = botFairPrice('RARE');
+    const values = new Set<number>();
+    for (let index = 0; index < 50; index += 1) {
+      const value = botCardValue('RARE', `card-${index}`);
+      expect(value).toBeGreaterThanOrEqual(Math.round(fair * BOT_VALUE_MIN_SHARE));
+      expect(value).toBeLessThanOrEqual(Math.round(fair * BOT_VALUE_MAX_SHARE));
+      values.add(value);
+    }
+    expect(values.size).toBeGreaterThan(10);
+    expect(botCardValue('RARE', 'card-7')).toBe(botCardValue('RARE', 'card-7'));
+  });
+});
+
 describe('botListingPrices', () => {
-  it('opens below fair and buys out above it', () => {
-    const fair = botFairPrice('SUPER_RARE');
-    const prices = botListingPrices('SUPER_RARE');
-    expect(prices.startingBid).toBeLessThan(fair);
-    expect(prices.buyoutPrice).toBeGreaterThan(fair);
+  it('opens below the value and buys out above it', () => {
+    for (const roll of [0, 0.5, 0.999]) {
+      const prices = botListingPrices(120, () => roll);
+      expect(prices.startingBid).toBeLessThan(120);
+      expect(prices.buyoutPrice).toBeGreaterThan(120);
+    }
   });
 });
 
@@ -103,5 +135,57 @@ describe('utc day helpers', () => {
     const now = new Date('2026-12-15T23:59:00Z');
     expect(utcDayKey(now)).toBe('2026-12-15');
     expect(utcDayStart(now).toISOString()).toBe('2026-12-15T00:00:00.000Z');
+  });
+});
+
+describe('BOT_ROSTER', () => {
+  it('has 200 unique, labelled names that follow the player rules', () => {
+    expect(BOT_ROSTER).toHaveLength(200);
+    expect(new Set(BOT_ROSTER.map((name) => name.toLowerCase())).size).toBe(200);
+    for (const name of BOT_ROSTER) {
+      expect(name).toMatch(/^[a-zA-Z0-9_-]{3,24}$/);
+      expect(name.endsWith(BOT_NAME_SUFFIX)).toBe(true);
+      expect(hasBotLabel(name)).toBe(true);
+    }
+  });
+
+  it('keeps the first bots first', () => {
+    expect(BOT_ROSTER[0]).toBe('Marginalia_PNJ');
+  });
+});
+
+describe('botBidAmount', () => {
+  it("bids at least the minimum and never above the card's value", () => {
+    for (const roll of [0, 0.5, 0.999]) {
+      const amount = botBidAmount(50, 40, () => roll);
+      expect(amount).not.toBeNull();
+      expect(amount!).toBeGreaterThanOrEqual(40);
+      expect(amount!).toBeLessThanOrEqual(50);
+    }
+  });
+
+  it("passes once the minimum is above the card's value", () => {
+    expect(botBidAmount(50, 51, () => 0)).toBeNull();
+  });
+});
+
+describe('botListingHours', () => {
+  it('stays within the spread', () => {
+    expect(botListingHours(() => 0)).toBe(BOT_LISTING_MIN_HOURS);
+    expect(botListingHours(() => 0.9999)).toBe(BOT_LISTING_MAX_HOURS);
+  });
+});
+
+describe('botStarterCards', () => {
+  it('always gives the fixed set', () => {
+    const cards = botStarterCards(() => 0.99);
+    expect(cards).toEqual(BOT_STARTER_CARDS);
+  });
+
+  it('adds one top card when the draw is lucky', () => {
+    const cards = botStarterCards(() => 0);
+    expect(cards.ULTRA_RARE).toBe(1);
+    expect(cards.LEGENDARY).toBe(1);
+    expect(cards.COMMON).toBe(BOT_STARTER_CARDS.COMMON);
   });
 });

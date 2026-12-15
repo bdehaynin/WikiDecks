@@ -300,7 +300,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       </p>
                     ) : null}
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-700 ring-1 ring-inset ring-amber-400/30 dark:text-amber-300">
                     <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                     {formatNumber(set.reward)}
                   </span>
@@ -327,7 +327,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
 
               <div className="flex flex-wrap gap-2">
                 {set.claimed ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
                     <Check className="h-3.5 w-3.5" aria-hidden />
                     Claimed
                   </span>

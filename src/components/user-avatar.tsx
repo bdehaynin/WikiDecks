@@ -91,7 +91,7 @@ export function UserAvatar({
       aria-hidden
       style={{ width: size, height: size }}
       className={cn(
-        'flex shrink-0 items-center justify-center bg-blue-600/30 font-semibold uppercase text-blue-700 dark:text-blue-200 ring-1 ring-blue-500/40',
+        'flex shrink-0 items-center justify-center bg-blue-600/30 font-semibold uppercase text-blue-700 ring-1 ring-blue-500/40 dark:text-blue-200',
         roundedClass,
         textClassName ?? 'text-xs',
         className,

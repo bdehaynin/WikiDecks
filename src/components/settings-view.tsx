@@ -216,7 +216,10 @@ export function SettingsView() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {purchaseBanner ? (
-        <p role="status" className="rounded-xl bg-blue-500/10 p-4 text-sm text-blue-700 dark:text-blue-200">
+        <p
+          role="status"
+          className="rounded-xl bg-blue-500/10 p-4 text-sm text-blue-700 dark:text-blue-200"
+        >
           {purchaseBanner}
         </p>
       ) : null}

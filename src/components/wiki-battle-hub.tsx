@@ -234,7 +234,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             <ol className="list-decimal space-y-3 pl-5 text-sm text-ink-secondary">
               <li>
                 Challenge a friend, or any player from their profile if they accept challenges.
-                After acceptance, each player locks a deck of three cards. Starting HP is the sum of their DEF.
+                After acceptance, each player locks a deck of three cards. Starting HP is the sum of
+                their DEF.
               </li>
               <li>
                 Players alternate attacks. Pick an unused card; your opponent answers two or three
@@ -261,8 +262,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               <li>
                 Quick match pairs you at once with a player run by the game. It uses one of your
                 daily challenges and pays the usual coins, but it does not count on the ladder.
-                WikiDecks includes players run by the game so there is always someone to play or
-                trade with; they never appear in rankings and never bid against you.
+                WikiDecks includes players run by the game, whose names end in _PNJ, so there is
+                always someone to play or trade with. They buy and sell among themselves, never
+                appear in rankings, never bid on a lot you bid on, and never bid above the fair
+                price.
               </li>
               <li>
                 Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.
@@ -308,7 +311,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             {!friends.length ? (
               <p className="text-sm text-ink-muted">
                 Your accepted friends appear here.{' '}
-                <Link className="text-blue-700 dark:text-blue-300 underline" href="/friends">
+                <Link className="text-blue-700 underline dark:text-blue-300" href="/friends">
                   Find friends
                 </Link>
               </p>
