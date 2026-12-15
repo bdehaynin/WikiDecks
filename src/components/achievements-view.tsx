@@ -155,7 +155,7 @@ export function AchievementsView() {
         <Trophy className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to view achievements</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Complete achievements to earn WikiCoins.
           </p>
         </div>
@@ -171,7 +171,7 @@ export function AchievementsView() {
     <div className="space-y-6">
       {claimableCount > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5">
-          <p role="status" className="text-sm text-amber-200">
+          <p role="status" className="text-sm text-amber-700 dark:text-amber-200">
             {claimableCount} reward{claimableCount === 1 ? '' : 's'} ready to claim.
           </p>
           <button
@@ -195,7 +195,7 @@ export function AchievementsView() {
         return (
           <section key={group.id} aria-label={group.label} className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">
                 {group.label}
               </h2>
               <span className="font-mono text-xs tabular-nums text-slate-500">
@@ -237,7 +237,7 @@ function AchievementCard({
             className={cn(
               'mt-0.5 rounded-lg p-1.5',
               entry.unlocked
-                ? 'bg-amber-400/15 text-amber-300'
+                ? 'bg-amber-400/15 text-amber-700 dark:text-amber-300'
                 : 'bg-surface-sunken text-slate-600',
             )}
           >
@@ -253,7 +253,7 @@ function AchievementCard({
           </div>
         </div>
         {entry.rewardWB > 0 ? (
-          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
             <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />+{formatNumber(entry.rewardWB)}
           </span>
         ) : (
@@ -294,7 +294,7 @@ function AchievementCard({
           {claiming ? 'Claiming…' : `Claim +${formatWikicoins(entry.rewardWB)}`}
         </button>
       ) : entry.claimed ? (
-        <p className="text-center text-xs font-medium text-emerald-300">Claimed</p>
+        <p className="text-center text-xs font-medium text-emerald-700 dark:text-emerald-300">Claimed</p>
       ) : null}
     </li>
   );

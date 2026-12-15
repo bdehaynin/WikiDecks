@@ -10,6 +10,8 @@ import { useToast } from '@/components/toast-provider';
 import type { BattleCard } from '@/lib/wiki-battle';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
+import { RARITY_LABELS } from '@/lib/scoring';
+import { formatCount } from '@/lib/format';
 
 export function useBattleResource<T>(
   read: () => Promise<T>,
@@ -66,7 +68,7 @@ export function BattleGate({ children }: { children: React.ReactNode }) {
   if (status !== 'authenticated')
     return (
       <div className="panel space-y-4 p-8 text-center">
-        <p className="text-slate-300">Sign in to challenge friends and join group battles.</p>
+        <p className="text-ink-secondary">Sign in to challenge friends and join group battles.</p>
         <Link href="/login?callbackUrl=/battle" className="btn-primary">
           Sign in
         </Link>
@@ -77,7 +79,7 @@ export function BattleGate({ children }: { children: React.ReactNode }) {
 
 export function LoadingBattle() {
   return (
-    <div role="status" className="panel flex items-center justify-center gap-3 p-12 text-slate-400">
+    <div role="status" className="panel flex items-center justify-center gap-3 p-12 text-ink-muted">
       <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> Loading battle…
     </div>
   );
@@ -108,18 +110,18 @@ export function BattleCardFace({
           style={{ backgroundImage: `url(${JSON.stringify(card.image)})` }}
         />
       ) : (
-        <div className="flex h-28 items-center justify-center bg-blue-500/10 text-3xl text-blue-300">
+        <div className="flex h-28 items-center justify-center bg-blue-500/10 text-3xl text-blue-700 dark:text-blue-300">
           W
         </div>
       )}
       <div className="space-y-1 p-3">
         <p className="truncate font-semibold text-ink">{card.title}</p>
-        <p className="text-[10px] uppercase tracking-widest text-slate-400">
-          {card.rarity.replaceAll('_', ' ')}
+        <p className="text-[10px] uppercase tracking-widest text-ink-muted">
+          {RARITY_LABELS[card.rarity] ?? card.rarity}
         </p>
         <div className="flex justify-between font-mono text-xs">
-          <span className="text-red-300">{card.atk.toLocaleString()} ATK</span>
-          <span className="text-blue-300">{card.def.toLocaleString()} DEF</span>
+          <span className="text-red-700 dark:text-red-300">{card.atk.toLocaleString()} ATK</span>
+          <span className="text-blue-700 dark:text-blue-300">{card.def.toLocaleString()} DEF</span>
         </div>
       </div>
     </div>
@@ -150,13 +152,13 @@ export function QuizOptions({
           disabled={disabled}
           onClick={() => onAnswer(i)}
           aria-pressed={chosen === i}
-          aria-label={`${String.fromCharCode(65 + i)}. ${option}${counts ? `, ${counts[i]} votes` : ''}`}
+          aria-label={`${String.fromCharCode(65 + i)}. ${option}${counts ? `, ${formatCount(counts[i] ?? 0, 'vote')}` : ''}`}
           className={cn(
             'flex min-h-16 items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors disabled:cursor-default',
             correct === i
-              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
+              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-800 dark:text-emerald-100'
               : correct !== undefined && chosen === i
-                ? 'border-red-400 bg-red-500/20 text-red-100'
+                ? 'border-red-400 bg-red-500/20 text-red-800 dark:text-red-100'
                 : chosen === i
                   ? 'border-blue-400 bg-blue-500/20 text-white'
                   : 'border-surface-border bg-surface-sunken text-ink-body enabled:hover:border-blue-400',
@@ -164,7 +166,7 @@ export function QuizOptions({
         >
           <span className="font-mono text-xs opacity-60">{String.fromCharCode(65 + i)}</span>
           <span className="flex-1">{option}</span>
-          {counts ? <span className="font-mono text-xs">{counts[i]} votes</span> : null}
+          {counts ? <span className="font-mono text-xs">{formatCount(counts[i] ?? 0, 'vote')}</span> : null}
         </button>
       ))}
     </div>

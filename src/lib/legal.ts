@@ -37,13 +37,14 @@ export interface SellerDetails {
 }
 
 export const SELLER: SellerDetails = {
-  legalName: null,
+  // Trade name chosen by the owner (15 Dec 2026).
+  legalName: 'WikiDecks',
   entityType: null,
   address: null,
   country: null,
   registration: null,
   vat: null,
-  contactEmail: null,
+  contactEmail: 'wikidecks.support@gmail.com',
   publicationDirector: null,
   consumerMediator: null,
 };

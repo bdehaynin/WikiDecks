@@ -19,7 +19,7 @@ export function EmailVerificationNotice({ verified }: { verified: boolean | unde
   if (verified === undefined) return null;
   if (verified) {
     return (
-      <p className="inline-flex items-center gap-1.5 text-xs text-emerald-300">
+      <p className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300">
         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
         Email confirmed: you can reset your password by email.
       </p>
@@ -46,9 +46,9 @@ export function EmailVerificationNotice({ verified }: { verified: boolean | unde
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
       <MailWarning className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span className="flex-1">
+      <span className="min-w-[12rem] flex-1">
         Confirm your email so you can recover your account if you lose your password.
       </span>
       <button
@@ -61,7 +61,7 @@ export function EmailVerificationNotice({ verified }: { verified: boolean | unde
         Send confirmation link
       </button>
       {message ? (
-        <p role="status" className="w-full text-amber-100">
+        <p role="status" className="w-full text-amber-700 dark:text-amber-100">
           {message}
         </p>
       ) : null}

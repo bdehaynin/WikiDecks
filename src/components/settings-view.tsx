@@ -48,6 +48,7 @@ import {
   UsernameEditor,
   ContentPreferences,
   NotificationSettings,
+  PrivacySettings,
   AppearanceSwitch,
 } from '@/components/settings-account-controls';
 import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
@@ -200,7 +201,7 @@ export function SettingsView() {
         <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to change settings</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Sign in to manage your settings.
           </p>
         </div>
@@ -215,7 +216,7 @@ export function SettingsView() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {purchaseBanner ? (
-        <p role="status" className="rounded-xl bg-blue-500/10 p-4 text-sm text-blue-200">
+        <p role="status" className="rounded-xl bg-blue-500/10 p-4 text-sm text-blue-700 dark:text-blue-200">
           {purchaseBanner}
         </p>
       ) : null}
@@ -283,14 +284,14 @@ export function SettingsView() {
           <Crown className="h-4 w-4 text-amber-400" aria-hidden />
           WikiDecks PRO hub
         </h2>
-        <ul className="grid gap-1.5 text-sm text-slate-300 sm:grid-cols-2">
+        <ul className="grid gap-1.5 text-sm text-ink-secondary sm:grid-cols-2">
           <li>Free pack every 3 minutes instead of 10</li>
           <li>One 15-card PRO pack every 24 hours</li>
-          <li>20 daily duels instead of 3</li>
+          <li>Send 20 battle challenges a day instead of 3 (accepting is unlimited)</li>
           <li>10 active auction listings instead of 5</li>
           <li>Full 30-day market history and price charts</li>
         </ul>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
           {currency !== 'USD' ? ' (shown in ' + currency + '; billed in USD)' : ''} · billed by
           Stripe. Cancel in the customer portal.
@@ -333,7 +334,7 @@ export function SettingsView() {
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-ink">{bundle.label}</p>
-                  <p className="font-mono text-sm tabular-nums text-amber-300">
+                  <p className="font-mono text-sm tabular-nums text-amber-700 dark:text-amber-300">
                     {formatPrice(bundle.priceCents)}
                   </p>
                 </div>
@@ -361,7 +362,7 @@ export function SettingsView() {
           <MessagesSquare className="h-4 w-4 text-green-400" aria-hidden />
           Community
         </h2>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           Join the community for game news, help and trading with other players.
         </p>
         <div className="flex flex-wrap items-center gap-2">
@@ -378,6 +379,7 @@ export function SettingsView() {
       </section>
 
       <NotificationSettings />
+      <PrivacySettings />
       <ContentPreferences />
 
       {/* ---------------------------------------------- Appearance & account */}
@@ -434,7 +436,7 @@ function DangerZone({ username }: { username: string }) {
       className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/5 p-4"
       aria-label="Danger zone"
     >
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-red-300">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-300">
         <ShieldAlert className="h-4 w-4" aria-hidden />
         Danger zone
       </h2>
@@ -445,7 +447,7 @@ function DangerZone({ username }: { username: string }) {
         </button>
       ) : (
         <div className="space-y-2">
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-ink-muted">
             This erases your collection, auctions, trades and history. Active PRO subscriptions keep
             billing - cancel in the portal first. Type your exact username (
             <span className="font-mono text-ink-body">{username}</span>) to confirm.

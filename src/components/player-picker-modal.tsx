@@ -124,7 +124,7 @@ export function PlayerPickerModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body"
+            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
@@ -184,7 +184,7 @@ export function PlayerPickerModal({
                           friend.online ? 'bg-emerald-400' : 'bg-slate-600',
                         )}
                       />
-                      <span className="shrink-0 text-xs font-medium text-emerald-300">Trade →</span>
+                      <span className="shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-300">Trade →</span>
                     </button>
                   </li>
                 ))}
@@ -238,7 +238,7 @@ function SearchResults({
                 {player.cards} card{player.cards === 1 ? '' : 's'}
               </span>
             </span>
-            <span className="shrink-0 text-xs font-medium text-emerald-300">Trade →</span>
+            <span className="shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-300">Trade →</span>
           </button>
         </li>
       ))}

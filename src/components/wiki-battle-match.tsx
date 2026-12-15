@@ -25,6 +25,7 @@ import { BattleRecap, FactExplanation } from '@/components/battle-fact';
 import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
+import { formatCount } from '@/lib/format';
 
 export function WikiBattleMatch({ id }: { id: string }) {
   const { data: session, status } = useSession();
@@ -54,11 +55,11 @@ export function WikiBattleMatch({ id }: { id: string }) {
   return (
     <BattleGate>
       <div className="space-y-5">
-        <Link href="/battle" className="text-sm text-slate-400 hover:text-ink">
+        <Link href="/battle" className="text-sm text-ink-muted hover:text-ink">
           ← Back to battles
         </Link>
         {error ? (
-          <p role="alert" className="panel p-5 text-red-300">
+          <p role="alert" className="panel p-5 text-red-600 dark:text-red-300">
             {error}{' '}
             <button type="button" onClick={() => void load()} className="underline">
               Retry
@@ -70,13 +71,13 @@ export function WikiBattleMatch({ id }: { id: string }) {
           <>
             <header className="flex items-center gap-3">
               <div className="flex-1">
-                <p className="text-xs uppercase tracking-widest text-blue-300">1v1 battle</p>
+                <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">1v1 battle</p>
                 <h1 className="mt-1 text-2xl font-bold text-ink">vs {other.username}</h1>
               </div>
               {['active', 'deck_selection'].includes(view.status) ? (
                 <button
                   type="button"
-                  className="btn-ghost text-sm text-red-300"
+                  className="btn-ghost text-sm text-red-600 dark:text-red-300"
                   onClick={() => setForfeit(true)}
                 >
                   <Flag className="h-4 w-4" aria-hidden />
@@ -86,13 +87,13 @@ export function WikiBattleMatch({ id }: { id: string }) {
             </header>
             {view.status === 'pending' ? (
               <section className="panel space-y-4 p-8 text-center">
-                <Shield className="mx-auto h-10 w-10 text-blue-300" aria-hidden />
+                <Shield className="mx-auto h-10 w-10 text-blue-700 dark:text-blue-300" aria-hidden />
                 <h2 className="text-xl font-semibold text-ink">
                   {view.players[1]!.id === userId
                     ? `${other.username} challenges you to battle!`
                     : `Challenge sent to ${other.username}`}
                 </h2>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-ink-muted">
                   Choose your three-card decks after the challenge is accepted.
                 </p>
                 {view.players[1]!.id === userId ? (
@@ -129,12 +130,12 @@ export function WikiBattleMatch({ id }: { id: string }) {
             {view.status === 'deck_selection' ? (
               <section className="panel space-y-4 p-6">
                 <h2 className="text-xl font-semibold text-ink">Select your deck</h2>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-ink-muted">
                   Choose three cards. Your starting HP is their combined DEF. Your deck cannot
                   change once locked.
                 </p>
                 {me.deck.length ? (
-                  <p role="status" className="rounded-xl bg-emerald-500/10 p-4 text-emerald-300">
+                  <p role="status" className="rounded-xl bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-300">
                     Your deck is locked. Waiting for {other.username} to choose their cards…
                   </p>
                 ) : (
@@ -169,7 +170,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       {deck.length < 3 ? (
                         <button
                           type="button"
-                          className="min-h-48 rounded-xl border border-dashed border-blue-400/40 bg-blue-500/5 text-blue-300 hover:bg-blue-500/10"
+                          className="min-h-48 rounded-xl border border-dashed border-blue-400/40 bg-blue-500/5 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10"
                           onClick={() => setPicker(true)}
                         >
                           + Choose a card ({deck.length}/3)
@@ -177,7 +178,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       ) : null}
                     </div>
                     {deckNote ? (
-                      <p role="status" className="text-sm text-amber-300">
+                      <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
                         {deckNote}
                       </p>
                     ) : null}
@@ -189,7 +190,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       }}
                     />
                     <div className="flex flex-wrap items-center gap-4">
-                      <p className="flex-1 text-sm text-slate-300">
+                      <p className="flex-1 text-sm text-ink-secondary">
                         Starting HP:{' '}
                         <strong className="text-ink">
                           {deck.reduce((sum, c) => sum + c.def, 0).toLocaleString()}
@@ -224,7 +225,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   {view.players.map((p) => (
                     <section className="panel p-4" key={p.id}>
                       <div className="mb-3 flex items-center justify-between gap-3">
-                        <span className="text-sm text-slate-300">
+                        <span className="text-sm text-ink-secondary">
                           {p.id === userId ? 'You' : p.username}
                         </span>
                         <span className="font-mono text-sm text-ink">
@@ -248,12 +249,23 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   ))}
                 </div>
                 {view.status === 'completed' ? (
-                  <section className="panel space-y-4 bg-gradient-to-b from-amber-500/10 to-transparent p-8 text-center">
-                    <Trophy className="mx-auto h-12 w-12 text-amber-300" aria-hidden />
+                  <section
+                    className={`panel space-y-4 p-8 text-center ${
+                      view.winnerId === userId
+                        ? 'bg-gradient-to-b from-amber-500/10 to-transparent'
+                        : ''
+                    }`}
+                  >
+                    {view.winnerId === userId ? (
+                      <Trophy className="mx-auto h-12 w-12 text-amber-700 dark:text-amber-300" aria-hidden />
+                    ) : (
+                      <Shield className="mx-auto h-12 w-12 text-ink-muted" aria-hidden />
+                    )}
                     <h2 className="text-3xl font-bold text-ink">
                       {view.winnerId === userId ? 'Victory!' : view.winnerId ? 'Defeat' : 'Draw'}
                     </h2>
-                    <p className="text-sm text-slate-400">
+                    <LastTurnSummary view={view} userId={userId} />
+                    <p className="text-sm text-ink-muted">
                       {view.reason === 'forfeit'
                         ? 'Battle ended by forfeit.'
                         : view.reason === 'ko'
@@ -264,17 +276,18 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       {view.players.map((p, i) => (
                         <div key={p.id} className="rounded-xl bg-surface-sunken p-4">
                           <p className="font-semibold text-ink">{p.username}</p>
-                          <p className="mt-1 text-amber-300">
+                          <p className="mt-1 text-amber-700 dark:text-amber-300">
                             +{battleCoins(view, p.id)} WikiCoins
                           </p>
                           <RatingChange result={view.rating} playerId={p.id} />
-                          <p className="mt-2 text-xs text-slate-400">
-                            {
+                          <p className="mt-2 text-xs text-ink-muted">
+                            {formatCount(
                               view.history.filter(
                                 (h) => h.defenderId === p.id && h.correct === h.total,
-                              ).length
-                            }{' '}
-                            perfect defenses · {view.headToHead[i]} head-to-head wins
+                              ).length,
+                              'perfect defense',
+                            )}{' '}
+                            · {formatCount(view.headToHead[i] ?? 0, 'head-to-head win')}
                           </p>
                         </div>
                       ))}
@@ -341,7 +354,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 {view.history.length ? (
                   <section className="panel p-5">
                     <h2 className="mb-3 font-semibold text-ink">Turn history</h2>
-                    <ol className="space-y-2 text-sm text-slate-400">
+                    <ol className="space-y-2 text-sm text-ink-muted">
                       {view.history.map((turn, i) => (
                         <li
                           key={i}
@@ -355,9 +368,13 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           <span>
                             {turn.correct}/{turn.total} defended
                           </span>
-                          <strong className="font-mono text-red-300">
-                            −{turn.damage.toLocaleString()} HP
-                          </strong>
+                          {turn.damage > 0 ? (
+                            <strong className="font-mono text-red-600 dark:text-red-300">
+                              −{turn.damage.toLocaleString()} HP
+                            </strong>
+                          ) : (
+                            <strong className="font-mono text-emerald-700 dark:text-emerald-300">No damage</strong>
+                          )}
                         </li>
                       ))}
                     </ol>
@@ -366,7 +383,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
               </>
             ) : null}
             {view.status === 'cancelled' ? (
-              <p role="status" className="panel p-8 text-center text-slate-400">
+              <p role="status" className="panel p-8 text-center text-ink-muted">
                 Battle cancelled. No winner or rewards.
               </p>
             ) : null}
@@ -392,7 +409,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
         ) : null}
         {forfeit ? (
           <ModalShell title="Forfeit this battle?" onClose={() => !busy && setForfeit(false)}>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-ink-secondary">
               {view && view.history.length > 0
                 ? `Your opponent wins and receives ${WIKI_BATTLE_WIN_COINS} WikiCoins. You receive nothing.`
                 : 'Your opponent wins. No WikiCoins are paid for a battle forfeited before the first attack.'}
@@ -480,25 +497,25 @@ function DefenseQuiz({
     <section className="panel space-y-5 p-6">
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex-1">
-          <p className="text-xs uppercase tracking-widest text-blue-300">
+          <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             {defending ? 'Your defense' : `Live: ${defender.username} is answering`}
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-ink-muted">
             Up to {card.atk.toLocaleString()} damage · {pending.total}{' '}
             {pending.total === 1 ? 'question' : 'questions'}, {limit} seconds each
           </p>
         </div>
         {question ? (
-          <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-300">
+          <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-700 dark:text-blue-300">
             Question {shown + 1}/{pending.total}
           </span>
         ) : null}
         {open ? (
           <div
             role="timer"
-            aria-label={`${seconds ?? limit} seconds remaining`}
-            className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-300' : 'bg-blue-500/10 text-blue-300'}`}
+            aria-label={`${formatCount(seconds ?? limit, 'second')} remaining`}
+            className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-600 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
           >
             {seconds ?? limit}s
           </div>
@@ -526,7 +543,7 @@ function DefenseQuiz({
         <p
           role="status"
           className={
-            answered.submitted === answered.correctOption ? 'text-emerald-300' : 'text-red-300'
+            answered.submitted === answered.correctOption ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-300'
           }
         >
           {answered.submitted === answered.correctOption
@@ -555,5 +572,25 @@ function DefenseQuiz({
         </p>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * The battle's closing defense resolves straight into the result screen, so
+ * the player never sees how that last question round went. Say it here.
+ */
+function LastTurnSummary({ view, userId }: { view: BattleView; userId: string }) {
+  if (view.reason === 'forfeit') return null;
+  const last = view.history.at(-1);
+  if (!last) return null;
+  const name = (id: string) => view.players.find((p) => p.id === id)?.username ?? 'Your opponent';
+  const attacker = last.attackerId === userId ? 'You' : name(last.attackerId);
+  const defender = last.defenderId === userId ? 'You' : name(last.defenderId);
+  const outcome = last.damage > 0 ? `${last.damage.toLocaleString()} HP lost` : 'no damage';
+  return (
+    <p className="text-sm text-ink-body">
+      Last turn: {attacker} attacked with {last.card.title}. {defender} defended {last.correct}/
+      {last.total}, {outcome}.
+    </p>
   );
 }

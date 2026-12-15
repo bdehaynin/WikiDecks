@@ -158,7 +158,7 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
                 aria-label="Pack opening security check"
                 className="panel flex w-full max-w-md flex-col items-center gap-3 p-6 text-center shadow-2xl"
               >
-                <p role="status" className="text-sm text-slate-300">
+                <p role="status" className="text-sm text-ink-secondary">
                   Quick security check after several pack openings. This only takes a few seconds.
                 </p>
                 <div

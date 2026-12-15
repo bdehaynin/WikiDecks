@@ -24,7 +24,7 @@ function Frame({ title, intro, children }: { title: string; intro?: string; chil
   return (
     <div className="panel mx-auto mt-6 w-full max-w-md p-6">
       <h1 className="text-xl font-semibold text-ink">{title}</h1>
-      {intro ? <p className="mt-1 text-sm text-slate-400">{intro}</p> : null}
+      {intro ? <p className="mt-1 text-sm text-ink-muted">{intro}</p> : null}
       <div className="mt-6 space-y-4">{children}</div>
     </div>
   );
@@ -34,7 +34,7 @@ function ErrorLine({ message }: { message: string }) {
   return (
     <p
       role="alert"
-      className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+      className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
     >
       <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
       {message}
@@ -46,7 +46,7 @@ function SuccessLine({ children }: { children: ReactNode }) {
   return (
     <p
       role="status"
-      className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200"
+      className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-200"
     >
       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <span>{children}</span>
@@ -56,7 +56,7 @@ function SuccessLine({ children }: { children: ReactNode }) {
 
 function BackToSignIn() {
   return (
-    <p className="text-center text-sm text-slate-400">
+    <p className="text-center text-sm text-ink-muted">
       <Link href="/login" className="text-blue-400 hover:text-blue-300">
         Back to sign in
       </Link>
@@ -99,7 +99,7 @@ export function ForgotPasswordForm() {
           <div>
             <label
               htmlFor="email"
-              className="mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-xs font-medium uppercase tracking-wider text-ink-muted"
             >
               Email
             </label>
@@ -156,7 +156,7 @@ export function ResetPasswordForm() {
     return (
       <Frame title="Reset your password">
         <ErrorLine message="This page needs the link from your reset email." />
-        <p className="text-center text-sm text-slate-400">
+        <p className="text-center text-sm text-ink-muted">
           <Link href="/forgot-password" className="text-blue-400 hover:text-blue-300">
             Ask for a new link
           </Link>
@@ -177,7 +177,7 @@ export function ResetPasswordForm() {
           <div>
             <label
               htmlFor="password"
-              className="mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-xs font-medium uppercase tracking-wider text-ink-muted"
             >
               New password
             </label>
@@ -195,7 +195,7 @@ export function ResetPasswordForm() {
           <div>
             <label
               htmlFor="confirm"
-              className="mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-xs font-medium uppercase tracking-wider text-ink-muted"
             >
               Repeat new password
             </label>
@@ -212,7 +212,7 @@ export function ResetPasswordForm() {
           </div>
           {error ? <ErrorLine message={error} /> : null}
           {error && /expired|invalid/i.test(error) ? (
-            <p className="text-center text-sm text-slate-400">
+            <p className="text-center text-sm text-ink-muted">
               <Link href="/forgot-password" className="text-blue-400 hover:text-blue-300">
                 Ask for a new link
               </Link>
@@ -264,7 +264,7 @@ export function VerifyEmailPanel() {
       {verifiedEmail ? (
         <>
           <SuccessLine>{verifiedEmail} is confirmed. Thank you!</SuccessLine>
-          <p className="text-center text-sm text-slate-400">
+          <p className="text-center text-sm text-ink-muted">
             <Link href="/pack" className="text-blue-400 hover:text-blue-300">
               Go to WikiDecks
             </Link>

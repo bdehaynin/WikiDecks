@@ -182,17 +182,17 @@ export function ThemedPacksPanel({
               )}
             >
               <span
-                className={cn('text-sm font-semibold', isActive ? 'text-ink' : 'text-slate-300')}
+                className={cn('text-sm font-semibold', isActive ? 'text-ink' : 'text-ink-secondary')}
               >
                 {pack.name}
               </span>
               {spotlight ? (
-                <span className="mt-1 inline-block rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                <span className="mt-1 inline-block rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-400/30">
                   Featured this week
                 </span>
               ) : null}
               <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
-              <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-300">
+              <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
                 <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                 {formatWikicoins(pack.cost)} · {pack.cardCount} cards
               </span>
@@ -203,7 +203,7 @@ export function ThemedPacksPanel({
 
       <div className="panel flex flex-wrap items-center gap-3 p-4">
         <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
-          Every card is guaranteed to belong to <span className="text-slate-300">{theme.name}</span>
+          Every card is guaranteed to belong to <span className="text-ink-secondary">{theme.name}</span>
           . Targeting costs extra - random boosters give more rarity per WikiCoin.
         </p>
         {!isSignedIn ? (
@@ -231,7 +231,7 @@ export function ThemedPacksPanel({
                 : `Open ${theme.name} (${formatNumber(theme.cost)})`}
             </button>
             {!canAfford && !isBuying ? (
-              <span className="text-xs text-amber-300">Not enough WikiCoins</span>
+              <span className="text-xs text-amber-700 dark:text-amber-300">Not enough WikiCoins</span>
             ) : null}
           </div>
         )}
@@ -240,7 +240,7 @@ export function ThemedPacksPanel({
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>

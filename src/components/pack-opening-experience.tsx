@@ -185,7 +185,10 @@ export function PackOpeningExperience({
     setDetails(null);
     setListing(null);
     setFavorites({});
-    setWebglFailed(false);
+    // `webglFailed` is deliberately NOT reset here: it describes the device,
+    // not the opening. This effect runs after the 3D child's layout effect,
+    // so resetting it would undo a WebGL failure reported on mount and leave
+    // the stage blank forever (the pack is already spent at that point).
     completed.current = false;
   }, [opening.seed, opening.cards, userId]);
 
@@ -348,7 +351,7 @@ export function PackOpeningExperience({
               <p
                 role="status"
                 aria-label="Legendary pull"
-                className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-300 ring-1 ring-inset ring-amber-400/40"
+                className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-400/40"
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden />
                 Legendary pull
@@ -536,6 +539,9 @@ function bestDeliveredRarity(rarities: readonly RarityTier[]): RarityTier | null
   return best;
 }
 
+/** How long the 3D pack may take to load before the flat pack takes over. */
+const PACK_3D_READY_TIMEOUT_MS = 6000;
+
 /**
  * The interactive 3D Standard Booster: tap/click anywhere to tear it open
  * (see `PackOpener3D` — no drag-to-rotate here, just the tear). Only the
@@ -560,6 +566,17 @@ function Pack3DStage({
   onFail: () => void;
 }) {
   const openerRef = useRef<PackOpener3DHandle>(null);
+  // Watchdog: a GPU that never finishes loading the pack (or a throttled
+  // animation loop) must not strand the player on an empty stage.
+  const readyRef = useRef(false);
+  const failRef = useRef(onFail);
+  failRef.current = onFail;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!readyRef.current) failRef.current();
+    }, PACK_3D_READY_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-6" aria-live="polite">
@@ -571,13 +588,16 @@ function Pack3DStage({
         interactive={!autoOpen}
         holo={0.6}
         cardCount={STANDARD_BOOSTER_CARD_COUNT}
-        onReady={autoOpen ? () => openerRef.current?.tearOpen() : undefined}
+        onReady={() => {
+          readyRef.current = true;
+          if (autoOpen) openerRef.current?.tearOpen();
+        }}
         onTearStart={onTearStart}
         onOpened={onOpened}
         onFail={onFail}
         className="h-[360px] w-56"
       />
-      {autoOpen ? null : <p className="text-xs text-slate-400">Tap the pack to open it</p>}
+      {autoOpen ? null : <p className="text-xs text-ink-muted">Tap the pack to open it</p>}
     </div>
   );
 }
@@ -616,7 +636,7 @@ function AutoCutPack({ name, total, tearing }: { name: string; total: number; te
         <div className="h-3 bg-[repeating-linear-gradient(-45deg,#cbd5e1_0_6px,#94a3b8_6px_12px)]" />
       </div>
 
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-ink-muted">
         {tearing ? 'Foil tearing…' : 'Laser cutting the seal…'}
       </p>
     </div>

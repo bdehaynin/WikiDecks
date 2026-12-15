@@ -171,11 +171,11 @@ function ChallengeForm({ onChallenged }: { onChallenged: (duelId: string) => voi
                     'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ring-1 ring-inset transition-colors',
                     active
                       ? 'bg-red-500/15 text-white ring-red-500/60'
-                      : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-slate-300 ring-transparent',
+                      : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">{card.displayTitle}</span>
-                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
                     {card.atk}/{card.def}
                   </span>
                 </button>
@@ -324,7 +324,7 @@ function DuelInbox({
                 key={row.id}
                 className="flex items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
               >
-                <span className="min-w-0 flex-1 truncate text-sm text-slate-300">
+                <span className="min-w-0 flex-1 truncate text-sm text-ink-secondary">
                   vs {row.opponent.username}
                 </span>
                 <button
@@ -359,7 +359,7 @@ function DuelInbox({
                     vs {row.opponent.username}
                   </span>
                   {row.turnMine ? (
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                       Your turn
                     </span>
                   ) : (
@@ -399,7 +399,7 @@ function DeckPicker({
                 'flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs ring-1 ring-inset transition-colors',
                 active
                   ? 'bg-red-500/15 text-white ring-red-500/60'
-                  : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-slate-300 ring-transparent',
+                  : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
               )}
             >
               <span className="min-w-0 flex-1 truncate">{card.displayTitle}</span>
@@ -532,7 +532,7 @@ function DuelBoard({
       {view.status === 'COMPLETED' ? (
         <p
           role="status"
-          className="rounded-xl bg-amber-400/10 px-4 py-3 text-center text-sm text-amber-200 ring-1 ring-inset ring-amber-400/30"
+          className="rounded-xl bg-amber-400/10 px-4 py-3 text-center text-sm text-amber-700 dark:text-amber-200 ring-1 ring-inset ring-amber-400/30"
         >
           <Trophy className="mr-1.5 inline h-4 w-4" aria-hidden />
           {view.abandoned
@@ -575,7 +575,7 @@ function DuelBoard({
                     <p className="truncate text-sm font-semibold text-ink">
                       {card.displayTitle} {used ? '(spent)' : ''}
                     </p>
-                    <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-400">
+                    <p className="mt-0.5 font-mono text-xs tabular-nums text-ink-muted">
                       {card.atk} ATK · {card.def} DEF · {card.rarityLabel}
                     </p>
                   </button>
@@ -588,7 +588,7 @@ function DuelBoard({
 
       {iAttacked ? (
         <p
-          className="rounded-xl bg-surface-sunken px-4 py-3 text-center text-xs text-slate-400 ring-1 ring-surface-border"
+          className="rounded-xl bg-surface-sunken px-4 py-3 text-center text-xs text-ink-muted ring-1 ring-surface-border"
           aria-live="polite"
         >
           Waiting for your opponent’s answers…
@@ -599,12 +599,12 @@ function DuelBoard({
         <div className="space-y-3 rounded-xl bg-surface-sunken p-4 ring-1 ring-surface-border">
           <h3 className="text-sm font-semibold text-ink">
             Defend against {openTurn.attackCard.displayTitle}
-            <span className="ml-2 font-mono text-xs tabular-nums text-slate-400">
+            <span className="ml-2 font-mono text-xs tabular-nums text-ink-muted">
               Up to {formatNumber(openTurn.attackCard.atk)} damage · your HP{' '}
               {formatNumber(openTurn.defenderHp)}
             </span>
           </h3>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-ink-muted">
             Damage equals ATK × the fraction of answers you miss. Answer them all correctly to block
             the attack.
           </p>
@@ -622,7 +622,7 @@ function DuelBoard({
                         'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-inset transition-colors',
                         answers[index] === optionIndex
                           ? 'bg-blue-500/15 text-white ring-blue-500/60'
-                          : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-slate-300 ring-transparent',
+                          : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
                       )}
                     >
                       <input

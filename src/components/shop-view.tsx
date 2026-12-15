@@ -136,7 +136,7 @@ export function ShopView() {
       {!isSignedIn ? (
         <div className="panel flex flex-col items-center gap-3 px-6 py-8 text-center">
           <Store className="h-8 w-8 text-slate-600" aria-hidden />
-          <p className="max-w-md text-sm text-slate-400">
+          <p className="max-w-md text-sm text-ink-muted">
             Browsing as a guest - sign in to buy and equip cosmetics.
           </p>
           <Link href="/login?callbackUrl=/shop" className="btn-primary">
@@ -192,7 +192,7 @@ function ShopSection({
   const { formatPrice } = usePrices();
   return (
     <section aria-label={title} className="space-y-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">{title}</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">{title}</h2>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((item) => {
           const equipped = equippedId === item.id;
@@ -211,7 +211,7 @@ function ShopSection({
                 <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                   <span className="truncate">{item.name}</span>
                   {item.isProExclusive ? (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-400/30">
                       <Crown className="h-2.5 w-2.5" aria-hidden />
                       Pro
                     </span>
@@ -220,12 +220,12 @@ function ShopSection({
                 <p className="mt-0.5 line-clamp-2 min-h-[2rem] text-xs text-slate-500">
                   {item.description}
                 </p>
-                <p className="mt-1 font-mono text-sm tabular-nums text-amber-300">
+                <p className="mt-1 font-mono text-sm tabular-nums text-amber-700 dark:text-amber-300">
                   {priceLabel(item, formatPrice)}
                 </p>
                 <div className="mt-3 flex gap-2">
                   {equipped ? (
-                    <span className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+                    <span className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
                       <Check className="h-3.5 w-3.5" aria-hidden />
                       Equipped
                     </span>
@@ -269,7 +269,7 @@ function ShopSection({
                 {!isPro && item.isProExclusive ? (
                   <p className="mt-1.5 text-center text-[11px] text-slate-500">
                     PRO members only.{' '}
-                    <Link href="/pro" className="text-amber-300 hover:text-amber-200">
+                    <Link href="/pro" className="text-amber-700 dark:text-amber-300 hover:text-amber-200">
                       Upgrade
                     </Link>
                   </p>

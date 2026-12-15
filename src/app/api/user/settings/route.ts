@@ -2,7 +2,8 @@
  * app/api/user/settings/route.ts
  * ---------------------------------------------------------------------------
  * `GET /api/user/settings` - the caller's account-backed preferences.
- * `POST /api/user/settings` - store them (`{ blurArtwork?: boolean, soundEnabled?: boolean }`).
+ * `POST /api/user/settings` - store them (`{ blurArtwork?, soundEnabled?,
+ *   allowStrangerMessages?, allowStrangerChallenges? }`, all booleans).
  *
  * Account preferences follow players across devices, while device-local
  * `localStorage` mirrors stay as the signed-out fallback and instant first
@@ -18,6 +19,22 @@ import { parseBlockedWords } from '@/lib/content-preferences';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const SETTINGS_SELECT = {
+  blurArtwork: true,
+  blockedWords: true,
+  soundEnabled: true,
+  allowStrangerMessages: true,
+  allowStrangerChallenges: true,
+} as const;
+
+/** Boolean settings a player can change here, beyond the blocked-word list. */
+const BOOLEAN_KEYS = [
+  'blurArtwork',
+  'soundEnabled',
+  'allowStrangerMessages',
+  'allowStrangerChallenges',
+] as const;
+
 function fail(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
@@ -31,7 +48,7 @@ export async function GET() {
   try {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { blurArtwork: true, blockedWords: true, soundEnabled: true },
+      select: SETTINGS_SELECT,
     });
     if (!user) return fail('Account no longer exists.', 401);
     return NextResponse.json({
@@ -39,6 +56,8 @@ export async function GET() {
         blurArtwork: user.blurArtwork,
         blockedWords: user.blockedWords ?? [],
         soundEnabled: user.soundEnabled,
+        allowStrangerMessages: user.allowStrangerMessages,
+        allowStrangerChallenges: user.allowStrangerChallenges,
       },
     });
   } catch (error) {
@@ -53,23 +72,20 @@ export async function POST(request: Request) {
     return fail('You must be signed in to change your settings.', 401);
   }
 
-  let body: { blurArtwork?: unknown; soundEnabled?: unknown; blockedWords?: unknown };
+  let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as {
-      blurArtwork?: unknown;
-      soundEnabled?: unknown;
-      blockedWords?: unknown;
-    };
+    body = (await request.json()) as Record<string, unknown>;
     if (!body || typeof body !== 'object') return fail('Invalid settings.', 400);
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
 
-  if (body.blurArtwork !== undefined && typeof body.blurArtwork !== 'boolean') {
-    return fail('blurArtwork must be a boolean.', 400);
-  }
-  if (body.soundEnabled !== undefined && typeof body.soundEnabled !== 'boolean') {
-    return fail('soundEnabled must be a boolean.', 400);
+  const booleans: Partial<Record<(typeof BOOLEAN_KEYS)[number], boolean>> = {};
+  for (const key of BOOLEAN_KEYS) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'boolean') return fail(`${key} must be a boolean.`, 400);
+    booleans[key] = value;
   }
 
   try {
@@ -82,17 +98,18 @@ export async function POST(request: Request) {
     const user = await prisma.user.update({
       where: { id: userId },
       data: {
-        ...(body.blurArtwork === undefined ? {} : { blurArtwork: body.blurArtwork }),
-        ...(body.soundEnabled === undefined ? {} : { soundEnabled: body.soundEnabled }),
+        ...booleans,
         ...(blockedWords === undefined ? {} : { blockedWords }),
       },
-      select: { blurArtwork: true, blockedWords: true, soundEnabled: true },
+      select: SETTINGS_SELECT,
     });
     return NextResponse.json({
       settings: {
         blurArtwork: user.blurArtwork,
         blockedWords: user.blockedWords ?? [],
         soundEnabled: user.soundEnabled,
+        allowStrangerMessages: user.allowStrangerMessages,
+        allowStrangerChallenges: user.allowStrangerChallenges,
       },
     });
   } catch (error) {

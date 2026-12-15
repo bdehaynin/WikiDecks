@@ -100,6 +100,12 @@ model User {
   /// box in `/settings` opts out (device-local `localStorage` mirrors this
   /// so signed-out browsing still respects it).
   blurArtwork           Boolean             @default(true)
+  /// Privacy: when false, only accepted friends can send this player direct
+  /// messages (players they already wrote to can still reply).
+  allowStrangerMessages   Boolean           @default(true)
+  /// Privacy: when false, only accepted friends can challenge this player to
+  /// a 1v1 battle.
+  allowStrangerChallenges Boolean           @default(true)
   /// Pack-opening sound effects preference, synced across signed-in devices.
   /// Null means the account has not yet adopted an existing device preference.
   soundEnabled          Boolean?

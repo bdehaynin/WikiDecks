@@ -753,7 +753,7 @@ export function CardDetailsModal({
                         ))}
                       </div>
                       {tagError ? (
-                        <p role="alert" className="text-xs text-red-300">
+                        <p role="alert" className="text-xs text-red-700 dark:text-red-300">
                           {tagError}
                         </p>
                       ) : null}
@@ -876,7 +876,7 @@ export function CardDetailsModal({
                       <button
                         type="button"
                         onClick={() => setTagReadAttempt((value) => value + 1)}
-                        className="text-xs text-emerald-300 underline"
+                        className="text-xs text-emerald-700 dark:text-emerald-300 underline"
                       >
                         Retry loading tags
                       </button>
@@ -1030,7 +1030,14 @@ export function CardDetailsModal({
  * Bid rows are the escrow audit trail, so the table reads them directly:
  * username left, English timestamp middle, amount right.
  */
-export function AuctionBidHistory({ auctionId }: { auctionId: string }) {
+export function AuctionBidHistory({
+  auctionId,
+  refreshKey,
+}: {
+  auctionId: string;
+  /** Changes whenever the listing's price moves, so a new bid shows up at once. */
+  refreshKey?: number;
+}) {
   const [bids, setBids] = useState<AuctionBidView[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -1049,7 +1056,7 @@ export function AuctionBidHistory({ auctionId }: { auctionId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [auctionId]);
+  }, [auctionId, refreshKey]);
 
   return (
     <section aria-label="Bid history" className="border-t border-surface-border pt-3">
@@ -1076,7 +1083,7 @@ export function AuctionBidHistory({ auctionId }: { auctionId: string }) {
               <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
                 {formatBidTime(bid.createdAt)}
               </span>
-              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-semibold tabular-nums text-amber-300">
+              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
                 <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                 {formatNumber(bid.amount)}
               </span>
@@ -1181,7 +1188,7 @@ function MarketPanel({
   if (error) {
     return (
       <div className="rounded-xl bg-surface-sunken p-4 text-center ring-1 ring-surface-border">
-        <p role="alert" className="text-xs text-red-300">
+        <p role="alert" className="text-xs text-red-700 dark:text-red-300">
           {error}
         </p>
         <button type="button" onClick={onRetry} className="btn-ghost mt-3 min-h-9 px-3 text-xs">
@@ -1233,7 +1240,7 @@ function MarketPanel({
         <ul className="mt-2 space-y-1.5">
           {history.points.map((point) => (
             <li key={`${point.soldAt}-${point.price}`} className="flex items-center gap-2 text-xs">
-              <span className="w-16 shrink-0 font-mono tabular-nums text-amber-300">
+              <span className="w-16 shrink-0 font-mono tabular-nums text-amber-700 dark:text-amber-300">
                 {formatNumber(point.price)}
               </span>
               <span

@@ -44,9 +44,15 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       proWins: true,
     },
     {
-      label: 'Daily duels',
+      label: 'Battle challenges you send',
       free: `${TIER_LIMITS.FREE.dailyDuels} per day`,
-      pro: `${TIER_LIMITS.PRO.dailyDuels} per day`,
+      pro: `${TIER_LIMITS.PRO.dailyDuels} per day (accepting one never counts)`,
+      proWins: true,
+    },
+    {
+      label: 'Group battles you host',
+      free: `${TIER_LIMITS.FREE.dailyGroupBattles} per day`,
+      pro: `${TIER_LIMITS.PRO.dailyGroupBattles} per day (joining one never counts)`,
       proWins: true,
     },
     {
@@ -66,12 +72,12 @@ export default async function ProPage({ searchParams }: ProPageProps) {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <header className="text-center">
-        <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-amber-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
+        <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-amber-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[color:var(--pro-text)] ring-1 ring-inset ring-amber-400/30">
           <Crown className="h-3.5 w-3.5" aria-hidden />
           Membership
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-ink">WikiCoins and WikiDecks PRO</h1>
-        <p className="mx-auto mt-1 max-w-xl text-sm text-slate-400">
+        <p className="mx-auto mt-1 max-w-xl text-sm text-ink-muted">
           Top up WikiCoins for packs and auctions, or go PRO for{' '}
           <span className="font-mono tabular-nums text-ink">
             <LocalPrice cents={Math.round(PRO_PRICE_USD_MONTHLY * 100)} />
@@ -85,7 +91,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       {sessionId ? (
         <p
           role="status"
-          className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-xs text-green-200"
+          className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-xs text-green-800 dark:text-green-200"
         >
           We’re checking your payment. Your balance or PRO status will update after Stripe confirms
           it.
@@ -95,7 +101,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       {cancelled ? (
         <p
           role="status"
-          className="rounded-lg border border-surface-border bg-surface-raised px-4 py-2.5 text-xs text-slate-400"
+          className="rounded-lg border border-surface-border bg-surface-raised px-4 py-2.5 text-xs text-ink-muted"
         >
           Checkout was cancelled. Nothing was charged.{' '}
           <Link href="/pack" className="text-blue-400 underline underline-offset-2">
@@ -115,7 +121,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
               <th scope="col" className="px-5 py-3 font-medium">
                 Free
               </th>
-              <th scope="col" className="px-5 py-3 font-medium text-amber-300">
+              <th scope="col" className="px-5 py-3 font-medium text-[color:var(--pro-text)]">
                 PRO
               </th>
             </tr>
@@ -126,7 +132,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
                 <th scope="row" className="px-5 py-3 text-left font-medium text-ink-body">
                   {perk.label}
                 </th>
-                <td className="px-5 py-3 text-slate-400">
+                <td className="px-5 py-3 text-ink-muted">
                   <span className="inline-flex items-center gap-1.5">
                     <Minus className="h-3 w-3 text-slate-600" aria-hidden />
                     {perk.free}

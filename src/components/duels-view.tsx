@@ -250,7 +250,7 @@ export function DuelsView() {
         <Swords className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to duel</h2>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-muted">
             Choose three cards to battle a bot or another player.
           </p>
         </div>
@@ -308,7 +308,7 @@ export function DuelsView() {
       {error && stage.name !== 'setup' ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -364,7 +364,7 @@ function SetupStage(props: {
   return (
     <div className="space-y-6">
       {allowance ? (
-        <p className="flex items-center gap-2 text-sm text-slate-400">
+        <p className="flex items-center gap-2 text-sm text-ink-muted">
           <Swords className="h-4 w-4 text-slate-500" aria-hidden />
           <span>
             <span className="font-mono tabular-nums text-ink">
@@ -375,7 +375,7 @@ function SetupStage(props: {
               <>
                 {' '}
                 ·{' '}
-                <Link href="/pro" className="text-amber-300 underline underline-offset-2">
+                <Link href="/pro" className="text-amber-700 dark:text-amber-300 underline underline-offset-2">
                   PRO gets 20
                 </Link>
               </>
@@ -395,7 +395,7 @@ function SetupStage(props: {
             <span className="sr-only">Loading your collection</span>
           </div>
         ) : collection.length === 0 ? (
-          <div className="panel p-6 text-center text-sm text-slate-400">
+          <div className="panel p-6 text-center text-sm text-ink-muted">
             Your collection is empty.{' '}
             <Link href="/pack" className="text-blue-400 underline underline-offset-2">
               Open a pack first
@@ -430,7 +430,7 @@ function SetupStage(props: {
                         </span>
                       ) : null}
                     </span>
-                    <span className="mt-1 flex items-center justify-between font-mono text-[11px] tabular-nums text-slate-400">
+                    <span className="mt-1 flex items-center justify-between font-mono text-[11px] tabular-nums text-ink-muted">
                       <span>
                         {card.atk} ATK · {card.def} DEF
                       </span>
@@ -459,7 +459,7 @@ function SetupStage(props: {
                 'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors',
                 opponentTab === 'bot'
                   ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
-                  : 'hover:bg-surface-raised/60 text-slate-400 hover:text-ink-body',
+                  : 'hover:bg-surface-raised/60 text-ink-muted hover:text-ink-body',
               )}
             >
               <Bot className="h-4 w-4" aria-hidden />
@@ -474,7 +474,7 @@ function SetupStage(props: {
                 'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors',
                 opponentTab === 'player'
                   ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
-                  : 'hover:bg-surface-raised/60 text-slate-400 hover:text-ink-body',
+                  : 'hover:bg-surface-raised/60 text-ink-muted hover:text-ink-body',
               )}
             >
               <Search className="h-4 w-4" aria-hidden />
@@ -511,7 +511,7 @@ function SetupStage(props: {
                 </button>
               </div>
               {rival ? (
-                <p className="text-xs text-green-300">
+                <p className="text-xs text-green-700 dark:text-green-300">
                   Found <span className="font-semibold">{rival.username}</span> - they will field
                   their 3 strongest cards.
                 </p>
@@ -529,7 +529,7 @@ function SetupStage(props: {
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -577,7 +577,7 @@ function DeckSlots({ deckIds, collection }: { deckIds: string[]; collection: Dis
                 <p className="mt-0.5 truncate text-xs font-semibold text-ink">
                   {card.displayTitle}
                 </p>
-                <p className="mt-0.5 font-mono text-[10px] tabular-nums text-slate-400">
+                <p className="mt-0.5 font-mono text-[10px] tabular-nums text-ink-muted">
                   {questionsForRarity(card.rarity)} question
                   {questionsForRarity(card.rarity) === 1 ? '' : 's'}
                 </p>
@@ -612,7 +612,7 @@ function VersusStage({
           <li key={index} className="panel space-y-3 p-4">
             <h2 className="flex items-center justify-between text-sm font-semibold text-ink">
               <span>Round {index + 1}</span>
-              <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-300 ring-1 ring-inset ring-violet-500/40">
+              <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300 ring-1 ring-inset ring-violet-500/40">
                 {round.questionCount} question{round.questionCount === 1 ? '' : 's'} ·{' '}
                 {round.challenger.rarityLabel}
               </span>
@@ -657,7 +657,7 @@ function MiniCard({ view }: { view: DuelCardView }) {
     <div className="flex items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-2 ring-1 ring-surface-border">
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-semibold text-ink">{view.displayTitle}</p>
-        <p className="font-mono text-[11px] tabular-nums text-slate-400">
+        <p className="font-mono text-[11px] tabular-nums text-ink-muted">
           {view.atk} ATK · {view.def} DEF
         </p>
       </div>
@@ -686,9 +686,9 @@ function StatCompare({
         return (
           <div key={row.label}>
             <div className="mb-1 flex items-center justify-between font-mono text-xs tabular-nums">
-              <span className="text-blue-300">{row.left}</span>
+              <span className="text-blue-700 dark:text-blue-300">{row.left}</span>
               <span className="text-slate-500">{row.label}</span>
-              <span className="text-red-300">{row.right}</span>
+              <span className="text-red-700 dark:text-red-300">{row.right}</span>
             </div>
             <div
               className="flex h-2 overflow-hidden rounded-full bg-surface-sunken"
@@ -753,7 +753,7 @@ function QuizStage({
           <h2 className="text-base font-semibold text-ink">
             Round {roundIndex + 1} of {match.rounds.length}
           </h2>
-          <span className="font-mono text-xs tabular-nums text-slate-400">
+          <span className="font-mono text-xs tabular-nums text-ink-muted">
             {round.quiz.length} question{round.quiz.length === 1 ? '' : 's'} ·{' '}
             {round.challenger.rarityLabel}
           </span>
@@ -788,7 +788,7 @@ function QuizStage({
         </div>
       </div>
 
-      <p className="text-center text-sm text-slate-400">
+      <p className="text-center text-sm text-ink-muted">
         Each correct answer boosts this card’s attack by 20% and adds 10 score points. Choose
         carefully - one shot each.
       </p>
@@ -811,7 +811,7 @@ function QuizStage({
                     'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors',
                     checked
                       ? 'border-blue-400 bg-blue-500/10 text-white'
-                      : 'border-surface-border text-slate-300 hover:border-slate-500',
+                      : 'border-surface-border text-ink-secondary hover:border-slate-500',
                   )}
                 >
                   <input
@@ -897,7 +897,7 @@ function ResultStage({
         ) : lost ? (
           <Skull className="h-12 w-12 text-slate-500" aria-hidden />
         ) : (
-          <Swords className="h-12 w-12 text-slate-400" aria-hidden />
+          <Swords className="h-12 w-12 text-ink-muted" aria-hidden />
         )}
         <h2 className="text-2xl font-bold tracking-tight text-ink">
           {won ? 'Victory!' : lost ? 'Defeat' : 'Draw'}
@@ -915,11 +915,11 @@ function ResultStage({
           {result.opponentScore}
         </p>
 
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           Trivia: {totalCorrect}/{totalQuestions} correct (+{totalCorrect * 10} bonus points)
         </p>
 
-        <p className="flex items-center gap-1.5 text-sm text-amber-300">
+        <p className="flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-300">
           <WikicoinIcon />+{formatWikicoins(granted)}
         </p>
       </div>
@@ -940,7 +940,7 @@ function ResultStage({
                   <span className="text-slate-600"> vs </span>
                   {round.opponent.displayTitle}
                 </span>
-                <span className="shrink-0 font-mono text-xs tabular-nums text-slate-400">
+                <span className="shrink-0 font-mono text-xs tabular-nums text-ink-muted">
                   {scored ? `${scored.challengerScore}-${scored.opponentScore}` : '-'}
                   {scored?.challengerCorrect !== null && scored?.challengerCorrect !== undefined
                     ? ` · ${scored.challengerCorrect}/${round.quiz.length} quiz`
@@ -981,7 +981,7 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
           <li key={entry.id} className="panel space-y-1.5 px-4 py-2.5 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <OutcomeBadge entry={entry} />
-              <span className="min-w-0 flex-1 truncate text-slate-300">
+              <span className="min-w-0 flex-1 truncate text-ink-secondary">
                 {entry.challengerCard?.displayTitle ?? '?'}
                 <span className="text-slate-600"> vs </span>
                 {entry.isBot ? 'Bot deck' : entry.opponent}
@@ -990,11 +990,11 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
                 ) : null}
               </span>
               {entry.status === 'COMPLETED' ? (
-                <span className="font-mono tabular-nums text-slate-400">
+                <span className="font-mono tabular-nums text-ink-muted">
                   {entry.challengerScore}-{entry.opponentScore}
                 </span>
               ) : (
-                <span className="text-xs text-amber-300">Pending</span>
+                <span className="text-xs text-amber-700 dark:text-amber-300">Pending</span>
               )}
             </div>
             {entry.rounds && entry.rounds.length > 0 ? (
@@ -1014,27 +1014,27 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
 function OutcomeBadge({ entry }: { entry: DuelHistoryEntry }) {
   if (entry.status !== 'COMPLETED') {
     return (
-      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-500/40">
+      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/40">
         Pending
       </span>
     );
   }
   if (entry.winner === 'challenger') {
     return (
-      <span className="rounded-full bg-green-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-green-300 ring-1 ring-inset ring-green-500/40">
+      <span className="rounded-full bg-green-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-green-700 dark:text-green-300 ring-1 ring-inset ring-green-500/40">
         Won
       </span>
     );
   }
   if (entry.winner === 'opponent') {
     return (
-      <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-300 ring-1 ring-inset ring-red-500/40">
+      <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-700 dark:text-red-300 ring-1 ring-inset ring-red-500/40">
         Lost
       </span>
     );
   }
   return (
-    <span className="rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300 ring-1 ring-inset ring-slate-500/40">
+    <span className="rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary ring-1 ring-inset ring-slate-500/40">
       Draw
     </span>
   );

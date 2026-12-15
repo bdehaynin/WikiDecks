@@ -44,8 +44,8 @@ import { UserAvatar } from './user-avatar';
 type Tab = 'week' | 'fame' | 'ladder';
 
 function rankMedal(rank: number): string | null {
-  if (rank === 1) return 'text-amber-300';
-  if (rank === 2) return 'text-slate-300';
+  if (rank === 1) return 'text-amber-700 dark:text-amber-300';
+  if (rank === 2) return 'text-ink-secondary';
   if (rank === 3) return 'text-amber-600';
   return null;
 }
@@ -118,7 +118,7 @@ export function LeaderboardView() {
     return (
       <p
         role="alert"
-        className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+        className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
       >
         {error ?? 'Could not load the leaderboard.'}
       </p>
@@ -185,7 +185,7 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
           <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
           Top players this week
         </h2>
-        <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+        <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
           <Clock className="h-3.5 w-3.5" aria-hidden />
           Resets in {formatReset(weekly.resetInMs)}
         </span>
@@ -194,7 +194,7 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
       {lastWeek ? (
         <p
           role="status"
-          className="rounded-lg bg-emerald-400/10 px-3 py-2 text-xs text-emerald-300 ring-1 ring-inset ring-emerald-400/30"
+          className="rounded-lg bg-emerald-400/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-400/30"
         >
           Last week you finished #{formatNumber(lastWeek.rank)} with {formatNumber(lastWeek.score)}{' '}
           points
@@ -203,7 +203,7 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
       ) : null}
 
       {selfId && me ? (
-        <p className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs text-slate-300 ring-1 ring-inset ring-blue-500/30">
+        <p className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs text-ink-secondary ring-1 ring-inset ring-blue-500/30">
           You are <strong className="text-ink">#{formatNumber(me.rank)}</strong> of{' '}
           {formatNumber(me.total)} with{' '}
           <strong className="text-ink">{formatNumber(me.score)}</strong> points
@@ -216,7 +216,7 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
             : `Reach ${formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points to earn a reward.`}
         </p>
       ) : selfId ? (
-        <p className="rounded-lg bg-surface-sunken px-3 py-2 text-xs text-slate-400 ring-1 ring-inset ring-surface-border">
+        <p className="rounded-lg bg-surface-sunken px-3 py-2 text-xs text-ink-muted ring-1 ring-inset ring-surface-border">
           No points yet this week. Win a duel, sell at auction or gift a card to get on the board;{' '}
           {formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points earns a reward.
         </p>
@@ -249,12 +249,12 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
                   <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm text-ink-body">
                     {player.username}
                     {isSelf ? (
-                      <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-300">
+                      <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                         You
                       </span>
                     ) : null}
                   </p>
-                  <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-300">
+                  <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
                     {formatNumber(player.score)}
                   </span>
                 </div>
@@ -311,7 +311,7 @@ function GuildsBoard({ guilds }: { guilds: LeaderboardResponse['guilds'] }) {
                   · {formatNumber(guild.cardCount)} {guild.cardCount === 1 ? 'card' : 'cards'}
                 </p>
               </div>
-              <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-300">
+              <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
                 {formatNumber(guild.score)}
               </span>
             </li>
@@ -375,13 +375,13 @@ function HallOfFame({
                   <p className="flex flex-wrap items-center gap-1.5 truncate text-sm text-ink-body">
                     {player.username}
                     {isSelf ? (
-                      <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-300">
+                      <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                         You
                       </span>
                     ) : null}
                     {player.achievements.length > 0 ? (
                       <span
-                        className="inline-flex items-center gap-0.5 text-[11px] text-amber-300"
+                        className="inline-flex items-center gap-0.5 text-[11px] text-amber-700 dark:text-amber-300"
                         title={`${player.achievements.length} achievement${player.achievements.length === 1 ? '' : 's'}`}
                       >
                         <Award className="h-3 w-3" aria-hidden />
@@ -394,7 +394,7 @@ function HallOfFame({
                     won
                   </p>
                 </div>
-                <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-300">
+                <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
                   {formatNumber(player.score)}
                 </span>
               </li>
@@ -418,7 +418,7 @@ function HallOfFame({
 function EmptyBoard({ label }: { label: string }) {
   return (
     <div className="rounded-lg bg-surface-sunken px-4 py-10 text-center ring-1 ring-surface-border">
-      <p className="text-sm text-slate-400">{label}</p>
+      <p className="text-sm text-ink-muted">{label}</p>
     </div>
   );
 }

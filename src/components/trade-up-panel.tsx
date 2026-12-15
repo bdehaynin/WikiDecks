@@ -230,11 +230,11 @@ export function TradeUpPanel({
           <tbody className="divide-y divide-white/[0.06]">
             {RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).map((entry) => (
               <tr key={entry}>
-                <td className="px-3 py-2 text-slate-300">
+                <td className="px-3 py-2 text-ink-secondary">
                   <span className="font-mono tabular-nums text-ink">{CRAFT_COUNTS[entry]}</span>{' '}
                   {RARITY_LABELS[entry]} copies
                 </td>
-                <td className="px-3 py-2 font-medium text-emerald-300">
+                <td className="px-3 py-2 font-medium text-emerald-700 dark:text-emerald-300">
                   1 {RARITY_LABELS[SUCCESSORS[entry] as RarityTier]}
                 </td>
               </tr>
@@ -257,7 +257,7 @@ export function TradeUpPanel({
                 'rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
                 active
                   ? 'bg-white/10 text-ink ring-slate-400'
-                  : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-ink-body',
+                  : 'bg-surface-raised/60 text-ink-muted ring-surface-border hover:text-ink-body',
               )}
             >
               {RARITY_LABELS[entry]} ({count})
@@ -277,7 +277,7 @@ export function TradeUpPanel({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
-        <p className="min-w-[12rem] flex-1 text-xs text-slate-400">
+        <p className="min-w-[12rem] flex-1 text-xs text-ink-muted">
           {cards === null ? (
             'Loading your collection…'
           ) : canCraft ? (
@@ -357,7 +357,7 @@ export function TradeUpPanel({
             type="button"
             onClick={onDiscardCommons}
             disabled={discardCommonsBusy || discardCommonsDisabled || isBulking || isCrafting}
-            className="btn-ghost text-red-300"
+            className="btn-ghost text-red-700 dark:text-red-300"
           >
             {discardCommonsBusy ? 'Checking cards…' : 'Discard non-favorite Commons'}
           </button>
@@ -367,7 +367,7 @@ export function TradeUpPanel({
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -375,7 +375,7 @@ export function TradeUpPanel({
 
       {bulkResult ? (
         <div className="space-y-2">
-          <p role="status" className="text-center text-sm text-slate-300">
+          <p role="status" className="text-center text-sm text-ink-secondary">
             {bulkResult.craftCount} new card{bulkResult.craftCount === 1 ? '' : 's'} from{' '}
             {bulkResult.consumedCount} copies
           </p>
@@ -398,11 +398,11 @@ export function TradeUpPanel({
 
       {result ? (
         <div className="space-y-2">
-          <p role="status" className="text-center text-sm text-slate-300">
+          <p role="status" className="text-center text-sm text-ink-secondary">
             You traded {result.consumedCount} {RARITY_LABELS[tier]} card
             {result.consumedCount === 1 ? '' : 's'} for 1 {result.reward.rarityLabel} card:{' '}
             <span className="font-semibold text-ink">{result.reward.displayTitle}</span>{' '}
-            <span className="font-mono tabular-nums text-amber-300">
+            <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
               ({formatNumber(result.reward.power)} power)
             </span>
           </p>

@@ -71,6 +71,9 @@ function sortSetCards(cards: SetCardView[]): SetCardView[] {
 // just whatever page loaded first. Search/rarity filters narrow the rest.
 const AUTO_LOAD_PAGES = 8;
 
+/** Above this many cards, "Wishlist N missing" asks before adding them all. */
+const WISHLIST_CONFIRM_ABOVE = 50;
+
 export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all' }) {
   const { data: session, status } = useSession();
   const { setCoins, isPro } = usePlayer();
@@ -135,7 +138,16 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     }
   }
 
-  async function addMissingToWishlist(category: string) {
+  async function addMissingToWishlist(category: string, missing: number) {
+    // A big set can add hundreds of cards in one tap, and the wishlist has
+    // no bulk undo, so ask first past a handful.
+    if (
+      missing > WISHLIST_CONFIRM_ABOVE &&
+      !window.confirm(
+        `Add all ${missing} missing cards from “${category}” to your wishlist? You would have to remove them one by one.`,
+      )
+    )
+      return;
     setWishlisting(category);
     try {
       const { added } = await wantCollectionMissingCards(category);
@@ -182,7 +194,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
         <Layers className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see collection sets</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Set completion is tracked per account.
           </p>
         </div>
@@ -278,22 +290,22 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       {set.difficultyTier}
                     </span>
                     {set.description ? (
-                      <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                      <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                         {set.description}
                       </p>
                     ) : null}
                     {set.rewardTitle ? (
-                      <p className="mt-1 text-xs font-medium text-amber-300">
+                      <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
                         Title reward: {set.rewardTitle}
                       </p>
                     ) : null}
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-400/30">
                     <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                     {formatNumber(set.reward)}
                   </span>
                 </div>
-                <p className="mt-2 font-mono text-xs tabular-nums text-slate-400">
+                <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
                   View {set.owned} / {set.total} cards · {set.percent}%
                 </p>
                 <div
@@ -315,7 +327,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
 
               <div className="flex flex-wrap gap-2">
                 {set.claimed ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
                     <Check className="h-3.5 w-3.5" aria-hidden />
                     Claimed
                   </span>
@@ -342,7 +354,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 {missing > 0 ? (
                   <button
                     type="button"
-                    onClick={() => void addMissingToWishlist(set.category)}
+                    onClick={() => void addMissingToWishlist(set.category, missing)}
                     disabled={wishlisting !== null}
                     className="btn-ghost !px-3 !py-1.5 text-xs"
                     title={`Add all ${missing} unowned articles in this set to your wishlist`}
@@ -474,9 +486,9 @@ function SetCardsPopup({
     <ModalShell title={set.category} onClose={onClose} wide className="max-w-6xl">
       <div className="space-y-3">
         {set.description ? (
-          <p className="max-w-3xl text-sm leading-relaxed text-slate-300">{set.description}</p>
+          <p className="max-w-3xl text-sm leading-relaxed text-ink-secondary">{set.description}</p>
         ) : null}
-        <p className="font-mono text-xs tabular-nums text-slate-400">
+        <p className="font-mono text-xs tabular-nums text-ink-muted">
           {set.owned} / {set.total} collected · {set.percent}%
         </p>
         <label className="relative block">
@@ -510,7 +522,7 @@ function SetCardsPopup({
         ) : null}
 
         {isLoading ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-slate-400" aria-busy="true">
+          <div className="flex items-center gap-2 py-8 text-sm text-ink-muted" aria-busy="true">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Loading cards…
           </div>
@@ -528,7 +540,7 @@ function SetCardsPopup({
             ))}
           </ul>
         ) : (
-          <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-400">
+          <p className="rounded-lg bg-surface-sunken p-3 text-sm text-ink-muted">
             No cards match these filters in this collection.
           </p>
         )}

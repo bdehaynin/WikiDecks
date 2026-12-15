@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const result = await challengeFriend(userId, body.opponentId);
     await sendWebPush(body.opponentId, {
       title: 'Battle challenge',
-      body: 'A friend has challenged you. Accept, then choose your deck.',
+      body: 'You have a new battle challenge. Accept, then choose your deck.',
       url: `/battle/${result.id}`,
       tag: `battle-invite:${result.id}`,
     });

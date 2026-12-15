@@ -266,7 +266,7 @@ export function StandardBoostersPanel({
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -293,8 +293,8 @@ const PRO_PERKS: Array<{ Icon: LucideIcon; lead: string; rest: string }> = [
   },
   {
     Icon: Swords,
-    lead: 'More duels',
-    rest: `up to ${TIER_LIMITS.PRO.dailyDuels} battles a day instead of ${TIER_LIMITS.FREE.dailyDuels}.`,
+    lead: 'More battles',
+    rest: `send up to ${TIER_LIMITS.PRO.dailyDuels} battle challenges a day instead of ${TIER_LIMITS.FREE.dailyDuels}; accepting one never counts.`,
   },
   {
     Icon: Gavel,

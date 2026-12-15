@@ -96,7 +96,7 @@ export function GuildsView() {
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Browse guilds</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Sign in to browse guilds and collect with other players.
           </p>
         </div>
@@ -124,7 +124,7 @@ export function GuildsView() {
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
@@ -234,7 +234,7 @@ function GuildBrowser({
       {joinError ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {joinError}
         </p>
@@ -255,13 +255,13 @@ function GuildBrowser({
                     </p>
                   ) : (
                     <p className="truncate text-xs text-slate-500">
-                      Led by <span className="text-slate-300">{guild.leader}</span>
+                      Led by <span className="text-ink-secondary">{guild.leader}</span>
                     </p>
                   )}
                 </div>
               </div>
               {guild.description ? (
-                <p className="line-clamp-2 text-sm text-slate-400">{guild.description}</p>
+                <p className="line-clamp-2 text-sm text-ink-muted">{guild.description}</p>
               ) : null}
               <dl className="flex gap-4 text-xs text-slate-500">
                 <div>
@@ -284,7 +284,7 @@ function GuildBrowser({
                 </div>
                 <div className="ml-auto">
                   <dt className="sr-only">Weekly score</dt>
-                  <dd className="font-mono tabular-nums text-amber-300">
+                  <dd className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
                     {formatNumber(guild.score)} pts / week
                   </dd>
                 </div>
@@ -401,7 +401,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold text-ink">Create a guild</h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-ink-muted">
               Start a guild for free and invite your friends.
             </p>
           </div>
@@ -409,7 +409,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body"
+            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
@@ -418,7 +418,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
           <div>
             <label
               htmlFor="guild-name"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
               Guild name (3-30 characters)
             </label>
@@ -435,7 +435,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
           <div>
             <label
               htmlFor="guild-tag"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
               Guild tag (optional, 3-4 letters or digits)
             </label>
@@ -452,7 +452,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
           <div>
             <label
               htmlFor="guild-description"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
               Description (optional, 200 characters)
             </label>
@@ -469,7 +469,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
           {feedback ? (
             <p
               role="alert"
-              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
             >
               {feedback}
             </p>
@@ -561,7 +561,7 @@ function GuildChat({ guildId }: { guildId: string }) {
                   {new Date(message.createdAt).toLocaleDateString()}
                 </p>
               ) : null}
-              <span className="font-medium text-blue-300">{message.author.username}</span>{' '}
+              <span className="font-medium text-blue-700 dark:text-blue-300">{message.author.username}</span>{' '}
               <span className="text-[11px] tabular-nums text-slate-600">
                 {new Date(message.createdAt).toLocaleTimeString([], {
                   hour: '2-digit',
@@ -580,7 +580,7 @@ function GuildChat({ guildId }: { guildId: string }) {
       {feedback ? (
         <p
           role="alert"
-          className="mb-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+          className="mb-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
         >
           {feedback}
         </p>

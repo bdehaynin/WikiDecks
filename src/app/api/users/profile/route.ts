@@ -13,6 +13,35 @@ import { canViewProfile } from '@/lib/server/profile-access';
 import { NextResponse } from 'next/server';
 
 import { getPlayerProfile } from '@/lib/server/profile';
+import { prisma } from '@/lib/prisma';
+import { relationshipWith } from '@/lib/social';
+import { contactAllowed } from '@/lib/server/social';
+
+/** The signed-in viewer's tie to this player, for the profile's action buttons. */
+async function viewerRelationship(viewerId: string | null, userId: string) {
+  if (!viewerId || viewerId === userId) return null;
+  const rows = await prisma.friendship.findMany({
+    where: {
+      OR: [
+        { requesterId: viewerId, addresseeId: userId },
+        { requesterId: userId, addresseeId: viewerId },
+      ],
+    },
+  });
+  const { kind } = relationshipWith(viewerId, userId, rows);
+  // A rejected request can be sent again, so it reads as no tie at all.
+  return kind === 'rejected' ? 'none' : kind;
+}
+
+/** Whether the viewer may message or challenge this player (privacy settings). */
+async function viewerContact(viewerId: string | null, userId: string) {
+  if (!viewerId || viewerId === userId) return null;
+  const [message, challenge] = await Promise.all([
+    contactAllowed(viewerId, userId, 'message'),
+    contactAllowed(viewerId, userId, 'challenge'),
+  ]);
+  return { message: message.ok, challenge: challenge.ok };
+}
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,7 +53,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    if (!(await canViewProfile(userId, await getCurrentUserId())))
+    const viewerId = await getCurrentUserId();
+    if (!(await canViewProfile(userId, viewerId)))
       return NextResponse.json(
         { error: 'This profile is visible to friends only, or is unavailable.' },
         { status: 403 },
@@ -33,7 +63,11 @@ export async function GET(request: Request) {
     if (!profile) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
     }
-    return NextResponse.json({ profile });
+    return NextResponse.json({
+      profile,
+      relationship: await viewerRelationship(viewerId, userId),
+      contact: await viewerContact(viewerId, userId),
+    });
   } catch (error) {
     console.error('[users/profile] failed:', error);
     return NextResponse.json({ error: 'Could not load that profile.' }, { status: 500 });

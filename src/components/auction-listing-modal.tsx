@@ -161,7 +161,7 @@ export function AuctionListingModal({
     }
     if (!Number.isSafeInteger(bid) || bid < 1 || bid > AUCTION_MAX_STARTING_BID) {
       setFeedback(
-        `The starting price must be between 1 and ${formatWikicoins(AUCTION_MAX_STARTING_BID)} WikiCoins.`,
+        `The starting price must be between 1 and ${formatWikicoins(AUCTION_MAX_STARTING_BID)}.`,
       );
       return;
     }
@@ -196,12 +196,12 @@ export function AuctionListingModal({
           Loading your collection…
         </p>
       ) : cards === null && feedback ? (
-        <p role="alert" className="py-4 text-sm text-red-300">
+        <p role="alert" className="py-4 text-sm text-red-700 dark:text-red-300">
           {feedback}
         </p>
       ) : listable.length === 0 ? (
         <div className="space-y-3 py-4 text-center">
-          <p className="text-sm text-slate-300">Nothing available to list.</p>
+          <p className="text-sm text-ink-secondary">Nothing available to list.</p>
           <p className="text-xs text-slate-500">
             Remove a card from favorites and make sure it is not committed to an auction, trade, or
             battle.{' '}
@@ -216,11 +216,11 @@ export function AuctionListingModal({
           <div className="flex items-center justify-between gap-3 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2">
             <div>
               <p className="font-semibold text-ink">List a card for auction</p>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-0.5 text-xs text-ink-muted">
                 Your card stays reserved until the auction ends.
               </p>
             </div>
-            <span className="shrink-0 text-xs text-slate-400">
+            <span className="shrink-0 text-xs text-ink-muted">
               Active listings:{' '}
               <span className="font-semibold text-ink-body">
                 {activeCount ?? contextActiveCount ?? '…'}/{listingLimit}
@@ -255,7 +255,7 @@ export function AuctionListingModal({
                   <p className="text-[11px] uppercase tracking-wider text-slate-500">
                     Average sale
                   </p>
-                  <p className="mt-0.5 flex items-center justify-end gap-1 font-semibold text-emerald-300">
+                  <p className="mt-0.5 flex items-center justify-end gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
                     {averageLoading
                       ? 'Loading…'
                       : averageFailed
@@ -286,7 +286,7 @@ export function AuctionListingModal({
                   <label
                     id="listing-card-label"
                     htmlFor="listing-card"
-                    className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                    className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
                   >
                     Choose a card ({listable.length} available)
                   </label>
@@ -317,7 +317,7 @@ export function AuctionListingModal({
           <div>
             <label
               htmlFor="listing-bid"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
             >
               Starting price
             </label>
@@ -330,7 +330,7 @@ export function AuctionListingModal({
                     String(Math.max(1, (Number.parseInt(value, 10) || 1) - 1)),
                   )
                 }
-                className="border-r border-surface-border text-lg text-slate-400 hover:bg-white/5"
+                className="border-r border-surface-border text-lg text-ink-muted hover:bg-white/5"
               >
                 −
               </button>
@@ -357,18 +357,18 @@ export function AuctionListingModal({
                     ),
                   )
                 }
-                className="border-l border-surface-border text-lg text-slate-400 hover:bg-white/5"
+                className="border-l border-surface-border text-lg text-ink-muted hover:bg-white/5"
               >
                 +
               </button>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)} WikiCoins.
+              From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)}.
             </p>
           </div>
 
           <div>
-            <p className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <p className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Auction duration
             </p>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Auction duration">
@@ -382,7 +382,7 @@ export function AuctionListingModal({
                     'rounded-full border px-3 py-1.5 text-sm transition-colors',
                     durationHours === hours
                       ? 'border-emerald-400 bg-emerald-400 text-slate-950'
-                      : 'border-surface-border text-slate-400 hover:border-slate-500 hover:text-ink',
+                      : 'border-surface-border text-ink-muted hover:border-slate-500 hover:text-ink',
                   )}
                 >
                   {hours < 1 ? `${Math.round(hours * 60)} min` : `${hours} h`}
@@ -394,7 +394,7 @@ export function AuctionListingModal({
           {feedback ? (
             <p
               role="alert"
-              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
             >
               {feedback}
             </p>

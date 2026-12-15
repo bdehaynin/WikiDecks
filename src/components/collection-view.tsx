@@ -28,7 +28,18 @@ import { useTagColors } from './tag-color-provider';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { BookMarked, Check, ListChecks, Loader2, LogIn, Search, Star, Tag, X } from 'lucide-react';
+import {
+  BookMarked,
+  Check,
+  ListChecks,
+  Loader2,
+  LogIn,
+  Search,
+  Settings2,
+  Star,
+  Tag,
+  X,
+} from 'lucide-react';
 
 import {
   getCollection,
@@ -72,6 +83,10 @@ export function CollectionView() {
   const { setCoins } = usePlayer();
 
   const [search, setSearch] = useState('');
+  // Phones: the tag, sort, collection and rarity filters fold behind one
+  // button so the cards start on the first screen. Always open from sm up.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const moreFilters = filtersOpen ? '' : 'max-sm:hidden';
   const [pageIndex, setPageIndex] = useState(0);
   const [sessionExpired, setSessionExpired] = useState(false);
   const debouncedSearch = useDebouncedValue(search);
@@ -393,7 +408,7 @@ export function CollectionView() {
         <BookMarked className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see your collection</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Your cards are saved to your account.
           </p>
         </div>
@@ -414,7 +429,7 @@ export function CollectionView() {
     <div className="space-y-6">
       {/* ------------------------------------------------------------ Summary */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           {data === null ? (
             'Loading your collection…'
           ) : ownedCount > 0 ? (
@@ -443,7 +458,7 @@ export function CollectionView() {
             aria-pressed={multiSelect}
             className={cn(
               'btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm',
-              multiSelect && 'border-emerald-400/40 text-emerald-300',
+              multiSelect && 'border-emerald-400/40 text-emerald-700 dark:text-emerald-300',
             )}
           >
             {multiSelect ? (
@@ -462,7 +477,7 @@ export function CollectionView() {
           <div className="min-w-[14rem] flex-1">
             <label
               htmlFor="collection-search"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
               Search
             </label>
@@ -482,10 +497,21 @@ export function CollectionView() {
             </div>
           </div>
 
-          <div className="min-w-[10rem] flex-1 sm:flex-none">
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((open) => !open)}
+            aria-expanded={filtersOpen}
+            aria-controls="collection-more-filters"
+            className="btn-ghost sm:hidden"
+          >
+            <Settings2 className="h-4 w-4" aria-hidden />
+            {filtersOpen ? 'Hide filters' : 'Filters'}
+          </button>
+
+          <div className={`min-w-[10rem] flex-1 sm:flex-none ${moreFilters}`}>
             <label
               htmlFor="collection-tag"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
               Tag
             </label>
@@ -511,10 +537,10 @@ export function CollectionView() {
             </select>
           </div>
 
-          <div>
+          <div className={moreFilters}>
             <label
               htmlFor="collection-sort"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
               Sort / filter
             </label>
@@ -532,10 +558,12 @@ export function CollectionView() {
           </div>
 
           {userCollections.length > 0 ? (
-            <div className="min-w-0 max-w-full basis-full sm:flex-none sm:basis-auto">
+            <div
+              className={`min-w-0 max-w-full basis-full sm:flex-none sm:basis-auto ${moreFilters}`}
+            >
               <label
                 htmlFor="collection-collection"
-                className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
               >
                 Collection
               </label>
@@ -563,7 +591,10 @@ export function CollectionView() {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div
+          id="collection-more-filters"
+          className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${moreFilters}`}
+        >
           <div className="min-w-0 flex-1">
             <RarityFilters
               selected={rarities}
@@ -578,14 +609,14 @@ export function CollectionView() {
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
         </p>
       ) : null}
 
       {sessionExpired ? (
-        <p role="alert" className="text-sm text-amber-300">
+        <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
           Your session expired.{' '}
           <Link href="/login?callbackUrl=/collection">Sign in again to view your collection.</Link>
         </p>
@@ -612,7 +643,7 @@ export function CollectionView() {
               return (
                 <li key={stack.key} className="relative">
                   {card.lockReason ? (
-                    <p className="mb-1 text-xs text-amber-300">Locked · {card.lockReason}</p>
+                    <p className="mb-1 text-xs text-amber-700 dark:text-amber-300">Locked · {card.lockReason}</p>
                   ) : null}
                   <WikiCard
                     card={card}
@@ -695,7 +726,7 @@ export function CollectionView() {
             >
               Previous
             </button>
-            <span className="text-sm text-slate-400">
+            <span className="text-sm text-ink-muted">
               Page {pageIndex + 1} / {Math.max(1, Math.ceil(filteredCount / PAGE_LIMIT))}
             </span>
             <button
@@ -765,7 +796,7 @@ export function CollectionView() {
               </button>
               <button
                 type="button"
-                className="btn-ghost border-red-500/30 text-red-300 hover:bg-red-500/10 hover:text-red-200"
+                className="btn-ghost border-red-500/30 text-red-700 dark:text-red-300 hover:bg-red-500/10 hover:text-red-200"
                 onClick={() => setConfirmBulkDust(true)}
                 disabled={selectedIds.size === 0 || bulkBusy}
               >
@@ -773,7 +804,7 @@ export function CollectionView() {
               </button>
               {bulkBusy ? (
                 <Loader2
-                  className="h-4 w-4 animate-spin text-emerald-300"
+                  className="h-4 w-4 animate-spin text-emerald-700 dark:text-emerald-300"
                   aria-label="Updating cards"
                 />
               ) : null}
@@ -844,7 +875,7 @@ export function CollectionView() {
             <h2 id="discard-common-title" className="text-lg font-semibold text-ink">
               Discard non-favorite Common cards?
             </h2>
-            <p id="discard-common-description" className="text-sm leading-6 text-slate-300">
+            <p id="discard-common-description" className="text-sm leading-6 text-ink-secondary">
               {commonDiscard.count > 0 ? (
                 <>
                   Permanently discard {formatNumber(commonDiscard.count)} Common card{' '}
@@ -857,7 +888,7 @@ export function CollectionView() {
                 'You have no eligible Common cards to discard.'
               )}
             </p>
-            <p className="text-sm leading-6 text-slate-400">
+            <p className="text-sm leading-6 text-ink-muted">
               Favorites and cards in auctions, pending trades, or active battles are kept. Cards in
               ready battle lobbies are also kept.
             </p>
@@ -903,12 +934,12 @@ export function CollectionView() {
                 type="button"
                 onClick={() => setConfirmBulkDust(false)}
                 aria-label="Close"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-ink-body"
+                className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-raised hover:text-ink-body"
               >
                 <X className="h-4 w-4" aria-hidden />
               </button>
             </div>
-            <p className="text-sm leading-6 text-slate-400">
+            <p className="text-sm leading-6 text-ink-muted">
               This permanently removes {selectedIds.size} selected card{' '}
               {selectedIds.size === 1 ? 'copy' : 'copies'} and credits 1 WikiCoin for each.
               Favorites and cards locked in an auction, trade, or battle are protected.
@@ -1037,7 +1068,7 @@ function BulkTagModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-ink-body"
+            className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>

@@ -358,7 +358,7 @@ export function PackCarousel({
                   </span>
                   <span
                     className={cn(
-                      'mt-0.5 block truncate font-mono text-[9px] uppercase tabular-nums text-slate-400 sm:text-[10px]',
+                      'mt-0.5 block truncate font-mono text-[9px] uppercase tabular-nums text-ink-muted sm:text-[10px]',
                       active ? 'w-full' : 'w-3/5',
                     )}
                   >
@@ -551,7 +551,7 @@ export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
             </h2>
             <p className="mt-2 text-sm text-ink-secondary">
               Open <span className="font-semibold text-ink">{confirmingPack.name}</span> for{' '}
-              <span className="font-semibold text-amber-300">{formatWikicoins(price)}</span>?
+              <span className="font-semibold text-amber-700 dark:text-amber-300">{formatWikicoins(price)}</span>?
             </p>
             <p className="mt-2 text-xs text-ink-muted">
               {sessionStatus === 'unauthenticated'
@@ -559,7 +559,7 @@ export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
                 : `Your balance: ${coins === null ? 'checking…' : formatWikicoins(coins)}`}
             </p>
             {coins !== null && !canAfford ? (
-              <p role="alert" className="mt-3 text-sm text-amber-300">
+              <p role="alert" className="mt-3 text-sm text-amber-700 dark:text-amber-300">
                 You need {formatWikicoins(price - coins)} more to open this pack.
               </p>
             ) : null}
@@ -610,7 +610,7 @@ export function PackStageArt({
         <div>
           <p className="text-base font-bold text-ink md:text-lg">{title}</p>
           {subtitle ? (
-            <p className="font-mono text-[11px] uppercase tabular-nums text-slate-400 md:text-xs">
+            <p className="font-mono text-[11px] uppercase tabular-nums text-ink-muted md:text-xs">
               {subtitle}
             </p>
           ) : null}

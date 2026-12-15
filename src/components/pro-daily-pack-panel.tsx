@@ -123,24 +123,24 @@ export function ProDailyPackPanel({
       className="rounded-2xl border border-violet-500/40 bg-gradient-to-br from-violet-600/20 via-surface to-surface p-5"
     >
       <h2 className="inline-flex items-center gap-2 text-base font-bold text-ink">
-        <Crown className="h-5 w-5 text-amber-300" aria-hidden />
+        <Crown className="h-5 w-5 text-amber-700 dark:text-amber-300" aria-hidden />
         Daily PRO Pack
       </h2>
-      <p className="mt-2 text-sm text-slate-300">
+      <p className="mt-2 text-sm text-ink-secondary">
         15 cards with boosted rarity odds, once every 24 hours.
       </p>
       {error ? (
-        <p role="alert" className="mt-3 text-sm text-red-300">
+        <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">
           {error}
         </p>
       ) : null}
       {nextClaimAt ? (
-        <p className="mt-3 text-sm text-slate-400">
+        <p className="mt-3 text-sm text-ink-muted">
           Next pack: <time dateTime={nextClaimAt}>{new Date(nextClaimAt).toLocaleString()}</time>
         </p>
       ) : null}
       {isLoading ? (
-        <p className="mt-4 text-sm text-slate-400">Checking membership…</p>
+        <p className="mt-4 text-sm text-ink-muted">Checking membership…</p>
       ) : isPro ? (
         <button
           type="button"

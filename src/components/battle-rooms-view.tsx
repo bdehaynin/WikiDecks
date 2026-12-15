@@ -100,7 +100,7 @@ export function BattleRoomsView() {
                   <span className="font-mono text-sm font-bold tabular-nums text-ink">
                     {room.code}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-xs text-slate-400">
+                  <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
                     {room.status} · {room.members}/15
                   </span>
                 </button>
@@ -146,7 +146,7 @@ function CopyPicker({
 }) {
   return (
     <div>
-      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted">
         {label}
       </span>
       <select
@@ -241,7 +241,7 @@ function JoinRoomCard({ onJoined }: { onJoined: (roomId: string) => void }) {
         Join with a code
       </h3>
       <div>
-        <span className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+        <span className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted">
           Room code
         </span>
         <input
@@ -433,7 +433,7 @@ function RoomBoard({
     <section aria-label={`Room ${view.code}`} className="panel space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="font-mono text-lg font-bold tabular-nums text-ink">{view.code}</h2>
-        <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] uppercase tracking-wider text-slate-400 ring-1 ring-inset ring-surface-border">
+        <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] uppercase tracking-wider text-ink-muted ring-1 ring-inset ring-surface-border">
           {view.status} · {view.members.length}/15
         </span>
         <button type="button" onClick={onClose} className="btn-ghost ml-auto !px-3 !py-1.5 text-xs">
@@ -451,17 +451,17 @@ function RoomBoard({
             <span className="min-w-0 flex-1 truncate text-sm text-ink-body">
               {member.username}
               {member.isHost ? (
-                <span className="ml-1 text-[11px] text-amber-300">(host)</span>
+                <span className="ml-1 text-[11px] text-amber-700 dark:text-amber-300">(host)</span>
               ) : null}
             </span>
             {view.status === 'LOBBY' ? (
               <span
-                className={cn('text-[11px]', member.ready ? 'text-emerald-300' : 'text-slate-500')}
+                className={cn('text-[11px]', member.ready ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500')}
               >
                 {member.ready ? 'Ready' : 'Not ready'}
               </span>
             ) : (
-              <span className="font-mono text-xs tabular-nums text-amber-300">
+              <span className="font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
                 {member.score} pts
               </span>
             )}
@@ -539,14 +539,14 @@ function RoomBoard({
           <h3 className="text-sm font-semibold text-ink">
             Round {round.index + 1}/{round.rounds}
             {round.attackCard ? (
-              <span className="ml-2 text-xs font-normal text-slate-400">
+              <span className="ml-2 text-xs font-normal text-ink-muted">
                 on {round.attackCard.displayTitle} · {round.answersIn}/{round.answersNeeded}{' '}
                 answered
               </span>
             ) : null}
           </h3>
           {round.answered ? (
-            <p className="text-center text-xs text-slate-400" aria-live="polite">
+            <p className="text-center text-xs text-ink-muted" aria-live="polite">
               Answer submitted. Waiting for the other players…
             </p>
           ) : (
@@ -565,7 +565,7 @@ function RoomBoard({
                             'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-inset transition-colors',
                             answers[index] === optionIndex
                               ? 'bg-blue-500/15 text-white ring-blue-500/60'
-                              : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-slate-300 ring-transparent',
+                              : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
                           )}
                         >
                           <input
@@ -608,15 +608,15 @@ function RoomBoard({
           <ol className="divide-y divide-surface-border rounded-xl bg-surface-sunken ring-1 ring-surface-border">
             {view.leaderboard.map((entry) => (
               <li key={entry.userId} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                <span className="w-8 shrink-0 font-mono tabular-nums text-slate-400">
+                <span className="w-8 shrink-0 font-mono tabular-nums text-ink-muted">
                   #{entry.place}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-ink-body">
                   {entry.username}
                   {entry.userId === userId ? ' (you)' : ''}
                 </span>
-                <span className="font-mono tabular-nums text-slate-400">{entry.score} pts</span>
-                <span className="font-mono tabular-nums text-amber-300">+{entry.payout ?? 0}</span>
+                <span className="font-mono tabular-nums text-ink-muted">{entry.score} pts</span>
+                <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">+{entry.payout ?? 0}</span>
               </li>
             ))}
           </ol>

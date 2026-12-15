@@ -213,13 +213,13 @@ export function OwnedCardPicker({
         <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
       {forSale ? (
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           Favorites and cards already listed are hidden. Cards committed to trades or battles cannot
           be listed.
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {error}{' '}
           <button
             className="underline"
@@ -257,13 +257,13 @@ export function OwnedCardPicker({
                 </span>
               ) : null}
               {card.tags.length ? (
-                <p className="mt-1 truncate text-xs text-slate-400">{card.tags.join(' · ')}</p>
+                <p className="mt-1 truncate text-xs text-ink-muted">{card.tags.join(' · ')}</p>
               ) : null}
             </li>
           ))}
         </ul>
         {!loading && !error && visible.length === 0 ? (
-          <p className="py-10 text-center text-sm text-slate-400">
+          <p className="py-10 text-center text-sm text-ink-muted">
             No matching cards. Try another search or filter.
           </p>
         ) : null}
@@ -290,7 +290,7 @@ export function OwnedCardPicker({
         </button>
       ) : null}
       {busy ? (
-        <p role="status" className="text-sm text-emerald-300">
+        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">
           Saving showcase…
         </p>
       ) : null}

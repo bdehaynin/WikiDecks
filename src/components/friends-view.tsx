@@ -171,7 +171,7 @@ export function FriendsView() {
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see friends</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Sign in to manage friends and requests.
           </p>
         </div>
@@ -436,7 +436,7 @@ export function FriendsView() {
                 {outgoing.map((request) => (
                   <li
                     key={request.friendshipId}
-                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-slate-400 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
+                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink-muted ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
                       href={`/profile?userId=${request.userId}`}
@@ -566,7 +566,7 @@ function RelationshipAction({
     case 'self':
       return <span className="text-xs text-slate-500">That&apos;s you</span>;
     case 'friends':
-      return <span className="text-xs font-medium text-emerald-300">Friends</span>;
+      return <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Friends</span>;
     case 'pending_out':
       return <span className="text-xs text-slate-500">Request sent</span>;
     case 'pending_in':

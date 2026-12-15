@@ -73,6 +73,8 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     legacyDuelsPlayed,
     tacticalDuelsPlayed,
     tacticalDuelsWon,
+    wikiBattlesPlayed,
+    wikiBattlesWon,
     auctionsWon,
     tradesCompleted,
     catalogueSize,
@@ -87,6 +89,17 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       },
     }),
     prisma.tacticalDuel.count({ where: { winnerId: userId } }),
+    // Wiki battles replaced tactical duels as the 1v1 mode on /battle; the
+    // winner lives in the battle state.
+    prisma.wikiBattle.count({
+      where: {
+        status: 'completed',
+        OR: [{ challengerId: userId }, { opponentId: userId }],
+      },
+    }),
+    prisma.wikiBattle.count({
+      where: { status: 'completed', state: { path: ['winnerId'], equals: userId } },
+    }),
     prisma.auction.count({
       where: { highestBidderId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
     }),
@@ -95,7 +108,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     }),
     prisma.card.count(),
   ]);
-  const duelsPlayed = legacyDuelsPlayed + tacticalDuelsPlayed;
+  const duelsPlayed = legacyDuelsPlayed + tacticalDuelsPlayed + wikiBattlesPlayed;
 
   const [stats, copies] = await Promise.all([
     collectionStats(userId),
@@ -156,7 +169,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       stats: {
         cards: user._count.collection,
         duelsPlayed,
-        duelsWon: user._count.duelsWon + tacticalDuelsWon,
+        duelsWon: user._count.duelsWon + tacticalDuelsWon + wikiBattlesWon,
         auctionsWon,
         tradesCompleted,
       },

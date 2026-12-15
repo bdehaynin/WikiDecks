@@ -19,7 +19,7 @@ export default function CatalogSetsPage() {
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-ink">All Collections</h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-ink-muted">
           Every category collection in the game, started or not.{' '}
           <Link href="/catalog" className="text-blue-400 hover:text-blue-300">
             Back to catalog

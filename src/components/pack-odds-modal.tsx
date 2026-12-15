@@ -76,7 +76,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
           inContent
           className="text-left"
         >
-          <p className="text-sm leading-relaxed text-slate-400">
+          <p className="text-sm leading-relaxed text-ink-muted">
             Every card is generated from a real Wikipedia article. Its{' '}
             <strong className="text-ink">rarity</strong> depends mostly on how popular the article
             is (see below).
@@ -84,7 +84,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
 
           <section aria-label="Rarity" className="space-y-2">
             <h3 className="text-sm font-bold text-ink">Rarity</h3>
-            <p className="text-sm leading-relaxed text-slate-400">
+            <p className="text-sm leading-relaxed text-ink-muted">
               Determined by the number of <strong className="text-ink">monthly views</strong> of the
               article on Wikipedia. The more an article is read, the rarer its card.
             </p>
@@ -113,7 +113,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
 
           <section aria-label="Packs" className="space-y-2">
             <h3 className="text-sm font-bold text-ink">Packs</h3>
-            <p className="text-sm leading-relaxed text-slate-400">
+            <p className="text-sm leading-relaxed text-ink-muted">
               You hold up to <strong className="text-ink">{BOOSTER_CAP} packs</strong> at a time.
               Each Standard Booster holds{' '}
               <strong className="text-ink">{STANDARD_BOOSTER_CARD_COUNT} cards</strong>. A pack
@@ -129,7 +129,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
             <section aria-label="Drop odds" className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-ink">Drop odds</h3>
-                <label className="text-xs text-slate-400">
+                <label className="text-xs text-ink-muted">
                   <span className="sr-only">Pack</span>
                   <select
                     value={selected.id}
@@ -154,7 +154,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
               {validated ? null : (
                 <p
                   role="note"
-                  className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200"
+                  className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-200"
                 >
                   These odds are provisional and may change before this pack is finalized.
                 </p>
@@ -178,7 +178,7 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
                     >
                       <th
                         scope="row"
-                        className="py-2.5 pl-3 pr-4 text-left font-medium text-slate-300"
+                        className="py-2.5 pl-3 pr-4 text-left font-medium text-ink-secondary"
                       >
                         {row.label}
                       </th>

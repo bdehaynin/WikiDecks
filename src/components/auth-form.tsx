@@ -168,7 +168,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
       <h1 className="text-xl font-semibold text-ink">
         {isRegister ? 'Create your account' : 'Sign in'}
       </h1>
-      <p className="mt-1 text-sm text-slate-400">
+      <p className="mt-1 text-sm text-ink-muted">
         {isRegister
           ? 'New accounts start with 10 booster packs. Earn WikiCoins through play.'
           : 'Collect cards generated from English Wikipedia.'}
@@ -224,7 +224,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         {error ? (
           <p
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+            className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
           >
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
             {error}
@@ -281,7 +281,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         </>
       ) : null}
 
-      <p className="mt-5 text-center text-sm text-slate-400">
+      <p className="mt-5 text-center text-sm text-ink-muted">
         {isRegister ? 'Already have an account? ' : 'New here? '}
         {onModeChange ? (
           <button
@@ -345,7 +345,7 @@ function Field({ id, label, type, value, onChange, autoComplete, required, hint 
     <div>
       <label
         htmlFor={id}
-        className="mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400"
+        className="mb-1 block text-xs font-medium uppercase tracking-wider text-ink-muted"
       >
         {label}
       </label>
