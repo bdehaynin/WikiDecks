@@ -100,10 +100,7 @@ export interface ThemedSourceIndexArticle extends SourceIndexArticle {
   sourceRank: number;
 }
 const chunkCache = new Map<string, SourceIndexArticle[]>();
-const themedCountsCache = new Map<
-  string,
-  { expires: number; counts: Partial<Record<RarityTier, number>> }
->();
+const themedPoolCache = new Map<string, { expires: number; pool: ThemedSourcePool }>();
 
 export function decodeSourceIndexChunk(
   payload: Uint8Array,
@@ -186,46 +183,105 @@ export async function sampleSourceIndexArticle(
   return getSourceIndexArticleAtRank(rarity, chooseRank(index.counts[rarity]));
 }
 
-/** Number of indexed source articles currently assigned to a themed pack. */
-export async function getThemedSourceIndexCounts(
+/**
+ * Which ranks a themed pack draws from. `primary` holds only the articles whose
+ * primary pack is this one, so an article tied between several packs is drawn
+ * from exactly one of them. `all` is every membership, used only when no
+ * primary ranks exist for the active taxonomy version and source snapshot.
+ */
+export type ThemedDrawScope = 'primary' | 'all';
+
+export interface ThemedSourcePool {
+  scope: ThemedDrawScope;
+  counts: Partial<Record<RarityTier, number>>;
+}
+
+async function readThemedCounts(
+  scope: ThemedDrawScope,
+  snapshotId: string,
   packSlug: string,
-): Promise<Partial<Record<RarityTier, number>>> {
-  const index = await getActiveSourceIndex();
-  if (!index) return {};
-  const branchKey = getSourceIndexBranchKey();
-  if (!branchKey) return {};
-  const cacheKey = `${index.id}:${packSlug}`;
-  const cachedCounts = themedCountsCache.get(cacheKey);
-  if (cachedCounts && cachedCounts.expires > Date.now()) return cachedCounts.counts;
-  const rows = await prisma.$queryRaw<Array<{ rarity: RarityTier; count: number }>>`
-    SELECT counts.rarity, counts."articleCount" AS count
-    FROM "themed_pack_taxonomy_state" AS state
-    JOIN "themed_pack_source_counts" AS counts
-      ON counts.version = state."activeVersion"
-     AND counts."snapshotId" = ${index.id}
-     AND counts."packSlug" = ${packSlug}
-    JOIN catalogue_index_state AS source_state
-      ON source_state.id = 1 AND source_state.branch_key = ${branchKey}
-     AND source_state.active_snapshot_id = counts."snapshotId"
-    WHERE state.id = 1
-  `;
+  branchKey: string,
+) {
+  const rows =
+    scope === 'primary'
+      ? await prisma.$queryRaw<Array<{ rarity: RarityTier; count: number }>>`
+          SELECT counts.rarity, counts."articleCount" AS count
+          FROM "themed_pack_taxonomy_state" AS state
+          JOIN "themed_pack_primary_source_counts" AS counts
+            ON counts.version = state."activeVersion"
+           AND counts."snapshotId" = ${snapshotId}
+           AND counts."packSlug" = ${packSlug}
+          JOIN catalogue_index_state AS source_state
+            ON source_state.id = 1 AND source_state.branch_key = ${branchKey}
+           AND source_state.active_snapshot_id = counts."snapshotId"
+          WHERE state.id = 1
+        `
+      : await prisma.$queryRaw<Array<{ rarity: RarityTier; count: number }>>`
+          SELECT counts.rarity, counts."articleCount" AS count
+          FROM "themed_pack_taxonomy_state" AS state
+          JOIN "themed_pack_source_counts" AS counts
+            ON counts.version = state."activeVersion"
+           AND counts."snapshotId" = ${snapshotId}
+           AND counts."packSlug" = ${packSlug}
+          JOIN catalogue_index_state AS source_state
+            ON source_state.id = 1 AND source_state.branch_key = ${branchKey}
+           AND source_state.active_snapshot_id = counts."snapshotId"
+          WHERE state.id = 1
+        `;
   const counts: Partial<Record<RarityTier, number>> = {};
   for (const row of rows) counts[row.rarity] = Number(row.count);
-  if (themedCountsCache.size >= 256)
-    themedCountsCache.delete(themedCountsCache.keys().next().value!);
-  themedCountsCache.set(cacheKey, { expires: Date.now() + 60_000, counts });
   return counts;
 }
 
-/** Sample a random article uniformly from one theme's complete source pool. */
+function hasArticles(counts: Partial<Record<RarityTier, number>>) {
+  return Object.values(counts).some((count) => (count ?? 0) > 0);
+}
+
+/** The ranks a themed pack draws from right now, with their rarity totals. */
+export async function getThemedSourcePool(packSlug: string): Promise<ThemedSourcePool> {
+  const index = await getActiveSourceIndex();
+  if (!index) return { scope: 'all', counts: {} };
+  const branchKey = getSourceIndexBranchKey();
+  if (!branchKey) return { scope: 'all', counts: {} };
+  const cacheKey = `${index.id}:${packSlug}`;
+  const cachedPool = themedPoolCache.get(cacheKey);
+  if (cachedPool && cachedPool.expires > Date.now()) return cachedPool.pool;
+  let pool: ThemedSourcePool;
+  try {
+    const primary = await readThemedCounts('primary', index.id, packSlug, branchKey);
+    pool = hasArticles(primary)
+      ? { scope: 'primary', counts: primary }
+      : { scope: 'all', counts: await readThemedCounts('all', index.id, packSlug, branchKey) };
+  } catch (error) {
+    // Deployments that predate the primary-rank migration keep drawing from every membership.
+    if ((error as { meta?: { code?: string } })?.meta?.code !== '42P01') throw error;
+    pool = { scope: 'all', counts: await readThemedCounts('all', index.id, packSlug, branchKey) };
+  }
+  if (themedPoolCache.size >= 256) themedPoolCache.delete(themedPoolCache.keys().next().value!);
+  themedPoolCache.set(cacheKey, { expires: Date.now() + 60_000, pool });
+  return pool;
+}
+
+/** Number of indexed source articles a themed pack currently draws from, by rarity. */
+export async function getThemedSourceIndexCounts(
+  packSlug: string,
+): Promise<Partial<Record<RarityTier, number>>> {
+  return (await getThemedSourcePool(packSlug)).counts;
+}
+
+/**
+ * Sample a random article uniformly from one theme's source pool. Pass the pool
+ * read once for the opening, so every draw of one pack uses the same ranks.
+ */
 export async function sampleThemedSourceIndexArticle(
   packSlug: string,
   random: () => number = Math.random,
   usedRanks: Set<string> = new Set(),
+  sourcePool?: ThemedSourcePool,
 ): Promise<ThemedSourceIndexArticle | null> {
   const index = await getActiveSourceIndex();
   if (!index) return null;
-  const counts = await getThemedSourceIndexCounts(packSlug);
+  const { scope, counts } = sourcePool ?? (await getThemedSourcePool(packSlug));
   const usedByRarity = new Map<RarityTier, number[]>();
   for (const key of usedRanks) {
     const [rarity, rankText] = key.split(':');
@@ -260,20 +316,36 @@ export async function sampleThemedSourceIndexArticle(
   }
   const branchKey = getSourceIndexBranchKey();
   if (!branchKey) return null;
-  const rows = await prisma.$queryRaw<Array<{ sourceRank: number }>>`
-    SELECT themed."sourceRank" AS "sourceRank"
-    FROM "themed_pack_source_articles" AS themed
-    JOIN "themed_pack_taxonomy_state" AS state
-      ON state.id = 1 AND state."activeVersion" = themed.version
-    JOIN catalogue_index_state AS source_state
-      ON source_state.id = 1 AND source_state.branch_key = ${branchKey}
-     AND source_state.active_snapshot_id = themed."snapshotId"
-    WHERE themed."snapshotId" = ${index.id}
-      AND themed."packSlug" = ${packSlug}
-      AND themed.rarity = ${rarity}::"Rarity"
-      AND themed."themeRank" = ${themeRank}
-    LIMIT 1
-  `;
+  const rows =
+    scope === 'primary'
+      ? await prisma.$queryRaw<Array<{ sourceRank: number }>>`
+          SELECT themed."sourceRank" AS "sourceRank"
+          FROM "themed_pack_primary_source_articles" AS themed
+          JOIN "themed_pack_taxonomy_state" AS state
+            ON state.id = 1 AND state."activeVersion" = themed.version
+          JOIN catalogue_index_state AS source_state
+            ON source_state.id = 1 AND source_state.branch_key = ${branchKey}
+           AND source_state.active_snapshot_id = themed."snapshotId"
+          WHERE themed."snapshotId" = ${index.id}
+            AND themed."packSlug" = ${packSlug}
+            AND themed.rarity = ${rarity}::"Rarity"
+            AND themed."primaryRank" = ${themeRank}
+          LIMIT 1
+        `
+      : await prisma.$queryRaw<Array<{ sourceRank: number }>>`
+          SELECT themed."sourceRank" AS "sourceRank"
+          FROM "themed_pack_source_articles" AS themed
+          JOIN "themed_pack_taxonomy_state" AS state
+            ON state.id = 1 AND state."activeVersion" = themed.version
+          JOIN catalogue_index_state AS source_state
+            ON source_state.id = 1 AND source_state.branch_key = ${branchKey}
+           AND source_state.active_snapshot_id = themed."snapshotId"
+          WHERE themed."snapshotId" = ${index.id}
+            AND themed."packSlug" = ${packSlug}
+            AND themed.rarity = ${rarity}::"Rarity"
+            AND themed."themeRank" = ${themeRank}
+          LIMIT 1
+        `;
   const sourceRank = rows[0]?.sourceRank;
   if (sourceRank === undefined) return null;
   usedRanks.add(`${rarity}:${themeRank}`);

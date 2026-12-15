@@ -246,7 +246,7 @@ model Card {
   themedPackKeys     String[] @default([])
   /// Taxonomy version used to derive `themedPackKeys`; null when unassigned.
   themeAssignmentVersion String?
-  /// Stable primary pack for reporting; openings use all `themedPackKeys`.
+  /// Stable primary pack; themed openings draw a card only from this pack.
   primaryThemedPackKey String?
   /// The card's single collection set: its most popular non-maintenance
   /// category (see `lib/categories/popular.ts`). Null when no category
@@ -331,6 +331,32 @@ model ThemedPackSourceCount {
 
   @@id([version, snapshotId, packSlug, rarity])
   @@map("themed_pack_source_counts")
+}
+
+/// Dense per-theme ranks over only the articles whose primary pack is `packSlug`.
+/// Themed openings draw from these, so a multi-theme article lands in one pack.
+model ThemedPackPrimarySourceArticle {
+  version     String
+  snapshotId  String
+  packSlug    String
+  rarity      Rarity
+  primaryRank Int
+  sourceRank  Int
+
+  @@id([version, snapshotId, packSlug, rarity, primaryRank])
+  @@map("themed_pack_primary_source_articles")
+}
+
+/// Per-theme rarity totals of the primary ranks.
+model ThemedPackPrimarySourceCount {
+  version      String
+  snapshotId   String
+  packSlug     String
+  rarity       Rarity
+  articleCount Int
+
+  @@id([version, snapshotId, packSlug, rarity])
+  @@map("themed_pack_primary_source_counts")
 }
 
 enum TriviaDifficulty {
