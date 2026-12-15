@@ -59,7 +59,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
           ← Back to battles
         </Link>
         {error ? (
-          <p role="alert" className="panel p-5 text-red-300">
+          <p role="alert" className="panel p-5 text-red-600 dark:text-red-300">
             {error}{' '}
             <button type="button" onClick={() => void load()} className="underline">
               Retry
@@ -71,13 +71,13 @@ export function WikiBattleMatch({ id }: { id: string }) {
           <>
             <header className="flex items-center gap-3">
               <div className="flex-1">
-                <p className="text-xs uppercase tracking-widest text-blue-300">1v1 battle</p>
+                <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">1v1 battle</p>
                 <h1 className="mt-1 text-2xl font-bold text-ink">vs {other.username}</h1>
               </div>
               {['active', 'deck_selection'].includes(view.status) ? (
                 <button
                   type="button"
-                  className="btn-ghost text-sm text-red-300"
+                  className="btn-ghost text-sm text-red-600 dark:text-red-300"
                   onClick={() => setForfeit(true)}
                 >
                   <Flag className="h-4 w-4" aria-hidden />
@@ -87,7 +87,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
             </header>
             {view.status === 'pending' ? (
               <section className="panel space-y-4 p-8 text-center">
-                <Shield className="mx-auto h-10 w-10 text-blue-300" aria-hidden />
+                <Shield className="mx-auto h-10 w-10 text-blue-700 dark:text-blue-300" aria-hidden />
                 <h2 className="text-xl font-semibold text-ink">
                   {view.players[1]!.id === userId
                     ? `${other.username} challenges you to battle!`
@@ -135,7 +135,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   change once locked.
                 </p>
                 {me.deck.length ? (
-                  <p role="status" className="rounded-xl bg-emerald-500/10 p-4 text-emerald-300">
+                  <p role="status" className="rounded-xl bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-300">
                     Your deck is locked. Waiting for {other.username} to choose their cards…
                   </p>
                 ) : (
@@ -170,7 +170,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       {deck.length < 3 ? (
                         <button
                           type="button"
-                          className="min-h-48 rounded-xl border border-dashed border-blue-400/40 bg-blue-500/5 text-blue-300 hover:bg-blue-500/10"
+                          className="min-h-48 rounded-xl border border-dashed border-blue-400/40 bg-blue-500/5 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10"
                           onClick={() => setPicker(true)}
                         >
                           + Choose a card ({deck.length}/3)
@@ -178,7 +178,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       ) : null}
                     </div>
                     {deckNote ? (
-                      <p role="status" className="text-sm text-amber-300">
+                      <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
                         {deckNote}
                       </p>
                     ) : null}
@@ -257,7 +257,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     }`}
                   >
                     {view.winnerId === userId ? (
-                      <Trophy className="mx-auto h-12 w-12 text-amber-300" aria-hidden />
+                      <Trophy className="mx-auto h-12 w-12 text-amber-700 dark:text-amber-300" aria-hidden />
                     ) : (
                       <Shield className="mx-auto h-12 w-12 text-slate-400" aria-hidden />
                     )}
@@ -276,7 +276,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       {view.players.map((p, i) => (
                         <div key={p.id} className="rounded-xl bg-surface-sunken p-4">
                           <p className="font-semibold text-ink">{p.username}</p>
-                          <p className="mt-1 text-amber-300">
+                          <p className="mt-1 text-amber-700 dark:text-amber-300">
                             +{battleCoins(view, p.id)} WikiCoins
                           </p>
                           <RatingChange result={view.rating} playerId={p.id} />
@@ -369,11 +369,11 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             {turn.correct}/{turn.total} defended
                           </span>
                           {turn.damage > 0 ? (
-                            <strong className="font-mono text-red-300">
+                            <strong className="font-mono text-red-600 dark:text-red-300">
                               −{turn.damage.toLocaleString()} HP
                             </strong>
                           ) : (
-                            <strong className="font-mono text-emerald-300">No damage</strong>
+                            <strong className="font-mono text-emerald-700 dark:text-emerald-300">No damage</strong>
                           )}
                         </li>
                       ))}
@@ -497,7 +497,7 @@ function DefenseQuiz({
     <section className="panel space-y-5 p-6">
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex-1">
-          <p className="text-xs uppercase tracking-widest text-blue-300">
+          <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             {defending ? 'Your defense' : `Live: ${defender.username} is answering`}
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
@@ -507,7 +507,7 @@ function DefenseQuiz({
           </p>
         </div>
         {question ? (
-          <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-300">
+          <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-700 dark:text-blue-300">
             Question {shown + 1}/{pending.total}
           </span>
         ) : null}
@@ -515,7 +515,7 @@ function DefenseQuiz({
           <div
             role="timer"
             aria-label={`${formatCount(seconds ?? limit, 'second')} remaining`}
-            className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-300' : 'bg-blue-500/10 text-blue-300'}`}
+            className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-600 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
           >
             {seconds ?? limit}s
           </div>
@@ -543,7 +543,7 @@ function DefenseQuiz({
         <p
           role="status"
           className={
-            answered.submitted === answered.correctOption ? 'text-emerald-300' : 'text-red-300'
+            answered.submitted === answered.correctOption ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-300'
           }
         >
           {answered.submitted === answered.correctOption

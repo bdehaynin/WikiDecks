@@ -106,7 +106,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 {new Date(b.createdAt).toLocaleDateString()}
               </time>
               <span
-                className={`rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300') : 'bg-blue-500/15 text-blue-200'}`}
+                className={`rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : 'bg-blue-500/15 text-blue-200'}`}
               >
                 {b.status === 'pending'
                   ? b.incoming
@@ -135,7 +135,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       <div className="space-y-6">
         <header className="flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-bold text-ink">Battle</h1>
-          <span className="rounded border border-blue-400/30 px-2 py-0.5 text-[10px] tracking-widest text-blue-300">
+          <span className="rounded border border-blue-400/30 px-2 py-0.5 text-[10px] tracking-widest text-blue-700 dark:text-blue-300">
             BETA
           </span>
           <button
@@ -148,7 +148,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           </button>
         </header>
         <div className="panel bg-gradient-to-br from-blue-500/10 to-transparent p-6">
-          <p className="mb-2 text-xs uppercase tracking-widest text-blue-300">
+          <p className="mb-2 text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             Knowledge is your defense
           </p>
           <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
@@ -190,7 +190,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           {hub?.ladder ? <LadderStandingLine standing={hub.ladder} /> : null}
         </div>
         {error ? (
-          <p role="alert" className="text-red-300">
+          <p role="alert" className="text-red-600 dark:text-red-300">
             {error}{' '}
             <button type="button" className="underline" onClick={() => void load()}>
               Retry
@@ -308,7 +308,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             {!friends.length ? (
               <p className="text-sm text-slate-400">
                 Your accepted friends appear here.{' '}
-                <Link className="text-blue-300 underline" href="/friends">
+                <Link className="text-blue-700 dark:text-blue-300 underline" href="/friends">
                   Find friends
                 </Link>
               </p>

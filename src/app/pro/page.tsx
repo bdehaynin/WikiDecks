@@ -72,7 +72,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <header className="text-center">
-        <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-amber-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/30">
+        <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-amber-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[color:var(--pro-text)] ring-1 ring-inset ring-amber-400/30">
           <Crown className="h-3.5 w-3.5" aria-hidden />
           Membership
         </p>
@@ -91,7 +91,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       {sessionId ? (
         <p
           role="status"
-          className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-xs text-green-200"
+          className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-xs text-green-800 dark:text-green-200"
         >
           We’re checking your payment. Your balance or PRO status will update after Stripe confirms
           it.
@@ -121,7 +121,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
               <th scope="col" className="px-5 py-3 font-medium">
                 Free
               </th>
-              <th scope="col" className="px-5 py-3 font-medium text-amber-300">
+              <th scope="col" className="px-5 py-3 font-medium text-[color:var(--pro-text)]">
                 PRO
               </th>
             </tr>
