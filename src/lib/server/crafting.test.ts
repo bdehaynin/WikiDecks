@@ -10,7 +10,7 @@
  * transaction). Inheritance helpers live in `lib/cards/variants.test.ts`.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import {
   nextCraftTier,
@@ -26,6 +26,13 @@ import type { RarityTier } from '@/lib/scoring';
 import { TRADE_UP_PANEL } from '@/components/trade-up-panel';
 
 vi.mock('@/lib/prisma', () => {
+  // `pool` stands for the cards one reward draw attempt can see: the
+  // attempt reads it once (a count or a slot lookup), and the row lookups
+  // that follow read the same rows. `$queryRaw` (the tagged slot sample)
+  // returns no rows here, so tagged draws reach the counted fallback.
+  const pool = vi.fn(async (): Promise<Array<{ id: string }>> => []);
+  let seen: Array<{ id: string }> = [];
+  const look = async () => (seen = (await pool()) ?? []);
   const tx = {
     $queryRaw: vi.fn(),
     tacticalDuel: { findFirst: vi.fn() },
@@ -33,9 +40,19 @@ vi.mock('@/lib/prisma', () => {
     userCard: { findMany: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
     auction: { findFirst: vi.fn() },
     tradeCard: { findFirst: vi.fn() },
-    card: { findMany: vi.fn() },
+    card: {
+      count: vi.fn(async () => (await look()).length),
+      findFirst: vi.fn(async () => (seen[0] ? { id: seen[0].id } : null)),
+      findUnique: vi.fn(async () => seen[0] ?? null),
+    },
+    packDrawCounter: { findUnique: vi.fn(async () => ({ nextSlot: 1000 })) },
+    packDrawSlot: {
+      findUnique: vi.fn(async () => ((await look())[0] ? { cardId: seen[0]!.id } : null)),
+    },
   };
-  return { prisma: { ...tx, $transaction: (callback: (tx: unknown) => unknown) => callback(tx) } };
+  return {
+    prisma: { ...tx, pool, $transaction: (callback: (tx: unknown) => unknown) => callback(tx) },
+  };
 });
 
 import { prisma } from '@/lib/prisma';
@@ -45,7 +62,7 @@ const mockedDelete = vi.mocked(prisma.userCard.deleteMany);
 const mockedGrant = vi.mocked(prisma.userCard.create);
 const mockedAuction = vi.mocked(prisma.auction.findFirst);
 const mockedTradeCard = vi.mocked(prisma.tradeCard.findFirst);
-const mockedPool = vi.mocked(prisma.card.findMany);
+const mockedPool = (prisma as unknown as { pool: Mock<() => Promise<Array<{ id: string }>>> }).pool;
 
 function copies(ids: string[], rarity: RarityTier) {
   return ids.map((id) => ({
@@ -349,6 +366,79 @@ describe('tradeUpBulk tier batches', () => {
     // in the same batch.
     const result = await tradeUpBulk('u-1', ids);
     expect(result).toEqual({ kind: 'exhausted' });
+  });
+});
+
+describe('reward draw', () => {
+  it('draws a shared-tag reward through the indexed category keys, one row at a time', async () => {
+    const ids = idList(4);
+    mockGuard(ids, 'COMMON');
+    mockPool('PC');
+    expect((await tradeUp('u-1', ids)).kind).toBe('ok');
+    expect(vi.mocked(prisma.card.count)).toHaveBeenCalledWith({
+      where: { rarity: 'PC', categoryKeys: { has: 'science' }, categories: { has: 'Science' } },
+    });
+    expect(vi.mocked(prisma.card.findFirst).mock.calls[0]![0]).toMatchObject({
+      select: { id: true },
+    });
+    expect(vi.mocked(prisma.card.findUnique)).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws an untagged reward from the pack-draw slots without counting the tier', async () => {
+    const ids = idList(4);
+    mockedCopies.mockResolvedValue(
+      ids.map((id, index) => ({
+        id,
+        userId: 'u-1',
+        inAuction: false,
+        card: { rarity: 'COMMON', categories: [`Topic ${index}`] },
+      })) as never,
+    );
+    mockPool('PC');
+    expect((await tradeUp('u-1', ids)).kind).toBe('ok');
+    expect(vi.mocked(prisma.packDrawCounter.findUnique)).toHaveBeenCalledWith({
+      where: { rarity: 'PC' },
+      select: { nextSlot: true },
+    });
+    const slot = vi.mocked(prisma.packDrawSlot.findUnique).mock.calls[0]![0].where.rarity_slot!;
+    expect(slot.rarity).toBe('PC');
+    expect(slot.slot).toBeGreaterThanOrEqual(0);
+    expect(slot.slot).toBeLessThan(1000);
+    expect(vi.mocked(prisma.card.count)).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the whole tier when no card carries the shared tag', async () => {
+    const ids = idList(4);
+    mockGuard(ids, 'COMMON');
+    mockPool('PC');
+    const rows = await mockedPool();
+    mockedPool.mockReset();
+    mockedPool.mockResolvedValueOnce([]).mockResolvedValue(rows);
+    const result = await tradeUp('u-1', ids);
+    expect(result.kind).toBe('ok');
+    if (result.kind === 'ok') expect(result.inheritedTag).toBeNull();
+  });
+});
+
+describe('reward steering', () => {
+  it('ignores maintenance categories every article shares', async () => {
+    const ids = idList(4);
+    mockedCopies.mockResolvedValue(
+      ids.map((id) => ({
+        id,
+        userId: 'u-1',
+        inAuction: false,
+        card: {
+          rarity: 'COMMON',
+          categories: ['Articles with short description', 'Living people'],
+        },
+      })) as never,
+    );
+    mockPool('PC');
+    const result = await tradeUp('u-1', ids);
+    expect(result.kind).toBe('ok');
+    if (result.kind === 'ok') expect(result.inheritedTag).toBeNull();
+    expect(vi.mocked(prisma.card.count)).not.toHaveBeenCalled();
   });
 });
 
