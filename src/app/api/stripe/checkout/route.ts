@@ -33,6 +33,7 @@ import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { getOrCreateProCheckout } from '@/lib/server/pro-checkout';
 import { PriceChangedError, resolveCharge } from '@/lib/server/charge-currency';
 import { PURCHASES_PAUSED_MESSAGE, purchasesPaused } from '@/lib/purchases';
+import { legalDetailsComplete, SALES_TERMS_VERSION } from '@/lib/legal';
 import {
   getAppUrl,
   getCheckoutIntegrationIdentifier,
@@ -62,6 +63,11 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 
 export async function POST(request: Request) {
   if (purchasesPaused()) {
+    return fail(PURCHASES_PAUSED_MESSAGE, 503, { code: 'PURCHASES_PAUSED' });
+  }
+  // Production never sells while the legal pages still lack seller details.
+  if (process.env.VERCEL_ENV === 'production' && !legalDetailsComplete()) {
+    console.error('[stripe/checkout] refused: seller details in src/lib/legal.ts are incomplete');
     return fail(PURCHASES_PAUSED_MESSAGE, 503, { code: 'PURCHASES_PAUSED' });
   }
 
@@ -111,6 +117,7 @@ export async function POST(request: Request) {
         subscriptionTier: true,
         subscriptionExpiresAt: true,
         paymentHoldAt: true,
+        salesTermsVersion: true,
       },
     });
     if (!user) {
@@ -118,6 +125,14 @@ export async function POST(request: Request) {
     }
     if (user.paymentHoldAt) {
       return fail(PAYMENT_HOLD_MESSAGE, 403, { code: 'PAYMENT_HOLD' });
+    }
+    // The player must accept the current Terms of Sale (and ask for immediate
+    // delivery) before paying; the client shows the terms and retries.
+    if (user.salesTermsVersion !== SALES_TERMS_VERSION) {
+      return fail('Please review and accept the Terms of Sale first.', 428, {
+        code: 'TERMS_REQUIRED',
+        version: SALES_TERMS_VERSION,
+      });
     }
 
     let customerId = user.stripeCustomerId;
@@ -164,7 +179,13 @@ export async function POST(request: Request) {
         ],
         // Everything the webhook needs, from sources the client cannot forge:
         // amounts from the bundle table, identity from the session.
-        metadata: { userId, kind: 'coins', bundleId: bundle.id, coins: String(bundle.coins) },
+        metadata: {
+          userId,
+          kind: 'coins',
+          bundleId: bundle.id,
+          coins: String(bundle.coins),
+          termsVersion: SALES_TERMS_VERSION,
+        },
         success_url: `${appUrl}${returnPath}?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${appUrl}${returnPath}?cancelled=1`,
       });
@@ -199,7 +220,12 @@ export async function POST(request: Request) {
             quantity: 1,
           },
         ],
-        metadata: { userId, kind: 'packs', packs: String(PACK_RECHARGE_PACKS) },
+        metadata: {
+          userId,
+          kind: 'packs',
+          packs: String(PACK_RECHARGE_PACKS),
+          termsVersion: SALES_TERMS_VERSION,
+        },
         success_url: `${appUrl}/pack?recharged=1`,
         cancel_url: `${appUrl}/pro?cancelled=1`,
       });

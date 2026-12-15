@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 
@@ -55,6 +56,17 @@ export default async function HomePage() {
             via the Wikimedia APIs. Wikipedia article text is available under CC BY-SA 4.0; images
             may have separate author credits and license terms on their source pages.
           </p>
+          <nav aria-label="Legal" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <Link href="/legal/terms" className="text-ink-secondary hover:text-ink-accent">
+              Terms
+            </Link>
+            <Link href="/legal/privacy" className="text-ink-secondary hover:text-ink-accent">
+              Privacy
+            </Link>
+            <Link href="/legal/notice" className="text-ink-secondary hover:text-ink-accent">
+              Legal notice
+            </Link>
+          </nav>
         </div>
       </section>
 

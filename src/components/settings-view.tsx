@@ -51,6 +51,7 @@ import {
   AppearanceSwitch,
 } from '@/components/settings-account-controls';
 import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
+import { EmailVerificationNotice } from '@/components/account/email-verification-notice';
 import { formatNumber } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
@@ -262,6 +263,7 @@ export function SettingsView() {
             icon={<WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />}
           />
         </dl>
+        <EmailVerificationNotice verified={account?.emailVerified} />
         <p className="text-xs text-slate-500">
           Tier: {isPro ? 'PRO' : tier}. Manage billing below or on the PRO page.
         </p>

@@ -52,6 +52,7 @@ export async function GET() {
         createdAt: true,
         subscriptionTier: true,
         subscriptionExpiresAt: true,
+        emailVerifiedAt: true,
       },
     });
     if (!user) return fail('Account no longer exists.', 401);
@@ -59,6 +60,7 @@ export async function GET() {
       username: user.username,
       usernameChangedAt: user.usernameChangedAt?.toISOString() ?? null,
       email: user.email,
+      emailVerified: user.emailVerifiedAt !== null,
       memberSince: user.createdAt.toISOString(),
       tier: user.subscriptionTier,
       isPro: isProTier(user.subscriptionTier, user.subscriptionExpiresAt),

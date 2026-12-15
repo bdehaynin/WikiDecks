@@ -197,6 +197,14 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
           {...(isRegister ? { hint: 'At least 8 characters.' } : {})}
         />
 
+        {isRegister ? null : (
+          <p className="-mt-2 text-right text-xs">
+            <Link href="/forgot-password" className="text-blue-400 hover:text-blue-300">
+              Forgot your password?
+            </Link>
+          </p>
+        )}
+
         {isRegister && isTurnstileConfigured ? (
           <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
         ) : null}
@@ -208,6 +216,20 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
           >
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
             {error}
+          </p>
+        ) : null}
+
+        {isRegister ? (
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            By creating an account you accept the{' '}
+            <Link href="/legal/terms" className="text-blue-400 hover:text-blue-300">
+              Terms
+            </Link>{' '}
+            and acknowledge the{' '}
+            <Link href="/legal/privacy" className="text-blue-400 hover:text-blue-300">
+              Privacy Policy
+            </Link>
+            .
           </p>
         ) : null}
 

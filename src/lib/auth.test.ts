@@ -81,6 +81,7 @@ describe('ensureOAuthUser signup grant', () => {
       username: 'Ada',
       email: 'a@x',
       avatar: null,
+      emailVerifiedAt: new Date('2026-12-01T00:00:00Z'),
     } as never);
     const result = await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
     expect(result.id).toBe('u-9');
@@ -88,6 +89,25 @@ describe('ensureOAuthUser signup grant', () => {
     // (`prisma.user` here exposes no `update` at all, so any write attempt
     // would throw - passing already proves the login path is read-only.)
     expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it('marks an unverified address verified on Google sign-in, touching nothing else', async () => {
+    const update = vi.fn().mockResolvedValue({});
+    (prisma.user as unknown as { update: typeof update }).update = update;
+    mockedFind.mockResolvedValue({
+      id: 'u-7',
+      username: 'Ada',
+      email: 'a@x',
+      avatar: null,
+      emailVerifiedAt: null,
+    } as never);
+    const result = await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+    expect(result).toEqual({ id: 'u-7', username: 'Ada', email: 'a@x', avatar: null });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'u-7' },
+      data: { emailVerifiedAt: expect.any(Date) },
+    });
+    delete (prisma.user as unknown as { update?: unknown }).update;
   });
 });
 

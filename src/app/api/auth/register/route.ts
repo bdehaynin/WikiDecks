@@ -34,6 +34,7 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { registerLimiter } from '@/lib/server/shared-rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
+import { sendVerificationEmail } from '@/lib/server/account-emails';
 
 export const runtime = 'nodejs';
 
@@ -156,6 +157,14 @@ export async function POST(request: Request) {
       },
       select: { id: true, username: true, email: true, coins: true },
     });
+
+    // Confirmation email: a failure here never fails the signup; the player
+    // can send another link from Settings.
+    try {
+      await sendVerificationEmail(user, request.url);
+    } catch (error) {
+      console.error('[auth/register] verification email failed:', error instanceof Error ? error.message : error);
+    }
 
     return NextResponse.json({ user }, { status: 201 });
   } catch (error) {

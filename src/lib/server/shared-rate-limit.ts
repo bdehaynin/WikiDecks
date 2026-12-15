@@ -104,3 +104,11 @@ export const registerLimiter = new SharedRateLimiter('register', 10, 10 * 60 * 1
  */
 export const loginIpLimiter = new SharedRateLimiter('login-ip', 20, 10 * 60 * 1000);
 export const loginEmailLimiter = new SharedRateLimiter('login-email', 10, 15 * 60 * 1000);
+
+/** Password reset requests: per IP and per address, so one inbox is not flooded. */
+export const passwordResetIpLimiter = new SharedRateLimiter('password-reset-ip', 10, 15 * 60 * 1000);
+export const passwordResetEmailLimiter = new SharedRateLimiter('password-reset-email', 3, 15 * 60 * 1000);
+/** Token redemption (reset and verify links): blunts guessing, which is hopeless anyway. */
+export const authTokenIpLimiter = new SharedRateLimiter('auth-token-ip', 30, 15 * 60 * 1000);
+/** "Send the verification email again", per account. */
+export const verificationResendLimiter = new SharedRateLimiter('verify-resend', 3, 15 * 60 * 1000);

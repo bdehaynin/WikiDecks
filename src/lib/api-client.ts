@@ -18,6 +18,7 @@ import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
+import { requestSalesTermsConsent } from './sales-terms-consent';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -457,22 +458,85 @@ export interface ChargeQuote {
   expectedMinor: number;
 }
 
-export function startCheckout(
+export async function startCheckout(
   kind: 'coins' | 'packs' | 'pro',
   bundleId?: string,
   returnTo?: '/settings',
   charge?: ChargeQuote,
 ): Promise<CheckoutResult> {
-  return request<CheckoutResult>('/api/stripe/checkout', {
+  const attempt = () =>
+    request<CheckoutResult>('/api/stripe/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind,
+        ...(bundleId ? { bundleId } : {}),
+        ...(returnTo ? { returnTo } : {}),
+        ...(charge ? charge : {}),
+      }),
+    });
+  try {
+    return await attempt();
+  } catch (error) {
+    // First real-money purchase (or new terms): show the Terms of Sale,
+    // record acceptance, then retry once.
+    if (!(error instanceof ApiError) || error.body?.code !== 'TERMS_REQUIRED') throw error;
+    const version = (error.body as { version?: unknown }).version;
+    const accepted = await requestSalesTermsConsent();
+    if (!accepted || typeof version !== 'string') {
+      throw new ApiError(
+        428,
+        'Accept the Terms of Sale to continue to payment.',
+        { error: 'Accept the Terms of Sale to continue to payment.', code: 'TERMS_DECLINED' },
+      );
+    }
+    await acceptSalesTerms(version);
+    return attempt();
+  }
+}
+
+/** Record that the signed-in player accepted this Terms of Sale version. */
+export function acceptSalesTerms(version: string): Promise<{ ok: boolean; version: string }> {
+  return request<{ ok: boolean; version: string }>('/api/account/terms', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      kind,
-      ...(bundleId ? { bundleId } : {}),
-      ...(returnTo ? { returnTo } : {}),
-      ...(charge ? charge : {}),
-    }),
+    body: JSON.stringify({ version }),
   });
+}
+
+/** Ask for a password reset link (always answers ok for a valid address). */
+export function requestPasswordReset(email: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+}
+
+/** Set a new password from an emailed reset link. */
+export function resetPassword(token: string, password: string): Promise<{ ok: boolean; email: string }> {
+  return request<{ ok: boolean; email: string }>('/api/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+/** Confirm an email address from an emailed link. */
+export function verifyEmail(token: string): Promise<{ ok: boolean; email: string }> {
+  return request<{ ok: boolean; email: string }>('/api/auth/verify-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+}
+
+/** Send the signed-in player a new email confirmation link. */
+export function resendVerificationEmail(): Promise<{ ok: boolean; sent?: boolean; alreadyVerified?: boolean }> {
+  return request<{ ok: boolean; sent?: boolean; alreadyVerified?: boolean }>(
+    '/api/account/verification',
+    { method: 'POST' },
+  );
 }
 
 export interface TradeUpReward {
@@ -1038,6 +1102,8 @@ export interface AccountInfo {
   usernameChangedAt: string | null;
   username: string;
   email: string;
+  /** False until the player confirms their address. */
+  emailVerified?: boolean;
   memberSince: string;
   tier: string;
   isPro: boolean;

@@ -132,9 +132,19 @@ export async function ensureOAuthUser(input: {
   const email = input.email.trim().toLowerCase();
   const existing = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, username: true, email: true, avatar: true },
+    select: { id: true, username: true, email: true, avatar: true, emailVerifiedAt: true },
   });
-  if (existing) return existing;
+  if (existing) {
+    // Google only hands over verified addresses: the player owns this inbox.
+    if (!existing.emailVerifiedAt) {
+      await prisma.user
+        .update({ where: { id: existing.id }, data: { emailVerifiedAt: new Date() } })
+        .catch(() => undefined);
+    }
+    const { emailVerifiedAt: _verified, ...linked } = existing;
+    void _verified;
+    return linked;
+  }
 
   const base = sanitizeOAuthUsername(input.name, email);
   for (let attempt = 0; attempt < 25; attempt += 1) {
@@ -146,6 +156,7 @@ export async function ensureOAuthUser(input: {
           username,
           passwordHash: null,
           avatar: input.avatar ?? null,
+          emailVerifiedAt: new Date(),
           // New players start broke: earn wikicoins through play, not signup.
           coins: 0,
           // Fully stocked like credentials signups (mirrors the column default).
