@@ -42,8 +42,12 @@ export const SUPER_RARE_PITY_PACKS = 20;
 export const THEMES_ON_SALE = 3;
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** Monday 2026-12-14 00:00 UTC: week 0 of the rotation. */
-export const ROTATION_EPOCH_MS = Date.UTC(2026, 11, 14);
+/**
+ * Monday 2026-11-30 00:00 UTC: week 0 of the rotation. Chosen so the week of
+ * 2026-12-14 sells the first three themes (Superheroes featured, then
+ * Dinosaurs and Ancient Rome).
+ */
+export const ROTATION_EPOCH_MS = Date.UTC(2026, 10, 30);
 
 export interface RotatingThemeDefinition {
   slug: string;
