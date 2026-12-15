@@ -71,6 +71,9 @@ function sortSetCards(cards: SetCardView[]): SetCardView[] {
 // just whatever page loaded first. Search/rarity filters narrow the rest.
 const AUTO_LOAD_PAGES = 8;
 
+/** Above this many cards, "Wishlist N missing" asks before adding them all. */
+const WISHLIST_CONFIRM_ABOVE = 50;
+
 export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all' }) {
   const { data: session, status } = useSession();
   const { setCoins, isPro } = usePlayer();
@@ -135,7 +138,16 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     }
   }
 
-  async function addMissingToWishlist(category: string) {
+  async function addMissingToWishlist(category: string, missing: number) {
+    // A big set can add hundreds of cards in one tap, and the wishlist has
+    // no bulk undo, so ask first past a handful.
+    if (
+      missing > WISHLIST_CONFIRM_ABOVE &&
+      !window.confirm(
+        `Add all ${missing} missing cards from “${category}” to your wishlist? You would have to remove them one by one.`,
+      )
+    )
+      return;
     setWishlisting(category);
     try {
       const { added } = await wantCollectionMissingCards(category);
@@ -342,7 +354,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 {missing > 0 ? (
                   <button
                     type="button"
-                    onClick={() => void addMissingToWishlist(set.category)}
+                    onClick={() => void addMissingToWishlist(set.category, missing)}
                     disabled={wishlisting !== null}
                     className="btn-ghost !px-3 !py-1.5 text-xs"
                     title={`Add all ${missing} unowned articles in this set to your wishlist`}
