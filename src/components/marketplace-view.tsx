@@ -1324,7 +1324,7 @@ function AuctionPage({
       };
       onBid(next);
       if (result.proxyDefended) {
-        const text = `Another player’s automatic bid is higher. Your ${formatWikicoins(bid)} was refunded.`;
+        const text = 'Another player’s automatic bid is higher, so they keep the lead. None of your WikiCoins were taken.';
         setFeedback({ kind: 'error', text });
         notify(text);
       } else {
@@ -1526,7 +1526,7 @@ function AuctionPage({
                 Your bid is held in escrow and refunded in full if someone outbids you.
               </p>
 
-              {auction.buyoutPrice !== null ? (
+              {auction.buyoutPrice !== null && auction.currentBid < auction.buyoutPrice ? (
                 <div className="space-y-2 border-t border-surface-border pt-3">
                   <button
                     type="button"

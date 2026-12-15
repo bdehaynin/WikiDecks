@@ -285,18 +285,117 @@ export async function placeBid(
         return { kind: 'too_low', minimum } as const;
       }
 
+      const nowMs = Date.now();
+      const sniped = auction.expiresAt.getTime() - nowMs <= SNIPE_WINDOW_MS;
+      const clockWrite = sniped ? { expiresAt: new Date(nowMs + SNIPE_EXTENSION_MS) } : {};
       /*
-       * Duplicate copies are first-class rows, so winning a card already in
-       * the collection simply adds another instance - no collision possible.
-       * A bidder raising their own standing bid only owes the difference - the
-       * rest is already escrowed. Everyone else pays the full amount up front,
-       * and the previous holder is refunded in this same transaction.
+       * Optimistic-concurrency claim: the standing bid (and holder) must be
+       * exactly what was read above, and the clock must still run. A rival
+       * bid, buyout or settlement landing first makes the claim a no-op
+       * instead of stranding escrow or double-refunding the previous holder -
+       * the throw rolls every balance change in this transaction back.
        */
+      const claimWhere = {
+        id: auctionId,
+        status: 'ACTIVE' as const,
+        currentBid: auction.currentBid,
+        highestBidderId: auction.highestBidderId,
+        expiresAt: { gt: new Date(nowMs) },
+      };
+      const clearProxy = { proxyBidderId: null, proxyCeiling: null };
+
+      /*
+       * A standing proxy only counts when its owner still holds the lead:
+       * only then is part of the ceiling already in escrow. Anything else is
+       * stale and is cleared by whichever bid lands next.
+       */
+      const rivalId =
+        auction.proxyBidderId !== null &&
+        auction.proxyBidderId !== bidderId &&
+        auction.proxyBidderId === auction.highestBidderId &&
+        auction.proxyCeiling !== null
+          ? auction.proxyBidderId
+          : null;
+      const rivalMax = rivalId !== null ? (auction.proxyCeiling ?? 0) : 0;
+
+      /*
+       * Proxy defense, second-price style: the earlier ceiling wins ties, and
+       * the leader answers one minimum raise above the challenger's ceiling,
+       * capped at their own. The challenger's ceiling must be covered by
+       * their balance, so an unfunded maximum can never push the leader's
+       * price up. Nothing leaves the challenger's balance on this path; the
+       * leader's escrow tops up by the difference (guarded - a short balance
+       * forfeits the proxy and the challenger takes the lead below).
+       */
+      let rivalForfeited = false;
+      if (rivalId !== null && rivalMax >= ceiling) {
+        const funds = await tx.user.findUnique({
+          where: { id: bidderId },
+          select: { coins: true },
+        });
+        if ((funds?.coins ?? 0) < ceiling) return { kind: 'insufficient', minimum } as const;
+
+        const defensePrice = Math.min(
+          rivalMax,
+          minNextBid({ startingBid: auction.startingBid, currentBid: ceiling }),
+        );
+        const topUp = await tx.user.updateMany({
+          where: { id: rivalId, coins: { gte: defensePrice - auction.currentBid } },
+          data: { coins: { decrement: defensePrice - auction.currentBid } },
+        });
+        if (topUp.count === 1) {
+          const claimed = await tx.auction.updateMany({
+            where: claimWhere,
+            data: {
+              currentBid: defensePrice,
+              highestBidderId: rivalId,
+              ...clockWrite,
+              // The leader keeps whatever ceiling is left above the new price.
+              ...(rivalMax > defensePrice ? {} : clearProxy),
+            },
+          });
+          if (claimed.count === 0) throw new AuctionRace();
+          await tx.bid.create({ data: { auctionId, bidderId, amount: ceiling } });
+          await tx.bid.create({
+            data: { auctionId, bidderId: rivalId, amount: defensePrice },
+          });
+          return {
+            kind: 'ok',
+            auctionId,
+            amount: ceiling,
+            coinsRemaining: funds?.coins ?? 0,
+            outbidBidderId: null,
+            extended: sniped,
+            defended: true,
+          } as const;
+        }
+        rivalForfeited = true;
+      }
+
+      /*
+       * The bidder takes the lead. Against a beaten proxy they pay one
+       * minimum raise above its ceiling (never less than the amount they
+       * typed, never more than their own ceiling). Duplicate copies are
+       * first-class rows, so winning a card already in the collection simply
+       * adds another instance. A bidder raising their own standing bid only
+       * owes the difference - the rest is already escrowed. Everyone else
+       * pays in full up front, and the previous holder is refunded below.
+       */
+      const pay =
+        rivalId !== null && !rivalForfeited
+          ? Math.max(
+              amount,
+              Math.min(
+                ceiling,
+                minNextBid({ startingBid: auction.startingBid, currentBid: rivalMax }),
+              ),
+            )
+          : amount;
       const movement = escrowMovement({
         auction,
         highestBidderId: auction.highestBidderId,
         bidderId,
-        amount,
+        amount: pay,
       });
 
       const debited = await tx.user.updateMany({
@@ -306,97 +405,34 @@ export async function placeBid(
       if (debited.count === 0) return { kind: 'insufficient', minimum } as const;
 
       /*
-       * Optimistic-concurrency claim: the standing bid (and holder) must be
-       * exactly what was read above, and the clock must still run. A rival
-       * bid, buyout or settlement landing first makes this a no-op instead
-       * of stranding escrow or double-refunding the previous holder - the
-       * throw rolls the debit back with it.
-       *
-       * The claim also carries the sniping extension (a bid in the last
-       * 10 seconds pushes the clock a minute out) and the bidder's proxy
-       * registration: a ceiling above the paid amount auto-defends later
-       * bids; a ceiling at/below it (or none stated by a new leader) leaves
-       * plain highest-bid-wins. A standing proxy the bidder owns survives
-       * unless the new ceiling undercuts it.
+       * Proxy registration: a ceiling above the paid amount auto-defends
+       * later bids; a ceiling at/below it leaves plain highest-bid-wins. With
+       * no ceiling stated, a proxy the bidder already owns survives unless
+       * this bid reaches it, and any other proxy (beaten or stale) is cleared.
        */
-      const nowMs = Date.now();
-      const sniped = auction.expiresAt.getTime() - nowMs <= SNIPE_WINDOW_MS;
+      const ownProxy = auction.proxyBidderId === bidderId;
       const proxyWrite =
         maxBid !== undefined
-          ? maxBid > amount
-            ? { proxyBidderId: bidderId, proxyCeiling: maxBid }
-            : { proxyBidderId: null, proxyCeiling: null }
-          : auction.proxyBidderId === bidderId && (auction.proxyCeiling ?? 0) <= amount
-            ? { proxyBidderId: null, proxyCeiling: null }
-            : {};
+          ? ceiling > pay
+            ? { proxyBidderId: bidderId, proxyCeiling: ceiling }
+            : clearProxy
+          : ownProxy
+            ? (auction.proxyCeiling ?? 0) <= pay
+              ? clearProxy
+              : {}
+            : auction.proxyBidderId !== null
+              ? clearProxy
+              : {};
       const claimed = await tx.auction.updateMany({
-        where: {
-          id: auctionId,
-          status: 'ACTIVE',
-          currentBid: auction.currentBid,
-          highestBidderId: auction.highestBidderId,
-          expiresAt: { gt: new Date(nowMs) },
-        },
+        where: claimWhere,
         data: {
-          currentBid: amount,
+          currentBid: pay,
           highestBidderId: bidderId,
-          ...(sniped ? { expiresAt: new Date(nowMs + SNIPE_EXTENSION_MS) } : {}),
+          ...clockWrite,
           ...proxyWrite,
         },
       });
       if (claimed.count === 0) throw new AuctionRace();
-
-      /*
-       * Proxy defense: the previous holder registered a ceiling that still
-       * covers the new minimum, so they answer instantly at exactly that
-       * minimum instead of yielding. Their escrow tops up by the raise
-       * difference (guarded - a short balance forfeits the proxy and the
-       * normal path below runs instead); the challenger is refunded in
-       * full and both bids stay on the ledger for the audit trail.
-       */
-      const proxyHolder = auction.proxyBidderId;
-      const proxyMax = auction.proxyCeiling;
-      if (proxyHolder !== null && proxyHolder !== bidderId && proxyMax !== null) {
-        const defenseMinimum = minNextBid({ startingBid: auction.startingBid, currentBid: amount });
-        if (proxyMax >= defenseMinimum) {
-          const topUp = await tx.user.updateMany({
-            where: { id: proxyHolder, coins: { gte: defenseMinimum - auction.currentBid } },
-            data: { coins: { decrement: defenseMinimum - auction.currentBid } },
-          });
-          if (topUp.count === 1) {
-            await tx.auction.update({
-              where: { id: auctionId },
-              data: { currentBid: defenseMinimum, highestBidderId: proxyHolder },
-            });
-            await tx.user.update({
-              where: { id: bidderId },
-              data: { coins: { increment: amount } },
-            });
-            await tx.bid.create({ data: { auctionId, bidderId, amount } });
-            await tx.bid.create({
-              data: { auctionId, bidderId: proxyHolder, amount: defenseMinimum },
-            });
-            const after = await tx.user.findUnique({
-              where: { id: bidderId },
-              select: { coins: true },
-            });
-            return {
-              kind: 'ok',
-              auctionId,
-              amount,
-              coinsRemaining: after?.coins ?? 0,
-              outbidBidderId: proxyHolder,
-              extended: sniped,
-              defended: true,
-            } as const;
-          }
-        }
-        // Ceiling short or top-up failed: the proxy dies with this bid.
-        await tx.auction.update({
-          where: { id: auctionId },
-          data: { proxyBidderId: null, proxyCeiling: null },
-        });
-      }
 
       if (movement.refundBidderId !== null && movement.refundAmount > 0) {
         await tx.user.update({
@@ -406,7 +442,7 @@ export async function placeBid(
       }
 
       await tx.bid.create({
-        data: { auctionId, bidderId, amount },
+        data: { auctionId, bidderId, amount: pay },
       });
 
       const after = await tx.user.findUnique({
@@ -417,7 +453,7 @@ export async function placeBid(
       return {
         kind: 'ok',
         auctionId,
-        amount,
+        amount: pay,
         coinsRemaining: after?.coins ?? 0,
         outbidBidderId: movement.refundBidderId,
         extended: sniped,
@@ -666,6 +702,7 @@ export type BuyoutResult =
   | { kind: 'ended' }
   | { kind: 'own_auction' }
   | { kind: 'no_buyout' }
+  | { kind: 'bid_above_buyout' }
   | { kind: 'insufficient' }
   | { kind: 'contested' };
 
@@ -697,6 +734,9 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
       if (price === null || !Number.isInteger(price) || price <= 0) {
         return { kind: 'no_buyout' } as const;
       }
+      // Once bidding reaches the buyout price, instant-buy would undercut the
+      // leader (and the seller): the listing is decided by bids from then on.
+      if (auction.currentBid >= price) return { kind: 'bid_above_buyout' } as const;
 
       // Charge the full buyout price atomically; losers of the check hear 402.
       const debited = await tx.user.updateMany({

@@ -193,7 +193,7 @@ export async function GET() {
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
         title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
-        detail: `Current bid: ${bid.auction.currentBid} WikiCoins. Your ${bid.amount} WikiCoins were refunded automatically.`,
+        detail: `Current bid: ${bid.auction.currentBid} WikiCoins. Any WikiCoins you had held for this bid were refunded automatically.`,
         href: '/auctions',
         createdAt: bid.auction.updatedAt.toISOString(),
       });
