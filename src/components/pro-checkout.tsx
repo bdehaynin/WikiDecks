@@ -159,7 +159,7 @@ export function ProCheckout() {
           <ul className="grid gap-2 text-sm text-slate-300 sm:grid-cols-2">
             <li>3-minute free-pack cooldown (vs 10 minutes)</li>
             <li>One 15-card PRO pack every 24 hours</li>
-            <li>20 daily duels (vs 3)</li>
+            <li>Send 20 battle challenges a day (vs 3); accepting is unlimited</li>
             <li>10 active auction listings (vs 5)</li>
             <li>Full market price history and charts</li>
           </ul>

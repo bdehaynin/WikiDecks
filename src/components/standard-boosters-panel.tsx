@@ -293,8 +293,8 @@ const PRO_PERKS: Array<{ Icon: LucideIcon; lead: string; rest: string }> = [
   },
   {
     Icon: Swords,
-    lead: 'More duels',
-    rest: `up to ${TIER_LIMITS.PRO.dailyDuels} battles a day instead of ${TIER_LIMITS.FREE.dailyDuels}.`,
+    lead: 'More battles',
+    rest: `send up to ${TIER_LIMITS.PRO.dailyDuels} battle challenges a day instead of ${TIER_LIMITS.FREE.dailyDuels}; accepting one never counts.`,
   },
   {
     Icon: Gavel,

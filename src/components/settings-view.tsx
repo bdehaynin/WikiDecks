@@ -286,7 +286,7 @@ export function SettingsView() {
         <ul className="grid gap-1.5 text-sm text-slate-300 sm:grid-cols-2">
           <li>Free pack every 3 minutes instead of 10</li>
           <li>One 15-card PRO pack every 24 hours</li>
-          <li>20 daily duels instead of 3</li>
+          <li>Send 20 battle challenges a day instead of 3 (accepting is unlimited)</li>
           <li>10 active auction listings instead of 5</li>
           <li>Full 30-day market history and price charts</li>
         </ul>

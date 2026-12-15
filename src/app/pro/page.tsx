@@ -44,9 +44,15 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       proWins: true,
     },
     {
-      label: 'Daily duels',
+      label: 'Battle challenges you send',
       free: `${TIER_LIMITS.FREE.dailyDuels} per day`,
-      pro: `${TIER_LIMITS.PRO.dailyDuels} per day`,
+      pro: `${TIER_LIMITS.PRO.dailyDuels} per day (accepting one never counts)`,
+      proWins: true,
+    },
+    {
+      label: 'Group battles you host',
+      free: `${TIER_LIMITS.FREE.dailyGroupBattles} per day`,
+      pro: `${TIER_LIMITS.PRO.dailyGroupBattles} per day (joining one never counts)`,
       proWins: true,
     },
     {
