@@ -1,7 +1,9 @@
 /**
  * app/api/cron/auctions-settle/route.ts
  * ---------------------------------------------------------------------------
- * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions.
+ * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions, then
+ * run the daily routine of the players run by the game when BOTS_ENABLED=1
+ * (see `lib/server/bots.ts`).
  *
  * Settlement is idempotent per auction (conditional stamps), so a retried
  * tick settles each listing at most once. `CRON_SECRET` is required in
@@ -12,6 +14,7 @@
 import { NextResponse } from 'next/server';
 
 import { settleDueAuctions } from '@/lib/server/auctions';
+import { runDailyBotTick } from '@/lib/server/bots';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -46,6 +49,15 @@ async function handle(request: Request) {
 
   try {
     const { settled } = await settleDueAuctions(new Date(), auctionId);
+    // The bots' daily round rides on the full tick only (not single-auction
+    // settles), and its failure never undoes or hides the settlement.
+    if (!auctionId) {
+      try {
+        await runDailyBotTick(new Date());
+      } catch (error) {
+        console.error('[cron/auctions-settle] bot routine failed:', error);
+      }
+    }
     return NextResponse.json({ settled, count: settled.length });
   } catch (error) {
     console.error('[cron/auctions-settle] failed:', error);

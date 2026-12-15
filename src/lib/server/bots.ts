@@ -1,0 +1,486 @@
+/**
+ * lib/server/bots.ts
+ * ---------------------------------------------------------------------------
+ * Players run by the game: creation, the daily routine, quick matches and
+ * bot battle turns (the last-call buyer is in `bot-market.ts`). The rules
+ * they follow live in `lib/bots.ts`.
+ *
+ * Nothing here runs unless `BOTS_ENABLED=1` in the environment, so merging
+ * this code creates no bot until the owner switches it on.
+ */
+
+import { after } from 'next/server';
+import { Prisma } from '@/generated/prisma/client';
+import { prisma } from '@/lib/prisma';
+import {
+  BOT_COIN_FLOOR,
+  BOT_GUILD_FREE_SEATS,
+  BOT_LISTING_HOURS,
+  BOT_MAX_LISTINGS,
+  BOT_ROSTER,
+  BOT_STARTER_CARDS,
+  BOT_STARTER_GUILD_SEATS,
+  botAnswer,
+  botAttackCard,
+  botCoinAdjustment,
+  botEmail,
+  botListingPrices,
+  botsEnabledFlag,
+  utcDayKey,
+} from '@/lib/bots';
+import { STARTER_GUILD_ID } from '@/lib/house';
+import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import type { BattleState } from '@/lib/wiki-battle';
+import { tacticalQuestionsForRarity } from '@/lib/battles';
+
+import { notifyWishlisters } from './auctions';
+import { BattleError, battleAction, createPendingBattle } from './wiki-battles';
+
+type Tx = Prisma.TransactionClient;
+
+/**
+ * Bots join guilds as plain members (no chat, gifts or donations). One
+ * switch, so the owner's choice is a one-line change.
+ */
+export const BOTS_JOIN_GUILDS = true;
+
+export function botsEnabled(): boolean {
+  return botsEnabledFlag(process.env.BOTS_ENABLED);
+}
+
+const LIVE_BATTLE = ['pending', 'deck_selection', 'active'];
+
+// ---------------------------------------------------------------------------
+// Creation
+// ---------------------------------------------------------------------------
+
+/** Random playable cards of a tier, preferring ones that already have trivia. */
+async function pickCards(
+  tx: Tx,
+  rarity: RarityTier,
+  count: number,
+  taken: ReadonlySet<string>,
+): Promise<string[]> {
+  if (count <= 0) return [];
+  // Cards another bot already holds are skipped, so the roster's lots and
+  // decks do not all show the same few cards.
+  const avoid = taken.size ? [...taken] : [''];
+  const withTrivia = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT c.id FROM (SELECT DISTINCT "cardId" FROM trivia_questions) t
+    JOIN cards c ON c.id = t."cardId"
+    WHERE c.rarity = ${rarity}::"Rarity" AND NOT c."isSensitive"
+      AND (c."imageUrl" IS NOT NULL OR c."customImageUrl" IS NOT NULL)
+      AND c.id <> ALL(${avoid}::text[])
+    ORDER BY random() LIMIT ${count}
+  `);
+  const ids = withTrivia.map((row) => row.id);
+  for (const sample of [Prisma.sql`TABLESAMPLE SYSTEM (2)`, Prisma.empty]) {
+    if (ids.length >= count) break;
+    const more = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT c.id FROM cards c ${sample}
+      WHERE c.rarity = ${rarity}::"Rarity" AND NOT c."isSensitive"
+        AND (c."imageUrl" IS NOT NULL OR c."customImageUrl" IS NOT NULL)
+        AND c.id <> ALL(${[...ids, ...avoid]}::text[])
+      ORDER BY random() LIMIT ${count - ids.length}
+    `);
+    ids.push(...more.map((row) => row.id));
+  }
+  return ids;
+}
+
+/** Creates the roster's missing bots, each with a starter collection. */
+async function createMissingBots(now: Date): Promise<number> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('bot-roster', 0))`;
+      let created = 0;
+      const held = await tx.userCard.findMany({
+        where: { user: { isBot: true } },
+        select: { cardId: true },
+        distinct: ['cardId'],
+      });
+      const taken = new Set(held.map((row) => row.cardId));
+      for (const username of BOT_ROSTER) {
+        const nameHolder = await tx.user.findFirst({
+          where: { username: { equals: username, mode: 'insensitive' } },
+          select: { id: true },
+        });
+        // A player who already holds the name keeps it; that bot is skipped.
+        if (nameHolder) continue;
+        const bot = await tx.user.create({
+          data: {
+            username,
+            email: botEmail(username),
+            isBot: true,
+            guildScoringDisabled: true,
+            coins: BOT_COIN_FLOOR,
+            freeBoosters: 0,
+            lastPackRefillAt: now,
+            profilePublic: true,
+          },
+          select: { id: true },
+        });
+        let avatarCardId: string | null = null;
+        // Highest tier first, so the profile photo is the best card.
+        for (const tier of [...RARITY_TIERS].reverse()) {
+          const cards = await pickCards(tx, tier, BOT_STARTER_CARDS[tier] ?? 0, taken);
+          if (cards.length === 0) continue;
+          for (const id of cards) taken.add(id);
+          avatarCardId ??= cards[0]!;
+          await tx.userCard.createMany({
+            data: cards.map((cardId) => ({ userId: bot.id, cardId, acquiredAt: now })),
+          });
+        }
+        if (avatarCardId) {
+          await tx.user.update({ where: { id: bot.id }, data: { avatarCardId } });
+        }
+        created += 1;
+      }
+      return created;
+    },
+    { timeout: 120_000 },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Daily routine
+// ---------------------------------------------------------------------------
+
+export interface BotTickResult {
+  skipped: 'disabled' | 'already_ran' | null;
+  created: number;
+  coinsMinted: number;
+  coinsBurned: number;
+  listed: number;
+  joinedGuilds: number;
+}
+
+/**
+ * Once per UTC day: create missing bots, keep balances between floor and
+ * ceiling, seat bots in guilds and list a few of their cards. The
+ * `bot_ticks` row makes it run once per day however often it is called; a
+ * failed run removes its row so the next call retries.
+ */
+export async function runDailyBotTick(now: Date = new Date()): Promise<BotTickResult> {
+  const result: BotTickResult = {
+    skipped: null,
+    created: 0,
+    coinsMinted: 0,
+    coinsBurned: 0,
+    listed: 0,
+    joinedGuilds: 0,
+  };
+  if (!botsEnabled()) return { ...result, skipped: 'disabled' };
+  const day = utcDayKey(now);
+  const claimed = await prisma.$executeRaw`
+    INSERT INTO bot_ticks (day, "ranAt") VALUES (${day}, ${now}) ON CONFLICT (day) DO NOTHING
+  `;
+  if (claimed === 0) return { ...result, skipped: 'already_ran' };
+  try {
+    result.created = await createMissingBots(now);
+    const bots = await prisma.user.findMany({
+      where: { isBot: true },
+      select: { id: true, coins: true },
+    });
+    for (const bot of bots) {
+      const change = botCoinAdjustment(bot.coins);
+      if (change === 0) continue;
+      await prisma.user.update({
+        where: { id: bot.id },
+        data: { coins: { increment: change } },
+      });
+      if (change > 0) result.coinsMinted += change;
+      else result.coinsBurned -= change;
+    }
+    if (BOTS_JOIN_GUILDS) result.joinedGuilds = await seatBotsInGuilds();
+    result.listed = await listBotCards(now);
+    return result;
+  } catch (error) {
+    await prisma.$executeRaw`DELETE FROM bot_ticks WHERE day = ${day}`.catch(() => undefined);
+    throw error;
+  }
+}
+
+let lastLazyCheck = 0;
+
+/**
+ * Runs the daily routine after the current response, when a page that lists
+ * auctions or battles is opened (crons only run in production). Never fails
+ * the request it rides on.
+ */
+export function scheduleBotTick(): void {
+  if (!botsEnabled()) return;
+  try {
+    after(() => maybeRunBotTick());
+  } catch {
+    // Outside a request (tests, scripts): skip.
+  }
+}
+
+/**
+ * Lazy trigger from busy pages, so a day's routine also runs without the
+ * cron tick (and right after the owner switches bots on). Cheap: one check
+ * per instance every 10 minutes, and the day row stops repeats.
+ */
+export async function maybeRunBotTick(now: Date = new Date()): Promise<void> {
+  if (!botsEnabled()) return;
+  if (now.getTime() - lastLazyCheck < 10 * 60_000) return;
+  lastLazyCheck = now.getTime();
+  try {
+    await runDailyBotTick(now);
+  } catch (error) {
+    console.error('[bots] daily routine failed:', error);
+  }
+}
+
+/**
+ * Seats bots that have no guild: the starter guild first (up to
+ * `BOT_STARTER_GUILD_SEATS` bots), then open player guilds with seats to
+ * spare, one bot per guild. No join message: bots never post in chat.
+ */
+async function seatBotsInGuilds(): Promise<number> {
+  const free = await prisma.user.findMany({
+    where: { isBot: true, guildMembership: { none: {} } },
+    select: { id: true },
+  });
+  let joined = 0;
+  for (const bot of free) {
+    const starter = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT g.id FROM guilds g
+      WHERE g.id = ${STARTER_GUILD_ID}
+        AND (SELECT COUNT(*) FROM guild_members m WHERE m."guildId" = g.id) < g."maxMembers"
+        AND (SELECT COUNT(*) FROM guild_members m JOIN users u ON u.id = m."userId"
+             WHERE m."guildId" = g.id AND u."isBot") < ${BOT_STARTER_GUILD_SEATS}
+    `);
+    const target =
+      starter[0] ??
+      (
+        await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+          SELECT g.id FROM guilds g
+          WHERE NOT g."isHouse" AND g."accessType" = 'OPEN'
+            AND (SELECT COUNT(*) FROM guild_members m WHERE m."guildId" = g.id)
+              <= g."maxMembers" - ${BOT_GUILD_FREE_SEATS}
+            AND NOT EXISTS (
+              SELECT 1 FROM guild_members m JOIN users u ON u.id = m."userId"
+              WHERE m."guildId" = g.id AND u."isBot"
+            )
+          ORDER BY random() LIMIT 1
+        `)
+      )[0];
+    if (!target) break;
+    try {
+      await prisma.guildMember.create({
+        data: { guildId: target.id, userId: bot.id, role: 'MEMBER' },
+      });
+      joined += 1;
+    } catch (error) {
+      // A seat taken in the meantime: try again tomorrow.
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError)) throw error;
+    }
+  }
+  return joined;
+}
+
+/** Copies a bot holds in a live battle, which it can neither list nor field. */
+async function botCopiesInBattle(botId: string): Promise<Set<string>> {
+  const rows = await prisma.wikiBattle.findMany({
+    where: { opponentId: botId, status: { in: LIVE_BATTLE } },
+    select: { cardIds: true },
+  });
+  return new Set(rows.flatMap((row) => row.cardIds));
+}
+
+/** Each bot keeps up to `BOT_MAX_LISTINGS` lots at fair prices. */
+async function listBotCards(now: Date): Promise<number> {
+  const bots = await prisma.user.findMany({ where: { isBot: true }, select: { id: true } });
+  const listed: string[] = [];
+  for (const bot of bots) {
+    const live = await prisma.auction.count({ where: { sellerId: bot.id, status: 'ACTIVE' } });
+    const wanted = BOT_MAX_LISTINGS - live;
+    if (wanted <= 0) continue;
+    const fielded = await botCopiesInBattle(bot.id);
+    const copies = await prisma.userCard.findMany({
+      where: { userId: bot.id, inAuction: false, isFavorite: false },
+      select: { id: true, card: { select: { rarity: true } } },
+    });
+    // Commons are worth too little to list; better cards first, in random order.
+    const pool = copies
+      .filter((copy) => !fielded.has(copy.id) && copy.card.rarity !== 'COMMON')
+      .sort(() => Math.random() - 0.5);
+    for (const copy of pool.slice(0, wanted)) {
+      const prices = botListingPrices(copy.card.rarity as RarityTier);
+      const auction = await prisma.$transaction(async (tx) => {
+        const flagged = await tx.userCard.updateMany({
+          where: { id: copy.id, userId: bot.id, inAuction: false },
+          data: { inAuction: true },
+        });
+        if (flagged.count === 0) return null;
+        return tx.auction.create({
+          data: {
+            userCardId: copy.id,
+            sellerId: bot.id,
+            startingBid: prices.startingBid,
+            buyoutPrice: prices.buyoutPrice,
+            currentBid: 0,
+            expiresAt: new Date(now.getTime() + BOT_LISTING_HOURS * 3_600_000),
+          },
+          select: { id: true },
+        });
+      });
+      if (auction) listed.push(auction.id);
+    }
+  }
+  // Players who wishlisted a listed card hear about it, like any listing.
+  for (const id of listed) {
+    await notifyWishlisters(id).catch((error: unknown) => {
+      console.warn('[bots] wishlist alerts failed', id, error);
+    });
+  }
+  return listed.length;
+}
+
+
+// ---------------------------------------------------------------------------
+// Quick match and bot battle turns
+// ---------------------------------------------------------------------------
+
+/** Three of a bot's free copies, best quiz material first, shuffled. */
+async function botDeckCandidates(botId: string): Promise<string[][]> {
+  const fielded = await botCopiesInBattle(botId);
+  const copies = await prisma.userCard.findMany({
+    where: { userId: botId, inAuction: false },
+    select: {
+      id: true,
+      card: { select: { rarity: true, _count: { select: { triviaQuestions: true } } } },
+    },
+  });
+  const ready = copies
+    .filter((copy) => !fielded.has(copy.id))
+    .map((copy) => ({
+      id: copy.id,
+      quizReady:
+        copy.card._count.triviaQuestions >=
+        tacticalQuestionsForRarity(copy.card.rarity as RarityTier),
+    }))
+    .sort(() => Math.random() - 0.5)
+    .sort((a, b) => Number(b.quizReady) - Number(a.quizReady));
+  const decks: string[][] = [];
+  for (let i = 0; i + 3 <= ready.length && decks.length < 3; i += 3) {
+    decks.push(ready.slice(i, i + 3).map((copy) => copy.id));
+  }
+  return decks;
+}
+
+/**
+ * Starts a battle against a bot for a player who wants a game now. It uses
+ * one of the player's daily challenges, like a friend challenge; the bot
+ * accepts and locks its deck at once, and the battle is unrated.
+ */
+export async function startQuickMatch(playerId: string): Promise<{ id: string }> {
+  if (!botsEnabled()) throw new BattleError('Quick match is not available right now.', 503);
+  const bots = await prisma.user.findMany({
+    where: { isBot: true },
+    select: {
+      id: true,
+      _count: { select: { wikiBattlesAgainst: { where: { status: { in: LIVE_BATTLE } } } } },
+    },
+  });
+  const order = bots
+    .sort(() => Math.random() - 0.5)
+    .sort((a, b) => a._count.wikiBattlesAgainst - b._count.wikiBattlesAgainst);
+  for (const bot of order) {
+    const decks = await botDeckCandidates(bot.id);
+    if (decks.length === 0) continue;
+    const { id } = await prisma.$transaction((tx) => createPendingBattle(tx, playerId, bot.id));
+    try {
+      await battleAction(id, bot.id, { action: 'accept' });
+      for (const deck of decks) {
+        try {
+          await battleAction(id, bot.id, { action: 'submit_deck', cardIds: deck });
+          return { id };
+        } catch (error) {
+          // A card without quiz questions yet: try the next trio.
+          if (!(error instanceof BattleError)) throw error;
+        }
+      }
+    } catch (error) {
+      await prisma.wikiBattle.delete({ where: { id } }).catch(() => undefined);
+      throw error;
+    }
+    // No playable deck: drop the battle so it does not use the challenge.
+    await prisma.wikiBattle.delete({ where: { id } }).catch(() => undefined);
+  }
+  throw new BattleError('No opponent is free right now. Try again in a minute.', 503);
+}
+
+/** True when the account is a player run by the game. */
+export async function isBotUser(userId: string): Promise<boolean> {
+  const row = await prisma.user.findUnique({ where: { id: userId }, select: { isBot: true } });
+  return row?.isBot === true;
+}
+
+/**
+ * Plays every move that is the bot's in a battle against a bot: accepting,
+ * defending (answering each question) and attacking. Stops at the player's
+ * move. Called after each request on such a battle, so the player never
+ * waits on the bot. Returns whether the battle has a bot in it.
+ */
+export async function runBotTurns(
+  battleId: string,
+  random: () => number = Math.random,
+): Promise<boolean> {
+  const battle = await prisma.wikiBattle.findUnique({
+    where: { id: battleId },
+    select: {
+      status: true,
+      challenger: { select: { id: true, isBot: true } },
+      opponent: { select: { id: true, isBot: true } },
+    },
+  });
+  if (!battle) return false;
+  const bot = [battle.challenger, battle.opponent].find((p) => p.isBot);
+  if (!bot) return false;
+  if (battle.status === 'completed' || battle.status === 'cancelled') return true;
+  for (let step = 0; step < 32; step += 1) {
+    const row = await prisma.wikiBattle.findUnique({
+      where: { id: battleId },
+      select: { status: true, state: true, opponentId: true },
+    });
+    if (!row) return true;
+    const state = row.state as unknown as BattleState;
+    const me = state.players.find((p) => p.id === bot.id);
+    if (!me) return true;
+    try {
+      if (row.status === 'pending' && row.opponentId === bot.id) {
+        await battleAction(battleId, bot.id, { action: 'accept' });
+        continue;
+      }
+      if (row.status !== 'active') return true;
+      const pending = state.pending;
+      if (pending && pending.attackerId !== bot.id) {
+        const question = state.quizzes[pending.cardId]?.[pending.answers.length];
+        if (!question) return true;
+        await battleAction(battleId, bot.id, { action: 'open_question', cardId: pending.cardId });
+        await battleAction(battleId, bot.id, {
+          action: 'submit_single_answer',
+          cardId: pending.cardId,
+          questionId: question.id,
+          answer: botAnswer(question, random),
+        });
+        continue;
+      }
+      if (!pending && state.turnUserId === bot.id) {
+        const cardId = botAttackCard(me.deck, me.used, random);
+        if (!cardId) return true;
+        await battleAction(battleId, bot.id, { action: 'submit_attack', cardId });
+        continue;
+      }
+      return true;
+    } catch (error) {
+      // The player moved at the same moment: their next request resumes.
+      if (error instanceof BattleError) return true;
+      throw error;
+    }
+  }
+  return true;
+}

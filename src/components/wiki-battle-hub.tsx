@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { CircleHelp, Swords, Users } from 'lucide-react';
+import { CircleHelp, Swords, Users, Zap } from 'lucide-react';
 import { battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
 import { listFriends, type FriendView } from '@/lib/api-client';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
@@ -58,6 +58,19 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       cancelled = true;
     };
   }, [modal, notify, status]);
+
+  async function quickMatch() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await battleRequest<{ id: string }>('/api/battles/quick', {}, 'POST');
+      router.push(`/battle/${result.id}`);
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : 'Could not start a quick match.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function create(opponentId?: string) {
     if (busy) return;
@@ -156,6 +169,17 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               <Users className="h-4 w-4" aria-hidden />
               Group battle
             </button>
+            {hub?.quickMatch ? (
+              <button
+                type="button"
+                className="btn-ghost ring-1 ring-surface-border"
+                disabled={busy || hub.challengeQuota.used >= hub.challengeQuota.limit}
+                onClick={() => void quickMatch()}
+              >
+                <Zap className="h-4 w-4" aria-hidden />
+                Quick match
+              </button>
+            ) : null}
           </div>
           {hub ? (
             <p className="mt-4 text-xs text-slate-500">
@@ -233,6 +257,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 Finished battles also count on the monthly ranked ladder: beating a higher-rated
                 player gains more rating. The same two players count up to {RATED_GAMES_PER_PAIR}{' '}
                 times a month, and a battle forfeited before the first attack is unrated.
+              </li>
+              <li>
+                Quick match pairs you at once with a player run by the game. It uses one of your
+                daily challenges and pays the usual coins, but it does not count on the ladder.
+                WikiDecks includes players run by the game so there is always someone to play or
+                trade with; they never appear in rankings and never bid against you.
               </li>
               <li>
                 Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.

@@ -33,6 +33,8 @@ import {
   type ListingInput,
 } from '../auctions';
 import { TRADE_PENDING } from '../trades';
+import { botLastCallBuy } from './bot-market';
+import { botsEnabledFlag } from '@/lib/bots';
 
 /**
  * Thrown when a conditional stamp finds the auction already moved: a rival
@@ -502,16 +504,20 @@ export async function settleDueAuctions(
       if (result.outcome === 'sold' && pushPublicKey()) {
         const listing = await prisma.auction.findUnique({
           where: { id },
-          select: { sellerId: true, seller: { select: { isHouse: true } } },
+          select: {
+            sellerId: true,
+            seller: { select: { isHouse: true, isBot: true } },
+            highestBidder: { select: { isBot: true } },
+          },
         });
-        if (listing && listing.seller?.isHouse !== true)
+        if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true)
           await sendWebPush(listing.sellerId, {
             title: 'Your card sold',
             body: `${result.price} WikiCoins were added to your balance.`,
             url: '/auctions',
             tag: `sold:${id}`,
           });
-        if (result.winnerId)
+        if (result.winnerId && listing?.highestBidder?.isBot !== true)
           await sendWebPush(result.winnerId, {
             title: 'Auction won',
             body: 'Your new card is now in your collection.',
@@ -530,7 +536,20 @@ export async function settleDueAuctions(
  * a cron tick as well as from the marketplace page load.
  */
 async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAuction | null> {
-  return auctionTransaction(async (tx) => {
+  try {
+    return await settleOneAuctionTx(auctionId, now);
+  } catch (error) {
+    // Another settler stamped the lot first: the transaction rolled back.
+    if (error instanceof AuctionRace) return null;
+    throw error;
+  }
+}
+
+async function settleOneAuctionTx(
+  auctionId: string,
+  now: Date,
+): Promise<SettledAuction | null> {
+  return auctionTransaction(async (tx): Promise<SettledAuction | null> => {
     const auction = await tx.auction.findUnique({
       where: { id: auctionId },
       select: {
@@ -541,12 +560,14 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
         highestBidderId: true,
         expiresAt: true,
         userCardId: true,
-        userCard: { select: { cardId: true } },
-        seller: { select: { isHouse: true } },
+        startingBid: true,
+        userCard: { select: { cardId: true, card: { select: { rarity: true } } } },
+        seller: { select: { isHouse: true, isBot: true } },
       },
     });
     if (!auction) return null;
     const houseLot = auction.seller?.isHouse === true;
+    const botLot = auction.seller?.isBot === true;
 
     const outcome = settleOutcome({
       auction,
@@ -558,6 +579,59 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
     });
 
     if (outcome.kind === 'not_active' || outcome.kind === 'not_due') return null;
+
+    if (
+      outcome.kind === 'expired_no_bids' &&
+      !houseLot &&
+      !botLot &&
+      botsEnabledFlag(process.env.BOTS_ENABLED)
+    ) {
+      // Last call: a player's lot nobody bid on may be bought by a player run
+      // by the game, at its reserve or the fair price, whichever is higher.
+      // Bots never bid while the lot is open (see lib/bots.ts), so no player
+      // ever pays more because of them.
+      const buy = await botLastCallBuy(
+        tx,
+        {
+          auctionId,
+          sellerId: auction.sellerId,
+          startingBid: auction.startingBid,
+          rarity: auction.userCard.card.rarity as RarityTier,
+        },
+        now,
+      );
+      if (buy) {
+        const stamped = await tx.auction.updateMany({
+          where: {
+            id: auctionId,
+            status: 'ACTIVE',
+            currentBid: auction.currentBid,
+            highestBidderId: auction.highestBidderId,
+            expiresAt: { equals: auction.expiresAt, lte: now },
+          },
+          data: { status: 'COMPLETED', highestBidderId: buy.botId, currentBid: buy.price },
+        });
+        if (stamped.count === 0) throw new AuctionRace();
+        await tx.userCard.update({
+          where: { id: auction.userCardId },
+          data: { userId: buy.botId, inAuction: false },
+        });
+        // The seller is paid in full. No guild points and no market price
+        // history: bots stay out of rankings and market statistics.
+        await tx.user.update({
+          where: { id: auction.sellerId },
+          data: { coins: { increment: buy.price } },
+        });
+        await tx.trade.updateMany({
+          where: {
+            status: TRADE_PENDING,
+            offeredCards: { some: { userCardId: auction.userCardId } },
+          },
+          data: { status: 'CANCELLED', resolvedAt: now },
+        });
+        return { auctionId, outcome: 'sold', price: buy.price, winnerId: buy.botId };
+      }
+    }
 
     if (outcome.kind === 'expired_no_bids') {
       // Conditional stamp first: a concurrent settler wins instead of us
@@ -607,7 +681,14 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
       where: { id: auction.userCardId },
       data: { userId: outcome.winnerId, inAuction: false },
     });
-    if (!houseLot) {
+    if (botLot) {
+      // A bot's lot: the bot is paid, but its sales stay out of the market
+      // price history and score nothing.
+      await tx.user.update({
+        where: { id: auction.sellerId },
+        data: { coins: { increment: outcome.price } },
+      });
+    } else if (!houseLot) {
       // House lots: the winner's coins leave the game, score nothing, and
       // stay out of the market price history (player-to-player sales only).
       await tx.user.update({
@@ -722,7 +803,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           expiresAt: true,
           userCardId: true,
           userCard: { select: { cardId: true } },
-          seller: { select: { isHouse: true } },
+          seller: { select: { isHouse: true, isBot: true } },
         },
       });
       if (!auction) return { kind: 'not_found' } as const;
@@ -779,7 +860,13 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
         where: { id: auction.userCardId },
         data: { userId: buyerId, inAuction: false },
       });
-      if (auction.seller?.isHouse !== true) {
+      if (auction.seller?.isBot === true) {
+        // A bot's lot: paid like any seller, kept out of rankings and prices.
+        await tx.user.update({
+          where: { id: auction.sellerId },
+          data: { coins: { increment: sellerReceives } },
+        });
+      } else if (auction.seller?.isHouse !== true) {
         await tx.user.update({
           where: { id: auction.sellerId },
           data: { coins: { increment: sellerReceives } },

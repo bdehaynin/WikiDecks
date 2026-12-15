@@ -37,6 +37,7 @@ import {
 export type CreateTradeResult =
   | { kind: 'ok'; trade: { id: string } }
   | { kind: 'receiver_not_found' }
+  | { kind: 'not_accepting'; username: string }
   | { kind: 'self_trade' }
   | { kind: 'not_owned'; userCardId: string; side: TradeSide }
   | { kind: 'locked'; userCardId: string }
@@ -108,10 +109,13 @@ async function createTradeInTx(
 
   const receiver = await tx.user.findUnique({
     where: { id: input.receiverId },
-    select: { id: true, isHouse: true },
+    select: { id: true, username: true, isHouse: true, isBot: true },
   });
   // Game-run accounts do not trade: only players can be trade partners.
   if (!receiver || receiver.isHouse === true) return { kind: 'receiver_not_found' } as const;
+  // Players run by the game trade only through auctions, never in private.
+  if (receiver.isBot === true)
+    return { kind: 'not_accepting', username: receiver.username } as const;
 
   // Coin stakes are quoted now, re-checked at acceptance: a proposal with
   // uncovered sender coins never stores.

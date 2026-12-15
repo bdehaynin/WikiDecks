@@ -1054,7 +1054,7 @@ async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
     FROM users u
     LEFT JOIN power p ON p."userId" = u.id
     LEFT JOIN wins w ON w."userId" = u.id
-    WHERE NOT u."isHouse"
+    WHERE NOT u."isHouse" AND NOT u."isBot"
     ORDER BY score DESC, "cardCount" DESC, u.username ASC
     LIMIT ${take}
   `;

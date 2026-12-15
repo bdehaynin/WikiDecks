@@ -43,12 +43,18 @@ export async function POST(request: Request) {
   try {
     const other = await prisma.user.findUnique({
       where: { id: otherId },
-      select: { id: true, username: true, isHouse: true },
+      select: { id: true, username: true, isHouse: true, isBot: true },
     });
     if (!other) return fail('Player not found.', 404);
     if (other.isHouse) {
       return fail(`${other.username} is run by the game and can't be added as a friend.`, 403, {
         code: 'HOUSE_ACCOUNT',
+      });
+    }
+    if (other.isBot) {
+      // Players run by the game never make friends with players.
+      return fail(`${other.username} isn't accepting friend requests right now.`, 403, {
+        code: 'NOT_ACCEPTING',
       });
     }
 
