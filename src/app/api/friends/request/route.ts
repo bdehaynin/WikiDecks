@@ -43,9 +43,14 @@ export async function POST(request: Request) {
   try {
     const other = await prisma.user.findUnique({
       where: { id: otherId },
-      select: { id: true, username: true },
+      select: { id: true, username: true, isHouse: true },
     });
     if (!other) return fail('Player not found.', 404);
+    if (other.isHouse) {
+      return fail(`${other.username} is run by the game and can't be added as a friend.`, 403, {
+        code: 'HOUSE_ACCOUNT',
+      });
+    }
 
     return await prisma.$transaction(async (tx) => {
       // Both request directions share a transaction-scoped lock. The database

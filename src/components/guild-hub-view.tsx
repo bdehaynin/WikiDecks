@@ -22,6 +22,7 @@ import { formatNumber } from '@/lib/format';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { HouseBadge } from './house-badge';
 import { ModalShell } from './modal-shell';
 import { WikiCard } from './wiki-card';
 import {
@@ -221,6 +222,15 @@ export function GuildHubDashboard({
         <p className="text-xs text-slate-500">
           {guild.memberCount} members · {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
+        {guild.isHouse ? (
+          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-100">
+            <HouseBadge />
+            <span>
+              Starter guild run by the game. It is not ranked on the guild boards and earns no
+              weekly rewards. Leave anytime to join or found a player guild.
+            </span>
+          </p>
+        ) : null}
         <nav aria-label="Guild sections" className="flex gap-2 overflow-x-auto">
           {TABS.map((t) => (
             <button

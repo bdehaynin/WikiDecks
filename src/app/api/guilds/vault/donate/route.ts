@@ -47,6 +47,10 @@ export async function POST(request: Request) {
         return fail('Join a guild before donating to its vault.', 403, {
           code: 'NOT_IN_GUILD',
         });
+      case 'starter_guild':
+        return fail('The starter guild is run by the game and has no vault to donate to.', 403, {
+          code: 'STARTER_GUILD',
+        });
       case 'bad_amount':
         return fail('amount must be a positive whole number of WikiCoins.', 400);
       case 'insufficient':

@@ -39,6 +39,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
+import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { useToast } from './toast-provider';
 
@@ -247,9 +248,16 @@ function GuildBrowser({
                 <GuildBadge name={guild.name} iconUrl={guild.iconUrl} />
                 <div className="min-w-0">
                   <h2 className="truncate text-base font-semibold text-ink">{guild.name}</h2>
-                  <p className="truncate text-xs text-slate-500">
-                    Led by <span className="text-slate-300">{guild.leader}</span>
-                  </p>
+                  {guild.isHouse ? (
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <HouseBadge />
+                      <span>Starter guild · not ranked</span>
+                    </p>
+                  ) : (
+                    <p className="truncate text-xs text-slate-500">
+                      Led by <span className="text-slate-300">{guild.leader}</span>
+                    </p>
+                  )}
                 </div>
               </div>
               {guild.description ? (

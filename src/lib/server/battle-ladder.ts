@@ -187,13 +187,13 @@ export async function getBattleLadder(
   const last = previousSeason(season);
   const [rows, champions, mine] = await Promise.all([
     prisma.battleRating.findMany({
-      where: { season, games: { gt: 0 } },
+      where: { season, games: { gt: 0 }, user: { isHouse: false } },
       orderBy: [{ rating: 'desc' }, { games: 'desc' }, { updatedAt: 'asc' }],
       take: LADDER_SIZE,
       select: entrySelect,
     }),
     prisma.battleRating.findMany({
-      where: { season: last, games: { gt: 0 } },
+      where: { season: last, games: { gt: 0 }, user: { isHouse: false } },
       orderBy: [{ rating: 'desc' }, { games: 'desc' }, { updatedAt: 'asc' }],
       take: 3,
       select: { rating: true, user: { select: { username: true } } },
