@@ -103,7 +103,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         <MessageCircle className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to send messages</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Sign in to message other players.
           </p>
         </div>
@@ -165,7 +165,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         ) : (
           <div className="space-y-2 px-1 py-6 text-center">
             <UserRound className="mx-auto h-8 w-8 text-slate-600" aria-hidden />
-            <p className="text-sm text-slate-400">No conversations yet.</p>
+            <p className="text-sm text-ink-muted">No conversations yet.</p>
             <Link href="/friends" className="btn-ghost text-xs">
               Find players
             </Link>
@@ -191,7 +191,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       ) : (
         <div className="panel flex h-64 flex-col items-center justify-center gap-2 text-center">
           <MessageCircle className="h-9 w-9 text-slate-600" aria-hidden />
-          <p className="text-sm text-slate-400">Choose a conversation.</p>
+          <p className="text-sm text-ink-muted">Choose a conversation.</p>
         </div>
       )}
     </div>
@@ -295,7 +295,7 @@ function Conversation({
       </div>
 
       {closedReason ? (
-        <p className="mb-2 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-slate-400 ring-1 ring-surface-border">
+        <p className="mb-2 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-ink-muted ring-1 ring-surface-border">
           {closedReason}
         </p>
       ) : null}

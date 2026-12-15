@@ -106,7 +106,7 @@ export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
 
 function rankTone(rank: number): string | null {
   if (rank === 1) return 'text-amber-300';
-  if (rank === 2) return 'text-slate-300';
+  if (rank === 2) return 'text-ink-secondary';
   if (rank === 3) return 'text-amber-600';
   return null;
 }
@@ -190,7 +190,7 @@ export function BattleLadderBoard({
           </ol>
         ) : (
           <div className="rounded-lg bg-surface-sunken px-4 py-10 text-center ring-1 ring-surface-border">
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-ink-muted">
               No ranked battles yet this season. Finish a Wiki Battle to take the first spot.
             </p>
           </div>
@@ -241,7 +241,7 @@ export function BattleLadderBoard({
             ))}
           </ol>
         ) : (
-          <p className="text-sm text-slate-400">No ranked battles were played last season.</p>
+          <p className="text-sm text-ink-muted">No ranked battles were played last season.</p>
         )}
       </section>
     </div>

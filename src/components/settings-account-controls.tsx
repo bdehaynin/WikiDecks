@@ -131,7 +131,7 @@ export function UsernameEditor({
       <p
         id="username-feedback"
         role={feedback ? 'alert' : 'status'}
-        className={`text-xs ${availability === 'available' && !feedback ? 'text-emerald-300' : 'text-slate-400'}`}
+        className={`text-xs ${availability === 'available' && !feedback ? 'text-emerald-300' : 'text-ink-muted'}`}
       >
         {feedback ||
           (cooldown && deadline
@@ -194,7 +194,7 @@ export function ContentPreferences() {
       <div className="flex items-center justify-between gap-4">
         <span className="text-sm text-ink-body">
           {blur ? 'Sensitive images blurred' : 'Sensitive images visible'}
-          <span className="mt-1 block text-xs leading-relaxed text-slate-400">
+          <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
             Blur flagged card artwork and images matching your blocked words. Saved to your account.
           </span>
         </span>
@@ -211,7 +211,7 @@ export function ContentPreferences() {
           <h3 className="text-sm font-medium text-ink-body">Blocked words</h3>
           <span className="text-xs text-slate-500">{words.length}/200</span>
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-slate-400">
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
           Also blur cards whose title, categories or summary contains one of these words. Active
           while sensitive-image blurring is enabled.
         </p>
@@ -407,19 +407,19 @@ export function NotificationSettings() {
         Notifications
       </h2>
       {state === 'denied' ? (
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           Notifications are blocked. Allow them in your browser or device settings, then reload this
           page.
         </p>
       ) : state === 'unconfigured' ? (
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           Push notifications are not configured for this deployment yet.
         </p>
       ) : (
         <label className="flex items-center justify-between gap-3 text-sm text-ink-body">
           <span>
             Battle, guild and marketplace alerts
-            <span className="mt-1 block text-xs text-slate-400">
+            <span className="mt-1 block text-xs text-ink-muted">
               Receive notifications on this device, even when WikiDecks is closed.
             </span>
           </span>
@@ -446,7 +446,7 @@ export function NotificationSettings() {
       ) : null}
       {busy ? (
         <Loader2
-          className="h-4 w-4 animate-spin text-slate-400"
+          className="h-4 w-4 animate-spin text-ink-muted"
           aria-label="Updating notifications"
         />
       ) : null}

@@ -124,7 +124,7 @@ export function PlayerPickerModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body"
+            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>

@@ -331,7 +331,7 @@ export function TradeProposalModal({
             <span className="text-blue-300">{receiverUsername}</span>
           </h2>
           <p
-            className="col-span-2 row-start-2 min-w-0 truncate pb-2 text-center text-xs tabular-nums text-slate-400 sm:absolute sm:left-1/2 sm:top-1/2 sm:col-span-1 sm:col-start-auto sm:row-start-auto sm:max-w-[50%] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:pb-0 sm:text-sm"
+            className="col-span-2 row-start-2 min-w-0 truncate pb-2 text-center text-xs tabular-nums text-ink-muted sm:absolute sm:left-1/2 sm:top-1/2 sm:col-span-1 sm:col-start-auto sm:row-start-auto sm:max-w-[50%] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:pb-0 sm:text-sm"
             role="status"
             aria-live="polite"
           >
@@ -348,7 +348,7 @@ export function TradeProposalModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="col-start-2 row-start-1 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-surface-raised hover:text-ink-body sm:col-start-3"
+            className="col-start-2 row-start-1 rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink-body sm:col-start-3"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
@@ -392,7 +392,7 @@ export function TradeProposalModal({
                     'border-b-2 px-3 py-2 text-sm font-medium transition-colors',
                     tab === entry.id
                       ? 'border-emerald-400 text-emerald-300'
-                      : 'border-transparent text-slate-400 hover:text-ink-body',
+                      : 'border-transparent text-ink-muted hover:text-ink-body',
                   )}
                 >
                   {entry.label}
@@ -450,12 +450,12 @@ export function TradeProposalModal({
                         type="button"
                         onClick={() => setIsCoinEditorOpen(false)}
                         aria-label="Close WikiCoins editor"
-                        className="rounded-md p-1 text-slate-400 hover:bg-surface hover:text-ink-body"
+                        className="rounded-md p-1 text-ink-muted hover:bg-surface hover:text-ink-body"
                       >
                         <X className="size-4" aria-hidden />
                       </button>
                     </div>
-                    <label htmlFor={coinInputId} className="mb-1.5 block text-xs text-slate-400">
+                    <label htmlFor={coinInputId} className="mb-1.5 block text-xs text-ink-muted">
                       {tab === 'mine' ? 'WikiCoins to add' : 'WikiCoins to request'}
                     </label>
                     <input

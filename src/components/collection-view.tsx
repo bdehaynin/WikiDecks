@@ -408,7 +408,7 @@ export function CollectionView() {
         <BookMarked className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see your collection</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Your cards are saved to your account.
           </p>
         </div>
@@ -477,7 +477,7 @@ export function CollectionView() {
           <div className="min-w-[14rem] flex-1">
             <label
               htmlFor="collection-search"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
               Search
             </label>
@@ -511,7 +511,7 @@ export function CollectionView() {
           <div className={`min-w-[10rem] flex-1 sm:flex-none ${moreFilters}`}>
             <label
               htmlFor="collection-tag"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
               Tag
             </label>
@@ -540,7 +540,7 @@ export function CollectionView() {
           <div className={moreFilters}>
             <label
               htmlFor="collection-sort"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
               Sort / filter
             </label>
@@ -563,7 +563,7 @@ export function CollectionView() {
             >
               <label
                 htmlFor="collection-collection"
-                className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
               >
                 Collection
               </label>
@@ -726,7 +726,7 @@ export function CollectionView() {
             >
               Previous
             </button>
-            <span className="text-sm text-slate-400">
+            <span className="text-sm text-ink-muted">
               Page {pageIndex + 1} / {Math.max(1, Math.ceil(filteredCount / PAGE_LIMIT))}
             </span>
             <button
@@ -740,7 +740,7 @@ export function CollectionView() {
 
           {multiSelect ? (
             <div className="fixed inset-x-3 bottom-4 z-30 mx-auto flex max-w-4xl flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2">
-              <span className="mr-1 text-sm text-slate-300">
+              <span className="mr-1 text-sm text-ink-secondary">
                 <strong className="text-emerald-300">{selectedIds.size}</strong> selected
               </span>
               <button
@@ -875,7 +875,7 @@ export function CollectionView() {
             <h2 id="discard-common-title" className="text-lg font-semibold text-ink">
               Discard non-favorite Common cards?
             </h2>
-            <p id="discard-common-description" className="text-sm leading-6 text-slate-300">
+            <p id="discard-common-description" className="text-sm leading-6 text-ink-secondary">
               {commonDiscard.count > 0 ? (
                 <>
                   Permanently discard {formatNumber(commonDiscard.count)} Common card{' '}
@@ -888,7 +888,7 @@ export function CollectionView() {
                 'You have no eligible Common cards to discard.'
               )}
             </p>
-            <p className="text-sm leading-6 text-slate-400">
+            <p className="text-sm leading-6 text-ink-muted">
               Favorites and cards in auctions, pending trades, or active battles are kept. Cards in
               ready battle lobbies are also kept.
             </p>
@@ -934,12 +934,12 @@ export function CollectionView() {
                 type="button"
                 onClick={() => setConfirmBulkDust(false)}
                 aria-label="Close"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-ink-body"
+                className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-raised hover:text-ink-body"
               >
                 <X className="h-4 w-4" aria-hidden />
               </button>
             </div>
-            <p className="text-sm leading-6 text-slate-400">
+            <p className="text-sm leading-6 text-ink-muted">
               This permanently removes {selectedIds.size} selected card{' '}
               {selectedIds.size === 1 ? 'copy' : 'copies'} and credits 1 WikiCoin for each.
               Favorites and cards locked in an auction, trade, or battle are protected.
@@ -1068,7 +1068,7 @@ function BulkTagModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-ink-body"
+            className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>

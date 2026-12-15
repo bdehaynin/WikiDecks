@@ -55,7 +55,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
   return (
     <BattleGate>
       <div className="space-y-5">
-        <Link href="/battle" className="text-sm text-slate-400 hover:text-ink">
+        <Link href="/battle" className="text-sm text-ink-muted hover:text-ink">
           ← Back to battles
         </Link>
         {error ? (
@@ -93,7 +93,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     ? `${other.username} challenges you to battle!`
                     : `Challenge sent to ${other.username}`}
                 </h2>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-ink-muted">
                   Choose your three-card decks after the challenge is accepted.
                 </p>
                 {view.players[1]!.id === userId ? (
@@ -130,7 +130,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
             {view.status === 'deck_selection' ? (
               <section className="panel space-y-4 p-6">
                 <h2 className="text-xl font-semibold text-ink">Select your deck</h2>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-ink-muted">
                   Choose three cards. Your starting HP is their combined DEF. Your deck cannot
                   change once locked.
                 </p>
@@ -259,13 +259,13 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     {view.winnerId === userId ? (
                       <Trophy className="mx-auto h-12 w-12 text-amber-700 dark:text-amber-300" aria-hidden />
                     ) : (
-                      <Shield className="mx-auto h-12 w-12 text-slate-400" aria-hidden />
+                      <Shield className="mx-auto h-12 w-12 text-ink-muted" aria-hidden />
                     )}
                     <h2 className="text-3xl font-bold text-ink">
                       {view.winnerId === userId ? 'Victory!' : view.winnerId ? 'Defeat' : 'Draw'}
                     </h2>
                     <LastTurnSummary view={view} userId={userId} />
-                    <p className="text-sm text-slate-400">
+                    <p className="text-sm text-ink-muted">
                       {view.reason === 'forfeit'
                         ? 'Battle ended by forfeit.'
                         : view.reason === 'ko'
@@ -280,7 +280,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             +{battleCoins(view, p.id)} WikiCoins
                           </p>
                           <RatingChange result={view.rating} playerId={p.id} />
-                          <p className="mt-2 text-xs text-slate-400">
+                          <p className="mt-2 text-xs text-ink-muted">
                             {formatCount(
                               view.history.filter(
                                 (h) => h.defenderId === p.id && h.correct === h.total,
@@ -354,7 +354,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 {view.history.length ? (
                   <section className="panel p-5">
                     <h2 className="mb-3 font-semibold text-ink">Turn history</h2>
-                    <ol className="space-y-2 text-sm text-slate-400">
+                    <ol className="space-y-2 text-sm text-ink-muted">
                       {view.history.map((turn, i) => (
                         <li
                           key={i}
@@ -383,7 +383,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
               </>
             ) : null}
             {view.status === 'cancelled' ? (
-              <p role="status" className="panel p-8 text-center text-slate-400">
+              <p role="status" className="panel p-8 text-center text-ink-muted">
                 Battle cancelled. No winner or rewards.
               </p>
             ) : null}
@@ -501,7 +501,7 @@ function DefenseQuiz({
             {defending ? 'Your defense' : `Live: ${defender.username} is answering`}
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-ink-muted">
             Up to {card.atk.toLocaleString()} damage · {pending.total}{' '}
             {pending.total === 1 ? 'question' : 'questions'}, {limit} seconds each
           </p>

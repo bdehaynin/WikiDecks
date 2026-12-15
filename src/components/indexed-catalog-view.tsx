@@ -178,7 +178,7 @@ export function IndexedCatalogView() {
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap gap-3">
           <label className="relative min-w-0 flex-1 basis-48">
-            <Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+            <Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
             <input
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-ink"
               type="search"
@@ -235,18 +235,18 @@ export function IndexedCatalogView() {
         </p>
       ) : null}
       {opening !== null ? (
-        <p role="status" className="flex items-center gap-2 text-slate-300">
+        <p role="status" className="flex items-center gap-2 text-ink-secondary">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading card details…
         </p>
       ) : null}
       {busy && !articles.length ? (
-        <p role="status" className="py-12 text-center text-slate-400">
+        <p role="status" className="py-12 text-center text-ink-muted">
           Loading catalog…
         </p>
       ) : null}
       {!busy && !articles.length && !error ? (
-        <p className="panel p-8 text-slate-400">
+        <p className="panel p-8 text-ink-muted">
           No matching articles. Try a different title or rarity.
         </p>
       ) : null}
@@ -263,7 +263,7 @@ export function IndexedCatalogView() {
         ))}
       </ul>
       {page ? (
-        <p className="text-center text-sm text-slate-400">
+        <p className="text-center text-sm text-ink-muted">
           Showing {formatNumber(articles.length)} of {formatNumber(page.totalCount)} articles.
         </p>
       ) : null}
@@ -287,7 +287,7 @@ export function IndexedCatalogView() {
         <ModalShell title={guest.displayTitle} onClose={() => setGuest(null)}>
           <div className="space-y-4 p-5">
             <p className={RARITY_TEXT[guest.rarity]}>{guest.rarityLabel}</p>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-ink-muted">
               Sign in to load the full card and add it to your wishlist.
             </p>
             <div className="flex flex-wrap gap-3">

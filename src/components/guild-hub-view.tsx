@@ -216,7 +216,7 @@ export function GuildHubDashboard({
             Invite friends
           </button>
         </div>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           {guild.description || 'Collect cards, share with guildmates, and compete each week.'}
         </p>
         <p className="text-xs text-slate-500">
@@ -252,7 +252,7 @@ export function GuildHubDashboard({
         </p>
       ) : null}
       {!data ? (
-        <p role="status" className="text-slate-400">
+        <p role="status" className="text-ink-muted">
           Loading guild activity…
         </p>
       ) : null}
@@ -263,7 +263,7 @@ export function GuildHubDashboard({
               <h3 className="font-semibold text-ink">
                 This week · {formatNumber(score?.score ?? 0)} points
               </h3>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-ink-muted">
                 Resets in {Math.floor(reset / 86_400_000)}d {Math.floor(reset / 3_600_000) % 24}h
               </span>
             </div>
@@ -293,7 +293,7 @@ export function GuildHubDashboard({
                 </tr>
               </tbody>
             </table>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-ink-muted">
               {score?.gifts ?? 0} card{(score?.gifts ?? 0) === 1 ? '' : 's'} gifted this week ·{' '}
               {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
             </p>
@@ -308,7 +308,7 @@ export function GuildHubDashboard({
                 Request a card
               </button>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-ink-muted">
               Each member can request one card at a time and receive up to one gift per day.
             </p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -317,7 +317,7 @@ export function GuildHubDashboard({
                   key={w.id}
                   className={`space-y-2 rounded-xl border p-3 ${w.copyId ? 'border-emerald-400 bg-emerald-400/5' : 'border-surface-border'}`}
                 >
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-ink-muted">
                     {w.userId === selfId ? 'Your request' : w.username}
                     {w.receivedToday ? ' · received a gift today' : ''}
                   </p>
@@ -327,7 +327,7 @@ export function GuildHubDashboard({
                   >
                     {w.title}
                   </Link>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-ink-muted">
                     {w.rarity} · ATK {w.atk} · DEF {w.def}
                   </p>
                   {w.userId === selfId ? (
@@ -359,7 +359,7 @@ export function GuildHubDashboard({
           <section className="panel space-y-3 p-5">
             <h3 className="font-semibold text-ink">Guild activity</h3>
             {home?.activity.map((a) => (
-              <p key={a.id} className="text-sm text-slate-400">
+              <p key={a.id} className="text-sm text-ink-muted">
                 <strong className="text-ink-body">{a.author.username}</strong> {a.content}{' '}
                 <time className="text-xs" dateTime={String(a.createdAt)}>
                   {new Date(a.createdAt).toLocaleString()}
@@ -448,7 +448,7 @@ export function GuildHubDashboard({
       {tab === 'leaderboard' ? (
         <section className="panel space-y-4 p-5">
           <h3 className="font-semibold text-ink">Guild leaderboard this week</h3>
-          <details className="text-sm text-slate-400">
+          <details className="text-sm text-ink-muted">
             <summary className="cursor-pointer">How scoring works</summary>
             <p className="mt-2">
               Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per duel win, 1 point
@@ -462,7 +462,7 @@ export function GuildHubDashboard({
             {data?.board.entries.map((e, index) => (
               <li
                 key={e.guildId}
-                className={`flex justify-between gap-3 rounded-lg p-3 ${e.guildId === guild.id ? 'bg-blue-500/10 text-blue-200' : 'text-slate-300'}`}
+                className={`flex justify-between gap-3 rounded-lg p-3 ${e.guildId === guild.id ? 'bg-blue-500/10 text-blue-200' : 'text-ink-secondary'}`}
               >
                 <span>
                   {index + 1}. {e.name}
@@ -490,7 +490,7 @@ export function GuildHubDashboard({
               void act({ action: 'edit', name, description });
             }}
           >
-            <label className="block text-sm text-slate-300">
+            <label className="block text-sm text-ink-secondary">
               Name
               <input
                 className={CONTROL}
@@ -501,7 +501,7 @@ export function GuildHubDashboard({
                 required
               />
             </label>
-            <label className="block text-sm text-slate-300">
+            <label className="block text-sm text-ink-secondary">
               Description
               <textarea
                 className={CONTROL}
@@ -552,7 +552,7 @@ export function GuildHubDashboard({
               </div>
             ))}
             {!inviteableFriends.length ? (
-              <p className="text-sm text-slate-400">
+              <p className="text-sm text-ink-muted">
                 You have no friends to invite yet.{' '}
                 <Link href="/friends" className="text-blue-300">
                   Add friends
@@ -660,7 +660,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       className="h-[min(92vh,900px)] max-h-[92vh] max-w-[min(96vw,1280px)]"
     >
       <div className="border-y border-surface-border px-4 py-3 sm:px-5">
-        <p className="mb-3 text-sm text-slate-400">Add one card to your guild’s wishlist.</p>
+        <p className="mb-3 text-sm text-ink-muted">Add one card to your guild’s wishlist.</p>
         <div className="flex flex-wrap items-center gap-2">
           <input
             className={`${CONTROL} min-w-0 flex-1 basis-64`}
@@ -704,7 +704,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
         {loading ? (
           <p
             role="status"
-            className="flex items-center justify-center gap-2 py-12 text-sm text-slate-400"
+            className="flex items-center justify-center gap-2 py-12 text-sm text-ink-muted"
           >
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Loading cards…
@@ -756,12 +756,12 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
             ) : null}
           </>
         ) : (
-          <p className="py-12 text-center text-sm text-slate-400">No cards match your search.</p>
+          <p className="py-12 text-center text-sm text-ink-muted">No cards match your search.</p>
         )}
       </div>
 
       <div className="flex shrink-0 items-center justify-between gap-3 border-t border-surface-border px-4 py-3 sm:px-5">
-        <p className="min-w-0 truncate text-sm text-slate-400" aria-live="polite">
+        <p className="min-w-0 truncate text-sm text-ink-muted" aria-live="polite">
           {selected ? `Selected: ${selected.displayTitle}` : 'Select a card to continue'}
         </p>
         <div className="flex shrink-0 gap-2">

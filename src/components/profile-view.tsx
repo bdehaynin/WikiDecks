@@ -220,7 +220,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
         <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see your profile</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Sign in to view your profile.
           </p>
         </div>
@@ -263,7 +263,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
                 onClick={() => void openPhotoPicker()}
                 title="Change profile photo"
                 aria-label="Change profile photo"
-                className="absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-slate-300 ring-1 ring-surface-border transition-colors hover:text-ink"
+                className="absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-ink-secondary ring-1 ring-surface-border transition-colors hover:text-ink"
               >
                 <Camera className="h-3.5 w-3.5" aria-hidden />
               </button>
@@ -284,7 +284,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
                 {profile.user.profileTitle}
               </p>
             ) : null}
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-ink-muted">
               {profile.joinedAt
                 ? `Joined ${new Date(profile.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
                 : ''}
@@ -292,7 +292,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
                 ? `${profile.joinedAt ? ' · ' : ''}Online recently`
                 : ''}
             </p>
-            <p className="mt-0.5 text-sm text-slate-400">
+            <p className="mt-0.5 text-sm text-ink-muted">
               {formatCount(profile.stats.cards, 'card')} ·{' '}
               {formatCount(
                 profile.collectionStats?.totalUnique ?? profile.completion.owned,
@@ -437,7 +437,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
                 'flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
                 profileTab === entry.id
                   ? 'bg-surface-raised text-ink shadow'
-                  : 'text-slate-400 hover:text-ink-body',
+                  : 'text-ink-muted hover:text-ink-body',
               )}
             >
               {entry.label}
@@ -515,7 +515,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
                 style={{ width: `${profile.completion.percent}%` }}
               />
             </div>
-            <p className="font-mono text-xs tabular-nums text-slate-400">
+            <p className="font-mono text-xs tabular-nums text-ink-muted">
               {formatNumber(profile.completion.owned)} / {formatNumber(profile.completion.total)}{' '}
               cards in the catalog
             </p>

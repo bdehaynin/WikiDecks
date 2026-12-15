@@ -217,7 +217,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
           onClick={toggle}
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
           aria-expanded={open}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition-colors hover:bg-white/5 hover:text-ink-body"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-ink-muted transition-colors hover:bg-white/5 hover:text-ink-body"
         >
           <Bell className="h-[18px] w-[18px] shrink-0" aria-hidden />
           Notifications
@@ -272,7 +272,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                   </button>
                 </div>
                 {items.length === 0 ? (
-                  <p className="px-4 py-6 text-center text-xs text-slate-400">
+                  <p className="px-4 py-6 text-center text-xs text-ink-muted">
                     No new notifications.
                   </p>
                 ) : (
@@ -301,13 +301,13 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                               <Icon className="h-3 w-3" aria-hidden />
                             </span>
                             <span className="min-w-0">
-                              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
                                 {item.kind.replace('_', ' ')}
                               </span>
                               <span className="mt-0.5 block text-[13px] leading-4 text-ink-body">
                                 {item.title}
                               </span>
-                              <span className="mt-0.5 block text-xs leading-4 text-slate-400">
+                              <span className="mt-0.5 block text-xs leading-4 text-ink-muted">
                                 {item.detail}
                               </span>
                             </span>

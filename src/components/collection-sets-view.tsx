@@ -194,7 +194,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
         <Layers className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see collection sets</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Set completion is tracked per account.
           </p>
         </div>
@@ -290,7 +290,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       {set.difficultyTier}
                     </span>
                     {set.description ? (
-                      <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                      <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                         {set.description}
                       </p>
                     ) : null}
@@ -305,7 +305,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                     {formatNumber(set.reward)}
                   </span>
                 </div>
-                <p className="mt-2 font-mono text-xs tabular-nums text-slate-400">
+                <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
                   View {set.owned} / {set.total} cards · {set.percent}%
                 </p>
                 <div
@@ -486,9 +486,9 @@ function SetCardsPopup({
     <ModalShell title={set.category} onClose={onClose} wide className="max-w-6xl">
       <div className="space-y-3">
         {set.description ? (
-          <p className="max-w-3xl text-sm leading-relaxed text-slate-300">{set.description}</p>
+          <p className="max-w-3xl text-sm leading-relaxed text-ink-secondary">{set.description}</p>
         ) : null}
-        <p className="font-mono text-xs tabular-nums text-slate-400">
+        <p className="font-mono text-xs tabular-nums text-ink-muted">
           {set.owned} / {set.total} collected · {set.percent}%
         </p>
         <label className="relative block">
@@ -522,7 +522,7 @@ function SetCardsPopup({
         ) : null}
 
         {isLoading ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-slate-400" aria-busy="true">
+          <div className="flex items-center gap-2 py-8 text-sm text-ink-muted" aria-busy="true">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Loading cards…
           </div>
@@ -540,7 +540,7 @@ function SetCardsPopup({
             ))}
           </ul>
         ) : (
-          <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-400">
+          <p className="rounded-lg bg-surface-sunken p-3 text-sm text-ink-muted">
             No cards match these filters in this collection.
           </p>
         )}

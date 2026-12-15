@@ -65,7 +65,7 @@ const accentScale = {
  * `bg-slate-900`, `border-slate-700` and friends are mostly fixed-dark
  * decoration (scrims, overlay chips, tooltips sitting on card art) that
  * looks the same regardless of site theme, so backgrounds/borders/rings
- * keep this literal palette - only `text-slate-*` themes (below).
+ * keep this literal palette. Copy on themed panels uses `text-ink-*`.
  */
 const slateLiteral = {
   50: '#f8fafc',
@@ -120,7 +120,8 @@ const config: Config = {
           accent: 'var(--accent-text)',
         },
         // bg-slate-*/border-slate-*/ring-slate-*: literal, theme-invariant
-        // (see `slateLiteral` above). text-slate-* is overridden below.
+        // (see `slateLiteral` above). text-slate-* is literal too, so copy on
+        // the page's own panels uses the theme-aware `text-ink-*` names.
         slate: slateLiteral,
         // "blue" was already the brand-accent alias; it now carries the new
         // sky accent directly (see `accentScale` above).

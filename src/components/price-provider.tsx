@@ -94,7 +94,7 @@ export function LocalPrice({ cents }: { cents: number }) {
 export function CurrencySelector() {
   const { currency, currencies, setCurrency } = usePrices();
   return (
-    <div className="space-y-2 text-xs text-slate-400">
+    <div className="space-y-2 text-xs text-ink-muted">
       <label className="inline-flex items-center gap-2">
         Display currency
         <select

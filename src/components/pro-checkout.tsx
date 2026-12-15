@@ -148,7 +148,7 @@ export function ProCheckout() {
             <Crown className="h-5 w-5 text-amber-400" aria-hidden />
             WikiDecks PRO
           </h2>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-ink-muted">
             <span className="font-mono text-xl tabular-nums text-ink">
               {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
             </span>{' '}
@@ -156,7 +156,7 @@ export function ProCheckout() {
           </p>
         </div>
         <div className="px-6 py-5">
-          <ul className="grid gap-2 text-sm text-slate-300 sm:grid-cols-2">
+          <ul className="grid gap-2 text-sm text-ink-secondary sm:grid-cols-2">
             <li>3-minute free-pack cooldown (vs 10 minutes)</li>
             <li>One 15-card PRO pack every 24 hours</li>
             <li>Send 20 battle challenges a day (vs 3); accepting is unlimited</li>
@@ -204,7 +204,7 @@ export function ProCheckout() {
         <h2 id="coin-bundles" className="mb-3 text-lg font-semibold text-ink">
           Buy WikiCoins
         </h2>{' '}
-        <p className="mb-4 text-sm text-slate-400">
+        <p className="mb-4 text-sm text-ink-muted">
           One-time purchases. WikiCoins land when Stripe confirms payment - usually within seconds
           of checkout completing.
         </p>
@@ -221,7 +221,7 @@ export function ProCheckout() {
                     <WikicoinIcon />
                     {bundle.coins.toLocaleString('en-US')}
                   </span>
-                  <span className="font-mono text-sm tabular-nums text-slate-400">
+                  <span className="font-mono text-sm tabular-nums text-ink-muted">
                     {formatPrice(bundle.priceCents)}
                   </span>
                 </p>
@@ -249,7 +249,7 @@ export function ProCheckout() {
         <h2 id="booster-recharge" className="mb-3 text-lg font-semibold text-ink">
           Instant booster recharge
         </h2>
-        <p className="mb-4 text-sm text-slate-400">
+        <p className="mb-4 text-sm text-ink-muted">
           One-time purchase. Packs are added after payment is confirmed.
         </p>
         <div className="panel flex flex-col p-5 sm:flex-row sm:items-center sm:gap-6">
@@ -260,7 +260,7 @@ export function ProCheckout() {
               <span className="font-mono text-lg tabular-nums text-emerald-300">
                 {PACK_RECHARGE_PACKS} boosters
               </span>
-              <span className="font-mono text-sm tabular-nums text-slate-400">
+              <span className="font-mono text-sm tabular-nums text-ink-muted">
                 {formatPrice(PACK_RECHARGE_PRICE_CENTS)}
               </span>
             </p>

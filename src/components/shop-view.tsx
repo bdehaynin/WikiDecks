@@ -136,7 +136,7 @@ export function ShopView() {
       {!isSignedIn ? (
         <div className="panel flex flex-col items-center gap-3 px-6 py-8 text-center">
           <Store className="h-8 w-8 text-slate-600" aria-hidden />
-          <p className="max-w-md text-sm text-slate-400">
+          <p className="max-w-md text-sm text-ink-muted">
             Browsing as a guest - sign in to buy and equip cosmetics.
           </p>
           <Link href="/login?callbackUrl=/shop" className="btn-primary">
@@ -192,7 +192,7 @@ function ShopSection({
   const { formatPrice } = usePrices();
   return (
     <section aria-label={title} className="space-y-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">{title}</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">{title}</h2>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((item) => {
           const equipped = equippedId === item.id;

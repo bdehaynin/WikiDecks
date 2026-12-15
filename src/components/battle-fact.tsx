@@ -32,7 +32,7 @@ export function FactExplanation({
 }) {
   return (
     <div className="space-y-2 rounded-lg bg-surface-sunken p-3">
-      {explanation ? <p className="text-sm text-slate-300">{explanation}</p> : null}
+      {explanation ? <p className="text-sm text-ink-secondary">{explanation}</p> : null}
       <FactLink card={card} answer={answer} />
     </div>
   );
@@ -55,7 +55,7 @@ export function BattleRecap({
         <h2 id="battle-recap" className="font-semibold text-ink">
           What this battle asked
         </h2>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           Every question, its answer, and where to read more.
         </p>
       </div>
@@ -80,7 +80,7 @@ export function BattleRecap({
                     <span>
                       {q.answer}
                       {!q.correct ? (
-                        <span className="text-slate-400">
+                        <span className="text-ink-muted">
                           {' '}
                           · {q.chosen === null ? 'no answer in time' : `answered ${q.chosen}`}
                         </span>
@@ -88,7 +88,7 @@ export function BattleRecap({
                     </span>
                   </p>
                   {q.explanation ? (
-                    <p className="mt-1 text-sm text-slate-400">{q.explanation}</p>
+                    <p className="mt-1 text-sm text-ink-muted">{q.explanation}</p>
                   ) : null}
                   <div className="mt-1">
                     <FactLink card={turn.card} answer={q.answer} />

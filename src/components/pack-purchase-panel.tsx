@@ -135,7 +135,7 @@ export function PackPurchasePanel({
         <PackageOpen className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to open packs</h2>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-muted">
             Create an account to open free packs and save your cards.
           </p>
         </div>
@@ -171,7 +171,7 @@ export function PackPurchasePanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-ink">{pack.name}</h2>
-          <p className="mt-0.5 text-sm text-slate-400">
+          <p className="mt-0.5 text-sm text-ink-muted">
             {pack.cardCount} cards · {pack.description}
           </p>
         </div>
