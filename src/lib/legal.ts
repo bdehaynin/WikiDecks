@@ -15,24 +15,28 @@
 export interface SellerDetails {
   /** Legal name of the person or company that sells. */
   legalName: string | null;
-  /** "individual" (sole trader) or "company". */
+  /** "individual" (sole proprietor) or "company". */
   entityType: 'individual' | 'company' | null;
   /** Postal address shown on the legal notice. */
   address: string | null;
-  /** Country whose law and courts apply, e.g. "France". */
+  /** Province or country whose law and courts apply, e.g. "British Columbia, Canada". */
   country: string | null;
-  /** Business registration, e.g. "SIRET 123 456 789 00012". */
+  /** Business registration, e.g. a BC Registries business number. */
   registration: string | null;
-  /** VAT number, or a statement such as "VAT not applicable, art. 293 B CGI". */
+  /**
+   * Sales tax registration (GST/HST and PST numbers), or a statement such as
+   * "Not registered for GST/HST (small supplier)".
+   */
   vat: string | null;
   /** Public contact address for support, refunds and privacy requests. */
   contactEmail: string | null;
-  /** Person responsible for the publication (legal notice). */
-  publicationDirector: string | null;
   /**
-   * Consumer mediation service (name and website). Required for sellers in
-   * France (Code de la consommation, art. L612-1); optional elsewhere.
+   * Person designated to answer for the handling of personal information
+   * (privacy officer). BC's Personal Information Protection Act requires a
+   * business to designate one.
    */
+  privacyOfficer: string | null;
+  /** Optional consumer mediation or dispute-resolution service (name and website). */
   consumerMediator: string | null;
 }
 
@@ -41,11 +45,12 @@ export const SELLER: SellerDetails = {
   legalName: 'WikiDecks',
   entityType: null,
   address: null,
-  country: null,
+  // Province given by the owner (15 Dec 2026).
+  country: 'British Columbia, Canada',
   registration: null,
   vat: null,
   contactEmail: 'wikidecks.support@gmail.com',
-  publicationDirector: null,
+  privacyOfficer: null,
   consumerMediator: null,
 };
 
@@ -58,6 +63,7 @@ const REQUIRED_FIELDS: Array<keyof SellerDetails> = [
   'registration',
   'vat',
   'contactEmail',
+  'privacyOfficer',
 ];
 
 export function missingSellerFields(details: SellerDetails = SELLER): Array<keyof SellerDetails> {
@@ -82,7 +88,7 @@ export const HOST = {
  * Bump when the Terms of Sale change in substance: players then accept the
  * new version before their next real-money checkout.
  */
-export const SALES_TERMS_VERSION = '2026-12-15';
+export const SALES_TERMS_VERSION = '2026-12-15-bc';
 
 /** Date shown as "last updated" on the legal pages. */
 export const LEGAL_LAST_UPDATED = '15 December 2026';

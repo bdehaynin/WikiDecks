@@ -106,18 +106,28 @@ export default function TermsPage() {
           ]}
         />
         <p>
-          Prices are set in US dollars. If you choose another currency, the exact amount in that
-          currency is shown before you pay and is the amount charged. VAT: {sellerField(SELLER.vat)}.
-          The price you see on the payment page is the total you pay.
+          Prices are set in US dollars, not Canadian dollars. If you choose another currency, the
+          exact amount in that currency is shown before you pay and is the amount charged. Sales
+          tax (GST/HST/PST): {sellerField(SELLER.vat)}. The payment page shows the itemized price,
+          any tax and the total before you pay, and that total is what you are charged. There are
+          no other fees from us; your bank may charge its own fees for a foreign-currency
+          payment.
         </p>
       </Section>
 
       <Section title="7. Payment and delivery">
         <p>
           Payments are handled by Stripe. Your card details go to Stripe directly; we never see or
-          store them. Your order is complete when Stripe confirms the payment. The content is then
-          added to your account straight away, usually within seconds. If it has not arrived within
-          an hour, write to <Mail address={SELLER.contactEmail} />.
+          store them. Your order is complete when Stripe confirms the payment, and that is the date
+          of the contract. The content is delivered to your WikiDecks account straight away, usually
+          within seconds; this is the supply date. If it has not arrived within an hour, write to{' '}
+          <Mail address={SELLER.contactEmail} />.
+        </p>
+        <p>
+          You can review these terms in full before you pay, and you can read or save them on this
+          page at any time. Within 15 days of your purchase we send you a copy of your contract
+          (what you bought, the price, the date and these terms) by email; you can also ask for one
+          at <Mail address={SELLER.contactEmail} />.
         </p>
       </Section>
 
@@ -131,19 +141,28 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="9. Right of withdrawal and refunds">
+      <Section title="9. Cancellation and refunds">
+        <p>
+          Purchases of digital content are final once the content is delivered, except as this
+          section says. You keep your legal rights if the content is faulty or not delivered: write
+          to <Mail address={SELLER.contactEmail} /> and we will deliver it again or refund you. We
+          may also refund a purchase at our discretion, for example after a payment error.
+        </p>
+        <p>
+          If you are a consumer in British Columbia, the Business Practices and Consumer Protection
+          Act gives you rights that these terms cannot take away. For example, you may cancel if we
+          did not give you the required information before the sale, did not send you a copy of
+          the contract, or did not deliver within 30 days of the supply date. To cancel, write to{' '}
+          <Mail address={SELLER.contactEmail} />. After a valid cancellation we refund you in full,
+          in the way you paid, within 15 days of your notice.
+        </p>
         <p>
           If you are a consumer in the European Union or the United Kingdom, you normally have 14
           days to withdraw from an online purchase. For digital content delivered immediately, this
           right ends once delivery starts, provided you agreed to immediate delivery and
           acknowledged losing the right. Before your first purchase we ask for that agreement with a
-          box you tick yourself (Directive 2011/83/EU, art. 16(m); in France, Code de la
-          consommation, art. L221-28 13°). Without it, we do not take your payment.
-        </p>
-        <p>
-          You keep your legal rights if the content is faulty or not delivered: write to{' '}
-          <Mail address={SELLER.contactEmail} /> and we will deliver it again or refund you. We may
-          also refund a purchase at our discretion, for example after a payment error.
+          box you tick yourself (Directive 2011/83/EU, art. 16(m)). Without it, we do not take your
+          payment.
         </p>
         <p>
           When a payment is refunded or disputed with your bank, we take back what it bought (the
@@ -171,10 +190,11 @@ export default function TermsPage() {
 
       <Section title="12. Law, complaints and disputes">
         <p>
-          These terms are governed by the law of {sellerField(SELLER.country)}. If you are a
-          consumer, you also keep the protection of the mandatory rules of the country where you
-          live. If something goes wrong, write to <Mail address={SELLER.contactEmail} /> first: we
-          answer every complaint.
+          These terms are governed by the laws of {sellerField(SELLER.country)}, including the
+          federal laws of Canada that apply there. If you are a consumer, you also keep the
+          protection of the mandatory rules of the province or country where you live. If something
+          goes wrong, write to <Mail address={SELLER.contactEmail} /> first: we answer every
+          complaint.
           {SELLER.consumerMediator ? (
             <>
               {' '}
@@ -182,7 +202,8 @@ export default function TermsPage() {
               mediator: {SELLER.consumerMediator}.
             </>
           ) : null}{' '}
-          You can also go to the competent courts.
+          If you live in British Columbia, you can also contact Consumer Protection BC
+          (consumerprotectionbc.ca). You can also go to the competent courts.
         </p>
       </Section>
     </LegalPage>

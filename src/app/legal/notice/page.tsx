@@ -20,18 +20,16 @@ export default function LegalNoticePage() {
               {SELLER.entityType === 'company'
                 ? 'company'
                 : SELLER.entityType === 'individual'
-                  ? 'individual entrepreneur'
+                  ? 'sole proprietor'
                   : sellerField(null)}
             </>,
             <>Address: {sellerField(SELLER.address)}</>,
             <>Registration: {sellerField(SELLER.registration)}</>,
-            <>VAT: {sellerField(SELLER.vat)}</>,
+            <>Sales tax (GST/HST/PST): {sellerField(SELLER.vat)}</>,
             <>
               Contact: <Mail address={SELLER.contactEmail} />
             </>,
-            <>
-              Publication director: {sellerField(SELLER.publicationDirector ?? SELLER.legalName)}
-            </>,
+            <>Governing law: {sellerField(SELLER.country)}</>,
           ]}
         />
       </Section>
