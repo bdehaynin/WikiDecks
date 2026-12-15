@@ -51,8 +51,15 @@ const globalForPrisma = globalThis as unknown as {
  */
 let instance: PrismaClient | undefined;
 
-/** See `transactionOptions` in `resolveClient`. */
+/** How long an interactive transaction may wait to start. See `resolveClient`. */
 export const TRANSACTION_MAX_WAIT_MS = 10_000;
+
+/**
+ * How long any query may wait for a database connection, a free one from the
+ * pool or a new one. Looser than TRANSACTION_MAX_WAIT_MS so busy cron jobs
+ * queueing for the pool are not cut short; its job is to stop a hang.
+ */
+export const CONNECTION_TIMEOUT_MS = 30_000;
 
 function resolveClient(): PrismaClient {
   const expectedPreviewHost = process.env.WIKIDECKS_EXPECTED_PREVIEW_DATABASE_HOST;
@@ -86,7 +93,13 @@ function resolveClient(): PrismaClient {
     );
   }
 
-  const adapter = new PrismaPg({ connectionString: explicitPostgresTls(connectionString) });
+  const adapter = new PrismaPg({
+    connectionString: explicitPostgresTls(connectionString),
+    // pg waits forever by default, so a connection that never comes held the
+    // request until Vercel killed it at 300 s. Fail fast with an error
+    // instead; the route answers 5xx and the player can retry.
+    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+  });
 
   const client = new PrismaClient({
     adapter,
