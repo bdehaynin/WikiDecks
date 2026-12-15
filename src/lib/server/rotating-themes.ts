@@ -5,8 +5,14 @@
  * keeping each theme's card list built, reading what a theme holds, drawing
  * the cards of one opening and tracking the Super Rare safety net.
  *
- * A theme's list is rebuilt when it has never been built, when its rules
- * changed, or by the daily cron (new cards keep arriving in the catalogue).
+ * Only the daily cron builds the lists (`refreshRotatingThemes`). A rebuild
+ * scans the whole catalogue: 14-56 s per theme in Production in December
+ * 2026, too slow for a visitor's request (the shop timed out at 60 s the
+ * day the themes launched). The shop and pack opening read whatever list
+ * exists; a theme whose rules changed keeps its old list until the next
+ * run, and one never built shows 0 cards and cannot be bought yet. After a
+ * deploy that adds or changes a theme on sale, run the cron by hand (Vercel
+ * project, Settings, Cron Jobs, Run).
  */
 
 import { Prisma } from '@/generated/prisma/client';
@@ -39,22 +45,6 @@ export async function rebuildRotatingTheme(theme: RotatingThemeDefinition): Prom
     ) AS written
   `;
   return Number(rows[0]?.written ?? 0);
-}
-
-/**
- * Make sure a theme's list exists and matches its current rules. With
- * `maxAgeMs`, also rebuild a list older than that.
- */
-export async function ensureRotatingThemeBuilt(
-  theme: RotatingThemeDefinition,
-  options: { maxAgeMs?: number } = {},
-): Promise<void> {
-  const build = await prisma.rotatingThemeBuild.findUnique({ where: { themeSlug: theme.slug } });
-  const stale =
-    !build ||
-    build.ruleHash !== rotatingThemeRuleHash(theme) ||
-    (options.maxAgeMs !== undefined && Date.now() - build.builtAt.getTime() > options.maxAgeMs);
-  if (stale) await rebuildRotatingTheme(theme);
 }
 
 /** Cards per rarity in a theme's list. */
@@ -187,7 +177,10 @@ export interface RotatingThemeShowcase {
 const SHOWCASE_TTL_MS = 10 * 60 * 1000;
 const showcaseCache = new Map<string, { expires: number; value: RotatingThemeShowcase }>();
 
-/** What the shop shows about one theme: its size, real rates and headline card. */
+/**
+ * What the shop shows about one theme: its size, real rates and headline card.
+ * Reads the list the daily cron built and never rebuilds it (see the header).
+ */
 export async function rotatingThemeShowcase(
   theme: RotatingThemeDefinition,
   guarantee: RarityTier,
@@ -196,7 +189,6 @@ export async function rotatingThemeShowcase(
   const cached = showcaseCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
 
-  await ensureRotatingThemeBuilt(theme);
   const [counts, headline] = await Promise.all([
     rotatingThemeCounts(theme.slug),
     rotatingThemeHeadline(theme.slug),
@@ -218,8 +210,10 @@ export async function rotatingThemeShowcase(
 }
 
 /**
- * Rebuild the lists of the themes on sale and of next week's theme. Run daily,
- * so cards added to the catalogue join their themes.
+ * Rebuild the lists of the themes on sale and of next week's theme, one after
+ * another. Run daily, so cards added to the catalogue join their themes; it is
+ * the only place lists are built. Next week's theme is built days before it
+ * goes on sale.
  */
 export async function refreshRotatingThemes(now: Date = new Date()) {
   const themes = [
