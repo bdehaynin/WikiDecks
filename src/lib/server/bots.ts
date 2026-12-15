@@ -101,12 +101,12 @@ async function createMissingBots(now: Date): Promise<number> {
       });
       const taken = new Set(held.map((row) => row.cardId));
       for (const username of BOT_ROSTER) {
-        const taken = await tx.user.findFirst({
+        const nameHolder = await tx.user.findFirst({
           where: { username: { equals: username, mode: 'insensitive' } },
           select: { id: true },
         });
         // A player who already holds the name keeps it; that bot is skipped.
-        if (taken) continue;
+        if (nameHolder) continue;
         const bot = await tx.user.create({
           data: {
             username,
