@@ -361,12 +361,20 @@ describe('placeBid race guard', () => {
 });
 
 describe('placeBid proxy defense', () => {
-  function proxiedAuction() {
+  // The proxy owner leads at 100 with a 300 ceiling (100 already escrowed).
+  function proxiedAuction(ceiling = 300) {
     return {
       ...liveAuction(),
+      highestBidderId: 'u-proxy',
       proxyBidderId: 'u-proxy',
-      proxyCeiling: 300,
+      proxyCeiling: ceiling,
     };
+  }
+
+  function debitedUsers() {
+    return tx.user.updateMany.mock.calls.map(
+      (call) => (call[0] as { where: { id: string } }).where.id,
+    );
   }
 
   beforeEach(() => {
@@ -376,34 +384,125 @@ describe('placeBid proxy defense', () => {
     tx.user.findUnique.mockResolvedValue({ coins: 500 });
   });
 
-  it('auto-defends a standing proxy at the new minimum', async () => {
+  it('answers one raise above the challenger and keeps the rest of its ceiling', async () => {
     const result = await placeBid('a-1', 'u-me', 150);
-    expect(result).toMatchObject({ kind: 'ok', defended: true });
-    // minNextBid(150) = max(151, ceil(150 * 1.05)) = 158.
-    expect(tx.auction.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'a-1' },
-        data: expect.objectContaining({ currentBid: 158, highestBidderId: 'u-proxy' }),
-      }),
-    );
-    // Challenger refunded in full; both bids stay on the ledger.
-    expect(tx.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'u-me' }, data: { coins: { increment: 150 } } }),
-    );
+    expect(result).toMatchObject({ kind: 'ok', defended: true, outbidBidderId: null });
+    // minNextBid(150) = max(151, ceil(150 * 1.05)) = 158; the leader tops up 58.
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'u-proxy', coins: { gte: 58 } },
+      data: { coins: { decrement: 58 } },
+    });
+    const claim = tx.auction.updateMany.mock.calls[0]?.[0] as { data: Record<string, unknown> };
+    expect(claim.data).toMatchObject({ currentBid: 158, highestBidderId: 'u-proxy' });
+    expect(claim.data).not.toHaveProperty('proxyBidderId');
+    // The challenger's balance never moves, so nothing is refunded.
+    expect(debitedUsers()).not.toContain('u-me');
+    expect(tx.user.update).not.toHaveBeenCalled();
     expect(tx.bid.create).toHaveBeenCalledTimes(2);
   });
 
+  it('caps the defense at its own ceiling and retires a spent proxy', async () => {
+    const result = await placeBid('a-1', 'u-me', 150, 290);
+    expect(result).toMatchObject({ kind: 'ok', defended: true, amount: 290 });
+    // minNextBid(290) = 305 is above the 300 ceiling, so the leader stops at 300.
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          currentBid: 300,
+          highestBidderId: 'u-proxy',
+          proxyBidderId: null,
+          proxyCeiling: null,
+        }),
+      }),
+    );
+  });
+
+  it('gives a tie to the earlier ceiling', async () => {
+    const result = await placeBid('a-1', 'u-me', 150, 300);
+    expect(result).toMatchObject({ kind: 'ok', defended: true });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ currentBid: 300, highestBidderId: 'u-proxy' }),
+      }),
+    );
+  });
+
+  it('refuses a ceiling the challenger cannot cover', async () => {
+    tx.user.findUnique.mockResolvedValue({ coins: 200 });
+    const result = await placeBid('a-1', 'u-me', 150, 290);
+    expect(result).toMatchObject({ kind: 'insufficient' });
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(tx.auction.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('beats a lower proxy at one raise above it and keeps the new ceiling', async () => {
+    tx.auction.findUnique.mockResolvedValue(proxiedAuction(200));
+    const result = await placeBid('a-1', 'u-me', 150, 400);
+    // minNextBid(200) = 210, between the typed 150 and the 400 ceiling.
+    expect(result).toMatchObject({
+      kind: 'ok',
+      defended: false,
+      amount: 210,
+      outbidBidderId: 'u-proxy',
+    });
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'u-me', coins: { gte: 210 } },
+      data: { coins: { decrement: 210 } },
+    });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          currentBid: 210,
+          highestBidderId: 'u-me',
+          proxyBidderId: 'u-me',
+          proxyCeiling: 400,
+        }),
+      }),
+    );
+    // The beaten leader gets back exactly the 100 they had in escrow.
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u-proxy' },
+      data: { coins: { increment: 100 } },
+    });
+  });
+
   it('yields and clears the proxy when the ceiling falls short', async () => {
+    tx.auction.findUnique.mockResolvedValue(proxiedAuction(120));
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', defended: false, amount: 150 });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          highestBidderId: 'u-me',
+          proxyBidderId: null,
+          proxyCeiling: null,
+        }),
+      }),
+    );
+  });
+
+  it('forfeits a proxy whose owner can no longer top up', async () => {
+    tx.user.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValue({ count: 1 });
+    const result = await placeBid('a-1', 'u-me', 150);
+    expect(result).toMatchObject({ kind: 'ok', defended: false, amount: 150 });
+    expect(debitedUsers()).toEqual(['u-proxy', 'u-me']);
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u-proxy' },
+      data: { coins: { increment: 100 } },
+    });
+  });
+
+  it('ignores and clears a proxy whose owner no longer leads', async () => {
     tx.auction.findUnique.mockResolvedValue({
       ...proxiedAuction(),
-      proxyCeiling: 120,
+      highestBidderId: 'u-prev',
     });
     const result = await placeBid('a-1', 'u-me', 150);
-    expect(result).toMatchObject({ kind: 'ok', defended: false });
-    expect(tx.auction.update).toHaveBeenCalledWith(
+    expect(result).toMatchObject({ kind: 'ok', defended: false, outbidBidderId: 'u-prev' });
+    expect(debitedUsers()).toEqual(['u-me']);
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'a-1' },
-        data: { proxyBidderId: null, proxyCeiling: null },
+        data: expect.objectContaining({ proxyBidderId: null, proxyCeiling: null }),
       }),
     );
   });
@@ -492,6 +591,14 @@ describe('buyoutAuction race guard', () => {
     );
     expect(tx.userCard.update).not.toHaveBeenCalled();
     expect(tx.marketSale.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses instant-buy once bidding has reached the buyout price', async () => {
+    tx.auction.findUnique.mockResolvedValue({ ...buyoutRow(), currentBid: 520 });
+    const result = await buyoutAuction('a-1', 'u-me');
+    expect(result).toEqual({ kind: 'bid_above_buyout' });
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(tx.auction.updateMany).not.toHaveBeenCalled();
   });
 });
 
