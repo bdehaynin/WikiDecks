@@ -64,6 +64,12 @@ describe('middleware, signed out', () => {
     '/catalog/',
     '/card/clx0abc123def456ghi789jk',
     '/card/clx0abc123def456ghi789jk/opengraph-image',
+    '/legal/terms',
+    '/legal/privacy',
+    '/legal/notice',
+    '/forgot-password',
+    '/reset-password',
+    '/verify-email',
   ])('lets signed-out visitors open %s', async (path) => {
     const response = await middleware(request(path));
     expect(locationOf(response)).toBe('');
@@ -93,6 +99,17 @@ describe('middleware, signed in', () => {
   it.each(['/collection', '/pack', '/duels', '/settings'])(
     'lets signed-in players open %s',
     async (path) => {
+      const response = await middleware(request(path));
+      expect(locationOf(response)).toBe('');
+    },
+  );
+});
+
+describe('open pages', () => {
+  it.each(['/legal/terms', '/legal/privacy', '/legal/notice', '/reset-password', '/verify-email'])(
+    'lets signed-in players open %s without bouncing to the app',
+    async (path) => {
+      mockedGetToken.mockResolvedValue({ id: 'u-1' } as never);
       const response = await middleware(request(path));
       expect(locationOf(response)).toBe('');
     },

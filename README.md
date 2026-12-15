@@ -1243,7 +1243,17 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   with the per-instance limit as a first check. If the shared count errors,
   only the per-instance limit applies. Edge-level abuse controls are still
   worth adding before public growth.
-- **No email verification or password reset.** Both need an email provider.
+- **Account emails need Resend in Production.** Email verification and
+  password reset send through Resend (`RESEND_API_KEY`, `EMAIL_FROM`). Without
+  them, Preview and local development log the email, link included, to the
+  server console; Production logs an error and sends nothing. Verification is
+  not required to play or to buy.
+- **Seller details gate Production sales.** `src/lib/legal.ts` holds the
+  seller identity shown on `/legal/*`. While a required field is empty,
+  Production checkout answers `503 PURCHASES_PAUSED` even with
+  `PAYMENTS_ENABLED=true`. Every coin or booster checkout also needs the
+  current Terms of Sale accepted (`SALES_TERMS_VERSION`); bump that constant
+  when the sale terms change so players accept again.
 - **Auction bid history lives in `bids`, not on the row.** `Auction` tracks
   the standing bid only; every escrowed offer (including outbid ones) is a
   `Bid` row, so refunds are auditable. Realised prices accumulate in

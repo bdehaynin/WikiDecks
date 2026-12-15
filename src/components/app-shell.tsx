@@ -56,6 +56,7 @@ import { NotificationPrompt } from './notification-prompt';
 import { WikicoinIcon } from './wikicoin-icon';
 import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
+import { SalesTermsConsentHost } from './sales-terms-consent-host';
 
 const NAV_ITEMS = [
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
@@ -176,6 +177,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               via the Wikimedia APIs. Wikipedia article text is available under CC BY-SA 4.0; images
               may have separate author credits and license terms on their source pages.
             </p>
+            <nav aria-label="Legal" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              <Link href="/legal/terms" className="text-[var(--text2)] hover:text-[var(--accent-text)]">
+                Terms
+              </Link>
+              <Link href="/legal/privacy" className="text-[var(--text2)] hover:text-[var(--accent-text)]">
+                Privacy
+              </Link>
+              <Link href="/legal/notice" className="text-[var(--text2)] hover:text-[var(--accent-text)]">
+                Legal notice
+              </Link>
+            </nav>
           </footer>
         </div>
       </div>
@@ -186,6 +198,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <NotificationPrompt />
       {/* Global command-menu search (people, cards, collections). */}
       <SearchPalette />
+      {/* Terms of Sale consent before a first real-money checkout. */}
+      <SalesTermsConsentHost />
       {/* Thumb travel for signed-in mobile players (desktop has the sidebar). */}
       {status === 'authenticated' ? <BottomNav onMore={() => setDrawerOpen(true)} /> : null}
     </div>

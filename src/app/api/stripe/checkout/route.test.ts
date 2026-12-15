@@ -28,6 +28,7 @@ vi.mock('@/lib/stripe', async (importOriginal) => {
   };
 });
 
+import { SALES_TERMS_VERSION } from '@/lib/legal';
 import { POST } from './route';
 
 function request(kind: 'packs' | 'coins' = 'packs', extra: Record<string, unknown> = {}) {
@@ -46,6 +47,7 @@ beforeEach(() => {
     stripeCustomerId: null,
     subscriptionTier: 'FREE',
     subscriptionExpiresAt: null,
+    salesTermsVersion: SALES_TERMS_VERSION,
   });
   mocks.createCustomer.mockResolvedValue({ id: 'cus_shared' });
   mocks.createCheckout.mockResolvedValue({
@@ -68,6 +70,46 @@ describe('paused purchases', () => {
       expect(mocks.createCheckout).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('Terms of Sale acceptance', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([null, '2000-01-01'])(
+    'asks for the current terms (accepted version %s) before touching Stripe',
+    async (accepted) => {
+      mocks.user.mockResolvedValue({
+        email: 'test@example.com',
+        username: 'Test',
+        stripeCustomerId: null,
+        subscriptionTier: 'FREE',
+        subscriptionExpiresAt: null,
+        salesTermsVersion: accepted,
+      });
+      const response = await POST(request('coins'));
+      expect(response.status).toBe(428);
+      expect(await response.json()).toMatchObject({
+        code: 'TERMS_REQUIRED',
+        version: SALES_TERMS_VERSION,
+      });
+      expect(mocks.createCustomer).not.toHaveBeenCalled();
+      expect(mocks.createCheckout).not.toHaveBeenCalled();
+    },
+  );
+
+  it('records the accepted terms version on the checkout session', async () => {
+    expect((await POST(request('coins'))).status).toBe(201);
+    expect(mocks.createCheckout.mock.calls[0]![0].metadata).toMatchObject({
+      termsVersion: SALES_TERMS_VERSION,
+    });
+  });
+
+  it('refuses Production sales while seller details are missing', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const response = await POST(request('coins'));
+    expect(response.status).toBe(503);
+    expect(mocks.createCheckout).not.toHaveBeenCalled();
+  });
 });
 
 describe('Stripe checkout customer identity', () => {
@@ -115,7 +157,10 @@ describe('Stripe checkout customer identity', () => {
   });
 
   it('reuses an existing customer without creating another', async () => {
-    mocks.user.mockResolvedValue({ stripeCustomerId: 'cus_existing' });
+    mocks.user.mockResolvedValue({
+      stripeCustomerId: 'cus_existing',
+      salesTermsVersion: SALES_TERMS_VERSION,
+    });
     expect((await POST(request())).status).toBe(201);
     expect(mocks.createCustomer).not.toHaveBeenCalled();
     expect(mocks.createCheckout).toHaveBeenCalledWith(

@@ -9,6 +9,7 @@
  * - Signed in + public page -> redirect to `/pack` (authenticated users
  *   never see the marketing/auth pages).
  * - Signed in + app page -> through.
+ * - Legal pages and emailed account links (`isOpenPage`) -> through for all.
  *
  * Session truth comes from `getToken` (the verified NextAuth JWT), not from
  * cookie presence, so a forged or expired cookie cannot pass. `/api/*` is
@@ -26,6 +27,20 @@ export const SIGNED_IN_ENTRY = '/pack';
 /** Pages a signed-out visitor may open. Everything else needs a session. */
 export const PUBLIC_PAGES = new Set(['/', '/login', '/register']);
 
+/**
+ * Pages anyone may open, signed in or not: legal pages (linked from every
+ * footer and from checkout) and the emailed account links.
+ */
+export function isOpenPage(pathname: string): boolean {
+  return (
+    pathname === '/legal' ||
+    pathname.startsWith('/legal/') ||
+    pathname === '/forgot-password' ||
+    pathname === '/reset-password' ||
+    pathname === '/verify-email'
+  );
+}
+
 /** `/card/<id>` and its generated preview image. */
 export function isSharedCardPath(pathname: string): boolean {
   return /^\/card\/[A-Za-z0-9]+(\/opengraph-image[^/]*)?$/.test(pathname);
@@ -38,6 +53,7 @@ function normalise(pathname: string): string {
 
 export async function middleware(request: NextRequest) {
   const pathname = normalise(request.nextUrl.pathname);
+  if (isOpenPage(pathname)) return NextResponse.next();
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
 
   if (token !== null) {

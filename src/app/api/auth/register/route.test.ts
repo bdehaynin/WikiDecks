@@ -15,6 +15,9 @@ import { BOOSTER_CAP } from '@/lib/boosters';
 import { prisma } from '@/lib/prisma';
 import { POST } from './route';
 
+const sendVerificationEmail = vi.hoisted(() => vi.fn().mockResolvedValue({ sent: true }));
+vi.mock('@/lib/server/account-emails', () => ({ sendVerificationEmail }));
+
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findFirst: vi.fn(), create: vi.fn() },
@@ -78,6 +81,22 @@ describe('POST /api/auth/register', () => {
       }),
     );
     expect(BOOSTER_CAP).toBe(10);
+    expect(sendVerificationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'u-1', email: 'ada@example.com' }),
+      expect.any(String),
+    );
+  });
+
+  it('still creates the account when the confirmation email fails', async () => {
+    sendVerificationEmail.mockRejectedValueOnce(new Error('provider down'));
+    mockedCreate.mockResolvedValue({
+      id: 'u-2',
+      username: 'Grace',
+      email: 'grace@example.com',
+      coins: 0,
+    } as never);
+    const res = await POST(post(signupBody()));
+    expect(res.status).toBe(201);
   });
 
   it('reports a taken email as a conflict without creating', async () => {
