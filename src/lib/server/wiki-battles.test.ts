@@ -208,11 +208,32 @@ beforeEach(() => {
 });
 
 describe('battle persistence and permissions', () => {
-  it('allows only accepted friends and serializes the daily quota by user', async () => {
+  it('follows the receiver privacy setting and serializes the daily quota by user', async () => {
     await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
     expect(tx.$queryRaw).toHaveBeenCalled();
     expect(tx.wikiBattle.create.mock.calls[0]).toBeDefined();
+    // Not friends, receiver limited challenges to friends.
     tx.friendship.findFirst.mockResolvedValueOnce(null as never);
+    await expect(challengeFriend('a', 'b')).rejects.toMatchObject({ status: 403 });
+    // Not friends, receiver open to anyone.
+    tx.friendship.findFirst.mockResolvedValueOnce(null as never);
+    tx.user.findUnique.mockResolvedValueOnce({
+      id: 'b',
+      username: 'b',
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+      allowStrangerChallenges: true,
+    } as never);
+    await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
+    // Game-run accounts are never challenged this way, even by friends.
+    tx.user.findUnique.mockResolvedValueOnce({
+      id: 'b',
+      username: 'b',
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+      isBot: true,
+      allowStrangerChallenges: true,
+    } as never);
     await expect(challengeFriend('a', 'b')).rejects.toMatchObject({ status: 403 });
     tx.wikiBattle.count.mockResolvedValueOnce(3);
     await expect(challengeFriend('a', 'b')).rejects.toMatchObject({ status: 429 });

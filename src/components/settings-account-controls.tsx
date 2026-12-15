@@ -1,8 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bell, Download, EyeOff, Loader2, Moon, Sun, X } from 'lucide-react';
-import { ApiError, errorMessage, setUserSettings, updateUsername } from '@/lib/api-client';
+import { Bell, Download, EyeOff, Loader2, Lock, Moon, Sun, X } from 'lucide-react';
+import {
+  ApiError,
+  errorMessage,
+  getUserSettings,
+  setUserSettings,
+  updateUsername,
+} from '@/lib/api-client';
 import { nextUsernameChangeAt, parseUsername, USERNAME_MAX_LENGTH } from '@/lib/username';
 import { parseBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
@@ -247,6 +253,112 @@ export function ContentPreferences() {
         </ul>
         {!words.length ? <p className="mt-3 text-xs text-slate-500">No blocked words.</p> : null}
       </div>
+      {error ? (
+        <p role="alert" className="text-xs text-red-300">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+type PrivacyKey = 'allowStrangerMessages' | 'allowStrangerChallenges';
+
+const PRIVACY_ROWS: { key: PrivacyKey; label: string; on: string; off: string }[] = [
+  {
+    key: 'allowStrangerMessages',
+    label: 'Anyone can send me messages',
+    on: 'Any player can write to you.',
+    off: 'Only friends can start a conversation. Players you wrote to can still reply.',
+  },
+  {
+    key: 'allowStrangerChallenges',
+    label: 'Anyone can challenge me',
+    on: 'Any player can send you a 1v1 battle challenge.',
+    off: 'Only friends can challenge you to a battle.',
+  },
+];
+
+/** Who outside the friends list can message or challenge this player. */
+export function PrivacySettings() {
+  const [values, setValues] = useState<Record<PrivacyKey, boolean> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const { notify } = useToast();
+  useEffect(() => {
+    let cancelled = false;
+    getUserSettings()
+      .then(({ settings }) => {
+        if (cancelled) return;
+        setValues({
+          allowStrangerMessages: settings.allowStrangerMessages ?? true,
+          allowStrangerChallenges: settings.allowStrangerChallenges ?? true,
+        });
+      })
+      .catch((cause) => {
+        if (!cancelled) setError(errorMessage(cause, 'Could not load privacy settings.'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  async function toggle(key: PrivacyKey) {
+    if (!values || busy) return;
+    const previous = values;
+    const next = { ...values, [key]: !values[key] };
+    setValues(next);
+    setBusy(true);
+    setError('');
+    try {
+      const { settings } = await setUserSettings(
+        key === 'allowStrangerMessages'
+          ? { allowStrangerMessages: next[key] }
+          : { allowStrangerChallenges: next[key] },
+      );
+      setValues({
+        allowStrangerMessages: settings.allowStrangerMessages ?? next.allowStrangerMessages,
+        allowStrangerChallenges: settings.allowStrangerChallenges ?? next.allowStrangerChallenges,
+      });
+    } catch (cause) {
+      setValues(previous);
+      const message = errorMessage(cause, 'Could not save privacy settings.');
+      setError(message);
+      notify(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel space-y-5 p-5 sm:p-6" aria-label="Privacy">
+      <h2 className="flex items-center gap-2 font-semibold text-ink">
+        <Lock className="h-4 w-4 text-[var(--violet-text)]" aria-hidden />
+        Privacy
+      </h2>
+      {PRIVACY_ROWS.map((row, index) => (
+        <div
+          key={row.key}
+          className={`flex items-center justify-between gap-4 ${
+            index ? 'border-t border-surface-border pt-4' : ''
+          }`}
+        >
+          <span className="text-sm text-ink-body">
+            {row.label}
+            <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
+              {values && !values[row.key] ? row.off : row.on}
+            </span>
+          </span>
+          <Switch
+            label={row.label}
+            checked={values ? values[row.key] : true}
+            disabled={busy || !values}
+            onChange={() => void toggle(row.key)}
+            onTrackClassName="bg-blue-500"
+          />
+        </div>
+      ))}
+      <p className="text-xs leading-relaxed text-ink-muted">
+        Friends can always message and challenge you. Trades are not affected.
+      </p>
       {error ? (
         <p role="alert" className="text-xs text-red-300">
           {error}

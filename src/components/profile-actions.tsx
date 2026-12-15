@@ -3,16 +3,24 @@
 /**
  * components/profile-actions.tsx
  * ---------------------------------------------------------------------------
- * What a player can do from someone else's profile: add them as a friend,
- * then message them or challenge them to a battle (both need a friendship),
- * and propose a trade (open to anyone).
+ * What a player can do from someone else's profile: challenge them to a
+ * battle and message them (friends always; anyone else unless that player
+ * limited it to friends in Settings), add them as a friend, and propose a
+ * trade (open to anyone).
  */
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Check, Loader2, MessageCircle, Send, Swords, UserPlus } from 'lucide-react';
 
-import { errorMessage, sendFriendRequest, type ProfileRelationship } from '@/lib/api-client';
+import {
+  errorMessage,
+  sendFriendRequest,
+  type ProfileContact,
+  type ProfileRelationship,
+} from '@/lib/api-client';
+import { battleRequest } from '@/lib/wiki-battle-client';
 import { TradeProposalModal } from './trade-proposal-modal';
 import { useToast } from './toast-provider';
 
@@ -20,15 +28,19 @@ export function ProfileActions({
   userId,
   username,
   relationship,
+  contact,
   onRelationshipChange,
 }: {
   userId: string;
   username: string;
   relationship: ProfileRelationship;
+  contact: ProfileContact | null;
   onRelationshipChange: (next: ProfileRelationship) => void;
 }) {
   const { notify } = useToast();
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [challenging, setChallenging] = useState(false);
   const [trading, setTrading] = useState(false);
 
   async function befriend() {
@@ -49,28 +61,55 @@ export function ProfileActions({
     }
   }
 
+  async function challenge() {
+    if (challenging) return;
+    if (!window.confirm(`Challenge ${username} to a battle? This uses one of your daily challenges.`))
+      return;
+    setChallenging(true);
+    try {
+      const result = await battleRequest<{ id: string }>(
+        '/api/battles',
+        { opponentId: userId },
+        'POST',
+      );
+      router.push(`/battle/${encodeURIComponent(result.id)}`);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not send the challenge.'), 'error');
+      setChallenging(false);
+    }
+  }
+
   const friends = relationship === 'friends';
+  const canChallenge = friends || contact?.challenge === true;
+  const canMessage = friends || contact?.message === true;
 
   return (
     <div className="flex flex-wrap gap-2" aria-label={`Actions for ${username}`}>
-      {friends ? (
-        <>
-          <Link
-            href={`/battle?friend=${encodeURIComponent(username)}`}
-            className="btn-primary !px-3 !py-1.5 text-sm"
-          >
+      {canChallenge ? (
+        <button
+          type="button"
+          onClick={() => void challenge()}
+          disabled={challenging}
+          className="btn-primary !px-3 !py-1.5 text-sm"
+        >
+          {challenging ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : (
             <Swords className="h-4 w-4" aria-hidden />
-            Challenge
-          </Link>
-          <Link
-            href={`/messages?with=${encodeURIComponent(userId)}`}
-            className="btn-ghost !px-3 !py-1.5 text-sm"
-          >
-            <MessageCircle className="h-4 w-4" aria-hidden />
-            Message
-          </Link>
-        </>
-      ) : relationship === 'pending_outgoing' ? (
+          )}
+          Challenge
+        </button>
+      ) : null}
+      {canMessage ? (
+        <Link
+          href={`/messages?with=${encodeURIComponent(userId)}`}
+          className="btn-ghost !px-3 !py-1.5 text-sm"
+        >
+          <MessageCircle className="h-4 w-4" aria-hidden />
+          Message
+        </Link>
+      ) : null}
+      {friends ? null : relationship === 'pending_outgoing' ? (
         <button type="button" disabled className="btn-ghost !px-3 !py-1.5 text-sm">
           <Check className="h-4 w-4" aria-hidden />
           Request sent
@@ -80,7 +119,9 @@ export function ProfileActions({
           type="button"
           onClick={() => void befriend()}
           disabled={busy}
-          className="btn-primary !px-3 !py-1.5 text-sm"
+          className={
+            canChallenge ? 'btn-ghost !px-3 !py-1.5 text-sm' : 'btn-primary !px-3 !py-1.5 text-sm'
+          }
         >
           {busy ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

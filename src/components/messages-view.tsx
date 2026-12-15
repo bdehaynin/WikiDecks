@@ -3,7 +3,9 @@
 /**
  * components/messages-view.tsx
  * ---------------------------------------------------------------------------
- * Friends-only whispers: thread list plus one open conversation.
+ * Direct messages: thread list plus one open conversation. Friends can
+ * always write; other players can unless the receiver limited messages to
+ * friends in Settings.
  *
  * Threads poll lightly (message arrival matters); the open thread polls
  * faster while mounted. Sending appends locally for instant feedback and
@@ -102,7 +104,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to send messages</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
-            Sign in to message your friends.
+            Sign in to message other players.
           </p>
         </div>
         <Link href="/login?callbackUrl=/messages" className="btn-primary">
@@ -165,7 +167,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
             <UserRound className="mx-auto h-8 w-8 text-slate-600" aria-hidden />
             <p className="text-sm text-slate-400">No conversations yet.</p>
             <Link href="/friends" className="btn-ghost text-xs">
-              Find friends first
+              Find players
             </Link>
           </div>
         )}
@@ -209,15 +211,16 @@ function Conversation({
   const [messages, setMessages] = useState<DirectMessageView[]>([]);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
-  // Set when the server refuses the conversation (no longer friends): the
+  // Set when the server says you cannot send here (privacy setting): the
   // panel says why instead of showing an empty thread with a dead composer.
   const [closedReason, setClosedReason] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
-      setMessages((await getThread(userId)).messages);
-      setClosedReason(null);
+      const thread = await getThread(userId);
+      setMessages(thread.messages);
+      setClosedReason(thread.canSend === false ? (thread.closedReason ?? 'You cannot reply here.') : null);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 403) {
         setClosedReason(cause.message);

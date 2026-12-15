@@ -40,6 +40,7 @@ import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 import { botsEnabledFlag } from '@/lib/bots';
+import { contactAllowed } from '@/lib/server/social';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 
 /** Guild and weekly points for a 1v1 wiki battle win, same as a tactical duel. */
@@ -254,17 +255,8 @@ export async function createPendingBattle(tx: Tx, challengerId: string, opponent
 export async function challengeFriend(challengerId: string, opponentId: string) {
   requireRule(challengerId !== opponentId, 'You cannot challenge yourself.', 400);
   return prisma.$transaction(async (tx) => {
-    const friendship = await tx.friendship.findFirst({
-      where: {
-        status: 'ACCEPTED',
-        OR: [
-          { requesterId: challengerId, addresseeId: opponentId },
-          { requesterId: opponentId, addresseeId: challengerId },
-        ],
-      },
-      select: { id: true },
-    });
-    requireRule(friendship, 'You can only challenge an accepted friend.', 403);
+    const allowed = await contactAllowed(challengerId, opponentId, 'challenge', tx);
+    if (!allowed.ok) throw new BattleError(allowed.message, allowed.status);
     return createPendingBattle(tx, challengerId, opponentId);
   });
 }

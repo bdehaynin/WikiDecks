@@ -233,8 +233,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           <ModalShell title="How battles work" onClose={() => setModal(null)}>
             <ol className="list-decimal space-y-3 pl-5 text-sm text-slate-300">
               <li>
-                Challenge an accepted friend. After acceptance, each player locks a deck of three
-                cards. Starting HP is the sum of their DEF.
+                Challenge a friend, or any player from their profile if they accept challenges.
+                After acceptance, each player locks a deck of three cards. Starting HP is the sum of their DEF.
               </li>
               <li>
                 Players alternate attacks. Pick an unused card; your opponent answers two or three

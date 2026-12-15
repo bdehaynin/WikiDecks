@@ -48,6 +48,7 @@ import {
   UsernameEditor,
   ContentPreferences,
   NotificationSettings,
+  PrivacySettings,
   AppearanceSwitch,
 } from '@/components/settings-account-controls';
 import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
@@ -378,6 +379,7 @@ export function SettingsView() {
       </section>
 
       <NotificationSettings />
+      <PrivacySettings />
       <ContentPreferences />
 
       {/* ---------------------------------------------- Appearance & account */}

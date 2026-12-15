@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 import { getPlayerProfile } from '@/lib/server/profile';
 import { prisma } from '@/lib/prisma';
 import { relationshipWith } from '@/lib/social';
+import { contactAllowed } from '@/lib/server/social';
 
 /** The signed-in viewer's tie to this player, for the profile's action buttons. */
 async function viewerRelationship(viewerId: string | null, userId: string) {
@@ -30,6 +31,16 @@ async function viewerRelationship(viewerId: string | null, userId: string) {
   const { kind } = relationshipWith(viewerId, userId, rows);
   // A rejected request can be sent again, so it reads as no tie at all.
   return kind === 'rejected' ? 'none' : kind;
+}
+
+/** Whether the viewer may message or challenge this player (privacy settings). */
+async function viewerContact(viewerId: string | null, userId: string) {
+  if (!viewerId || viewerId === userId) return null;
+  const [message, challenge] = await Promise.all([
+    contactAllowed(viewerId, userId, 'message'),
+    contactAllowed(viewerId, userId, 'challenge'),
+  ]);
+  return { message: message.ok, challenge: challenge.ok };
 }
 
 export const runtime = 'nodejs';
@@ -55,6 +66,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       profile,
       relationship: await viewerRelationship(viewerId, userId),
+      contact: await viewerContact(viewerId, userId),
     });
   } catch (error) {
     console.error('[users/profile] failed:', error);

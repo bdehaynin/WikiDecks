@@ -27,6 +27,15 @@ Cards, card avatars and battle artwork honor these preferences. Failed writes
 roll back optimistic state and show the server error. Signing out clears the
 account content preferences from the device mirror.
 
+Privacy (added 15 Dec 2026) has two account switches, both on by default:
+`allowStrangerMessages` and `allowStrangerChallenges`. When one is off, only
+accepted friends can start a direct conversation or send a 1v1 challenge; a
+player the owner already wrote to can still reply. `contactAllowed` in
+`src/lib/server/social.ts` enforces both on the server (messages API and
+`challengeFriend`), and the public profile shows Message / Challenge buttons
+only when they would be accepted. Bots and the house account never take
+messages or challenges. Trades are not affected.
+
 Settings has direct PRO subscription/portal controls and the existing two coin
 offers, using Wikidecks' existing USD catalogue and webhook
 fulfillment. Settings-originated checkouts return to Settings; a reused PRO

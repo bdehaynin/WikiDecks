@@ -35,6 +35,7 @@ import {
   setProfileVisibility,
   updateShowcase,
   type PlayerProfileView,
+  type ProfileContact,
   type ProfileRelationship,
 } from '@/lib/api-client';
 import { formatCount, formatNumber } from '@/lib/format';
@@ -92,6 +93,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
 
   const isSelf = !userId || userId === session?.user?.id;
   const [relationship, setRelationship] = useState<ProfileRelationship | null>(null);
+  const [contact, setContact] = useState<ProfileContact | null>(null);
 
   useEffect(() => {
     if (!visibilityFeedback) return;
@@ -106,6 +108,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
         const result = await getPublicProfile(userId);
         setProfile(result.profile);
         setRelationship(result.relationship ?? null);
+        setContact(result.contact ?? null);
       } else {
         setProfile((await getMyProfile()).profile);
       }
@@ -401,7 +404,12 @@ export function ProfileView({ userId }: { userId: string | null }) {
           userId={userId}
           username={profile.user.username}
           relationship={relationship}
-          onRelationshipChange={setRelationship}
+          contact={contact}
+          onRelationshipChange={(next) => {
+            setRelationship(next);
+            // Friends can always message and challenge each other.
+            if (next === 'friends') setContact({ message: true, challenge: true });
+          }}
         />
       ) : null}
 
