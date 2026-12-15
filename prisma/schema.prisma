@@ -407,6 +407,22 @@ model RotatingThemeBuild {
   @@map("rotating_theme_builds")
 }
 
+/// Articles queued for import because they are listed in a rotating theme's own
+/// Wikipedia categories (see `lib/server/rotating-theme-imports.ts`). Most are
+/// little-read, so they fill the theme's Commons and Uncommons.
+model RotatingThemeImport {
+  themeSlug      String    @map("theme_slug")
+  wikiTitle      String    @map("wiki_title")
+  sourceCategory String    @map("source_category")
+  queuedAt       DateTime  @default(now()) @map("queued_at")
+  attemptedAt    DateTime? @map("attempted_at")
+
+  @@id([themeSlug, wikiTitle])
+  @@index([attemptedAt, queuedAt])
+  @@index([wikiTitle])
+  @@map("rotating_theme_import_queue")
+}
+
 enum TriviaDifficulty {
   EASY
   MEDIUM

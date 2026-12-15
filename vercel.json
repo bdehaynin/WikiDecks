@@ -12,7 +12,7 @@
     },
     {
       "path": "/api/cron/rotating-themes",
-      "schedule": "5 0 * * *"
+      "schedule": "30 8 * * *"
     }
   ],
   "buildCommand": "npm run db:deploy && npm run build"

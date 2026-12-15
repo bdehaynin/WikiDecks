@@ -8,6 +8,11 @@ import type { ArticlePreview } from './catalogue-enrichment';
 import { CATALOGUE_GROWTH_BYTES_SQL, hasCatalogueStorageHeadroom } from './catalogue-storage';
 import { getEnvironmentCardProfiles, type CardProfileHints } from './environment-card-profiles';
 import { persistProfile } from './wiki-card-resolver';
+import {
+  seedRotatingThemeImports,
+  takeQueuedThemeImports,
+  type ThemeSeedResult,
+} from './rotating-theme-imports';
 import { normalizedTitle } from '@/lib/catalogue-browse';
 import {
   createWikipediaRequestBudget,
@@ -114,6 +119,8 @@ export interface EnrichmentTickResult {
   batchRetries?: number;
   /** Why a run stopped early, when it was not the time, article or daily budget. */
   stoppedReason?: string;
+  /** Articles queued from each upcoming rotating theme's categories this run. */
+  themeImports?: ThemeSeedResult[];
   /** Where the run's time went, in milliseconds. */
   timings?: { selectMs: number; wikipediaMs: number; persistMs: number; commitMs: number };
   retryAt?: string;
@@ -135,6 +142,8 @@ export async function runScheduledCatalogueEnrichment(
     ) => Promise<{ id: string; wikiTitle: string; isSensitive: boolean }>;
     /** Image file categories for a batch of profiles, aligned with the input. */
     imageCategories?: (profiles: readonly CardProfile[]) => Promise<string[][]>;
+    /** Queues articles for the upcoming rotating themes. Default: the hosted worker only. */
+    seedThemeImports?: (client: Client) => Promise<ThemeSeedResult[]>;
     /** Waits between retries of a batch that failed upstream. Default: two for the worker. */
     batchRetryDelaysMs?: readonly number[];
     client?: Client;
@@ -424,6 +433,27 @@ export async function runScheduledCatalogueEnrichment(
     // run. The Vercel path keeps one at a time.
     const persistConcurrency = intFromEnv('CATALOGUE_PERSIST_CONCURRENCY', external ? 6 : 1, 1, 8);
 
+    // The upcoming rotating themes' own categories, listed on Wikipedia, so their Commons
+    // and Uncommons are imported first (see rotating-theme-imports.ts). A failure here
+    // only costs the theme queue, never the rest of the import.
+    const seedThemeImports =
+      options.seedThemeImports ??
+      (external && process.env.ROTATING_THEME_IMPORTS !== 'false'
+        ? (session: Client) =>
+            withWikipediaRequestBudget(requestBudget, () => seedRotatingThemeImports(session))
+        : null);
+    if (seedThemeImports) {
+      try {
+        result.themeImports = await seedThemeImports(client);
+      } catch (error) {
+        if (error instanceof WikipediaBudgetExceededError) return await pause('budget');
+        console.error(
+          '[catalogue-enrichment] rotating theme queue failed:',
+          error instanceof Error ? `${error.name}: ${error.message.slice(0, 300)}` : 'Unknown error',
+        );
+      }
+    }
+
     /**
      * Saves one card, retrying the conflicts that saving cards side by side can cause: two
      * cards' triggers updating the same category counters in a different order (deadlock),
@@ -644,7 +674,7 @@ export async function runScheduledCatalogueEnrichment(
       let cursor = progress.cursor_key;
       let incompleteCursorTitle = progress.incomplete_cursor_title;
       let setCursorTitle = progress.set_backfill_cursor_title;
-      let source: 'set' | 'incomplete' | 'index' = 'index';
+      let source: 'set' | 'theme' | 'incomplete' | 'index' = 'index';
       {
         const activeSets = await client.query<{ active_snapshot_id: string | null }>(
           'SELECT active_snapshot_id FROM collection_set_state WHERE id=1',
@@ -687,6 +717,13 @@ export async function runScheduledCatalogueEnrichment(
             'UPDATE catalogue_enrichment_state SET set_backfill_complete=true,set_backfill_cursor_title=NULL,updated_at=NOW() WHERE snapshot_id=$1',
             [index.id],
           );
+        }
+      }
+      if (!candidates.length) {
+        const themed = await takeQueuedThemeImports(client, remaining);
+        if (themed.length) {
+          candidates = themed.map((wikiTitle) => ({ pageId: null, wikiTitle }));
+          source = 'theme';
         }
       }
       if (!candidates.length && !progress.incomplete_backfill_complete) {
