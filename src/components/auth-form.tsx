@@ -168,7 +168,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
       <h1 className="text-xl font-semibold text-ink">
         {isRegister ? 'Create your account' : 'Sign in'}
       </h1>
-      <p className="mt-1 text-sm text-slate-400">
+      <p className="mt-1 text-sm text-ink-muted">
         {isRegister
           ? 'New accounts start with 10 booster packs. Earn WikiCoins through play.'
           : 'Collect cards generated from English Wikipedia.'}
@@ -281,7 +281,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         </>
       ) : null}
 
-      <p className="mt-5 text-center text-sm text-slate-400">
+      <p className="mt-5 text-center text-sm text-ink-muted">
         {isRegister ? 'Already have an account? ' : 'New here? '}
         {onModeChange ? (
           <button
@@ -345,7 +345,7 @@ function Field({ id, label, type, value, onChange, autoComplete, required, hint 
     <div>
       <label
         htmlFor={id}
-        className="mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400"
+        className="mb-1 block text-xs font-medium uppercase tracking-wider text-ink-muted"
       >
         {label}
       </label>

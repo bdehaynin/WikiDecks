@@ -68,7 +68,7 @@ export function BoosterReveal({ opening, onDone, feed }: BoosterRevealProps) {
   if (total === 0) {
     return (
       <div className="panel flex flex-col items-center gap-4 p-8 text-center">
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           {opening.notice ?? 'No cards came out of this pack.'}
         </p>
         {onDone ? (

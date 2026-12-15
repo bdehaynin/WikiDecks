@@ -6,7 +6,7 @@
  * Design tokens - light theme (default) and dark theme (`html.dark`).
  *
  * Every token below is a CSS custom property, not a Tailwind literal, so the
- * same `bg-surface-sunken` / `text-slate-400` / `bg-blue-500` classNames used
+ * same `bg-surface-sunken` / `text-ink-muted` / `bg-blue-500` classNames used
  * throughout the app (see `tailwind.config.ts`, which points those palettes
  * at these variables) resolve to a different value per theme automatically -
  * no `html:not(.dark)` override layer, no per-component theme branching.

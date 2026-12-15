@@ -147,9 +147,9 @@ export function SavedDecks({
         </form>
       ) : null}
       {decks === null ? (
-        <p className="text-sm text-slate-400">Loading…</p>
+        <p className="text-sm text-ink-muted">Loading…</p>
       ) : decks.length === 0 ? (
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           No saved decks yet. Choose three cards, then save them to reuse in later battles.
         </p>
       ) : (
@@ -160,7 +160,7 @@ export function SavedDecks({
               <li key={saved.id} className="flex flex-wrap items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-ink">{saved.name}</p>
-                  <p className="truncate text-xs text-slate-400">
+                  <p className="truncate text-xs text-ink-muted">
                     {saved.cards.map((card) => card.displayTitle).join(' · ') || 'No cards left'}
                     {ready < 3 ? ` · ${ready}/3 available` : ''}
                   </p>
@@ -188,7 +188,7 @@ export function SavedDecks({
         </ul>
       )}
       {message ? (
-        <p role="status" className="text-sm text-slate-300">
+        <p role="status" className="text-sm text-ink-secondary">
           {message}
         </p>
       ) : null}

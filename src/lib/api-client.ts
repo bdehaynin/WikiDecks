@@ -2236,10 +2236,12 @@ export function removeFriend(friendshipId: string): Promise<{ friendshipId: stri
 export function getThread(
   userId: string,
   before?: string,
-): Promise<{ messages: DirectMessageView[] }> {
+): Promise<{ messages: DirectMessageView[]; canSend?: boolean; closedReason?: string | null }> {
   const params = new URLSearchParams({ with: userId });
   if (before) params.set('before', before);
-  return request<{ messages: DirectMessageView[] }>(`/api/messages?${params.toString()}`);
+  return request<{ messages: DirectMessageView[]; canSend?: boolean; closedReason?: string | null }>(
+    `/api/messages?${params.toString()}`,
+  );
 }
 
 /** Whisper to a friend (friends-only). */
@@ -2337,11 +2339,25 @@ export function getMyProfile(): Promise<{ profile: PlayerProfileView }> {
 /** The viewer's tie to another player; null when signed out or on their own profile. */
 export type ProfileRelationship = 'friends' | 'pending_outgoing' | 'pending_incoming' | 'none';
 
+/** What the viewer may do with another player, per that player's privacy settings. */
+export interface ProfileContact {
+  message: boolean;
+  challenge: boolean;
+}
+
 /** Another player's public showcase. */
 export function getPublicProfile(
   userId: string,
-): Promise<{ profile: PlayerProfileView; relationship?: ProfileRelationship | null }> {
-  return request<{ profile: PlayerProfileView; relationship?: ProfileRelationship | null }>(
+): Promise<{
+  profile: PlayerProfileView;
+  relationship?: ProfileRelationship | null;
+  contact?: ProfileContact | null;
+}> {
+  return request<{
+    profile: PlayerProfileView;
+    relationship?: ProfileRelationship | null;
+    contact?: ProfileContact | null;
+  }>(
     `/api/users/profile?userId=${encodeURIComponent(userId)}`,
   );
 }
@@ -2495,6 +2511,10 @@ export interface UserSettings {
   blurArtwork: boolean;
   blockedWords: string[];
   soundEnabled: boolean | null;
+  /** Non-friends can send direct messages. */
+  allowStrangerMessages?: boolean;
+  /** Non-friends can send 1v1 battle challenges. */
+  allowStrangerChallenges?: boolean;
 }
 
 /** Account-backed preferences (sound and content controls follow login). */
@@ -2507,6 +2527,8 @@ export function setUserSettings(input: {
   blurArtwork?: boolean;
   blockedWords?: string[];
   soundEnabled?: boolean;
+  allowStrangerMessages?: boolean;
+  allowStrangerChallenges?: boolean;
 }): Promise<{
   settings: UserSettings;
 }> {

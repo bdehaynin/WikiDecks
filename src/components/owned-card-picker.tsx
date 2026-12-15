@@ -213,7 +213,7 @@ export function OwnedCardPicker({
         <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
       {forSale ? (
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           Favorites and cards already listed are hidden. Cards committed to trades or battles cannot
           be listed.
         </p>
@@ -257,13 +257,13 @@ export function OwnedCardPicker({
                 </span>
               ) : null}
               {card.tags.length ? (
-                <p className="mt-1 truncate text-xs text-slate-400">{card.tags.join(' · ')}</p>
+                <p className="mt-1 truncate text-xs text-ink-muted">{card.tags.join(' · ')}</p>
               ) : null}
             </li>
           ))}
         </ul>
         {!loading && !error && visible.length === 0 ? (
-          <p className="py-10 text-center text-sm text-slate-400">
+          <p className="py-10 text-center text-sm text-ink-muted">
             No matching cards. Try another search or filter.
           </p>
         ) : null}

@@ -10,6 +10,7 @@
 
 import 'server-only';
 
+import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { AvatarCardView } from '@/lib/avatar';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
@@ -40,6 +41,79 @@ export async function areFriends(selfId: string, otherId: string): Promise<boole
     select: { id: true },
   });
   return row !== null;
+}
+
+export type ContactKind = 'message' | 'challenge';
+
+export type ContactCheck =
+  | { ok: true }
+  | { ok: false; status: 403 | 404; message: string };
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+/**
+ * Whether `senderId` may send `receiverId` a direct message or a battle
+ * challenge. Friends always can. Anyone else can unless the receiver turned
+ * off contact from non-friends in Settings; for messages, a player can always
+ * reply to someone who already wrote to them. Game-run accounts (bots, house)
+ * never take messages or challenges this way.
+ */
+export async function contactAllowed(
+  senderId: string,
+  receiverId: string,
+  kind: ContactKind,
+  db: Db = prisma,
+): Promise<ContactCheck> {
+  const receiver = await db.user.findUnique({
+    where: { id: receiverId },
+    select: {
+      isBot: true,
+      isHouse: true,
+      allowStrangerMessages: true,
+      allowStrangerChallenges: true,
+    },
+  });
+  if (!receiver) return { ok: false, status: 404, message: 'Player not found.' };
+  if (receiver.isBot || receiver.isHouse) {
+    return {
+      ok: false,
+      status: 403,
+      message:
+        kind === 'message'
+          ? 'This player does not take direct messages.'
+          : 'This player cannot be challenged directly.',
+    };
+  }
+  const friendship = await db.friendship.findFirst({
+    where: {
+      status: 'ACCEPTED',
+      OR: [
+        { requesterId: senderId, addresseeId: receiverId },
+        { requesterId: receiverId, addresseeId: senderId },
+      ],
+    },
+    select: { id: true },
+  });
+  if (friendship) return { ok: true };
+  if (kind === 'message') {
+    if (receiver.allowStrangerMessages) return { ok: true };
+    const wroteFirst = await db.directMessage.findFirst({
+      where: { senderId: receiverId, receiverId: senderId },
+      select: { id: true },
+    });
+    if (wroteFirst) return { ok: true };
+    return {
+      ok: false,
+      status: 403,
+      message: 'This player only takes messages from friends. Send a friend request first.',
+    };
+  }
+  if (receiver.allowStrangerChallenges) return { ok: true };
+  return {
+    ok: false,
+    status: 403,
+    message: 'This player only takes challenges from friends. Send a friend request first.',
+  };
 }
 
 export interface FriendView {

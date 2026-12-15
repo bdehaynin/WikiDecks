@@ -77,7 +77,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           Membership
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-ink">WikiCoins and WikiDecks PRO</h1>
-        <p className="mx-auto mt-1 max-w-xl text-sm text-slate-400">
+        <p className="mx-auto mt-1 max-w-xl text-sm text-ink-muted">
           Top up WikiCoins for packs and auctions, or go PRO for{' '}
           <span className="font-mono tabular-nums text-ink">
             <LocalPrice cents={Math.round(PRO_PRICE_USD_MONTHLY * 100)} />
@@ -101,7 +101,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       {cancelled ? (
         <p
           role="status"
-          className="rounded-lg border border-surface-border bg-surface-raised px-4 py-2.5 text-xs text-slate-400"
+          className="rounded-lg border border-surface-border bg-surface-raised px-4 py-2.5 text-xs text-ink-muted"
         >
           Checkout was cancelled. Nothing was charged.{' '}
           <Link href="/pack" className="text-blue-400 underline underline-offset-2">
@@ -132,7 +132,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
                 <th scope="row" className="px-5 py-3 text-left font-medium text-ink-body">
                   {perk.label}
                 </th>
-                <td className="px-5 py-3 text-slate-400">
+                <td className="px-5 py-3 text-ink-muted">
                   <span className="inline-flex items-center gap-1.5">
                     <Minus className="h-3 w-3 text-slate-600" aria-hidden />
                     {perk.free}

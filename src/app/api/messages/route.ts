@@ -1,13 +1,15 @@
 /**
  * app/api/messages/route.ts
  * ---------------------------------------------------------------------------
- * Friends-only whispers, both directions members-gated like guild chat.
+ * Direct messages between players.
  *
  * `GET /api/messages?with=<userId>[&before=ISO]` - the thread, oldest-first
  * (latest 50; `before` pages backwards). Reading marks the other side's
  * messages as read. `POST /api/messages` - `{ "receiverId", "content" }`
- * (1-1000 chars). Both require an ACCEPTED friendship either way: 403
- * otherwise, 404 for unknown players.
+ * (1-1000 chars). Reading your own conversation is always allowed; the read
+ * also says whether you can send (`canSend`, `closedReason`). Sending follows
+ * `contactAllowed`: friends always, others unless the receiver limited
+ * messages to friends in Settings. 403 when refused, 404 for unknown players.
  */
 
 import { NextResponse } from 'next/server';
@@ -15,7 +17,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { DM_MAX_LENGTH, parseDmContent } from '@/lib/social';
-import { areFriends } from '@/lib/server/social';
+import { contactAllowed } from '@/lib/server/social';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,13 +37,6 @@ async function guard(
     return { ok: false, status: 400, message: 'You cannot message yourself.' };
   const other = await prisma.user.findUnique({ where: { id: otherId }, select: { id: true } });
   if (!other) return { ok: false, status: 404, message: 'Player not found.' };
-  if (!(await areFriends(userId, otherId))) {
-    return {
-      ok: false,
-      status: 403,
-      message: 'Direct messages are for friends. Send a friend request first.',
-    };
-  }
   return { ok: true };
 }
 
@@ -83,7 +78,11 @@ export async function GET(request: Request) {
       data: { readAt: new Date() },
     });
 
+    const sendable = await contactAllowed(userId, otherId, 'message');
+
     return NextResponse.json({
+      canSend: sendable.ok,
+      closedReason: sendable.ok ? null : sendable.message,
       messages: [...rows].reverse().map((row) => ({
         id: row.id,
         content: row.content,
@@ -124,6 +123,8 @@ export async function POST(request: Request) {
 
   const allowed = await guard(userId, receiverId);
   if (!allowed.ok) return fail(allowed.message, allowed.status);
+  const permitted = await contactAllowed(userId, receiverId, 'message');
+  if (!permitted.ok) return fail(permitted.message, permitted.status);
 
   try {
     const message = await prisma.directMessage.create({

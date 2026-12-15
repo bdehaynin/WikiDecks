@@ -129,7 +129,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
                 'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
                 tag === null
                   ? 'bg-white/10 text-ink ring-slate-400'
-                  : 'bg-surface-raised/60 text-slate-400 ring-surface-border hover:text-ink-body',
+                  : 'bg-surface-raised/60 text-ink-muted ring-surface-border hover:text-ink-body',
               )}
             >
               All tags
@@ -207,7 +207,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
                       <span
                         key={entry}
                         style={tagColorStyle(entry, tagColors)}
-                        className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-inset ring-surface-border"
+                        className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-ink-secondary ring-1 ring-inset ring-surface-border"
                       >
                         {stripTagHashes(entry)}
                       </span>

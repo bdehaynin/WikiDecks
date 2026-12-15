@@ -60,7 +60,7 @@ export function CollectionOrganizer({
   return (
     <section className="panel space-y-3 p-4" aria-label="Collection statistics">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-300">
+        <p className="text-sm text-ink-secondary">
           {stats
             ? `${stats.total.toLocaleString()} copies · ${stats.totalUnique.toLocaleString()} unique · ${(stats.total - stats.totalUnique).toLocaleString()} extra copies`
             : 'Your collection'}
@@ -76,7 +76,7 @@ export function CollectionOrganizer({
         </button>
       </div>
       {stats ? (
-        <div className="flex flex-wrap gap-3 text-xs text-slate-400">
+        <div className="flex flex-wrap gap-3 text-xs text-ink-muted">
           {Object.entries(stats.rarityCounts).map(([rarity, count]) => (
             <span key={rarity}>
               {RARITY_LABELS[rarity as RarityTier] ?? rarity}: {count.toLocaleString()}
@@ -95,7 +95,7 @@ export function CollectionOrganizer({
 
             {/* Existing tags: colored pills, click to edit. */}
             <div>
-              <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                 Your tags
               </p>
               <div className="flex flex-wrap gap-2">
@@ -107,7 +107,7 @@ export function CollectionOrganizer({
                     'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset transition-colors',
                     isNew
                       ? 'bg-white/10 text-ink ring-slate-400'
-                      : 'bg-surface-raised/60 text-slate-300 ring-surface-border hover:text-ink',
+                      : 'bg-surface-raised/60 text-ink-secondary ring-surface-border hover:text-ink',
                   )}
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden />
@@ -168,7 +168,7 @@ export function CollectionOrganizer({
               </div>
 
               <div>
-                <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                   Color
                 </p>
                 <div className="flex flex-wrap items-center gap-2">

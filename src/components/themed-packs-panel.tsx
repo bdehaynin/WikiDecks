@@ -182,7 +182,7 @@ export function ThemedPacksPanel({
               )}
             >
               <span
-                className={cn('text-sm font-semibold', isActive ? 'text-ink' : 'text-slate-300')}
+                className={cn('text-sm font-semibold', isActive ? 'text-ink' : 'text-ink-secondary')}
               >
                 {pack.name}
               </span>
@@ -203,7 +203,7 @@ export function ThemedPacksPanel({
 
       <div className="panel flex flex-wrap items-center gap-3 p-4">
         <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
-          Every card is guaranteed to belong to <span className="text-slate-300">{theme.name}</span>
+          Every card is guaranteed to belong to <span className="text-ink-secondary">{theme.name}</span>
           . Targeting costs extra - random boosters give more rarity per WikiCoin.
         </p>
         {!isSignedIn ? (

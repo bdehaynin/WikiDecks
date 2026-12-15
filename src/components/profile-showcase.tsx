@@ -160,7 +160,7 @@ export function ProfileShowcaseComponent({
                         </>
                       ) : isSelf ? (
                         <button
-                          className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 text-slate-400 hover:border-emerald-400 hover:text-emerald-300"
+                          className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 text-ink-muted hover:border-emerald-400 hover:text-emerald-300"
                           onClick={() => onPickSlot?.(index)}
                           aria-label={`Choose card for showcase slot ${index + 1}`}
                         >
@@ -168,7 +168,7 @@ export function ProfileShowcaseComponent({
                           <span>Choose a card</span>
                         </button>
                       ) : (
-                        <div className="flex aspect-[5/7] items-center justify-center rounded-2xl border border-dashed border-white/20 text-sm text-slate-400">
+                        <div className="flex aspect-[5/7] items-center justify-center rounded-2xl border border-dashed border-white/20 text-sm text-ink-muted">
                           Empty slot
                         </div>
                       )}
@@ -235,7 +235,7 @@ export function ProfileShowcaseEditModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-ink"
+            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-white/10 hover:text-ink"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
@@ -244,7 +244,7 @@ export function ProfileShowcaseEditModal({
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
           {/* ------------------------------------------------ Themes */}
           <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
               Background theme
             </p>
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">

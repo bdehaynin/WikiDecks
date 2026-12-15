@@ -152,7 +152,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             Knowledge is your defense
           </p>
           <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
-          <p className="mt-2 max-w-xl text-sm text-slate-400">
+          <p className="mt-2 max-w-xl text-sm text-ink-muted">
             Challenge a friend with three cards, or bring everyone together for a live Wikipedia
             quiz.
           </p>
@@ -215,7 +215,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                       className="btn-ghost ring-1 ring-surface-border"
                     >
                       <span className="font-mono tracking-widest">{p.code}</span>
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-ink-muted">
                         {p.players} players · {p.status}
                       </span>
                     </Link>
@@ -231,10 +231,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'help' ? (
           <ModalShell title="How battles work" onClose={() => setModal(null)}>
-            <ol className="list-decimal space-y-3 pl-5 text-sm text-slate-300">
+            <ol className="list-decimal space-y-3 pl-5 text-sm text-ink-secondary">
               <li>
-                Challenge an accepted friend. After acceptance, each player locks a deck of three
-                cards. Starting HP is the sum of their DEF.
+                Challenge a friend, or any player from their profile if they accept challenges.
+                After acceptance, each player locks a deck of three cards. Starting HP is the sum of their DEF.
               </li>
               <li>
                 Players alternate attacks. Pick an unused card; your opponent answers two or three
@@ -274,7 +274,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'friends' ? (
           <ModalShell title="Choose an opponent" onClose={() => !busy && setModal(null)}>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-ink-muted">
               Select a friend to challenge. You choose your deck after acceptance.
             </p>
             <input
@@ -306,7 +306,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 ))}
             </ul>
             {!friends.length ? (
-              <p className="text-sm text-slate-400">
+              <p className="text-sm text-ink-muted">
                 Your accepted friends appear here.{' '}
                 <Link className="text-blue-700 dark:text-blue-300 underline" href="/friends">
                   Find friends
@@ -317,7 +317,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'group' ? (
           <ModalShell title="Group battle" onClose={() => !busy && setModal(null)}>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-ink-muted">
               3–300 players, all answering the same questions.
             </p>
             <button

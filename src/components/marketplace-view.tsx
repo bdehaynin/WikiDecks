@@ -430,7 +430,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         <Store className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to enter the auction house</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Auctions, bidding and market history live on your account.
           </p>
         </div>
@@ -729,7 +729,7 @@ function SectionTab({
       onClick={onClick}
       className={cn(
         'flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-        active ? 'bg-surface-raised text-ink shadow' : 'text-slate-400 hover:text-ink-body',
+        active ? 'bg-surface-raised text-ink shadow' : 'text-ink-muted hover:text-ink-body',
       )}
     >
       {label}
@@ -769,7 +769,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
         </p>
       ) : (
         <p className="truncate text-slate-500">
-          Sold by <span className="text-slate-300">{auction.seller.username}</span>
+          Sold by <span className="text-ink-secondary">{auction.seller.username}</span>
         </p>
       )}
     </div>
@@ -798,7 +798,7 @@ function EndedMeta({
           <p
             className={cn(
               'mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums',
-              sold ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400',
+              sold ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted',
             )}
           >
             <WikicoinIcon className="h-4 w-4" />
@@ -810,7 +810,7 @@ function EndedMeta({
             <Timer className="h-3 w-3" aria-hidden />
             Duration
           </p>
-          <p className="mt-0.5 text-sm font-semibold text-slate-300">Ended</p>
+          <p className="mt-0.5 text-sm font-semibold text-ink-secondary">Ended</p>
         </div>
       </div>
       {byLine ? <p className="truncate text-slate-500">{byLine}</p> : null}
@@ -910,7 +910,7 @@ function MyListingsPanel({
                   auction.highestBidder ? (
                     <>
                       Sold to{' '}
-                      <span className="text-slate-300">{auction.highestBidder.username}</span>
+                      <span className="text-ink-secondary">{auction.highestBidder.username}</span>
                     </>
                   ) : null
                 }
@@ -1022,7 +1022,7 @@ function LiveBidsSection({
                 </div>
                 <p className="flex items-center justify-between gap-2 text-slate-500">
                   <span className="truncate">
-                    Your bid <span className="text-slate-300">{formatNumber(bid.myBid ?? 0)}</span>
+                    Your bid <span className="text-ink-secondary">{formatNumber(bid.myBid ?? 0)}</span>
                   </span>
                   <span
                     className={cn(
@@ -1038,7 +1038,7 @@ function LiveBidsSection({
           ))}
         </ul>
       ) : (
-        <p className="text-center text-sm text-slate-400">
+        <p className="text-center text-sm text-ink-muted">
           No bids on this page. Load older bids to continue.
         </p>
       )}
@@ -1094,7 +1094,7 @@ function WonBidsSection({
                 amount={bid.currentBid}
                 byLine={
                   <>
-                    Sold by <span className="text-slate-300">{bid.seller.username}</span>
+                    Sold by <span className="text-ink-secondary">{bid.seller.username}</span>
                   </>
                 }
               />
@@ -1102,7 +1102,7 @@ function WonBidsSection({
           ))}
         </ul>
       ) : (
-        <p className="text-center text-sm text-slate-400">
+        <p className="text-center text-sm text-ink-muted">
           No wins on this page. Load older results to continue.
         </p>
       )}
@@ -1156,7 +1156,7 @@ function BidHistorySection({
                 amount={isSoldBid(bid) ? bid.currentBid : bid.startingBid}
                 byLine={
                   <>
-                    Sold by <span className="text-slate-300">{bid.seller.username}</span>
+                    Sold by <span className="text-ink-secondary">{bid.seller.username}</span>
                   </>
                 }
               />
@@ -1164,7 +1164,7 @@ function BidHistorySection({
           ))}
         </ul>
       ) : (
-        <p className="text-center text-sm text-slate-400">
+        <p className="text-center text-sm text-ink-muted">
           No entries on this page. Load older results to continue.
         </p>
       )}
@@ -1384,7 +1384,7 @@ function AuctionPage({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-ink-body"
+        className="inline-flex items-center gap-2 text-sm text-ink-muted transition hover:text-ink-body"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Back to the market
@@ -1403,7 +1403,7 @@ function AuctionPage({
         <div className="min-w-0 space-y-4">
           <div>
             <h1 className="text-2xl font-bold text-ink">{auction.card.displayTitle}</h1>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-ink-muted">
               {auction.isSeller ? (
                 'Your listing'
               ) : (
@@ -1417,7 +1417,7 @@ function AuctionPage({
 
           <div className="panel space-y-3 p-4">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 {hasBids ? 'Current bid' : 'Starting bid'}
               </span>
               <span className="inline-flex items-center gap-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
@@ -1426,7 +1426,7 @@ function AuctionPage({
               </span>
             </div>
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="inline-flex items-center gap-2 text-slate-400">
+              <span className="inline-flex items-center gap-2 text-ink-muted">
                 <Timer className="h-4 w-4" aria-hidden />
                 Time left
               </span>
@@ -1456,7 +1456,7 @@ function AuctionPage({
             </div>
           ) : (
             <form onSubmit={submit} className="panel space-y-3 p-4">
-              <div className="flex items-center justify-between gap-3 text-sm text-slate-400">
+              <div className="flex items-center justify-between gap-3 text-sm text-ink-muted">
                 <span>
                   Your balance:{' '}
                   <span className="font-semibold text-ink-body">
@@ -1473,7 +1473,7 @@ function AuctionPage({
                     type="button"
                     aria-label="Lower your bid"
                     onClick={() => step(-1)}
-                    className="text-xl text-slate-400 transition hover:bg-white/5 hover:text-ink"
+                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
                   >
                     −
                   </button>
@@ -1491,7 +1491,7 @@ function AuctionPage({
                     type="button"
                     aria-label="Raise your bid"
                     onClick={() => step(1)}
-                    className="text-xl text-slate-400 transition hover:bg-white/5 hover:text-ink"
+                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
                   >
                     +
                   </button>
@@ -1509,7 +1509,7 @@ function AuctionPage({
               <div>
                 <label
                   htmlFor="bid-max"
-                  className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                  className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
                 >
                   Maximum bid (optional)
                 </label>
@@ -1760,7 +1760,7 @@ function PriceHistoryBlock({
   const max = Math.max(...data.points.map((point) => point.price));
   return (
     <div>
-      <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+      <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
         <ChartColumn className="h-3.5 w-3.5" aria-hidden />
         30-day history · {formatNumber(data.stats.count)} sales · avg{' '}
         {formatWikicoins(data.stats.avgSold)}

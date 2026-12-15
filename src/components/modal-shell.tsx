@@ -147,7 +147,7 @@ export function ModalShell({
             onClick={onClose}
             aria-label="Close"
             className={cn(
-              'rounded-lg p-1.5 text-slate-400 transition-colors hover:text-ink-body',
+              'rounded-lg p-1.5 text-ink-muted transition-colors hover:text-ink-body',
               sheet ? 'hover:bg-white/10' : 'hover:bg-surface-raised',
             )}
           >

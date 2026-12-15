@@ -155,7 +155,7 @@ export function AchievementsView() {
         <Trophy className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to view achievements</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Complete achievements to earn WikiCoins.
           </p>
         </div>
@@ -195,7 +195,7 @@ export function AchievementsView() {
         return (
           <section key={group.id} aria-label={group.label} className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">
                 {group.label}
               </h2>
               <span className="font-mono text-xs tabular-nums text-slate-500">

@@ -70,7 +70,13 @@ describe('POST /api/user/settings', () => {
     expect(mockedUpdate).toHaveBeenCalledWith({
       where: { id: 'u-1' },
       data: { soundEnabled: false },
-      select: { blurArtwork: true, blockedWords: true, soundEnabled: true },
+      select: {
+        blurArtwork: true,
+        blockedWords: true,
+        soundEnabled: true,
+        allowStrangerMessages: true,
+        allowStrangerChallenges: true,
+      },
     });
   });
 
@@ -85,7 +91,13 @@ describe('POST /api/user/settings', () => {
     expect(mockedUpdate).toHaveBeenCalledWith({
       where: { id: 'u-1' },
       data: { blurArtwork: true },
-      select: { blurArtwork: true, blockedWords: true, soundEnabled: true },
+      select: {
+        blurArtwork: true,
+        blockedWords: true,
+        soundEnabled: true,
+        allowStrangerMessages: true,
+        allowStrangerChallenges: true,
+      },
     });
   });
 });

@@ -100,7 +100,7 @@ export function TradesView() {
         <ArrowLeftRight className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to trade cards</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
             Trade proposals and swaps live on your account.
           </p>
         </div>
@@ -132,7 +132,7 @@ export function TradesView() {
               'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors',
               tab === entry.id
                 ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
-                : 'hover:bg-surface-raised/60 text-slate-400 hover:text-ink-body',
+                : 'hover:bg-surface-raised/60 text-ink-muted hover:text-ink-body',
             )}
           >
             {entry.id === 'incoming' ? (
@@ -358,7 +358,7 @@ function TradeCard({
       </div>
 
       {trade.senderNote ? (
-        <p className="rounded-lg bg-surface-sunken px-3 py-2 text-xs italic text-slate-400 ring-1 ring-surface-border">
+        <p className="rounded-lg bg-surface-sunken px-3 py-2 text-xs italic text-ink-muted ring-1 ring-surface-border">
           “{trade.senderNote}”
         </p>
       ) : null}
@@ -468,7 +468,7 @@ function SideColumn({
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between">
-        <h3 className="text-[11px] font-medium uppercase tracking-wider text-slate-400">{title}</h3>
+        <h3 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">{title}</h3>
         <span className="font-mono text-xs tabular-nums text-amber-300">
           {formatNumber(power)} PWR
         </span>
@@ -487,7 +487,7 @@ function SideColumn({
                 {slot.card.displayTitle}
               </span>
               <RarityBadge rarity={slot.card.rarity as RarityTier} />
-              <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
                 {slot.card.atk}/{slot.card.def}
               </span>
             </button>
@@ -535,7 +535,7 @@ function TradeCardPreview({
             type="button"
             onClick={onClose}
             aria-label="Close card details"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-raised hover:text-ink-body"
+            className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-raised hover:text-ink-body"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
@@ -552,7 +552,7 @@ function TradeCardPreview({
         ) : null}
         <div className="flex items-center justify-between gap-3">
           <RarityBadge rarity={slot.card.rarity as RarityTier} />
-          <span className="font-mono text-xs tabular-nums text-slate-400">
+          <span className="font-mono text-xs tabular-nums text-ink-muted">
             ATK {formatNumber(slot.card.atk)} · DEF {formatNumber(slot.card.def)}
           </span>
         </div>
@@ -572,7 +572,7 @@ function StatusPill({ status }: { status: string }) {
         status === 'PENDING' && 'bg-blue-500/10 text-blue-300 ring-blue-500/30',
         status === 'ACCEPTED' && 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/30',
         status === 'REJECTED' && 'bg-red-500/10 text-red-300 ring-red-500/30',
-        status === 'CANCELLED' && 'bg-slate-500/10 text-slate-400 ring-slate-500/30',
+        status === 'CANCELLED' && 'bg-slate-500/10 text-ink-muted ring-slate-500/30',
       )}
     >
       {status}

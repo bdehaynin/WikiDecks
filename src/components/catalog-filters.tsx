@@ -30,7 +30,7 @@ export function CatalogStatistics({
           </div>
         ))}
       </dl>
-      <p className="text-sm text-slate-400" role="status">
+      <p className="text-sm text-ink-muted" role="status">
         {busy
           ? 'Updating cards…'
           : `${formatNumber(total)} ${total === 1 ? 'card' : 'cards'} found`}
@@ -66,7 +66,7 @@ export function CatalogFilterBar({
           'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
           wishlistOnly
             ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300'
-            : 'border-transparent bg-white/5 text-slate-400 hover:border-emerald-500/40 hover:text-emerald-300',
+            : 'border-transparent bg-white/5 text-ink-muted hover:border-emerald-500/40 hover:text-emerald-300',
         )}
       >
         <Bookmark className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />

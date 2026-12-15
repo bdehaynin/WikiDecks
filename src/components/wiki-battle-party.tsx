@@ -50,7 +50,7 @@ export function WikiBattleParty({ code }: { code: string }) {
   return (
     <BattleGate>
       <div className="space-y-5">
-        <Link href="/battle" className="text-sm text-slate-400 hover:text-ink">
+        <Link href="/battle" className="text-sm text-ink-muted hover:text-ink">
           ← Back to battles
         </Link>
         <header className="flex flex-wrap items-center gap-3">
@@ -79,11 +79,11 @@ export function WikiBattleParty({ code }: { code: string }) {
                 <section className="panel space-y-4 p-6">
                   <div className="flex justify-between gap-3">
                     <h2 className="text-xl font-semibold text-ink">Waiting room</h2>
-                    <span className="text-sm text-slate-400">
+                    <span className="text-sm text-ink-muted">
                       {view.players.length}/300 players
                     </span>
                   </div>
-                  <p className="text-sm text-slate-400">
+                  <p className="text-sm text-ink-muted">
                     Share this code with your group. Each player can propose one Rare or higher
                     card. Up to 15 cards are drawn, with catalogue cards filling any gaps.
                   </p>
@@ -132,7 +132,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                           Start game
                         </button>
                       ) : (
-                        <p className="text-center text-sm text-slate-400">Waiting for the host…</p>
+                        <p className="text-center text-sm text-ink-muted">Waiting for the host…</p>
                       )}
                       {view.players.length < 3 ? (
                         <p className="text-center text-xs text-slate-500">
@@ -182,7 +182,7 @@ export function WikiBattleParty({ code }: { code: string }) {
               </div>
             ) : null}
             {['question', 'reveal'].includes(view.phase) && !me ? (
-              <p className="panel p-8 text-slate-300">
+              <p className="panel p-8 text-ink-secondary">
                 This game has already started. Join a new group to play.
               </p>
             ) : null}
@@ -194,7 +194,7 @@ export function WikiBattleParty({ code }: { code: string }) {
               />
             ) : null}
             {view.phase === 'cancelled' ? (
-              <p role="status" className="panel p-8 text-center text-slate-400">
+              <p role="status" className="panel p-8 text-center text-ink-muted">
                 Group closed or expired.
               </p>
             ) : null}
@@ -204,7 +204,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                   <Trophy className="h-5 w-5 text-amber-300" aria-hidden />
                   {view.phase === 'finished' ? 'Final ranking' : 'Leaderboard'}
                 </h2>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-ink-muted">
                   {view.players.length} players · {view.total} questions
                 </p>
                 {me ? (
@@ -217,7 +217,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                   {view.ranking.map((p) => (
                     <li
                       key={p.id}
-                      className={`flex items-center gap-3 rounded-lg p-3 ${p.id === userId ? 'bg-blue-500/10 text-white' : 'bg-surface-sunken text-slate-300'}`}
+                      className={`flex items-center gap-3 rounded-lg p-3 ${p.id === userId ? 'bg-blue-500/10 text-white' : 'bg-surface-sunken text-ink-secondary'}`}
                     >
                       <span
                         className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-300' : 'text-slate-500'}`}
@@ -236,7 +236,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                 ) : null}
               </section>
             ) : null}
-            <details className="panel p-4 text-sm text-slate-400">
+            <details className="panel p-4 text-sm text-ink-muted">
               <summary className="cursor-pointer text-ink-body">How to score points</summary>
               <p className="mt-3">
                 Everyone gets the same question and 15 seconds to answer. A correct answer earns
@@ -324,7 +324,7 @@ function PartyQuiz({
       {reveal ? (
         <p
           role="status"
-          className={view.myAnswer === correct ? 'text-emerald-300' : 'text-slate-400'}
+          className={view.myAnswer === correct ? 'text-emerald-300' : 'text-ink-muted'}
         >
           {view.myAnswer === null
             ? 'No answer'
@@ -342,7 +342,7 @@ function PartyQuiz({
         />
       ) : null}
       {reveal ? null : (
-        <p role="status" className="text-sm text-slate-400">
+        <p role="status" className="text-sm text-ink-muted">
           {view.myAnswer !== null
             ? 'Answer saved. Waiting for the reveal.'
             : 'Choose one answer. Your first choice is final.'}{' '}

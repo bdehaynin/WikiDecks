@@ -358,7 +358,7 @@ export function PackCarousel({
                   </span>
                   <span
                     className={cn(
-                      'mt-0.5 block truncate font-mono text-[9px] uppercase tabular-nums text-slate-400 sm:text-[10px]',
+                      'mt-0.5 block truncate font-mono text-[9px] uppercase tabular-nums text-ink-muted sm:text-[10px]',
                       active ? 'w-full' : 'w-3/5',
                     )}
                   >
@@ -610,7 +610,7 @@ export function PackStageArt({
         <div>
           <p className="text-base font-bold text-ink md:text-lg">{title}</p>
           {subtitle ? (
-            <p className="font-mono text-[11px] uppercase tabular-nums text-slate-400 md:text-xs">
+            <p className="font-mono text-[11px] uppercase tabular-nums text-ink-muted md:text-xs">
               {subtitle}
             </p>
           ) : null}

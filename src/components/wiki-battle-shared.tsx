@@ -68,7 +68,7 @@ export function BattleGate({ children }: { children: React.ReactNode }) {
   if (status !== 'authenticated')
     return (
       <div className="panel space-y-4 p-8 text-center">
-        <p className="text-slate-300">Sign in to challenge friends and join group battles.</p>
+        <p className="text-ink-secondary">Sign in to challenge friends and join group battles.</p>
         <Link href="/login?callbackUrl=/battle" className="btn-primary">
           Sign in
         </Link>
@@ -79,7 +79,7 @@ export function BattleGate({ children }: { children: React.ReactNode }) {
 
 export function LoadingBattle() {
   return (
-    <div role="status" className="panel flex items-center justify-center gap-3 p-12 text-slate-400">
+    <div role="status" className="panel flex items-center justify-center gap-3 p-12 text-ink-muted">
       <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> Loading battle…
     </div>
   );
@@ -116,7 +116,7 @@ export function BattleCardFace({
       )}
       <div className="space-y-1 p-3">
         <p className="truncate font-semibold text-ink">{card.title}</p>
-        <p className="text-[10px] uppercase tracking-widest text-slate-400">
+        <p className="text-[10px] uppercase tracking-widest text-ink-muted">
           {RARITY_LABELS[card.rarity] ?? card.rarity}
         </p>
         <div className="flex justify-between font-mono text-xs">

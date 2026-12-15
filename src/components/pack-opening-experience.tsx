@@ -597,7 +597,7 @@ function Pack3DStage({
         onFail={onFail}
         className="h-[360px] w-56"
       />
-      {autoOpen ? null : <p className="text-xs text-slate-400">Tap the pack to open it</p>}
+      {autoOpen ? null : <p className="text-xs text-ink-muted">Tap the pack to open it</p>}
     </div>
   );
 }
@@ -636,7 +636,7 @@ function AutoCutPack({ name, total, tearing }: { name: string; total: number; te
         <div className="h-3 bg-[repeating-linear-gradient(-45deg,#cbd5e1_0_6px,#94a3b8_6px_12px)]" />
       </div>
 
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-ink-muted">
         {tearing ? 'Foil tearing…' : 'Laser cutting the seal…'}
       </p>
     </div>
