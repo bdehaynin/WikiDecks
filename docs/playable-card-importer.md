@@ -38,3 +38,18 @@ existing daily attempt quota was already exhausted on the validation day, so
 the first Production import should run after the next UTC quota reset. Verify
 that it reports inserted or refreshed rows and that the draw-slot count tracks
 the cards table.
+
+## Rotating theme commons
+
+The import walks the index from the most read articles down, so few Common and
+Uncommon cards exist and a narrow weekly theme can hold only a handful. Each run
+therefore starts with the rotating themes on sale and next week's theme. For each
+one that holds fewer than 150 Commons and Uncommons, and was not listed in the last
+six days, it lists the articles directly in the theme's 15 largest categories on
+Wikipedia (one request each), and queues up to 300 that have no card yet in
+`rotating_theme_import_queue`. Those articles are imported before the index walk,
+within the same daily ceiling; most are little-read, so they become Commons and
+Uncommons. A queued article joins its theme when the theme is rebuilt (the
+`/api/cron/rotating-themes` cron at 08:30 UTC), even if the 20 categories kept on
+its card do not name the theme. Set `ROTATING_THEME_IMPORTS=false` on the worker to
+skip the queue.

@@ -1,0 +1,110 @@
+/**
+ * lib/server/rotating-pack-opening.ts
+ * ---------------------------------------------------------------------------
+ * Opening one weekly rotating themed booster (`lib/packs/rotation.ts`).
+ *
+ * Unlike the broad permanent themes, a rotating theme draws only from cards
+ * that already exist, so the whole opening is a few indexed reads and one
+ * transaction: no Wikipedia work, no streamed reveal. The client's
+ * progressive opener accepts this one-piece JSON answer as is.
+ */
+
+import { randomUUID } from 'node:crypto';
+import { NextResponse } from 'next/server';
+
+import { prisma } from '@/lib/prisma';
+import { createRandom, hashSeed } from '@/lib/packs';
+import { finalizePackLineup } from '@/lib/packs/generation';
+import {
+  getRotatingThemeDefinition,
+  planRotatingLineup,
+  ROTATING_PACK_GUARANTEE,
+} from '@/lib/packs/rotation';
+import type { ThemedPack } from '@/lib/packs/themed';
+import {
+  drawRotatingThemeCards,
+  ensureRotatingThemeBuilt,
+  rotatingThemeCounts,
+  superRarePityDue,
+} from './rotating-themes';
+import { commitThemedPurchase, themedSlot } from './themed-pack-purchase';
+
+function fail(message: string, status: number, extra?: Record<string, unknown>) {
+  return NextResponse.json({ error: message, ...extra }, { status });
+}
+
+export async function openRotatingPack(
+  userId: string,
+  pack: ThemedPack,
+  expectedCost: number | null,
+): Promise<NextResponse> {
+  const theme = getRotatingThemeDefinition(pack.slug);
+  if (!theme) return fail('Unknown theme.', 400);
+
+  // The shop may have shown last week's price (the featured week ended meanwhile).
+  if (expectedCost !== null && expectedCost !== pack.cost) {
+    return fail(
+      `The ${pack.name} pack now costs ${pack.cost} WikiCoins. Refresh the page to see the new price.`,
+      409,
+      { code: 'PRICE_CHANGED', theme: pack.slug, cost: pack.cost },
+    );
+  }
+
+  const owner = await prisma.user.findUnique({ where: { id: userId }, select: { coins: true } });
+  if ((owner?.coins ?? 0) < pack.cost) {
+    return fail('You do not have enough WikiCoins for that pack.', 402, { required: pack.cost });
+  }
+
+  await ensureRotatingThemeBuilt(theme);
+  const [counts, pity] = await Promise.all([
+    rotatingThemeCounts(theme.slug),
+    superRarePityDue(userId, theme.slug),
+  ]);
+
+  const seed = randomUUID();
+  const random = createRandom(hashSeed(`rotating:${theme.slug}:${seed}`));
+  const plan = planRotatingLineup({
+    counts,
+    cardCount: pack.cardCount,
+    guarantee: pack.guarantee ?? ROTATING_PACK_GUARANTEE,
+    pity,
+    random,
+  });
+  const cards = plan ? await drawRotatingThemeCards(theme.slug, plan.tiers, seed) : null;
+  if (!plan || !cards) {
+    return fail(`The ${pack.name} collection could not supply a full pack yet.`, 409, {
+      code: 'THEME_POOL_TOO_SMALL',
+      theme: theme.slug,
+    });
+  }
+
+  const ordered = finalizePackLineup(cards, plan.tiers, random);
+  const result = await commitThemedPurchase(userId, pack, seed, ordered.cards, ordered.variants);
+  if (result.kind === 'insufficient') {
+    return fail('You do not have enough WikiCoins for that pack.', 402, { required: pack.cost });
+  }
+
+  return NextResponse.json(
+    {
+      purchaseId: result.purchaseId,
+      theme: pack.slug,
+      themeName: pack.name,
+      cost: pack.cost,
+      featured: pack.featured === true,
+      pityApplied: plan.pityApplied,
+      refundedCoins: result.refundedCoins,
+      coinsRemaining: result.coinsRemaining,
+      slots: ordered.cards.map((card, index) =>
+        themedSlot(
+          card,
+          index,
+          ordered.tiers[index] ?? card.rarity,
+          ordered.variants[index],
+          result.userCardIds[index]!,
+        ),
+      ),
+      purchasedAt: result.purchasedAt,
+    },
+    { status: 201 },
+  );
+}

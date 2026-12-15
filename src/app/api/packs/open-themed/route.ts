@@ -39,7 +39,14 @@ import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { ensureCatalogueDerivedData } from '@/lib/server/catalogue-maintenance';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { finalizePackLineup } from '@/lib/packs/generation';
-import { dealThemeIndexes, getThemedPack, THEMED_PACKS, type ThemedPack } from '@/lib/packs/themed';
+import {
+  CORE_THEMED_PACKS_ON_SALE,
+  dealThemeIndexes,
+  getThemedPack,
+  type ThemedPack,
+} from '@/lib/packs/themed';
+import { getRotatingPackOnSale, rotatingPacksOnSale } from '@/lib/packs/rotation';
+import { openRotatingPack } from '@/lib/server/rotating-pack-opening';
 import type { RarityTier } from '@/lib/scoring';
 import {
   getThemedSourcePool,
@@ -62,6 +69,8 @@ export const dynamic = 'force-dynamic';
 interface ThemedBody {
   theme?: unknown;
   turnstileToken?: unknown;
+  /** Price the shop showed; a rotating pack whose price changed since is refused. */
+  expectedCost?: unknown;
 }
 
 type ThemedCardRow = ThemedPackCard & { poolSize: number | bigint };
@@ -141,9 +150,15 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
   }
 
   const slug = typeof body.theme === 'string' ? body.theme : '';
-  const theme = getThemedPack(slug);
-  if (!theme) {
-    return fail('Unknown theme.', 400, { available: THEMED_PACKS.map((pack) => pack.slug) });
+  // The weekly rotating themes are on sale; the broad permanent ones are retired.
+  const rotating = getRotatingPackOnSale(slug);
+  const theme = rotating ? null : CORE_THEMED_PACKS_ON_SALE ? getThemedPack(slug) : null;
+  if (!rotating && !theme) {
+    return fail(
+      'That theme has left the shop. Refresh the page to see the boosters on sale.',
+      400,
+      { code: 'THEME_NOT_ON_SALE', available: rotatingPacksOnSale().map((pack) => pack.slug) },
+    );
   }
 
   const guard = await guardPackAction({
@@ -153,6 +168,20 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
   });
   if (!guard.allowed) return fail(guard.message, guard.status, { code: guard.code });
   timer.mark('guard');
+
+  if (rotating) {
+    try {
+      return await openRotatingPack(
+        userId,
+        rotating,
+        typeof body.expectedCost === 'number' ? body.expectedCost : null,
+      );
+    } catch (error) {
+      console.error('[packs/open-themed] rotating pack failed:', error);
+      return fail('Could not open the themed pack.', 500);
+    }
+  }
+  if (!theme) return fail('That theme is not in the shop this week.', 400);
 
   const seed = randomUUID();
 

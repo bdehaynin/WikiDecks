@@ -1,0 +1,235 @@
+/**
+ * lib/server/rotating-themes.ts
+ * ---------------------------------------------------------------------------
+ * Database side of the weekly rotating themed boosters (`lib/packs/rotation.ts`):
+ * keeping each theme's card list built, reading what a theme holds, drawing
+ * the cards of one opening and tracking the Super Rare safety net.
+ *
+ * A theme's list is rebuilt when it has never been built, when its rules
+ * changed, or by the daily cron (new cards keep arriving in the catalogue).
+ */
+
+import { Prisma } from '@/generated/prisma/client';
+
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import { prisma } from '@/lib/prisma';
+import { createRandom, hashSeed } from '@/lib/packs';
+import {
+  activeRotation,
+  nextRotatingTheme,
+  rotatingThemeRuleHash,
+  simulateRotatingRates,
+  SUPER_RARE_PITY_PACKS,
+  type RotatingThemeDefinition,
+  type TierCounts,
+} from '@/lib/packs/rotation';
+import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import type { ThemedPackCard } from './themed-pack-purchase';
+
+/** Purchases of a themed pack are recorded under this pack id. */
+export function themedPackId(slug: string): string {
+  return `themed:${slug}`;
+}
+
+/** Rebuild one theme's card list now. Returns the number of cards in it. */
+export async function rebuildRotatingTheme(theme: RotatingThemeDefinition): Promise<number> {
+  const rows = await prisma.$queryRaw<Array<{ written: number }>>`
+    SELECT rebuild_rotating_theme_cards(
+      ${theme.slug}, ${theme.include}, ${theme.exclude}, ${rotatingThemeRuleHash(theme)}
+    ) AS written
+  `;
+  return Number(rows[0]?.written ?? 0);
+}
+
+/**
+ * Make sure a theme's list exists and matches its current rules. With
+ * `maxAgeMs`, also rebuild a list older than that.
+ */
+export async function ensureRotatingThemeBuilt(
+  theme: RotatingThemeDefinition,
+  options: { maxAgeMs?: number } = {},
+): Promise<void> {
+  const build = await prisma.rotatingThemeBuild.findUnique({ where: { themeSlug: theme.slug } });
+  const stale =
+    !build ||
+    build.ruleHash !== rotatingThemeRuleHash(theme) ||
+    (options.maxAgeMs !== undefined && Date.now() - build.builtAt.getTime() > options.maxAgeMs);
+  if (stale) await rebuildRotatingTheme(theme);
+}
+
+/** Cards per rarity in a theme's list. */
+export async function rotatingThemeCounts(slug: string): Promise<TierCounts> {
+  const rows = await prisma.$queryRaw<Array<{ rarity: RarityTier; count: number }>>`
+    SELECT card."rarity" AS rarity, COUNT(*)::int AS count
+    FROM "rotating_theme_cards" AS member
+    JOIN "cards" AS card ON card."id" = member."card_id"
+    WHERE member."theme_slug" = ${slug} AND NOT card."isSensitive"
+    GROUP BY card."rarity"
+  `;
+  return Object.fromEntries(rows.map((row) => [row.rarity, Number(row.count)])) as TierCounts;
+}
+
+const CARD_COLUMNS = Prisma.sql`
+  card."id", card."wikiTitle", card."displayTitle", card."snippet",
+  card."isSensitive", card."imageUrl", card."customImageUrl", card."pageUrl",
+  card."rarity", card."atk", card."def", card."pageviews", card."categories"
+`;
+
+/**
+ * Distinct random cards of one opening, one per planned tier. Returns them in
+ * the plan's slot order, or null if the theme ran short (its list changed
+ * between counting and drawing).
+ */
+export async function drawRotatingThemeCards(
+  slug: string,
+  tiers: readonly RarityTier[],
+  seed: string,
+): Promise<ThemedPackCard[] | null> {
+  const wanted = new Map<RarityTier, number>();
+  for (const tier of tiers) wanted.set(tier, (wanted.get(tier) ?? 0) + 1);
+
+  const byTier = new Map<RarityTier, ThemedPackCard[]>();
+  for (const [tier, count] of wanted) {
+    const rows = await prisma.$queryRaw<ThemedPackCard[]>`
+      SELECT ${CARD_COLUMNS}
+      FROM "rotating_theme_cards" AS member
+      JOIN "cards" AS card ON card."id" = member."card_id"
+      WHERE member."theme_slug" = ${slug}
+        AND card."rarity" = ${tier}::"Rarity"
+        AND NOT card."isSensitive"
+      ORDER BY md5(card."id" || ${seed}), card."id"
+      LIMIT ${count}
+    `;
+    if (rows.length < count) return null;
+    byTier.set(tier, rows);
+  }
+  return tiers.map((tier) => byTier.get(tier)!.shift()!);
+}
+
+/**
+ * True when this opening is the player's `SUPER_RARE_PITY_PACKS`-th pack of
+ * the theme in a row without a Super Rare or better.
+ */
+export async function superRarePityDue(userId: string, slug: string): Promise<boolean> {
+  const packId = themedPackId(slug);
+  const rows = await prisma.$queryRaw<Array<{ dry: number }>>`
+    SELECT COUNT(*)::int AS dry
+    FROM "pack_purchases" AS purchase
+    WHERE purchase."userId" = ${userId}
+      AND purchase."packId" = ${packId}
+      AND purchase."createdAt" > COALESCE((
+        SELECT MAX(lucky."createdAt")
+        FROM "pack_purchases" AS lucky
+        JOIN "pack_purchase_cards" AS slot ON slot."purchaseId" = lucky."id"
+        JOIN "cards" AS card ON card."id" = slot."cardId"
+        WHERE lucky."userId" = ${userId}
+          AND lucky."packId" = ${packId}
+          AND card."rarity" IN ('SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY')
+      ), 'epoch'::timestamp)
+  `;
+  return Number(rows[0]?.dry ?? 0) >= SUPER_RARE_PITY_PACKS - 1;
+}
+
+export interface HeadlineCard {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  rarity: RarityTier;
+  imageUrl: string | null;
+}
+
+/** The theme's rarest, most-read card: shown on its pack. */
+export async function rotatingThemeHeadline(slug: string): Promise<HeadlineCard | null> {
+  const rows = await prisma.$queryRaw<
+    Array<{
+      id: string;
+      wikiTitle: string;
+      displayTitle: string;
+      rarity: RarityTier;
+      imageUrl: string | null;
+      customImageUrl: string | null;
+    }>
+  >`
+    SELECT card."id", card."wikiTitle", card."displayTitle", card."rarity",
+      card."imageUrl", card."customImageUrl"
+    FROM "rotating_theme_cards" AS member
+    JOIN "cards" AS card ON card."id" = member."card_id"
+    WHERE member."theme_slug" = ${slug} AND NOT card."isSensitive"
+    ORDER BY array_position(
+      ARRAY['COMMON','PC','RARE','SUPER_RARE','ULTRA_RARE','LEGENDARY']::"Rarity"[], card."rarity"
+    ) DESC, card."pageviews" DESC, card."id"
+    LIMIT 1
+  `;
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    wikiTitle: row.wikiTitle,
+    displayTitle: row.displayTitle,
+    rarity: row.rarity,
+    imageUrl: resolveCardImage({
+      wikiTitle: row.wikiTitle,
+      customImageUrl: row.customImageUrl,
+      imageUrl: row.imageUrl,
+    }).url,
+  };
+}
+
+export interface RotatingThemeShowcase {
+  slug: string;
+  counts: TierCounts;
+  totalCards: number;
+  /** Per-card rates this theme really deals (percent). */
+  rates: Record<RarityTier, number>;
+  headline: HeadlineCard | null;
+}
+
+const SHOWCASE_TTL_MS = 10 * 60 * 1000;
+const showcaseCache = new Map<string, { expires: number; value: RotatingThemeShowcase }>();
+
+/** What the shop shows about one theme: its size, real rates and headline card. */
+export async function rotatingThemeShowcase(
+  theme: RotatingThemeDefinition,
+  guarantee: RarityTier,
+): Promise<RotatingThemeShowcase> {
+  const key = `${theme.slug}:${guarantee}`;
+  const cached = showcaseCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.value;
+
+  await ensureRotatingThemeBuilt(theme);
+  const [counts, headline] = await Promise.all([
+    rotatingThemeCounts(theme.slug),
+    rotatingThemeHeadline(theme.slug),
+  ]);
+  const rates = simulateRotatingRates(
+    counts,
+    guarantee,
+    createRandom(hashSeed(`rates:${theme.slug}:${guarantee}`)),
+  );
+  const value: RotatingThemeShowcase = {
+    slug: theme.slug,
+    counts,
+    totalCards: RARITY_TIERS.reduce((sum, tier) => sum + (counts[tier] ?? 0), 0),
+    rates,
+    headline,
+  };
+  showcaseCache.set(key, { expires: Date.now() + SHOWCASE_TTL_MS, value });
+  return value;
+}
+
+/**
+ * Rebuild the lists of the themes on sale and of next week's theme. Run daily,
+ * so cards added to the catalogue join their themes.
+ */
+export async function refreshRotatingThemes(now: Date = new Date()) {
+  const themes = [
+    ...activeRotation(now).map((entry) => entry.theme),
+    nextRotatingTheme(now)?.theme,
+  ].filter((theme): theme is RotatingThemeDefinition => theme !== undefined);
+  const results: Array<{ slug: string; cards: number }> = [];
+  for (const theme of themes) {
+    results.push({ slug: theme.slug, cards: await rebuildRotatingTheme(theme) });
+  }
+  showcaseCache.clear();
+  return results;
+}

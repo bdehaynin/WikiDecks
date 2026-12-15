@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ThemedPacks from '@/lib/packs/themed';
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -64,6 +65,11 @@ vi.mock('@/lib/server/wiki-card-resolver', () => ({
   },
 }));
 vi.mock('@/lib/server/pack-resolver', () => ({ toPackDisplayCard: mocks.toPackDisplayCard }));
+// These tests cover the broad permanent themes' opening path, which the shop has retired.
+vi.mock('@/lib/packs/themed', async (importOriginal) => ({
+  ...(await importOriginal<typeof ThemedPacks>()),
+  CORE_THEMED_PACKS_ON_SALE: true,
+}));
 
 import { POST } from './route';
 
