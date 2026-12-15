@@ -395,7 +395,9 @@ describe('TradeProposalModal', () => {
       expect.objectContaining({ offset: 200, limit: 200 }),
     );
     expect(screen.getByRole('button', { name: /later article/i })).toBeTruthy();
-  });
+    // Rendering 200 cards takes over 3 s in jsdom; the default 5 s limit
+    // made this fail whenever the full suite ran in parallel.
+  }, 15_000);
 
   it('counters with swapped prefill through the counter endpoint', async () => {
     mockedCounter.mockResolvedValue({ trade: { id: 't-2' } });

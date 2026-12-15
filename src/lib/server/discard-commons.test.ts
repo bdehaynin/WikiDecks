@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   count: vi.fn(),
   remove: vi.fn(),
   update: vi.fn(),
+  owner: vi.fn(),
 }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -13,7 +14,7 @@ vi.mock('@/lib/prisma', () => ({
         $queryRaw: mocks.raw,
         tacticalDuel: { findMany: mocks.battles },
         userCard: { count: mocks.count, deleteMany: mocks.remove },
-        user: { update: mocks.update },
+        user: { update: mocks.update, findUnique: mocks.owner },
       }),
   },
 }));
@@ -25,6 +26,7 @@ beforeEach(() => {
   mocks.count.mockResolvedValue(3);
   mocks.remove.mockResolvedValue({ count: 3 });
   mocks.update.mockResolvedValue({ coins: 103 });
+  mocks.owner.mockResolvedValue({ showcaseCards: [] });
 });
 describe('common-card discard', () => {
   it('quotes every eligible copy without deleting anything', async () => {
@@ -79,5 +81,11 @@ describe('common-card discard', () => {
       discarded: 0,
       coinsCredited: 0,
     });
+  });
+
+  it('never discards a copy pinned to the profile showcase', async () => {
+    mocks.owner.mockResolvedValue({ showcaseCards: ['pinned', '', 'also-pinned'] });
+    await previewCommonDiscard('player');
+    expect(mocks.count.mock.calls[0]![0].where.id).toEqual({ notIn: ['pinned', 'also-pinned'] });
   });
 });

@@ -5,6 +5,8 @@ const m = vi.hoisted(() => ({
   inventory: vi.fn(),
   wishlist: vi.fn(),
 }));
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/social', () => ({ contactAllowed: vi.fn(async () => true) }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn(async () => 'viewer') }));
 vi.mock('@/lib/server/profile-access', () => ({ canViewProfile: m.access }));
 vi.mock('@/lib/server/profile', () => ({ getPlayerProfile: m.profile }));
