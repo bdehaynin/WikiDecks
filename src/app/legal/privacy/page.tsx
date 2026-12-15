@@ -16,9 +16,12 @@ export default function PrivacyPage() {
     <LegalPage title="Privacy Policy" current="/legal/privacy">
       <Section title="1. Who is responsible">
         <p>
-          The controller of your personal data is {sellerField(SELLER.legalName)},{' '}
-          {sellerField(SELLER.address)}. For any question about your data, write to{' '}
-          <Mail address={SELLER.contactEmail} />.
+          {sellerField(SELLER.legalName)}, {sellerField(SELLER.address)}, is responsible for your
+          personal information. Our privacy officer, {sellerField(SELLER.privacyOfficer)}, answers
+          for how we handle it. For any question about your data, write to{' '}
+          <Mail address={SELLER.contactEmail} />. We handle personal information under British
+          Columbia’s Personal Information Protection Act and, for players in the European Union or
+          the United Kingdom, the GDPR.
         </p>
       </Section>
 
@@ -79,9 +82,10 @@ export default function PrivacyPage() {
           ]}
         />
         <p>
-          Some of these providers are in the United States. Transfers rely on the EU-US Data
-          Privacy Framework or the European Commission’s standard contractual clauses. We never sell
-          your data.
+          Some of these providers are in the United States, so your data may be stored and
+          processed outside Canada and may be accessible to authorities there under local law. For
+          players in the European Union, transfers rely on the EU-US Data Privacy Framework or the
+          European Commission’s standard contractual clauses. We never sell your data.
         </p>
       </Section>
 
@@ -110,12 +114,22 @@ export default function PrivacyPage() {
         <p>
           You can ask to see, correct, export or erase your data, to restrict or object to its use,
           and withdraw any consent at any time. Write to <Mail address={SELLER.contactEmail} />; we
-          answer within one month. You can also complain to your data protection authority (in
-          France, the CNIL).
+          answer within 30 days.
         </p>
       </Section>
 
-      <Section title="7. Changes">
+      <Section title="7. Complaints">
+        <p>
+          If you are unhappy with how we handled your personal information, write to our privacy
+          officer at <Mail address={SELLER.contactEmail} /> and say what happened. We look into
+          every complaint, tell you what we found and what we will do, and correct our practices if
+          we got something wrong. If you are not satisfied with our answer, you can complain to the
+          Office of the Information and Privacy Commissioner for British Columbia (oipc.bc.ca), or,
+          in the European Union or the United Kingdom, to your data protection authority.
+        </p>
+      </Section>
+
+      <Section title="8. Changes">
         <p>
           If we change this policy, we update the date at the top of this page.
         </p>
