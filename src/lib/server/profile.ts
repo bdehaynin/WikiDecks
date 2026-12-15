@@ -27,7 +27,11 @@ export interface PlayerProfile {
     profileTitle: string | null;
     avatar: string | null;
     avatarCard: AvatarCardView | null;
+    /** Game-run account (house merchant, starter-guild guides), not a player. */
+    isHouse: boolean;
   };
+  /** What a game-run account does, shown on its profile; null for players. */
+  houseNote: string | null;
   joinedAt: string;
   lastSeenAt: string | null;
   public: boolean;
@@ -58,6 +62,8 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       showcaseCards: true,
       showcaseTheme: true,
       showcaseThemes: true,
+      isHouse: true,
+      bio: true,
       _count: { select: { collection: true, duelsWon: true } },
     },
   });
@@ -144,7 +150,9 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
         profileTitle: user.profileTitle,
         avatar: user.avatar,
         avatarCard: toAvatarCardView(user),
+        isHouse: user.isHouse === true,
       },
+      houseNote: user.isHouse === true ? (user.bio ?? null) : null,
       stats: {
         cards: user._count.collection,
         duelsPlayed,

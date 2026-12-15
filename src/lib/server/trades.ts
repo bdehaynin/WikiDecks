@@ -107,9 +107,10 @@ async function createTradeInTx(
 
   const receiver = await tx.user.findUnique({
     where: { id: input.receiverId },
-    select: { id: true },
+    select: { id: true, isHouse: true },
   });
-  if (!receiver) return { kind: 'receiver_not_found' } as const;
+  // Game-run accounts do not trade: only players can be trade partners.
+  if (!receiver || receiver.isHouse === true) return { kind: 'receiver_not_found' } as const;
 
   // Coin stakes are quoted now, re-checked at acceptance: a proposal with
   // uncovered sender coins never stores.

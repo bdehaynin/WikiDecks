@@ -98,7 +98,7 @@ export async function GET(request: Request) {
       },
       include: {
         userCard: { include: { card: true } },
-        seller: { select: { id: true, username: true } },
+        seller: { select: { id: true, username: true, isHouse: true } },
         highestBidder: { select: { id: true, username: true } },
         _count: { select: { bids: true } },
       },
