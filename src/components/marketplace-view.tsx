@@ -1572,7 +1572,7 @@ function AuctionPage({
         </div>
       </div>
 
-      <AuctionBidHistory auctionId={auction.id} />
+      <AuctionBidHistory auctionId={auction.id} refreshKey={auction.currentBid} />
 
       {isPro ? (
         <PriceHistoryBlock

@@ -1030,7 +1030,14 @@ export function CardDetailsModal({
  * Bid rows are the escrow audit trail, so the table reads them directly:
  * username left, English timestamp middle, amount right.
  */
-export function AuctionBidHistory({ auctionId }: { auctionId: string }) {
+export function AuctionBidHistory({
+  auctionId,
+  refreshKey,
+}: {
+  auctionId: string;
+  /** Changes whenever the listing's price moves, so a new bid shows up at once. */
+  refreshKey?: number;
+}) {
   const [bids, setBids] = useState<AuctionBidView[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -1049,7 +1056,7 @@ export function AuctionBidHistory({ auctionId }: { auctionId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [auctionId]);
+  }, [auctionId, refreshKey]);
 
   return (
     <section aria-label="Bid history" className="border-t border-surface-border pt-3">
