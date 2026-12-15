@@ -244,8 +244,27 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     void refresh();
   }, [refresh]);
 
+  // Countdowns under an hour show seconds, so they must tick every second;
+  // longer ones only show minutes and can refresh on the slow tick.
+  const hasSecondsCountdown = useRef(false);
+  hasSecondsCountdown.current = [
+    ...auctions,
+    ...myListings,
+    ...(bids?.active ?? []),
+  ].some((item) => {
+    const left = new Date(item.expiresAt).getTime() - now;
+    return left > 0 && left < 60 * 60_000;
+  });
+
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), COUNTDOWN_TICK_MS);
+    let last = Date.now();
+    const timer = setInterval(() => {
+      const current = Date.now();
+      if (hasSecondsCountdown.current || current - last >= COUNTDOWN_TICK_MS) {
+        last = current;
+        setNow(current);
+      }
+    }, 1000);
     return () => clearInterval(timer);
   }, []);
 
