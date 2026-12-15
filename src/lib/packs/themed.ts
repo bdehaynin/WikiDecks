@@ -5,7 +5,8 @@
  *
  * Membership is derived from a versioned Wikipedia category graph lookup.
  * `categories` are the family roots shown for explanation; pack opening
- * queries the precomputed `themedPackKeys` card memberships.
+ * draws each card only from its primary pack (`primaryThemedPackKey`), so a
+ * card tied between several themes lands in one of them.
  */
 
 import { rarityRank, type RarityTier } from '../scoring';

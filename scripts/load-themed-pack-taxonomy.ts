@@ -219,6 +219,12 @@ async function main() {
       `INSERT INTO themed_pack_source_counts (version, "snapshotId", "packSlug", rarity, "articleCount") VALUES ${countTuples.join(',')}`,
       countValues,
     );
+    // Each pack draws only the articles whose primary pack it is.
+    const primary = await client.query<{ written: string }>(
+      'SELECT rebuild_themed_pack_primary_ranks($1, $2) AS written',
+      [version, snapshotId],
+    );
+    log(`Built ${Number(primary.rows[0]?.written ?? 0).toLocaleString()} primary themed ranks`);
 
     await client.query(
       `INSERT INTO themed_pack_taxonomy_state ("id", "activeVersion") VALUES (1, $1) ` +

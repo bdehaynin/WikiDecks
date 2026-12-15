@@ -29,7 +29,10 @@ vi.mock('@/lib/server/catalogue-maintenance', () => ({
   ensureCatalogueDerivedData: mocks.repairCatalogue,
 }));
 vi.mock('@/lib/server/catalogue-source-index', () => ({
-  getThemedSourceIndexCounts: mocks.themedCounts,
+  getThemedSourcePool: async (slug: string) => ({
+    scope: 'primary',
+    counts: await mocks.themedCounts(slug),
+  }),
   sampleThemedSourceIndexArticle: mocks.sampleThemedArticle,
 }));
 /** Test switches for the resolver stand-in below. */
@@ -128,7 +131,7 @@ describe('POST /api/packs/open-themed', () => {
     expect(mocks.query).not.toHaveBeenCalled();
   });
 
-  it('uses indexed themed memberships and returns only a seeded bounded sample', async () => {
+  it('uses indexed primary themes and returns only a seeded bounded sample', async () => {
     const response = await POST(post({ theme: 'science-technology' }));
     const body = await response.json();
 
@@ -138,7 +141,8 @@ describe('POST /api/packs/open-themed', () => {
 
     const template = mocks.query.mock.calls[0]?.[0] as TemplateStringsArray;
     const sql = template.join('?');
-    expect(sql).toContain('"themedPackKeys" @>');
+    expect(sql).toContain('card."primaryThemedPackKey" = ?');
+    expect(sql).not.toContain('"themedPackKeys"');
     expect(sql).toContain('ORDER BY md5(card."id" || ?), card."id"');
     expect(sql).not.toContain('SELECT * FROM "cards"');
     expect(mocks.query.mock.calls[0]).toContain('science-technology');
