@@ -237,7 +237,7 @@ export function GuildHubDashboard({
               key={t}
               onClick={() => selectTab(t)}
               aria-current={tab === t ? 'page' : undefined}
-              className={tab === t ? 'btn-primary' : 'btn-ghost'}
+              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap`}
             >
               {t === 'members'
                 ? `Members (${guild.memberCount})`
@@ -267,7 +267,7 @@ export function GuildHubDashboard({
                 Resets in {Math.floor(reset / 86_400_000)}d {Math.floor(reset / 3_600_000) % 24}h
               </span>
             </div>
-            <table className="w-full text-left text-sm text-slate-300">
+            <table className="w-full text-left text-sm text-ink-body">
               <thead>
                 <tr>
                   <th>Activity</th>
