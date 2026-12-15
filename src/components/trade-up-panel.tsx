@@ -80,6 +80,8 @@ export function TradeUpPanel({
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
   const [tier, setTier] = useState<RarityTier>('COMMON');
   const [result, setResult] = useState<TradeUpResult | null>(null);
+  // Tier the last single craft consumed; the picker may move on afterwards.
+  const [resultTier, setResultTier] = useState<RarityTier>('COMMON');
   const [bulkResult, setBulkResult] = useState<TradeUpBulkResult | null>(null);
   const [isCrafting, setIsCrafting] = useState(false);
   const [isBulking, setIsBulking] = useState(false);
@@ -181,14 +183,19 @@ export function TradeUpPanel({
     try {
       const outcome = await tradeUpCraft(inputs.map((card) => card.userCardId));
       setResult(outcome);
+      setResultTier(tier);
       notify(
         outcome.inheritedTag
           ? `Crafted ${outcome.reward.displayTitle} from the ${outcome.inheritedTag} collection.`
           : `Crafted ${outcome.reward.displayTitle}.`,
         'success',
       );
+      // Refresh the picker so counts and inputs drop the consumed copies.
+      await loadPanel();
       onCrafted();
     } catch (cause) {
+      // The copies on screen may be stale (crafted elsewhere); reload them.
+      void loadPanel();
       const message =
         cause instanceof ApiError && cause.status === 409
           ? errorMessage(cause, 'Those copies cannot be crafted right now.')
@@ -399,7 +406,7 @@ export function TradeUpPanel({
       {result ? (
         <div className="space-y-2">
           <p role="status" className="text-center text-sm text-ink-secondary">
-            You traded {result.consumedCount} {RARITY_LABELS[tier]} card
+            You traded {result.consumedCount} {RARITY_LABELS[resultTier]} card
             {result.consumedCount === 1 ? '' : 's'} for 1 {result.reward.rarityLabel} card:{' '}
             <span className="font-semibold text-ink">{result.reward.displayTitle}</span>{' '}
             <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
