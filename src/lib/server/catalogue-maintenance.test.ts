@@ -121,6 +121,15 @@ describe('ensureCatalogueDerivedData', () => {
     expect(executed.join('\n')).toContain('SELECT DISTINCT btrim(raw_category)');
   });
 
+  it('ignores cards without categories when probing for missing keys', async () => {
+    healthyCounts();
+    await ensureCatalogueDerivedData();
+    expect(mockedCards).toHaveBeenCalledWith({
+      where: { categoryKeys: { isEmpty: true }, NOT: { categories: { isEmpty: true } } },
+    });
+    expect(mockedTransaction).not.toHaveBeenCalled();
+  });
+
   it('never throws, even with the database down', async () => {
     mockedSlots.mockRejectedValue(new Error('connection refused'));
     await expect(ensureCatalogueDerivedData()).resolves.toBeUndefined();

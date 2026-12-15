@@ -332,7 +332,12 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
       await Promise.all([
         prisma.packDrawSlot.count(),
         prisma.card.count(),
-        prisma.card.count({ where: { categoryKeys: { isEmpty: true } } }),
+        // Only cards that have categories can gain keys: an article with no
+        // categories keeps `[]` after a rewrite, so counting it would rerun the
+        // full-table repair on every pack opening.
+        prisma.card.count({
+          where: { categoryKeys: { isEmpty: true }, NOT: { categories: { isEmpty: true } } },
+        }),
         prisma.categorySetStat.count(),
         prisma.$queryRaw<Array<{ tgname: string }>>`
           SELECT tgname FROM pg_trigger
@@ -396,8 +401,13 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
           WHERE counter."rarity" = counts."rarity"
         `;
       }
-      if (needsKeys || needsMemberships) {
+      if (needsMemberships) {
         await tx.$executeRaw`UPDATE "cards" SET "categories" = "categories"`;
+      } else if (needsKeys) {
+        await tx.$executeRaw`
+          UPDATE "cards" SET "categories" = "categories"
+          WHERE "categoryKeys" = '{}' AND cardinality("categories") > 0
+        `;
       }
       if (needsStats) {
         await tx.$executeRaw`TRUNCATE TABLE category_set_stats`;
