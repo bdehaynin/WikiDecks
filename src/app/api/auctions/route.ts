@@ -48,8 +48,9 @@ const LIST_LIMIT = 60;
 const BOARD_FETCH_LIMIT = 100;
 
 export async function GET(request: Request) {
-  // Players run by the game do their daily round (create, list, guild seats)
-  // after the response, at most once a day; a no-op unless BOTS_ENABLED=1.
+  // Players run by the game do their round (daily coins and guild seats, and
+  // every few minutes some listings and bids) after the response; a no-op
+  // unless BOTS_ENABLED=1.
   scheduleBotTick();
   const { searchParams } = new URL(request.url);
   const callerId = await getCurrentUserId().catch(() => null);
@@ -109,7 +110,12 @@ export async function GET(request: Request) {
       // Fetch wide, then filter + sort in JS: both the effective-price range
       // and ordering have no Prisma equivalent (standing bid with reserve
       // fallback). See lib/market. Boards past the fetch window sort
-      // approximately - fine at game scale.
+      // approximately - fine at game scale. Players' lots come first in the
+      // window, so the many lots of players run by the game never push a
+      // player's lot out of it; past sales take the latest.
+      orderBy: pastSales
+        ? [{ updatedAt: 'desc' }]
+        : [{ seller: { isBot: 'asc' } }, { expiresAt: 'asc' }],
       take: BOARD_FETCH_LIMIT,
     });
 

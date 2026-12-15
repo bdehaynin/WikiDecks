@@ -19,7 +19,19 @@ export function nextUsernameChangeAt(changedAt: Date | string | null | undefined
   return Number.isFinite(time) ? new Date(time + USERNAME_CHANGE_COOLDOWN_MS) : null;
 }
 
+/**
+ * Names ending in "PNJ" (French for NPC, however it is spelt or punctuated)
+ * are kept for players run by the game, so a label on a name always means
+ * the game runs that account.
+ */
+export const BOT_NAME_LABEL = 'PNJ';
+
+export function hasBotLabel(username: string): boolean {
+  return username.toLowerCase().replace(/[_-]/g, '').endsWith(BOT_NAME_LABEL.toLowerCase());
+}
+
 export function usernameBlocked(username: string, extra = ''): boolean {
+  if (hasBotLabel(username)) return true;
   const normalized = username.toLowerCase().replace(/[_-]/g, '');
   // Reserve identities that impersonate account/security staff; deployments can add terms.
   return [
