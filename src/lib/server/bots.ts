@@ -22,14 +22,15 @@ import {
   BOT_LISTINGS_PER_RUN,
   BOT_MAX_LISTINGS,
   BOT_ROSTER,
-  BOT_STARTER_CARDS,
   BOT_STARTER_GUILD_SEATS,
   botAnswer,
   botAttackCard,
   botBidAmount,
+  botCardValue,
   botEmail,
   botListingHours,
   botListingPrices,
+  botStarterCards,
   botsEnabledFlag,
   utcDayKey,
 } from '@/lib/bots';
@@ -149,9 +150,12 @@ async function createMissingBots(now: Date, limit: number): Promise<number> {
   });
   const avoid = held.map((row) => row.cardId);
   const size = await catalogueSize();
+  // Each bot's starter set, drawn now so the picks below cover the batch.
+  const starters = missing.map(() => botStarterCards(Math.random));
   const pool: Partial<Record<RarityTier, string[]>> = {};
   for (const tier of RARITY_TIERS) {
-    const cards = await pickCards(tier, (BOT_STARTER_CARDS[tier] ?? 0) * missing.length, avoid, size);
+    const need = starters.reduce((sum, starter) => sum + (starter[tier] ?? 0), 0);
+    const cards = await pickCards(tier, need, avoid, size);
     pool[tier] = cards;
     avoid.push(...cards);
   }
@@ -160,7 +164,7 @@ async function createMissingBots(now: Date, limit: number): Promise<number> {
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('bot-roster', 0))`;
       let created = 0;
-      for (const username of missing) {
+      for (const [index, username] of missing.entries()) {
         const nameHolder = await tx.user.findFirst({
           where: { username: { equals: username, mode: 'insensitive' } },
           select: { id: true },
@@ -183,7 +187,7 @@ async function createMissingBots(now: Date, limit: number): Promise<number> {
         let avatarCardId: string | null = null;
         // Highest tier first, so the profile photo is the best card.
         for (const tier of [...RARITY_TIERS].reverse()) {
-          const cards = (pool[tier] ?? []).splice(0, BOT_STARTER_CARDS[tier] ?? 0);
+          const cards = (pool[tier] ?? []).splice(0, starters[index]?.[tier] ?? 0);
           if (cards.length === 0) continue;
           avatarCardId ??= cards[0]!;
           await tx.userCard.createMany({
@@ -308,14 +312,23 @@ export async function runBotActivity(now: Date = new Date()): Promise<BotActivit
 
 /**
  * Bids by bots on other bots' lots. Only lots no player has bid on, only up
- * to the fair price, and the check is repeated inside the bid's own
+ * to the card's value, and the check is repeated inside the bid's own
  * transaction (`placeBid`'s `botOnly`), so a player's bid always stops bots.
  */
 async function placeBotBids(now: Date): Promise<number> {
   const lots = await prisma.$queryRaw<
-    Array<{ id: string; sellerId: string; highestBidderId: string | null; startingBid: number; currentBid: number; rarity: string }>
+    Array<{
+      id: string;
+      sellerId: string;
+      highestBidderId: string | null;
+      startingBid: number;
+      currentBid: number;
+      rarity: string;
+      cardId: string;
+    }>
   >`
-    SELECT a.id, a."sellerId", a."highestBidderId", a."startingBid", a."currentBid", c.rarity::text AS rarity
+    SELECT a.id, a."sellerId", a."highestBidderId", a."startingBid", a."currentBid",
+      c.rarity::text AS rarity, c.id AS "cardId"
     FROM auctions a
     JOIN users s ON s.id = a."sellerId" AND s."isBot"
     JOIN user_cards uc ON uc.id = a."userCardId"
@@ -329,7 +342,8 @@ async function placeBotBids(now: Date): Promise<number> {
   `;
   let placed = 0;
   for (const lot of lots) {
-    const amount = botBidAmount(lot.rarity as RarityTier, minNextBid(lot), Math.random);
+    const value = botCardValue(lot.rarity as RarityTier, lot.cardId);
+    const amount = botBidAmount(value, minNextBid(lot), Math.random);
     if (amount === null) continue;
     const skip = [lot.sellerId, lot.highestBidderId ?? lot.sellerId];
     const [bidder] = await prisma.$queryRaw<Array<{ id: string }>>`
@@ -448,14 +462,13 @@ async function listBotCards(now: Date, botIds: readonly string[], perBot: number
     const fielded = await botCopiesInBattle(botId);
     const copies = await prisma.userCard.findMany({
       where: { userId: botId, inAuction: false, isFavorite: false },
-      select: { id: true, card: { select: { rarity: true } } },
+      select: { id: true, card: { select: { id: true, rarity: true } } },
     });
-    // Commons are worth too little to list; better cards first, in random order.
-    const pool = copies
-      .filter((copy) => !fielded.has(copy.id) && copy.card.rarity !== 'COMMON')
-      .sort(() => Math.random() - 0.5);
+    // Any rarity, in random order, so the market shows every tier.
+    const pool = copies.filter((copy) => !fielded.has(copy.id)).sort(() => Math.random() - 0.5);
     for (const copy of pool.slice(0, wanted)) {
-      const prices = botListingPrices(copy.card.rarity as RarityTier);
+      const value = botCardValue(copy.card.rarity as RarityTier, copy.card.id);
+      const prices = botListingPrices(value, Math.random);
       const auction = await prisma.$transaction(async (tx) => {
         const flagged = await tx.userCard.updateMany({
           where: { id: copy.id, userId: botId, inAuction: false },
