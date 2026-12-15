@@ -466,9 +466,9 @@ export async function settleDueAuctions(
       if (result.outcome === 'sold' && pushPublicKey()) {
         const listing = await prisma.auction.findUnique({
           where: { id },
-          select: { sellerId: true },
+          select: { sellerId: true, seller: { select: { isHouse: true } } },
         });
-        if (listing)
+        if (listing && listing.seller?.isHouse !== true)
           await sendWebPush(listing.sellerId, {
             title: 'Your card sold',
             body: `${result.price} WikiCoins were added to your balance.`,
@@ -506,9 +506,11 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
         expiresAt: true,
         userCardId: true,
         userCard: { select: { cardId: true } },
+        seller: { select: { isHouse: true } },
       },
     });
     if (!auction) return null;
+    const houseLot = auction.seller?.isHouse === true;
 
     const outcome = settleOutcome({
       auction,
@@ -535,10 +537,16 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
         data: { status: 'EXPIRED' },
       });
       if (stamped.count === 0) return null;
-      await tx.userCard.update({
-        where: { id: auction.userCardId },
-        data: { inAuction: false },
-      });
+      if (houseLot) {
+        // An unsold house lot was minted for the listing: remove it (with
+        // its bid-less listing) so the merchant never builds a collection.
+        await tx.userCard.delete({ where: { id: auction.userCardId } });
+      } else {
+        await tx.userCard.update({
+          where: { id: auction.userCardId },
+          data: { inAuction: false },
+        });
+      }
       return { auctionId, outcome: 'expired', price: null, winnerId: null };
     }
 
@@ -563,21 +571,25 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
       where: { id: auction.userCardId },
       data: { userId: outcome.winnerId, inAuction: false },
     });
-    await tx.user.update({
-      where: { id: auction.sellerId },
-      data: { coins: { increment: outcome.price } },
-    });
-    await recordGuildActivity(
-      tx,
-      auction.sellerId,
-      `auction:${auction.id}`,
-      'AUCTION',
-      outcome.price,
-      now,
-    );
-    await tx.marketSale.create({
-      data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
-    });
+    if (!houseLot) {
+      // House lots: the winner's coins leave the game, score nothing, and
+      // stay out of the market price history (player-to-player sales only).
+      await tx.user.update({
+        where: { id: auction.sellerId },
+        data: { coins: { increment: outcome.price } },
+      });
+      await recordGuildActivity(
+        tx,
+        auction.sellerId,
+        `auction:${auction.id}`,
+        'AUCTION',
+        outcome.price,
+        now,
+      );
+      await tx.marketSale.create({
+        data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
+      });
+    }
 
     // Rival pending trades pinning the copy can never complete now that it
     // moved - cancel them eagerly, the same as the buyout path does, rather
@@ -673,6 +685,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           expiresAt: true,
           userCardId: true,
           userCard: { select: { cardId: true } },
+          seller: { select: { isHouse: true } },
         },
       });
       if (!auction) return { kind: 'not_found' } as const;
@@ -726,20 +739,22 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
         where: { id: auction.userCardId },
         data: { userId: buyerId, inAuction: false },
       });
-      await tx.user.update({
-        where: { id: auction.sellerId },
-        data: { coins: { increment: sellerReceives } },
-      });
-      await recordGuildActivity(
-        tx,
-        auction.sellerId,
-        `auction:${auction.id}`,
-        'AUCTION',
-        sellerReceives,
-      );
-      await tx.marketSale.create({
-        data: { cardId: auction.userCard.cardId, price, soldAt: new Date() },
-      });
+      if (auction.seller?.isHouse !== true) {
+        await tx.user.update({
+          where: { id: auction.sellerId },
+          data: { coins: { increment: sellerReceives } },
+        });
+        await recordGuildActivity(
+          tx,
+          auction.sellerId,
+          `auction:${auction.id}`,
+          'AUCTION',
+          sellerReceives,
+        );
+        await tx.marketSale.create({
+          data: { cardId: auction.userCard.cardId, price, soldAt: new Date() },
+        });
+      }
 
       // Rival pending trades pinning the copy can never complete now that it
       // moved - cancel them eagerly rather than letting them dangle.

@@ -35,7 +35,7 @@ vi.mock('@/lib/prisma', () => {
       update: vi.fn(),
     },
     user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
-    userCard: { update: vi.fn(), findUnique: vi.fn() },
+    userCard: { update: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
     bid: { create: vi.fn() },
     trade: { updateMany: vi.fn() },
     marketSale: { create: vi.fn() },
@@ -255,7 +255,11 @@ const tx = prisma as unknown as {
     update: ReturnType<typeof vi.fn>;
     findUnique: ReturnType<typeof vi.fn>;
   };
-  userCard: { update: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> };
+  userCard: {
+    update: ReturnType<typeof vi.fn>;
+    findUnique: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
+  };
   bid: { create: ReturnType<typeof vi.fn> };
   marketSale: { create: ReturnType<typeof vi.fn> };
 };
@@ -537,6 +541,40 @@ describe('settleOneAuction race guard', () => {
     const second = await settleDueAuctions(new Date());
     expect(second.settled).toHaveLength(0);
     expect(tx.userCard.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('burns the coins of a won house lot and keeps it out of the price history', async () => {
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue({
+      ...dueAuction(),
+      sellerId: 'house_merchant',
+      seller: { isHouse: true },
+    });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    const { settled } = await settleDueAuctions(new Date());
+    expect(settled[0]).toMatchObject({ outcome: 'sold', winnerId: 'u-winner', price: 150 });
+    expect(tx.userCard.update).toHaveBeenCalledWith({
+      where: { id: 'copy-1' },
+      data: { userId: 'u-winner', inAuction: false },
+    });
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.marketSale.create).not.toHaveBeenCalled();
+  });
+
+  it('removes an unsold house lot instead of returning it to the merchant', async () => {
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue({
+      ...dueAuction(),
+      currentBid: 0,
+      highestBidderId: null,
+      sellerId: 'house_merchant',
+      seller: { isHouse: true },
+    });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    const { settled } = await settleDueAuctions(new Date());
+    expect(settled[0]).toMatchObject({ outcome: 'expired' });
+    expect(tx.userCard.delete).toHaveBeenCalledWith({ where: { id: 'copy-1' } });
+    expect(tx.userCard.update).not.toHaveBeenCalled();
   });
 
   // Regression: a copy sold through ordinary expiry settlement left any
