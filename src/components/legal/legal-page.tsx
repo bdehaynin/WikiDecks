@@ -7,7 +7,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { LEGAL_LAST_UPDATED } from '@/lib/legal';
+import { LEGAL_LAST_UPDATED, legalDetailsComplete } from '@/lib/legal';
 
 const LINKS = [
   { href: '/legal/terms', label: 'Terms of Use and Sale' },
@@ -43,6 +43,18 @@ export function LegalPage({
         <h1 className="text-2xl font-bold tracking-tight text-ink">{title}</h1>
         <p className="text-xs text-slate-500">Last updated: {LEGAL_LAST_UPDATED}</p>
       </header>
+      {legalDetailsComplete() ? null : (
+        <aside
+          role="note"
+          className="panel space-y-1 border-l-4 border-blue-400 p-4 text-sm leading-relaxed text-ink-body"
+        >
+          <p className="font-semibold text-ink">WikiDecks is a free personal project for now.</p>
+          <p>
+            Real-money purchases are not open. The publisher details marked [To be completed]
+            will be filled in before any sale opens, and these pages will be updated then.
+          </p>
+        </aside>
+      )}
       <div className="panel space-y-6 p-5 text-sm leading-relaxed text-ink-body sm:p-6">
         {children}
       </div>
