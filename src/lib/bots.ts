@@ -15,8 +15,10 @@
  *   about the fair price because of bots.
  * - Labelled: every bot name ends in "_PNJ" (French for NPC), and players
  *   cannot take a name with that ending (`lib/username.ts`).
- * - Fair sellers. Bots list cards from their own collection at the fair
- *   price table below, a little under it to open.
+ * - Fair sellers. Bots list cards of every rarity from their own collection
+ *   around each card's own value (`botCardValue`), which spreads within a
+ *   range for its rarity, a little under it to open. A few bots
+ *   start with an Ultra Rare or a Legendary, so the market shows every tier.
  * - Out of every ranking: the Hall of Fame, guild boards and weekly boards
  *   (`guildScoringDisabled`), the battle ladder (bot battles are unrated),
  *   monthly rewards, and the market price history (`MarketSale`).
@@ -80,6 +82,24 @@ export const BOT_STARTER_CARDS: Readonly<Partial<Record<RarityTier, number>>> = 
 };
 
 /**
+ * Chance that a new bot also gets one card of these top tiers, so the
+ * market now and then shows an Ultra Rare or a Legendary.
+ */
+export const BOT_TOP_CARD_CHANCES: Readonly<Partial<Record<RarityTier, number>>> = {
+  ULTRA_RARE: 0.2,
+  LEGENDARY: 0.04,
+};
+
+/** One new bot's starter collection: the fixed set plus any lucky top card. */
+export function botStarterCards(random: () => number): Partial<Record<RarityTier, number>> {
+  const cards: Partial<Record<RarityTier, number>> = { ...BOT_STARTER_CARDS };
+  for (const [tier, chance] of Object.entries(BOT_TOP_CARD_CHANCES) as Array<[RarityTier, number]>) {
+    if (random() < chance) cards[tier] = (cards[tier] ?? 0) + 1;
+  }
+  return cards;
+}
+
+/**
  * Fair price per rarity, in WikiCoins. Matches the merchant's opening table
  * (`lib/house.ts`) for the tiers both use.
  */
@@ -94,6 +114,33 @@ export const BOT_FAIR_PRICES: Readonly<Record<RarityTier, number>> = {
 
 export function botFairPrice(tier: RarityTier): number {
   return BOT_FAIR_PRICES[tier];
+}
+
+/**
+ * A card's own value spreads from this share to that share of its tier's
+ * fair price, so two cards of one rarity rarely sell for the same price.
+ */
+export const BOT_VALUE_MIN_SHARE = 0.6;
+export const BOT_VALUE_MAX_SHARE = 1.5;
+
+/** A stable number in [0, 1) for a text (FNV-1a), the same on every run. */
+function unitHash(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash / 0x1_0000_0000;
+}
+
+/**
+ * The value bots give one card: a fixed point in its tier's range, so the
+ * same card keeps about the same price from one listing to the next. Bots
+ * never bid above it.
+ */
+export function botCardValue(tier: RarityTier, cardId: string): number {
+  const share = BOT_VALUE_MIN_SHARE + (BOT_VALUE_MAX_SHARE - BOT_VALUE_MIN_SHARE) * unitHash(cardId);
+  return Math.max(1, Math.round(botFairPrice(tier) * share));
 }
 
 /** A bot buys a lot only if its reserve is at most this many fair prices. */
@@ -131,13 +178,13 @@ export const BOT_BIDS_PER_RUN = 10;
 
 /**
  * A bot's bid on another bot's lot, or null when it passes: the lowest
- * accepted bid plus a small random step, never above the fair price.
+ * accepted bid plus a small random step, never above the card's value
+ * (`botCardValue`).
  */
-export function botBidAmount(tier: RarityTier, minimum: number, random: () => number): number | null {
-  const fair = botFairPrice(tier);
-  if (!Number.isInteger(minimum) || minimum < 1 || minimum > fair) return null;
-  const step = Math.floor(random() * Math.max(1, Math.round(fair * 0.05)));
-  return Math.min(fair, minimum + step);
+export function botBidAmount(value: number, minimum: number, random: () => number): number | null {
+  if (!Number.isInteger(minimum) || minimum < 1 || minimum > value) return null;
+  const step = Math.floor(random() * Math.max(1, Math.round(value * 0.05)));
+  return Math.min(value, minimum + step);
 }
 
 /** Share of quiz answers a bot gets right when it defends. */
@@ -168,13 +215,18 @@ export function botLastCallPrice(input: {
   return price;
 }
 
-/** Opening and buyout prices of a bot's own listing. */
-export function botListingPrices(tier: RarityTier): { startingBid: number; buyoutPrice: number } {
-  const fair = botFairPrice(tier);
-  return {
-    startingBid: Math.max(1, Math.round(fair * 0.8)),
-    buyoutPrice: Math.max(2, Math.round(fair * 1.25)),
-  };
+/**
+ * Opening and buyout prices of a bot's own listing, around the card's value:
+ * it opens at 75 to 95% of it and buys out at 115 to 140%, drawn anew for
+ * each listing.
+ */
+export function botListingPrices(
+  value: number,
+  random: () => number,
+): { startingBid: number; buyoutPrice: number } {
+  const startingBid = Math.max(1, Math.round(value * (0.75 + 0.2 * random())));
+  const buyoutPrice = Math.max(startingBid + 1, Math.round(value * (1.15 + 0.25 * random())));
+  return { startingBid, buyoutPrice };
 }
 
 /** Coin change the daily routine applies to one bot (positive mints). */
