@@ -10,6 +10,7 @@ import { useToast } from '@/components/toast-provider';
 import type { BattleCard } from '@/lib/wiki-battle';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
+import { RARITY_LABELS } from '@/lib/scoring';
 
 export function useBattleResource<T>(
   read: () => Promise<T>,
@@ -115,7 +116,7 @@ export function BattleCardFace({
       <div className="space-y-1 p-3">
         <p className="truncate font-semibold text-ink">{card.title}</p>
         <p className="text-[10px] uppercase tracking-widest text-slate-400">
-          {card.rarity.replaceAll('_', ' ')}
+          {RARITY_LABELS[card.rarity] ?? card.rarity}
         </p>
         <div className="flex justify-between font-mono text-xs">
           <span className="text-red-300">{card.atk.toLocaleString()} ATK</span>
