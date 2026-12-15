@@ -2334,9 +2334,14 @@ export function getMyProfile(): Promise<{ profile: PlayerProfileView }> {
   return request<{ profile: PlayerProfileView }>('/api/profile');
 }
 
+/** The viewer's tie to another player; null when signed out or on their own profile. */
+export type ProfileRelationship = 'friends' | 'pending_outgoing' | 'pending_incoming' | 'none';
+
 /** Another player's public showcase. */
-export function getPublicProfile(userId: string): Promise<{ profile: PlayerProfileView }> {
-  return request<{ profile: PlayerProfileView }>(
+export function getPublicProfile(
+  userId: string,
+): Promise<{ profile: PlayerProfileView; relationship?: ProfileRelationship | null }> {
+  return request<{ profile: PlayerProfileView; relationship?: ProfileRelationship | null }>(
     `/api/users/profile?userId=${encodeURIComponent(userId)}`,
   );
 }

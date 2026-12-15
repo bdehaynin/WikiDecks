@@ -35,6 +35,7 @@ import {
   setProfileVisibility,
   updateShowcase,
   type PlayerProfileView,
+  type ProfileRelationship,
 } from '@/lib/api-client';
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -46,6 +47,7 @@ import { HouseBadge } from './house-badge';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
+import { ProfileActions } from './profile-actions';
 import { ProfileShowcaseComponent } from './profile-showcase';
 import { OwnedCardPicker } from './owned-card-picker';
 import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
@@ -89,6 +91,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const { setCoins } = usePlayer();
 
   const isSelf = !userId || userId === session?.user?.id;
+  const [relationship, setRelationship] = useState<ProfileRelationship | null>(null);
 
   useEffect(() => {
     if (!visibilityFeedback) return;
@@ -99,8 +102,13 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const result = userId ? await getPublicProfile(userId) : await getMyProfile();
-      setProfile(result.profile);
+      if (userId) {
+        const result = await getPublicProfile(userId);
+        setProfile(result.profile);
+        setRelationship(result.relationship ?? null);
+      } else {
+        setProfile((await getMyProfile()).profile);
+      }
     } catch (cause) {
       setError(errorMessage(cause, 'Could not load the profile.'));
     } finally {
@@ -387,6 +395,15 @@ export function ProfileView({ userId }: { userId: string | null }) {
           </div>
         ) : null}
       </div>
+
+      {!isSelf && userId && relationship && !profile.user.isHouse ? (
+        <ProfileActions
+          userId={userId}
+          username={profile.user.username}
+          relationship={relationship}
+          onRelationshipChange={setRelationship}
+        />
+      ) : null}
 
       {/* --------------------------------------------- Showcase / collection */}
       {!isSelf && userId ? (
