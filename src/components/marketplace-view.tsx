@@ -741,9 +741,9 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
   const hasBids = auction.currentBid > 0;
   return (
     <div className="space-y-1.5 px-1 text-xs">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
             {hasBids ? 'Current bid' : 'Starting at'}
           </p>
           <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums text-emerald-300">
@@ -752,7 +752,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <p className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
             <Timer className="h-3 w-3" aria-hidden />
             Time left
           </p>
@@ -790,9 +790,9 @@ function EndedMeta({
 }) {
   return (
     <div className="space-y-1.5 px-1 text-xs">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
             {sold ? soldLabel : 'Not sold'}
           </p>
           <p
@@ -806,7 +806,7 @@ function EndedMeta({
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <p className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
             <Timer className="h-3 w-3" aria-hidden />
             Duration
           </p>
@@ -1000,9 +1000,9 @@ function LiveBidsSection({
                 onSelect={() => onOpenBid(bid)}
               />
               <div className="space-y-1.5 px-1 text-xs">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                   <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       Current bid
                     </p>
                     <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums text-emerald-300">
@@ -1011,7 +1011,7 @@ function LiveBidsSection({
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <p className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       <Timer className="h-3 w-3" aria-hidden />
                       Time left
                     </p>
