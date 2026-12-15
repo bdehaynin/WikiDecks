@@ -45,9 +45,7 @@ export async function areFriends(selfId: string, otherId: string): Promise<boole
 
 export type ContactKind = 'message' | 'challenge';
 
-export type ContactCheck =
-  | { ok: true }
-  | { ok: false; status: 403 | 404; message: string };
+export type ContactCheck = { ok: true } | { ok: false; status: 403 | 404; message: string };
 
 type Db = Prisma.TransactionClient | typeof prisma;
 

@@ -70,9 +70,10 @@ export function ThemedPacksPanel({
   const [isBuying, setIsBuying] = useState(false);
   const handledOpenRequest = useRef(openRequest ?? 0);
 
-  const [rotation, setRotation] = useState<{ themes: RotatingThemeInfo[]; pityPacks: number } | null>(
-    null,
-  );
+  const [rotation, setRotation] = useState<{
+    themes: RotatingThemeInfo[];
+    pityPacks: number;
+  } | null>(null);
   const sellsRotating = themes.some((pack) => pack.kind === 'rotating');
   useEffect(() => {
     if (!sellsRotating) return;
@@ -213,12 +214,15 @@ export function ThemedPacksPanel({
               )}
             >
               <span
-                className={cn('text-sm font-semibold', isActive ? 'text-ink' : 'text-ink-secondary')}
+                className={cn(
+                  'text-sm font-semibold',
+                  isActive ? 'text-ink' : 'text-ink-secondary',
+                )}
               >
                 {pack.name}
               </span>
               {spotlight ? (
-                <span className="mt-1 inline-block rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-400/30">
+                <span className="mt-1 inline-block rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 ring-1 ring-inset ring-amber-400/30 dark:text-amber-300">
                   Featured this week
                 </span>
               ) : null}
@@ -278,7 +282,9 @@ export function ThemedPacksPanel({
                 : `Open ${theme.name} (${formatNumber(theme.cost)})`}
             </button>
             {!canAfford && !isBuying ? (
-              <span className="text-xs text-amber-700 dark:text-amber-300">Not enough WikiCoins</span>
+              <span className="text-xs text-amber-700 dark:text-amber-300">
+                Not enough WikiCoins
+              </span>
             ) : null}
           </div>
         )}
@@ -366,7 +372,9 @@ function RotatingThemeDetails({
             {[...RARITY_TIERS].reverse().map((tier) => (
               <li key={tier}>
                 {RARITY_LABELS[tier]}{' '}
-                <span className="font-mono tabular-nums text-ink">{formatRate(details.rates[tier])}</span>
+                <span className="font-mono tabular-nums text-ink">
+                  {formatRate(details.rates[tier])}
+                </span>
               </li>
             ))}
           </ul>

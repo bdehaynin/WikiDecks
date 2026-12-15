@@ -220,7 +220,8 @@ export function GuildHubDashboard({
           {guild.description || 'Collect cards, share with guildmates, and compete each week.'}
         </p>
         <p className="text-xs text-slate-500">
-          {formatCount(guild.memberCount, 'member')} · {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
+          {formatCount(guild.memberCount, 'member')} ·{' '}
+          {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
         {guild.isHouse ? (
           <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-100">

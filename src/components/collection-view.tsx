@@ -643,7 +643,9 @@ export function CollectionView() {
               return (
                 <li key={stack.key} className="relative">
                   {card.lockReason ? (
-                    <p className="mb-1 text-xs text-amber-700 dark:text-amber-300">Locked · {card.lockReason}</p>
+                    <p className="mb-1 text-xs text-amber-700 dark:text-amber-300">
+                      Locked · {card.lockReason}
+                    </p>
                   ) : null}
                   <WikiCard
                     card={card}
@@ -796,7 +798,7 @@ export function CollectionView() {
               </button>
               <button
                 type="button"
-                className="btn-ghost border-red-500/30 text-red-700 dark:text-red-300 hover:bg-red-500/10 hover:text-red-200"
+                className="btn-ghost border-red-500/30 text-red-700 hover:bg-red-500/10 hover:text-red-200 dark:text-red-300"
                 onClick={() => setConfirmBulkDust(true)}
                 disabled={selectedIds.size === 0 || bulkBusy}
               >

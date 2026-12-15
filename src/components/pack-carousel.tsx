@@ -566,7 +566,10 @@ export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
             </h2>
             <p className="mt-2 text-sm text-ink-secondary">
               Open <span className="font-semibold text-ink">{confirmingPack.name}</span> for{' '}
-              <span className="font-semibold text-amber-700 dark:text-amber-300">{formatWikicoins(price)}</span>?
+              <span className="font-semibold text-amber-700 dark:text-amber-300">
+                {formatWikicoins(price)}
+              </span>
+              ?
             </p>
             <p className="mt-2 text-xs text-ink-muted">
               {sessionStatus === 'unauthenticated'

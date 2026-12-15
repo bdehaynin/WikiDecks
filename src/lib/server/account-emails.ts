@@ -40,7 +40,8 @@ export async function sendVerificationEmail(
   const link = `${getAppUrl(requestUrl)}/verify-email?token=${encodeURIComponent(token)}`;
   const hours = Math.round(TOKEN_TTL_MS.VERIFY_EMAIL / 3_600_000);
   const heading = `Confirm your email, ${user.username}`;
-  const body = 'Confirm this address so you can recover your WikiDecks account if you ever lose your password.';
+  const body =
+    'Confirm this address so you can recover your WikiDecks account if you ever lose your password.';
   const footer = `This link works once and expires in ${hours} hours. If you did not create a WikiDecks account, you can ignore this email.`;
   return sendEmail({
     to: user.email,
@@ -58,7 +59,8 @@ export async function sendPasswordResetEmail(
   const link = `${getAppUrl(requestUrl)}/reset-password?token=${encodeURIComponent(token)}`;
   const minutes = Math.round(TOKEN_TTL_MS.RESET_PASSWORD / 60_000);
   const heading = `Reset your password, ${user.username}`;
-  const body = 'Someone asked to reset the password of your WikiDecks account. Choose a new one with the button below.';
+  const body =
+    'Someone asked to reset the password of your WikiDecks account. Choose a new one with the button below.';
   const footer = `This link works once and expires in ${minutes} minutes. If you did not ask for this, ignore this email: your password stays the same.`;
   return sendEmail({
     to: user.email,

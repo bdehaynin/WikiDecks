@@ -477,7 +477,9 @@ export function TradeProposalModal({
                       <p className="mt-2 text-xs tabular-nums text-slate-500">
                         Balance: {coins === null ? '-' : formatWikicoins(coins)}
                         {overBalance ? (
-                          <span className="ml-2 text-red-700 dark:text-red-300">Insufficient balance</span>
+                          <span className="ml-2 text-red-700 dark:text-red-300">
+                            Insufficient balance
+                          </span>
                         ) : null}
                       </p>
                     ) : null}

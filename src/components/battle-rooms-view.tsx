@@ -456,7 +456,10 @@ function RoomBoard({
             </span>
             {view.status === 'LOBBY' ? (
               <span
-                className={cn('text-[11px]', member.ready ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500')}
+                className={cn(
+                  'text-[11px]',
+                  member.ready ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500',
+                )}
               >
                 {member.ready ? 'Ready' : 'Not ready'}
               </span>
@@ -616,7 +619,9 @@ function RoomBoard({
                   {entry.userId === userId ? ' (you)' : ''}
                 </span>
                 <span className="font-mono tabular-nums text-ink-muted">{entry.score} pts</span>
-                <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">+{entry.payout ?? 0}</span>
+                <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                  +{entry.payout ?? 0}
+                </span>
               </li>
             ))}
           </ol>

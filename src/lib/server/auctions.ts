@@ -556,10 +556,7 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
   }
 }
 
-async function settleOneAuctionTx(
-  auctionId: string,
-  now: Date,
-): Promise<SettledAuction | null> {
+async function settleOneAuctionTx(auctionId: string, now: Date): Promise<SettledAuction | null> {
   return auctionTransaction(async (tx): Promise<SettledAuction | null> => {
     const auction = await tx.auction.findUnique({
       where: { id: auctionId },

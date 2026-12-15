@@ -181,7 +181,9 @@ function ThemeOption({
           : 'border-surface-border bg-surface-sunken hover:border-slate-500',
       )}
     >
-      <span className={cn(active ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500')}>{icon}</span>
+      <span className={cn(active ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500')}>
+        {icon}
+      </span>
       <span>
         <span className="block text-sm font-medium text-ink">{label}</span>
         <span className="block text-[11px] text-slate-500">{hint}</span>

@@ -58,7 +58,9 @@ export async function issueAuthToken(
   // Opportunistic cleanup of long-dead rows; never blocks the caller.
   if (Math.random() < 0.05) {
     void prisma.authToken
-      .deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) } } })
+      .deleteMany({
+        where: { expiresAt: { lt: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) } },
+      })
       .catch(() => undefined);
   }
   return token;
@@ -77,7 +79,15 @@ export async function consumeAuthToken(
   const tokenHash = hashToken(token);
   const row = await prisma.authToken.findUnique({
     where: { tokenHash },
-    select: { id: true, userId: true, email: true, purpose: true, usedAt: true, expiresAt: true, user: { select: { email: true } } },
+    select: {
+      id: true,
+      userId: true,
+      email: true,
+      purpose: true,
+      usedAt: true,
+      expiresAt: true,
+      user: { select: { email: true } },
+    },
   });
   if (!row || row.purpose !== purpose || row.usedAt || row.expiresAt <= now) return null;
   if (row.user.email !== row.email) return null;

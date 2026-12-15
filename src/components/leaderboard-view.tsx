@@ -194,7 +194,7 @@ function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: 
       {lastWeek ? (
         <p
           role="status"
-          className="rounded-lg bg-emerald-400/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-400/30"
+          className="rounded-lg bg-emerald-400/10 px-3 py-2 text-xs text-emerald-700 ring-1 ring-inset ring-emerald-400/30 dark:text-emerald-300"
         >
           Last week you finished #{formatNumber(lastWeek.rank)} with {formatNumber(lastWeek.score)}{' '}
           points

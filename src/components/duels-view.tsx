@@ -375,7 +375,10 @@ function SetupStage(props: {
               <>
                 {' '}
                 ·{' '}
-                <Link href="/pro" className="text-amber-700 dark:text-amber-300 underline underline-offset-2">
+                <Link
+                  href="/pro"
+                  className="text-amber-700 underline underline-offset-2 dark:text-amber-300"
+                >
                   PRO gets 20
                 </Link>
               </>
@@ -612,7 +615,7 @@ function VersusStage({
           <li key={index} className="panel space-y-3 p-4">
             <h2 className="flex items-center justify-between text-sm font-semibold text-ink">
               <span>Round {index + 1}</span>
-              <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300 ring-1 ring-inset ring-violet-500/40">
+              <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-inset ring-violet-500/40 dark:text-violet-300">
                 {round.questionCount} question{round.questionCount === 1 ? '' : 's'} ·{' '}
                 {round.challenger.rarityLabel}
               </span>
@@ -1014,21 +1017,21 @@ function HistoryList({ history }: { history: DuelHistoryEntry[] }) {
 function OutcomeBadge({ entry }: { entry: DuelHistoryEntry }) {
   if (entry.status !== 'COMPLETED') {
     return (
-      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/40">
+      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 ring-1 ring-inset ring-amber-500/40 dark:text-amber-300">
         Pending
       </span>
     );
   }
   if (entry.winner === 'challenger') {
     return (
-      <span className="rounded-full bg-green-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-green-700 dark:text-green-300 ring-1 ring-inset ring-green-500/40">
+      <span className="rounded-full bg-green-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-green-700 ring-1 ring-inset ring-green-500/40 dark:text-green-300">
         Won
       </span>
     );
   }
   if (entry.winner === 'opponent') {
     return (
-      <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-700 dark:text-red-300 ring-1 ring-inset ring-red-500/40">
+      <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-700 ring-1 ring-inset ring-red-500/40 dark:text-red-300">
         Lost
       </span>
     );

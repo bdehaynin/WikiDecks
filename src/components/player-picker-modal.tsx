@@ -184,7 +184,9 @@ export function PlayerPickerModal({
                           friend.online ? 'bg-emerald-400' : 'bg-slate-600',
                         )}
                       />
-                      <span className="shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-300">Trade →</span>
+                      <span className="shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        Trade →
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -238,7 +240,9 @@ function SearchResults({
                 {player.cards} card{player.cards === 1 ? '' : 's'}
               </span>
             </span>
-            <span className="shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-300">Trade →</span>
+            <span className="shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+              Trade →
+            </span>
           </button>
         </li>
       ))}
