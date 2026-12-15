@@ -129,7 +129,15 @@ export async function persistProfile(
    * Image file categories already fetched for this profile (bulk imports look them up for a
    * whole batch in one request). Omitted: looked up here, one request per card.
    */
-  prefetched: { fileCategories?: readonly string[] } = {},
+  prefetched: {
+    fileCategories?: readonly string[];
+    /**
+     * Warm the in-process battle quiz cache (default true). A bulk import running in its own
+     * short-lived process passes false: the cache dies with the process, and the worker's
+     * restricted database role cannot read trivia, so warming only cost a failing query.
+     */
+    warmQuiz?: boolean;
+  } = {},
 ) {
   const description = profile.description.trim();
   const articleLead = profile.extract.trim().replace(/\s+/g, ' ');
@@ -209,6 +217,8 @@ export async function persistProfile(
       defAt: new Date(),
     },
   });
+
+  if (prefetched.warmQuiz === false) return created;
 
   // Warm the battle quiz so the minted card is immediately playable: the
   // quiz derives from the stored article data every other card uses.

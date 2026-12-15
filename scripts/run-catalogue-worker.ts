@@ -19,11 +19,23 @@ async function main() {
     .max(350)
     .parse(arg('minutes') ?? '55');
   const started = Date.now();
-  const result = await runScheduledCatalogueEnrichment({
-    execution: 'external-worker',
-    maxArticles,
-    budgetMs: minutes * 60000,
-  });
+  const run = () =>
+    runScheduledCatalogueEnrichment({
+      execution: 'external-worker',
+      maxArticles,
+      budgetMs: minutes * 60000 - (Date.now() - started),
+    });
+  let result = await run();
+  // The previous run paused the import (an upstream error, at most an hour). When this run was
+  // started to carry on, wait out the pause once instead of ending with nothing done.
+  if (result.status === 'backoff' && result.attempted === 0 && result.retryAt) {
+    const waitMs = Date.parse(result.retryAt) - Date.now() + 5000;
+    if (waitMs > 0 && waitMs <= 3600000 && Date.now() + waitMs < started + (minutes - 15) * 60000) {
+      process.stdout.write(`Import paused until ${result.retryAt}; waiting.\n`);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      result = await run();
+    }
+  }
   const elapsedSeconds = Math.round((Date.now() - started) / 1000);
   const stored = result.newRows + result.updatedRows;
   const cardsPerHour = elapsedSeconds > 0 ? Math.round((stored / elapsedSeconds) * 3600) : 0;
@@ -45,6 +57,14 @@ async function main() {
   ].filter(Boolean);
   if (process.env.GITHUB_STEP_SUMMARY)
     await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n\n') + '\n');
+  // The workflow starts the next run straight away while there is more to import: a run that
+  // used its whole time, or one that stopped early after storing cards (the next run waits out
+  // the pause). A run that stored nothing, hit the daily or storage ceiling, or finished the
+  // catalogue does not, so the chain can never spin without making progress.
+  if (process.env.GITHUB_OUTPUT) {
+    const more = stored > 0 && (result.status === 'budget' || result.status === 'backoff');
+    await appendFile(process.env.GITHUB_OUTPUT, `continue=${more ? 'true' : 'false'}\n`);
+  }
   if (result.status === 'not-ready' || result.status === 'busy')
     throw new Error(`Worker could not start: ${result.status}.`);
   // A run that stores nothing must not look green: that is how a month-long stall went unseen.
