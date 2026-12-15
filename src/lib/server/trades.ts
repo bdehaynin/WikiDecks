@@ -40,6 +40,7 @@ export type CreateTradeResult =
   | { kind: 'self_trade' }
   | { kind: 'not_owned'; userCardId: string; side: TradeSide }
   | { kind: 'locked'; userCardId: string }
+  | { kind: 'favorite'; userCardId: string; side: TradeSide }
   | { kind: 'insufficient_funds'; side: TradeSide };
 
 /** Thrown inside a trade transaction when a guarded debit finds no funds. */
@@ -123,7 +124,7 @@ async function createTradeInTx(
 
   const copies = await tx.userCard.findMany({
     where: { id: { in: [...input.senderCardIds, ...input.receiverCardIds] } },
-    select: { id: true, userId: true, cardId: true, inAuction: true },
+    select: { id: true, userId: true, cardId: true, inAuction: true, isFavorite: true },
   });
   const byId = new Map(copies.map((copy) => [copy.id, copy]));
 
@@ -137,6 +138,15 @@ async function createTradeInTx(
     if (!copy || copy.userId !== owner) {
       const side: TradeSide = input.senderCardIds.includes(id) ? 'SENDER' : 'RECEIVER';
       return { kind: 'not_owned', userCardId: id, side } as const;
+    }
+  }
+
+  // Acceptance only moves copies that are not favourited, so a proposal
+  // holding a favourite could never be accepted. Refuse it up front.
+  for (const { id } of ownership) {
+    if (byId.get(id)?.isFavorite) {
+      const side: TradeSide = input.senderCardIds.includes(id) ? 'SENDER' : 'RECEIVER';
+      return { kind: 'favorite', userCardId: id, side } as const;
     }
   }
 

@@ -212,7 +212,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   </>
                 )}
                 <p className="text-xs text-slate-500">
-                  {other.deck.length
+                  {other.deckReady || other.deck.length
                     ? 'Your opponent is ready.'
                     : 'Your opponent is choosing their deck.'}
                 </p>

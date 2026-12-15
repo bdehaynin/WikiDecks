@@ -95,11 +95,17 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
   const copyPlan = planPackCopies(userId, opening.cards, opening.variants);
   timer.mark('draw');
   const result = await prisma.$transaction(async (tx) => {
-    // Optimistic concurrency: only spend when the counter is exactly what
-    // the reconciliation above read. A concurrent open wins the race and
-    // this update lands on zero rows instead of double-spending.
+    // Optimistic concurrency: only spend when the counter AND the refill
+    // stamp are exactly what the reconciliation above read. Matching the
+    // counter alone is not enough: when a refill tick lands, a concurrent
+    // open can write back the same count (old + 1 - 1) with a new stamp,
+    // and the second update would still match and hand out a free pack.
     const spent = await tx.user.updateMany({
-      where: { id: userId, freeBoosters: holder.freeBoosters },
+      where: {
+        id: userId,
+        freeBoosters: holder.freeBoosters,
+        lastPackRefillAt: holder.lastPackRefillAt,
+      },
       data: {
         freeBoosters: reconciled.available - 1,
         lastPackRefillAt: reconciled.lastRefillAt,

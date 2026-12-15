@@ -348,16 +348,17 @@ export async function claimAllAchievements(userId: string): Promise<ClaimAllResu
         update: { name: def.name, description: def.description },
         select: { id: true },
       });
-      try {
-        await tx.userAchievement.create({ data: { userId, achievementId: row.id } });
-        claimed.push(def.code);
-        totalWB += def.rewardWB;
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('Unique constraint')) {
-          continue;
-        }
-        throw error;
-      }
+      // A concurrent claim may already hold this row. Skipping duplicates in
+      // SQL keeps the transaction alive: catching a unique-constraint error
+      // instead leaves Postgres in an aborted transaction, so the next
+      // statement failed and "Claim all" returned a 500.
+      const created = await tx.userAchievement.createMany({
+        data: [{ userId, achievementId: row.id }],
+        skipDuplicates: true,
+      });
+      if (created.count === 0) continue;
+      claimed.push(def.code);
+      totalWB += def.rewardWB;
     }
     const updated = await tx.user.update({
       where: { id: userId },

@@ -17,6 +17,7 @@ import { useSession } from 'next-auth/react';
 import { Loader2, LogIn, MessageCircle, Send, UserRound } from 'lucide-react';
 
 import {
+  ApiError,
   errorMessage,
   getPublicProfile,
   getThread,
@@ -42,12 +43,18 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   const [activeId, setActiveId] = useState<string | null>(initialWith);
   const [activeName, setActiveName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // One toast per outage, not one per poll tick.
+  const failingRef = useRef(false);
 
   const loadThreads = useCallback(async () => {
     try {
       setThreads((await listThreads()).threads);
+      failingRef.current = false;
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load conversations.'));
+      if (!failingRef.current) {
+        failingRef.current = true;
+        notify(errorMessage(cause, 'Could not load conversations.'));
+      }
     } finally {
       setIsLoading(false);
     }
@@ -202,13 +209,20 @@ function Conversation({
   const [messages, setMessages] = useState<DirectMessageView[]>([]);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
+  // Set when the server refuses the conversation (no longer friends): the
+  // panel says why instead of showing an empty thread with a dead composer.
+  const [closedReason, setClosedReason] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
       setMessages((await getThread(userId)).messages);
-    } catch {
-      // A failed poll keeps the last messages; the next tick retries.
+      setClosedReason(null);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) {
+        setClosedReason(cause.message);
+      }
+      // Any other failed poll keeps the last messages; the next tick retries.
     }
   }, [userId]);
 
@@ -277,6 +291,11 @@ function Conversation({
         <div ref={bottomRef} />
       </div>
 
+      {closedReason ? (
+        <p className="mb-2 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-slate-400 ring-1 ring-surface-border">
+          {closedReason}
+        </p>
+      ) : null}
       <form onSubmit={send} className="flex gap-2">
         <input
           type="text"
@@ -289,7 +308,7 @@ function Conversation({
         />
         <button
           type="submit"
-          disabled={isSending || !draft.trim()}
+          disabled={isSending || !draft.trim() || closedReason !== null}
           className="btn-primary"
           aria-label="Send message"
         >

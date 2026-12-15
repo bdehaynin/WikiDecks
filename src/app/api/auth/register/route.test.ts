@@ -99,6 +99,34 @@ describe('POST /api/auth/register', () => {
     expect(res.status).toBe(201);
   });
 
+  it('refuses reserved staff names before any database work', async () => {
+    const res = await POST(post({ ...signupBody(), username: 'Admin' }));
+    expect(res.status).toBe(400);
+    expect(mockedFind).not.toHaveBeenCalled();
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it('checks taken usernames without regard to case', async () => {
+    mockedFind.mockResolvedValue(null as never);
+    mockedCreate.mockResolvedValue({
+      id: 'u-3',
+      username: 'AdaLovelace',
+      email: 'ada@example.com',
+      coins: 0,
+    } as never);
+    await POST(post(signupBody()));
+    expect(mockedFind).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { email: 'ada@example.com' },
+            { username: { equals: 'AdaLovelace', mode: 'insensitive' } },
+          ],
+        },
+      }),
+    );
+  });
+
   it('reports a taken email as a conflict without creating', async () => {
     mockedFind.mockResolvedValue({ email: 'ada@example.com', username: 'Other' } as never);
     const res = await POST(post(signupBody()));

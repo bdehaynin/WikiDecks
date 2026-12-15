@@ -3,7 +3,8 @@
  * middleware.test.ts
  * ---------------------------------------------------------------------------
  * Access-control contract: signed-out visitors only reach the landing and
- * auth pages (everything else bounces to `/`); signed-in visitors never
+ * auth pages (everything else bounces to the landing sign-in, keeping
+ * the target as callbackUrl); signed-in visitors never
  * see the landing/auth pages (they go to `/pack`).
  */
 
@@ -50,10 +51,19 @@ describe('middleware, signed out', () => {
     '/achievements',
     '/pro',
     '/shop',
-  ])('redirects %s to the landing page', async (path) => {
+  ])('redirects %s to the landing sign-in, keeping the target', async (path) => {
     const response = await middleware(request(path));
     expect(response.status).toBe(307);
-    expect(locationOf(response)).toBe('http://localhost/');
+    const location = new URL(locationOf(response));
+    expect(location.pathname).toBe('/');
+    expect(location.searchParams.get('auth')).toBe('login');
+    expect(location.searchParams.get('callbackUrl')).toBe(path);
+  });
+
+  it('keeps the query string of a shared link', async () => {
+    const response = await middleware(request('/profile/alice?tab=decks'));
+    const location = new URL(locationOf(response));
+    expect(location.searchParams.get('callbackUrl')).toBe('/profile/alice?tab=decks');
   });
 
   it.each([

@@ -304,9 +304,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
                 type="button"
                 role="switch"
                 aria-checked={profile.public !== false}
-                aria-label={
-                  profile.public === false ? 'Make profile public' : 'Make profile private'
-                }
+                aria-label="Public profile"
                 disabled={isSavingPrivacy}
                 onClick={async () => {
                   const nextPublic = profile.public === false;

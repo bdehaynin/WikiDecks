@@ -76,6 +76,14 @@ export async function POST(request: Request) {
           code: 'LOCKED_IN_AUCTION',
           userCardId: result.userCardId,
         });
+      case 'favorite':
+        return fail(
+          result.side === 'SENDER'
+            ? 'One of your offered cards is a favourite. Unfavourite it to trade it.'
+            : 'One of the requested cards is not available for trade.',
+          409,
+          { code: 'CARD_FAVORITED', userCardId: result.userCardId },
+        );
       case 'insufficient_funds':
         return fail('You cannot cover the WikiCoin stake on your side.', 409, {
           code: 'INSUFFICIENT_FUNDS',

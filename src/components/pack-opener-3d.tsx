@@ -151,8 +151,10 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
 
     const rect = host.getBoundingClientRect();
     engine.resize(rect.width, rect.height);
+    // Resize whichever engine is live: a re-skin (below) replaces the
+    // engine, and the original one is disposed by then.
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) engine.resize(entry.contentRect.width, entry.contentRect.height);
+      if (entry) engineRef.current?.resize(entry.contentRect.width, entry.contentRect.height);
     });
     observer.observe(host);
     engine.start();
@@ -160,7 +162,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     return () => {
       observer.disconnect();
       cancelAnimationFrame(tearAnimationFrame.current);
-      engine.dispose();
+      engineRef.current?.dispose();
       engineRef.current = null;
     };
     // frontSrc/backSrc/etc intentionally re-create the engine on change —
@@ -180,18 +182,27 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
     if (!host || !canvas || !old) return;
     cancelAnimationFrame(tearAnimationFrame.current);
     old.dispose();
-    const engine = new PackEngine(canvas, {
-      frontSrc,
-      backSrc,
-      crinkleSrc,
-      aspect,
-      cardCount,
-      holo,
-      frontOnly,
-      onReady: () => callbacks.current.onReady?.(),
-      onFail: (error) => callbacks.current.onFail?.(error),
-      onTornComplete: () => callbacks.current.onOpened?.(),
-    });
+    engineRef.current = null;
+    let engine: PackEngine;
+    try {
+      engine = new PackEngine(canvas, {
+        frontSrc,
+        backSrc,
+        crinkleSrc,
+        aspect,
+        cardCount,
+        holo,
+        frontOnly,
+        onReady: () => callbacks.current.onReady?.(),
+        onFail: (error) => callbacks.current.onFail?.(error),
+        onTornComplete: () => callbacks.current.onOpened?.(),
+      });
+    } catch (error) {
+      // Same contract as the first mount: a lost WebGL context must reach
+      // the caller's fallback instead of crashing the page.
+      callbacks.current.onFail?.(error);
+      return;
+    }
     engineRef.current = engine;
     const rect = host.getBoundingClientRect();
     engine.resize(rect.width, rect.height);

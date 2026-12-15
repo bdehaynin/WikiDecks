@@ -598,7 +598,10 @@ export async function battleAction(
       const wins = state.players.map(
         (p) => past.filter((row) => (row.state as unknown as BattleState).winnerId === p.id).length,
       );
-      const publicState = publicBattle(state);
+      const publicState = publicBattle(
+        state,
+        status === 'deck_selection' ? { hideOpponentDecksFor: viewerId } : {},
+      );
       await applyContentPreferences(
         tx,
         viewerId,

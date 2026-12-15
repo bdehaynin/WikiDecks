@@ -135,19 +135,34 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
 
 /** The Standard Booster uses its real validated art instead of a procedural cover. */
 function StandardBoosterCover() {
+  // Without WebGL (old devices, blocked GPU, lost context) the 3D engine
+  // fails and the cover used to stay blank. Fall back to the same front art
+  // as a flat image so the Standard Booster is always visible.
+  const [flat, setFlat] = useState(false);
   return (
     <div
       aria-hidden
       className="relative isolate aspect-[.64] max-h-[17.1875rem] min-h-0 w-auto max-w-44 flex-1 overflow-hidden"
     >
-      <PackOpener3D
-        frontSrc="/img/packs/standard-iridescent-front.png"
-        backSrc="/img/packs/standard-iridescent-back.png"
-        cardCount={5}
-        interactive={false}
-        holo={0.6}
-        className="h-full w-full"
-      />
+      {flat ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src="/img/packs/standard-iridescent-front.png"
+          alt=""
+          className="h-full w-full object-contain"
+          draggable={false}
+        />
+      ) : (
+        <PackOpener3D
+          frontSrc="/img/packs/standard-iridescent-front.png"
+          backSrc="/img/packs/standard-iridescent-back.png"
+          cardCount={5}
+          interactive={false}
+          holo={0.6}
+          className="h-full w-full"
+          onFail={() => setFlat(true)}
+        />
+      )}
     </div>
   );
 }

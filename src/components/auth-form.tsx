@@ -39,8 +39,20 @@ interface AuthFormProps {
  * off-site after sign-in.
  */
 export function safeCallbackUrl(raw: string | null | undefined): string {
-  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')) return raw;
-  return '/pack';
+  if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//')) return '/pack';
+  // Browsers read a backslash as a slash, so `/\evil.com` would leave the
+  // site; control characters can hide the same trick. Reject both, then
+  // resolve the path and keep it only if it stays on this origin.
+  // eslint-disable-next-line no-control-regex
+  if (/[\\\u0000-\u001f]/.test(raw)) return '/pack';
+  try {
+    const base = 'https://wiki-decks.invalid';
+    const resolved = new URL(raw, base);
+    if (resolved.origin !== base) return '/pack';
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return '/pack';
+  }
 }
 
 export function AuthForm({ mode, onModeChange }: AuthFormProps) {
