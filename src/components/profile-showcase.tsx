@@ -64,11 +64,11 @@ export function ProfileShowcaseComponent({
   return (
     <section className="panel overflow-hidden p-0" aria-label="Card showcase">
       <div
-        className={cn('space-y-5 bg-gradient-to-br p-4', theme.frameClass)}
+        className={cn('space-y-5 bg-zinc-950 bg-gradient-to-br p-4', theme.frameClass)}
         style={showcaseFrameStyle(theme)}
       >
         <div className="flex items-center justify-between gap-3">
-          <h3 className="font-semibold text-ink">Card showcase</h3>
+          <h3 className="font-semibold text-white">Card showcase</h3>
         </div>
         <p className="bg-surface-raised/90 w-fit max-w-full rounded-lg px-3 py-2 text-xs text-ink-body ring-1 ring-inset ring-surface-border">
           Stats and printing are saved when a card is pinned. One four-card gallery per 5,000
@@ -109,7 +109,7 @@ export function ProfileShowcaseComponent({
                 </form>
               ) : (
                 <>
-                  <h4 className="font-medium text-ink">{gallery.name}</h4>
+                  <h4 className="font-medium text-white">{gallery.name}</h4>
                   {isSelf && onRename ? (
                     <button
                       className="btn-ghost"
@@ -168,7 +168,7 @@ export function ProfileShowcaseComponent({
                           <span>Choose a card</span>
                         </button>
                       ) : (
-                        <div className="flex aspect-[5/7] items-center justify-center rounded-2xl border border-dashed border-white/10 text-sm text-slate-500">
+                        <div className="flex aspect-[5/7] items-center justify-center rounded-2xl border border-dashed border-white/20 text-sm text-slate-400">
                           Empty slot
                         </div>
                       )}
