@@ -304,7 +304,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       ))}
                     </div>
                     <UnratedNote result={view.rating} attacks={view.history.length} />
-                    <p className="text-xs text-slate-500">{view.history.length} turns played</p>
+                    <p className="text-xs text-slate-500">
+                      {formatCount(view.history.length, 'turn')} played
+                    </p>
                     <Link className="btn-primary" href="/battle">
                       New battle
                     </Link>
