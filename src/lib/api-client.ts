@@ -17,6 +17,7 @@ import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
+import type { BattleLadder } from '@/lib/server/battle-ladder';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1800,10 +1801,56 @@ export interface LeaderboardResponse {
   guilds: LeaderboardGuild[];
   /** Null when the weekly board could not be loaded. */
   weekly: WeeklyPlayerBoard | null;
+  /** Ranked Wiki Battle ladder for the current season; null when unavailable. */
+  ladder: BattleLadder | null;
 }
 
 export function getLeaderboard(): Promise<LeaderboardResponse> {
   return request<LeaderboardResponse>('/api/leaderboard');
+}
+
+// ---------------------------------------------------------------------------
+// Saved battle decks
+// ---------------------------------------------------------------------------
+
+export interface SavedDeckCard {
+  userCardId: string;
+  id: string;
+  displayTitle: string;
+  imageUrl: string | null;
+  rarity: RarityTier;
+  atk: number;
+  def: number;
+  /** Why the copy cannot battle right now, or null when it can. */
+  unavailable: string | null;
+}
+
+export interface SavedDeck {
+  id: string;
+  name: string;
+  cards: SavedDeckCard[];
+  /** Copies no longer in the collection. */
+  missing: number;
+  updatedAt: string;
+}
+
+export function listBattleDecks(): Promise<{ decks: SavedDeck[]; limit: number }> {
+  return request('/api/battles/decks');
+}
+
+export function saveBattleDeck(
+  name: string,
+  userCardIds: string[],
+): Promise<{ deck: { id: string; name: string } }> {
+  return request('/api/battles/decks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, userCardIds }),
+  });
+}
+
+export function deleteBattleDeck(id: string): Promise<{ deleted: string }> {
+  return request(`/api/battles/decks?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 // ---------------------------------------------------------------------------

@@ -931,9 +931,26 @@ recent sales — PRO only (`401` signed out, `403` FREE tier).
 
 ### `GET /api/leaderboard`
 
-Public top-20 players and top-20 guilds. Score = collection power plus a
-bounty per duel won, summed across members for guilds. Candidates are the top
-200 collectors merged with the top 200 duelists, then scored and sliced.
+Public. `players` is the all-time Hall of Fame (collection power plus a bounty
+per duel won, ranked in one SQL query and reused for a minute), `guilds` the
+guild board, `weekly` the weekly players board with the signed-in viewer's
+standing, and `ladder` this month's ranked Wiki Battle ladder (top 50 by
+rating, the viewer's own row, and last month's top three). `weekly` and
+`ladder` are `null` when they fail to load; the other boards still return.
+
+Ranked ladder rules (`src/lib/battle-rating.ts`): every finished Wiki Battle
+with at least one attack is rated with Elo (K 40 for a player's first ten
+battles of the season, then 24). Seasons are UTC calendar months; a player's
+first battle of a season starts them at last season's rating pulled halfway
+back to 1,000. The same two players count up to three times per season. The
+result is stored on the battle (`wiki_battles.rating`) and rows live in
+`battle_ratings`.
+
+### `GET /card/<id>`
+
+Public share page for one card, with a generated 1200×630 Open Graph image at
+`/card/<id>/opengraph-image` so links unfurl as the card. The middleware lets
+exactly these two paths through for signed-out visitors.
 
 ### `POST /api/guilds/create`
 

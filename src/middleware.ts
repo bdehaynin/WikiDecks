@@ -26,6 +26,11 @@ export const SIGNED_IN_ENTRY = '/pack';
 /** Pages a signed-out visitor may open. Everything else needs a session. */
 export const PUBLIC_PAGES = new Set(['/', '/login', '/register']);
 
+/** `/card/<id>` and its generated preview image. */
+export function isSharedCardPath(pathname: string): boolean {
+  return /^\/card\/[A-Za-z0-9]+(\/opengraph-image[^/]*)?$/.test(pathname);
+}
+
 function normalise(pathname: string): string {
   if (pathname.length > 1 && pathname.endsWith('/')) return pathname.slice(0, -1);
   return pathname;
@@ -44,6 +49,8 @@ export async function middleware(request: NextRequest) {
 
   // The catalog is a public marketing surface; it is also available while signed in.
   if (PUBLIC_PAGES.has(pathname) || pathname === '/catalog') return NextResponse.next();
+  // Shared card pages and their preview images must open for anyone with the link.
+  if (isSharedCardPath(pathname)) return NextResponse.next();
   return NextResponse.redirect(new URL('/', request.url));
 }
 

@@ -11,6 +11,8 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { ModalShell } from '@/components/modal-shell';
 import { BattleGate, LoadingBattle } from '@/components/wiki-battle-shared';
 import { useToast } from '@/components/toast-provider';
+import { LadderStandingLine } from '@/components/battle-ladder';
+import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
 
 export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const { status, data: session } = useSession();
@@ -161,6 +163,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               midnight UTC
             </p>
           ) : null}
+          {hub?.ladder ? <LadderStandingLine standing={hub.ladder} /> : null}
         </div>
         {error ? (
           <p role="alert" className="text-red-300">
@@ -225,6 +228,11 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 The winner earns 50 WikiCoins; the loser earns 10. A player who forfeits earns
                 nothing, and a forfeit before the first attack pays no one. Unfinished challenges
                 expire after 24 hours with no reward.
+              </li>
+              <li>
+                Finished battles also count on the monthly ranked ladder: beating a higher-rated
+                player gains more rating. The same two players count up to {RATED_GAMES_PER_PAIR}{' '}
+                times a month, and a battle forfeited before the first attack is unrated.
               </li>
               <li>
                 Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.

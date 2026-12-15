@@ -12,6 +12,7 @@ import { battleAction, challengeFriend, createParty, partyAction } from '@/lib/s
 import { prisma } from '@/lib/prisma';
 import { loadTriviaQuizzes, markTriviaSeen } from '@/lib/server/trivia';
 import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
+import { applyBattleRating } from '@/lib/server/battle-ladder';
 import type * as TriviaModule from '@/lib/server/trivia';
 import type { BattleQuizQuestion } from '@/lib/battles';
 
@@ -31,6 +32,17 @@ const mockTrivia = (entries: Record<string, BattleQuizQuestion[]>) =>
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/trivia-on-demand', () => ({ requestTriviaFor: vi.fn() }));
+vi.mock('@/lib/server/battle-ladder', () => ({
+  applyBattleRating: vi.fn(async () => ({
+    season: '2026-12',
+    rated: true,
+    changes: [
+      { userId: 'a', before: 1000, after: 980 },
+      { userId: 'b', before: 1000, after: 1020 },
+    ],
+  })),
+  ladderStanding: vi.fn(async () => null),
+}));
 vi.mock('@/lib/server/trivia', async (importOriginal) => ({
   ...(await importOriginal<typeof TriviaModule>()),
   loadTriviaQuizzes: vi.fn(async () => new Map()),
@@ -454,10 +466,19 @@ describe('battle persistence and permissions', () => {
       hpBefore: 1000,
       hpAfter: 900,
     });
-    await battleAction('match', 'a', { action: 'forfeit' });
+    const view = await battleAction('match', 'a', { action: 'forfeit' });
     expect(tx.user.update.mock.calls).toEqual([
       [{ where: { id: 'b' }, select: { id: true }, data: { coins: { increment: 50 } } }],
     ]);
+    // Rated once, inside the completing transaction, and stored on the battle.
+    expect(applyBattleRating).toHaveBeenCalledOnce();
+    expect(vi.mocked(applyBattleRating).mock.calls[0]![1]).toBe('match');
+    expect(battle).toMatchObject({ ratingSeason: '2026-12', rating: { rated: true } });
+    expect(view.rating).toMatchObject({ rated: true });
+    // Reading the finished battle returns the stored result without rating it again.
+    const again = await battleAction('match', 'b', { action: 'read' });
+    expect(applyBattleRating).toHaveBeenCalledOnce();
+    expect(again.rating).toMatchObject({ season: '2026-12', rated: true });
   });
   it('cancels expired matches without paying either player', async () => {
     battle.expiresAt = new Date(0);

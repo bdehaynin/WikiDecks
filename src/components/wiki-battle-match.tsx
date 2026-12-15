@@ -12,7 +12,6 @@ import {
   WIKI_BATTLE_WIN_COINS,
   type BattleView,
 } from '@/lib/wiki-battle';
-import type { CollectionCard } from '@/lib/api-client';
 import {
   BattleCardFace,
   BattleGate,
@@ -22,6 +21,9 @@ import {
 } from '@/components/wiki-battle-shared';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ModalShell } from '@/components/modal-shell';
+import { BattleRecap, FactExplanation } from '@/components/battle-fact';
+import { RatingChange, UnratedNote } from '@/components/battle-ladder';
+import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 
 export function WikiBattleMatch({ id }: { id: string }) {
@@ -37,7 +39,8 @@ export function WikiBattleMatch({ id }: { id: string }) {
     live,
     status === 'authenticated',
   );
-  const [deck, setDeck] = useState<CollectionCard[]>([]);
+  const [deck, setDeck] = useState<DeckCard[]>([]);
+  const [deckNote, setDeckNote] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
   const [forfeit, setForfeit] = useState(false);
   const userId = session?.user?.id ?? '';
@@ -173,6 +176,18 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         </button>
                       ) : null}
                     </div>
+                    {deckNote ? (
+                      <p role="status" className="text-sm text-amber-300">
+                        {deckNote}
+                      </p>
+                    ) : null}
+                    <SavedDecks
+                      deck={deck}
+                      onLoad={(cards, note) => {
+                        setDeck(cards.slice(0, 3));
+                        setDeckNote(note);
+                      }}
+                    />
                     <div className="flex flex-wrap items-center gap-4">
                       <p className="flex-1 text-sm text-slate-300">
                         Starting HP:{' '}
@@ -252,6 +267,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           <p className="mt-1 text-amber-300">
                             +{battleCoins(view, p.id)} WikiCoins
                           </p>
+                          <RatingChange result={view.rating} playerId={p.id} />
                           <p className="mt-2 text-xs text-slate-400">
                             {
                               view.history.filter(
@@ -263,11 +279,15 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         </div>
                       ))}
                     </div>
+                    <UnratedNote result={view.rating} attacks={view.history.length} />
                     <p className="text-xs text-slate-500">{view.history.length} turns played</p>
                     <Link className="btn-primary" href="/battle">
                       New battle
                     </Link>
                   </section>
+                ) : null}
+                {view.status === 'completed' ? (
+                  <BattleRecap history={view.history} players={view.players} />
                 ) : null}
                 {view.status === 'active' && !view.pending ? (
                   <section className="panel space-y-4 p-5">
@@ -365,6 +385,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
             onClose={() => setPicker(false)}
             onSelect={(card) => {
               setDeck((current) => (current.length < 3 ? [...current, card] : current));
+              setDeckNote(null);
               setPicker(false);
             }}
           />
@@ -515,8 +536,12 @@ function DefenseQuiz({
               : 'Incorrect — this answer increases the damage.'}
         </p>
       ) : null}
-      {answered && explanation ? (
-        <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-300">{explanation}</p>
+      {answered && question ? (
+        <FactExplanation
+          card={card}
+          answer={question.options[answered.correctOption] ?? ''}
+          explanation={explanation}
+        />
       ) : null}
       {defending && !open ? (
         <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>

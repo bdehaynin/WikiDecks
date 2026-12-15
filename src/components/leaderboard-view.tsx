@@ -3,12 +3,14 @@
 /**
  * components/leaderboard-view.tsx
  * ---------------------------------------------------------------------------
- * Public rankings. Two tabs:
+ * Public rankings. Three tabs:
  *
  * - "This week": the weekly players board (points for what you did this
  *   week, reset every Monday, with rewards) beside the weekly guild board.
  * - "Hall of Fame": the all-time board (collection power plus duel-win
  *   bounty, never resets).
+ * - "Battle ladder": this month's ranked Wiki Battle ratings (opened
+ *   directly with `/leaderboard#ladder`).
  *
  * No session gate - rankings are readable signed out. When signed in, the
  * caller's own row is highlighted and their standing, projected reward and
@@ -36,9 +38,10 @@ import {
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
+import { BattleLadderBoard } from './battle-ladder';
 import { UserAvatar } from './user-avatar';
 
-type Tab = 'week' | 'fame';
+type Tab = 'week' | 'fame' | 'ladder';
 
 function rankMedal(rank: number): string | null {
   if (rank === 1) return 'text-amber-300';
@@ -80,6 +83,10 @@ export function LeaderboardView() {
   const [error, setError] = useState<string | null>(null);
 
   const selfId = session?.user?.id ?? null;
+
+  useEffect(() => {
+    if (window.location.hash === '#ladder') setTab('ladder');
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,6 +132,7 @@ export function LeaderboardView() {
           [
             ['week', 'This week'],
             ['fame', 'Hall of Fame'],
+            ['ladder', 'Battle ladder'],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -151,8 +159,14 @@ export function LeaderboardView() {
           )}
           <GuildsBoard guilds={board.guilds} />
         </div>
-      ) : (
+      ) : tab === 'fame' ? (
         <HallOfFame players={board.players} selfId={selfId} />
+      ) : board.ladder ? (
+        <BattleLadderBoard ladder={board.ladder} selfId={selfId} />
+      ) : (
+        <section className="panel space-y-3 p-4" aria-label="Wiki Battle ladder">
+          <EmptyBoard label="The battle ladder is unavailable right now. Please try again soon." />
+        </section>
       )}
     </div>
   );

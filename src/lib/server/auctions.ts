@@ -11,6 +11,8 @@
  */
 
 import { recordGuildActivity } from '@/lib/server/guild-activity';
+import { after } from 'next/server';
+
 import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
@@ -89,7 +91,7 @@ export async function createListing(
   // its result becomes an ordinary already-listed/capped response.
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await prisma.$transaction(
+      const result = await prisma.$transaction(
         async (tx) => {
           await lockUserCardRows(tx, [input.userCardId]);
           if (await hasBattleLockedCopy(tx, [input.userCardId])) {
@@ -148,12 +150,77 @@ export async function createListing(
         },
         { isolationLevel: 'Serializable' },
       );
+      if (result.kind === 'ok') scheduleWishlistAlerts(result.auction.id);
+      return result;
     } catch (error) {
       const conflict =
         isTransactionConflict(error) ||
         (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002');
       if (!conflict || attempt >= 2) throw error;
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wishlist alerts
+// ---------------------------------------------------------------------------
+
+/** Most players alerted for one listing; the bell still lists it for everyone. */
+const WISHLIST_ALERT_CAP = 200;
+
+/**
+ * Pushes "a card you want is up for auction" to every player who wishlisted
+ * the listed article with alerts on (`ProfileWishlist.notify`), except the
+ * seller. Returns how many players were alerted. The bell feed shows the
+ * same listings, so a player without push still finds out.
+ */
+export async function notifyWishlisters(auctionId: string): Promise<number> {
+  if (!pushPublicKey()) return 0;
+  const auction = await prisma.auction.findUnique({
+    where: { id: auctionId },
+    select: {
+      sellerId: true,
+      startingBid: true,
+      buyoutPrice: true,
+      status: true,
+      userCard: { select: { cardId: true, card: { select: { displayTitle: true } } } },
+    },
+  });
+  if (!auction || auction.status !== 'ACTIVE') return 0;
+  const wanters = await prisma.profileWishlist.findMany({
+    where: { cardId: auction.userCard.cardId, notify: true, userId: { not: auction.sellerId } },
+    select: { userId: true },
+    take: WISHLIST_ALERT_CAP,
+  });
+  const title = auction.userCard.card.displayTitle;
+  const price = `Bids start at ${auction.startingBid.toLocaleString('en-US')} WikiCoins${
+    auction.buyoutPrice ? `, or buy it now for ${auction.buyoutPrice.toLocaleString('en-US')}` : ''
+  }.`;
+  for (let i = 0; i < wanters.length; i += 20) {
+    await Promise.all(
+      wanters.slice(i, i + 20).map((wanter) =>
+        sendWebPush(wanter.userId, {
+          title: `On your wishlist: ${title} is up for auction`,
+          body: price,
+          url: '/auctions',
+          tag: `wishlist:${auctionId}`,
+        }),
+      ),
+    );
+  }
+  return wanters.length;
+}
+
+function scheduleWishlistAlerts(auctionId: string): void {
+  if (!pushPublicKey()) return;
+  const task = notifyWishlisters(auctionId).catch((error: unknown) => {
+    console.warn('[auctions] wishlist alerts failed', auctionId, error);
+  });
+  try {
+    // Alerts go out after the response: listing never waits on push delivery.
+    after(task);
+  } catch {
+    // Outside a request scope (scripts, unit tests): the promise simply runs.
   }
 }
 

@@ -16,6 +16,7 @@ import {
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { useToast } from '@/components/toast-provider';
 import type { PartyView } from '@/lib/wiki-battle';
+import { FactExplanation } from '@/components/battle-fact';
 
 export function WikiBattleParty({ code }: { code: string }) {
   const { data: session, status } = useSession();
@@ -332,10 +333,12 @@ function PartyQuiz({
           · {view.index + 1 === view.total ? 'Final ranking' : 'Next question'} in {seconds}s
         </p>
       ) : null}
-      {reveal && question.quiz.explanation ? (
-        <p className="rounded-lg bg-surface-sunken p-3 text-sm text-slate-300">
-          {question.quiz.explanation}
-        </p>
+      {reveal && correct !== undefined ? (
+        <FactExplanation
+          card={question.card}
+          answer={question.quiz.options[correct] ?? ''}
+          explanation={question.quiz.explanation}
+        />
       ) : null}
       {reveal ? null : (
         <p role="status" className="text-sm text-slate-400">

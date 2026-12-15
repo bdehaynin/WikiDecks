@@ -13,6 +13,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { getBattleLadder } from '@/lib/server/battle-ladder';
 import { getLeaderboard } from '@/lib/server/guilds';
 import { getWeeklyPlayerBoard } from '@/lib/server/player-weekly';
 
@@ -22,7 +23,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     const viewerId = await getCurrentUserId();
-    const [board, weekly] = await Promise.all([
+    const [board, weekly, ladder] = await Promise.all([
       getLeaderboard(),
       // A failure here must not take the whole page down: the other boards
       // still load and the view shows the weekly board as unavailable.
@@ -30,8 +31,12 @@ export async function GET() {
         console.error('[leaderboard] weekly board failed:', error);
         return null;
       }),
+      getBattleLadder(viewerId).catch((error: unknown) => {
+        console.error('[leaderboard] battle ladder failed:', error);
+        return null;
+      }),
     ]);
-    return NextResponse.json({ ...board, weekly });
+    return NextResponse.json({ ...board, weekly, ladder });
   } catch (error) {
     console.error('[leaderboard] failed:', error);
     return NextResponse.json({ error: 'Could not load the leaderboard.' }, { status: 500 });

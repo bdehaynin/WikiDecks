@@ -36,6 +36,7 @@ import type { CardCollection, DisplayCard } from '@/lib/card-types';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
+import { isShareableCardId } from '@/lib/share';
 import { ensureCatalogueDerivedData } from './catalogue-maintenance';
 import { CARD_FACE_SELECT } from './card-face-select';
 import { selectLandingShowcase } from '@/lib/landing-cards';
@@ -293,6 +294,13 @@ export async function getLandingCards(): Promise<{
     }),
   );
   return selectLandingShowcase(fallback);
+}
+
+/** One minted catalogue card for its public share page, or null. */
+export async function getShareCard(id: string): Promise<DisplayCard | null> {
+  if (!isShareableCardId(id)) return null;
+  const row = await prisma.card.findUnique({ where: { id }, select: CARD_FACE_SELECT });
+  return row ? rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null }) : null;
 }
 
 /** Highest-impact cards for the home dashboard. */
