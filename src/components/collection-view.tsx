@@ -28,7 +28,18 @@ import { useTagColors } from './tag-color-provider';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { BookMarked, Check, ListChecks, Loader2, LogIn, Search, Star, Tag, X } from 'lucide-react';
+import {
+  BookMarked,
+  Check,
+  ListChecks,
+  Loader2,
+  LogIn,
+  Search,
+  Settings2,
+  Star,
+  Tag,
+  X,
+} from 'lucide-react';
 
 import {
   getCollection,
@@ -72,6 +83,10 @@ export function CollectionView() {
   const { setCoins } = usePlayer();
 
   const [search, setSearch] = useState('');
+  // Phones: the tag, sort, collection and rarity filters fold behind one
+  // button so the cards start on the first screen. Always open from sm up.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const moreFilters = filtersOpen ? '' : 'max-sm:hidden';
   const [pageIndex, setPageIndex] = useState(0);
   const [sessionExpired, setSessionExpired] = useState(false);
   const debouncedSearch = useDebouncedValue(search);
@@ -482,7 +497,18 @@ export function CollectionView() {
             </div>
           </div>
 
-          <div className="min-w-[10rem] flex-1 sm:flex-none">
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((open) => !open)}
+            aria-expanded={filtersOpen}
+            aria-controls="collection-more-filters"
+            className="btn-ghost sm:hidden"
+          >
+            <Settings2 className="h-4 w-4" aria-hidden />
+            {filtersOpen ? 'Hide filters' : 'Filters'}
+          </button>
+
+          <div className={`min-w-[10rem] flex-1 sm:flex-none ${moreFilters}`}>
             <label
               htmlFor="collection-tag"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
@@ -511,7 +537,7 @@ export function CollectionView() {
             </select>
           </div>
 
-          <div>
+          <div className={moreFilters}>
             <label
               htmlFor="collection-sort"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
@@ -532,7 +558,9 @@ export function CollectionView() {
           </div>
 
           {userCollections.length > 0 ? (
-            <div className="min-w-0 max-w-full basis-full sm:flex-none sm:basis-auto">
+            <div
+              className={`min-w-0 max-w-full basis-full sm:flex-none sm:basis-auto ${moreFilters}`}
+            >
               <label
                 htmlFor="collection-collection"
                 className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
@@ -563,7 +591,10 @@ export function CollectionView() {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div
+          id="collection-more-filters"
+          className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${moreFilters}`}
+        >
           <div className="min-w-0 flex-1">
             <RarityFilters
               selected={rarities}

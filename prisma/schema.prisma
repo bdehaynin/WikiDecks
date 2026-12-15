@@ -1667,8 +1667,10 @@ model CatalogueBrowseChunk {
 /// listings, guild seats). The primary key makes the routine run once a day
 /// however many cron ticks or page loads try it.
 model BotTick {
-  day   String   @id @db.VarChar(10)
-  ranAt DateTime @default(now())
+  day        String    @id @db.VarChar(10)
+  ranAt      DateTime  @default(now())
+  /// Set when the day's routine completed; a run with none is retried later.
+  finishedAt DateTime?
 
   @@map("bot_ticks")
 }

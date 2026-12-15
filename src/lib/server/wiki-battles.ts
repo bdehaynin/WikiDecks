@@ -3,7 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
-import { isProTier } from '@/lib/pro';
+import { isProTier, TIER_LIMITS } from '@/lib/pro';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import {
   advanceParty,
@@ -40,6 +40,10 @@ import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 import { botsEnabledFlag } from '@/lib/bots';
+import { recordGuildActivity } from '@/lib/server/guild-activity';
+
+/** Guild and weekly points for a 1v1 wiki battle win, same as a tactical duel. */
+export const WIKI_BATTLE_GUILD_POINTS = 500;
 
 type Tx = Prisma.TransactionClient;
 const random = () => randomInt(0, 0x1000000) / 0x1000000;
@@ -138,7 +142,12 @@ async function quota(tx: Tx, id: string, kind: 'battle' | 'party', now = new Dat
     kind === 'battle'
       ? await tx.wikiBattle.count({ where: { challengerId: id, createdAt: { gte: start } } })
       : await tx.wikiParty.count({ where: { creatorId: id, createdAt: { gte: start } } });
-  return { used, limit: pro ? (kind === 'battle' ? 20 : 10) : 3, resetsAt };
+  const limits = TIER_LIMITS[pro ? 'PRO' : 'FREE'];
+  return {
+    used,
+    limit: kind === 'battle' ? limits.dailyDuels : limits.dailyGroupBattles,
+    resetsAt,
+  };
 }
 
 const emptyFighter = (player: { id: string; username: string }): Fighter => ({
@@ -583,6 +592,18 @@ export async function battleAction(
             data: { coins: { increment: coins } },
           });
         }
+        // The winner's guild and the weekly players board score the win, on
+        // the same terms as its coins: no points for a forfeit before the
+        // first attack, and none for players run by the game.
+        const winnerId = state.winnerId;
+        if (winnerId && !bots.has(winnerId) && battleCoins(state, winnerId) > 0)
+          await recordGuildActivity(
+            tx,
+            winnerId,
+            `wikibattle:${id}`,
+            'BATTLE',
+            WIKI_BATTLE_GUILD_POINTS,
+          );
         rating = await applyBattleRating(tx, id, state, new Date(now));
       }
       if (changed)

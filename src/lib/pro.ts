@@ -17,8 +17,10 @@
  *
  * ## Duels
  *
- * `dailyDuels` is enforced by `consumeDuelAllowance` (3 FREE / 20 PRO per
- * UTC day) at match time - see `app/api/duels/match`.
+ * `dailyDuels` (3 FREE / 20 PRO per UTC day) caps the battle challenges a
+ * player sends (`lib/server/wiki-battles.ts`) and the arena duels they start
+ * (`consumeDuelAllowance`, `app/api/duels/match`). `dailyGroupBattles` caps
+ * group battles hosted. Accepting or joining never counts.
  */
 
 export const SUBSCRIPTION_TIERS = ['FREE', 'PRO'] as const;
@@ -36,8 +38,13 @@ export interface TierLimits {
   freePackCooldownMs: number;
   /** Cards granted by each daily PRO pack claim. */
   proDailyPackSize: number;
-  /** Duel attempts allowed per day. No engine yet - see above. */
+  /**
+   * Battle challenges a player may SEND per UTC day (also the arena duels
+   * started per day). Accepting a challenge never counts.
+   */
   dailyDuels: number;
+  /** Group battles a player may HOST per UTC day. Joining never counts. */
+  dailyGroupBattles: number;
   /** Maximum ACTIVE auction listings at once. */
   maxActiveAuctions: number;
   /** Whether detailed market history is visible. */
@@ -49,6 +56,7 @@ export const TIER_LIMITS: Record<SubscriptionTier, TierLimits> = {
     freePackCooldownMs: 10 * 60 * 1000,
     proDailyPackSize: 0,
     dailyDuels: 3,
+    dailyGroupBattles: 3,
     maxActiveAuctions: 5,
     marketDetail: false,
   },
@@ -56,6 +64,7 @@ export const TIER_LIMITS: Record<SubscriptionTier, TierLimits> = {
     freePackCooldownMs: 3 * 60 * 1000,
     proDailyPackSize: 15,
     dailyDuels: 20,
+    dailyGroupBattles: 10,
     maxActiveAuctions: 10,
     marketDetail: true,
   },

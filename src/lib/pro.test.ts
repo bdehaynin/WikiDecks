@@ -77,6 +77,8 @@ describe('limits', () => {
     expect(TIER_LIMITS.PRO.proDailyPackSize).toBe(15);
     expect(TIER_LIMITS.FREE.dailyDuels).toBe(3);
     expect(TIER_LIMITS.PRO.dailyDuels).toBe(20);
+    expect(TIER_LIMITS.FREE.dailyGroupBattles).toBe(3);
+    expect(TIER_LIMITS.PRO.dailyGroupBattles).toBe(10);
     expect(TIER_LIMITS.FREE.maxActiveAuctions).toBe(5);
     expect(TIER_LIMITS.PRO.maxActiveAuctions).toBe(10);
   });
