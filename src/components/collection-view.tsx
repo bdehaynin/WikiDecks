@@ -429,7 +429,7 @@ export function CollectionView() {
     <div className="space-y-6">
       {/* ------------------------------------------------------------ Summary */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-ink-muted">
           {data === null ? (
             'Loading your collection…'
           ) : ownedCount > 0 ? (

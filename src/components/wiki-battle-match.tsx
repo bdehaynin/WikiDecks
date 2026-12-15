@@ -190,7 +190,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       }}
                     />
                     <div className="flex flex-wrap items-center gap-4">
-                      <p className="flex-1 text-sm text-slate-300">
+                      <p className="flex-1 text-sm text-ink-secondary">
                         Starting HP:{' '}
                         <strong className="text-ink">
                           {deck.reduce((sum, c) => sum + c.def, 0).toLocaleString()}
@@ -225,7 +225,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   {view.players.map((p) => (
                     <section className="panel p-4" key={p.id}>
                       <div className="mb-3 flex items-center justify-between gap-3">
-                        <span className="text-sm text-slate-300">
+                        <span className="text-sm text-ink-secondary">
                           {p.id === userId ? 'You' : p.username}
                         </span>
                         <span className="font-mono text-sm text-ink">
@@ -409,7 +409,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
         ) : null}
         {forfeit ? (
           <ModalShell title="Forfeit this battle?" onClose={() => !busy && setForfeit(false)}>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-ink-secondary">
               {view && view.history.length > 0
                 ? `Your opponent wins and receives ${WIKI_BATTLE_WIN_COINS} WikiCoins. You receive nothing.`
                 : 'Your opponent wins. No WikiCoins are paid for a battle forfeited before the first attack.'}
