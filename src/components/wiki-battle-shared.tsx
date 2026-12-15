@@ -11,6 +11,7 @@ import type { BattleCard } from '@/lib/wiki-battle';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { RARITY_LABELS } from '@/lib/scoring';
+import { formatCount } from '@/lib/format';
 
 export function useBattleResource<T>(
   read: () => Promise<T>,
@@ -151,7 +152,7 @@ export function QuizOptions({
           disabled={disabled}
           onClick={() => onAnswer(i)}
           aria-pressed={chosen === i}
-          aria-label={`${String.fromCharCode(65 + i)}. ${option}${counts ? `, ${counts[i]} votes` : ''}`}
+          aria-label={`${String.fromCharCode(65 + i)}. ${option}${counts ? `, ${formatCount(counts[i] ?? 0, 'vote')}` : ''}`}
           className={cn(
             'flex min-h-16 items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors disabled:cursor-default',
             correct === i
@@ -165,7 +166,7 @@ export function QuizOptions({
         >
           <span className="font-mono text-xs opacity-60">{String.fromCharCode(65 + i)}</span>
           <span className="flex-1">{option}</span>
-          {counts ? <span className="font-mono text-xs">{counts[i]} votes</span> : null}
+          {counts ? <span className="font-mono text-xs">{formatCount(counts[i] ?? 0, 'vote')}</span> : null}
         </button>
       ))}
     </div>
