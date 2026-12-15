@@ -160,7 +160,9 @@ describe('planRotatingLineup', () => {
 
   it('returns null when the theme cannot fill a pack', () => {
     const random = createRandom(hashSeed('small'));
-    expect(planRotatingLineup({ counts: { RARE: 2, COMMON: 1 }, guarantee: 'RARE', random })).toBeNull();
+    expect(
+      planRotatingLineup({ counts: { RARE: 2, COMMON: 1 }, guarantee: 'RARE', random }),
+    ).toBeNull();
     expect(planRotatingLineup({ counts: { COMMON: 9 }, guarantee: 'RARE', random })).toBeNull();
   });
 });

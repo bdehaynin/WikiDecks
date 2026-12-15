@@ -47,7 +47,9 @@ export async function GET() {
     return NextResponse.json(
       {
         themes,
-        next: next ? { slug: next.theme.slug, name: next.theme.name, startsAt: next.startsAt } : null,
+        next: next
+          ? { slug: next.theme.slug, name: next.theme.name, startsAt: next.startsAt }
+          : null,
         pityPacks: SUPER_RARE_PITY_PACKS,
       },
       { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } },

@@ -12,11 +12,7 @@
  * `lib/server/rotating-theme-imports.ts` does the reading and writing.
  */
 
-import {
-  activeRotation,
-  nextRotatingTheme,
-  type RotatingThemeDefinition,
-} from './rotation';
+import { activeRotation, nextRotatingTheme, type RotatingThemeDefinition } from './rotation';
 
 /** Commons plus Uncommons a theme should hold before no more are queued. */
 export const THEME_LOW_TIER_TARGET = 150;
