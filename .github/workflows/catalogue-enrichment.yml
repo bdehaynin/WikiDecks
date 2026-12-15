@@ -1,10 +1,7 @@
-name: Catalog enrichment
+name: Daily catalog enrichment
 
 on:
   schedule:
-    # Once a day. While there is more to import, each run starts the next one when it ends
-    # (last step below), so the import goes on without pause until the catalogue is complete;
-    # then only this daily run remains.
     - cron: '17 7 * * *'
   workflow_dispatch:
     inputs:
@@ -16,13 +13,11 @@ on:
       minutes:
         description: 'Job time limit in minutes (6-355); the import itself stops 5 minutes earlier'
         required: false
-        default: '355'
+        default: '60'
         type: string
 
 permissions:
   contents: read
-  # Only to start the next run of this workflow while the import has more to do.
-  actions: write
 
 concurrency:
   group: catalogue-production-enrichment
@@ -34,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The whole job's limit. Workflow expressions cannot do arithmetic, so the import step
     # below subtracts its five minutes of headroom (checkout, install, shutdown) in the shell.
-    timeout-minutes: ${{ fromJSON(inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '355') }}
+    timeout-minutes: ${{ fromJSON(inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '60') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,7 +45,6 @@ jobs:
           DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
         run: npx --no-install prisma generate
       - name: Import fully detailed playable cards
-        id: import
         env:
           DATABASE_URL: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL }}
           DATABASE_URL_UNPOOLED: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL_UNPOOLED }}
@@ -61,13 +55,12 @@ jobs:
           WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST: ep-blue-firefly-b4basz32.c-6.us-east-2.aws.neon.tech
           WIKIMEDIA_USER_AGENT: 'WikiDecks/1.0 (https://wiki-decks.com; scheduled catalog enrichment)'
           MAX_ARTICLES: ${{ inputs.max_articles || '1000000' }}
-          JOB_MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '355' }}
+          JOB_MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '60' }}
           # Optional repository variables. Unset means the default in the code applies.
           # Storage ceiling for the card tables in MiB (default: no ceiling).
           CATALOGUE_MAX_MIB: ${{ vars.CATALOGUE_MAX_MIB }}
-          # Articles attempted per day across all runs (here 1000000, the most the code accepts;
-          # running all day imports roughly 400000-500000).
-          CATALOGUE_DAILY_LIMIT: ${{ vars.CATALOGUE_DAILY_LIMIT || '1000000' }}
+          # Articles attempted per day across all runs (default 100000).
+          CATALOGUE_DAILY_LIMIT: ${{ vars.CATALOGUE_DAILY_LIMIT }}
           # Pacing: gap between Wikipedia request starts in ms (here 200, about 5 requests a
           # second, still at most 3 at once), concurrent Wikipedia requests (default and
           # maximum 3), cards built in parallel (default 16), articles per batch (default 100),
@@ -91,13 +84,3 @@ jobs:
             exit 1
           fi
           npx --no-install tsx scripts/run-catalogue-worker.ts --max-articles="$MAX_ARTICLES" --minutes="$((JOB_MINUTES - 5))"
-      - name: Start the next run while there is more to import
-        if: steps.import.outputs.continue == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '355' }}
-          MAX_ARTICLES: ${{ inputs.max_articles || '1000000' }}
-        run: |
-          gh workflow run catalogue-enrichment.yml --ref main \
-            -f minutes="$MINUTES" -f max_articles="$MAX_ARTICLES"
