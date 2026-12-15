@@ -61,14 +61,16 @@ jobs:
           CATALOGUE_MAX_MIB: ${{ vars.CATALOGUE_MAX_MIB }}
           # Articles attempted per day across all runs (default 100000).
           CATALOGUE_DAILY_LIMIT: ${{ vars.CATALOGUE_DAILY_LIMIT }}
-          # Pacing: gap between Wikipedia request starts in ms (default 350), concurrent
-          # Wikipedia requests (default and maximum 3), cards built in parallel (default 16),
-          # articles per batch (default 100), batches fetched ahead while saving (default 5).
-          CATALOGUE_WIKIPEDIA_INTERVAL_MS: ${{ vars.CATALOGUE_WIKIPEDIA_INTERVAL_MS }}
+          # Pacing: gap between Wikipedia request starts in ms (here 200, about 5 requests a
+          # second, still at most 3 at once), concurrent Wikipedia requests (default and
+          # maximum 3), cards built in parallel (default 16), articles per batch (default 100),
+          # batches fetched ahead while saving (default 5), cards saved at once (default 6).
+          CATALOGUE_WIKIPEDIA_INTERVAL_MS: ${{ vars.CATALOGUE_WIKIPEDIA_INTERVAL_MS || '200' }}
           CATALOGUE_WIKIPEDIA_CONCURRENCY: ${{ vars.CATALOGUE_WIKIPEDIA_CONCURRENCY }}
           CATALOGUE_PROFILE_CONCURRENCY: ${{ vars.CATALOGUE_PROFILE_CONCURRENCY }}
           CATALOGUE_BATCH_SIZE: ${{ vars.CATALOGUE_BATCH_SIZE }}
           CATALOGUE_PIPELINE_BATCHES: ${{ vars.CATALOGUE_PIPELINE_BATCHES }}
+          CATALOGUE_PERSIST_CONCURRENCY: ${{ vars.CATALOGUE_PERSIST_CONCURRENCY }}
           # Set to "false" to use the REST summary for every card.
           CATALOGUE_BATCH_SUMMARY: ${{ vars.CATALOGUE_BATCH_SUMMARY }}
           # Share of index pageviews re-checked against the API (default 0.01).

@@ -56,6 +56,35 @@ function rateFromEnv(name: string, fallback: number): number {
   const value = raw ? Number(raw) : NaN;
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
 }
+/**
+ * A write that failed only because another card was being saved at the same moment: a
+ * deadlock (40P01), a serialization failure (40001) or a duplicate canonical title (23505).
+ * Prisma reports these as P2034 / P2002, or carries the database code on its adapter error.
+ */
+const CONFLICT_CODES = new Set(['P2034', 'P2002', '40P01', '40001', '23505']);
+export function isConcurrentWriteConflict(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && typeof current === 'object' && !seen.has(current)) {
+    seen.add(current);
+    const value = current as {
+      code?: unknown;
+      originalCode?: unknown;
+      message?: unknown;
+      meta?: { driverAdapterError?: unknown };
+      cause?: unknown;
+    };
+    for (const code of [value.code, value.originalCode])
+      if (typeof code === 'string' && CONFLICT_CODES.has(code)) return true;
+    if (
+      typeof value.message === 'string' &&
+      /deadlock detected|could not serialize access/i.test(value.message)
+    )
+      return true;
+    current = value.meta?.driverAdapterError ?? value.cause;
+  }
+  return false;
+}
 type Status =
   | 'disabled'
   | 'not-ready'
@@ -102,7 +131,7 @@ export async function runScheduledCatalogueEnrichment(
     ) => Promise<Array<CardProfile | null>>;
     persist?: (
       profile: CardProfile,
-      prefetched?: { fileCategories?: readonly string[] },
+      prefetched?: { fileCategories?: readonly string[]; warmQuiz?: boolean },
     ) => Promise<{ id: string; wikiTitle: string; isSensitive: boolean }>;
     /** Image file categories for a batch of profiles, aligned with the input. */
     imageCategories?: (profiles: readonly CardProfile[]) => Promise<string[][]>;
@@ -390,6 +419,30 @@ export async function runScheduledCatalogueEnrichment(
     // Batches selected together and worked as a pipeline: the next batch is fetched from
     // Wikipedia while the current one is saved and committed. One batch means no overlap.
     const pipelineBatches = intFromEnv('CATALOGUE_PIPELINE_BATCHES', external ? 5 : 1, 1, 10);
+    // Cards of one batch saved at once. Saving one card is a few database round trips plus
+    // its triggers, so a serial loop left the worker waiting on the network for most of each
+    // run. The Vercel path keeps one at a time.
+    const persistConcurrency = intFromEnv('CATALOGUE_PERSIST_CONCURRENCY', external ? 6 : 1, 1, 8);
+
+    /**
+     * Saves one card, retrying the conflicts that saving cards side by side can cause: two
+     * cards' triggers updating the same category counters in a different order (deadlock),
+     * or two articles of one batch that resolve to the same canonical title.
+     */
+    async function persistWithRetry(
+      profile: CardProfile,
+      prefetched: { fileCategories?: readonly string[]; warmQuiz?: boolean },
+    ) {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          return await persist(profile, prefetched);
+        } catch (error) {
+          if (attempt >= 3 || !isConcurrentWriteConflict(error)) throw error;
+          const delay = 50 + Math.random() * 200 * (attempt + 1);
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
+      }
+    }
 
     interface FetchedBatch {
       cardProfiles: Array<CardProfile | null>;
@@ -522,9 +575,23 @@ export async function runScheduledCatalogueEnrichment(
         [available.map((profile) => profile.wikiTitle)],
       );
       const existingTitles = new Set(existing.rows.map((row) => row.wikiTitle));
-      const saved: Array<{ id: string; wikiTitle: string; isSensitive: boolean }> = [];
-      for (const [position, profile] of available.entries())
-        saved.push(await persist(profile, { fileCategories: fileCategories[position]! }));
+      const saved: Array<{ id: string; wikiTitle: string; isSensitive: boolean }> = new Array(
+        available.length,
+      );
+      let next = 0;
+      const saveNext = async () => {
+        while (next < available.length) {
+          const position = next++;
+          saved[position] = await persistWithRetry(available[position]!, {
+            fileCategories: fileCategories[position]!,
+            // The quiz cache lives in this process only; the worker exits after the run.
+            ...(external ? { warmQuiz: false } : {}),
+          });
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(persistConcurrency, available.length) }, saveNext),
+      );
       timings.persistMs += Date.now() - persistStarted;
       const previews: ArticlePreview[] = available.flatMap((profile, position) => {
         const candidate = batch[cardProfiles.indexOf(profile)]!;

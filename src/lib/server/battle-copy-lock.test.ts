@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import {
+  hasBattleLockedCopy,
+  isTacticalDuelIdle,
+  lockUserCardRows,
+  TACTICAL_IDLE_FORFEIT_MS,
+} from './battle-copy-lock';
 
 function makeTx() {
   return {
@@ -47,6 +52,7 @@ describe('battle copy locks', () => {
     expect(tx.tacticalDuel.findFirst).toHaveBeenCalledWith({
       where: {
         status: 'ACTIVE',
+        updatedAt: { gt: expect.any(Date) },
         OR: [
           { challengerDeck: { hasSome: ['copy-a', 'copy-b'] } },
           { opponentDeck: { hasSome: ['copy-a', 'copy-b'] } },
@@ -55,6 +61,18 @@ describe('battle copy locks', () => {
       select: { id: true },
     });
     expect(tx.roomMember.findFirst).not.toHaveBeenCalled();
+    const where = tx.tacticalDuel.findFirst.mock.calls[0]![0].where as { updatedAt: { gt: Date } };
+    // A duel untouched for the whole forfeit window no longer fields its copies.
+    expect(Date.now() - where.updatedAt.gt.getTime()).toBeGreaterThanOrEqual(
+      TACTICAL_IDLE_FORFEIT_MS,
+    );
+  });
+
+  it('treats a duel as idle only after a full day without a move', () => {
+    const now = Date.UTC(2026, 11, 15, 12);
+    expect(isTacticalDuelIdle(new Date(now - TACTICAL_IDLE_FORFEIT_MS), now)).toBe(true);
+    expect(isTacticalDuelIdle(new Date(now - TACTICAL_IDLE_FORFEIT_MS + 1), now)).toBe(false);
+    expect(isTacticalDuelIdle(undefined, now)).toBe(false);
   });
 
   it('locks active-room and ready-lobby seats while allowing the current room at launch', async () => {

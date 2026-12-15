@@ -36,11 +36,13 @@ import {
   answerInvite,
   clearQuizCache,
   createRoom,
+  forfeitIdleTacticalDuel,
   getCachedQuiz,
   getRoom,
   getTacticalDuel,
   launchRoom,
   playTurn,
+  tacticalDuelWasAbandoned,
 } from './battles';
 import { consumeDuelAllowance } from './duels';
 import { loadTriviaQuizzes } from './trivia';
@@ -544,6 +546,115 @@ describe('tactical answer settlement', () => {
     expect(await answerTurn('b', 'duel', [0], 'a1')).toEqual({ kind: 'stale_turn' });
     expect(mock.user.update).not.toHaveBeenCalled();
     expect(mock.tacticalDuel.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('abandoned tactical duels', () => {
+  const longAgo = () => new Date(Date.now() - 25 * 60 * 60 * 1000);
+
+  it('forfeits the defender who left an attack unanswered for a day', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({ ...activeDuel(), updatedAt: longAgo() });
+    expect(await answerTurn('b', 'duel', [0], 'a3')).toEqual({ kind: 'not_active' });
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ status: 'COMPLETED', winnerId: 'a' }),
+    });
+    // A forfeit pays no WikiCoins.
+    expect(mock.user.update).not.toHaveBeenCalled();
+  });
+
+  it('forfeits the player who held the turn without attacking', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      ...activeDuel(),
+      currentQuiz: null,
+      currentAttack: null,
+      turnUserId: 'b',
+      updatedAt: longAgo(),
+    });
+    expect(await playTurn('b', 'duel', 'b3')).toEqual({ kind: 'not_active' });
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ status: 'COMPLETED', winnerId: 'a' }),
+    });
+  });
+
+  it('leaves a duel with a recent move alone', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({ ...activeDuel(), updatedAt: new Date() });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(false);
+    expect(mock.tacticalDuel.update).not.toHaveBeenCalled();
+  });
+
+  it('ends as a draw when nobody has played a card yet', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      ...activeDuel(),
+      usedCards: [],
+      currentQuiz: null,
+      currentAttack: null,
+      turnUserId: 'a',
+      updatedAt: longAgo(),
+    });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(true);
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ status: 'COMPLETED', winnerId: null }),
+    });
+    expect(mock.user.update).not.toHaveBeenCalled();
+  });
+
+  it('ends as a draw when the duel could not start properly', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      ...activeDuel(),
+      usedCards: ['a1'],
+      opponentDeck: [],
+      currentQuiz: null,
+      currentAttack: null,
+      turnUserId: null,
+      updatedAt: longAgo(),
+    });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(true);
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ winnerId: null }),
+    });
+  });
+
+  it('still forfeits a defender who never answered the first attack', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      ...activeDuel(),
+      usedCards: [],
+      updatedAt: longAgo(),
+    });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(true);
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ winnerId: 'a' }),
+    });
+  });
+
+  it('tells an abandoned duel apart from a normal finish', () => {
+    const base = {
+      status: 'COMPLETED',
+      challengerHp: 50,
+      opponentHp: 40,
+      challengerDeck: ['a1', 'a2', 'a3'],
+      opponentDeck: ['b1', 'b2', 'b3'],
+    };
+    expect(tacticalDuelWasAbandoned({ ...base, usedCards: [] })).toBe(true);
+    expect(tacticalDuelWasAbandoned({ ...base, usedCards: ['a1', 'b1'] })).toBe(true);
+    expect(
+      tacticalDuelWasAbandoned({ ...base, usedCards: ['a1', 'a2', 'a3', 'b1', 'b2', 'b3'] }),
+    ).toBe(false);
+    expect(tacticalDuelWasAbandoned({ ...base, opponentHp: 0, usedCards: ['a1'] })).toBe(false);
+    expect(tacticalDuelWasAbandoned({ ...base, status: 'ACTIVE', usedCards: [] })).toBe(false);
+  });
+
+  it('closes an idle duel only once', async () => {
+    mock.tacticalDuel.findUnique
+      .mockResolvedValueOnce({ ...activeDuel(), updatedAt: longAgo() })
+      .mockResolvedValueOnce({ ...activeDuel(), status: 'COMPLETED', updatedAt: new Date() });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(true);
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(false);
+    expect(mock.tacticalDuel.update).toHaveBeenCalledTimes(1);
   });
 });
 
