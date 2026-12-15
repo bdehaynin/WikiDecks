@@ -55,9 +55,11 @@ of the production database.
    categories and all pack roots.
 4. Store every pack tied at that minimum as a membership. Select one of those
    tied packs as the primary membership by lexicographic pack slug. This
-   deterministic tie-break is stable within this taxonomy version. The
-   primary membership is for reporting and features needing exactly one pack;
-   pack openings use all memberships.
+   deterministic tie-break is stable within this taxonomy version. Themed
+   pack openings draw each card only from its primary pack (since 15 December
+   2026). Drawing from every tied membership let people reach Nature &
+   Environment through people categories, so 46% of the Nature cards in
+   production had another primary pack.
 5. Leave articles with no path into the selected theme roots without themed
    memberships. They remain eligible through the standard booster, which
    draws from the full catalogue.
@@ -83,8 +85,11 @@ than inferred from a title substring.
 - Recompute a card's memberships whenever its article categories change.
   Keep the lookup version attached to the resulting assignment so a taxonomy
   refresh can safely rebuild all memberships.
-- Change `open-themed` to sample the full theme index and materialize only the
-  selected articles before its existing purchase transaction. Keep its seeded
+- Change `open-themed` to sample the theme's primary ranks
+  (`themed_pack_primary_source_articles`, rebuilt from the full-membership
+  ranks by `rebuild_themed_pack_primary_ranks`) and materialize only the
+  selected articles before its existing purchase transaction. It falls back to
+  every membership only when no primary ranks exist for the active version. Keep its seeded
   draw, card count, rarity handling, and reveal behavior.
 - Change standard boosters to sample each rolled rarity from the full source
   index and materialize only the selected articles before granting them.

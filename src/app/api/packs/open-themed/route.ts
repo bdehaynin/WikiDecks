@@ -42,8 +42,9 @@ import { finalizePackLineup } from '@/lib/packs/generation';
 import { dealThemeIndexes, getThemedPack, THEMED_PACKS, type ThemedPack } from '@/lib/packs/themed';
 import type { RarityTier } from '@/lib/scoring';
 import {
-  getThemedSourceIndexCounts,
+  getThemedSourcePool,
   sampleThemedSourceIndexArticle,
+  type ThemedSourcePool,
 } from '@/lib/server/catalogue-source-index';
 import { ndjsonResponse, wantsEventStream, type StreamEvent } from '@/lib/server/ndjson-stream';
 import {
@@ -99,7 +100,7 @@ function toThemedCard(card: ResolvedWikiCard): ThemedPackCard {
  * Draws distinct articles from the complete themed source index. One seeded
  * stream and one attempt budget for the whole opening, replacements included.
  */
-function themedSampler(theme: ThemedPack, seed: string) {
+function themedSampler(theme: ThemedPack, seed: string, sourcePool: ThemedSourcePool) {
   const random = createRandom(hashSeed(`themed:${theme.slug}:${seed}`));
   const usedRanks = new Set<string>();
   const usedTitles = new Set<string>();
@@ -111,7 +112,12 @@ function themedSampler(theme: ThemedPack, seed: string) {
       const drawn: SampledArticle[] = [];
       while (drawn.length < count && attempts < maxAttempts) {
         attempts += 1;
-        const article = await sampleThemedSourceIndexArticle(theme.slug, random, usedRanks);
+        const article = await sampleThemedSourceIndexArticle(
+          theme.slug,
+          random,
+          usedRanks,
+          sourcePool,
+        );
         if (!article || usedTitles.has(article.wikiTitle)) continue;
         usedTitles.add(article.wikiTitle);
         drawn.push({ wikiTitle: article.wikiTitle, views: article.views, rarity: article.rarity });
@@ -153,18 +159,19 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
   try {
     // Repair derived catalogue triggers before drawing the themed pool.
     await ensureCatalogueDerivedData();
-    const sourceCounts = await getThemedSourceIndexCounts(theme.slug);
-    let poolSize = Object.values(sourceCounts).reduce((sum, count) => sum + (count ?? 0), 0);
+    // Each card is drawn only from its primary pack (see themed-pack-taxonomy-v1.md).
+    const sourcePool = await getThemedSourcePool(theme.slug);
+    let poolSize = Object.values(sourcePool.counts).reduce((sum, count) => sum + (count ?? 0), 0);
     let pool: ThemedPackCard[];
 
     if (poolSize > 0 && wantsEventStream(request)) {
-      return await streamThemedOpening(userId, theme, seed, poolSize);
+      return await streamThemedOpening(userId, theme, seed, poolSize, sourcePool);
     }
 
     if (poolSize > 0) {
       // Sample from the complete themed source index. Only the articles that
       // land in this pack are resolved and materialized as card rows.
-      const sampler = themedSampler(theme, seed);
+      const sampler = themedSampler(theme, seed, sourcePool);
       pool = [];
       while (!sampler.exhausted() && pool.length < theme.cardCount) {
         const candidates = await sampler.draw(theme.cardCount - pool.length);
@@ -185,7 +192,7 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
           card."isSensitive", card."imageUrl", card."customImageUrl", card."pageUrl",
           card."rarity", card."atk", card."def", card."pageviews", card."categories"
         FROM "cards" AS card
-        WHERE card."themedPackKeys" @> ARRAY[${theme.slug}]::text[]
+        WHERE card."primaryThemedPackKey" = ${theme.slug}
         ORDER BY md5(card."id" || ${seed}), card."id"
         LIMIT ${theme.cardCount}
       `;
@@ -272,13 +279,14 @@ async function streamThemedOpening(
   theme: ThemedPack,
   seed: string,
   poolSize: number,
+  sourcePool: ThemedSourcePool,
 ): Promise<Response> {
   const owner = await prisma.user.findUnique({ where: { id: userId }, select: { coins: true } });
   if ((owner?.coins ?? 0) < theme.cost) {
     return fail('You do not have enough WikiCoins for that pack.', 402, { required: theme.cost });
   }
 
-  const sampler = themedSampler(theme, seed);
+  const sampler = themedSampler(theme, seed, sourcePool);
   const sampled = await sampler.draw(theme.cardCount);
   if (poolSize < theme.cardCount || sampled.length < theme.cardCount) {
     const body = poolTooSmall(theme, poolSize);
