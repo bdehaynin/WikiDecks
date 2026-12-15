@@ -9,7 +9,7 @@
  * changed, or by the daily cron (new cards keep arriving in the catalogue).
  */
 
-import { Prisma } from '@prisma/client';
+import { Prisma } from '@/generated/prisma/client';
 
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { prisma } from '@/lib/prisma';
