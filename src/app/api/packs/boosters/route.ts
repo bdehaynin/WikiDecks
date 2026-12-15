@@ -54,7 +54,18 @@ export async function GET() {
     // never accrue. Best-effort: the read succeeds even if this fails.
     const storedAnchor =
       holder.lastPackRefillAt == null ? NaN : new Date(holder.lastPackRefillAt).getTime();
-    if (!Number.isFinite(storedAnchor) || storedAnchor > Date.now()) {
+    if (holder.lastPackRefillAt == null) {
+      // Never reconciled: persist the full stockpile together with its
+      // anchor, so later reads accrue from a stocked state instead of the
+      // stored legacy count. Guarded on the null stamp so a concurrent
+      // spend (which always writes one) is never overwritten.
+      await prisma.user
+        .updateMany({
+          where: { id: userId, lastPackRefillAt: null },
+          data: { freeBoosters: state.available, lastPackRefillAt: state.lastRefillAt },
+        })
+        .catch(() => undefined);
+    } else if (!Number.isFinite(storedAnchor) || storedAnchor > Date.now()) {
       await prisma.user
         .update({
           where: { id: userId },

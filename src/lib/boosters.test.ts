@@ -52,11 +52,11 @@ describe('computeBoosters', () => {
     expect(computeBoosters(99, new Date(T0), T0).available).toBe(BOOSTER_CAP);
   });
 
-  it('starts the clock on a null anchor with no free packs', () => {
+  it('stocks a never-reconciled legacy row (null anchor, 0 stored) to the cap', () => {
     const state = computeBoosters(0, null, T0);
-    expect(state.available).toBe(0);
+    expect(state.available).toBe(BOOSTER_CAP);
     expect(state.lastRefillAt.getTime()).toBe(T0);
-    expect(state.nextRefillInMs).toBe(BOOSTER_REFILL_MS);
+    expect(state.nextRefillInMs).toBe(0);
   });
 
   it('reconciles a fully stocked signup at the cap', () => {
@@ -64,7 +64,7 @@ describe('computeBoosters', () => {
     // shows 10/10 with the clock parked until the first spend.
     const state = computeBoosters(BOOSTER_CAP, null, T0);
     expect(state.available).toBe(BOOSTER_CAP);
-    expect(state.nextRefillInMs).toBe(BOOSTER_REFILL_MS);
+    expect(state.nextRefillInMs).toBe(0);
   });
 
   it('accepts ISO strings as anchors', () => {
@@ -108,7 +108,7 @@ describe('tier periods', () => {
   });
 
   it('falls back to the FREE period for garbage input', () => {
-    expect(computeBoosters(0, null, T0, NaN).nextRefillInMs).toBe(BOOSTER_REFILL_MS);
-    expect(computeBoosters(0, null, T0, -5).nextRefillInMs).toBe(BOOSTER_REFILL_MS);
+    expect(computeBoosters(0, new Date(T0), T0, NaN).nextRefillInMs).toBe(BOOSTER_REFILL_MS);
+    expect(computeBoosters(0, new Date(T0), T0, -5).nextRefillInMs).toBe(BOOSTER_REFILL_MS);
   });
 });

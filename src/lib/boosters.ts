@@ -37,9 +37,10 @@ export interface BoosterState {
  *
  * Full periods since the anchor convert to packs (capped); the leftover
  * fraction carries forward by advancing the anchor, so time is never lost
- * or double-counted. A null anchor (never reconciled) starts the clock now
- * with whatever is stored - new accounts begin fully stocked at the cap
- * and earn nothing further until they spend below it.
+ * or double-counted. A null anchor (never reconciled) means the account has
+ * never spent a pack, so it starts fully stocked at the cap, whatever is
+ * stored - new accounts and legacy rows alike - and earns nothing further
+ * until it spends below it.
  *
  * `refillMs` is the caller's tier period (`TIER_LIMITS.freePackCooldownMs`:
  * 10 minutes FREE, 3 minutes PRO). A tier change mid-clock simply re-measures
@@ -55,10 +56,15 @@ export function computeBoosters(
     Number.isFinite(refillMs) && refillMs > 0 ? Math.floor(refillMs) : BOOSTER_REFILL_MS;
   const base = Math.max(0, Math.floor(stored));
   if (lastRefillAt === null || lastRefillAt === undefined) {
+    // A missing anchor means the stockpile was never reconciled: every
+    // spend writes one. That covers fresh signups (stored at the cap) and
+    // legacy rows from before the stockpile existed (stored at 0, which
+    // would otherwise strand the player at 0/10 on first visit). Both
+    // start fully stocked, like a new account.
     return {
-      available: Math.min(base, BOOSTER_CAP),
+      available: BOOSTER_CAP,
       lastRefillAt: new Date(now),
-      nextRefillInMs: period,
+      nextRefillInMs: 0,
     };
   }
 
