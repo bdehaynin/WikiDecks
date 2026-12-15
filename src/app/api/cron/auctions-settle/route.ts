@@ -1,9 +1,7 @@
 /**
  * app/api/cron/auctions-settle/route.ts
  * ---------------------------------------------------------------------------
- * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions, then
- * list Quill the Merchant's daily house lots (once per UTC day; see
- * `lib/server/house-auctions.ts`).
+ * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions.
  *
  * Settlement is idempotent per auction (conditional stamps), so a retried
  * tick settles each listing at most once. `CRON_SECRET` is required in
@@ -14,7 +12,6 @@
 import { NextResponse } from 'next/server';
 
 import { settleDueAuctions } from '@/lib/server/auctions';
-import { listDailyHouseLots } from '@/lib/server/house-auctions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -49,17 +46,7 @@ async function handle(request: Request) {
 
   try {
     const { settled } = await settleDueAuctions(new Date(), auctionId);
-    // The daily lots ride on the full tick only (not single-auction
-    // settles), and their failure never undoes or hides the settlement.
-    let houseLots: number | null = null;
-    if (!auctionId) {
-      try {
-        houseLots = (await listDailyHouseLots(new Date())).listed.length;
-      } catch (error) {
-        console.error('[cron/auctions-settle] house lots failed:', error);
-      }
-    }
-    return NextResponse.json({ settled, count: settled.length, houseLots });
+    return NextResponse.json({ settled, count: settled.length });
   } catch (error) {
     console.error('[cron/auctions-settle] failed:', error);
     return NextResponse.json({ error: 'Could not settle auctions.' }, { status: 500 });

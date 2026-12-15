@@ -539,7 +539,7 @@ async function settleOneAuction(auctionId: string, now: Date): Promise<SettledAu
       if (stamped.count === 0) return null;
       if (houseLot) {
         // An unsold house lot was minted for the listing: remove it (with
-        // its bid-less listing) so the merchant never builds a collection.
+        // its bid-less listing) so a game-run seller never builds a collection.
         await tx.userCard.delete({ where: { id: auction.userCardId } });
       } else {
         await tx.userCard.update({

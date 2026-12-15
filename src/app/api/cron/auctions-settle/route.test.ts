@@ -11,9 +11,6 @@ import { settleDueAuctions } from '@/lib/server/auctions';
 import { GET, POST } from './route';
 
 vi.mock('@/lib/server/auctions', () => ({ settleDueAuctions: vi.fn() }));
-vi.mock('@/lib/server/house-auctions', () => ({
-  listDailyHouseLots: vi.fn(async () => ({ listed: [], skipped: 'already_listed_today' })),
-}));
 
 const mockedSettle = vi.mocked(settleDueAuctions);
 
@@ -50,7 +47,7 @@ describe('GET /api/cron/auctions-settle', () => {
 
     const res = await POST(tick('POST', 's3cret'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ settled: [], count: 0, houseLots: 0 });
+    expect(await res.json()).toEqual({ settled: [], count: 0 });
     expect(mockedSettle).toHaveBeenCalledOnce();
   });
 });

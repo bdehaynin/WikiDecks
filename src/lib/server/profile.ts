@@ -27,7 +27,7 @@ export interface PlayerProfile {
     profileTitle: string | null;
     avatar: string | null;
     avatarCard: AvatarCardView | null;
-    /** Game-run account (house merchant, starter-guild guides), not a player. */
+    /** Game-run account (the starter-guild guides), not a player. */
     isHouse: boolean;
   };
   /** What a game-run account does, shown on its profile; null for players. */
