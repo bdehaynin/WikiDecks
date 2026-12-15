@@ -36,7 +36,7 @@ export const BOT_ROSTER: readonly string[] = [
   'Marginalia',
   'FootnoteFox',
   'IbidAndCo',
-  'Lumen_Quill',
+  'Lumen_Ink',
   'TeaAndTrivia',
   'Cartographe',
   'SidebarSam',

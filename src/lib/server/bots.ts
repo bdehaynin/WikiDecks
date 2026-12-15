@@ -55,13 +55,22 @@ const LIVE_BATTLE = ['pending', 'deck_selection', 'active'];
 // ---------------------------------------------------------------------------
 
 /** Random playable cards of a tier, preferring ones that already have trivia. */
-async function pickCards(tx: Tx, rarity: RarityTier, count: number): Promise<string[]> {
+async function pickCards(
+  tx: Tx,
+  rarity: RarityTier,
+  count: number,
+  taken: ReadonlySet<string>,
+): Promise<string[]> {
   if (count <= 0) return [];
+  // Cards another bot already holds are skipped, so the roster's lots and
+  // decks do not all show the same few cards.
+  const avoid = taken.size ? [...taken] : [''];
   const withTrivia = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
     SELECT c.id FROM (SELECT DISTINCT "cardId" FROM trivia_questions) t
     JOIN cards c ON c.id = t."cardId"
     WHERE c.rarity = ${rarity}::"Rarity" AND NOT c."isSensitive"
       AND (c."imageUrl" IS NOT NULL OR c."customImageUrl" IS NOT NULL)
+      AND c.id <> ALL(${avoid}::text[])
     ORDER BY random() LIMIT ${count}
   `);
   const ids = withTrivia.map((row) => row.id);
@@ -71,7 +80,7 @@ async function pickCards(tx: Tx, rarity: RarityTier, count: number): Promise<str
       SELECT c.id FROM cards c ${sample}
       WHERE c.rarity = ${rarity}::"Rarity" AND NOT c."isSensitive"
         AND (c."imageUrl" IS NOT NULL OR c."customImageUrl" IS NOT NULL)
-        AND c.id <> ALL(${ids.length ? ids : ['']}::text[])
+        AND c.id <> ALL(${[...ids, ...avoid]}::text[])
       ORDER BY random() LIMIT ${count - ids.length}
     `);
     ids.push(...more.map((row) => row.id));
@@ -85,6 +94,12 @@ async function createMissingBots(now: Date): Promise<number> {
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('bot-roster', 0))`;
       let created = 0;
+      const held = await tx.userCard.findMany({
+        where: { user: { isBot: true } },
+        select: { cardId: true },
+        distinct: ['cardId'],
+      });
+      const taken = new Set(held.map((row) => row.cardId));
       for (const username of BOT_ROSTER) {
         const taken = await tx.user.findFirst({
           where: { username: { equals: username, mode: 'insensitive' } },
@@ -108,8 +123,9 @@ async function createMissingBots(now: Date): Promise<number> {
         let avatarCardId: string | null = null;
         // Highest tier first, so the profile photo is the best card.
         for (const tier of [...RARITY_TIERS].reverse()) {
-          const cards = await pickCards(tx, tier, BOT_STARTER_CARDS[tier] ?? 0);
+          const cards = await pickCards(tx, tier, BOT_STARTER_CARDS[tier] ?? 0, taken);
           if (cards.length === 0) continue;
+          for (const id of cards) taken.add(id);
           avatarCardId ??= cards[0]!;
           await tx.userCard.createMany({
             data: cards.map((cardId) => ({ userId: bot.id, cardId, acquiredAt: now })),
