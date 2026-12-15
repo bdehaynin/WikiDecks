@@ -36,7 +36,7 @@ import {
   updateShowcase,
   type PlayerProfileView,
 } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
@@ -273,9 +273,12 @@ export function ProfileView({ userId }: { userId: string | null }) {
                 : ''}
             </p>
             <p className="mt-0.5 text-sm text-slate-400">
-              {formatNumber(profile.stats.cards)} cards ·{' '}
-              {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)}{' '}
-              unique cards collected
+              {formatCount(profile.stats.cards, 'card')} ·{' '}
+              {formatCount(
+                profile.collectionStats?.totalUnique ?? profile.completion.owned,
+                'unique card',
+              )}{' '}
+              collected
             </p>
           </div>
           {isSelf ? (

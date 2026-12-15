@@ -21,6 +21,8 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
+import { timedRoute } from '@/lib/server/request-timing';
+
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
@@ -55,7 +57,7 @@ export async function GET() {
   });
 }
 
-export async function POST(request: Request) {
+export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
   const userId = await getCurrentUserId();
   if (!userId) {
     return NextResponse.json(
@@ -121,6 +123,7 @@ export async function POST(request: Request) {
         { status: guard.status },
       );
     }
+    timer.mark('guard');
     const vault = getPack('encyclopedic-vault');
     const draw = await openPackFromDefinition(
       { ...vault, id: 'pro-daily', name: 'Daily PRO Pack', cardCount: PACK_SIZE },
@@ -134,6 +137,7 @@ export async function POST(request: Request) {
       );
     }
     const copyPlan = planPackCopies(userId, draw.cards, draw.variants);
+    timer.mark('draw');
     const result = await prisma.$transaction(async (tx) => {
       const claimed = await tx.user.updateMany({
         where: {
@@ -180,4 +184,4 @@ export async function POST(request: Request) {
     console.error('[packs/pro-daily] failed:', error);
     return NextResponse.json({ error: 'Could not claim the daily PRO pack.' }, { status: 500 });
   }
-}
+});

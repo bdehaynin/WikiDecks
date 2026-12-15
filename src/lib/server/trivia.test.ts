@@ -381,7 +381,7 @@ describe('generateTriviaForCard', () => {
     mock.triviaQuestion.findMany.mockResolvedValue(stored(0));
     const llm = client({ questions: [question({ correctIndex: 7 })] });
     const outcome = await generateTriviaForCard({ card, perCard: 1, client: llm, retry: noSleep });
-    expect(outcome.status).toBe('error');
+    expect(outcome).toMatchObject({ status: 'error', invalidOutput: true });
     expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
   });
 

@@ -27,6 +27,8 @@
  *   - pack recharge: same pattern on `PackRecharge.stripeSessionId`.
  *   - cosmetic grant: `UserCosmetic` unique pair absorbs the redelivery.
  *   - subscription updates: setting the same tier/expiry twice is harmless.
+ *   - refunds / disputes: cumulative reversal counters, read under a row
+ *     lock (see `lib/server/payment-reversals.ts`).
  *
  * A 500 (DB down) intentionally triggers a Stripe retry later; the same
  * idempotency makes that retry safe too.
@@ -38,6 +40,12 @@ import type Stripe from 'stripe';
 
 import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
+import {
+  holdCustomer,
+  reversalFraction,
+  reverseCheckoutSession,
+  type ReversalReason,
+} from '@/lib/server/payment-reversals';
 import { PACK_RECHARGE_PACKS } from '@/lib/stripe';
 import { getStripe, getWebhookSecret } from '@/lib/stripe';
 
@@ -258,6 +266,43 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
   await handleSubscriptionUpdated(subscription);
 }
 
+function idOf(value: string | { id: string } | null | undefined): string | null {
+  if (!value) return null;
+  return typeof value === 'string' ? value : value.id;
+}
+
+/**
+ * Money went back (refund or dispute): take back what the charge bought.
+ * Charges from Checkout map to their session by payment intent; a charge
+ * with no session (a PRO renewal invoice) can only be held, on dispute.
+ */
+async function handleReversal(
+  stripe: Stripe,
+  charge: Pick<Stripe.Charge, 'id' | 'amount' | 'amount_refunded' | 'payment_intent' | 'customer'>,
+  reason: ReversalReason,
+) {
+  const paymentIntentId = idOf(charge.payment_intent);
+  const sessions = paymentIntentId
+    ? await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 })
+    : null;
+  const session = sessions?.data[0];
+  if (!session) {
+    const customerId = idOf(charge.customer);
+    if (reason === 'dispute' && customerId) {
+      const userId = await holdCustomer(customerId);
+      console.warn('[stripe/webhook] disputed charge without a checkout session', {
+        charge: charge.id,
+        held: Boolean(userId),
+      });
+    }
+    return;
+  }
+  const outcome = await reverseCheckoutSession(session, reversalFraction(charge, reason), reason);
+  if (outcome.reversed > 0 || outcome.held) {
+    console.warn('[stripe/webhook] payment reversed', { charge: charge.id, reason, ...outcome });
+  }
+}
+
 export async function POST(request: Request) {
   const signature = request.headers.get('stripe-signature');
   if (!signature) {
@@ -326,8 +371,19 @@ export async function POST(request: Request) {
       case 'customer.subscription.deleted':
         await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
         break;
+      case 'charge.refunded':
+        await handleReversal(stripe, event.data.object as Stripe.Charge, 'refund');
+        break;
+      case 'charge.dispute.created': {
+        // A dispute carries the charge id only; fetch it for the amounts and customer.
+        const dispute = event.data.object as Stripe.Dispute;
+        const chargeId = idOf(dispute.charge);
+        if (chargeId)
+          await handleReversal(stripe, await stripe.charges.retrieve(chargeId), 'dispute');
+        break;
+      }
       default:
-        // Explicitly ignored (invoices, disputes, ...). Logging the type keeps
+        // Explicitly ignored (other invoice and charge events). Logging the type keeps
         // the door open without pretending to handle it.
         console.warn(`[stripe/webhook] unhandled event type: ${event.type}`);
         break;

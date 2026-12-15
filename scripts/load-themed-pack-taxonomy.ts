@@ -5,6 +5,9 @@ import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { Pool } from 'pg';
 
+/** Progress output; the lint rule keeps `console.log` out of app code. */
+const log = (message: string) => process.stdout.write(`${message}\n`);
+
 const BATCH_SIZE = 1_000;
 
 function option(name: string, fallback?: string): string {
@@ -80,7 +83,7 @@ async function main() {
     );
     rows += uniqueRows.length;
     batch = [];
-    if (rows % 100_000 === 0) console.log(`Loaded ${rows.toLocaleString()} categories`);
+    if (rows % 100_000 === 0) log(`Loaded ${rows.toLocaleString()} categories`);
   }
 
   async function flushArticleBatch(snapshotId: string) {
@@ -99,11 +102,11 @@ async function main() {
     articleRows += articleBatch.length;
     articleBatch = [];
     if (articleRows % 100_000 === 0)
-      console.log(`Loaded ${articleRows.toLocaleString()} themed source ranks`);
+      log(`Loaded ${articleRows.toLocaleString()} themed source ranks`);
   }
 
   try {
-    console.log(`Connecting to ${targetUrl.hostname}/${targetUrl.pathname.replace(/^\//, '')}`);
+    log(`Connecting to ${targetUrl.hostname}/${targetUrl.pathname.replace(/^\//, '')}`);
     await client.query('BEGIN');
     transactionOpen = true;
     await client.query(
@@ -222,11 +225,11 @@ async function main() {
         `ON CONFLICT ("id") DO UPDATE SET "activeVersion" = EXCLUDED."activeVersion"`,
       [version],
     );
-    console.log(`Activating ${version}; recomputing themed memberships for existing cards…`);
+    log(`Activating ${version}; recomputing themed memberships for existing cards…`);
     const backfill = await client.query('UPDATE "cards" SET "categories" = "categories"');
     await client.query('COMMIT');
     transactionOpen = false;
-    console.log(
+    log(
       `Loaded ${rows.toLocaleString()} category rows and ${articleRows.toLocaleString()} themed source ranks for ${version}/${snapshotId}; updated ${backfill.rowCount?.toLocaleString() ?? 'unknown'} cards.`,
     );
   } catch (error) {

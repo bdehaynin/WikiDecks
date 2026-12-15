@@ -116,6 +116,9 @@ model User {
   stripeCustomerId      String?             @unique
   /// Current entitlement identity; old cancellation events cannot revoke a replacement.
   stripeSubscriptionId  String?             @unique
+  /// Set when a payment was disputed, or refunded after its coins or packs
+  /// were already spent. Blocks new Stripe checkouts until cleared by hand.
+  paymentHoldAt         DateTime?
   proCheckoutAttempt    ProCheckoutAttempt?
   /// "FREE" or "PRO". Kept as a plain string (not an enum) so future tiers
   /// don't require a schema migration. Only ever *granted* by the Stripe
@@ -562,6 +565,10 @@ model CoinPurchase {
   stripeSessionId String   @unique
   /// Coins credited for this purchase.
   coins           Int
+  /// Coins taken back after refunds or a dispute (cumulative, at most
+  /// `coins`). What the balance could not cover is still counted here.
+  coinsReversed   Int       @default(0)
+  reversedAt      DateTime?
   /// Amount actually charged, in the smallest currency unit (cents).
   amountCents     Int
   currency        String   @default("usd")
@@ -1249,6 +1256,9 @@ model PackRecharge {
   stripeSessionId String   @unique
   /// Stockpiled packs credited for this purchase.
   packs           Int
+  /// Packs taken back after refunds or a dispute (cumulative, at most `packs`).
+  packsReversed   Int       @default(0)
+  reversedAt      DateTime?
   /// Amount actually charged, in the smallest currency unit (cents).
   amountCents     Int
   currency        String   @default("usd")
@@ -1297,6 +1307,37 @@ model UserCosmetic {
   @@unique([userId, cosmeticId])
   @@index([userId])
   @@map("user_cosmetics")
+}
+
+/// Server-side duration of routes players wait on, such as pack openings
+/// (see `lib/server/request-timing.ts`). One row per call; kept 30 days.
+model RequestTiming {
+  id        BigInt   @id @default(autoincrement())
+  /// Route label, e.g. `pack.open-free`.
+  name      String
+  status    Int
+  totalMs   Int
+  /// Milliseconds per phase, e.g. `{ "load": 40, "draw": 310 }`.
+  phases    Json
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([createdAt])
+  @@map("request_timings")
+}
+
+/// Shared rate-limit log (see `lib/server/shared-rate-limit.ts`): one row per
+/// allowed attempt, so limits hold across server instances. `bucket` is a
+/// hash of the limiter name and key, never a raw email or IP. Rows older
+/// than an hour are pruned as limits are checked.
+model RateLimitHit {
+  id     BigInt   @id @default(autoincrement())
+  bucket String
+  at     DateTime
+
+  @@index([bucket, at])
+  @@index([at])
+  @@map("rate_limit_hits")
 }
 
 /// Account-wide tag colors; existing UserCard.tags remain plain labels for filtering.

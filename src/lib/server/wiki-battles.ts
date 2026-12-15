@@ -9,6 +9,7 @@ import {
   advanceParty,
   articleQuiz,
   BATTLE_EXPIRY_MS,
+  battleCoins,
   PARTY_MAX,
   PARTY_MIN,
   PARTY_QUESTIONS,
@@ -548,10 +549,12 @@ export async function battleAction(
       if (pay) {
         // The match row lock and balance updates make settlement exactly once.
         for (const p of [...state.players].sort((a, b) => a.id.localeCompare(b.id))) {
+          const coins = battleCoins(state, p.id);
+          if (coins === 0) continue;
           await tx.user.update({
             where: { id: p.id },
             select: { id: true },
-            data: { coins: { increment: p.id === state.winnerId ? 50 : state.winnerId ? 10 : 0 } },
+            data: { coins: { increment: coins } },
           });
         }
       }

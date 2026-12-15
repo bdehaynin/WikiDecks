@@ -23,6 +23,8 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
+import { timedRoute } from '@/lib/server/request-timing';
+
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
@@ -39,7 +41,7 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
   return NextResponse.json({ error: message, ...extra }, { status });
 }
 
-export async function POST(request: Request) {
+export const POST = timedRoute('pack.open-free', async (request, timer) => {
   const userId = await getCurrentUserId();
   if (!userId) {
     return fail('You must be signed in to open a standard booster.', 401);
@@ -82,6 +84,7 @@ export async function POST(request: Request) {
     ip: clientIpFromHeaders(request.headers),
   });
   if (!guard.allowed) return fail(guard.message, guard.status, { code: guard.code });
+  timer.mark('guard');
 
   // Draw first (read-only), then spend + grant atomically.
   const opening = await openStandardBooster(randomUUID());
@@ -90,6 +93,7 @@ export async function POST(request: Request) {
   }
 
   const copyPlan = planPackCopies(userId, opening.cards, opening.variants);
+  timer.mark('draw');
   const result = await prisma.$transaction(async (tx) => {
     // Optimistic concurrency: only spend when the counter is exactly what
     // the reconciliation above read. A concurrent open wins the race and
@@ -143,4 +147,4 @@ export async function POST(request: Request) {
     },
     { status: 201 },
   );
-}
+});

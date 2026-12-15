@@ -424,7 +424,7 @@ describe('battle persistence and permissions', () => {
       vi.useRealTimers();
     }
   });
-  it('settles a forfeit once, pays 50/10, and releases locked cards', async () => {
+  it('settles a forfeit before the first attack once, pays no one, and releases cards', async () => {
     battle.status = 'deck_selection';
     battle.cardIds = ['a1'];
     const view = await battleAction('match', 'a', { action: 'forfeit' });
@@ -434,16 +434,30 @@ describe('battle persistence and permissions', () => {
       reason: 'forfeit',
       headToHead: [0, 1],
     });
-    expect(tx.user.update.mock.calls).toEqual([
-      [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 10 } } }],
-      [{ where: { id: 'b' }, select: { id: true }, data: { coins: { increment: 50 } } }],
-    ]);
+    expect(tx.user.update).not.toHaveBeenCalled();
     await expect(battleAction('match', 'a', { action: 'forfeit' })).rejects.toThrow(
       'already ended',
     );
     await battleAction('match', 'b', { action: 'read' });
-    expect(tx.user.update).toHaveBeenCalledTimes(2);
+    expect(tx.user.update).not.toHaveBeenCalled();
     expect(battle.cardIds).toEqual([]);
+  });
+  it('pays only the winner when a battle is forfeited after an attack', async () => {
+    battle.status = 'active';
+    battle.state.history.push({
+      attackerId: 'b',
+      defenderId: 'a',
+      card,
+      correct: 1,
+      total: 2,
+      damage: 100,
+      hpBefore: 1000,
+      hpAfter: 900,
+    });
+    await battleAction('match', 'a', { action: 'forfeit' });
+    expect(tx.user.update.mock.calls).toEqual([
+      [{ where: { id: 'b' }, select: { id: true }, data: { coins: { increment: 50 } } }],
+    ]);
   });
   it('cancels expired matches without paying either player', async () => {
     battle.expiresAt = new Date(0);

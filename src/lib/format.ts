@@ -38,6 +38,11 @@ export function formatWikicoins(value: number): string {
   return `${formatNumber(value)} ${wikicoinLabel(value)}`;
 }
 
+/** `(1, 'card')` -> `1 card`, `(1200, 'card')` -> `1,200 cards`. */
+export function formatCount(value: number, singular: string, plural = `${singular}s`): string {
+  return `${formatNumber(value)} ${value === 1 ? singular : plural}`;
+}
+
 /** `1.5 MB`, `812 KB`, `430 B` - used for article-size readouts. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
