@@ -306,7 +306,7 @@ function PartyQuiz({
         </div>
         <div
           role="timer"
-          aria-label={`${seconds} seconds remaining`}
+          aria-label={`${formatCount(seconds, 'second')} remaining`}
           className={`rounded-xl px-4 py-3 font-mono text-2xl font-bold ${seconds <= 5 && !reveal ? 'bg-red-500/15 text-red-300' : 'bg-blue-500/10 text-blue-300'}`}
         >
           {seconds}s

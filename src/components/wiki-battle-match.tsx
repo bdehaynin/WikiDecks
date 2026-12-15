@@ -503,7 +503,7 @@ function DefenseQuiz({
         {open ? (
           <div
             role="timer"
-            aria-label={`${seconds ?? limit} seconds remaining`}
+            aria-label={`${formatCount(seconds ?? limit, 'second')} remaining`}
             className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-300' : 'bg-blue-500/10 text-blue-300'}`}
           >
             {seconds ?? limit}s
