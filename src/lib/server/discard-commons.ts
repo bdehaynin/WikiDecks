@@ -2,10 +2,15 @@ import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { DUST_COINS } from '@/lib/card-details';
 import { TRADE_PENDING } from '@/lib/trades';
+import { tacticalDuelLiveSince } from './battle-copy-lock';
 
 async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, before: Date) {
   const battles = await tx.tacticalDuel.findMany({
-    where: { status: 'ACTIVE', OR: [{ challengerId: userId }, { opponentId: userId }] },
+    where: {
+      status: 'ACTIVE',
+      updatedAt: { gt: tacticalDuelLiveSince() },
+      OR: [{ challengerId: userId }, { opponentId: userId }],
+    },
     select: { challengerDeck: true, opponentDeck: true },
   });
   // Copies fielded in a Wiki Battle or a Wiki Party are locked the same way

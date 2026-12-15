@@ -36,6 +36,7 @@ import {
   answerInvite,
   clearQuizCache,
   createRoom,
+  forfeitIdleTacticalDuel,
   getCachedQuiz,
   getRoom,
   getTacticalDuel,
@@ -544,6 +545,51 @@ describe('tactical answer settlement', () => {
     expect(await answerTurn('b', 'duel', [0], 'a1')).toEqual({ kind: 'stale_turn' });
     expect(mock.user.update).not.toHaveBeenCalled();
     expect(mock.tacticalDuel.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('abandoned tactical duels', () => {
+  const longAgo = () => new Date(Date.now() - 25 * 60 * 60 * 1000);
+
+  it('forfeits the defender who left an attack unanswered for a day', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({ ...activeDuel(), updatedAt: longAgo() });
+    expect(await answerTurn('b', 'duel', [0], 'a3')).toEqual({ kind: 'not_active' });
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ status: 'COMPLETED', winnerId: 'a' }),
+    });
+    // A forfeit pays no WikiCoins.
+    expect(mock.user.update).not.toHaveBeenCalled();
+  });
+
+  it('forfeits the player who held the turn without attacking', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({
+      ...activeDuel(),
+      currentQuiz: null,
+      currentAttack: null,
+      turnUserId: 'b',
+      updatedAt: longAgo(),
+    });
+    expect(await playTurn('b', 'duel', 'b3')).toEqual({ kind: 'not_active' });
+    expect(mock.tacticalDuel.update).toHaveBeenCalledWith({
+      where: { id: 'duel' },
+      data: expect.objectContaining({ status: 'COMPLETED', winnerId: 'a' }),
+    });
+  });
+
+  it('leaves a duel with a recent move alone', async () => {
+    mock.tacticalDuel.findUnique.mockResolvedValue({ ...activeDuel(), updatedAt: new Date() });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(false);
+    expect(mock.tacticalDuel.update).not.toHaveBeenCalled();
+  });
+
+  it('closes an idle duel only once', async () => {
+    mock.tacticalDuel.findUnique
+      .mockResolvedValueOnce({ ...activeDuel(), updatedAt: longAgo() })
+      .mockResolvedValueOnce({ ...activeDuel(), status: 'COMPLETED', updatedAt: new Date() });
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(true);
+    expect(await forfeitIdleTacticalDuel('duel')).toBe(false);
+    expect(mock.tacticalDuel.update).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -2,6 +2,26 @@ import { Prisma } from '@/generated/prisma/client';
 
 type BattleCopyLockTx = Pick<Prisma.TransactionClient, '$queryRaw' | 'tacticalDuel' | 'roomMember'>;
 
+/**
+ * A tactical duel with no move for this long is abandoned: the player who
+ * owes the next action forfeits (see `forfeitIdleTacticalDuel`), and its
+ * copies stop counting as fielded even before that forfeit is recorded.
+ */
+export const TACTICAL_IDLE_FORFEIT_MS = 24 * 60 * 60 * 1000;
+
+/** Oldest `updatedAt` an ACTIVE tactical duel can have and still lock copies. */
+export function tacticalDuelLiveSince(nowMs = Date.now()): Date {
+  return new Date(nowMs - TACTICAL_IDLE_FORFEIT_MS);
+}
+
+/** True when an ACTIVE tactical duel has gone a full forfeit window without a move. */
+export function isTacticalDuelIdle(
+  updatedAt: Date | null | undefined,
+  nowMs = Date.now(),
+): boolean {
+  return updatedAt instanceof Date && updatedAt.getTime() <= nowMs - TACTICAL_IDLE_FORFEIT_MS;
+}
+
 /** Serialize card-economy mutations with battle starts and other copy changes. */
 export async function lockUserCardRows(
   tx: BattleCopyLockTx,
@@ -36,6 +56,7 @@ export async function hasBattleLockedCopy(
   const duel = await tx.tacticalDuel.findFirst({
     where: {
       status: 'ACTIVE',
+      updatedAt: { gt: tacticalDuelLiveSince() },
       OR: [{ challengerDeck: { hasSome: ids } }, { opponentDeck: { hasSome: ids } }],
     },
     select: { id: true },

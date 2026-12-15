@@ -48,7 +48,7 @@ import {
 } from '../battles';
 import { validateDeck } from '../duels';
 import { consumeDuelAllowance } from './duels';
-import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import { hasBattleLockedCopy, isTacticalDuelIdle, lockUserCardRows } from './battle-copy-lock';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from './trivia';
 import { requestTriviaFor } from './trivia-on-demand';
 import {
@@ -495,6 +495,88 @@ export type PlayTurnResult =
   | { kind: 'already_used' }
   | { kind: 'turn_open' };
 
+/**
+ * The player who owes the next action in an ACTIVE duel: the defender while
+ * an attack waits for answers, otherwise whoever holds the turn.
+ */
+function tacticalAbsentee(duel: {
+  challengerId: string;
+  opponentId: string;
+  turnUserId: string | null;
+  currentAttack: unknown;
+}): string | null {
+  const attack = duel.currentAttack as { byUserId?: string } | null;
+  if (attack && typeof attack.byUserId === 'string') {
+    return attack.byUserId === duel.challengerId ? duel.opponentId : duel.challengerId;
+  }
+  return duel.turnUserId;
+}
+
+/**
+ * Close an abandoned duel inside a transaction that already holds its row
+ * lock. The absent player forfeits: the other player is recorded as the
+ * winner, but a forfeit pays no WikiCoins and no guild points, so walking
+ * away from a duel can never be used to farm rewards. Completing the duel
+ * releases every fielded copy.
+ */
+async function settleIdleForfeit(
+  tx: Prisma.TransactionClient,
+  duel: {
+    id: string;
+    challengerId: string;
+    opponentId: string;
+    turnUserId: string | null;
+    currentAttack: unknown;
+  },
+  now: Date,
+): Promise<void> {
+  const absentee = tacticalAbsentee(duel);
+  const winnerId =
+    absentee === duel.challengerId
+      ? duel.opponentId
+      : absentee === duel.opponentId
+        ? duel.challengerId
+        : null;
+  await tx.tacticalDuel.update({
+    where: { id: duel.id },
+    data: {
+      status: TACTICAL_STATUS.COMPLETED,
+      winnerId,
+      currentQuiz: Prisma.DbNull,
+      currentAttack: Prisma.DbNull,
+      resolvedAt: now,
+    },
+  });
+}
+
+/**
+ * Forfeit one ACTIVE duel that has gone a full day without a move. Safe to
+ * call from any reader: the row lock and the re-check make a concurrent move
+ * or a second forfeit a no-op. Returns true when this call closed the duel.
+ */
+export async function forfeitIdleTacticalDuel(duelId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "tactical_duels" WHERE "id" = ${duelId} FOR UPDATE`;
+    const duel = await tx.tacticalDuel.findUnique({
+      where: { id: duelId },
+      select: {
+        id: true,
+        status: true,
+        challengerId: true,
+        opponentId: true,
+        turnUserId: true,
+        currentAttack: true,
+        updatedAt: true,
+      },
+    });
+    const now = new Date();
+    if (!duel || duel.status !== TACTICAL_STATUS.ACTIVE) return false;
+    if (!isTacticalDuelIdle(duel.updatedAt, now.getTime())) return false;
+    await settleIdleForfeit(tx, duel, now);
+    return true;
+  });
+}
+
 export async function playTurn(
   userId: string,
   duelId: string,
@@ -518,12 +600,18 @@ export async function playTurn(
         turnUserId: true,
         usedCards: true,
         currentQuiz: true,
+        currentAttack: true,
+        updatedAt: true,
       },
     });
     if (!duel) return { kind: 'not_found' } as const;
     if (duel.status !== TACTICAL_STATUS.ACTIVE) return { kind: 'not_active' } as const;
     if (userId !== duel.challengerId && userId !== duel.opponentId) {
       return { kind: 'forbidden' } as const;
+    }
+    if (isTacticalDuelIdle(duel.updatedAt)) {
+      await settleIdleForfeit(tx, duel, new Date());
+      return { kind: 'not_active' } as const;
     }
     if (duel.turnUserId !== userId) return { kind: 'not_your_turn' } as const;
     if (duel.currentQuiz) return { kind: 'turn_open' } as const;
@@ -625,12 +713,17 @@ export async function answerTurn(
         usedCards: true,
         currentQuiz: true,
         currentAttack: true,
+        updatedAt: true,
       },
     });
     if (!duel) return { kind: 'not_found' } as const;
     if (duel.status !== TACTICAL_STATUS.ACTIVE) return { kind: 'not_active' } as const;
     if (userId !== duel.challengerId && userId !== duel.opponentId) {
       return { kind: 'forbidden' } as const;
+    }
+    if (isTacticalDuelIdle(duel.updatedAt)) {
+      await settleIdleForfeit(tx, duel, new Date());
+      return { kind: 'not_active' } as const;
     }
 
     const attack = duel.currentAttack as {
@@ -836,6 +929,7 @@ export async function getTacticalDuel(
       currentQuiz: true,
       currentAttack: true,
       resolvedAt: true,
+      updatedAt: true,
       challenger: { select: { id: true, username: true } },
       opponent: { select: { id: true, username: true } },
     },
@@ -843,6 +937,11 @@ export async function getTacticalDuel(
   if (!duel) return { error: 'not_found' };
   if (viewerId !== duel.challengerId && viewerId !== duel.opponentId) {
     return { error: 'forbidden' };
+  }
+  // An abandoned duel is closed the first time anyone looks at it, so the
+  // view below always shows the forfeit instead of a turn nobody will play.
+  if (duel.status === TACTICAL_STATUS.ACTIVE && isTacticalDuelIdle(duel.updatedAt)) {
+    if (await forfeitIdleTacticalDuel(duelId)) return getTacticalDuel(duelId, viewerId);
   }
 
   const snapshots = new Map([
@@ -978,6 +1077,7 @@ export async function listTacticalDuels(userId: string): Promise<{
         opponentId: true,
         turnUserId: true,
         createdAt: true,
+        updatedAt: true,
         challenger: { select: { id: true, username: true } },
         opponent: { select: { id: true, username: true } },
       },
@@ -985,6 +1085,15 @@ export async function listTacticalDuels(userId: string): Promise<{
       take: 20,
     }),
   ]);
+
+  // Abandoned duels are forfeited here too, so they leave the active list
+  // (and stop counting toward the player's open battles) on the next visit.
+  const forfeited = new Set<string>();
+  for (const row of mine) {
+    if (isTacticalDuelIdle(row.updatedAt) && (await forfeitIdleTacticalDuel(row.id))) {
+      forfeited.add(row.id);
+    }
+  }
 
   return {
     incoming: incoming.map((row) => ({
@@ -999,12 +1108,14 @@ export async function listTacticalDuels(userId: string): Promise<{
       opponent: row.opponent,
       createdAt: row.createdAt.toISOString(),
     })),
-    active: mine.map((row) => ({
-      id: row.id,
-      opponent: row.challengerId === userId ? row.opponent : row.challenger,
-      turnMine: row.turnUserId === userId,
-      createdAt: row.createdAt.toISOString(),
-    })),
+    active: mine
+      .filter((row) => !forfeited.has(row.id))
+      .map((row) => ({
+        id: row.id,
+        opponent: row.challengerId === userId ? row.opponent : row.challenger,
+        turnMine: row.turnUserId === userId,
+        createdAt: row.createdAt.toISOString(),
+      })),
   };
 }
 
