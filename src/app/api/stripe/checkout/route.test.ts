@@ -6,7 +6,9 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   createCustomer: vi.fn(),
   createCheckout: vi.fn(),
+  checkGiftRecipient: vi.fn(),
 }));
+vi.mock('@/lib/server/pro-gifts', () => ({ checkGiftRecipient: mocks.checkGiftRecipient }));
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/exchange-rates', () => ({
@@ -63,7 +65,7 @@ beforeEach(() => {
 describe('paused purchases', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each(['packs', 'coins', 'pro'])(
+  it.each(['packs', 'coins', 'pro', 'pro_gift'])(
     'refuses a %s checkout before touching Stripe',
     async (kind) => {
       vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'true');
@@ -79,7 +81,7 @@ describe('paused purchases', () => {
 describe('purchases from Japan', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each(['packs', 'coins', 'pro'])(
+  it.each(['packs', 'coins', 'pro', 'pro_gift'])(
     'refuses a %s checkout from Japan even when sales are open',
     async (kind) => {
       vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'false');
@@ -204,5 +206,64 @@ describe('Stripe checkout customer identity', () => {
     expect(mocks.createCheckout).toHaveBeenCalledWith(
       expect.objectContaining({ customer: 'cus_existing' }),
     );
+  });
+});
+
+describe('PRO gift checkout', () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'false');
+    mocks.checkGiftRecipient.mockResolvedValue({
+      ok: true,
+      recipient: { id: 'user_friend', username: 'Friend' },
+    });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('charges the table price for the chosen length and names the friend', async () => {
+    const response = await POST(
+      request('packs', {
+        kind: 'pro_gift',
+        months: 12,
+        recipientId: 'user_friend',
+        note: ' Happy\nholidays! ',
+      }),
+    );
+    expect(response.status).toBe(201);
+    expect(mocks.checkGiftRecipient).toHaveBeenCalledWith('user_test', 'user_friend');
+    const params = mocks.createCheckout.mock.calls[0]?.[0];
+    expect(params.mode).toBe('payment');
+    expect(params.line_items[0].price_data.unit_amount).toBe(7299);
+    expect(params.line_items[0].price_data.product_data).toEqual({
+      name: 'WikiDecks PRO, 1 year (gift)',
+      description: 'Gifted to Friend',
+    });
+    expect(params.metadata).toMatchObject({
+      userId: 'user_test',
+      kind: 'pro_gift',
+      recipientId: 'user_friend',
+      months: '12',
+      note: 'Happy holidays!',
+    });
+  });
+
+  it('refuses a length that is not on sale', async () => {
+    const response = await POST(
+      request('packs', { kind: 'pro_gift', months: 2, recipientId: 'user_friend' }),
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it('passes on why a recipient cannot receive a gift', async () => {
+    mocks.checkGiftRecipient.mockResolvedValue({
+      ok: false,
+      status: 403,
+      message: 'You can only gift PRO to players on your friends list.',
+    });
+    const response = await POST(
+      request('packs', { kind: 'pro_gift', months: 3, recipientId: 'user_stranger' }),
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.createCheckout).not.toHaveBeenCalled();
   });
 });

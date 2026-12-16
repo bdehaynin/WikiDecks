@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   holdCustomer: vi.fn(),
 }));
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/stripe', () => ({
   PACK_RECHARGE_PACKS: 10,
   getWebhookSecret: () => 'test-signing-secret',
@@ -250,6 +251,35 @@ describe('Stripe webhook', () => {
         data: expect.objectContaining({ stripeSubscriptionId: 'sub_new', subscriptionTier: 'PRO' }),
       }),
     );
+  });
+
+  it('keeps gifted PRO running when the subscription is cancelled', async () => {
+    const giftEnd = new Date((end + 90 * 86_400) * 1000);
+    vi.useFakeTimers({ now: (end - 86_400) * 1000 });
+    try {
+      mocks.user.mockResolvedValue({
+        stripeSubscriptionId: 'sub_test',
+        stripeCustomerId: 'cus_test',
+        giftedProUntil: giftEnd,
+      });
+      mocks.retrieve.mockResolvedValue({ ...subscription, status: 'canceled' });
+      mocks.constructEvent.mockReturnValue({
+        type: 'customer.subscription.deleted',
+        data: { object: { ...subscription, status: 'canceled' } },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'user_test', stripeSubscriptionId: 'sub_test', giftedProUntil: giftEnd },
+          data: expect.objectContaining({
+            subscriptionTier: 'PRO',
+            subscriptionExpiresAt: giftEnd,
+          }),
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('adopts another active subscription before revoking the canceled current one', async () => {

@@ -14,7 +14,7 @@
 
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { useEffect, useState } from 'react';
-import { AlertCircle, Crown, Loader2, PackageOpen, Settings2 } from 'lucide-react';
+import { AlertCircle, Crown, Gift, Loader2, PackageOpen, Settings2 } from 'lucide-react';
 
 import {
   COIN_BUNDLES,
@@ -24,6 +24,8 @@ import {
   PACK_RECHARGE_PRICE_CENTS,
 } from '@/lib/products';
 import { errorMessage, openBillingPortal, startCheckout } from '@/lib/api-client';
+import { PRO_GIFT_MAX_DISCOUNT, PRO_GIFT_MIN_PRICE_CENTS } from '@/lib/pro-gifts';
+import { GiftProModal } from './gift-pro-modal';
 import { usePlayer } from './player-provider';
 import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -50,6 +52,17 @@ export function ProCheckout() {
   const paused = purchaseLock !== null;
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [gifting, setGifting] = useState(false);
+  const [giftSentTo, setGiftSentTo] = useState<string | null>(null);
+
+  // Back from a gift checkout (`?gift=sent&to=name`), or a link that opens
+  // the gift picker straight away (`?gift=open`).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('gift') === 'sent')
+      setGiftSentTo(params.get('to')?.slice(0, 40) || 'your friend');
+    if (params.get('gift') === 'open') setGifting(true);
+  }, []);
 
   // Stripe can redirect back before its webhook has granted PRO. Re-read the
   // server-backed entitlement for a short window so the plan button and nav
@@ -198,6 +211,39 @@ export function ProCheckout() {
           )}
         </div>
       </section>
+
+      {/* ------------------------------------------------------ PRO gift */}
+      <section aria-labelledby="pro-gift" className="panel overflow-hidden">
+        <div className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <h2 id="pro-gift" className="flex items-center gap-2 text-lg font-semibold text-ink">
+              <Gift className="h-5 w-5 text-amber-400" aria-hidden />
+              Gift PRO to a friend
+            </h2>
+            <p className="mt-1 text-sm text-ink-secondary">
+              1, 3, 6 or 12 months for anyone on your friends list. One-time payment, from{' '}
+              {formatPrice(PRO_GIFT_MIN_PRICE_CENTS)}, up to {PRO_GIFT_MAX_DISCOUNT}% off for a
+              year.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setGifting(true)}
+            disabled={paused}
+            className="btn-primary shrink-0"
+          >
+            <Gift className="h-4 w-4" aria-hidden />
+            {paused ? purchaseLock?.label : 'Choose a friend'}
+          </button>
+        </div>
+        {giftSentTo ? (
+          <p role="status" className="border-line border-t px-6 py-3 text-sm text-ink-secondary">
+            Thank you! Your gift for <strong className="text-ink">{giftSentTo}</strong> is on its
+            way: their PRO starts as soon as the payment is confirmed.
+          </p>
+        ) : null}
+      </section>
+      {gifting ? <GiftProModal onClose={() => setGifting(false)} /> : null}
 
       {/* ---------------------------------------------------- Wikicoin bundles */}
       <section aria-labelledby="coin-bundles">

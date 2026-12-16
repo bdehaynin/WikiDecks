@@ -149,6 +149,10 @@ model User {
   /// When the current PRO period ends. Null means lifetime/not-expiring only
   /// if tier is PRO via other means; normally set by the webhook.
   subscriptionExpiresAt DateTime?
+  /// End of PRO received as gifts from friends (see `lib/pro-gifts.ts`).
+  /// `subscriptionExpiresAt` is kept at the later of this and the paid
+  /// period, so entitlement checks never read this column directly.
+  giftedProUntil        DateTime?
   /// Last daily PRO pack claim. Null = never claimed.
   dailyProPackClaimedAt DateTime?
   /// Last free-pack claim. Drives the 10-min FREE / 3-min PRO cooldown.
@@ -182,6 +186,8 @@ model User {
   packActionWindow     PackActionWindow?
   coinPurchases        CoinPurchase[]
   packRecharges        PackRecharge[]
+  proGiftsSent         ProGift[]             @relation("ProGiftSender")
+  proGiftsReceived     ProGift[]             @relation("ProGiftRecipient")
   cosmetics            UserCosmetic[]
   /// Equipped play mat (`CosmeticItem.id`). Null = default felt.
   equippedMatId        String?
@@ -1408,6 +1414,37 @@ model PackRecharge {
 
   @@index([userId, createdAt])
   @@map("pack_recharges")
+}
+
+/// Gifted PRO: one paid Checkout Session giving a friend `months` of PRO.
+model ProGift {
+  id              String    @id @default(cuid())
+  /// `checkout.session.id`. Unique: Stripe retries share the session id.
+  stripeSessionId String    @unique
+  /// The buyer. Refund holds and disputes apply to this account.
+  senderId        String
+  recipientId     String
+  months          Int
+  /// The window this gift added to the recipient's `giftedProUntil`.
+  startsAt        DateTime
+  endsAt          DateTime
+  /// Amount actually charged, in the smallest currency unit (cents).
+  amountCents     Int
+  currency        String    @default("usd")
+  /// Optional message from the sender (at most 140 characters).
+  note            String?
+  /// When the recipient saw the surprise popup. Null = still to reveal.
+  revealedAt      DateTime?
+  /// Set when a refund or dispute took the gift back.
+  reversedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  sender    User @relation("ProGiftSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient User @relation("ProGiftRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, revealedAt])
+  @@index([senderId, createdAt])
+  @@map("pro_gifts")
 }
 
 /// Cosmetics catalogue: play mats and room backgrounds for the pack reveal.
