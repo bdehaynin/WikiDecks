@@ -12,6 +12,7 @@ import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
 import { PackShowcase } from '@/components/pack-carousel';
 import { PackOddsModal, type OddsTable } from '@/components/pack-odds-modal';
+import { RecapChip } from '@/components/season-recap-story';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,8 +98,9 @@ export default async function PackPage() {
           <p className="mt-0.5 text-xs text-ink-secondary md:mt-1 md:text-sm">
             Choose a booster and discover your next cards
           </p>
-          <div className="mt-1">
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
             <PackOddsModal tables={tables} />
+            <RecapChip />
           </div>
         </header>
 

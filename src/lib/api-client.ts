@@ -11,6 +11,7 @@
  * change to the card shape propagates to every consumer at compile time.
  */
 
+import type { SeasonRecap } from './season-recap';
 import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
@@ -2905,4 +2906,10 @@ export function getFriendsWithCard(
   cardId: string,
 ): Promise<{ friends: Array<{ userId: string; username: string; userCardId: string }> }> {
   return request(`/api/cards/friends?cardId=${encodeURIComponent(cardId)}`);
+}
+
+/** The signed-in player's season recap (`GET /api/recap`). */
+export async function getSeasonRecap(): Promise<SeasonRecap> {
+  const body = await request<{ recap: SeasonRecap }>('/api/recap');
+  return body.recap;
 }
