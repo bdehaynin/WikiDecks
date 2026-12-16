@@ -2,7 +2,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CollectionSetCard, CollectionSetsView } from './collection-sets-view';
+import {
+  AlbumFilterChips,
+  CollectionSetCard,
+  CollectionSetsView,
+  CompleteStamp,
+} from './collection-sets-view';
 
 const mocks = vi.hoisted(() => ({
   claimSetReward: vi.fn(),
@@ -372,7 +377,32 @@ describe('CollectionSetCard', () => {
     expect(screen.getByText('120')).toBeTruthy();
     expect(screen.getByText('230')).toBeTruthy();
     expect(screen.queryByText('375')).toBeNull();
+    expect(screen.getByText('Missing')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'View details for Atom' }));
     expect(onSelect).toHaveBeenCalledOnce();
+  });
+});
+
+describe('album controls', () => {
+  it('switches between all, missing and owned slots', () => {
+    const onChange = vi.fn();
+    render(
+      <AlbumFilterChips
+        value="all"
+        counts={{ all: 5, missing: 3, owned: 2 }}
+        onChange={onChange}
+      />,
+    );
+    const group = screen.getByRole('group', { name: 'Show cards' });
+    expect(
+      within(group).getByRole('button', { name: 'All (5)' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    fireEvent.click(within(group).getByRole('button', { name: 'Missing (3)' }));
+    expect(onChange).toHaveBeenCalledWith('missing');
+  });
+
+  it('stamps a finished set', () => {
+    render(<CompleteStamp claimed={false} />);
+    expect(screen.getByText('Complete')).toBeTruthy();
   });
 });

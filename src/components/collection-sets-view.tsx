@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Award, Check, Heart, Layers, Loader2, LogIn, Search } from 'lucide-react';
+import { Award, Check, Heart, Layers, Loader2, LogIn, Search, Sparkles } from 'lucide-react';
 
 import {
   claimSetReward,
@@ -34,6 +34,13 @@ import {
   type SetCardView,
   type CollectionSetView,
 } from '@/lib/api-client';
+import {
+  ALBUM_MILESTONES,
+  albumMilestoneLine,
+  countAlbumSlots,
+  filterAlbumSlots,
+  type AlbumFilter,
+} from '@/lib/album';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { rarityRank, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
@@ -275,7 +282,14 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
         {visibleSets.map((set) => {
           const missing = Math.max(set.total - set.owned, 0);
           return (
-            <li key={set.category} className="panel space-y-3 p-4">
+            <li
+              key={set.category}
+              className={cn(
+                'panel relative space-y-3 overflow-hidden p-4',
+                set.complete && !set.claimed && 'ring-2 ring-emerald-400/60',
+              )}
+            >
+              {set.complete ? <CompleteStamp claimed={set.claimed} /> : null}
               <button
                 type="button"
                 onClick={() => openSet(set)}
@@ -308,21 +322,12 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
                   View {set.owned} / {set.total} cards · {set.percent}%
                 </p>
-                <div
-                  className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-sunken"
-                  role="img"
-                  aria-label={`${set.category}: ${set.owned} of ${set.total} collected`}
-                >
-                  <div
-                    className={cn(
-                      'h-full rounded-full transition-all',
-                      set.complete
-                        ? 'bg-gradient-to-r from-emerald-500 to-blue-500'
-                        : 'bg-gradient-to-r from-blue-500 to-violet-500',
-                    )}
-                    style={{ width: `${set.percent}%` }}
-                  />
-                </div>
+                <AlbumProgressBar
+                  className="mt-2"
+                  percent={set.percent}
+                  complete={set.complete}
+                  label={`${set.category}: ${set.owned} of ${set.total} collected`}
+                />
               </button>
 
               <div className="flex flex-wrap gap-2">
@@ -406,6 +411,7 @@ function SetCardsPopup({
   const [cursor, setCursor] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
+  const [slotFilter, setSlotFilter] = useState<AlbumFilter>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [discovering, setDiscovering] = useState<Set<string>>(new Set());
@@ -456,6 +462,8 @@ function SetCardsPopup({
   }, [set.category, search, rarity]);
 
   const sorted = sortSetCards(cards);
+  const slotCounts = countAlbumSlots(sorted);
+  const visible = filterAlbumSlots(sorted, slotFilter);
 
   async function openCard(card: SetCardView) {
     if (discoveringRef.current.has(card.wikiTitle)) return;
@@ -488,9 +496,22 @@ function SetCardsPopup({
         {set.description ? (
           <p className="max-w-3xl text-sm leading-relaxed text-ink-secondary">{set.description}</p>
         ) : null}
-        <p className="font-mono text-xs tabular-nums text-ink-muted">
-          {set.owned} / {set.total} collected · {set.percent}%
-        </p>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-mono text-xs tabular-nums text-ink-muted">
+              {set.owned} / {set.total} collected · {set.percent}%
+            </p>
+            <p className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden />
+              {albumMilestoneLine(set.owned, set.total)}
+            </p>
+          </div>
+          <AlbumProgressBar
+            percent={set.percent}
+            complete={set.complete}
+            label={`${set.category}: ${set.owned} of ${set.total} collected`}
+          />
+        </div>
         <label className="relative block">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -514,6 +535,7 @@ function SetCardsPopup({
           />
           <CardGridSizeControl size={gridSize} onChange={setGridSize} />
         </div>
+        <AlbumFilterChips value={slotFilter} counts={slotCounts} onChange={setSlotFilter} />
 
         {error ? (
           <p role="alert" className="rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-200">
@@ -526,9 +548,9 @@ function SetCardsPopup({
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Loading cards…
           </div>
-        ) : sorted.length > 0 ? (
+        ) : visible.length > 0 ? (
           <ul className={cardGridClassName(gridSize, 'max-h-[60vh] overflow-y-auto p-1')}>
-            {sorted.map((card) => (
+            {visible.map((card) => (
               <li key={card.cardId} className="min-w-0">
                 <CollectionSetCard
                   card={card}
@@ -541,7 +563,11 @@ function SetCardsPopup({
           </ul>
         ) : (
           <p className="rounded-lg bg-surface-sunken p-3 text-sm text-ink-muted">
-            No cards match these filters in this collection.
+            {sorted.length > 0 && slotFilter === 'missing'
+              ? 'Nothing missing here. Every slot you loaded is filled.'
+              : sorted.length > 0 && slotFilter === 'owned'
+                ? 'No cards from this collection yet. Each pack is a new chance.'
+                : 'No cards match these filters in this collection.'}
           </p>
         )}
         {cursor ? (
@@ -583,40 +609,51 @@ export function CollectionSetCard({
   onSelect: () => void;
 }) {
   return (
-    <div className="relative" aria-busy={busy}>
+    <div className="group relative" aria-busy={busy} data-owned={card.owned || undefined}>
       {card.playable && card.rarity ? (
-        <WikiCard
-          card={{
-            id: card.cardId,
-            wikiTitle: card.wikiTitle,
-            displayTitle: card.displayTitle,
-            imageUrl: card.imageUrl,
-            snippet: card.snippet ?? '',
-            rarity: card.rarity,
-            rarityLabel: RARITY_LABELS[card.rarity],
-            raritySlug: RARITY_SLUGS[card.rarity],
-            atk: card.atk,
-            def: card.def,
-            power: card.power,
-            pageviews: 0,
-            categories: [],
-            pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(card.wikiTitle.replace(/ /g, '_'))}`,
-            isFavorite: false,
-            acquiredAt: null,
-            degraded: [],
-            isSensitive: card.isSensitive ?? false,
-          }}
-          onSelect={onSelect}
-          size={cardContentSize(gridSize)}
-          gridDensity={gridSize}
-          action={
-            card.owned ? (
-              <span className="rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                Owned
-              </span>
-            ) : undefined
-          }
-        />
+        <div
+          className={cn(
+            !card.owned &&
+              'opacity-60 grayscale transition duration-300 group-focus-within:opacity-90 group-focus-within:grayscale-0 group-hover:opacity-90 group-hover:grayscale-0',
+          )}
+        >
+          <WikiCard
+            card={{
+              id: card.cardId,
+              wikiTitle: card.wikiTitle,
+              displayTitle: card.displayTitle,
+              imageUrl: card.imageUrl,
+              snippet: card.snippet ?? '',
+              rarity: card.rarity,
+              rarityLabel: RARITY_LABELS[card.rarity],
+              raritySlug: RARITY_SLUGS[card.rarity],
+              atk: card.atk,
+              def: card.def,
+              power: card.power,
+              pageviews: 0,
+              categories: [],
+              pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(card.wikiTitle.replace(/ /g, '_'))}`,
+              isFavorite: false,
+              acquiredAt: null,
+              degraded: [],
+              isSensitive: card.isSensitive ?? false,
+            }}
+            onSelect={onSelect}
+            size={cardContentSize(gridSize)}
+            gridDensity={gridSize}
+            action={
+              card.owned ? (
+                <span className="rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                  Owned
+                </span>
+              ) : (
+                <span className="rounded-md bg-slate-900/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-100">
+                  Missing
+                </span>
+              )
+            }
+          />
+        </div>
       ) : (
         <button
           type="button"
@@ -658,5 +695,104 @@ export function CollectionSetCard({
         </span>
       ) : null}
     </div>
+  );
+}
+
+/** Progress bar with faint ticks at each album milestone. */
+function AlbumProgressBar({
+  percent,
+  complete,
+  label,
+  className,
+}: {
+  percent: number;
+  complete: boolean;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn('relative h-2.5 overflow-hidden rounded-full bg-surface-sunken', className)}
+      role="img"
+      aria-label={label}
+    >
+      <div
+        className={cn(
+          'h-full rounded-full transition-all',
+          complete
+            ? 'bg-gradient-to-r from-emerald-500 to-blue-500'
+            : 'bg-gradient-to-r from-blue-500 to-violet-500',
+        )}
+        style={{ width: `${percent}%` }}
+      />
+      {ALBUM_MILESTONES.filter((mark) => mark < 100).map((mark) => (
+        <span
+          key={mark}
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-y-0 w-px',
+            percent >= mark ? 'bg-white/60' : 'bg-slate-400/40',
+          )}
+          style={{ left: `${mark}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+const ALBUM_FILTER_LABELS: Record<AlbumFilter, string> = {
+  all: 'All',
+  missing: 'Missing',
+  owned: 'Owned',
+};
+
+/** All, missing or owned slots, as a small segmented control. */
+export function AlbumFilterChips({
+  value,
+  counts,
+  onChange,
+}: {
+  value: AlbumFilter;
+  counts: Record<AlbumFilter, number>;
+  onChange: (next: AlbumFilter) => void;
+}) {
+  return (
+    <div role="group" aria-label="Show cards" className="flex flex-wrap gap-1.5">
+      {(Object.keys(ALBUM_FILTER_LABELS) as AlbumFilter[]).map((key) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={value === key}
+          aria-label={`${ALBUM_FILTER_LABELS[key]} (${counts[key]})`}
+          onClick={() => onChange(key)}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+            value === key
+              ? 'bg-blue-600 text-white ring-blue-600'
+              : 'bg-surface-sunken text-ink-secondary ring-surface-border hover:text-ink',
+          )}
+        >
+          {ALBUM_FILTER_LABELS[key]}
+          <span className="font-mono tabular-nums opacity-80">{counts[key]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A tilted rubber stamp on a finished set; it lands once, then stays. */
+export function CompleteStamp({ claimed }: { claimed: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'pointer-events-none absolute -right-1 bottom-12 z-10 -rotate-12 rounded-md border-2 px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-[0.2em] motion-safe:animate-stamp-in',
+        claimed
+          ? 'border-emerald-600/50 text-emerald-700/60 dark:border-emerald-300/40 dark:text-emerald-300/60'
+          : 'border-emerald-600 bg-emerald-50/80 text-emerald-700 dark:border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300',
+      )}
+    >
+      Complete
+    </span>
   );
 }

@@ -162,6 +162,12 @@ const config: Config = {
           'inset 1px 1px 0 rgba(255,255,255,.7), 10px 14px 28px -12px rgba(55,65,130,.45)',
       },
       keyframes: {
+        // Album "Complete" stamp: lands slightly rotated, like a rubber stamp.
+        'stamp-in': {
+          '0%': { transform: 'rotate(-12deg) scale(1.8)', opacity: '0' },
+          '60%': { transform: 'rotate(-12deg) scale(0.92)', opacity: '1' },
+          '100%': { transform: 'rotate(-12deg) scale(1)', opacity: '1' },
+        },
         'reveal-card': {
           '0%': {
             transform: 'scale(0.9)',
@@ -253,6 +259,7 @@ const config: Config = {
         },
       },
       animation: {
+        'stamp-in': 'stamp-in 520ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'float-slow': 'float-slow 6s ease-in-out infinite',
         foil: 'foil 3.5s linear infinite',
