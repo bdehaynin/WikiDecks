@@ -23,7 +23,9 @@ function progressEverywhere(amount: number) {
     Array.from({ length: amount }, (_, i) => ({ sourceKey: `wikibattle:${i}`, points: 500 })),
   );
   tx.packPurchase.count.mockResolvedValue(amount);
-  tx.bid.findMany.mockResolvedValue(Array.from({ length: amount }, (_, i) => ({ auctionId: `a${i}` })));
+  tx.bid.findMany.mockResolvedValue(
+    Array.from({ length: amount }, (_, i) => ({ auctionId: `a${i}` })),
+  );
   tx.auction.count.mockResolvedValue(amount);
   tx.trade.count.mockResolvedValue(amount);
 }

@@ -20,7 +20,9 @@ describe('weekly quests', () => {
   });
 
   it('changes the play and auction quests from one week to the next', () => {
-    const ids = new Set([0, 1, 2, 3, 4, 5].flatMap((i) => weeklyQuests(WEDNESDAY + i * WEEK).map((q) => q.id)));
+    const ids = new Set(
+      [0, 1, 2, 3, 4, 5].flatMap((i) => weeklyQuests(WEDNESDAY + i * WEEK).map((q) => q.id)),
+    );
     expect(ids).toEqual(new Set(Object.keys(QUESTS)));
   });
 
@@ -32,9 +34,9 @@ describe('weekly quests', () => {
     expect(
       canClaimQuest({ claimId: first.id, quests, progress: { [first.id]: 0 }, claimed: [] }),
     ).toBe('not_done');
-    expect(canClaimQuest({ claimId: first.id, quests, progress: allDone, claimed: [first.id] })).toBe(
-      'already_claimed',
-    );
+    expect(
+      canClaimQuest({ claimId: first.id, quests, progress: allDone, claimed: [first.id] }),
+    ).toBe('already_claimed');
     expect(
       canClaimQuest({ claimId: QUEST_BONUS_ID, quests, progress: { [first.id]: 9 }, claimed: [] }),
     ).toBe('not_done');

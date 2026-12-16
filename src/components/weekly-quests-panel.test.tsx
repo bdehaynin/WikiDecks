@@ -38,7 +38,11 @@ afterEach(cleanup);
 describe('WeeklyQuestsPanel', () => {
   it('shows progress, a link for unfinished quests and claims a finished one', async () => {
     vi.mocked(getWeeklyQuests).mockResolvedValue(board as never);
-    vi.mocked(claimWeeklyQuest).mockResolvedValue({ claimId: 'win_battles', coins: 40, balance: 90 });
+    vi.mocked(claimWeeklyQuest).mockResolvedValue({
+      claimId: 'win_battles',
+      coins: 40,
+      balance: 90,
+    });
     render(<WeeklyQuestsPanel />);
     expect(await screen.findByText('Win 2 battles')).toBeTruthy();
     expect(screen.getByText('2/3')).toBeTruthy();

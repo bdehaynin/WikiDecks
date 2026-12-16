@@ -13,12 +13,7 @@
 import { guildWeek } from '@/lib/guilds';
 
 export type QuestId =
-  | 'win_battles'
-  | 'open_boosters'
-  | 'bid_auctions'
-  | 'list_auction'
-  | 'send_trade'
-  | 'sell_auction';
+  'win_battles' | 'open_boosters' | 'bid_auctions' | 'list_auction' | 'send_trade' | 'sell_auction';
 
 export interface QuestDefinition {
   id: QuestId;
