@@ -45,10 +45,9 @@ import {
   type BoosterState,
 } from '@/lib/api-client';
 import type { PackOpening } from '@/lib/packs';
-import { usePrices } from './price-provider';
+import { usePrices, usePurchaseLock } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY, TIER_LIMITS } from '@/lib/pro';
 import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS } from '@/lib/products';
-import { PURCHASES_PAUSED_LABEL, purchasesPaused } from '@/lib/purchases';
 import { formatCountdownShort } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
@@ -69,6 +68,7 @@ export function StandardBoostersPanel({
   openRequest?: number;
 }) {
   const { formatPrice, chargeFor } = usePrices();
+  const purchaseLock = usePurchaseLock();
   const { refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
@@ -249,11 +249,13 @@ export function StandardBoostersPanel({
             <button
               type="button"
               onClick={() => void recharge()}
-              disabled={purchasesPaused() || isRecharging}
+              disabled={purchaseLock !== null || isRecharging}
               className="w-full rounded-xl bg-emerald-500 px-4 py-3.5 text-base font-bold text-white transition-transform hover:scale-[1.01] disabled:opacity-50"
             >
-              {purchasesPaused()
-                ? `Pack restocks: ${PURCHASES_PAUSED_LABEL.toLowerCase()}`
+              {purchaseLock
+                ? purchaseLock.code === 'PURCHASES_PAUSED'
+                  ? `Pack restocks: ${purchaseLock.label.toLowerCase()}`
+                  : purchaseLock.label
                 : isRecharging
                   ? 'Redirecting…'
                   : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
@@ -311,6 +313,7 @@ const PRO_PERKS: Array<{ Icon: LucideIcon; lead: string; rest: string }> = [
 /** PRO upsell for FREE players: what it unlocks, the exact USD price, one button. */
 export function ProCard() {
   const { formatPrice, chargeFor } = usePrices();
+  const purchaseLock = usePurchaseLock();
   const { notify } = useToast();
   const [pending, setPending] = useState(false);
   const cents = Math.round(PRO_PRICE_USD_MONTHLY * 100);
@@ -389,14 +392,10 @@ export function ProCard() {
       <button
         type="button"
         onClick={() => void subscribe()}
-        disabled={purchasesPaused() || pending}
+        disabled={purchaseLock !== null || pending}
         className="relative mt-5 block w-full rounded-xl bg-gradient-to-r from-amber-500 to-violet-600 px-4 py-3.5 text-center text-base font-bold text-white transition-transform hover:scale-[1.01] disabled:opacity-60"
       >
-        {purchasesPaused()
-          ? PURCHASES_PAUSED_LABEL
-          : pending
-            ? 'Opening checkout…'
-            : 'Subscribe to PRO'}
+        {purchaseLock ? purchaseLock.label : pending ? 'Opening checkout…' : 'Subscribe to PRO'}
       </button>
     </section>
   );

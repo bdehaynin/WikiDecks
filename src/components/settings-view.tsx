@@ -32,7 +32,6 @@ import {
 } from 'lucide-react';
 
 import { COIN_BUNDLES } from '@/lib/products';
-import { PURCHASES_PAUSED_LABEL, purchasesPaused } from '@/lib/purchases';
 import {
   deleteAccount,
   errorMessage,
@@ -58,7 +57,7 @@ import { formatNumber } from '@/lib/format';
 import { usePlayer } from './player-provider';
 import { Switch } from './switch';
 import { useToast } from './toast-provider';
-import { CurrencySelector, usePrices } from './price-provider';
+import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 
 /** Community invite, configured per deployment. Hidden when unset. */
@@ -68,6 +67,7 @@ const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
 
 export function SettingsView() {
   const { formatPrice, chargeFor, currency } = usePrices();
+  const purchaseLock = usePurchaseLock();
   const { data: session, status, update } = useSession();
   const { coins, tier, isPro, refresh } = usePlayer();
   const { notify } = useToast();
@@ -301,7 +301,7 @@ export function SettingsView() {
         </p>
         <button
           type="button"
-          disabled={pendingCheckout !== null || (!isPro && purchasesPaused())}
+          disabled={pendingCheckout !== null || (!isPro && purchaseLock !== null)}
           onClick={() => void managePro()}
           className="btn-primary w-full sm:w-auto"
         >
@@ -310,8 +310,8 @@ export function SettingsView() {
             ? 'Opening…'
             : isPro
               ? 'Manage subscription'
-              : purchasesPaused()
-                ? PURCHASES_PAUSED_LABEL
+              : purchaseLock
+                ? purchaseLock.label
                 : 'Subscribe to PRO'}
         </button>
         {isPro ? <ProDailyPackPanel /> : null}
@@ -344,11 +344,11 @@ export function SettingsView() {
                 <button
                   type="button"
                   onClick={() => void buyBundle(bundle.id, bundle.priceCents)}
-                  disabled={purchasesPaused() || pendingCheckout !== null}
+                  disabled={purchaseLock !== null || pendingCheckout !== null}
                   className="btn-primary"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {purchasesPaused() ? PURCHASES_PAUSED_LABEL : busy ? 'Starting…' : 'Buy'}
+                  {purchaseLock ? purchaseLock.label : busy ? 'Starting…' : 'Buy'}
                 </button>
               </li>
             );

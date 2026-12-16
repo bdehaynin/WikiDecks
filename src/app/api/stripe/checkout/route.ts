@@ -32,7 +32,7 @@ import { prisma } from '@/lib/prisma';
 import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { getOrCreateProCheckout } from '@/lib/server/pro-checkout';
 import { PriceChangedError, resolveCharge } from '@/lib/server/charge-currency';
-import { PURCHASES_PAUSED_MESSAGE, purchasesPaused } from '@/lib/purchases';
+import { PURCHASES_PAUSED_MESSAGE, purchaseLockForRequest } from '@/lib/purchases';
 import { legalDetailsComplete, SALES_TERMS_VERSION } from '@/lib/legal';
 import {
   getAppUrl,
@@ -62,8 +62,11 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 }
 
 export async function POST(request: Request) {
-  if (purchasesPaused()) {
-    return fail(PURCHASES_PAUSED_MESSAGE, 503, { code: 'PURCHASES_PAUSED' });
+  // Paused everywhere (503), or never sold in the visitor's country (403):
+  // decided from Vercel's geolocation header, not from anything the client says.
+  const lock = purchaseLockForRequest(request);
+  if (lock) {
+    return fail(lock.message, lock.code === 'PURCHASES_PAUSED' ? 503 : 403, { code: lock.code });
   }
   // Production never sells while the legal pages still lack seller details.
   if (process.env.VERCEL_ENV === 'production' && !legalDetailsComplete()) {
