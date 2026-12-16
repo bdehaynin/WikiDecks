@@ -22,6 +22,7 @@ import {
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ModalShell } from '@/components/modal-shell';
 import { BattleRecap, FactExplanation } from '@/components/battle-fact';
+import { BattleHighlightsPanel, RematchButton } from '@/components/battle-highlights';
 import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
@@ -307,10 +308,16 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <p className="text-xs text-slate-500">
                       {formatCount(view.history.length, 'turn')} played
                     </p>
-                    <Link className="btn-primary" href="/battle">
-                      New battle
-                    </Link>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <RematchButton opponent={other} />
+                      <Link className="btn-primary" href="/battle">
+                        New battle
+                      </Link>
+                    </div>
                   </section>
+                ) : null}
+                {view.status === 'completed' ? (
+                  <BattleHighlightsPanel view={view} userId={userId} />
                 ) : null}
                 {view.status === 'completed' ? (
                   <BattleRecap history={view.history} players={view.players} />
