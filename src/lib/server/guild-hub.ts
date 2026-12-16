@@ -4,6 +4,7 @@ import { giftDayKey, GUILD_DESCRIPTION_MAX_LENGTH } from '@/lib/guilds';
 import { weeklyGuildBoard, weeklyGuildContributions } from './guild-weekly';
 import { hasBattleLockedCopy } from './battle-copy-lock';
 import { isTransactionConflict } from './transaction-errors';
+import { guildChest } from './guild-chest';
 
 export class GuildActionError extends Error {
   constructor(
@@ -34,7 +35,7 @@ export async function guildHub(userId: string) {
       user: { select: { username: true } },
     },
   });
-  const [copies, activity, lifetime, weekly, friends, receipts] = await Promise.all([
+  const [copies, activity, lifetime, weekly, friends, receipts, chest] = await Promise.all([
     prisma.userCard.findMany({
       where: { userId, cardId: { in: wishes.map((w) => w.cardId) } },
       select: {
@@ -64,6 +65,7 @@ export async function guildHub(userId: string) {
       where: { day: giftDayKey(), userId: { in: wishes.map((w) => w.userId) } },
       select: { userId: true },
     }),
+    guildChest(guildId, userId),
   ]);
   const friendIds = friends.map((friend) =>
     friend.requesterId === userId ? friend.addresseeId : friend.requesterId,
@@ -100,6 +102,7 @@ export async function guildHub(userId: string) {
     board,
     home: {
       lifetimeInfluence: lifetime._sum.points ?? 0,
+      chest,
       mine: weekly.filter((w) => w.userId === userId),
       donors: weekly
         .filter((w) => w.kind === 'GIFT')
