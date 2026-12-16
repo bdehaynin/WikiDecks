@@ -17,6 +17,7 @@ import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
+import type { WeeklyQuestBoard } from './server/weekly-quests';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import { requestSalesTermsConsent } from './sales-terms-consent';
 
@@ -2853,6 +2854,20 @@ export function discardCommonCards(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ before: preview.before, count: preview.count }),
+  });
+}
+
+export type { WeeklyQuestBoard };
+export function getWeeklyQuests(): Promise<WeeklyQuestBoard> {
+  return request('/api/quests');
+}
+export function claimWeeklyQuest(
+  questId: string,
+): Promise<{ claimId: string; coins: number; balance: number }> {
+  return request('/api/quests/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ questId }),
   });
 }
 

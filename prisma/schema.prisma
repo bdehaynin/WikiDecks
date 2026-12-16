@@ -1585,6 +1585,22 @@ model GuildGiftReceipt {
   @@map("guild_gift_receipts")
 }
 
+/// One weekly quest reward a player claimed (a quest id, or "bonus" for all
+/// three). Progress is counted from the game's own tables; only the claim is
+/// stored, and the unique key pays each reward once per week.
+model WeeklyQuestClaim {
+  id        String   @id @default(cuid())
+  userId    String
+  /// Monday of the week, YYYY-MM-DD (UTC).
+  weekKey   String
+  questId   String
+  coins     Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, weekKey, questId])
+  @@map("weekly_quest_claims")
+}
+
 /// Immutable source index; Preview calibration never writes Production cards.
 model CatalogueIndexSnapshot {
   id               String                    @id @db.VarChar(32)
