@@ -36,7 +36,13 @@ describe('getFeaturedFeed', () => {
       extract: 'A comet.',
     });
     expect(feed.mostRead).toEqual([
-      { title: 'Ada Lovelace', displayTitle: 'Ada Lovelace', views: 120_000, rank: 2 },
+      {
+        title: 'Ada Lovelace',
+        displayTitle: 'Ada Lovelace',
+        description: '',
+        views: 120_000,
+        rank: 2,
+      },
     ]);
   });
 });
