@@ -1,7 +1,7 @@
 import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
-import { guildWeek } from '@/lib/guilds';
+import { BATTLE_VICTORY_POINTS, guildWeek } from '@/lib/guilds';
 import {
   CHEST_TIERS,
   canOpenChest,
@@ -25,7 +25,8 @@ export class GuildChestError extends Error {
 type Db = typeof prisma | Prisma.TransactionClient;
 
 /**
- * Each current member's share of this week's goal. Only players count (the
+ * Each current member's share of this week's goal. A group battle counts only
+ * for the player who topped the table; everyone else there only took part. Only players count (the
  * game's own players and accounts kept off guild scoring are left out), and a
  * member who joined mid-week counts from the day they joined, so nobody can
  * bring a week of cards into a new guild.
@@ -52,6 +53,7 @@ async function contributions(db: Db, guildId: string, goal: ChestGoal, now: numb
             AND a.kind = ${goal.kind === 'battles' ? 'BATTLE' : 'GIFT'}
             AND a."createdAt" >= ${week.start}
             AND a."createdAt" < ${week.end}
+            AND (a."sourceKey" NOT LIKE 'group:%' OR a.points >= ${BATTLE_VICTORY_POINTS})
           WHERE m."guildId" = ${guildId}
           GROUP BY m."userId"`);
   return rows.map((row) => ({ userId: row.userId, amount: Number(row.amount) }));
