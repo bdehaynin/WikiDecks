@@ -21,12 +21,7 @@ import {
   ROTATING_PACK_GUARANTEE,
 } from '@/lib/packs/rotation';
 import type { ThemedPack } from '@/lib/packs/themed';
-import {
-  drawRotatingThemeCards,
-  ensureRotatingThemeBuilt,
-  rotatingThemeCounts,
-  superRarePityDue,
-} from './rotating-themes';
+import { drawRotatingThemeCards, rotatingThemeCounts, superRarePityDue } from './rotating-themes';
 import { commitThemedPurchase, themedSlot } from './themed-pack-purchase';
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
@@ -55,7 +50,8 @@ export async function openRotatingPack(
     return fail('You do not have enough WikiCoins for that pack.', 402, { required: pack.cost });
   }
 
-  await ensureRotatingThemeBuilt(theme);
+  // The daily cron builds the list; a visitor never waits on a rebuild. A
+  // theme not built yet has no cards and answers THEME_POOL_TOO_SMALL below.
   const [counts, pity] = await Promise.all([
     rotatingThemeCounts(theme.slug),
     superRarePityDue(userId, theme.slug),

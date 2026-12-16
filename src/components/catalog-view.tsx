@@ -46,7 +46,7 @@ import {
 
 const PAGE_LIMIT = 60;
 
-export function CatalogView() {
+export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {}) {
   const { isPro } = usePlayer();
   const { data: session } = useSession();
   const requestId = useRef(0);
@@ -60,8 +60,12 @@ export function CatalogView() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [search, setSearch] = useState('');
+  // `/catalog?q=` (site search, guild wishlist links) opens on that card.
+  const [search, setSearch] = useState(initialQuery);
   const debouncedSearch = useDebouncedValue(search);
+  useEffect(() => {
+    setSearch(initialQuery);
+  }, [initialQuery]);
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
   const [sort, setSort] = useState<CatalogueSort>('rarity');
   const [wishlistOnly, setWishlistOnly] = useState(false);

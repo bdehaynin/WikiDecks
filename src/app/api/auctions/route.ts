@@ -63,6 +63,9 @@ export async function GET(request: Request) {
     : null;
   const sort = parseAuctionSort(searchParams.get('sort'));
   const search = searchParams.get('q')?.trim() ?? '';
+  // One lot by id, whatever its status: an open lot page polls it so a bid,
+  // an anti-snipe extension or the close shows without leaving the page.
+  const lotId = searchParams.get('id')?.trim() || null;
   const priceRange = parsePriceRange({
     minPrice: searchParams.get('minPrice'),
     maxPrice: searchParams.get('maxPrice'),
@@ -96,11 +99,13 @@ export async function GET(request: Request) {
     }
 
     const rows = await prisma.auction.findMany({
-      where: {
-        status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
-        ...(mine && callerId ? { sellerId: callerId } : {}),
-        ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
-      },
+      where: lotId
+        ? { id: lotId }
+        : {
+            status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
+            ...(mine && callerId ? { sellerId: callerId } : {}),
+            ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
+          },
       include: {
         userCard: { include: { card: true } },
         seller: { select: { id: true, username: true, isHouse: true } },

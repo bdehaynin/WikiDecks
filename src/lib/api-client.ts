@@ -17,6 +17,8 @@ import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
+import type { FeedItem } from './server/friends-feed';
+import type { LinkedCards } from './server/linked-cards';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import { requestSalesTermsConsent } from './sales-terms-consent';
 
@@ -407,6 +409,10 @@ export interface BidResult {
   extended: boolean;
   /** True when a standing proxy instantly answered this bid. */
   proxyDefended: boolean;
+  /** The lot's standing bid once this bid (and any proxy answer) landed. */
+  leadingBid: number;
+  /** The lot's closing time after this bid, anti-sniping included. */
+  expiresAt: string;
 }
 
 export interface SettleResult {
@@ -961,6 +967,8 @@ export interface AuctionListQuery {
   sort?: 'ending' | 'recent' | 'lowest' | 'highest';
   q?: string;
   limit?: number;
+  /** One lot by id, whatever its status (the other filters are ignored). */
+  id?: string;
 }
 
 /** Active auction listings with card previews. */
@@ -974,6 +982,7 @@ export function listAuctions(
   if (query.sort) params.set('sort', query.sort);
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.id) params.set('id', query.id);
   const qs = params.toString();
   return request<{ auctions: AuctionListing[] }>(`/api/auctions${qs ? `?${qs}` : ''}`);
 }
@@ -1697,6 +1706,7 @@ export interface GuildRosterEntry {
   cardCount: number;
   duelsWon: number;
   score: number;
+  isBot?: boolean;
 }
 
 export interface MyGuild {
@@ -1707,6 +1717,8 @@ export interface MyGuild {
   leaderId: string;
   role: string;
   memberCount: number;
+  /** Members who are real players (not run by the game). */
+  playerCount?: number;
   cardCount: number;
   score: number;
   roster: GuildRosterEntry[];
@@ -2224,6 +2236,20 @@ export interface MessageThreadView {
 /** Friends, incoming and outgoing requests. */
 export type FriendListKind = 'friends' | 'incoming' | 'outgoing';
 export type FriendListCursors = Partial<Record<FriendListKind, string>>;
+
+export type FriendsFeedItem = FeedItem;
+export function getFriendsFeed(): Promise<{ items: FriendsFeedItem[] }> {
+  return request('/api/friends/feed');
+}
+export function cheerFriendMoment(
+  eventKey: string,
+): Promise<{ eventKey: string; cheers: number; cheered: boolean }> {
+  return request('/api/friends/feed/cheer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventKey }),
+  });
+}
 
 export function listFriends(cursors: FriendListCursors = {}): Promise<{
   friends: FriendView[];
@@ -2860,6 +2886,15 @@ export type GuildHome = Awaited<ReturnType<typeof guildHub>>;
 export function getGuildHome(): Promise<GuildHome> {
   return request('/api/guilds/home');
 }
+export function openGuildChest(
+  tier: number,
+): Promise<{ tier: number; name: string; coins: number; balance: number }> {
+  return request('/api/guilds/chest/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tier }),
+  });
+}
 export function manageGuild(input: Record<string, unknown>): Promise<{ ok: true }> {
   return request('/api/guilds/home', {
     method: 'POST',
@@ -2899,6 +2934,11 @@ export function renameGallery(index: number, name: string): Promise<{ ok: boolea
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ index, name }),
   });
+}
+
+export type { LinkedCards };
+export function getLinkedCards(cardId: string): Promise<LinkedCards> {
+  return request(`/api/cards/linked?id=${encodeURIComponent(cardId)}`);
 }
 
 export function getFriendsWithCard(

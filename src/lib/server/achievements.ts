@@ -22,6 +22,7 @@
 import { prisma } from '@/lib/prisma';
 import { ACHIEVEMENTS, achievementByCode, type AchievementDefinition } from '../achievements';
 import { COUNTER_NOTE } from '../trades';
+import { collectBattleRecord } from './battle-record';
 
 /** Everything the threshold checks need, gathered in a few queries. */
 export interface AchievementSnapshot {
@@ -42,7 +43,7 @@ export interface AchievementSnapshot {
   /** Counter-offers sent (countered proposals answered with a new offer). */
   countersSent: number;
   duelWins: number;
-  /** Most-recent-first duel outcomes as challenger. */
+  /** Most-recent-first 1v1 outcomes (legacy duels as challenger, tactical and wiki battles). */
   recentDuels: boolean[];
   auctionsSold: number;
   auctionsWon: number;
@@ -193,8 +194,7 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     tradesAccepted,
     tradesRejected,
     countersSent,
-    duelWins,
-    recentDuels,
+    battleRecord,
     auctionsSold,
     auctionsWon,
     legendarySold,
@@ -219,13 +219,8 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     prisma.trade.count({
       where: { status: 'REJECTED', receiverId: userId, receiverNote: COUNTER_NOTE },
     }),
-    prisma.duel.count({ where: { winnerId: userId } }),
-    prisma.duel.findMany({
-      where: { challengerId: userId },
-      select: { winnerId: true },
-      orderBy: { createdAt: 'desc' },
-      take: 30,
-    }),
+    // Legacy, tactical and wiki battle wins, on the same terms as their points.
+    collectBattleRecord(userId),
     prisma.auction.count({
       where: { sellerId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
     }),
@@ -290,8 +285,8 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     tradesAccepted,
     tradesRejected,
     countersSent,
-    duelWins,
-    recentDuels: recentDuels.map((duel) => duel.winnerId === userId),
+    duelWins: battleRecord.wins,
+    recentDuels: battleRecord.recent,
     auctionsSold,
     auctionsWon,
     legendarySold,

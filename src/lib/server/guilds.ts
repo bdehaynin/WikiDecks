@@ -39,6 +39,7 @@ import type { AvatarCardView } from '@/lib/avatar';
 import { RARITY_LABELS, RARITY_POWER_BONUS } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import { SCORED_WIKI_BATTLE_SQL } from './battle-record';
 
 /** Retry database-only critical sections after conflicts, including insert races. */
 async function guildTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -264,17 +265,22 @@ export async function leaveGuild(userId: string): Promise<LeaveGuildResult> {
       return { kind: 'ok', guildDeleted: true, newLeaderId: null } as const;
     }
 
-    const others = await tx.guildMember.findMany({
+    const roster = await tx.guildMember.findMany({
       where: { guildId: guild.id, userId: { not: userId } },
-      select: { userId: true, joinedAt: true },
+      select: { userId: true, joinedAt: true, user: { select: { isBot: true } } },
       orderBy: { joinedAt: 'asc' },
     });
+    // Players run by the game sit in guilds as plain members. They never
+    // count as someone to hand the guild to, so a leader left alone with
+    // them can still leave.
+    const others = roster.filter((entry) => entry.user?.isBot !== true);
 
     const isLeader = guild.leaderId === userId || membership.role === 'LEADER';
 
     if (others.length === 0 && !guild.isHouse) {
-      // Last member out: the guild goes with them (messages cascade). The
-      // game's starter guild stays open for the next newcomer.
+      // Last player out: the guild goes with them (messages and the seats of
+      // players run by the game cascade). The game's starter guild stays
+      // open for the next newcomer.
       await tx.guild.delete({ where: { id: guild.id } });
       return { kind: 'ok', guildDeleted: true, newLeaderId: null } as const;
     }
@@ -393,6 +399,8 @@ export interface GuildRosterEntry {
   cardCount: number;
   duelsWon: number;
   score: number;
+  /** A game-run player: it reads no messages and can't lead the guild. */
+  isBot?: boolean;
 }
 
 export interface MyGuild {
@@ -403,11 +411,34 @@ export interface MyGuild {
   leaderId: string;
   role: string;
   memberCount: number;
+  /** Members who are real players (not run by the game). */
+  playerCount: number;
   cardCount: number;
   score: number;
   roster: GuildRosterEntry[];
   /** Starter guild run by the game. */
   isHouse: boolean;
+}
+
+/**
+ * Wins in the 1v1 modes that came after legacy duels (tactical duels, then the
+ * wiki battles on /battle today), per user. `_count.duelsWon` only sees the
+ * legacy `duels` table, so the roster adds these on top - same wins as the
+ * Hall of Fame (`battle-record.ts`).
+ */
+async function newerDuelWins(userIds: string[]): Promise<Map<string, number>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await prisma.$queryRaw<Array<{ userId: string; won: bigint }>>`
+    SELECT won."userId", COUNT(*)::bigint AS won
+    FROM (
+      SELECT "winnerId" AS "userId" FROM tactical_duels WHERE "winnerId" = ANY(${userIds})
+      UNION ALL
+      SELECT state->>'winnerId' FROM wiki_battles
+      WHERE ${SCORED_WIKI_BATTLE_SQL} AND state->>'winnerId' = ANY(${userIds})
+    ) AS won
+    GROUP BY won."userId"
+  `;
+  return new Map(rows.map((row) => [row.userId, Number(row.won)]));
 }
 
 /** The caller's guild with a scored roster, or null when guildless. */
@@ -427,6 +458,7 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
             select: {
               id: true,
               username: true,
+              isBot: true,
               _count: { select: { collection: true, duelsWon: true } },
             },
           },
@@ -437,17 +469,21 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
   });
   if (!guild) return { guild: null };
 
-  const weekly = await weeklyGuildContributions(guild.id);
+  const [weekly, newerWins] = await Promise.all([
+    weeklyGuildContributions(guild.id),
+    newerDuelWins(guild.members.map((entry) => entry.user.id)),
+  ]);
   const roster: GuildRosterEntry[] = guild.members.map((entry) => ({
     userId: entry.user.id,
     username: entry.user.username,
     role: entry.role,
     joinedAt: entry.joinedAt.toISOString(),
     cardCount: entry.user._count.collection,
-    duelsWon: entry.user._count.duelsWon,
+    duelsWon: entry.user._count.duelsWon + (newerWins.get(entry.user.id) ?? 0),
     score: weekly
       .filter((w) => w.userId === entry.user.id)
       .reduce((total, w) => total + w._sum.points, 0),
+    isBot: entry.user.isBot,
   }));
 
   return {
@@ -459,6 +495,7 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
       leaderId: guild.leaderId,
       role: membership.role,
       memberCount: roster.length,
+      playerCount: guild.members.filter((entry) => entry.user.isBot !== true).length,
       cardCount: roster.reduce((sum, entry) => sum + entry.cardCount, 0),
       score: weekly.reduce((total, w) => total + w._sum.points, 0),
       roster,
@@ -1027,7 +1064,7 @@ interface RankedPlayerRow {
 /**
  * Ranks every player in one aggregate: collection power (ATK + DEF + rarity
  * bonus per copy, as `collectionValue`) plus `DUEL_WIN_SCORE_POINTS` per duel
- * won. Only the top rows leave the database.
+ * won (legacy, tactical and scored wiki battles, see `battle-record.ts`). Only the top rows leave the database.
  */
 async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
   const rarities = Object.keys(RARITY_POWER_BONUS);
@@ -1042,9 +1079,15 @@ async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
         ON b.rarity = c.rarity::text
       GROUP BY uc."userId"
     ), wins AS (
-      SELECT "winnerId" AS "userId", COUNT(*)::bigint AS duels_won
-      FROM duels WHERE "winnerId" IS NOT NULL
-      GROUP BY "winnerId"
+      SELECT "userId", COUNT(*)::bigint AS duels_won
+      FROM (
+        SELECT "winnerId" AS "userId" FROM duels WHERE "winnerId" IS NOT NULL
+        UNION ALL
+        SELECT "winnerId" AS "userId" FROM tactical_duels WHERE "winnerId" IS NOT NULL
+        UNION ALL
+        SELECT state->>'winnerId' AS "userId" FROM wiki_battles WHERE ${SCORED_WIKI_BATTLE_SQL}
+      ) won
+      GROUP BY "userId"
     )
     SELECT u.id, u.username,
       COALESCE(p.card_count, 0)::bigint AS "cardCount",
