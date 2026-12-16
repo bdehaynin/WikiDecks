@@ -3,7 +3,11 @@ import { linkDirection, sortLinkedCards, titleVariants } from './linked-cards';
 
 describe('linked cards', () => {
   it('matches stored titles with spaces or underscores', () => {
-    expect(titleVariants(['Mount Everest', 'K2'])).toEqual(['Mount Everest', 'Mount_Everest', 'K2']);
+    expect(titleVariants(['Mount Everest', 'K2'])).toEqual([
+      'Mount Everest',
+      'Mount_Everest',
+      'K2',
+    ]);
   });
 
   it('says which way two articles link', () => {
@@ -16,7 +20,12 @@ describe('linked cards', () => {
   });
 
   it('lists owned cards first, then two-way links, then rarer cards', () => {
-    const card = (id: string, owned: boolean, direction: 'both' | 'out', rarity: 'COMMON' | 'LEGENDARY') => ({
+    const card = (
+      id: string,
+      owned: boolean,
+      direction: 'both' | 'out',
+      rarity: 'COMMON' | 'LEGENDARY',
+    ) => ({
       id,
       displayTitle: id,
       owned,

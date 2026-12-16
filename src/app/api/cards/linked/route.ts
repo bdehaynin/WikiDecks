@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   const id = new URL(request.url).searchParams.get('id')?.trim() ?? '';
-  if (!id || id.length > 200) return NextResponse.json({ error: 'id is required.' }, { status: 400 });
+  if (!id || id.length > 200)
+    return NextResponse.json({ error: 'id is required.' }, { status: 400 });
   try {
     const result = await linkedCards(id, await getCurrentUserId());
     if (!result) return NextResponse.json({ error: 'No such card.' }, { status: 404 });

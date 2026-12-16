@@ -29,9 +29,7 @@ const linksSchema = z.object({
 });
 
 const backlinksSchema = z.object({
-  query: z
-    .object({ backlinks: z.array(z.object({ title: z.string() })).optional() })
-    .optional(),
+  query: z.object({ backlinks: z.array(z.object({ title: z.string() })).optional() }).optional(),
 });
 
 /** Article titles this article links to, and those that link to it (main namespace). */
