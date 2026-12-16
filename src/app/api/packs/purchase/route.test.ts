@@ -285,4 +285,97 @@ describe('POST /api/packs/purchase', () => {
     expect(rows).toHaveLength(5);
     expect(new Set(rows.map((row) => row.cardId)).size).toBe(5);
   });
+
+  describe('spend guard and failure paths', () => {
+    function okTransaction(overrides: { updateMany?: ReturnType<typeof vi.fn> } = {}) {
+      const updateMany = overrides.updateMany ?? vi.fn().mockResolvedValue({ count: 1 });
+      const createMany = vi.fn().mockResolvedValue({ count: 5 });
+      const purchaseCreate = vi.fn().mockResolvedValue({ id: 'p-3', createdAt: new Date() });
+      mockedTransaction.mockImplementation(async (fn: unknown) =>
+        (fn as (tx: unknown) => Promise<unknown>)({
+          user: {
+            updateMany,
+            update: vi.fn().mockResolvedValue({}),
+            findUnique: vi.fn().mockResolvedValue({ coins: 0 }),
+          },
+          userCard: { findMany: vi.fn().mockResolvedValue([]), createMany },
+          card: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+          packPurchase: { create: purchaseCreate },
+        }),
+      );
+      return { updateMany, createMany, purchaseCreate };
+    }
+
+    it('debits only while the balance still covers the price, before granting', async () => {
+      mockedUserId.mockResolvedValue('u-1');
+      const { updateMany, createMany, purchaseCreate } = okTransaction();
+      expect((await POST(post({ packId: 'starter-folio' }))).status).toBe(201);
+      expect(updateMany).toHaveBeenCalledWith({
+        where: { id: 'u-1', coins: { gte: 250 } },
+        data: { coins: { decrement: 250 } },
+      });
+      expect(updateMany.mock.invocationCallOrder[0]!).toBeLessThan(
+        createMany.mock.invocationCallOrder[0]!,
+      );
+      expect(purchaseCreate.mock.calls[0]?.[0].data).toEqual(
+        expect.objectContaining({ userId: 'u-1', cost: 250, refunded: 0 }),
+      );
+    });
+
+    it('grants nothing and records nothing when the debit loses a race', async () => {
+      mockedUserId.mockResolvedValue('u-1');
+      const { createMany, purchaseCreate } = okTransaction({
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      });
+      expect((await POST(post({ packId: 'starter-folio' }))).status).toBe(402);
+      expect(createMany).not.toHaveBeenCalled();
+      expect(purchaseCreate).not.toHaveBeenCalled();
+    });
+
+    it('never takes the seed from the request body', async () => {
+      mockedUserId.mockResolvedValue('u-1');
+      const { purchaseCreate } = okTransaction();
+      const response = await POST(post({ packId: 'starter-folio', seed: 'chosen-by-client' }));
+      expect(response.status).toBe(201);
+      const record = purchaseCreate.mock.calls[0]?.[0].data as { seed: string };
+      expect(record.seed).not.toBe('chosen-by-client');
+      expect(((await response.json()) as { seed: string }).seed).toBe(record.seed);
+    });
+
+    it('passes the player and only a string token to the burst guard', async () => {
+      mockedUserId.mockResolvedValue('u-1');
+      okTransaction();
+      await POST(post({ packId: 'starter-folio', turnstileToken: 'token-1' }));
+      expect(mockedPackGuard).toHaveBeenLastCalledWith(
+        expect.objectContaining({ userId: 'u-1', token: 'token-1' }),
+      );
+      await POST(post({ packId: 'starter-folio', turnstileToken: 42 }));
+      expect(mockedPackGuard).toHaveBeenLastCalledWith(expect.objectContaining({ token: null }));
+    });
+
+    it.each([
+      [429, 'PACK_RATE_LIMITED'],
+      [403, 'TURNSTILE_FAILED'],
+      [503, 'TURNSTILE_UNAVAILABLE'],
+    ] as const)('answers a %i %s guard refusal without charging', async (status, code) => {
+      mockedUserId.mockResolvedValue('u-1');
+      mockedPackGuard.mockResolvedValueOnce({ allowed: false, status, code, message: 'No.' });
+      const response = await POST(post({ packId: 'starter-folio' }));
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual(expect.objectContaining({ code }));
+      expect(mockedTransaction).not.toHaveBeenCalled();
+    });
+
+    it('answers 500 "not charged" when the transaction rolls back', async () => {
+      mockedUserId.mockResolvedValue('u-1');
+      mockedTransaction.mockRejectedValueOnce(new Error('seed collision'));
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const response = await POST(post({ packId: 'starter-folio' }));
+      expect(response.status).toBe(500);
+      expect(((await response.json()) as { error: string }).error).toContain(
+        'You have not been charged',
+      );
+      log.mockRestore();
+    });
+  });
 });
