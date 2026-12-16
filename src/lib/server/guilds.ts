@@ -39,6 +39,7 @@ import type { AvatarCardView } from '@/lib/avatar';
 import { RARITY_LABELS, RARITY_POWER_BONUS } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import { SCORED_WIKI_BATTLE_SQL } from './battle-record';
 
 /** Retry database-only critical sections after conflicts, including insert races. */
 async function guildTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -1027,7 +1028,7 @@ interface RankedPlayerRow {
 /**
  * Ranks every player in one aggregate: collection power (ATK + DEF + rarity
  * bonus per copy, as `collectionValue`) plus `DUEL_WIN_SCORE_POINTS` per duel
- * won. Only the top rows leave the database.
+ * won (legacy, tactical and scored wiki battles, see `battle-record.ts`). Only the top rows leave the database.
  */
 async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
   const rarities = Object.keys(RARITY_POWER_BONUS);
@@ -1042,9 +1043,15 @@ async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
         ON b.rarity = c.rarity::text
       GROUP BY uc."userId"
     ), wins AS (
-      SELECT "winnerId" AS "userId", COUNT(*)::bigint AS duels_won
-      FROM duels WHERE "winnerId" IS NOT NULL
-      GROUP BY "winnerId"
+      SELECT "userId", COUNT(*)::bigint AS duels_won
+      FROM (
+        SELECT "winnerId" AS "userId" FROM duels WHERE "winnerId" IS NOT NULL
+        UNION ALL
+        SELECT "winnerId" AS "userId" FROM tactical_duels WHERE "winnerId" IS NOT NULL
+        UNION ALL
+        SELECT state->>'winnerId' AS "userId" FROM wiki_battles WHERE ${SCORED_WIKI_BATTLE_SQL}
+      ) won
+      GROUP BY "userId"
     )
     SELECT u.id, u.username,
       COALESCE(p.card_count, 0)::bigint AS "cardCount",

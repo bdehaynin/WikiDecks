@@ -109,6 +109,34 @@ describe('AppShell bottom navigation', () => {
     ).toBeNull();
   });
 
+  it('highlights More on pages reached through the More menu', () => {
+    for (const path of ['/guilds', '/battle/abc', '/achievements', '/settings', '/pro']) {
+      currentPath = path;
+      shell();
+      const more = bottomNav().getByRole('button', { name: /more navigation/i });
+      expect(more.getAttribute('data-active')).toBe('true');
+      expect(more.className).toMatch(/accent-text/);
+      for (const label of ['Packs', 'Collection', 'Trades', 'Auctions']) {
+        expect(
+          bottomNav()
+            .getByRole('link', { name: new RegExp(`^${label}$`) })
+            .getAttribute('aria-current'),
+        ).toBeNull();
+      }
+      cleanup();
+    }
+  });
+
+  it('leaves More plain on a bottom-tab destination or an unrelated page', () => {
+    for (const path of ['/trades', '/card/123', '/progamer']) {
+      currentPath = path;
+      shell();
+      const more = bottomNav().getByRole('button', { name: /more navigation/i });
+      expect(more.getAttribute('data-active')).toBeNull();
+      cleanup();
+    }
+  });
+
   it('keeps the footer disclaimer above the fixed compact navigation', () => {
     shell();
     const disclaimer = screen.getByText(/Card data derived from/);
