@@ -292,7 +292,7 @@ export function SettingsView() {
           <li>One 15-card PRO pack every 24 hours</li>
           <li>Send 20 battle challenges a day instead of 3 (accepting is unlimited)</li>
           <li>10 active auction listings instead of 5</li>
-          <li>Full 30-day market history and price charts</li>
+          <li>30-day market sales overview by rarity</li>
         </ul>
         <p className="text-sm text-ink-muted">
           {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month

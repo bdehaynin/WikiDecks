@@ -81,6 +81,7 @@ vi.mock('@/lib/api-client', () => {
 import {
   getCollection,
   createAuction,
+  getMarketHistory,
   getMyBids,
   listAuctions,
   settleAuctions,
@@ -92,6 +93,7 @@ const mockedSettle = vi.mocked(settleAuctions);
 const mockedList = vi.mocked(listAuctions);
 const mockedCollection = vi.mocked(getCollection);
 const mockedCreate = vi.mocked(createAuction);
+const mockedHistory = vi.mocked(getMarketHistory);
 
 function collectionCard(userCardId: string, title: string) {
   return {
@@ -124,6 +126,12 @@ beforeEach(() => {
   window.localStorage.clear();
   mockedSettle.mockResolvedValue({ settled: [], count: 0 });
   mockedList.mockResolvedValue({ auctions: [] });
+  mockedHistory.mockResolvedValue({
+    cardId: null,
+    windowDays: 30,
+    stats: { count: 0, avgSold: 0, minSold: 0, maxSold: 0 },
+    points: [],
+  });
 });
 
 afterEach(() => {
@@ -434,6 +442,9 @@ describe('Auction tiles and auction page', () => {
     expect(await screen.findByRole('button', { name: /back to the market/i })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Albert Einstein' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /place bid/i })).toBeTruthy();
+    // Free players see the card's sale history too: no PRO upsell.
+    expect(mockedHistory).toHaveBeenCalledWith(auction.card.id);
+    expect(screen.queryByRole('link', { name: /pro members/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /back to the market/i }));
     expect(await screen.findByRole('tab', { name: 'Market' })).toBeTruthy();

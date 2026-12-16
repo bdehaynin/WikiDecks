@@ -47,7 +47,7 @@ export interface TierLimits {
   dailyGroupBattles: number;
   /** Maximum ACTIVE auction listings at once. */
   maxActiveAuctions: number;
-  /** Whether detailed market history is visible. */
+  /** Whether the market-wide 30-day sales overview is visible (per-card history is free). */
   marketDetail: boolean;
 }
 

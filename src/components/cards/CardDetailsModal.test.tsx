@@ -396,7 +396,13 @@ describe('CardDetailsModal market tab', () => {
     expect(screen.queryByRole('link', { name: 'Find on market' })).toBeNull();
   });
 
-  it('teases PRO for free players without fetching history', () => {
+  it('shows market data to free players with no PRO upsell', () => {
+    mockedHistory.mockResolvedValue({
+      cardId: 'card-1',
+      windowDays: 30,
+      stats: { count: 0, avgSold: 0, minSold: 0, maxSold: 0 },
+      points: [],
+    });
     render(
       <CardDetailsModal
         card={testCard()}
@@ -407,11 +413,12 @@ describe('CardDetailsModal market tab', () => {
       />,
     );
     fireEvent.click(screen.getByRole('tab', { name: /market/i }));
-    expect(screen.getByRole('link', { name: /upgrade to pro/i })).toBeDefined();
-    expect(mockedHistory).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
+    expect(screen.getByRole('tab', { name: /market/i }).textContent).not.toMatch(/pro/i);
+    expect(mockedHistory).toHaveBeenCalledWith('card-1');
   });
 
-  it('loads realised prices for PRO members', async () => {
+  it('loads realised prices for free players', async () => {
     mockedHistory.mockResolvedValue({
       cardId: 'card-1',
       windowDays: 30,
@@ -437,7 +444,7 @@ describe('CardDetailsModal market tab', () => {
       <CardDetailsModal
         card={testCard()}
         owner={null}
-        isPro
+        isPro={false}
         onClose={() => {}}
         onChanged={() => {}}
       />,

@@ -1170,7 +1170,7 @@ export function deleteAccount(username: string): Promise<{ deleted: boolean }> {
   });
 }
 
-/** Realised price history. PRO only (403 otherwise). */
+/** Realised price history. Per-card history is free; the global feed (no cardId) is PRO only. */
 export function getMarketHistory(cardId?: string, limit = 30): Promise<PriceHistory> {
   const params = new URLSearchParams();
   if (cardId) params.set('cardId', cardId);

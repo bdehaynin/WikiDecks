@@ -303,8 +303,8 @@ const PRO_PERKS: Array<{ Icon: LucideIcon; lead: string; rest: string }> = [
   },
   {
     Icon: LineChart,
-    lead: 'Market view',
-    rest: 'sales history, price chart and stats by rarity for every card.',
+    lead: 'Market overview',
+    rest: '30-day sales stats by rarity across the whole auction house.',
   },
 ];
 

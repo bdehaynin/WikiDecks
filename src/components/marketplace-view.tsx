@@ -13,8 +13,9 @@
  * /api/auctions/settle` with no id): settlement is permissionless and
  * idempotent, which keeps the board fresh without a cron job.
  *
- * PRO members also get the trailing 30-day sales overview by rarity. Detailed
- * price history for an individual card remains available from its inspector.
+ * PRO members also get the trailing 30-day sales overview by rarity. Price
+ * history for an individual card is free for everyone, on the auction page and
+ * in the card inspector.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -452,7 +453,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           key={bidTarget.id}
           auction={bidTarget}
           balance={coins}
-          isPro={isPro}
           onBack={() => setBidTarget(null)}
           onBid={(next) => {
             setBidTarget(next);
@@ -1202,7 +1202,6 @@ function LoadOlderAuctions({
 function AuctionPage({
   auction,
   balance,
-  isPro,
   onBack,
   onBid,
   onBalance,
@@ -1210,7 +1209,6 @@ function AuctionPage({
 }: {
   auction: AuctionListing;
   balance: number | null;
-  isPro: boolean;
   onBack: () => void;
   onBid: (next: AuctionListing) => void;
   onBalance: (coins: number) => void;
@@ -1246,7 +1244,6 @@ function AuctionPage({
   }, [minimum]);
 
   useEffect(() => {
-    if (!isPro) return;
     const latestHistory = historyStateRef.current;
     const current = latestHistory?.cardId === auction.card.id ? latestHistory : null;
     if (current?.status === 'loaded' || current?.status === 'error') return;
@@ -1270,7 +1267,7 @@ function AuctionPage({
     return () => {
       cancelled = true;
     };
-  }, [isPro, auction.card.id, historyRetry]);
+  }, [auction.card.id, historyRetry]);
 
   async function buyout() {
     if (auction.buyoutPrice === null) return;
@@ -1580,25 +1577,13 @@ function AuctionPage({
 
       <AuctionBidHistory auctionId={auction.id} refreshKey={auction.currentBid} />
 
-      {isPro ? (
-        <PriceHistoryBlock
-          history={historyState?.cardId === auction.card.id ? historyState : null}
-          onRetry={() => {
-            setHistoryState(null);
-            setHistoryRetry((value) => value + 1);
-          }}
-        />
-      ) : (
-        <p className="rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-          <Link
-            href="/pro"
-            className="font-medium text-amber-700 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200"
-          >
-            PRO members
-          </Link>{' '}
-          see this card&apos;s completed sale prices here before bidding.
-        </p>
-      )}
+      <PriceHistoryBlock
+        history={historyState?.cardId === auction.card.id ? historyState : null}
+        onRetry={() => {
+          setHistoryState(null);
+          setHistoryRetry((value) => value + 1);
+        }}
+      />
     </div>
   );
 }

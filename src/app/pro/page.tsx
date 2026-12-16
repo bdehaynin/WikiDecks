@@ -62,9 +62,9 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       proWins: true,
     },
     {
-      label: 'Market price history',
-      free: 'Live summary only',
-      pro: 'Full 30-day history and charts',
+      label: 'Market data',
+      free: 'Price history and charts for every card',
+      pro: 'Plus the 30-day sales overview by rarity',
       proWins: true,
     },
   ];

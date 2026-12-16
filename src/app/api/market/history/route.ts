@@ -1,7 +1,7 @@
 /**
  * app/api/market/history/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/market/history` - realised price history (PRO only).
+ * `GET /api/market/history` - realised price history.
  *
  * Query parameters:
  *   cardId=<id>   per-card history; omit for the global recent-sales feed
@@ -10,9 +10,13 @@
  *
  * Reads `market_sales` rows written by auction settlement, newest first, with
  * count / average / min / max aggregates so the marketplace chart can render
- * without crunching points in the browser. Like the `detail` tier of
- * `/api/market/stats`, the whole endpoint is a PRO perk: anonymous browsing
- * tells you what is for sale, not what things sold for.
+ * without crunching points in the browser.
+ *
+ * Access:
+ *   - Per-card history (`cardId` given) is free for everyone, signed in or
+ *     not, so any player can price a card before buying or selling it.
+ *   - The global recent-sales feed (no `cardId`) stays a PRO perk, like the
+ *     `detail` tier of `/api/market/stats`.
  */
 
 import { NextResponse } from 'next/server';
@@ -29,27 +33,29 @@ const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
 
 export async function GET(request: Request) {
-  const userId = await getCurrentUserId();
-  if (!userId) {
-    return NextResponse.json({ error: 'Sign in to view market history.' }, { status: 401 });
-  }
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { subscriptionTier: true, subscriptionExpiresAt: true },
-  });
-  if (!user || !isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
-    return NextResponse.json(
-      {
-        error: 'Market price history is a WikiDecks PRO perk.',
-        code: 'PRO_REQUIRED',
-        upgradeUrl: '/pro',
-      },
-      { status: 403 },
-    );
-  }
-
   const { searchParams } = new URL(request.url);
   const cardId = searchParams.get('cardId')?.trim() || null;
+
+  if (!cardId) {
+    const userId = await getCurrentUserId();
+    if (!userId) {
+      return NextResponse.json({ error: 'Sign in to view market history.' }, { status: 401 });
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { subscriptionTier: true, subscriptionExpiresAt: true },
+    });
+    if (!user || !isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
+      return NextResponse.json(
+        {
+          error: 'The global sales feed is a WikiDecks PRO perk.',
+          code: 'PRO_REQUIRED',
+          upgradeUrl: '/pro',
+        },
+        { status: 403 },
+      );
+    }
+  }
   const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
   const limit = Math.min(
     Math.max(Number.isFinite(limitParam) ? limitParam : DEFAULT_LIMIT, 1),
