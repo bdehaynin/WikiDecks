@@ -18,6 +18,8 @@ import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
 import type { WeeklyQuestBoard } from './server/weekly-quests';
+import type { FeedItem } from './server/friends-feed';
+import type { LinkedCards } from './server/linked-cards';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import { requestSalesTermsConsent } from './sales-terms-consent';
 
@@ -2226,6 +2228,20 @@ export interface MessageThreadView {
 export type FriendListKind = 'friends' | 'incoming' | 'outgoing';
 export type FriendListCursors = Partial<Record<FriendListKind, string>>;
 
+export type FriendsFeedItem = FeedItem;
+export function getFriendsFeed(): Promise<{ items: FriendsFeedItem[] }> {
+  return request('/api/friends/feed');
+}
+export function cheerFriendMoment(
+  eventKey: string,
+): Promise<{ eventKey: string; cheers: number; cheered: boolean }> {
+  return request('/api/friends/feed/cheer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventKey }),
+  });
+}
+
 export function listFriends(cursors: FriendListCursors = {}): Promise<{
   friends: FriendView[];
   incoming: FriendRequestView[];
@@ -2875,6 +2891,15 @@ export type GuildHome = Awaited<ReturnType<typeof guildHub>>;
 export function getGuildHome(): Promise<GuildHome> {
   return request('/api/guilds/home');
 }
+export function openGuildChest(
+  tier: number,
+): Promise<{ tier: number; name: string; coins: number; balance: number }> {
+  return request('/api/guilds/chest/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tier }),
+  });
+}
 export function manageGuild(input: Record<string, unknown>): Promise<{ ok: true }> {
   return request('/api/guilds/home', {
     method: 'POST',
@@ -2914,6 +2939,11 @@ export function renameGallery(index: number, name: string): Promise<{ ok: boolea
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ index, name }),
   });
+}
+
+export type { LinkedCards };
+export function getLinkedCards(cardId: string): Promise<LinkedCards> {
+  return request(`/api/cards/linked?id=${encodeURIComponent(cardId)}`);
 }
 
 export function getFriendsWithCard(
