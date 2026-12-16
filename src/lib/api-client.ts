@@ -18,6 +18,7 @@ import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
+import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import { requestSalesTermsConsent } from './sales-terms-consent';
 
 // ---------------------------------------------------------------------------
@@ -2905,4 +2906,14 @@ export function getFriendsWithCard(
   cardId: string,
 ): Promise<{ friends: Array<{ userId: string; username: string; userCardId: string }> }> {
   return request(`/api/cards/friends?cardId=${encodeURIComponent(cardId)}`);
+}
+
+/** The signed-in player's check-in streak and the card of the day. */
+export function getDailyCheckIn(): Promise<DailyCheckInView> {
+  return request<DailyCheckInView>('/api/daily');
+}
+
+/** Check in for today and collect the streak reward. */
+export function claimDailyCheckIn(): Promise<Extract<DailyClaimResult, { ok: true }>> {
+  return request<Extract<DailyClaimResult, { ok: true }>>('/api/daily/claim', { method: 'POST' });
 }

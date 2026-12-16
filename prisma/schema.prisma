@@ -161,6 +161,13 @@ model User {
   dailyDuelsCount       Int                 @default(0)
   /// UTC date of the most recent counted duel. Null = never dueled.
   lastDuelDate          DateTime?
+  /// Daily check-in streak (see `lib/daily-streak.ts`): current length,
+  /// best ever, the UTC day of the last check-in and whether this week's
+  /// grace day (one missed day forgiven) is already spent.
+  dailyStreak           Int                 @default(0)
+  dailyStreakBest       Int                 @default(0)
+  lastDailyClaimDate    DateTime?
+  dailyStreakGraceUsed  Boolean             @default(false)
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
 

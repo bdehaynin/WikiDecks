@@ -1,0 +1,157 @@
+/**
+ * lib/server/daily-check-in.ts
+ * ---------------------------------------------------------------------------
+ * Card of the day and the daily check-in streak.
+ *
+ * The card of the day is Wikipedia's featured article for the UTC day. It
+ * is only shown, never given: owning it already pays a small bonus at
+ * check-in, which makes the day's card a reason to look through packs and
+ * the market. A check-in pays the streak reward (see `lib/daily-streak.ts`)
+ * and is written with optimistic concurrency on the last check-in day, so
+ * two taps from two tabs can never pay twice.
+ */
+
+import 'server-only';
+
+import {
+  DAILY_OWNED_CARD_BONUS,
+  dailyStreakStatus,
+  planDailyClaim,
+  utcDayStart,
+  type DailyStreakStatus,
+} from '@/lib/daily-streak';
+import { prisma } from '@/lib/prisma';
+import { getFeaturedFeed } from '@/lib/wikipedia';
+
+export interface CardOfTheDay {
+  title: string;
+  displayTitle: string;
+  extract: string;
+  owned: boolean;
+}
+
+export interface DailyCheckInView {
+  /** UTC day this view is for, as YYYY-MM-DD. */
+  day: string;
+  status: DailyStreakStatus;
+  cardOfTheDay: CardOfTheDay | null;
+  ownedBonus: number;
+}
+
+export type DailyClaimResult =
+  | { ok: false; code: 'ALREADY_CLAIMED' | 'CONFLICT' | 'NOT_FOUND' }
+  | {
+      ok: true;
+      day: number;
+      reward: number;
+      bonus: number;
+      usedGrace: boolean;
+      coins: number;
+      status: DailyStreakStatus;
+    };
+
+const streakSelect = {
+  dailyStreak: true,
+  dailyStreakBest: true,
+  lastDailyClaimDate: true,
+  dailyStreakGraceUsed: true,
+} as const;
+
+function toState(row: {
+  dailyStreak: number;
+  dailyStreakBest: number;
+  lastDailyClaimDate: Date | null;
+  dailyStreakGraceUsed: boolean;
+}) {
+  return {
+    streak: row.dailyStreak,
+    best: row.dailyStreakBest,
+    lastClaimDate: row.lastDailyClaimDate,
+    graceUsed: row.dailyStreakGraceUsed,
+  };
+}
+
+/** The day's featured article, or null when Wikipedia can't be reached. */
+async function featuredTitle(now: Date) {
+  try {
+    return (await getFeaturedFeed(now)).featured;
+  } catch (error) {
+    console.warn('[daily] featured article unavailable:', error);
+    return null;
+  }
+}
+
+async function ownsTitle(userId: string, wikiTitle: string): Promise<boolean> {
+  const copy = await prisma.userCard.findFirst({
+    where: { userId, card: { wikiTitle } },
+    select: { id: true },
+  });
+  return copy !== null;
+}
+
+export async function getDailyCheckIn(
+  userId: string,
+  now: Date = new Date(),
+): Promise<DailyCheckInView | null> {
+  const [user, featured] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: streakSelect }),
+    featuredTitle(now),
+  ]);
+  if (!user) return null;
+  const owned = featured ? await ownsTitle(userId, featured.title) : false;
+  return {
+    day: utcDayStart(now).toISOString().slice(0, 10),
+    status: dailyStreakStatus(toState(user), now),
+    cardOfTheDay: featured ? { ...featured, owned } : null,
+    ownedBonus: DAILY_OWNED_CARD_BONUS,
+  };
+}
+
+export async function claimDailyCheckIn(
+  userId: string,
+  now: Date = new Date(),
+): Promise<DailyClaimResult> {
+  const featured = await featuredTitle(now);
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({ where: { id: userId }, select: streakSelect });
+    if (!user) return { ok: false, code: 'NOT_FOUND' } as const;
+    const plan = planDailyClaim(toState(user), now);
+    if (!plan.ok) return { ok: false, code: 'ALREADY_CLAIMED' } as const;
+
+    const owned = featured
+      ? (await tx.userCard.findFirst({
+          where: { userId, card: { wikiTitle: featured.title } },
+          select: { id: true },
+        })) !== null
+      : false;
+    const bonus = owned ? DAILY_OWNED_CARD_BONUS : 0;
+
+    // Only the row still showing the day we read may be updated: a second
+    // tab that got here first leaves zero rows, and pays nothing.
+    const written = await tx.user.updateMany({
+      where: { id: userId, lastDailyClaimDate: user.lastDailyClaimDate },
+      data: {
+        dailyStreak: plan.next.streak,
+        dailyStreakBest: plan.next.best,
+        lastDailyClaimDate: plan.next.lastClaimDate,
+        dailyStreakGraceUsed: plan.next.graceUsed,
+        coins: { increment: plan.reward + bonus },
+      },
+    });
+    if (written.count !== 1) return { ok: false, code: 'CONFLICT' } as const;
+
+    const after = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { ...streakSelect, coins: true },
+    });
+    return {
+      ok: true,
+      day: plan.day,
+      reward: plan.reward,
+      bonus,
+      usedGrace: plan.usedGrace,
+      coins: after.coins,
+      status: dailyStreakStatus(toState(after), now),
+    } as const;
+  });
+}
