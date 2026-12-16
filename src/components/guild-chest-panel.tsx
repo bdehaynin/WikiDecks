@@ -144,9 +144,7 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
       {chest.topHelpers.length ? (
         <p className="text-xs text-ink-muted">
           Top helpers:{' '}
-          {chest.topHelpers
-            .map((h) => `${h.username} (${formatNumber(h.amount)})`)
-            .join(', ')}
+          {chest.topHelpers.map((h) => `${h.username} (${formatNumber(h.amount)})`).join(', ')}
         </p>
       ) : (
         <p className="text-xs text-ink-muted">Nobody has started yet. Be the first to help.</p>

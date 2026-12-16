@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ComponentProps } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuildChestPanel } from './guild-chest-panel';
@@ -9,10 +10,10 @@ vi.mock('@/lib/api-client', () => ({
   errorMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
-const chest = {
+const chest: ComponentProps<typeof GuildChestPanel>['chest'] = {
   weekKey: '2026-12-14',
   resetInMs: 2 * 86_400_000 + 3 * 3_600_000,
-  goal: { kind: 'battles' as const, label: 'win battles', unit: ['win', 'wins'] as [string, string] },
+  goal: { kind: 'battles', label: 'win battles', unit: ['win', 'wins'] },
   target: 9,
   progress: 6,
   contribution: 2,
