@@ -87,7 +87,8 @@ export function battleHighlights(
         }
       }
     } else {
-      decisiveTurnIndex = players.find((p) => p.playerId === winnerId)?.biggestHit?.turnIndex ?? null;
+      decisiveTurnIndex =
+        players.find((p) => p.playerId === winnerId)?.biggestHit?.turnIndex ?? null;
     }
   }
   return { decisiveTurnIndex, players };

@@ -43,8 +43,12 @@ describe('battleHighlights', () => {
   });
 
   it('falls back to right answers first for turns stored without a review', () => {
-    const [, b] = battleHighlights([turn({ correct: 2, total: 3 })], ['a', 'b'], null, 'hp')
-      .players;
+    const [, b] = battleHighlights(
+      [turn({ correct: 2, total: 3 })],
+      ['a', 'b'],
+      null,
+      'hp',
+    ).players;
     expect(b!.bestStreak).toBe(2);
   });
 

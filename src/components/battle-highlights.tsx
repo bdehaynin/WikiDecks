@@ -26,15 +26,11 @@ export function BattleHighlightsPanel({ view, userId }: { view: BattleView; user
     highlights.decisiveTurnIndex !== null ? view.history[highlights.decisiveTurnIndex] : null;
   const name = (id: string) =>
     id === userId ? 'You' : (view.players.find((p) => p.id === id)?.username ?? 'Your opponent');
-  const anything =
-    decisive || highlights.players.some((p) => p.biggestHit || p.bestStreak > 0);
+  const anything = decisive || highlights.players.some((p) => p.biggestHit || p.bestStreak > 0);
   if (!anything) return null;
   return (
     <section className="panel space-y-4 p-5 text-left" aria-labelledby="battle-highlights">
-      <h2
-        id="battle-highlights"
-        className="flex items-center gap-2 font-semibold text-ink"
-      >
+      <h2 id="battle-highlights" className="flex items-center gap-2 font-semibold text-ink">
         <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden />
         Highlights
       </h2>
@@ -54,7 +50,10 @@ export function BattleHighlightsPanel({ view, userId }: { view: BattleView; user
             <li key={p.playerId} className="space-y-2 rounded-xl bg-surface-sunken p-4">
               <p className="font-semibold text-ink">{name(p.playerId)}</p>
               <p className="flex items-start gap-2 text-sm text-ink-secondary">
-                <Swords className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-300" aria-hidden />
+                <Swords
+                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-300"
+                  aria-hidden
+                />
                 {p.biggestHit ? (
                   <span>
                     Biggest hit: <strong className="text-ink">{p.biggestHit.cardTitle}</strong>,{' '}
@@ -65,7 +64,10 @@ export function BattleHighlightsPanel({ view, userId }: { view: BattleView; user
                 )}
               </p>
               <p className="flex items-start gap-2 text-sm text-ink-secondary">
-                <Flame className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
+                <Flame
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300"
+                  aria-hidden
+                />
                 <span>
                   Best streak:{' '}
                   <strong className="text-ink">
@@ -86,11 +88,7 @@ export function BattleHighlightsPanel({ view, userId }: { view: BattleView; user
  * daily challenge, as usual), or a new quick match when the opponent was a
  * game-run bot.
  */
-export function RematchButton({
-  opponent,
-}: {
-  opponent: { id: string; username: string };
-}) {
+export function RematchButton({ opponent }: { opponent: { id: string; username: string } }) {
   const router = useRouter();
   const { notify } = useToast();
   const [busy, setBusy] = useState(false);
@@ -114,12 +112,7 @@ export function RematchButton({
     }
   }
   return (
-    <button
-      type="button"
-      className="btn-ghost"
-      disabled={busy}
-      onClick={() => void rematch()}
-    >
+    <button type="button" className="btn-ghost" disabled={busy} onClick={() => void rematch()}>
       <RotateCcw className="h-4 w-4" aria-hidden />
       {target.kind === 'quick' ? 'Play again' : 'Rematch'}
     </button>
