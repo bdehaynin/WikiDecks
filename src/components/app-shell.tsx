@@ -226,6 +226,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
   return (
     <nav
       aria-label="Primary"
+      data-bottom-nav=""
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >

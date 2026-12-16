@@ -26,7 +26,15 @@
  * owns whatever comes next (usually back to the booster stage).
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
@@ -140,6 +148,8 @@ export function PackOpeningExperience({
   const { isPro } = usePlayer();
   const completed = useRef(false);
   const resumedInBrowser = useRef(false);
+  const cardSlotRef = useRef<HTMLDivElement>(null);
+  const revealNavRef = useRef<HTMLElement>(null);
 
   // The Standard Booster gets the interactive 3D opener; every other pack
   // keeps the flat CSS pack for now. Falls back automatically if WebGL is
@@ -172,6 +182,11 @@ export function PackOpeningExperience({
     if (card.userCardId) setFavorites((prev) => ({ ...prev, [card.userCardId!]: value }));
   }
   const activeCard = cardAt(active);
+  const revealWidth = useRevealCardWidth(
+    cardSlotRef,
+    revealNavRef,
+    phase === 'browser' && !imagesPending,
+  );
 
   // A new opening is a new seed: reset the whole sequence.
   useEffect(() => {
@@ -321,7 +336,9 @@ export function PackOpeningExperience({
   }
 
   return (
-    <div className="overflow-hidden">
+    // `data-pack-reveal` lets the pack page fold its booster-picking blurb
+    // away while a pack is open, leaving the height to the card.
+    <div className="overflow-hidden" data-pack-reveal="">
       {use3D ? (
         phase === 'sealed' ? (
           <Pack3DStage
@@ -343,24 +360,32 @@ export function PackOpeningExperience({
       ) : null}
 
       {phase === 'browser' && !imagesPending ? (
-        <div className="space-y-2 px-2 py-2 sm:space-y-3 sm:px-4 sm:py-5">
-          <div className="relative mx-auto max-w-2xl p-1 sm:p-4">
+        <div className="space-y-2 px-2 py-2 sm:space-y-3 sm:px-4 sm:py-3">
+          <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
             {rarePull ? <SparkleBurst seed={`${opening.seed}-stack`} /> : null}
             {legendaryActive ? <LegendaryAura seed={opening.seed} /> : null}
-            {legendaryActive ? (
-              <p
-                role="status"
-                aria-label="Legendary pull"
-                className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-700 ring-1 ring-inset ring-amber-400/40 dark:text-amber-300"
-              >
-                <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                Legendary pull
-              </p>
-            ) : null}
             {/* The active pull on its own, straight on the page background
                 (no deck behind it). Clicking it opens details - never a
-                flip. The key restarts the turn on every step. */}
-            <div className="relative mx-auto w-[min(66vw,24rem)] sm:w-52" aria-live="polite">
+                flip. The key restarts the turn on every step. The slot is
+                sized to the viewport (see `useRevealCardWidth`) and the face
+                inside is zoomed from its 13rem design, so art, type and
+                stats all grow together and stay crisp. */}
+            <div
+              ref={cardSlotRef}
+              className={cn('relative mx-auto', revealWidth === null && 'w-[min(80vw,18rem)]')}
+              style={revealWidth === null ? undefined : { width: revealWidth }}
+              aria-live="polite"
+            >
+              {legendaryActive ? (
+                <p
+                  role="status"
+                  aria-label="Legendary pull"
+                  className="absolute left-1/2 top-0 z-30 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-800 shadow-md ring-1 ring-inset ring-amber-400/60 dark:bg-amber-950 dark:text-amber-300"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                  Legendary pull
+                </p>
+              ) : null}
               {activeCard ? (
                 <div
                   key={`${opening.seed}-${active}`}
@@ -375,14 +400,23 @@ export function PackOpeningExperience({
                   // every other rarity keeps the stock timing untouched.
                   style={legendaryActive ? { animationDuration: '3.3s' } : undefined}
                 >
-                  <WikiCard
-                    card={activeCard}
-                    onSelect={() => setDetails(active)}
-                    selectLabel={`View details for ${activeCard.displayTitle} (card ${active + 1} of ${total})`}
-                    onFavoriteChange={(value) => favoriteChanged(activeCard, value)}
-                    interactive={false}
-                    variant={variants[active]}
-                  />
+                  <div
+                    style={
+                      revealWidth === null
+                        ? undefined
+                        : { width: REVEAL_CARD_BASE_PX, zoom: revealWidth / REVEAL_CARD_BASE_PX }
+                    }
+                  >
+                    <WikiCard
+                      card={activeCard}
+                      onSelect={() => setDetails(active)}
+                      selectLabel={`View details for ${activeCard.displayTitle} (card ${active + 1} of ${total})`}
+                      onFavoriteChange={(value) => favoriteChanged(activeCard, value)}
+                      interactive={false}
+                      variant={variants[active]}
+                      artworkSizes={revealWidth === null ? undefined : `${revealWidth}px`}
+                    />
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -391,6 +425,7 @@ export function PackOpeningExperience({
           {/* Under-card navigation: arrows bracket one dot per pull. The
               final next concludes the opening back to the booster stage. */}
           <nav
+            ref={revealNavRef}
             aria-label="Pack cards"
             aria-busy={pendingPosition !== null}
             className="flex items-center justify-center gap-3"
@@ -456,6 +491,68 @@ export function PackOpeningExperience({
       ) : null}
     </div>
   );
+}
+
+/** Design width of the card face: its type scale was set for 13rem. */
+const REVEAL_CARD_BASE_PX = 208;
+/** Never shrink the revealed card below this, even on a very short screen. */
+const REVEAL_CARD_MIN_PX = 176;
+/** Past this the card stops growing: big enough to read across a desk. */
+const REVEAL_CARD_MAX_PX = 360;
+/** Breathing room kept under the arrows, above any fixed bottom bar. */
+const REVEAL_BOTTOM_GAP_PX = 20;
+
+/**
+ * Width for the revealed card: as large as the viewport allows with the
+ * card and its arrows on screen together, without scrolling. Height
+ * usually decides it (cards are 5:7), the stage width caps it on phones.
+ * `null` until measured; re-measured whenever the viewport changes.
+ */
+function useRevealCardWidth(
+  slotRef: RefObject<HTMLDivElement | null>,
+  navRef: RefObject<HTMLElement | null>,
+  enabled: boolean,
+): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const measure = () => {
+      const slot = slotRef.current;
+      const nav = navRef.current;
+      const stage = slot?.parentElement;
+      if (!slot || !nav || !stage) return;
+      const viewportHeight = window.innerHeight;
+      // Page offset, not viewport offset: the reveal is sized for the page
+      // seen from its top, so scrolling does not resize the card.
+      const slotTop = slot.getBoundingClientRect().top + window.scrollY;
+      const navHeight = nav.getBoundingClientRect().height;
+      const navGap = nav.getBoundingClientRect().top - slot.getBoundingClientRect().bottom;
+      const bottomBar = document.querySelector<HTMLElement>('[data-bottom-nav]');
+      // Fixed bars cover the page (and have no offsetParent); a hidden one measures 0.
+      const bottomBarHeight = bottomBar?.getBoundingClientRect().height ?? 0;
+      const stageStyle = window.getComputedStyle(stage);
+      const stageInner =
+        stage.clientWidth -
+        parseFloat(stageStyle.paddingLeft) -
+        parseFloat(stageStyle.paddingRight);
+      const availableHeight =
+        viewportHeight -
+        slotTop -
+        Math.max(0, navGap) -
+        navHeight -
+        bottomBarHeight -
+        REVEAL_BOTTOM_GAP_PX;
+      const fit = Math.min((availableHeight * 5) / 7, stageInner, REVEAL_CARD_MAX_PX);
+      const next = Math.round(Math.max(Math.min(REVEAL_CARD_MIN_PX, stageInner), fit));
+      setWidth((previous) => (previous === next ? previous : next));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+    };
+  }, [enabled, slotRef, navRef]);
+  return width;
 }
 
 /**
