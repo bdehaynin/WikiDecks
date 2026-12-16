@@ -11,12 +11,12 @@
 
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Crown } from 'lucide-react';
+import { Crown, Gift } from 'lucide-react';
 
 import { listPendingProGifts, revealProGifts, type PendingProGift } from '@/lib/api-client';
 import { giftDurationLabel } from '@/lib/pro-gifts';
 
-import { GiftArt } from './gift-art';
+import { GiftArt, PRO_CTA, PRO_FOIL, PRO_HOLO_SURFACE, PRO_PILL } from './gift-art';
 import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
 
@@ -63,31 +63,37 @@ export function ProGiftReveal() {
       title={`${gift.fromUsername} gifted you PRO`}
       onClose={close}
       bare
-      className="overflow-hidden p-0"
+      inContent
+      className={`overflow-hidden border-amber-500/40 p-0 dark:border-amber-400/30 ${PRO_HOLO_SURFACE}`}
     >
-      <div className="!mt-0 bg-gradient-to-b from-slate-900 to-slate-800">
-        <GiftArt months={gift.months} forLabel="you" className="h-auto w-full" />
-      </div>
-      <div className="space-y-4 px-6 pb-6 text-center">
-        <h2 className="text-xl font-extrabold text-ink">Surprise! 🎁</h2>
-        <p className="text-sm leading-relaxed text-ink-secondary">
-          <strong className="text-ink">{gift.fromUsername}</strong> gifted you{' '}
-          <strong className="text-ink">{giftDurationLabel(gift.months)}</strong> of WikiDecks PRO.
-          It&apos;s already active, until {until}.
+      <div aria-hidden className={PRO_FOIL} />
+      <GiftArt months={gift.months} forLabel="you" className="relative !mt-0 h-auto w-full" />
+      <div className="relative space-y-3 px-6 pb-6 text-center">
+        <span className={`${PRO_PILL} px-3 py-1 text-xs`}>
+          <Gift className="h-3.5 w-3.5" aria-hidden />A gift from {gift.fromUsername}
+        </span>
+        <h2 className="font-display text-2xl font-bold text-[var(--ink)]">
+          Surprise, you have PRO!
+        </h2>
+        <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          <strong className="font-semibold text-[var(--ink)]">{gift.fromUsername}</strong> gifted
+          you{' '}
+          <strong className="font-semibold text-[var(--ink)]">
+            {giftDurationLabel(gift.months)}
+          </strong>{' '}
+          of WikiDecks PRO. It&apos;s already active, until {until}.
         </p>
         {gift.note ? (
-          <blockquote className="rounded-xl bg-amber-400/10 px-4 py-3 text-sm italic text-ink-body ring-1 ring-inset ring-amber-400/25">
+          <blockquote className="rounded-xl border border-[var(--border)] bg-[var(--well)] px-4 py-3 text-sm italic text-[var(--text)] shadow-[var(--shadow-well)]">
             “{gift.note}”
           </blockquote>
         ) : null}
-        <button
-          type="button"
-          onClick={close}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--pro-action-bg)] px-4 py-3 text-sm font-bold text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] transition-colors hover:bg-[var(--pro-action-hover)]"
-        >
-          <Crown className="h-4 w-4" aria-hidden />
-          Start playing with PRO
-        </button>
+        <div className="pt-2">
+          <button type="button" onClick={close} className={PRO_CTA}>
+            <Crown className="h-5 w-5" aria-hidden />
+            Start playing with PRO
+          </button>
+        </div>
       </div>
     </ModalShell>
   );

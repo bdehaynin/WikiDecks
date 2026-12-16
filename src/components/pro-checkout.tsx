@@ -237,7 +237,10 @@ export function ProCheckout() {
           </button>
         </div>
         {giftSentTo ? (
-          <p role="status" className="border-line border-t px-6 py-3 text-sm text-ink-secondary">
+          <p
+            role="status"
+            className="border-t border-[var(--border)] px-6 py-3 text-sm text-ink-secondary"
+          >
             Thank you! Your gift for <strong className="text-ink">{giftSentTo}</strong> is on its
             way: their PRO starts as soon as the payment is confirmed.
           </p>

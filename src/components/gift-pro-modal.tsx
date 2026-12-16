@@ -11,7 +11,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Gift, Loader2, Search } from 'lucide-react';
+import { Check, Gift, Loader2, Search } from 'lucide-react';
 
 import { errorMessage, listFriends, startCheckout, type FriendView } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
@@ -23,6 +23,7 @@ import {
   PRO_GIFT_OPTIONS,
 } from '@/lib/pro-gifts';
 
+import { PRO_CTA, PRO_PILL } from './gift-art';
 import { ModalShell } from './modal-shell';
 import { usePrices, usePurchaseLock } from './price-provider';
 import { UserAvatar } from './user-avatar';
@@ -93,7 +94,7 @@ export function GiftProModal({
   return (
     <ModalShell title="Gift PRO to a friend" onClose={onClose} inContent>
       <p className="flex items-start gap-2 text-sm leading-relaxed text-ink-secondary">
-        <Gift className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden />
+        <Gift className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
         One-time payment, no subscription. Your friend&apos;s PRO starts right away, with a surprise
         waiting on their next visit.
       </p>
@@ -110,20 +111,22 @@ export function GiftProModal({
               aria-checked={selected}
               onClick={() => setMonths(entry.months)}
               className={cn(
-                'flex flex-col items-center gap-0.5 rounded-xl border px-1 py-2.5 text-center transition-colors',
+                'flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center transition-colors',
                 selected
-                  ? 'border-amber-400 bg-amber-400/10'
-                  : 'border-line hover:bg-surface-raised',
+                  ? 'border border-amber-500/60 bg-[var(--pro-chip-bg)] ring-1 ring-inset ring-amber-500/40 dark:border-amber-400/50 dark:ring-amber-300/30'
+                  : 'border border-[var(--border)] bg-[var(--well)] shadow-[var(--shadow-well)] hover:bg-[var(--surface-hover)]',
               )}
             >
-              <span className="text-sm font-bold text-ink">{giftDurationLabel(entry.months)}</span>
-              <span className="text-xs text-ink-secondary">{formatPrice(entry.priceCents)}</span>
+              <span className="font-display text-sm font-bold text-ink">
+                {giftDurationLabel(entry.months)}
+              </span>
+              <span className="text-xs tabular-nums text-ink-secondary">
+                {formatPrice(entry.priceCents)}
+              </span>
               {discount > 0 ? (
-                <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                  -{discount}%
-                </span>
+                <span className={`${PRO_PILL} px-1.5 py-0.5 text-[10px]`}>-{discount}%</span>
               ) : (
-                <span className="h-[18px]" aria-hidden />
+                <span className="h-[19px]" aria-hidden />
               )}
             </button>
           );
@@ -131,7 +134,7 @@ export function GiftProModal({
       </div>
 
       <section aria-labelledby="gift-friend" className="space-y-2">
-        <h3 id="gift-friend" className="text-sm font-semibold text-ink">
+        <h3 id="gift-friend" className="font-display text-sm font-semibold text-ink">
           Choose a friend
         </h3>
         {friends === null ? (
@@ -152,7 +155,7 @@ export function GiftProModal({
           </p>
         ) : (
           <>
-            <label className="border-line flex items-center gap-2 rounded-xl border px-3 py-2 focus-within:border-amber-400">
+            <label className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 shadow-[var(--shadow-well)] focus-within:border-amber-500/60">
               <Search className="h-4 w-4 text-ink-muted" aria-hidden />
               <input
                 type="search"
@@ -178,10 +181,10 @@ export function GiftProModal({
                       aria-checked={selected}
                       onClick={() => setFriendId(entry.userId)}
                       className={cn(
-                        'flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm transition-colors',
+                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors',
                         selected
-                          ? 'border-amber-400 bg-amber-400/10 text-ink'
-                          : 'border-transparent text-ink-body hover:bg-surface-raised',
+                          ? 'border border-amber-500/60 bg-[var(--pro-chip-bg)] text-ink ring-1 ring-inset ring-amber-500/40 dark:border-amber-400/50 dark:ring-amber-300/30'
+                          : 'border border-transparent text-ink-body hover:bg-[var(--surface-hover)]',
                       )}
                     >
                       <UserAvatar
@@ -191,6 +194,9 @@ export function GiftProModal({
                         size={28}
                       />
                       <span className="min-w-0 flex-1 truncate font-medium">{entry.username}</span>
+                      {selected ? (
+                        <Check className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden />
+                      ) : null}
                     </button>
                   </li>
                 );
@@ -218,7 +224,7 @@ export function GiftProModal({
             setNote(Array.from(event.target.value).slice(0, PRO_GIFT_NOTE_MAX).join(''))
           }
           placeholder="Happy holidays!"
-          className="border-line w-full rounded-xl border bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-muted focus:border-amber-400"
+          className="w-full rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 text-sm text-ink shadow-[var(--shadow-well)] outline-none placeholder:text-ink-muted focus:border-amber-500/60"
         />
       </label>
 
@@ -240,9 +246,13 @@ export function GiftProModal({
         type="button"
         onClick={() => void gift()}
         disabled={pending || !friend || purchaseLock !== null}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--pro-action-bg)] px-4 py-3 text-sm font-bold text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] transition-colors hover:bg-[var(--pro-action-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+        className={PRO_CTA}
       >
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+        {pending ? (
+          <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+        ) : (
+          <Gift className="h-5 w-5" aria-hidden />
+        )}
         {purchaseLock
           ? purchaseLock.label
           : pending

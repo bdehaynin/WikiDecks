@@ -30,7 +30,7 @@ import {
 import { formatCents } from '@/lib/products';
 import { PRO_GIFT_MAX_DISCOUNT, PRO_GIFT_MIN_PRICE_CENTS } from '@/lib/pro-gifts';
 
-import { GiftArt } from './gift-art';
+import { GiftArt, PRO_CTA, PRO_FOIL, PRO_HOLO_SURFACE, PRO_PILL } from './gift-art';
 import { GiftProModal } from './gift-pro-modal';
 import { ModalShell } from './modal-shell';
 import { usePurchaseLock } from './price-provider';
@@ -122,19 +122,27 @@ export function CampaignPromo({
   onDismiss: () => void;
 }) {
   return (
-    <ModalShell title={campaign.title} onClose={onDismiss} bare className="overflow-hidden p-0">
-      <div className="!mt-0 bg-gradient-to-b from-slate-900 to-slate-800">
-        <GiftArt className="h-auto w-full" />
-      </div>
-      <div className="space-y-4 px-6 pb-6 text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-semibold text-[var(--pro-text)] ring-1 ring-inset ring-amber-400/30">
+    <ModalShell
+      title={campaign.title}
+      onClose={onDismiss}
+      bare
+      inContent
+      className={`overflow-hidden border-amber-500/40 p-0 dark:border-amber-400/30 ${PRO_HOLO_SURFACE}`}
+    >
+      <div aria-hidden className={PRO_FOIL} />
+      <GiftArt className="relative !mt-0 h-auto w-full" />
+      <div className="relative space-y-3 px-6 pb-6 text-center">
+        <span className={`${PRO_PILL} px-3 py-1 text-xs`}>
           <Sparkles className="h-3.5 w-3.5" aria-hidden />
           {campaign.badge}
         </span>
-        <h2 className="text-xl font-extrabold text-ink">
+        <h2 className="font-display text-2xl font-bold text-[var(--ink)]">
           {campaign.title.split(/(PRO)/).map((part, index) =>
             part === 'PRO' ? (
-              <span key={index} className="text-amber-500">
+              <span
+                key={index}
+                className="bg-gradient-to-r from-amber-500 to-violet-600 bg-clip-text text-transparent dark:from-amber-300 dark:to-violet-300"
+              >
                 PRO
               </span>
             ) : (
@@ -142,27 +150,26 @@ export function CampaignPromo({
             ),
           )}
         </h2>
-        <p className="text-sm leading-relaxed text-ink-secondary">{campaign.body}</p>
-        <p className="text-xs text-ink-muted">
-          From {formatCents(PRO_GIFT_MIN_PRICE_CENTS)} · up to {PRO_GIFT_MAX_DISCOUNT}% off for 1
+        <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          {campaign.body}
+        </p>
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          From {formatCents(PRO_GIFT_MIN_PRICE_CENTS)} · up to {PRO_GIFT_MAX_DISCOUNT}% off for a
           year
         </p>
-        <button
-          type="button"
-          onClick={onAccept}
-          disabled={locked !== null}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--pro-action-bg)] px-4 py-3 text-sm font-bold text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] transition-colors hover:bg-[var(--pro-action-hover)] disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <Gift className="h-4 w-4" aria-hidden />
-          {locked ? locked.label : campaign.cta}
-        </button>
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="text-sm font-medium text-ink-muted hover:text-ink-body"
-        >
-          Later
-        </button>
+        <div className="space-y-1 pt-2">
+          <button type="button" onClick={onAccept} disabled={locked !== null} className={PRO_CTA}>
+            <Gift className="h-5 w-5" aria-hidden />
+            {locked ? locked.label : campaign.cta}
+          </button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="w-full rounded-lg py-2 text-sm font-medium text-slate-500 transition-colors hover:text-[var(--ink)] dark:text-slate-400"
+          >
+            Later
+          </button>
+        </div>
       </div>
     </ModalShell>
   );
