@@ -50,6 +50,7 @@ import {
   NotificationSettings,
   PrivacySettings,
   AppearanceSwitch,
+  SeasonalThemeSwitch,
 } from '@/components/settings-account-controls';
 import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
 import { EmailVerificationNotice } from '@/components/account/email-verification-notice';
@@ -392,6 +393,7 @@ export function SettingsView() {
           Appearance
         </h2>
         <AppearanceSwitch />
+        <SeasonalThemeSwitch />
         <p className="text-xs text-slate-500">
           {account ? `Member since ${new Date(account.memberSince).toLocaleDateString()}` : ''}
         </p>

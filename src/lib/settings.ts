@@ -1,7 +1,8 @@
 /**
  * lib/settings.ts
  * ---------------------------------------------------------------------------
- * Player preferences mirrored in localStorage: pack sounds and artwork blur.
+ * Player preferences mirrored in localStorage: pack sounds, artwork blur and
+ * seasonal decorations.
  *
  * Sound is account-backed for signed-in users; localStorage keeps the
  * immediate UI/audio state and signed-out default. The parse helpers degrade
@@ -133,4 +134,40 @@ export function useBlockedWords(): [string[], (words: string[]) => void] {
     window.dispatchEvent(new Event(CONTENT_CHANGED_EVENT));
   }, []);
   return [words, set];
+}
+
+export const SEASONAL_THEME_KEY = 'wikidecks:seasonal-theme';
+const SEASONAL_THEME_CHANGED_EVENT = 'wikidecks:seasonal-theme-changed';
+
+/** Stored seasonal-decorations preference: only an explicit 'off' disables. */
+export function parseSeasonalTheme(raw: string | null | undefined): boolean {
+  return raw !== 'off';
+}
+
+/**
+ * Seasonal decorations (holiday snow and lights), on by default while a
+ * season runs. Device-only: it is a look, like dark mode, not an account
+ * setting.
+ */
+export function useSeasonalThemeEnabled(): [boolean, (next: boolean) => void] {
+  const [enabled, setEnabled] = useState(true);
+  useEffect(() => {
+    const sync = () => setEnabled(parseSeasonalTheme(readKey(SEASONAL_THEME_KEY)));
+    sync();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SEASONAL_THEME_KEY || event.key === null) sync();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener(SEASONAL_THEME_CHANGED_EVENT, sync);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener(SEASONAL_THEME_CHANGED_EVENT, sync);
+    };
+  }, []);
+  const set = useCallback((next: boolean) => {
+    setEnabled(next);
+    writeKey(SEASONAL_THEME_KEY, next ? 'on' : 'off');
+    window.dispatchEvent(new Event(SEASONAL_THEME_CHANGED_EVENT));
+  }, []);
+  return [enabled, set];
 }
