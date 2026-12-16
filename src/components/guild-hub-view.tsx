@@ -22,6 +22,7 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ModalShell } from './modal-shell';
 import { WikiCard } from './wiki-card';
@@ -259,6 +260,7 @@ export function GuildHubDashboard({
       ) : null}
       {tab === 'home' ? (
         <>
+          {home?.chest ? <GuildChestPanel chest={home.chest} onOpened={() => void load()} /> : null}
           <section className="panel space-y-3 p-5" aria-label="This week">
             <div className="flex justify-between gap-3">
               <h3 className="font-semibold text-ink">
