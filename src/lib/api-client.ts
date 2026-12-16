@@ -2861,6 +2861,15 @@ export type GuildHome = Awaited<ReturnType<typeof guildHub>>;
 export function getGuildHome(): Promise<GuildHome> {
   return request('/api/guilds/home');
 }
+export function openGuildChest(
+  tier: number,
+): Promise<{ tier: number; name: string; coins: number; balance: number }> {
+  return request('/api/guilds/chest/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tier }),
+  });
+}
 export function manageGuild(input: Record<string, unknown>): Promise<{ ok: true }> {
   return request('/api/guilds/home', {
     method: 'POST',

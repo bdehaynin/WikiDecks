@@ -1585,6 +1585,24 @@ model GuildGiftReceipt {
   @@map("guild_gift_receipts")
 }
 
+/// One weekly guild chest opened by one player. A player opens each chest the
+/// guild reaches once per week, after helping that week; the unique key makes
+/// a double click or a retried request pay once.
+model GuildChestClaim {
+  id        String   @id @default(cuid())
+  userId    String
+  guildId   String
+  /// Monday of the guild week, YYYY-MM-DD (UTC).
+  weekKey   String
+  tier      Int
+  coins     Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, weekKey, tier])
+  @@index([guildId, weekKey])
+  @@map("guild_chest_claims")
+}
+
 /// Immutable source index; Preview calibration never writes Production cards.
 model CatalogueIndexSnapshot {
   id               String                    @id @db.VarChar(32)
