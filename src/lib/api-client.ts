@@ -1170,7 +1170,7 @@ export function deleteAccount(username: string): Promise<{ deleted: boolean }> {
   });
 }
 
-/** Realised price history. Per-card history is free; the global feed (no cardId) is PRO only. */
+/** Realised price history, per card or (no cardId) the global recent-sales feed. Free for everyone. */
 export function getMarketHistory(cardId?: string, limit = 30): Promise<PriceHistory> {
   const params = new URLSearchParams();
   if (cardId) params.set('cardId', cardId);
@@ -1199,7 +1199,7 @@ export interface MarketStats {
   };
 }
 
-/** Market overview; `detail: true` requires PRO (403 otherwise). */
+/** Market overview; `detail: true` adds the 30-day sales stats (free for everyone). */
 export function getMarketStats(detail = false): Promise<MarketStats> {
   return request<MarketStats>(`/api/market/stats${detail ? '?detail=1' : ''}`);
 }

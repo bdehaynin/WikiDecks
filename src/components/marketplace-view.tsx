@@ -13,9 +13,9 @@
  * /api/auctions/settle` with no id): settlement is permissionless and
  * idempotent, which keeps the board fresh without a cron job.
  *
- * PRO members also get the trailing 30-day sales overview by rarity. Price
- * history for an individual card is free for everyone, on the auction page and
- * in the card inspector.
+ * Market data is free for every player: the trailing 30-day sales overview
+ * by rarity on the market tab, and each card's price history on the auction
+ * page and in the card inspector.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -268,7 +268,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }, []);
 
   useEffect(() => {
-    if (tab !== 'market' || !isPro || marketStats) return;
+    if (tab !== 'market' || marketStats) return;
     let cancelled = false;
     setMarketStatsLoading(true);
     setMarketStatsError(null);
@@ -285,7 +285,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     return () => {
       cancelled = true;
     };
-  }, [tab, isPro, marketStats, marketStatsRetry]);
+  }, [tab, marketStats, marketStatsRetry]);
 
   const listedCopyIds = useMemo(() => new Set(auctions.map((a) => a.userCardId)), [auctions]);
   const { notify } = useToast();
@@ -511,14 +511,12 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'market' ? (
             <>
-              {isPro ? (
-                <MarketAnalytics
-                  stats={marketStats}
-                  loading={marketStatsLoading}
-                  error={marketStatsError}
-                  onRetry={() => setMarketStatsRetry((value) => value + 1)}
-                />
-              ) : null}
+              <MarketAnalytics
+                stats={marketStats}
+                loading={marketStatsLoading}
+                error={marketStatsError}
+                onRetry={() => setMarketStatsRetry((value) => value + 1)}
+              />
               {/* ---------------------------------------------------------- Toolbar */}
               <div className="panel flex flex-wrap items-end gap-3 p-4">
                 <div className="min-w-[13rem] flex-1">

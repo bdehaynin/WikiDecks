@@ -28,7 +28,6 @@ import {
   Gift,
   Gavel,
   Layers,
-  LineChart,
   Loader2,
   Sparkles,
   Swords,
@@ -301,11 +300,6 @@ const PRO_PERKS: Array<{ Icon: LucideIcon; lead: string; rest: string }> = [
     lead: 'More auctions',
     rest: `${TIER_LIMITS.PRO.maxActiveAuctions} active auctions instead of ${TIER_LIMITS.FREE.maxActiveAuctions}.`,
   },
-  {
-    Icon: LineChart,
-    lead: 'Market overview',
-    rest: '30-day sales stats by rarity across the whole auction house.',
-  },
 ];
 
 /** PRO upsell for FREE players: what it unlocks, the exact USD price, one button. */
@@ -358,8 +352,7 @@ export function ProCard() {
         <div>
           <h2 className="text-lg font-bold text-[var(--ink)]">WikiDecks PRO</h2>
           <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-            Unlock faster packs, a daily premium pack, the market view, more duels and more active
-            auctions.
+            Unlock faster packs, a daily premium pack, more duels and more active auctions.
           </p>
         </div>
       </div>

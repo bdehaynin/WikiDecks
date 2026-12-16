@@ -154,13 +154,12 @@ Real money enters through Stripe, in two forms: one-time coin bundles and the
 every rule below lives in `src/lib/pro.ts` (pure, unit-tested) and is enforced
 in the routes, never just in the UI.
 
-| Perk                    | FREE             | PRO                              |
-| ----------------------- | ---------------- | -------------------------------- |
-| Free-pack cooldown      | 10 minutes       | 3 minutes                        |
-| Daily PRO pack          | —                | 15 high-rarity cards, every 24 h |
-| Daily duels             | 3                | 20                               |
-| Active auction listings | 5                | 10                               |
-| Market data             | Per-card history | + 30-day overview by rarity      |
+| Perk                    | FREE       | PRO                              |
+| ----------------------- | ---------- | -------------------------------- |
+| Free-pack cooldown      | 10 minutes | 3 minutes                        |
+| Daily PRO pack          | —          | 15 high-rarity cards, every 24 h |
+| Daily duels             | 3          | 20                               |
+| Active auction listings | 5          | 10                               |
 
 ### Money flow
 

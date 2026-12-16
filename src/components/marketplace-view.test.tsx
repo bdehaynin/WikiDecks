@@ -71,6 +71,7 @@ vi.mock('@/lib/api-client', () => {
     }),
     getCollection: vi.fn(),
     getMarketHistory: vi.fn(),
+    getMarketStats: vi.fn(),
     getMyBids: vi.fn(),
     listAuctions: vi.fn(),
     placeAuctionBid: vi.fn(),
@@ -82,6 +83,7 @@ import {
   getCollection,
   createAuction,
   getMarketHistory,
+  getMarketStats,
   getMyBids,
   listAuctions,
   settleAuctions,
@@ -94,6 +96,7 @@ const mockedList = vi.mocked(listAuctions);
 const mockedCollection = vi.mocked(getCollection);
 const mockedCreate = vi.mocked(createAuction);
 const mockedHistory = vi.mocked(getMarketHistory);
+const mockedStats = vi.mocked(getMarketStats);
 
 function collectionCard(userCardId: string, title: string) {
   return {
@@ -132,6 +135,20 @@ beforeEach(() => {
     stats: { count: 0, avgSold: 0, minSold: 0, maxSold: 0 },
     points: [],
   });
+  mockedStats.mockResolvedValue({
+    summary: {
+      activeListings: 0,
+      endingSoon: 0,
+      countByRarity: {},
+      floorByRarity: {},
+    },
+    detail: {
+      windowDays: 30,
+      salesCount: 0,
+      byRarity: {},
+      recentSales: [],
+    },
+  } as never);
 });
 
 afterEach(() => {
@@ -176,11 +193,14 @@ describe('MarketplaceView tabs', () => {
     );
   });
 
-  it('shows no analytics strip and no PRO upsell on the trading floor', async () => {
+  it('shows the 30-day market overview to free players with no PRO upsell', async () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
+    expect(
+      await screen.findByRole('heading', { name: /market activity · last 30 days/i }),
+    ).toBeTruthy();
+    expect(mockedStats).toHaveBeenCalledWith(true);
     expect(screen.queryByText(/active listings/i)).toBeNull();
-    expect(screen.queryByText(/market analytics/i)).toBeNull();
     expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
   });
 });

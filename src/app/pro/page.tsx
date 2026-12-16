@@ -61,12 +61,6 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       pro: `${TIER_LIMITS.PRO.maxActiveAuctions} at once`,
       proWins: true,
     },
-    {
-      label: 'Market data',
-      free: 'Price history and charts for every card',
-      pro: 'Plus the 30-day sales overview by rarity',
-      proWins: true,
-    },
   ];
 
   return (
