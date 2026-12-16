@@ -375,8 +375,17 @@ describe('PackOpeningExperience', () => {
       deliveredRarities: ['COMMON', 'SUPER_RARE'] as Array<'COMMON' | 'SUPER_RARE'>,
     };
     const { unmount } = render(<PackOpeningExperience opening={rare} onComplete={() => {}} />);
-    expect(await screen.findByTestId('rare-sparkles', {}, { timeout: 5000 })).toBeDefined();
+    const light = await screen.findByTestId('rare-sparkles', {}, { timeout: 5000 });
+    expect(light.getAttribute('data-count')).toBe('10');
     unmount();
+    const top = {
+      ...testOpening(),
+      deliveredRarities: ['COMMON', 'ULTRA_RARE'] as Array<'COMMON' | 'ULTRA_RARE'>,
+    };
+    const second = render(<PackOpeningExperience opening={top} onComplete={() => {}} />);
+    const full = await screen.findByTestId('rare-sparkles', {}, { timeout: 5000 });
+    expect(full.getAttribute('data-count')).toBe('26');
+    second.unmount();
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
     expect(screen.queryByTestId('rare-sparkles')).toBeNull();

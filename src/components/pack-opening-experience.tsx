@@ -272,6 +272,11 @@ export function PackOpeningExperience({
   const rarePull = deliveredRarities.some(
     (rarity) => rarityRank(rarity) >= rarityRank('SUPER_RARE'),
   );
+  // Celebration scales with the pull: a light shimmer for Super Rare, the
+  // full burst only for Ultra Rare and above, so the big moments stay big.
+  const topPull = deliveredRarities.some(
+    (rarity) => rarityRank(rarity) >= rarityRank('ULTRA_RARE'),
+  );
 
   function stepSound(target: number) {
     const rarity = deliveredRarities[target];
@@ -345,7 +350,9 @@ export function PackOpeningExperience({
       {phase === 'browser' && !imagesPending ? (
         <div className="space-y-2 px-2 py-2 sm:space-y-3 sm:px-4 sm:py-5">
           <div className="relative mx-auto max-w-2xl p-1 sm:p-4">
-            {rarePull ? <SparkleBurst seed={`${opening.seed}-stack`} /> : null}
+            {rarePull ? (
+              <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
+            ) : null}
             {legendaryActive ? <LegendaryAura seed={opening.seed} /> : null}
             {legendaryActive ? (
               <p
@@ -461,7 +468,8 @@ export function PackOpeningExperience({
 /**
  * Golden sparkle burst for rare pulls: probabilistic anticipation candy.
  *
- * Shown while an opening containing SR-or-better is on stage. Particle
+ * Shown while an opening containing SR-or-better is on stage, sparse for
+ * Super Rare and full for Ultra Rare and above. Particle
  * positions derive deterministically from the opening seed (mulberry-style
  * hash, no `Math.random`), so screenshots and tests reproduce exactly.
  * `prefers-reduced-motion` players get a static shimmer instead.
@@ -494,6 +502,7 @@ function SparkleBurst({ seed, count = 26 }: { seed: string; count?: number }) {
     <div
       aria-hidden
       data-testid="rare-sparkles"
+      data-count={count}
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >
       {particles.map((particle) => (

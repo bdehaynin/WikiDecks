@@ -77,6 +77,16 @@ import {
 
 const PAGE_LIMIT = 50;
 
+type CollectionSort = 'rarity' | 'name' | 'favorites' | 'date-added';
+
+/** Sort choices, shown as one segmented control instead of a dropdown. */
+const SORT_OPTIONS: ReadonlyArray<{ value: CollectionSort; label: string }> = [
+  { value: 'rarity', label: 'Rarity' },
+  { value: 'name', label: 'Name' },
+  { value: 'favorites', label: 'Favorites' },
+  { value: 'date-added', label: 'Newest' },
+];
+
 export function CollectionView() {
   const { data: session, status } = useSession();
   const { colors: tagColors } = useTagColors();
@@ -92,7 +102,7 @@ export function CollectionView() {
   const debouncedSearch = useDebouncedValue(search);
   // Inclusive-OR tier filter: an empty set means "all rarities".
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
-  const [sortBy, setSortBy] = useState<'rarity' | 'name' | 'favorites' | 'date-added'>('rarity');
+  const [sortBy, setSortBy] = useState<CollectionSort>('rarity');
   const [multiSelect, setMultiSelect] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -538,23 +548,35 @@ export function CollectionView() {
           </div>
 
           <div className={moreFilters}>
-            <label
-              htmlFor="collection-sort"
+            <p
+              id="collection-sort-label"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
             >
-              Sort / filter
-            </label>
-            <select
-              id="collection-sort"
-              value={sortBy}
-              onChange={(event) => setSortBy(event.target.value as typeof sortBy)}
-              className="min-w-36 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              Sort
+            </p>
+            <div
+              role="radiogroup"
+              aria-labelledby="collection-sort-label"
+              className="inline-flex rounded-lg bg-surface-sunken p-0.5 ring-1 ring-inset ring-surface-border"
             >
-              <option value="rarity">Rarity</option>
-              <option value="name">Name</option>
-              <option value="favorites">Favorites</option>
-              <option value="date-added">Date added</option>
-            </select>
+              {SORT_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={sortBy === option.value}
+                  onClick={() => setSortBy(option.value)}
+                  className={cn(
+                    'rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors',
+                    sortBy === option.value
+                      ? 'bg-surface-raised text-ink shadow-sm ring-1 ring-inset ring-surface-border'
+                      : 'text-ink-secondary hover:text-ink',
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {userCollections.length > 0 ? (
