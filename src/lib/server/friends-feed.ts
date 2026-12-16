@@ -100,7 +100,15 @@ export async function friendsFeed(userId: string, now = Date.now()): Promise<Fee
     ...battles.flatMap((b) => {
       const verb = battleLabel(b.sourceKey, b.points, BATTLE_VICTORY_POINTS);
       return verb
-        ? [{ ...base('win', b.id, b.userId, b.createdAt), verb, subject: null, rarity: null, cardId: null }]
+        ? [
+            {
+              ...base('win', b.id, b.userId, b.createdAt),
+              verb,
+              subject: null,
+              rarity: null,
+              cardId: null,
+            },
+          ]
         : [];
     }),
     ...unlocks.map((u) => ({

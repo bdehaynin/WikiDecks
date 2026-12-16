@@ -29,8 +29,7 @@ export function parseFeedEventKey(key: unknown): { kind: FeedKind; id: string } 
  * battle row only means a win for the player who topped the table.
  */
 export function battleLabel(sourceKey: string, points: number, victoryPoints: number) {
-  if (sourceKey.startsWith('group:'))
-    return points >= victoryPoints ? 'won a group battle' : null;
+  if (sourceKey.startsWith('group:')) return points >= victoryPoints ? 'won a group battle' : null;
   if (sourceKey.startsWith('wikibattle:')) return 'won a 1v1 battle';
   if (sourceKey.startsWith('tactical:')) return 'won a duel';
   return 'won a battle';

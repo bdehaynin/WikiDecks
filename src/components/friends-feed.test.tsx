@@ -48,7 +48,11 @@ afterEach(cleanup);
 describe('FriendsFeed', () => {
   it('lists this week’s moments and sends a bravo', async () => {
     vi.mocked(getFriendsFeed).mockResolvedValue({ items } as never);
-    vi.mocked(cheerFriendMoment).mockResolvedValue({ eventKey: 'pull:p1', cheers: 2, cheered: true });
+    vi.mocked(cheerFriendMoment).mockResolvedValue({
+      eventKey: 'pull:p1',
+      cheers: 2,
+      cheered: true,
+    });
     render(<FriendsFeed />);
     expect(await screen.findByText('Mount Everest')).toBeTruthy();
     expect(screen.getByText('Legendary')).toBeTruthy();
