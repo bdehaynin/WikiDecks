@@ -500,31 +500,39 @@ export function CardDetailsModal({
           role="dialog"
           aria-modal="true"
           aria-label={`Details for ${card.displayTitle}`}
-          className="panel relative grid max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl gap-4 overflow-y-auto overscroll-y-contain p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[92vh] sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6"
+          className="panel scrollbar-none relative grid max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl gap-4 overflow-y-auto overscroll-y-contain p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[92dvh] sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-6 md:overflow-hidden"
           onClick={(event) => event.stopPropagation()}
         >
           {/* -------------------------------------------------- Left: preview */}
-          <div className="mx-auto w-full min-w-0 max-w-[18rem] md:max-w-none">
-            <CardTilt>
-              <WikiCard
-                card={{
-                  ...card,
-                  extract: excerpt ?? card.extract,
-                  userCardId: owner?.userCardId ?? card.userCardId,
-                  isFavorite: favorite,
-                }}
-                action={null}
-                interactive={false}
-                size="lg"
-                gridDensity="large"
-                skipArticleFetch
-              />
-            </CardTilt>
+          {/* Centred both ways in its column. On desktop the card is capped
+              to the height the dialog can give it (5:7 face), so it never
+              overflows the row and never forces a scrollbar. */}
+          <div className="flex min-w-0 items-center justify-center md:min-h-0">
+            <div className="w-full max-w-[18rem] md:max-w-[min(100%,calc((92dvh-2.5rem-4px)*5/7))]">
+              <CardTilt>
+                <WikiCard
+                  card={{
+                    ...card,
+                    extract: excerpt ?? card.extract,
+                    userCardId: owner?.userCardId ?? card.userCardId,
+                    isFavorite: favorite,
+                  }}
+                  action={null}
+                  interactive={false}
+                  size="lg"
+                  gridDensity="large"
+                  skipArticleFetch
+                />
+              </CardTilt>
+            </div>
           </div>
 
           {/* ------------------------------------------------- Right: details */}
-          <div className="flex min-w-0 flex-col gap-3 md:max-h-[calc(92vh-2.5rem)]">
-            <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto md:pr-1">
+          {/* On desktop this column is the only thing that can scroll (and
+              only on short windows); its scrollbar is hidden so the dialog
+              shows none. Phones scroll the dialog itself, once. */}
+          <div className="flex min-w-0 flex-col gap-3 md:min-h-0">
+            <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="truncate text-xl font-bold text-ink">{card.displayTitle}</h2>
