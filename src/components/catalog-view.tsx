@@ -143,7 +143,7 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
     }
   }
 
-  if (sourceIndex?.browseReady) return <IndexedCatalogView />;
+  if (sourceIndex?.browseReady) return <IndexedCatalogView initialQuery={initialQuery} />;
 
   return (
     <div className="space-y-6">

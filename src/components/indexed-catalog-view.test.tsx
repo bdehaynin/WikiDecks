@@ -152,3 +152,9 @@ it('keeps the wishlist beside rarity filters, preserves filters, and updates mat
   expect(request.mock.calls.at(-1)?.[0]).toContain('rarities=LEGENDARY');
   expect(request.mock.calls.at(-1)?.[0]).toContain('q=Moon');
 });
+it('opens on the card a site search or link asked for', async () => {
+  render(<IndexedCatalogView initialQuery="Violin" />);
+  await screen.findByText('Dune (novel) DEF pending');
+  expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('Violin');
+  expect(request.mock.calls[0]?.[0]).toContain('q=Violin');
+});
