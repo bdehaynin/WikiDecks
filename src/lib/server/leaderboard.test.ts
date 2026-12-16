@@ -88,4 +88,15 @@ describe('getLeaderboard', () => {
     queueBoard();
     await expect(getLeaderboard(5_002)).resolves.toMatchObject({ players: [{ userId: 'u1' }] });
   });
+
+  it('counts wins from every 1v1 mode, wiki battles included', async () => {
+    await getLeaderboard(1_000);
+    const playerQuery = mocks.queryRaw.mock.calls
+      .map(([strings]) => (strings as TemplateStringsArray).join(''))
+      .find((sql) => sql.includes('FROM users u'));
+    expect(playerQuery).toContain('FROM duels');
+    expect(playerQuery).toContain('FROM tactical_duels');
+    expect(playerQuery).toContain('FROM wiki_battles');
+    expect(playerQuery).toContain("state->>'winnerId'");
+  });
 });

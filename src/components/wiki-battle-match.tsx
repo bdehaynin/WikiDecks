@@ -324,6 +324,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 ) : null}
                 {view.status === 'active' && !view.pending ? (
                   <section className="panel space-y-4 p-5">
+                    <LastTurnSummary view={view} userId={userId} />
                     <h2 className="font-semibold text-ink">
                       {view.turnUserId === userId
                         ? 'Choose an unused card to attack'
@@ -600,8 +601,9 @@ function DefenseQuiz({
 }
 
 /**
- * The battle's closing defense resolves straight into the result screen, so
- * the player never sees how that last question round went. Say it here.
+ * A defense resolves as soon as its final answer lands, so the defender never
+ * sees how that last question went. Say it on the next screen: the result
+ * screen at the end, the next attack choice during the battle.
  */
 function LastTurnSummary({ view, userId }: { view: BattleView; userId: string }) {
   if (view.reason === 'forfeit') return null;

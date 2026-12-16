@@ -241,6 +241,10 @@ export type PlaceBidResult =
       extended: boolean;
       /** True when a standing proxy instantly outbid this bid. */
       defended: boolean;
+      /** The price that now leads the lot, after any proxy defence. */
+      leadingBid: number;
+      /** When the lot closes, after any anti-sniping extension. */
+      expiresAt: Date;
     }
   | { kind: 'not_found' }
   | { kind: 'not_active' }
@@ -300,7 +304,8 @@ export async function placeBid(
 
       const nowMs = Date.now();
       const sniped = auction.expiresAt.getTime() - nowMs <= SNIPE_WINDOW_MS;
-      const clockWrite = sniped ? { expiresAt: new Date(nowMs + SNIPE_EXTENSION_MS) } : {};
+      const closesAt = sniped ? new Date(nowMs + SNIPE_EXTENSION_MS) : auction.expiresAt;
+      const clockWrite = sniped ? { expiresAt: closesAt } : {};
       /*
        * Optimistic-concurrency claim: the standing bid (and holder) must be
        * exactly what was read above, and the clock must still run. A rival
@@ -380,6 +385,8 @@ export async function placeBid(
             outbidBidderId: null,
             extended: sniped,
             defended: true,
+            leadingBid: defensePrice,
+            expiresAt: closesAt,
           } as const;
         }
         rivalForfeited = true;
@@ -471,6 +478,8 @@ export async function placeBid(
         outbidBidderId: movement.refundBidderId,
         extended: sniped,
         defended: false,
+        leadingBid: pay,
+        expiresAt: closesAt,
       } as const;
     });
   } catch (error) {
@@ -509,7 +518,15 @@ export async function settleDueAuctions(
 
   const settled: SettledAuction[] = [];
   for (const { id } of due) {
-    const result = await settleOneAuction(id, now);
+    // One lot that fails to settle must not hold up the rest: the batch is
+    // oldest first, so a throw here would block every later lot, every run.
+    let result: SettledAuction | null;
+    try {
+      result = await settleOneAuction(id, now);
+    } catch (error) {
+      console.error(`[auctions] could not settle ${id}:`, error);
+      continue;
+    }
     if (result) {
       settled.push(result);
       if (result.outcome === 'sold' && pushPublicKey()) {
@@ -785,6 +802,8 @@ export type BuyoutResult =
       sellerReceives: number;
       coinsRemaining: number;
       invalidatedTrades: number;
+      /** Whoever held the lead and was refunded, to tell them. */
+      refundedBidderId: string | null;
     }
   | { kind: 'not_found' }
   | { kind: 'not_active' }
@@ -914,6 +933,11 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
         sellerReceives,
         coinsRemaining: after?.coins ?? 0,
         invalidatedTrades: invalidated.count,
+        /** Whoever held the lead and was refunded, to tell them. */
+        refundedBidderId:
+          auction.highestBidderId !== null && auction.currentBid > 0
+            ? auction.highestBidderId
+            : null,
       } as const;
     });
   } catch (error) {
