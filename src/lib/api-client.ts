@@ -17,6 +17,7 @@ import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
+import type { FeedItem } from './server/friends-feed';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import { requestSalesTermsConsent } from './sales-terms-consent';
 
@@ -2224,6 +2225,20 @@ export interface MessageThreadView {
 /** Friends, incoming and outgoing requests. */
 export type FriendListKind = 'friends' | 'incoming' | 'outgoing';
 export type FriendListCursors = Partial<Record<FriendListKind, string>>;
+
+export type FriendsFeedItem = FeedItem;
+export function getFriendsFeed(): Promise<{ items: FriendsFeedItem[] }> {
+  return request('/api/friends/feed');
+}
+export function cheerFriendMoment(
+  eventKey: string,
+): Promise<{ eventKey: string; cheers: number; cheered: boolean }> {
+  return request('/api/friends/feed/cheer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventKey }),
+  });
+}
 
 export function listFriends(cursors: FriendListCursors = {}): Promise<{
   friends: FriendView[];

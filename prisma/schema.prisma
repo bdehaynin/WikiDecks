@@ -1585,6 +1585,26 @@ model GuildGiftReceipt {
   @@map("guild_gift_receipts")
 }
 
+/// One "Bravo" a player gave a friend's moment in the friends feed (a big
+/// pull, a win, an achievement). Moments are read from their own tables, so
+/// only the cheer is stored; the unique key makes a second tap a no-op.
+model FeedCheer {
+  id        String   @id @default(cuid())
+  /// Who cheered.
+  userId    String
+  /// Whose moment it was.
+  ownerId   String
+  /// `pull:<packPurchaseCardId>`, `win:<playerActivityId>` or
+  /// `achievement:<userAchievementId>`.
+  eventKey  String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, eventKey])
+  @@index([eventKey])
+  @@index([ownerId, createdAt])
+  @@map("feed_cheers")
+}
+
 /// Immutable source index; Preview calibration never writes Production cards.
 model CatalogueIndexSnapshot {
   id               String                    @id @db.VarChar(32)
