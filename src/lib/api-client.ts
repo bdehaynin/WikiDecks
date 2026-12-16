@@ -18,6 +18,7 @@ import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
+import type { FirstStepsView } from './first-steps';
 import { requestSalesTermsConsent } from './sales-terms-consent';
 
 // ---------------------------------------------------------------------------
@@ -2905,4 +2906,25 @@ export function getFriendsWithCard(
   cardId: string,
 ): Promise<{ friends: Array<{ userId: string; username: string; userCardId: string }> }> {
   return request(`/api/cards/friends?cardId=${encodeURIComponent(cardId)}`);
+}
+
+/** The signed-in player's guided first steps. */
+export function getFirstSteps(): Promise<FirstStepsView> {
+  return request<FirstStepsView>('/api/first-steps');
+}
+
+/** Collect a finished first step's reward (and the all-done bonus with the last). */
+export function claimFirstStep(
+  step: string,
+): Promise<{ ok: true; reward: number; coins: number; view: FirstStepsView }> {
+  return request('/api/first-steps/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ step }),
+  });
+}
+
+/** Hide the first-steps checklist. */
+export function dismissFirstSteps(): Promise<{ ok: true }> {
+  return request('/api/first-steps/dismiss', { method: 'POST' });
 }

@@ -1,0 +1,212 @@
+'use client';
+
+/**
+ * components/first-steps-banner.tsx
+ * ---------------------------------------------------------------------------
+ * A slim "First steps" strip for new accounts. Collapsed it is one line with
+ * a progress count; opened it lists four short goals, each with a link to
+ * the right page and a small coin reward once done. Finishing all four pays
+ * a bonus with the last claim. The player can hide it at any time.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import { Check, ChevronDown, Coins, Loader2, Sparkles, X } from 'lucide-react';
+
+import { claimFirstStep, dismissFirstSteps, errorMessage, getFirstSteps } from '@/lib/api-client';
+import { cn } from '@/lib/cn';
+import type { FirstStepId, FirstStepsView } from '@/lib/first-steps';
+
+import { usePlayer } from './player-provider';
+import { useToast } from './toast-provider';
+
+export function FirstStepsBanner() {
+  const { status } = useSession();
+  const [view, setView] = useState<FirstStepsView | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setView(await getFirstSteps());
+    } catch {
+      // A nudge, never a gate: stay hidden if it can't load.
+      setView(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (status === 'authenticated') void refresh();
+  }, [status, refresh]);
+
+  if (status !== 'authenticated' || !view?.visible) return null;
+  return <FirstStepsPanel view={view} onChange={setView} />;
+}
+
+export function FirstStepsPanel({
+  view,
+  onChange,
+}: {
+  view: FirstStepsView;
+  onChange: (view: FirstStepsView | null) => void;
+}) {
+  const { setCoins } = usePlayer();
+  const { notify } = useToast();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<FirstStepId | 'hide' | null>(null);
+  const total = view.steps.length;
+  const toClaim = view.steps.filter((step) => step.done && !step.claimed).length;
+
+  async function claim(step: FirstStepId) {
+    setBusy(step);
+    try {
+      const result = await claimFirstStep(step);
+      setCoins(result.coins);
+      notify(`+${result.reward} coins`, 'success');
+      onChange(result.view);
+    } catch (error) {
+      notify(errorMessage(error, 'Something went wrong. Please try again.'), 'error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function hide() {
+    setBusy('hide');
+    try {
+      await dismissFirstSteps();
+      onChange(null);
+    } catch (error) {
+      notify(errorMessage(error, 'Something went wrong. Please try again.'), 'error');
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section
+      aria-label="First steps"
+      className="mb-3 overflow-hidden rounded-2xl border border-[var(--border)] bg-surface shadow-sm"
+    >
+      <div className="flex items-center gap-3 px-4 py-2.5">
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        >
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600">
+            <Sparkles className="h-4 w-4" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-ink">
+              First steps · {view.doneCount} of {total}
+            </span>
+            <span className="block truncate text-xs text-ink-secondary">
+              {toClaim > 0
+                ? `${toClaim} reward${toClaim === 1 ? '' : 's'} ready to collect`
+                : `Earn coins as you learn the ropes, plus ${view.bonus} for finishing`}
+            </span>
+          </span>
+          <ProgressDots done={view.doneCount} total={total} />
+          <ChevronDown
+            className={cn('h-4 w-4 shrink-0 text-ink-secondary transition', open && 'rotate-180')}
+            aria-hidden
+          />
+        </button>
+      </div>
+
+      {open ? (
+        <div className="border-t border-[var(--border)] px-4 pb-3 pt-2">
+          <ol className="space-y-1.5">
+            {view.steps.map((step) => (
+              <li
+                key={step.id}
+                className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-sunken"
+              >
+                <span
+                  className={cn(
+                    'grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold',
+                    step.done
+                      ? 'bg-blue-500 text-white'
+                      : 'bg-surface-sunken text-ink-secondary ring-1 ring-inset ring-surface-border',
+                  )}
+                  aria-hidden
+                >
+                  {step.done ? <Check className="h-3.5 w-3.5" /> : null}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      'block text-sm font-semibold',
+                      step.claimed ? 'text-ink-secondary' : 'text-ink',
+                    )}
+                  >
+                    {step.title}
+                  </span>
+                  <span className="block text-xs text-ink-secondary">{step.hint}</span>
+                </span>
+                {step.claimed ? (
+                  <span className="text-xs font-semibold text-ink-secondary">Collected</span>
+                ) : step.done ? (
+                  <button
+                    type="button"
+                    onClick={() => void claim(step.id)}
+                    disabled={busy !== null}
+                    className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-3 py-1 text-xs font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
+                  >
+                    {busy === step.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                    ) : (
+                      <Coins className="h-3.5 w-3.5" aria-hidden />
+                    )}
+                    Collect {step.reward}
+                  </button>
+                ) : (
+                  <Link
+                    href={step.href}
+                    className="rounded-full px-3 py-1 text-xs font-bold text-ink-accent ring-1 ring-inset ring-blue-200 transition hover:bg-blue-50"
+                  >
+                    {step.cta}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ol>
+          <div className="mt-2 flex items-center justify-between gap-3 px-2">
+            <p className="text-xs text-ink-secondary">
+              {view.bonusClaimed
+                ? 'Finishing bonus collected.'
+                : `Collect all four for a ${view.bonus}-coin bonus.`}
+            </p>
+            <button
+              type="button"
+              onClick={() => void hide()}
+              disabled={busy !== null}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary transition hover:text-ink disabled:opacity-60"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden />
+              Hide
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function ProgressDots({ done, total }: { done: number; total: number }) {
+  return (
+    <span className="hidden shrink-0 items-center gap-1 sm:flex" aria-hidden>
+      {Array.from({ length: total }, (_, index) => (
+        <span
+          key={index}
+          className={cn(
+            'h-1.5 w-5 rounded-full',
+            index < done
+              ? 'bg-blue-500'
+              : 'bg-surface-sunken ring-1 ring-inset ring-surface-border',
+          )}
+        />
+      ))}
+    </span>
+  );
+}

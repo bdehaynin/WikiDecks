@@ -1,0 +1,142 @@
+/**
+ * lib/first-steps.ts
+ * ---------------------------------------------------------------------------
+ * Guided first steps for new players: four things that show what the game
+ * is about, each with a small coin reward, and a bonus once all four are
+ * done. Pure module - no I/O.
+ *
+ * Progress is read from what the player has already done (cards owned, a
+ * favourite, a guild seat, a battle win), so nothing has to be tracked
+ * separately and a step done before the checklist appeared still counts.
+ * Only claims and the "hide" choice are stored. The checklist is offered
+ * to accounts younger than `FIRST_STEPS_WINDOW_DAYS`.
+ */
+
+export const FIRST_STEP_IDS = ['open_pack', 'favorite_card', 'join_guild', 'win_battle'] as const;
+export type FirstStepId = (typeof FIRST_STEP_IDS)[number];
+
+export const FIRST_STEP_REWARD = 25;
+export const FIRST_STEPS_COMPLETE_BONUS = 50;
+export const FIRST_STEPS_WINDOW_DAYS = 30;
+
+export interface FirstStepDefinition {
+  id: FirstStepId;
+  title: string;
+  hint: string;
+  href: string;
+  cta: string;
+}
+
+export const FIRST_STEPS: readonly FirstStepDefinition[] = [
+  {
+    id: 'open_pack',
+    title: 'Open your first pack',
+    hint: 'Every card is a real Wikipedia article. Rarity comes from how often it is read.',
+    href: '/pack',
+    cta: 'Open a pack',
+  },
+  {
+    id: 'favorite_card',
+    title: 'Favorite a card you like',
+    hint: 'Tap the heart on any card in your collection to keep it close.',
+    href: '/collection',
+    cta: 'Go to collection',
+  },
+  {
+    id: 'join_guild',
+    title: "Join a guild, like Newcomers' Lodge",
+    hint: 'Guild mates share wishlists and climb the monthly board together.',
+    href: '/guilds',
+    cta: 'Find a guild',
+  },
+  {
+    id: 'win_battle',
+    title: 'Win a battle',
+    hint: 'Three cards, a few quiz questions about their articles. Quick match is the easy start.',
+    href: '/battle',
+    cta: 'Battle',
+  },
+];
+
+export function isFirstStepId(value: unknown): value is FirstStepId {
+  return typeof value === 'string' && (FIRST_STEP_IDS as readonly string[]).includes(value);
+}
+
+export type FirstStepsProgress = Record<FirstStepId, boolean>;
+
+export interface FirstStepView extends FirstStepDefinition {
+  done: boolean;
+  claimed: boolean;
+  reward: number;
+}
+
+export interface FirstStepsView {
+  /** False once hidden, finished and paid, or past the newcomer window. */
+  visible: boolean;
+  steps: FirstStepView[];
+  doneCount: number;
+  bonus: number;
+  bonusClaimed: boolean;
+}
+
+/** The bonus is stored as its own claim so it can only ever pay once. */
+export const FIRST_STEPS_BONUS_CLAIM = 'all_done';
+
+export function isNewcomer(createdAt: Date, now: Date): boolean {
+  return now.getTime() - createdAt.getTime() < FIRST_STEPS_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+}
+
+export function buildFirstStepsView(input: {
+  progress: FirstStepsProgress;
+  claimed: readonly string[];
+  dismissed: boolean;
+  createdAt: Date;
+  now: Date;
+}): FirstStepsView {
+  const claimed = new Set(input.claimed);
+  const steps = FIRST_STEPS.map((step) => ({
+    ...step,
+    done: input.progress[step.id],
+    claimed: claimed.has(step.id),
+    reward: FIRST_STEP_REWARD,
+  }));
+  const doneCount = steps.filter((step) => step.done).length;
+  const bonusClaimed = claimed.has(FIRST_STEPS_BONUS_CLAIM);
+  const allPaid = steps.every((step) => step.claimed) && bonusClaimed;
+  return {
+    visible: !input.dismissed && !allPaid && isNewcomer(input.createdAt, input.now),
+    steps,
+    doneCount,
+    bonus: FIRST_STEPS_COMPLETE_BONUS,
+    bonusClaimed,
+  };
+}
+
+export type FirstStepClaimPlan =
+  | { ok: false; reason: 'NOT_DONE' | 'ALREADY_CLAIMED' | 'NOT_NEWCOMER' }
+  | { ok: true; coins: number; claims: string[] };
+
+/**
+ * Coins and claim keys for claiming one step. Claiming the last step also
+ * pays the all-done bonus, so a player never has to look for a second tap.
+ */
+export function planFirstStepClaim(
+  step: FirstStepId,
+  input: { progress: FirstStepsProgress; claimed: readonly string[]; createdAt: Date; now: Date },
+): FirstStepClaimPlan {
+  if (!isNewcomer(input.createdAt, input.now)) return { ok: false, reason: 'NOT_NEWCOMER' };
+  if (!input.progress[step]) return { ok: false, reason: 'NOT_DONE' };
+  const claimed = new Set(input.claimed);
+  if (claimed.has(step)) return { ok: false, reason: 'ALREADY_CLAIMED' };
+  claimed.add(step);
+  const claims = [step as string];
+  let coins = FIRST_STEP_REWARD;
+  if (
+    !claimed.has(FIRST_STEPS_BONUS_CLAIM) &&
+    FIRST_STEP_IDS.every((id) => claimed.has(id) && input.progress[id])
+  ) {
+    claims.push(FIRST_STEPS_BONUS_CLAIM);
+    coins += FIRST_STEPS_COMPLETE_BONUS;
+  }
+  return { ok: true, coins, claims };
+}
