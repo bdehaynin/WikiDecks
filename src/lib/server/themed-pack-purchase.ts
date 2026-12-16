@@ -9,6 +9,7 @@
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { CardVariant } from '@/lib/cards/variants';
 import { prisma } from '@/lib/prisma';
+import { discoveryFields } from '@/lib/discoveries';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { markFirstPulls, planPackCopies } from './pack-copies';
 
@@ -27,6 +28,9 @@ export interface ThemedPackCard {
   def: number;
   pageviews: number;
   categories: string[];
+  /** Reveal markers, see `lib/discoveries`. */
+  newToCollection?: boolean;
+  worldFirst?: boolean;
 }
 
 const NO_VARIANT: CardVariant = { isFullArt: false, isShiny: false };
@@ -121,6 +125,7 @@ export function themedSlot(
       pageviews: card.pageviews,
       categories: card.categories,
       variant: treatment,
+      ...discoveryFields(card),
     },
   };
 }
