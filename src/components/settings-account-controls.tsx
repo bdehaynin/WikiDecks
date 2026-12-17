@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bell, Download, EyeOff, Loader2, Lock, Moon, Sun, X } from 'lucide-react';
+import { Bell, Download, EyeOff, Loader2, Lock, Moon, Snowflake, Sun, X } from 'lucide-react';
 import {
   ApiError,
   errorMessage,
@@ -11,11 +11,12 @@ import {
 } from '@/lib/api-client';
 import { nextUsernameChangeAt, parseUsername, USERNAME_MAX_LENGTH } from '@/lib/username';
 import { parseBlockedWords } from '@/lib/content-preferences';
-import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
+import { useArtworkBlur, useBlockedWords, useSeasonalThemeEnabled } from '@/lib/settings';
 import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
 import { OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
 import { Switch } from '@/components/switch';
 import { useTheme } from '@/components/theme-provider';
+import { useActiveSeason } from '@/components/seasonal-decorations';
 import { useToast } from '@/components/toast-provider';
 
 export function UsernameEditor({
@@ -478,6 +479,33 @@ export function AppearanceSwitch() {
         checked={dark}
         onChange={() => setPreference(dark ? 'light' : 'dark')}
         onTrackClassName="bg-violet-500"
+      />
+    </div>
+  );
+}
+
+/**
+ * Seasonal decorations switch, shown only while a season runs (outside one
+ * there is nothing to turn off). Device-only, like dark mode.
+ */
+export function SeasonalThemeSwitch() {
+  const season = useActiveSeason();
+  const [enabled, setEnabled] = useSeasonalThemeEnabled();
+  if (!season) return null;
+  return (
+    <div className="flex items-center justify-between gap-3 text-sm text-ink-body">
+      <span className="inline-flex flex-wrap items-center gap-x-2">
+        <Snowflake className="h-4 w-4 text-sky-400" aria-hidden />
+        {season.label}
+        <span className="block w-full pl-6 text-xs text-slate-500">
+          {season.description} Saved on this device.
+        </span>
+      </span>
+      <Switch
+        label={season.label}
+        checked={enabled}
+        onChange={() => setEnabled(!enabled)}
+        onTrackClassName="bg-sky-500"
       />
     </div>
   );
