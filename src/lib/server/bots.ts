@@ -21,6 +21,7 @@ import {
   BOT_GUILD_FREE_SEATS,
   BOT_LISTINGS_PER_RUN,
   BOT_MAX_LISTINGS,
+  BOT_LEGACY_NAME_SUFFIX,
   BOT_ROSTER,
   BOT_STARTER_GUILD_SEATS,
   botAnswer,
@@ -28,6 +29,7 @@ import {
   botBidAmount,
   botCardValue,
   botEmail,
+  botRosterName,
   botListingHours,
   botListingPrices,
   botStarterCards,
@@ -134,12 +136,39 @@ async function pickCards(
  * collection. Cards are picked first, outside the transaction, one query per
  * tier for the whole batch, so the transaction itself only writes rows.
  */
+/**
+ * Strips the legacy "_PNJ" ending from bot names. A bot whose plain name is
+ * already held by any other account keeps its ending, so no name is shared.
+ * Runs under the roster lock; once every bot is renamed it matches no row.
+ */
+async function dropLegacyBotNames(): Promise<number> {
+  const suffix = `${BOT_LEGACY_NAME_SUFFIX}$`;
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('bot-roster', 0))`;
+    return tx.$executeRaw`
+      UPDATE users AS u
+      SET username = regexp_replace(u.username, ${suffix}, '', 'i')
+      WHERE u."isBot"
+        AND u.username ~* ${suffix}
+        AND NOT EXISTS (
+          SELECT 1 FROM users o
+          WHERE o.id <> u.id
+            AND lower(o.username) = lower(regexp_replace(u.username, ${suffix}, '', 'i'))
+        )
+    `;
+  });
+}
+
 async function createMissingBots(now: Date, limit: number): Promise<number> {
   const existing = await prisma.user.findMany({
-    where: { username: { in: [...BOT_ROSTER], mode: 'insensitive' } },
+    where: {
+      OR: [{ username: { in: [...BOT_ROSTER], mode: 'insensitive' } }, { isBot: true }],
+    },
     select: { username: true },
   });
-  const takenNames = new Set(existing.map((row) => row.username.toLowerCase()));
+  // A bot that still has the legacy ending (its plain name was taken) holds
+  // its roster slot too, so it is never created twice.
+  const takenNames = new Set(existing.map((row) => botRosterName(row.username).toLowerCase()));
   const missing = BOT_ROSTER.filter((name) => !takenNames.has(name.toLowerCase())).slice(0, limit);
   if (missing.length === 0) return 0;
 
@@ -291,6 +320,7 @@ export async function runBotActivity(now: Date = new Date()): Promise<BotActivit
     WHERE bot_ticks."ranAt" < ${due}
   `;
   if (claimed === 0) return { ...result, skipped: 'too_soon' };
+  await dropLegacyBotNames();
   result.created = await createMissingBots(now, BOT_CREATE_BATCH);
   const sellers = await prisma.$queryRaw<Array<{ id: string }>>`
     SELECT u.id FROM users u

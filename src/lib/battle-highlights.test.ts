@@ -75,14 +75,14 @@ describe('battleHighlights', () => {
 
 describe('rematchTarget', () => {
   it('challenges a player again', () => {
-    expect(rematchTarget({ id: 'u1', username: 'Lea' }, '_PNJ')).toEqual({
+    expect(rematchTarget({ id: 'u1', isBot: false })).toEqual({
       kind: 'challenge',
       opponentId: 'u1',
     });
   });
 
   it('starts a new quick match against a bot', () => {
-    expect(rematchTarget({ id: 'bot', username: 'NobleAtlas_PNJ' }, '_PNJ')).toEqual({
+    expect(rematchTarget({ id: 'bot', isBot: true })).toEqual({
       kind: 'quick',
     });
   });

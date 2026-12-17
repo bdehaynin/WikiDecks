@@ -4,7 +4,7 @@ import {
   BOT_COIN_CEILING,
   BOT_LISTING_MAX_HOURS,
   BOT_LISTING_MIN_HOURS,
-  BOT_NAME_SUFFIX,
+  botRosterName,
   BOT_ROSTER,
   BOT_STARTER_CARDS,
   BOT_VALUE_MAX_SHARE,
@@ -139,18 +139,26 @@ describe('utc day helpers', () => {
 });
 
 describe('BOT_ROSTER', () => {
-  it('has 200 unique, labelled names that follow the player rules', () => {
+  it('has 200 unique, plain names that follow the player rules', () => {
     expect(BOT_ROSTER).toHaveLength(200);
     expect(new Set(BOT_ROSTER.map((name) => name.toLowerCase())).size).toBe(200);
     for (const name of BOT_ROSTER) {
       expect(name).toMatch(/^[a-zA-Z0-9_-]{3,24}$/);
-      expect(name.endsWith(BOT_NAME_SUFFIX)).toBe(true);
-      expect(hasBotLabel(name)).toBe(true);
+      expect(hasBotLabel(name)).toBe(false);
+      expect(botRosterName(name)).toBe(name);
     }
   });
 
   it('keeps the first bots first', () => {
-    expect(BOT_ROSTER[0]).toBe('Marginalia_PNJ');
+    expect(BOT_ROSTER[0]).toBe('Marginalia');
+  });
+});
+
+describe('botRosterName', () => {
+  it('drops the legacy ending, whatever its case', () => {
+    expect(botRosterName('NobleAtlas_PNJ')).toBe('NobleAtlas');
+    expect(botRosterName('Lumen_Ink_pnj')).toBe('Lumen_Ink');
+    expect(botRosterName('Marginalia')).toBe('Marginalia');
   });
 });
 

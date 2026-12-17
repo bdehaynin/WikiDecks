@@ -13,8 +13,10 @@
  *   market is lively, but only on lots no player has bid on, and never above
  *   the fair price, so a player who wants a bot's card never pays more than
  *   about the fair price because of bots.
- * - Labelled: every bot name ends in "_PNJ" (French for NPC), and players
- *   cannot take a name with that ending (`lib/username.ts`).
+ * - Flagged, not labelled: bots carry `isBot` on their account, and the code
+ *   tells them apart by that flag only. Their names are plain names: the
+ *   "_PNJ" ending they first had was dropped at the owner's request. Players
+ *   still cannot take a name ending in "PNJ" (`lib/username.ts`).
  * - Fair sellers. Bots list cards of every rarity from their own collection
  *   around each card's own value (`botCardValue`), which spreads within a
  *   range for its rarity, a little under it to open. A few bots
@@ -39,10 +41,20 @@ export function botsEnabledFlag(value: string | undefined): boolean {
   return value === '1';
 }
 
-/** Every bot name carries this ending, so players can always tell them apart. */
-export const BOT_NAME_SUFFIX = `_${BOT_NAME_LABEL}`;
+/**
+ * The ending bot names first had ("_PNJ"). New bots no longer get it, and
+ * the market routine strips it from older bots (`dropLegacyBotNames`).
+ */
+export const BOT_LEGACY_NAME_SUFFIX = `_${BOT_NAME_LABEL}`;
 
-/** The first bots, kept by name (they existed before the label). */
+/** A bot's roster name: its name without the legacy ending, if it has it. */
+export function botRosterName(username: string): string {
+  return username.toLowerCase().endsWith(BOT_LEGACY_NAME_SUFFIX.toLowerCase())
+    ? username.slice(0, -BOT_LEGACY_NAME_SUFFIX.length)
+    : username;
+}
+
+/** The first bots, kept by name. */
 const FIRST_BOTS = [
   'Marginalia',
   'FootnoteFox',
@@ -95,7 +107,7 @@ const NAME_ENDS = [
 export const BOT_ROSTER: readonly string[] = [
   ...FIRST_BOTS,
   ...NAME_ENDS.flatMap((end) => NAME_STARTS.map((start) => `${start}${end}`)),
-].map((name) => `${name}${BOT_NAME_SUFFIX}`);
+];
 
 /** Starter collection minted once when a bot is created. */
 export const BOT_STARTER_CARDS: Readonly<Partial<Record<RarityTier, number>>> = {
