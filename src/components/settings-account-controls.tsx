@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bell, Download, EyeOff, Loader2, Lock, Moon, Snowflake, Sun, X } from 'lucide-react';
+import { Bell, Download, EyeOff, Loader2, Lock, Mail, Moon, Snowflake, Sun, X } from 'lucide-react';
 import {
   ApiError,
   errorMessage,
@@ -11,6 +11,13 @@ import {
 } from '@/lib/api-client';
 import { nextUsernameChangeAt, parseUsername, USERNAME_MAX_LENGTH } from '@/lib/username';
 import { parseBlockedWords } from '@/lib/content-preferences';
+import {
+  EMAIL_PREFERENCE_DEFAULTS,
+  EMAIL_PREFERENCE_LABELS,
+  EMAIL_PREFERENCE_LIST,
+  type EmailPreferenceKey,
+  type EmailPreferences,
+} from '@/lib/email-preferences';
 import { useArtworkBlur, useBlockedWords, useSeasonalThemeEnabled } from '@/lib/settings';
 import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
 import { OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
@@ -451,6 +458,93 @@ export function NotificationSettings() {
           aria-label="Updating notifications"
         />
       ) : null}
+      {error ? (
+        <p role="alert" className="text-xs text-red-700 dark:text-red-300">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** Which notification emails the player gets. Each email also links to unsubscribe. */
+export function EmailSettings() {
+  const [values, setValues] = useState<EmailPreferences | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const { notify } = useToast();
+  useEffect(() => {
+    let cancelled = false;
+    getUserSettings()
+      .then(({ settings }) => {
+        if (cancelled) return;
+        setValues(
+          Object.fromEntries(
+            EMAIL_PREFERENCE_LIST.map((key) => [
+              key,
+              settings[key] ?? EMAIL_PREFERENCE_DEFAULTS[key],
+            ]),
+          ) as EmailPreferences,
+        );
+      })
+      .catch((cause) => {
+        if (!cancelled) setError(errorMessage(cause, 'Could not load email settings.'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  async function toggle(key: EmailPreferenceKey) {
+    if (!values || busy) return;
+    const previous = values;
+    const next = { ...values, [key]: !values[key] };
+    setValues(next);
+    setBusy(true);
+    setError('');
+    try {
+      const { settings } = await setUserSettings({ [key]: next[key] });
+      setValues({ ...next, [key]: settings[key] ?? next[key] });
+    } catch (cause) {
+      setValues(previous);
+      const message = errorMessage(cause, 'Could not save email settings.');
+      setError(message);
+      notify(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel space-y-5 p-5 sm:p-6" aria-label="Emails">
+      <h2 className="flex items-center gap-2 font-semibold text-ink">
+        <Mail className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden />
+        Emails
+      </h2>
+      {EMAIL_PREFERENCE_LIST.map((key, index) => (
+        <div
+          key={key}
+          className={`flex items-center justify-between gap-4 ${
+            index ? 'border-t border-surface-border pt-4' : ''
+          }`}
+        >
+          <span className="text-sm text-ink-body">
+            {EMAIL_PREFERENCE_LABELS[key].label}
+            <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
+              {EMAIL_PREFERENCE_LABELS[key].detail}
+            </span>
+          </span>
+          <Switch
+            label={`${EMAIL_PREFERENCE_LABELS[key].label} emails`}
+            checked={values ? values[key] : EMAIL_PREFERENCE_DEFAULTS[key]}
+            disabled={busy || !values}
+            onChange={() => void toggle(key)}
+            onTrackClassName="bg-blue-500"
+          />
+        </div>
+      ))}
+      <p className="text-xs leading-relaxed text-ink-muted">
+        Every email has an unsubscribe link. Account emails, such as password resets, are always
+        sent when you ask for them.
+      </p>
       {error ? (
         <p role="alert" className="text-xs text-red-700 dark:text-red-300">
           {error}

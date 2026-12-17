@@ -9,7 +9,8 @@
  * - Signed in + public page -> redirect to `/pack` (authenticated users
  *   never see the marketing/auth pages).
  * - Signed in + app page -> through.
- * - Legal pages and emailed account links (`isOpenPage`) -> through for all.
+ * - Legal pages, emailed account links and the email unsubscribe page
+ *   (`isOpenPage`) -> through for all.
  *
  * Session truth comes from `getToken` (the verified NextAuth JWT), not from
  * cookie presence, so a forged or expired cookie cannot pass. `/api/*` is
@@ -38,7 +39,8 @@ export function isOpenPage(pathname: string): boolean {
     pathname.startsWith('/legal/') ||
     pathname === '/forgot-password' ||
     pathname === '/reset-password' ||
-    pathname === '/verify-email'
+    pathname === '/verify-email' ||
+    pathname === '/unsubscribe'
   );
 }
 

@@ -61,7 +61,10 @@ export default function PrivacyPage() {
             </>,
             <>
               <strong>Emails:</strong> we email you to confirm your address and to reset your
-              password. We do not send marketing emails.
+              password. We also send game notifications you can switch off in Settings or with the
+              unsubscribe link in each one: when you are outbid or sell a card (on unless you turn
+              them off), and streak and free-pack reminders (only if you turn them on). We do not
+              send marketing emails.
             </>,
           ]}
         />
@@ -76,7 +79,7 @@ export default function PrivacyPage() {
             'Stripe (payments, refunds and fraud checks).',
             'Cloudflare (bot check on signup and sign-in).',
             'Google (only if you choose to sign in with Google).',
-            'Resend (sending account emails).',
+            'Resend (sending account and notification emails).',
             'Anthropic (generates card trivia from Wikipedia content; it receives no personal data).',
             'Your browser vendor’s push service (only if you turn on notifications).',
           ]}

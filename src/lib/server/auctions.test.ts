@@ -20,6 +20,10 @@ import {
   listMyBids,
 } from './auctions';
 
+vi.mock('@/lib/server/email-notices', () => ({
+  emailAuctionNotice: vi.fn(),
+  soldEmail: () => ({}),
+}));
 vi.mock('@/lib/prisma', () => {
   const tx = {
     $queryRaw: vi.fn(),

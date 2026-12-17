@@ -99,6 +99,13 @@ export function snoozeInstallPrompt(now: number = Date.now()): void {
   writeLocal(INSTALL_SNOOZED_AT_KEY, String(now));
 }
 
+/**
+ * Fired when the player steps past the last card of a pack. The
+ * notifications prompt waits for it, so the ask comes right after a
+ * rewarding moment instead of on page load.
+ */
+export const PACK_FINISHED_EVENT = 'wikidecks:pack-finished';
+
 /** Set once the player declines the notifications prompt; it never returns. */
 export const NOTIFY_DECLINED_KEY = 'wikidecks:pwa-notify-declined';
 

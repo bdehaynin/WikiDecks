@@ -176,6 +176,13 @@ model User {
   dailyStreakBest       Int                 @default(0)
   lastDailyClaimDate    DateTime?
   dailyStreakGraceUsed  Boolean             @default(false)
+  /// Email notifications (see `lib/server/email-notices.ts`). Every email
+  /// carries an unsubscribe link that clears its switch. Auction emails are
+  /// on by default; the reminder emails are opt-in.
+  emailOutbid           Boolean             @default(true)
+  emailSold             Boolean             @default(true)
+  emailStreak           Boolean             @default(false)
+  emailFreePack         Boolean             @default(false)
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
 
@@ -198,6 +205,7 @@ model User {
   coinPurchases        CoinPurchase[]
   packRecharges        PackRecharge[]
   proGiftsSent         ProGift[]             @relation("ProGiftSender")
+  emailNotices         EmailNotice[]
   proGiftsReceived     ProGift[]             @relation("ProGiftRecipient")
   purchaseReceipts     PurchaseReceipt[]
   cosmetics            UserCosmetic[]
@@ -1177,6 +1185,24 @@ model WebPushSubscription {
 
   @@index([userId])
   @@map("web_push_subscriptions")
+}
+
+/// One notification email (or reminder push) sent to a player. The unique
+/// key makes each notice idempotent: one outbid email per auction, one streak
+/// reminder per UTC day, one free-pack reminder per absence.
+model EmailNotice {
+  id        String   @id @default(cuid())
+  userId    String
+  /// OUTBID, SOLD, STREAK or FREE_PACK.
+  kind      String
+  /// What the notice is about: an auction id, a UTC day, an absence start.
+  refId     String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, refId])
+  @@index([createdAt])
+  @@map("email_notices")
 }
 
 /// A named Wiki Battle deck a player saved to reuse (see

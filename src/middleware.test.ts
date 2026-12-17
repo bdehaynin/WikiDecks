@@ -116,12 +116,16 @@ describe('middleware, signed in', () => {
 });
 
 describe('open pages', () => {
-  it.each(['/legal/terms', '/legal/privacy', '/legal/notice', '/reset-password', '/verify-email'])(
-    'lets signed-in players open %s without bouncing to the app',
-    async (path) => {
-      mockedGetToken.mockResolvedValue({ id: 'u-1' } as never);
-      const response = await middleware(request(path));
-      expect(locationOf(response)).toBe('');
-    },
-  );
+  it.each([
+    '/legal/terms',
+    '/legal/privacy',
+    '/legal/notice',
+    '/reset-password',
+    '/verify-email',
+    '/unsubscribe',
+  ])('lets signed-in players open %s without bouncing to the app', async (path) => {
+    mockedGetToken.mockResolvedValue({ id: 'u-1' } as never);
+    const response = await middleware(request(path));
+    expect(locationOf(response)).toBe('');
+  });
 });

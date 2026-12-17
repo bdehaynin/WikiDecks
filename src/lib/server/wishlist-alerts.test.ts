@@ -7,6 +7,10 @@ const mocks = vi.hoisted(() => ({
   pushPublicKey: vi.fn(() => 'key'),
 }));
 
+vi.mock('@/lib/server/email-notices', () => ({
+  emailAuctionNotice: vi.fn(),
+  soldEmail: () => ({}),
+}));
 vi.mock('next/server', () => ({ after: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: { auction: mocks.auction, profileWishlist: mocks.profileWishlist },

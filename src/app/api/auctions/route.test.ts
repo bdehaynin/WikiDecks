@@ -22,6 +22,10 @@ import { GET, POST } from './route';
 import { POST as postBid } from './[id]/bid/route';
 import { POST as postCancel } from './[id]/cancel/route';
 
+vi.mock('@/lib/server/email-notices', () => ({
+  emailAuctionNotice: vi.fn(),
+  soldEmail: () => ({}),
+}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/bots', () => ({ scheduleBotTick: vi.fn() }));
 vi.mock('@/lib/auctions/engine', () => ({
