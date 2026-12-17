@@ -49,6 +49,19 @@ describe('favouriteCategory', () => {
     expect(favouriteCategory(['Rivers', 'Films', 'Rivers', 'Films', 'Birds'])).toBe('Films');
     expect(favouriteCategory([])).toBeNull();
   });
+
+  it('skips Wikipedia housekeeping and stub categories', () => {
+    expect(
+      favouriteCategory([
+        'Articles with short description',
+        'Articles with short description',
+        'Short description is different from Wikidata',
+        'Afyonkarahisar Province geography stubs',
+        'Gastropods described in 1910',
+      ]),
+    ).toBe('Gastropods described in 1910');
+    expect(favouriteCategory(['Articles with short description', 'All stub articles'])).toBeNull();
+  });
 });
 
 describe('recapPersona', () => {

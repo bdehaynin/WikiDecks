@@ -10,6 +10,7 @@
  */
 
 import type { DisplayCard } from './card-types';
+import { EXCLUDED_COLLECTION_SET_PATTERNS, isMaintenanceCategory } from './categories/popular';
 
 /** The recap is offered from December 1st through January 15th (UTC). */
 export function isRecapSeason(now: Date): boolean {
@@ -69,12 +70,24 @@ export interface SeasonRecap {
   bestCard: DisplayCard | null;
 }
 
-/** Most frequent category, ties broken alphabetically for a stable answer. */
+/**
+ * True for a category worth naming as a player's favourite corner: a real
+ * subject, not Wikipedia housekeeping ("Articles with short description",
+ * "Geography stubs") or a person's identity.
+ */
+export function isTopicalCategory(category: string): boolean {
+  const name = category.trim();
+  if (!name || isMaintenanceCategory(name)) return false;
+  if (/\bstubs?\b/i.test(name)) return false;
+  return !EXCLUDED_COLLECTION_SET_PATTERNS.some((pattern) => pattern.test(name));
+}
+
+/** Most frequent topical category, ties broken alphabetically for a stable answer. */
 export function favouriteCategory(categories: readonly string[]): string | null {
   const counts = new Map<string, number>();
   for (const category of categories) {
     const name = category.trim();
-    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+    if (isTopicalCategory(name)) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   let best: string | null = null;
   let bestCount = 0;
