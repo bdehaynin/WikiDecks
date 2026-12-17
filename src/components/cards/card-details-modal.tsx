@@ -33,7 +33,6 @@ import { useSession } from 'next-auth/react';
 import {
   Bell,
   BellOff,
-  ChartColumn,
   Gavel,
   Star,
   ArrowRight,
@@ -85,7 +84,7 @@ import { cardSummary } from '@/lib/card-summary';
 import { useTagColors } from '../tag-color-provider';
 import { tagColor, tagColorStyle } from '@/lib/tag-colors';
 import { formatNumber } from '@/lib/format';
-import { PriceHistoryChart } from '@/components/cards/price-history-chart';
+import { MarketInsights } from '@/components/cards/market-insights';
 import { cn } from '@/lib/cn';
 import { buildCardShareUrl, isShareableCardId, shareLink } from '@/lib/share';
 import { TIER_LIMITS } from '@/lib/pro';
@@ -1187,45 +1186,5 @@ function MarketPanel({
     );
   }
 
-  const max = Math.max(...history.points.map((point) => point.price));
-  return (
-    <div>
-      <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
-        <ChartColumn className="h-3.5 w-3.5" aria-hidden />
-        30-day history · {formatNumber(history.stats.count)} sales · avg{' '}
-        {formatWikicoins(history.stats.avgSold)}
-      </h3>
-      <p className="mb-2 text-[11px] text-ink-muted">
-        Range {formatWikicoins(history.stats.minSold)}–{formatWikicoins(history.stats.maxSold)}
-      </p>
-      <div className="rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
-        <PriceHistoryChart
-          points={history.points}
-          average={history.stats.avgSold}
-          windowDays={history.windowDays}
-        />
-      </div>
-      <details className="mt-2">
-        <summary className="cursor-pointer text-[11px] text-ink-muted">
-          All {formatNumber(history.points.length)} sales
-        </summary>
-        <ul className="mt-2 space-y-1.5">
-          {history.points.map((point) => (
-            <li key={`${point.soldAt}-${point.price}`} className="flex items-center gap-2 text-xs">
-              <span className="w-16 shrink-0 font-mono tabular-nums text-amber-700 dark:text-amber-300">
-                {formatNumber(point.price)}
-              </span>
-              <span
-                className="h-2.5 rounded bg-blue-500/60"
-                style={{ width: `${Math.max(4, Math.round((point.price / max) * 100))}%` }}
-              />
-              <span className="shrink-0 text-ink-muted">
-                {new Date(point.soldAt).toLocaleDateString()}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </details>
-    </div>
-  );
+  return <MarketInsights history={history} />;
 }

@@ -451,8 +451,9 @@ describe('CardDetailsModal market tab', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: /market/i }));
     expect(mockedHistory).toHaveBeenCalledWith('card-1');
-    await waitFor(() => expect(screen.getByText(/30-day history/)).toBeDefined());
-    expect(screen.getByText(/30-day history/).textContent).toMatch(/avg 150/);
+    await waitFor(() => expect(screen.getByText(/average sale · 30 days/i)).toBeDefined());
+    expect(screen.getByText('150')).toBeDefined();
+    expect(screen.getByText(/recent sales/i)).toBeDefined();
     // The chart plots each sale and labels the average.
     expect(screen.getByRole('figure', { name: /Sale prices over the last 30 days/ })).toBeDefined();
     expect(screen.getByText('avg 150')).toBeDefined();
