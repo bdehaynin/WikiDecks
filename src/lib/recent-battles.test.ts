@@ -58,4 +58,10 @@ describe('recentBattleLine', () => {
     expect(recentBattleLine('w', sensitive, ended)?.decisiveCard).toBeNull();
     expect(recentBattleLine('w', state({ reason: 'forfeit' }), ended)?.decisiveCard).toBeNull();
   });
+
+  it('shows a battle won when the other player let their turn run out', () => {
+    const line = recentBattleLine('w', state({ reason: 'timeout' }), ended);
+    expect(line?.reason).toBe('timeout');
+    expect(line?.decisiveCard).toBeNull();
+  });
 });

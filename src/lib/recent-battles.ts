@@ -17,8 +17,11 @@ export interface RecentBattle {
   id: string;
   winner: { id: string; username: string };
   loser: { id: string; username: string };
-  /** 'ko' when the loser ran out of HP, 'hp' when it went the distance, 'forfeit' otherwise. */
-  reason: 'ko' | 'hp' | 'forfeit';
+  /**
+   * 'ko' when the loser ran out of HP, 'hp' when it went the distance,
+   * 'timeout' when the loser let their 24 h turn run out, 'forfeit' otherwise.
+   */
+  reason: 'ko' | 'hp' | 'forfeit' | 'timeout';
   /** The winner's HP left, as a share of their deck's HP (0–100). */
   winnerHpPercent: number;
   /** Title of the card that decided it, when there is one and it is safe to show. */

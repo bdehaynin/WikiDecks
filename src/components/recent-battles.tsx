@@ -11,6 +11,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 function outcome(battle: RecentBattle): string {
   if (battle.reason === 'ko') return 'knocked out';
   if (battle.reason === 'forfeit') return 'won by forfeit against';
+  if (battle.reason === 'timeout') return 'won on time against';
   return 'beat';
 }
 
