@@ -7,6 +7,8 @@
  *   { "kind": "coins", "bundleId": "coins-2500" }   one-time coin purchase
  *   { "kind": "packs" }                             10 stockpiled boosters, $1.99 USD
  *   { "kind": "pro" }                               $7.99 USD/month subscription
+ *   { "kind": "pro_gift", "months": 3, "recipientId": "..." }
+ *                                                   one-time PRO gift for a friend
  *
  * Returns `{ sessionId, url }`. The client redirects to `url`; no card data
  * ever touches our servers.
@@ -31,8 +33,15 @@ import { PAYMENT_HOLD_MESSAGE } from '@/lib/server/payment-reversals';
 import { prisma } from '@/lib/prisma';
 import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { getOrCreateProCheckout } from '@/lib/server/pro-checkout';
+import { checkGiftRecipient } from '@/lib/server/pro-gifts';
+import {
+  cleanGiftNote,
+  getProGiftOption,
+  giftDurationLabel,
+  PRO_GIFT_OPTIONS,
+} from '@/lib/pro-gifts';
 import { PriceChangedError, resolveCharge } from '@/lib/server/charge-currency';
-import { PURCHASES_PAUSED_MESSAGE, purchasesPaused } from '@/lib/purchases';
+import { PURCHASES_PAUSED_MESSAGE, purchaseLockForRequest } from '@/lib/purchases';
 import { legalDetailsComplete, SALES_TERMS_VERSION } from '@/lib/legal';
 import {
   getAppUrl,
@@ -55,6 +64,9 @@ interface CheckoutBody {
   bundleId?: unknown;
   currency?: unknown;
   expectedMinor?: unknown;
+  months?: unknown;
+  recipientId?: unknown;
+  note?: unknown;
 }
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
@@ -62,8 +74,11 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 }
 
 export async function POST(request: Request) {
-  if (purchasesPaused()) {
-    return fail(PURCHASES_PAUSED_MESSAGE, 503, { code: 'PURCHASES_PAUSED' });
+  // Paused everywhere (503), or never sold in the visitor's country (403):
+  // decided from Vercel's geolocation header, not from anything the client says.
+  const lock = purchaseLockForRequest(request);
+  if (lock) {
+    return fail(lock.message, lock.code === 'PURCHASES_PAUSED' ? 503 : 403, { code: lock.code });
   }
   // Production never sells while the legal pages still lack seller details.
   if (process.env.VERCEL_ENV === 'production' && !legalDetailsComplete()) {
@@ -86,13 +101,15 @@ export async function POST(request: Request) {
   const kind =
     body.kind === 'pro'
       ? 'pro'
-      : body.kind === 'packs'
-        ? 'packs'
-        : body.kind === 'coins'
-          ? 'coins'
-          : null;
+      : body.kind === 'pro_gift'
+        ? 'pro_gift'
+        : body.kind === 'packs'
+          ? 'packs'
+          : body.kind === 'coins'
+            ? 'coins'
+            : null;
   if (!kind) {
-    return fail('kind must be "coins", "packs" or "pro".', 400);
+    return fail('kind must be "coins", "packs", "pro" or "pro_gift".', 400);
   }
 
   let stripe;
@@ -237,6 +254,57 @@ export async function POST(request: Request) {
           packs: PACK_RECHARGE_PACKS,
           priceCents: PACK_RECHARGE_PRICE_CENTS,
         },
+        { status: 201 },
+      );
+    }
+
+    if (kind === 'pro_gift') {
+      // One-time payment for a friend's PRO. Months and price come from the
+      // gift table; the recipient must be an accepted friend without a paid
+      // subscription. The webhook grants it (see `lib/server/pro-gifts.ts`).
+      const option = getProGiftOption(body.months);
+      if (!option) {
+        return fail('Unknown gift length.', 400, {
+          available: PRO_GIFT_OPTIONS.map((entry) => entry.months),
+        });
+      }
+      const check = await checkGiftRecipient(userId, body.recipientId);
+      if (!check.ok) return fail(check.message, check.status);
+      const charge = await resolveCharge(option.priceCents, body.currency, body.expectedMinor);
+      const duration = giftDurationLabel(option.months);
+      const note = cleanGiftNote(body.note);
+      const session = await stripe.checkout.sessions.create({
+        integration_identifier: getCheckoutIntegrationIdentifier(),
+        mode: 'payment',
+        adaptive_pricing: { enabled: charge.currency === 'USD' },
+        customer: customerId,
+        line_items: [
+          {
+            price_data: {
+              currency: charge.currency.toLowerCase(),
+              unit_amount: charge.minor,
+              product_data: {
+                name: `WikiDecks PRO, ${duration} (gift)`,
+                description: `Gifted to ${check.recipient.username}`,
+              },
+            },
+            quantity: 1,
+          },
+        ],
+        metadata: {
+          userId,
+          kind: 'pro_gift',
+          recipientId: check.recipient.id,
+          months: String(option.months),
+          ...(note ? { note } : {}),
+          termsVersion: SALES_TERMS_VERSION,
+        },
+        success_url: `${appUrl}/pro?gift=sent&to=${encodeURIComponent(check.recipient.username)}`,
+        cancel_url: `${appUrl}/pro?cancelled=1`,
+      });
+
+      return NextResponse.json(
+        { sessionId: session.id, url: session.url, months: option.months },
         { status: 201 },
       );
     }

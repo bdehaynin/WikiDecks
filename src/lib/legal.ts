@@ -88,10 +88,10 @@ export const HOST = {
  * Bump when the Terms of Sale change in substance: players then accept the
  * new version before their next real-money checkout.
  */
-export const SALES_TERMS_VERSION = '2026-12-15-bc';
+export const SALES_TERMS_VERSION = '2026-12-16-gift';
 
 /** Date shown as "last updated" on the legal pages. */
-export const LEGAL_LAST_UPDATED = '15 December 2026';
+export const LEGAL_LAST_UPDATED = '16 December 2026';
 
 /** Placeholder rendered for a field the owner has not supplied yet. */
 export const TO_BE_COMPLETED = '[To be completed]';

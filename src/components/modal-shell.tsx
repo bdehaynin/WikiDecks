@@ -29,6 +29,7 @@ export function ModalShell({
   wide = false,
   sheet = false,
   inContent = false,
+  bare = false,
   className,
 }: {
   title: string;
@@ -45,6 +46,12 @@ export function ModalShell({
    * looking at. The dimmed backdrop still covers the full screen.
    */
   inContent?: boolean;
+  /**
+   * No title row: the content brings its own heading (promotional art), and
+   * the close button floats over the top-right corner. `title` still names
+   * the dialog for screen readers.
+   */
+  bare?: boolean;
   className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -125,37 +132,52 @@ export function ModalShell({
             ? 'flex flex-col overflow-hidden rounded-t-2xl bg-zinc-950 ring-1 ring-white/10 sm:rounded-2xl'
             : 'panel space-y-4 overflow-y-auto p-5',
           wide ? 'max-w-lg' : 'max-w-md',
+          bare && 'relative',
           className,
         )}
       >
-        <div
-          className={cn('flex items-center justify-between', sheet ? 'px-4 pb-1 pt-4' : undefined)}
-        >
-          <h2
-            className={cn(
-              'text-base',
-              // The sheet's dark chrome (bg-zinc-950) doesn't follow the site
-              // theme, so its title can't use the theme-reactive `text-ink`
-              // token either - that flips to near-black in light mode.
-              sheet ? 'font-bold text-white' : 'truncate font-semibold text-ink',
-            )}
-          >
-            {title}
-          </h2>
+        {bare ? (
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
+            className="absolute right-3 top-3 z-10 rounded-full bg-white/70 p-1.5 text-slate-600 shadow-sm ring-1 ring-black/5 transition-colors hover:bg-white hover:text-slate-900 dark:bg-black/40 dark:text-white/80 dark:ring-white/10 dark:hover:bg-black/60 dark:hover:text-white"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        ) : (
+          <div
             className={cn(
-              'rounded-lg p-1.5 transition-colors',
-              sheet
-                ? 'text-slate-400 hover:bg-white/10 hover:text-white'
-                : 'text-ink-muted hover:bg-surface-raised hover:text-ink-body',
+              'flex items-center justify-between',
+              sheet ? 'px-4 pb-1 pt-4' : undefined,
             )}
           >
-            <X className={sheet ? 'h-5 w-5' : 'h-4 w-4'} aria-hidden />
-          </button>
-        </div>
+            <h2
+              className={cn(
+                'text-base',
+                // The sheet's dark chrome (bg-zinc-950) doesn't follow the site
+                // theme, so its title can't use the theme-reactive `text-ink`
+                // token either - that flips to near-black in light mode.
+                sheet ? 'font-bold text-white' : 'truncate font-semibold text-ink',
+              )}
+            >
+              {title}
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className={cn(
+                'rounded-lg p-1.5 transition-colors',
+                sheet
+                  ? 'text-slate-400 hover:bg-white/10 hover:text-white'
+                  : 'text-ink-muted hover:bg-surface-raised hover:text-ink-body',
+              )}
+            >
+              <X className={sheet ? 'h-5 w-5' : 'h-4 w-4'} aria-hidden />
+            </button>
+          </div>
+        )}
         {children}
       </div>
     </div>,

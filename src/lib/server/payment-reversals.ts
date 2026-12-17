@@ -30,6 +30,7 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { reverseProGift } from './pro-gifts';
 
 export type ReversalReason = 'refund' | 'dispute';
 
@@ -46,7 +47,7 @@ export class PaymentHoldError extends Error {
 }
 
 export interface ReversalOutcome {
-  kind: 'coins' | 'packs' | 'cosmetic' | 'pro' | 'none';
+  kind: 'coins' | 'packs' | 'cosmetic' | 'pro' | 'pro_gift' | 'none';
   userId: string | null;
   /** Coins or packs newly taken back by this delivery. */
   reversed: number;
@@ -119,6 +120,19 @@ export async function reverseCheckoutSession(
         if (hold) await placeHold(tx, userId);
       });
       return { kind: 'cosmetic', userId, reversed: 1, shortfall: 0, held: hold };
+    }
+    case 'pro_gift': {
+      // The buyer is `userId`; the PRO time sits on the friend's account.
+      if (fraction < 1 && !hold) return { ...NOTHING, kind: 'pro_gift', userId };
+      const recipientId = await reverseProGift(session.id);
+      if (userId && hold) await placeHold(prisma, userId);
+      return {
+        kind: 'pro_gift',
+        userId,
+        reversed: recipientId ? 1 : 0,
+        shortfall: 0,
+        held: Boolean(userId && hold),
+      };
     }
     case 'pro':
       if (userId && hold) await placeHold(prisma, userId);

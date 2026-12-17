@@ -22,6 +22,23 @@ export function isTacticalDuelIdle(
   return updatedAt instanceof Date && updatedAt.getTime() <= nowMs - TACTICAL_IDLE_FORFEIT_MS;
 }
 
+/**
+ * A group room round left open this long ends the room as scores stand
+ * (see `finishIdleRoom`): one player who walked away must not hold everyone's
+ * cards, and the room, forever.
+ */
+export const ROOM_IDLE_FINISH_MS = 30 * 60 * 1000;
+
+/** Oldest `updatedAt` an ACTIVE group room can have and still lock copies. */
+export function roomLiveSince(nowMs = Date.now()): Date {
+  return new Date(nowMs - ROOM_IDLE_FINISH_MS);
+}
+
+/** True when an ACTIVE group room's round has been open a full idle window. */
+export function isRoomIdle(updatedAt: Date | null | undefined, nowMs = Date.now()): boolean {
+  return updatedAt instanceof Date && updatedAt.getTime() <= nowMs - ROOM_IDLE_FINISH_MS;
+}
+
 /** Serialize card-economy mutations with battle starts and other copy changes. */
 export async function lockUserCardRows(
   tx: BattleCopyLockTx,
@@ -67,7 +84,10 @@ export async function hasBattleLockedCopy(
     where: {
       userCardId: { in: ids },
       ...(excludeRoomId ? { roomId: { not: excludeRoomId } } : {}),
-      OR: [{ room: { status: 'ACTIVE' } }, { ready: true, room: { status: 'LOBBY' } }],
+      OR: [
+        { room: { status: 'ACTIVE', updatedAt: { gt: roomLiveSince() } } },
+        { ready: true, room: { status: 'LOBBY' } },
+      ],
     },
     select: { id: true },
   });

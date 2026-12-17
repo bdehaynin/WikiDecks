@@ -26,8 +26,16 @@
  * owns whatever comes next (usually back to the booster stage).
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Sparkles } from 'lucide-react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
+import { ChevronLeft, ChevronRight, Globe2, Loader2, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
 import { STANDARD_BOOSTER_CARD_COUNT, STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
@@ -38,11 +46,14 @@ import {
   playCardFlip,
   playLegendaryReveal,
   playPackOpen,
+  packRipSoundsReady,
   preloadPackSounds,
   startBackgroundMusic,
   stopBackgroundMusic,
+  whenPackRipSoundsReady,
 } from '@/lib/audio';
 import { cn } from '@/lib/cn';
+import { countNewCards } from '@/lib/discoveries';
 import { useSoundEnabled } from '@/lib/settings';
 import { prefetchPackArtwork } from '@/lib/prefetch-pack-artwork';
 import type { PackCardFeed } from '@/lib/pack-card-feed';
@@ -140,6 +151,8 @@ export function PackOpeningExperience({
   const { isPro } = usePlayer();
   const completed = useRef(false);
   const resumedInBrowser = useRef(false);
+  const cardSlotRef = useRef<HTMLDivElement>(null);
+  const revealNavRef = useRef<HTMLElement>(null);
 
   // The Standard Booster gets the interactive 3D opener; every other pack
   // keeps the flat CSS pack for now. Falls back automatically if WebGL is
@@ -172,6 +185,11 @@ export function PackOpeningExperience({
     if (card.userCardId) setFavorites((prev) => ({ ...prev, [card.userCardId!]: value }));
   }
   const activeCard = cardAt(active);
+  const revealWidth = useRevealCardWidth(
+    cardSlotRef,
+    revealNavRef,
+    phase === 'browser' && !imagesPending,
+  );
 
   // A new opening is a new seed: reset the whole sequence.
   useEffect(() => {
@@ -219,8 +237,12 @@ export function PackOpeningExperience({
       timers.push(setTimeout(() => setPhase('browser'), sealedLeft + 650 * pace));
     };
     // A pack still being built tears once its reveal order is known: the tear sound and
-    // sparkles depend on the best rarity inside.
-    if (feed && !feed.lineup()) void feed.lineupReady.then(schedule);
+    // sparkles depend on the best rarity inside. The tear also waits (briefly) for its
+    // rip sound to be decoded, so the sound lands with the tear instead of after it.
+    const waits: Promise<unknown>[] = [];
+    if (feed && !feed.lineup()) waits.push(feed.lineupReady);
+    if (!packRipSoundsReady()) waits.push(whenPackRipSoundsReady(PACK_SOUND_WAIT_MS));
+    if (waits.length) void Promise.all(waits).then(schedule);
     else schedule();
     return () => {
       cancelled = true;
@@ -321,7 +343,9 @@ export function PackOpeningExperience({
   }
 
   return (
-    <div className="overflow-hidden">
+    // `data-pack-reveal` lets the pack page fold its booster-picking blurb
+    // away while a pack is open, leaving the height to the card.
+    <div className="overflow-hidden" data-pack-reveal="">
       {use3D ? (
         phase === 'sealed' ? (
           <Pack3DStage
@@ -343,24 +367,32 @@ export function PackOpeningExperience({
       ) : null}
 
       {phase === 'browser' && !imagesPending ? (
-        <div className="space-y-2 px-2 py-2 sm:space-y-3 sm:px-4 sm:py-5">
-          <div className="relative mx-auto max-w-2xl p-1 sm:p-4">
+        <div className="space-y-2 px-2 py-2 sm:space-y-3 sm:px-4 sm:py-3">
+          <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
             {rarePull ? <SparkleBurst seed={`${opening.seed}-stack`} /> : null}
             {legendaryActive ? <LegendaryAura seed={opening.seed} /> : null}
-            {legendaryActive ? (
-              <p
-                role="status"
-                aria-label="Legendary pull"
-                className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-700 ring-1 ring-inset ring-amber-400/40 dark:text-amber-300"
-              >
-                <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                Legendary pull
-              </p>
-            ) : null}
             {/* The active pull on its own, straight on the page background
                 (no deck behind it). Clicking it opens details - never a
-                flip. The key restarts the turn on every step. */}
-            <div className="relative mx-auto w-[min(66vw,24rem)] sm:w-52" aria-live="polite">
+                flip. The key restarts the turn on every step. The slot is
+                sized to the viewport (see `useRevealCardWidth`) and the face
+                inside is zoomed from its 13rem design, so art, type and
+                stats all grow together and stay crisp. */}
+            <div
+              ref={cardSlotRef}
+              className={cn('relative mx-auto', revealWidth === null && 'w-[min(80vw,18rem)]')}
+              style={revealWidth === null ? undefined : { width: revealWidth }}
+              aria-live="polite"
+            >
+              {legendaryActive ? (
+                <p
+                  role="status"
+                  aria-label="Legendary pull"
+                  className="absolute left-1/2 top-0 z-30 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-800 shadow-md ring-1 ring-inset ring-amber-400/60 dark:bg-amber-950 dark:text-amber-300"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                  Legendary pull
+                </p>
+              ) : null}
               {activeCard ? (
                 <div
                   key={`${opening.seed}-${active}`}
@@ -375,14 +407,24 @@ export function PackOpeningExperience({
                   // every other rarity keeps the stock timing untouched.
                   style={legendaryActive ? { animationDuration: '3.3s' } : undefined}
                 >
-                  <WikiCard
-                    card={activeCard}
-                    onSelect={() => setDetails(active)}
-                    selectLabel={`View details for ${activeCard.displayTitle} (card ${active + 1} of ${total})`}
-                    onFavoriteChange={(value) => favoriteChanged(activeCard, value)}
-                    interactive={false}
-                    variant={variants[active]}
-                  />
+                  <DiscoveryBadge card={activeCard} />
+                  <div
+                    style={
+                      revealWidth === null
+                        ? undefined
+                        : { width: REVEAL_CARD_BASE_PX, zoom: revealWidth / REVEAL_CARD_BASE_PX }
+                    }
+                  >
+                    <WikiCard
+                      card={activeCard}
+                      onSelect={() => setDetails(active)}
+                      selectLabel={`View details for ${activeCard.displayTitle} (card ${active + 1} of ${total})`}
+                      onFavoriteChange={(value) => favoriteChanged(activeCard, value)}
+                      interactive={false}
+                      variant={variants[active]}
+                      artworkSizes={revealWidth === null ? undefined : `${revealWidth}px`}
+                    />
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -391,6 +433,7 @@ export function PackOpeningExperience({
           {/* Under-card navigation: arrows bracket one dot per pull. The
               final next concludes the opening back to the booster stage. */}
           <nav
+            ref={revealNavRef}
             aria-label="Pack cards"
             aria-busy={pendingPosition !== null}
             className="flex items-center justify-center gap-3"
@@ -413,8 +456,11 @@ export function PackOpeningExperience({
                   aria-label={`Card ${position + 1} of ${total}`}
                   aria-current={position === active ? 'true' : undefined}
                   title={cardAt(position)?.displayTitle ?? card.displayTitle}
+                  data-new={cardAt(position)?.newToCollection ? 'true' : undefined}
                   className={cn(
                     'h-2.5 rounded-full transition-all',
+                    cardAt(position)?.newToCollection &&
+                      'ring-2 ring-emerald-400/70 ring-offset-1 ring-offset-transparent',
                     position === active
                       ? 'w-6 bg-sky-600 shadow-[0_0_8px_rgba(2,132,199,0.45)] dark:bg-sky-400'
                       : 'w-2.5 bg-slate-400 hover:bg-sky-500 dark:bg-slate-500 dark:hover:bg-sky-400',
@@ -432,6 +478,7 @@ export function PackOpeningExperience({
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>
           </nav>
+          <NewCardsLine cards={opening.cards.map((card, position) => cardAt(position) ?? card)} />
         </div>
       ) : null}
 
@@ -455,6 +502,119 @@ export function PackOpeningExperience({
         <PackQuickListModal card={cardAt(listing)!} onClose={() => setListing(null)} />
       ) : null}
     </div>
+  );
+}
+
+/** Design width of the card face: its type scale was set for 13rem. */
+const REVEAL_CARD_BASE_PX = 208;
+/** Never shrink the revealed card below this, even on a very short screen. */
+const REVEAL_CARD_MIN_PX = 176;
+/** Past this the card stops growing: big enough to read across a desk. */
+const REVEAL_CARD_MAX_PX = 360;
+/** Breathing room kept under the arrows, above any fixed bottom bar. */
+const REVEAL_BOTTOM_GAP_PX = 20;
+
+/**
+ * Width for the revealed card: as large as the viewport allows with the
+ * card and its arrows on screen together, without scrolling. Height
+ * usually decides it (cards are 5:7), the stage width caps it on phones.
+ * `null` until measured; re-measured whenever the viewport changes.
+ */
+function useRevealCardWidth(
+  slotRef: RefObject<HTMLDivElement | null>,
+  navRef: RefObject<HTMLElement | null>,
+  enabled: boolean,
+): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const measure = () => {
+      const slot = slotRef.current;
+      const nav = navRef.current;
+      const stage = slot?.parentElement;
+      if (!slot || !nav || !stage) return;
+      const viewportHeight = window.innerHeight;
+      // Page offset, not viewport offset: the reveal is sized for the page
+      // seen from its top, so scrolling does not resize the card.
+      const slotTop = slot.getBoundingClientRect().top + window.scrollY;
+      const navHeight = nav.getBoundingClientRect().height;
+      const navGap = nav.getBoundingClientRect().top - slot.getBoundingClientRect().bottom;
+      const bottomBar = document.querySelector<HTMLElement>('[data-bottom-nav]');
+      // Fixed bars cover the page (and have no offsetParent); a hidden one measures 0.
+      const bottomBarHeight = bottomBar?.getBoundingClientRect().height ?? 0;
+      const stageStyle = window.getComputedStyle(stage);
+      const stageInner =
+        stage.clientWidth -
+        parseFloat(stageStyle.paddingLeft) -
+        parseFloat(stageStyle.paddingRight);
+      const availableHeight =
+        viewportHeight -
+        slotTop -
+        Math.max(0, navGap) -
+        navHeight -
+        bottomBarHeight -
+        REVEAL_BOTTOM_GAP_PX;
+      const fit = Math.min((availableHeight * 5) / 7, stageInner, REVEAL_CARD_MAX_PX);
+      const next = Math.round(Math.max(Math.min(REVEAL_CARD_MIN_PX, stageInner), fit));
+      setWidth((previous) => (previous === next ? previous : next));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+    };
+  }, [enabled, slotRef, navRef]);
+  return width;
+}
+
+/**
+ * "New" ribbon above a pull the player did not own yet; "World first" when
+ * nobody had ever pulled that article. Sits above the card's top edge so it
+ * never covers the rarity chip or the favourite star.
+ */
+export function DiscoveryBadge({ card }: { card: DisplayCard }) {
+  if (!card.newToCollection) return null;
+  const world = card.worldFirst === true;
+  return (
+    <span
+      data-testid="discovery-badge"
+      className={cn(
+        'pointer-events-none absolute -top-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider shadow-lg ring-2 motion-safe:animate-badge-pop',
+        world
+          ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-amber-950 ring-white/80'
+          : 'bg-emerald-500 text-white ring-white/80',
+      )}
+    >
+      {world ? (
+        <Globe2 className="h-3 w-3" aria-hidden />
+      ) : (
+        <Sparkles className="h-3 w-3" aria-hidden />
+      )}
+      {world ? 'World first' : 'New'}
+    </span>
+  );
+}
+
+/** One quiet line under the dots: how much of this pack was new. */
+export function NewCardsLine({ cards }: { cards: readonly DisplayCard[] }) {
+  const count = countNewCards(cards);
+  if (count === 0) return null;
+  const worldFirsts = cards.filter((card) => card.newToCollection && card.worldFirst).length;
+  return (
+    <p className="text-center text-xs font-medium text-ink-muted" data-testid="new-cards-line">
+      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+        {count} new {count === 1 ? 'card' : 'cards'}
+      </span>{' '}
+      for your collection
+      {worldFirsts > 0 ? (
+        <>
+          {' · '}
+          <span className="font-bold text-amber-600 dark:text-amber-300">
+            {worldFirsts} world {worldFirsts === 1 ? 'first' : 'firsts'}
+          </span>
+        </>
+      ) : null}
+    </p>
   );
 }
 
@@ -541,6 +701,12 @@ function bestDeliveredRarity(rarities: readonly RarityTier[]): RarityTier | null
 
 /** How long the 3D pack may take to load before the flat pack takes over. */
 const PACK_3D_READY_TIMEOUT_MS = 6000;
+/**
+ * Longest an automatic tear waits for its rip sound to finish decoding. The
+ * flat pack's sealed beat (750ms) already covers most of it; past this the
+ * pack opens anyway and a sound that still cannot start on time is dropped.
+ */
+const PACK_SOUND_WAIT_MS = 800;
 
 /**
  * The interactive 3D Standard Booster: tap/click anywhere to tear it open
@@ -590,7 +756,15 @@ function Pack3DStage({
         cardCount={STANDARD_BOOSTER_CARD_COUNT}
         onReady={() => {
           readyRef.current = true;
-          if (autoOpen) openerRef.current?.tearOpen();
+          if (!autoOpen) return;
+          // Free packs rip on their own: give the rip sound a moment to finish
+          // decoding first so it plays with the tear, not a beat after it.
+          if (packRipSoundsReady()) openerRef.current?.tearOpen();
+          else {
+            void whenPackRipSoundsReady(PACK_SOUND_WAIT_MS).then(() =>
+              openerRef.current?.tearOpen(),
+            );
+          }
         }}
         onTearStart={onTearStart}
         onOpened={onOpened}

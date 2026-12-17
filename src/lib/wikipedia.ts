@@ -2515,6 +2515,86 @@ export async function fetchRandomTitles(count = 5): Promise<string[]> {
     .filter((title) => title.length > 0);
 }
 
+const featuredFeedSchema = z
+  .object({
+    tfa: z
+      .object({
+        title: z.string(),
+        normalizedtitle: z.string().optional(),
+        extract: z.string().optional(),
+      })
+      .passthrough()
+      .optional(),
+    mostread: z
+      .object({
+        articles: z
+          .array(
+            z
+              .object({
+                title: z.string(),
+                normalizedtitle: z.string().optional(),
+                description: z.string().optional(),
+                views: z.number().optional(),
+                rank: z.number().optional(),
+              })
+              .passthrough(),
+          )
+          .optional(),
+      })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
+
+export interface FeaturedFeed {
+  /** Today's featured article, or null when the feed has none. */
+  featured: { title: string; displayTitle: string; extract: string } | null;
+  /** The day's most-read articles, in rank order (Main Page and specials removed). */
+  mostRead: Array<{
+    title: string;
+    displayTitle: string;
+    /** Wikidata short description, e.g. "American actor (1950–2026)". */
+    description: string;
+    views: number;
+    rank: number;
+  }>;
+}
+
+/**
+ * GET /api/rest_v1/feed/featured/{yyyy}/{mm}/{dd}
+ *
+ * Wikipedia's daily feed: the featured article and the most-read list. The
+ * date is read in UTC. Cached like every other read here.
+ */
+export async function getFeaturedFeed(date: Date): Promise<FeaturedFeed> {
+  const yyyy = String(date.getUTCFullYear());
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  const data = await fetchJson(
+    `${config.wikipediaOrigin}/api/rest_v1/feed/featured/${yyyy}/${mm}/${dd}`,
+    featuredFeedSchema,
+  );
+  const tfa = data.tfa;
+  return {
+    featured: tfa
+      ? {
+          title: tfa.title.replace(/_/g, ' '),
+          displayTitle: tfa.normalizedtitle ?? tfa.title.replace(/_/g, ' '),
+          extract: tfa.extract ?? '',
+        }
+      : null,
+    mostRead: (data.mostread?.articles ?? [])
+      .filter((article) => !/^(Main_Page|Special:|Wikipedia:|File:|Portal:)/.test(article.title))
+      .map((article, index) => ({
+        title: article.title.replace(/_/g, ' '),
+        displayTitle: article.normalizedtitle ?? article.title.replace(/_/g, ' '),
+        description: article.description ?? '',
+        views: article.views ?? 0,
+        rank: article.rank ?? index + 1,
+      })),
+  };
+}
+
 /** Runtime configuration, exposed for diagnostics and the `/api/health` route. */
 export function getWikipediaConfig() {
   return {

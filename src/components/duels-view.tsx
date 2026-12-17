@@ -297,9 +297,7 @@ export function DuelsView() {
         />
       )}
 
-      {stage.name === 'quiz' && (
-        <QuizStage match={stage.match} onSubmit={(answers) => void handleSubmitQuiz(answers)} />
-      )}
+      {stage.name === 'quiz' && <QuizStage match={stage.match} onSubmit={handleSubmitQuiz} />}
 
       {stage.name === 'result' && (
         <ResultStage match={stage.match} result={stage.result} onRematch={handleRematch} />
@@ -717,7 +715,7 @@ function QuizStage({
   onSubmit,
 }: {
   match: DuelMatchResult;
-  onSubmit: (answers: number[][]) => void;
+  onSubmit: (answers: number[][]) => Promise<void>;
 }) {
   const [roundIndex, setRoundIndex] = useState(0);
   const [answers, setAnswers] = useState<number[][]>(match.rounds.map(() => []));
@@ -742,7 +740,9 @@ function QuizStage({
     if (!allAnswered) return;
     if (isLast) {
       setSubmitting(true);
-      onSubmit(answers);
+      // On success the result screen replaces this one; on a failed submit
+      // the button must come back so the player can try again.
+      void onSubmit(answers).finally(() => setSubmitting(false));
       return;
     }
     setRoundIndex(roundIndex + 1);
@@ -813,7 +813,7 @@ function QuizStage({
                   className={cn(
                     'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors',
                     checked
-                      ? 'border-blue-400 bg-blue-500/10 text-white'
+                      ? 'border-blue-400 bg-blue-500/10 text-blue-900 dark:text-white'
                       : 'border-surface-border text-ink-secondary hover:border-slate-500',
                   )}
                 >

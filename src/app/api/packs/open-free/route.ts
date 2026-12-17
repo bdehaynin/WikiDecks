@@ -28,6 +28,7 @@ import { timedRoute } from '@/lib/server/request-timing';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { computeBoosters } from '@/lib/boosters';
 import { limitsForUser } from '@/lib/pro';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
@@ -92,7 +93,8 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
     return fail('The card catalogue is empty. Run `npm run db:seed` first.', 503);
   }
 
-  const copyPlan = planPackCopies(userId, opening.cards, opening.variants);
+  const flagged = await flagDiscoveries(userId, opening.cards);
+  const copyPlan = planPackCopies(userId, flagged, opening.variants);
   timer.mark('draw');
   const result = await prisma.$transaction(async (tx) => {
     // Optimistic concurrency: only spend when the counter AND the refill

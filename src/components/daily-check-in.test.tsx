@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { DailyCheckInPanel, StreakTrack } from './daily-check-in';
+import type { DailyCheckInView } from '@/lib/server/daily-check-in';
+
+const mocks = vi.hoisted(() => ({
+  claimDailyCheckIn: vi.fn(),
+  discoverCard: vi.fn(),
+  notify: vi.fn(),
+  setCoins: vi.fn(),
+}));
+
+vi.mock('next-auth/react', () => ({ useSession: () => ({ status: 'authenticated' }) }));
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => (
+    <a {...props}>{children}</a>
+  ),
+}));
+vi.mock('@/lib/api-client', () => ({
+  claimDailyCheckIn: mocks.claimDailyCheckIn,
+  discoverCard: mocks.discoverCard,
+  errorMessage: (_cause: unknown, fallback: string) => fallback,
+  getDailyCheckIn: vi.fn(),
+  toDisplayCard: (card: unknown) => card,
+}));
+vi.mock('./player-provider', () => ({ usePlayer: () => ({ setCoins: mocks.setCoins }) }));
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
+
+const view: DailyCheckInView = {
+  day: '2026-12-16',
+  status: {
+    claimedToday: false,
+    streak: 2,
+    best: 4,
+    nextDay: 3,
+    nextReward: 15,
+    usesGrace: false,
+    graceAvailable: true,
+  },
+  cardOfTheDay: {
+    title: 'Halley’s Comet',
+    displayTitle: 'Halley’s Comet',
+    extract: '',
+    owned: true,
+  },
+  ownedBonus: 15,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.discoverCard.mockRejectedValue(new Error('not a card'));
+});
+afterEach(cleanup);
+
+describe('DailyCheckInPanel', () => {
+  it('shows the card of the day and checks in', async () => {
+    const onChange = vi.fn();
+    mocks.claimDailyCheckIn.mockResolvedValue({
+      ok: true,
+      day: 3,
+      reward: 15,
+      bonus: 15,
+      usedGrace: false,
+      coins: 530,
+      status: { ...view.status, claimedToday: true, streak: 3, nextDay: 4, nextReward: 15 },
+    });
+    render(<DailyCheckInPanel view={view} onChange={onChange} />);
+    expect(screen.getByText('Card of the day')).toBeTruthy();
+    expect(screen.getByText(/In your collection/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Check in · +30 coins' }));
+    await waitFor(() => expect(mocks.setCoins).toHaveBeenCalledWith(530));
+    expect(mocks.notify).toHaveBeenCalledWith('Day 3 done: +30 coins.', 'success');
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ status: expect.objectContaining({ claimedToday: true }) }),
+    );
+  });
+
+  it('says when today is done', () => {
+    render(
+      <DailyCheckInPanel
+        view={{ ...view, status: { ...view.status, claimedToday: true, nextDay: 4 } }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Checked in\. Day 4 opens at/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Check in/ })).toBeNull();
+  });
+});
+
+describe('StreakTrack', () => {
+  it('fills done days and marks today', () => {
+    render(<StreakTrack streak={2} claimedToday={false} />);
+    expect(screen.getByLabelText('Day 2: 10 coins, done')).toBeTruthy();
+    expect(screen.getByLabelText('Day 3: 15 coins, today')).toBeTruthy();
+    expect(screen.getByLabelText('Day 7: 120 coins')).toBeTruthy();
+  });
+
+  it('starts a new week after day 7', () => {
+    render(<StreakTrack streak={7} claimedToday={false} />);
+    expect(screen.getByLabelText('Day 1: 10 coins, today')).toBeTruthy();
+  });
+});
