@@ -175,3 +175,43 @@ describe('TradeUpPanel Legendary ceiling', () => {
     );
   });
 });
+
+describe('TradeUpPanel reads the whole collection', () => {
+  const page = (cards: CollectionCard[], totalCount: number) => ({
+    cards,
+    totalCount,
+    filteredCount: totalCount,
+    returnedCount: cards.length,
+    userTags: [],
+    userCollections: [],
+    coins: 0,
+    username: 'player',
+    subscriptionTier: 'FREE' as const,
+    isPro: false,
+  });
+
+  it('counts the Commons that sit past the first page', async () => {
+    // Rarest first: a full first page of Rares, the Commons after it.
+    const rares = Array.from({ length: 500 }, (_, index) => card(`r${index}`, 'RARE'));
+    const commons = Array.from({ length: 5 }, (_, index) => card(`c${index}`, 'COMMON'));
+    mockedCollection
+      .mockResolvedValueOnce(page(rares, 505))
+      .mockResolvedValueOnce(page(commons, 505));
+    render(<TradeUpPanel onCrafted={() => {}} />);
+    await act(async () => {});
+
+    expect(mockedCollection.mock.calls.map(([query]) => query?.offset)).toEqual([0, 500]);
+    expect(screen.getByRole('button', { name: 'Common (5)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Rare (500)' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Trade up' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it('stops at the last page instead of asking again', async () => {
+    mockedCollection.mockResolvedValue(page([card('a', 'COMMON')], 1));
+    render(<TradeUpPanel onCrafted={() => {}} />);
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenCalledTimes(1);
+  });
+});
