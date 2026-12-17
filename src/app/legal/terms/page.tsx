@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Bullets, LegalPage, Mail, Section } from '@/components/legal/legal-page';
 import { SELLER, sellerField } from '@/lib/legal';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
+import { giftDurationLabel, PRO_GIFT_OPTIONS } from '@/lib/pro-gifts';
 import { COIN_BUNDLES, PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS } from '@/lib/products';
 
 export const metadata: Metadata = {
@@ -103,6 +104,13 @@ export default function TermsPage() {
               WikiDecks PRO: US${PRO_PRICE_USD_MONTHLY.toFixed(2)} per month, renewed every month
               until you cancel (section 8).
             </>,
+            <>
+              WikiDecks PRO as a gift for a friend:{' '}
+              {PRO_GIFT_OPTIONS.map(
+                (option) => `${giftDurationLabel(option.months)} ${usd(option.priceCents)}`,
+              ).join(', ')}
+              , one-time payment, never renewed (section 8).
+            </>,
           ]}
         />
         <p>
@@ -137,6 +145,14 @@ export default function TermsPage() {
           it applies so you can cancel first. You can cancel at any time in Settings (Manage
           billing). Cancelling stops future payments; PRO stays active until the end of the month
           already paid.
+        </p>
+        <p>
+          You can also buy PRO as a gift for a player on your friends list, for 1, 3, 6 or 12
+          months. A gift is a single payment and never renews. It starts on your friend&apos;s
+          account as soon as the payment is confirmed (after any gift they already have), and cannot
+          be gifted to a player who already pays for PRO. The gift belongs to your friend and cannot
+          be moved to another account. If the payment is refunded or disputed, the gifted time is
+          removed from your friend&apos;s account.
         </p>
       </Section>
 

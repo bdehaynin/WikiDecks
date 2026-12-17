@@ -18,9 +18,10 @@ import TermsPage from '@/app/legal/terms/page';
 import { legalBlocks, legalBlocksToHtml, legalBlocksToText, escapeHtml } from '@/lib/legal-text';
 import { SALES_TERMS_VERSION, SELLER, sellerField } from '@/lib/legal';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
+import { giftDurationLabel } from '@/lib/pro-gifts';
 import { getCoinBundle, PACK_RECHARGE_LABEL, PACK_RECHARGE_PACKS } from '@/lib/products';
 
-export type PurchaseKind = 'coins' | 'packs' | 'cosmetic' | 'pro';
+export type PurchaseKind = 'coins' | 'packs' | 'cosmetic' | 'pro' | 'pro_gift';
 
 export interface ContractEmailInput {
   kind: PurchaseKind;
@@ -89,6 +90,11 @@ export function describePurchase(input: ContractEmailInput): string {
       return input.cosmeticName ? `Cosmetic item: ${input.cosmeticName}` : 'Cosmetic item';
     case 'pro':
       return 'WikiDecks PRO, monthly subscription';
+    case 'pro_gift': {
+      const months = Number.parseInt(input.metadata.months ?? '', 10);
+      const length = Number.isInteger(months) && months > 0 ? giftDurationLabel(months) : 'PRO';
+      return `WikiDecks PRO gift, ${length} for a friend (one-time payment, never renewed)`;
+    }
   }
 }
 

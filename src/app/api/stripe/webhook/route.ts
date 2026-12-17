@@ -26,6 +26,7 @@
  *     delivery hits the constraint and becomes a no-op inside one transaction.
  *   - pack recharge: same pattern on `PackRecharge.stripeSessionId`.
  *   - cosmetic grant: `UserCosmetic` unique pair absorbs the redelivery.
+ *   - PRO gift: `ProGift.stripeSessionId` is unique, same pattern.
  *   - subscription updates: setting the same tier/expiry twice is harmless.
  *   - contract copy email: one `PurchaseReceipt` row per session, sent once;
  *     a failed send answers 500 so the retry sends it.
@@ -51,6 +52,8 @@ import {
 import { sendPurchaseReceipt } from '@/lib/server/purchase-receipts';
 import type { PurchaseKind } from '@/lib/contract-email';
 import { PACK_RECHARGE_PACKS } from '@/lib/stripe';
+import { mergeSubscriptionWithGift } from '@/lib/pro-gifts';
+import { grantProGift } from '@/lib/server/pro-gifts';
 import { getStripe, getWebhookSecret } from '@/lib/stripe';
 
 export const runtime = 'nodejs';
@@ -104,7 +107,14 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
   const metadata = session.metadata ?? {};
   const userId = typeof metadata.userId === 'string' ? metadata.userId : null;
   const kind = metadata.kind;
-  if (!userId || (kind !== 'coins' && kind !== 'packs' && kind !== 'cosmetic' && kind !== 'pro')) {
+  if (
+    !userId ||
+    (kind !== 'coins' &&
+      kind !== 'packs' &&
+      kind !== 'cosmetic' &&
+      kind !== 'pro' &&
+      kind !== 'pro_gift')
+  ) {
     console.warn('[stripe/webhook] session without usable metadata:', session.id);
     return null;
   }
@@ -196,6 +206,16 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
     return { userId, kind };
   }
 
+  if (kind === 'pro_gift') {
+    const outcome = await grantProGift(session);
+    if (outcome === 'invalid') {
+      console.warn('[stripe/webhook] gift session with bad metadata:', session.id);
+      return null;
+    }
+    // Granted now or on an earlier delivery: the buyer gets the contract copy.
+    return { userId, kind };
+  }
+
   // kind === 'pro': activate from the subscription Stripe just created.
   const stripe = getStripe();
   const subscriptionId =
@@ -250,7 +270,7 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { stripeSubscriptionId: true, stripeCustomerId: true },
+      select: { stripeSubscriptionId: true, stripeCustomerId: true, giftedProUntil: true },
     });
     if (!user) return;
     if (customerId && user.stripeCustomerId && customerId !== user.stripeCustomerId) {
@@ -277,12 +297,27 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
     const expiresAt = periodEnd(current);
     const live = isLiveSubscription(current);
     if (live && !expiresAt) throw new Error('Subscription has no billing period.');
+    // A gifted PRO period outlives a cancelled subscription, and a paid
+    // period is never shortened by an earlier-ending gift.
+    const merged = mergeSubscriptionWithGift({
+      live,
+      periodEnd: expiresAt,
+      giftedProUntil: user.giftedProUntil,
+    });
     const applied = await prisma.user.updateMany({
-      where: { id: userId, stripeSubscriptionId: user.stripeSubscriptionId },
+      // The gift end is part of the compare-and-set: a gift granted while
+      // this event was reconciled makes the write retry with the new value.
+      where: {
+        id: userId,
+        stripeSubscriptionId: user.stripeSubscriptionId,
+        giftedProUntil: user.giftedProUntil,
+      },
       data: {
         stripeSubscriptionId: current.id,
-        subscriptionTier: live ? 'PRO' : 'FREE',
-        ...(expiresAt ? { subscriptionExpiresAt: expiresAt } : {}),
+        subscriptionTier: merged.subscriptionTier,
+        ...(merged.subscriptionExpiresAt
+          ? { subscriptionExpiresAt: merged.subscriptionExpiresAt }
+          : {}),
         ...(customerId && !user.stripeCustomerId ? { stripeCustomerId: customerId } : {}),
       },
     });

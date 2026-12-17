@@ -10,11 +10,12 @@
  */
 
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Gift, Loader2 } from 'lucide-react';
 
 import { errorMessage, startCheckout } from '@/lib/api-client';
 import { COIN_BUNDLES } from '@/lib/products';
 
+import { GiftProModal } from './gift-pro-modal';
 import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
 import { usePrices, usePurchaseLock } from './price-provider';
@@ -29,6 +30,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
   const purchaseLock = usePurchaseLock();
   const paused = purchaseLock !== null;
   const [pending, setPending] = useState<string | null>(null);
+  const [gifting, setGifting] = useState(false);
 
   async function buy(bundleId: string, priceCents: number) {
     if (pending) return;
@@ -44,6 +46,8 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
   }
 
   const bundles = COIN_BUNDLES;
+
+  if (gifting) return <GiftProModal onClose={onClose} />;
 
   return (
     <ModalShell title="Store" onClose={onClose}>
@@ -93,6 +97,29 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
         </ul>
       </section>
       {isPro ? null : <ProCard />}
+      <section
+        aria-label="Gift PRO"
+        className="flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-3"
+      >
+        <span
+          aria-hidden
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 ring-1 ring-inset ring-amber-400/30"
+        >
+          <Gift className="h-5 w-5 text-amber-500" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-bold text-[var(--pro-text)]">Gift PRO to a friend</p>
+          <p className="text-xs text-ink-secondary">1 to 12 months, one-time payment.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setGifting(true)}
+          disabled={paused}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--pro-action-bg)] px-3 py-2 text-sm font-bold text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] transition-colors hover:bg-[var(--pro-action-hover)] disabled:opacity-50"
+        >
+          {purchaseLock ? purchaseLock.label : 'Gift'}
+        </button>
+      </section>
     </ModalShell>
   );
 }

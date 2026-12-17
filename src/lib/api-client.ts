@@ -328,6 +328,14 @@ export interface CheckoutResult {
   priceUsdMonthly?: number;
 }
 
+/** Who and how long, for `startCheckout('pro_gift', ...)`. */
+export interface ProGiftCheckout {
+  recipientId: string;
+  months: number;
+  /** Optional message shown to the friend with the surprise. */
+  note?: string;
+}
+
 export interface FreePackResult {
   opening: PackOpening;
   granted: number;
@@ -466,10 +474,11 @@ export interface ChargeQuote {
 }
 
 export async function startCheckout(
-  kind: 'coins' | 'packs' | 'pro',
+  kind: 'coins' | 'packs' | 'pro' | 'pro_gift',
   bundleId?: string,
   returnTo?: '/settings',
   charge?: ChargeQuote,
+  gift?: ProGiftCheckout,
 ): Promise<CheckoutResult> {
   const attempt = () =>
     request<CheckoutResult>('/api/stripe/checkout', {
@@ -480,6 +489,13 @@ export async function startCheckout(
         ...(bundleId ? { bundleId } : {}),
         ...(returnTo ? { returnTo } : {}),
         ...(charge ? charge : {}),
+        ...(gift
+          ? {
+              recipientId: gift.recipientId,
+              months: gift.months,
+              ...(gift.note ? { note: gift.note } : {}),
+            }
+          : {}),
       }),
     });
   try {
@@ -2960,4 +2976,26 @@ export function getFriendsWithCard(
   cardId: string,
 ): Promise<{ friends: Array<{ userId: string; username: string; userCardId: string }> }> {
   return request(`/api/cards/friends?cardId=${encodeURIComponent(cardId)}`);
+}
+
+export interface PendingProGift {
+  id: string;
+  months: number;
+  fromUsername: string;
+  note: string | null;
+  endsAt: string;
+}
+
+/** PRO gifts the signed-in player has not opened yet. */
+export function listPendingProGifts(): Promise<{ gifts: PendingProGift[] }> {
+  return request<{ gifts: PendingProGift[] }>('/api/gifts/pro');
+}
+
+/** Mark received PRO gifts as opened. */
+export function revealProGifts(ids: string[]): Promise<{ revealed: number }> {
+  return request<{ revealed: number }>('/api/gifts/pro/reveal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
 }

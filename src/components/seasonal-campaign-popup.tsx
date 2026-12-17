@@ -1,0 +1,176 @@
+'use client';
+
+/**
+ * components/seasonal-campaign-popup.tsx
+ * ---------------------------------------------------------------------------
+ * The seasonal offer popup (Christmas: "Give PRO as a gift").
+ *
+ * Shown once per player per yearly run (`lib/campaigns.ts`), a few seconds
+ * after a signed-in page loads, never over pack openings, battles or forms.
+ * "Later", the close button and Escape all count as seen. It stays hidden
+ * while real-money sales are closed (paused everywhere, or in the visitor's
+ * country): advertising a gift that cannot be bought would only frustrate.
+ *
+ * `?campaign-preview=<id>` shows a campaign immediately, whatever the date,
+ * seen state or sales lock, so it can be reviewed on a Preview deployment.
+ */
+
+import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { useSession } from 'next-auth/react';
+import { Gift, Sparkles } from 'lucide-react';
+
+import {
+  activeCampaign,
+  campaignById,
+  campaignPopupAllowedOn,
+  campaignSeenKey,
+  type SeasonalCampaign,
+} from '@/lib/campaigns';
+import { formatCents } from '@/lib/products';
+import { PRO_GIFT_MAX_DISCOUNT, PRO_GIFT_MIN_PRICE_CENTS } from '@/lib/pro-gifts';
+
+import { GiftArt, PRO_CTA, PRO_FOIL, PRO_HOLO_SURFACE, PRO_PILL } from './gift-art';
+import { GiftProModal } from './gift-pro-modal';
+import { ModalShell } from './modal-shell';
+import { usePurchaseLock } from './price-provider';
+import type { PurchaseLock } from '@/lib/purchases';
+
+const SHOW_DELAY_MS = 2_500;
+
+function readSeen(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) !== null;
+  } catch {
+    // Storage blocked: show nothing rather than on every page load.
+    return true;
+  }
+}
+
+function markSeen(key: string): void {
+  try {
+    window.localStorage.setItem(key, new Date().toISOString());
+  } catch {
+    /* Nothing to remember it in. */
+  }
+}
+
+export function SeasonalCampaignPopup() {
+  const { status } = useSession();
+  const pathname = usePathname();
+  const purchaseLock = usePurchaseLock();
+  const [shown, setShown] = useState<{ campaign: SeasonalCampaign; key: string } | null>(null);
+  const [gifting, setGifting] = useState(false);
+  const [handled, setHandled] = useState(false);
+
+  useEffect(() => {
+    if (status !== 'authenticated' || shown || handled) return;
+    const previewId = new URLSearchParams(window.location.search).get('campaign-preview');
+    const preview = previewId ? campaignById(previewId) : null;
+    if (preview) {
+      setShown({ campaign: preview, key: `preview:${preview.id}` });
+      return;
+    }
+    if (purchaseLock || !campaignPopupAllowedOn(pathname)) return;
+    const active = activeCampaign();
+    if (!active) return;
+    const key = campaignSeenKey(active.instanceKey);
+    if (readSeen(key)) return;
+    const timer = window.setTimeout(() => {
+      // Never stack over another dialog (a gift surprise, a store, a trade):
+      // try again on the next page instead.
+      if (document.querySelector('[role="dialog"]')) return;
+      setShown({ campaign: active.campaign, key });
+    }, SHOW_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [status, pathname, purchaseLock, shown, handled]);
+
+  if (gifting) return <GiftProModal onClose={() => setGifting(false)} />;
+  if (!shown) return null;
+
+  const { campaign, key } = shown;
+  const dismiss = () => {
+    markSeen(key);
+    setHandled(true);
+    setShown(null);
+  };
+  const accept = () => {
+    dismiss();
+    setGifting(true);
+  };
+
+  return (
+    <CampaignPromo
+      campaign={campaign}
+      locked={purchaseLock}
+      onAccept={accept}
+      onDismiss={dismiss}
+    />
+  );
+}
+
+/** The popup itself, without the when-to-show logic. */
+export function CampaignPromo({
+  campaign,
+  locked,
+  onAccept,
+  onDismiss,
+}: {
+  campaign: SeasonalCampaign;
+  locked: PurchaseLock | null;
+  onAccept: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <ModalShell
+      title={campaign.title}
+      onClose={onDismiss}
+      bare
+      inContent
+      className={`overflow-hidden border-amber-500/40 p-0 dark:border-amber-400/30 ${PRO_HOLO_SURFACE}`}
+    >
+      <div aria-hidden className={PRO_FOIL} />
+      <GiftArt className="relative !mt-0 h-auto w-full" />
+      <div className="relative space-y-3 px-6 pb-6 text-center">
+        <span className={`${PRO_PILL} px-3 py-1 text-xs`}>
+          <Sparkles className="h-3.5 w-3.5" aria-hidden />
+          {campaign.badge}
+        </span>
+        <h2 className="font-display text-2xl font-bold text-[var(--ink)]">
+          {campaign.title.split(/(PRO)/).map((part, index) =>
+            part === 'PRO' ? (
+              <span
+                key={index}
+                className="bg-gradient-to-r from-amber-500 to-violet-600 bg-clip-text text-transparent dark:from-amber-300 dark:to-violet-300"
+              >
+                PRO
+              </span>
+            ) : (
+              part
+            ),
+          )}
+        </h2>
+        <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          {campaign.body}
+        </p>
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          From {formatCents(PRO_GIFT_MIN_PRICE_CENTS)} · up to {PRO_GIFT_MAX_DISCOUNT}% off for a
+          year
+        </p>
+        <div className="space-y-1 pt-2">
+          <button type="button" onClick={onAccept} disabled={locked !== null} className={PRO_CTA}>
+            <Gift className="h-5 w-5" aria-hidden />
+            {locked ? locked.label : campaign.cta}
+          </button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="w-full rounded-lg py-2 text-sm font-medium text-slate-500 transition-colors hover:text-[var(--ink)] dark:text-slate-400"
+          >
+            Later
+          </button>
+        </div>
+      </div>
+    </ModalShell>
+  );
+}
