@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: null }) }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 
 import { buildSeasonRecap } from '@/lib/season-recap';
-import { RecapSlides } from './season-recap-story';
+import { RecapSlides, RecapSummary } from './season-recap-story';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const recap = buildSeasonRecap({
   year: 2026,
@@ -42,5 +45,25 @@ describe('RecapSlides', () => {
     expect(screen.getByText('cards collected')).toBeTruthy();
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByRole('heading', { name: 'Your first season' })).toBeTruthy();
+  });
+});
+
+describe('RecapSummary share', () => {
+  it('copies the link to the recap page on a desktop', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    render(
+      <RecapSummary
+        recap={recap}
+        shareCode="abc123def456-2026-0123456789abcdef"
+        onReplay={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Share my season/ }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/recap/abc123def456-2026-0123456789abcdef`,
+      ),
+    );
   });
 });

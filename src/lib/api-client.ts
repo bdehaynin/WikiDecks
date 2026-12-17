@@ -3057,10 +3057,13 @@ export function getTrendingCards(): Promise<{ bonus: number; articles: TrendingC
   return request<{ bonus: number; articles: TrendingCardView[] }>('/api/trending');
 }
 
-/** The signed-in player's season recap (`GET /api/recap`). */
-export async function getSeasonRecap(): Promise<SeasonRecap> {
-  const body = await request<{ recap: SeasonRecap }>('/api/recap');
-  return body.recap;
+/**
+ * The signed-in player's season recap (`GET /api/recap`), with the code of
+ * its shareable page (null when the server cannot sign one).
+ */
+export async function getSeasonRecap(): Promise<{ recap: SeasonRecap; shareCode: string | null }> {
+  const body = await request<{ recap: SeasonRecap; shareCode?: string | null }>('/api/recap');
+  return { recap: body.recap, shareCode: body.shareCode ?? null };
 }
 
 /** The signed-in player's guided first steps. */

@@ -11,6 +11,7 @@
  * - Signed in + app page -> through.
  * - Legal pages, emailed account links and the email unsubscribe page
  *   (`isOpenPage`) -> through for all.
+ * - Shared card and season recap pages -> through for all.
  *
  * Session truth comes from `getToken` (the verified NextAuth JWT), not from
  * cookie presence, so a forged or expired cookie cannot pass. `/api/*` is
@@ -49,6 +50,11 @@ export function isSharedCardPath(pathname: string): boolean {
   return /^\/card\/[A-Za-z0-9]+(\/opengraph-image[^/]*)?$/.test(pathname);
 }
 
+/** `/recap/<code>` (a player's shared season recap) and its preview image. */
+export function isSharedRecapPath(pathname: string): boolean {
+  return /^\/recap\/[A-Za-z0-9]+-\d{4}-[a-f0-9]{16}(\/opengraph-image[^/]*)?$/.test(pathname);
+}
+
 function normalise(pathname: string): string {
   if (pathname.length > 1 && pathname.endsWith('/')) return pathname.slice(0, -1);
   return pathname;
@@ -70,6 +76,8 @@ export async function middleware(request: NextRequest) {
   if (PUBLIC_PAGES.has(pathname) || pathname === '/catalog') return NextResponse.next();
   // Shared card pages and their preview images must open for anyone with the link.
   if (isSharedCardPath(pathname)) return NextResponse.next();
+  // A shared recap link is meant for friends who may not play yet.
+  if (isSharedRecapPath(pathname)) return NextResponse.next();
   // Keep where they were going: a shared profile, battle or trade link
   // opens the sign-in widget and lands back on that page afterwards.
   const target = `${pathname}${request.nextUrl.search}`;

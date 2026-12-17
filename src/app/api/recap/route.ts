@@ -2,13 +2,15 @@
  * app/api/recap/route.ts
  * ---------------------------------------------------------------------------
  * `GET /api/recap` - the signed-in player's own season recap. Read-only.
- * Outside the recap season it answers 404 so the page can say so.
+ * Outside the recap season it answers 404 so the page can say so. Also returns
+ * the code for the player's shareable recap page (`/recap/<code>`).
  */
 
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { isRecapSeason, recapYear } from '@/lib/season-recap';
+import { recapShareCode } from '@/lib/server/recap-share';
 import { loadSeasonRecap } from '@/lib/server/season-recap';
 
 export const runtime = 'nodejs';
@@ -27,9 +29,10 @@ export async function GET() {
     );
   }
   try {
-    const recap = await loadSeasonRecap(userId, recapYear(now));
+    const year = recapYear(now);
+    const recap = await loadSeasonRecap(userId, year);
     if (!recap) return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
-    return NextResponse.json({ recap });
+    return NextResponse.json({ recap, shareCode: recapShareCode(userId, year) });
   } catch (error) {
     console.error('[recap] failed to build the season recap', error);
     return NextResponse.json(
