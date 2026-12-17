@@ -6,7 +6,7 @@
  * The daily check-in: a small chip on the pack page that opens a panel with
  * the card of the day (Wikipedia's featured article), the 7-day streak
  * track and the check-in button. Rewards are modest and climb across the
- * week; day 7 pays about one themed pack. One missed day per week is
+ * week; day 7 pays the most. One missed day per week is
  * forgiven, so a busy day never wipes a streak.
  */
 
