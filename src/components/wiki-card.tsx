@@ -699,20 +699,50 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
   );
 }
 
-/** Neutral artwork placeholder; the standard rarity backplate remains behind it. */
+/**
+ * The letter an imageless card shows as its artwork: the first letter or
+ * digit of the title, skipping a leading "The", "A" or "An".
+ */
+export function artworkMonogram(label: string): string {
+  const words = label.trim().split(/\s+/);
+  const lead = words.length > 1 && /^(the|a|an)$/i.test(words[0] ?? '') ? words.slice(1) : words;
+  const letter = lead.join(' ').match(/[\p{L}\p{N}]/u)?.[0];
+  return letter ? letter.toLocaleUpperCase('en') : '';
+}
+
+/**
+ * Typographic artwork for cards whose article has no image: a large serif
+ * initial over faint ruled lines, like an encyclopedia's drop cap. The
+ * standard rarity backplate remains behind it.
+ */
 export function ArtworkFallback({ label }: { label: string }) {
+  const monogram = artworkMonogram(label);
   return (
     <div
       aria-label={`No artwork available for ${label}`}
       role="img"
       data-testid="artwork-fallback"
-      className="flex h-full items-center justify-center bg-slate-500/20"
+      className="relative flex h-full items-center justify-center overflow-hidden bg-slate-900/25"
     >
-      <Puzzle
-        className="h-14 w-14 text-white/80 [filter:drop-shadow(0_1px_6px_rgba(0,0,0,0.8))]"
-        strokeWidth={1.5}
+      <div
         aria-hidden
+        className="absolute inset-0 opacity-20 [background:repeating-linear-gradient(0deg,rgba(255,255,255,0.5)_0,rgba(255,255,255,0.5)_1px,transparent_1px,transparent_10px)]"
       />
+      {monogram ? (
+        <span
+          aria-hidden
+          data-testid="artwork-monogram"
+          className="relative font-serif text-[clamp(28px,34cqw,88px)] font-semibold leading-none text-white/90 [filter:drop-shadow(0_2px_8px_rgba(0,0,0,0.6))]"
+        >
+          {monogram}
+        </span>
+      ) : (
+        <Puzzle
+          className="relative h-14 w-14 text-white/80 [filter:drop-shadow(0_1px_6px_rgba(0,0,0,0.8))]"
+          strokeWidth={1.5}
+          aria-hidden
+        />
+      )}
     </div>
   );
 }

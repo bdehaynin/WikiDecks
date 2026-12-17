@@ -82,6 +82,15 @@ export function isMaintenanceCategory(category: string): boolean {
   return MAINTENANCE_PATTERNS.some((pattern) => lower.includes(pattern));
 }
 
+/**
+ * True when a category reads as a subject a player would pick from a list:
+ * not empty, not Wikipedia housekeeping and not a stub marker.
+ */
+export function isTopicalCategory(category: string): boolean {
+  const trimmed = category.trim();
+  return trimmed !== '' && !isMaintenanceCategory(trimmed) && !/\bstubs?\b/i.test(trimmed);
+}
+
 /** Keep sets focused on topical interests, not identity groups. */
 export function isCollectionSetCategory(category: string): boolean {
   const normalized = category.trim().toLocaleLowerCase('en');

@@ -152,17 +152,23 @@ describe('AppShell bottom navigation', () => {
     const menu = screen.getByRole('dialog', { name: /more navigation/i });
     const links = within(menu).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/profile',
+      '/battle',
+      '/achievements',
+      '/leaderboard',
       '/catalog',
       '/guilds',
       '/friends',
       '/messages',
-      '/battle',
-      '/achievements',
-      '/leaderboard',
+      '/profile',
       '/settings',
       '/pro',
     ]);
+    // Destinations sit under short group headings; Market has nothing left
+    // once Trades and Auctions live in the tab bar, so it shows no heading.
+    for (const group of ['Play', 'Collection', 'Social', 'You']) {
+      expect(within(menu).getByText(group, { selector: 'p' })).toBeTruthy();
+    }
+    expect(within(menu).queryByText('Market', { selector: 'p' })).toBeNull();
   });
 
   it('fits the More destinations in one compact column with no sign-out action, scrolling the panel itself if it runs short on height', () => {

@@ -12,6 +12,7 @@
 
 import 'server-only';
 
+import { isTopicalCategory } from '@/lib/categories/popular';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
@@ -793,7 +794,7 @@ export async function getPublicInventory(
     ...new Set(
       tagRows
         .map((row) => row.card.primaryCategory)
-        .filter((entry): entry is string => entry !== null),
+        .filter((entry): entry is string => entry !== null && isTopicalCategory(entry)),
     ),
   ].sort((a, b) => a.localeCompare(b));
 

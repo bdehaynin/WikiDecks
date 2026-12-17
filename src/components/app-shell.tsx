@@ -22,7 +22,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
   Award,
@@ -59,20 +59,25 @@ import { SearchPalette, openSearchPalette } from './search-palette';
 import { SalesTermsConsentHost } from './sales-terms-consent-host';
 import { SeasonalDecorations } from './seasonal-decorations';
 
+/**
+ * Sidebar destinations, grouped so the list reads as a few short sections
+ * instead of one long column. Order inside each group is by how often a
+ * player goes there.
+ */
 const NAV_ITEMS = [
-  { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
-  { href: '/collection', label: 'Collection', icon: BookMarked },
-  { href: '/trades', label: 'Trades', icon: ArrowLeftRight },
-  { href: '/auctions', label: 'Auctions', icon: Store },
-  { href: '/profile', label: 'Profile', icon: UserRound },
-  { href: '/catalog', label: 'Catalog', icon: BookOpen },
-  { href: '/guilds', label: 'Guilds', icon: Users },
-  { href: '/friends', label: 'Friends', icon: UserPlus },
-  { href: '/messages', label: 'Messages', icon: MessageCircle },
-  { href: '/battle', label: 'Battle', icon: Swords },
-  { href: '/achievements', label: 'Achievements', icon: Award },
-  { href: '/leaderboard', label: 'Leaderboard', icon: Trophy },
-  { href: '/settings', label: 'Settings', icon: Settings },
+  { href: '/pack', label: 'Booster Packs', icon: PackageOpen, group: 'Play' },
+  { href: '/battle', label: 'Battle', icon: Swords, group: 'Play' },
+  { href: '/achievements', label: 'Achievements', icon: Award, group: 'Play' },
+  { href: '/leaderboard', label: 'Leaderboard', icon: Trophy, group: 'Play' },
+  { href: '/collection', label: 'Collection', icon: BookMarked, group: 'Collection' },
+  { href: '/catalog', label: 'Catalog', icon: BookOpen, group: 'Collection' },
+  { href: '/trades', label: 'Trades', icon: ArrowLeftRight, group: 'Market' },
+  { href: '/auctions', label: 'Auctions', icon: Store, group: 'Market' },
+  { href: '/guilds', label: 'Guilds', icon: Users, group: 'Social' },
+  { href: '/friends', label: 'Friends', icon: UserPlus, group: 'Social' },
+  { href: '/messages', label: 'Messages', icon: MessageCircle, group: 'Social' },
+  { href: '/profile', label: 'Profile', icon: UserRound, group: 'You' },
+  { href: '/settings', label: 'Settings', icon: Settings, group: 'You' },
 ] as const;
 
 /** Thumb-reach travel for mobile: four top destinations plus a More menu. */
@@ -385,44 +390,56 @@ function SidebarBody({
         {NAV_ITEMS.filter(
           (item) =>
             !mobileMore || !BOTTOM_NAV_ITEMS.some((bottomItem) => bottomItem.href === item.href),
-        ).map((item) => {
+        ).map((item, index, items) => {
           const Icon = item.icon;
           const isActive = pathname.startsWith(item.href);
+          const startsGroup = index === 0 || items[index - 1]?.group !== item.group;
 
           return (
-            <Link
-              key={`${item.href}-${item.label}`}
-              href={item.href}
-              onClick={onNavigate}
-              aria-current={isActive ? 'page' : undefined}
-              className={cn(
-                cn(
-                  'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
-                  mobileMore
-                    ? 'min-h-9 gap-2 px-2 py-1 text-xs'
-                    : 'min-h-11 gap-2.5 px-2.5 py-2 text-[13.5px]',
-                ),
-                isActive
-                  ? 'font-semibold text-[var(--accent-text)]'
-                  : 'font-medium text-[var(--text2)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]',
-              )}
-              style={
-                isActive
-                  ? {
-                      background: 'var(--nav-active-bg)',
-                      borderColor: 'var(--nav-active-border)',
-                      boxShadow: 'var(--nav-active-shadow)',
-                    }
-                  : undefined
-              }
-            >
-              <Icon
-                className={cn('shrink-0', mobileMore ? 'h-4 w-4' : 'h-[18px] w-[18px]')}
-                aria-hidden
-                strokeWidth={isActive ? 2 : 1.75}
-              />
-              {item.label}
-            </Link>
+            <Fragment key={`${item.href}-${item.label}`}>
+              {startsGroup ? (
+                <p
+                  className={cn(
+                    'px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
+                    mobileMore ? 'pb-0.5 pt-2 first:pt-0' : 'pb-0.5 pt-2.5 first:pt-0.5',
+                  )}
+                >
+                  {item.group}
+                </p>
+              ) : null}
+              <Link
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  cn(
+                    'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
+                    mobileMore
+                      ? 'min-h-9 gap-2 px-2 py-1 text-xs'
+                      : 'min-h-10 gap-2.5 px-2.5 py-1.5 text-[13.5px]',
+                  ),
+                  isActive
+                    ? 'font-semibold text-[var(--accent-text)]'
+                    : 'font-medium text-[var(--text2)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]',
+                )}
+                style={
+                  isActive
+                    ? {
+                        background: 'var(--nav-active-bg)',
+                        borderColor: 'var(--nav-active-border)',
+                        boxShadow: 'var(--nav-active-shadow)',
+                      }
+                    : undefined
+                }
+              >
+                <Icon
+                  className={cn('shrink-0', mobileMore ? 'h-4 w-4' : 'h-[18px] w-[18px]')}
+                  aria-hidden
+                  strokeWidth={isActive ? 2 : 1.75}
+                />
+                {item.label}
+              </Link>
+            </Fragment>
           );
         })}
       </nav>

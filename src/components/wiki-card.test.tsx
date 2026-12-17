@@ -21,7 +21,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
 
 import type { DisplayCard } from '@/lib/card-types';
 import { ARTWORK_BLUR_KEY } from '@/lib/settings';
-import { WikiCard } from './wiki-card';
+import { WikiCard, artworkMonogram } from './wiki-card';
 
 vi.mock('next/image', () => ({
   default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
@@ -309,12 +309,22 @@ describe('WikiCard artwork viewport', () => {
     expect(screen.queryByTestId('variant-full-art')).toBeNull();
   });
 
-  it('keeps the grey placeholder for standard printings without artwork', () => {
+  it('draws a typographic initial for standard printings without artwork', () => {
     render(<WikiCard card={testCard({ imageUrl: null })} />);
     expect(screen.queryByTestId('artwork-fallback-rarity')).toBeNull();
     expect(
       screen.getByRole('img', { name: /no artwork available for ada lovelace/i }),
     ).toBeTruthy();
+    expect(screen.getByTestId('artwork-monogram').textContent).toBe('A');
+  });
+
+  it('picks the monogram letter from the title', () => {
+    expect(artworkMonogram('The Beatles')).toBe('B');
+    expect(artworkMonogram('An Inconvenient Truth')).toBe('I');
+    expect(artworkMonogram('A')).toBe('A');
+    expect(artworkMonogram('2001: A Space Odyssey')).toBe('2');
+    expect(artworkMonogram('“Élan vital”')).toBe('É');
+    expect(artworkMonogram('...')).toBe('');
   });
 
   it('swaps a broken artwork image for the placeholder', () => {
