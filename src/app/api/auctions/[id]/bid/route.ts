@@ -13,10 +13,11 @@
  * engine, so the two URL shapes cannot drift apart.
  */
 
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { sendWebPush } from '@/lib/server/web-push';
+import { emailAuctionNotice, OUTBID_EMAIL } from '@/lib/server/email-notices';
 import { buyoutAuction, placeBid } from '@/lib/auctions/engine';
 
 export const runtime = 'nodejs';
@@ -166,13 +167,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           },
         );
       case 'ok':
-        if (result.outbidBidderId)
+        if (result.outbidBidderId) {
           await sendWebPush(result.outbidBidderId, {
             title: 'You were outbid',
             body: 'Your WikiCoins have been refunded. Open the marketplace to bid again.',
             url: '/auctions',
             tag: `outbid:${result.auctionId}:${result.amount}`,
           });
+          const outbidId = result.outbidBidderId;
+          const auctionId = result.auctionId;
+          // After the response: the email must never slow down or fail a bid.
+          after(() => emailAuctionNotice(outbidId, 'OUTBID', auctionId, OUTBID_EMAIL));
+        }
         return NextResponse.json(
           {
             auctionId: result.auctionId,

@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
+import {
+  isDeliverableAddress,
+  renderNoticeEmail,
+  unsubscribeToken,
+  verifyUnsubscribeToken,
+  wantsEmail,
+  OUTBID_EMAIL,
+  type NoticeRecipient,
+} from './email-notices';
+import { streakBreaksTonight } from './reminders';
+
+const player: NoticeRecipient = {
+  id: 'cmplayer123',
+  email: 'reader@example.com',
+  username: 'reader',
+  isBot: false,
+  isHouse: false,
+  lastSeenAt: null,
+  emailOutbid: true,
+  emailSold: true,
+  emailStreak: false,
+  emailFreePack: false,
+};
+
+beforeEach(() => {
+  vi.stubEnv('NEXTAUTH_SECRET', 'test-secret');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('unsubscribe tokens', () => {
+  it('round-trips the player id', () => {
+    const token = unsubscribeToken('cmplayer123');
+    expect(token).toBeTruthy();
+    expect(verifyUnsubscribeToken(token)).toBe('cmplayer123');
+  });
+
+  it('rejects a token for another player, a forged one or garbage', () => {
+    const token = unsubscribeToken('cmplayer123')!;
+    const signature = token.split('.')[1];
+    expect(verifyUnsubscribeToken(`cmother456.${signature}`)).toBeNull();
+    expect(verifyUnsubscribeToken('cmplayer123.forged')).toBeNull();
+    expect(verifyUnsubscribeToken('nope')).toBeNull();
+    expect(verifyUnsubscribeToken(42)).toBeNull();
+  });
+
+  it('stops verifying when the secret changes', () => {
+    const token = unsubscribeToken('cmplayer123');
+    vi.stubEnv('NEXTAUTH_SECRET', 'rotated');
+    expect(verifyUnsubscribeToken(token)).toBeNull();
+  });
+});
+
+describe('who gets email', () => {
+  it('follows the switch for each kind', () => {
+    expect(wantsEmail(player, 'OUTBID')).toBe(true);
+    expect(wantsEmail(player, 'STREAK')).toBe(false);
+    expect(wantsEmail({ ...player, emailStreak: true }, 'STREAK')).toBe(true);
+    expect(wantsEmail({ ...player, emailOutbid: false }, 'OUTBID')).toBe(false);
+  });
+
+  it('never emails bots, house accounts or reserved addresses', () => {
+    expect(wantsEmail({ ...player, isBot: true }, 'OUTBID')).toBe(false);
+    expect(wantsEmail({ ...player, isHouse: true }, 'OUTBID')).toBe(false);
+    expect(wantsEmail({ ...player, email: 'bot@players.wiki-decks.invalid' }, 'OUTBID')).toBe(
+      false,
+    );
+    expect(isDeliverableAddress('someone@gmail.com')).toBe(true);
+    expect(isDeliverableAddress('not-an-email')).toBe(false);
+  });
+});
+
+describe('renderNoticeEmail', () => {
+  it('carries one-click unsubscribe headers and a footer link', () => {
+    const email = renderNoticeEmail(player, 'OUTBID', OUTBID_EMAIL, 'https://wiki-decks.com');
+    expect(email.headers['List-Unsubscribe']).toMatch(
+      /^<https:\/\/wiki-decks\.com\/api\/email\/unsubscribe\?t=.+&k=OUTBID>$/,
+    );
+    expect(email.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+    expect(email.text).toContain('https://wiki-decks.com/unsubscribe?t=');
+    expect(email.text).toContain('https://wiki-decks.com/auctions');
+    expect(email.html).toContain('Unsubscribe');
+  });
+
+  it('escapes HTML from the player name', () => {
+    const email = renderNoticeEmail(
+      { ...player, username: '<b>x</b>' },
+      'SOLD',
+      OUTBID_EMAIL,
+      'https://wiki-decks.com',
+    );
+    expect(email.html).not.toContain('<b>x</b>');
+  });
+});
+
+describe('streakBreaksTonight', () => {
+  const evening = new Date('2026-12-17T20:00:00Z');
+  const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+
+  it('is true when yesterday was the last check-in and the grace day is spent', () => {
+    expect(
+      streakBreaksTonight(
+        { streak: 4, best: 4, lastClaimDate: day('2026-12-16'), graceUsed: true },
+        evening,
+      ),
+    ).toBe(true);
+  });
+
+  it('is true on the grace day itself', () => {
+    expect(
+      streakBreaksTonight(
+        { streak: 4, best: 4, lastClaimDate: day('2026-12-15'), graceUsed: false },
+        evening,
+      ),
+    ).toBe(true);
+  });
+
+  it('is false when the grace day would still save it, after a check-in today, or for a 1-day streak', () => {
+    expect(
+      streakBreaksTonight(
+        { streak: 4, best: 4, lastClaimDate: day('2026-12-16'), graceUsed: false },
+        evening,
+      ),
+    ).toBe(false);
+    expect(
+      streakBreaksTonight(
+        { streak: 4, best: 4, lastClaimDate: day('2026-12-17'), graceUsed: true },
+        evening,
+      ),
+    ).toBe(false);
+    expect(
+      streakBreaksTonight(
+        { streak: 1, best: 1, lastClaimDate: day('2026-12-16'), graceUsed: true },
+        evening,
+      ),
+    ).toBe(false);
+  });
+});

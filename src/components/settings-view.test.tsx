@@ -27,6 +27,7 @@ vi.mock('@/components/settings-account-controls', () => ({
   ContentPreferences: () => null,
   UsernameEditor: () => null,
   NotificationSettings: () => null,
+  EmailSettings: () => null,
   PrivacySettings: () => null,
   AppearanceSwitch: () => null,
   SeasonalThemeSwitch: () => null,

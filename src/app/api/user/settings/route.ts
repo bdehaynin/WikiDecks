@@ -3,7 +3,8 @@
  * ---------------------------------------------------------------------------
  * `GET /api/user/settings` - the caller's account-backed preferences.
  * `POST /api/user/settings` - store them (`{ blurArtwork?, soundEnabled?,
- *   allowStrangerMessages?, allowStrangerChallenges? }`, all booleans).
+ *   allowStrangerMessages?, allowStrangerChallenges?, emailOutbid?,
+ *   emailSold?, emailStreak?, emailFreePack? }`, all booleans).
  *
  * Account preferences follow players across devices, while device-local
  * `localStorage` mirrors stay as the signed-out fallback and instant first
@@ -15,6 +16,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { parseBlockedWords } from '@/lib/content-preferences';
+import { EMAIL_PREFERENCE_LIST } from '@/lib/email-preferences';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,6 +27,10 @@ const SETTINGS_SELECT = {
   soundEnabled: true,
   allowStrangerMessages: true,
   allowStrangerChallenges: true,
+  emailOutbid: true,
+  emailSold: true,
+  emailStreak: true,
+  emailFreePack: true,
 } as const;
 
 /** Boolean settings a player can change here, beyond the blocked-word list. */
@@ -33,6 +39,7 @@ const BOOLEAN_KEYS = [
   'soundEnabled',
   'allowStrangerMessages',
   'allowStrangerChallenges',
+  ...EMAIL_PREFERENCE_LIST,
 ] as const;
 
 function fail(message: string, status: number) {
@@ -58,6 +65,10 @@ export async function GET() {
         soundEnabled: user.soundEnabled,
         allowStrangerMessages: user.allowStrangerMessages,
         allowStrangerChallenges: user.allowStrangerChallenges,
+        emailOutbid: user.emailOutbid,
+        emailSold: user.emailSold,
+        emailStreak: user.emailStreak,
+        emailFreePack: user.emailFreePack,
       },
     });
   } catch (error) {
@@ -110,6 +121,10 @@ export async function POST(request: Request) {
         soundEnabled: user.soundEnabled,
         allowStrangerMessages: user.allowStrangerMessages,
         allowStrangerChallenges: user.allowStrangerChallenges,
+        emailOutbid: user.emailOutbid,
+        emailSold: user.emailSold,
+        emailStreak: user.emailStreak,
+        emailFreePack: user.emailFreePack,
       },
     });
   } catch (error) {

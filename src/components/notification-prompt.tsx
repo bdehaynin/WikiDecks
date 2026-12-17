@@ -3,34 +3,83 @@
 /**
  * components/notification-prompt.tsx
  * ---------------------------------------------------------------------------
- * Post-install notifications sheet: once WikiDecks runs from the home screen
- * (standalone display) on a phone, a signed-in player who has not decided
- * about notifications yet gets one bottom sheet offering to enable them.
+ * The one-time "Never miss a thing" sheet. It offers push notifications on
+ * this device and, for players who have not turned them on, the streak and
+ * free-pack reminder emails.
  *
- * It is the follow-up to `MobileInstallBanner` (which only shows in the
- * browser), so the two never appear together. iOS only allows web push for
- * installed apps, which is why the prompt waits for the install. The
- * permission request runs directly inside the button tap (browsers require a
- * gesture). "No thanks" (or the close button) is remembered for good, so a
- * player who does not want notifications is never asked again (Settings
- * still has the switch); a granted or blocked permission, an
- * unsupported browser or an unconfigured deployment never shows the sheet.
+ * It appears at one of two moments, never on a cold page load:
+ * - Right after the player finishes a pack (`PACK_FINISHED_EVENT`), on any
+ *   device: for a new player that is their first pack, the moment the game
+ *   has just paid off.
+ * - Once WikiDecks runs from the home screen on a phone (standalone
+ *   display). iOS only allows web push for installed apps, so this is the
+ *   follow-up to `MobileInstallBanner`.
+ *
+ * The permission request runs directly inside the button tap (browsers
+ * require a gesture). "No thanks", the close button or any answer is
+ * remembered for good on this device (Settings keeps every switch). The
+ * sheet stays hidden when there is nothing to offer: push already decided,
+ * unsupported or unconfigured, and reminder emails already on.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Bell, X } from 'lucide-react';
 
-import { declineNotifyPrompt, hasDeclinedNotifyPrompt, isStandaloneDisplay } from '@/lib/pwa';
+import { getUserSettings, setUserSettings } from '@/lib/api-client';
+import {
+  declineNotifyPrompt,
+  hasDeclinedNotifyPrompt,
+  isStandaloneDisplay,
+  PACK_FINISHED_EVENT,
+} from '@/lib/pwa';
 import { getMobileOs, isCapacitorNative } from '@/lib/platform';
 import { enableWebPush, getWebPushState, supportsWebPush } from '@/lib/web-push';
 
+interface Offer {
+  push: boolean;
+  email: boolean;
+}
+
+async function pushOffered(): Promise<boolean> {
+  if (!supportsWebPush() || Notification.permission !== 'default') return false;
+  try {
+    return (await getWebPushState()) === 'disabled';
+  } catch {
+    return false;
+  }
+}
+
+async function emailOffered(): Promise<boolean> {
+  try {
+    const { settings } = await getUserSettings();
+    return settings.emailStreak !== true && settings.emailFreePack !== true;
+  } catch {
+    return false;
+  }
+}
+
 export function NotificationPrompt() {
   const { status } = useSession();
-  const [visible, setVisible] = useState(false);
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [emailChecked, setEmailChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const checking = useRef(false);
 
+  const check = useCallback(async (afterPack: boolean) => {
+    if (checking.current || hasDeclinedNotifyPrompt()) return;
+    checking.current = true;
+    try {
+      const [push, email] = await Promise.all([pushOffered(), emailOffered()]);
+      // The installed-app moment is about push; email alone waits for a pack.
+      if (push || (afterPack && email)) setOffer({ push, email });
+    } finally {
+      checking.current = false;
+    }
+  }, []);
+
+  // Installed app on a phone: offer once, shortly after it opens.
   useEffect(() => {
     if (status !== 'authenticated') return;
     if (isCapacitorNative() || !isStandaloneDisplay()) return;
@@ -39,31 +88,42 @@ export function NotificationPrompt() {
     }
     if (!supportsWebPush() || Notification.permission !== 'default') return;
     if (hasDeclinedNotifyPrompt()) return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void getWebPushState()
-        .then((state) => {
-          if (!cancelled && state === 'disabled') setVisible(true);
-        })
-        .catch(() => {});
-    }, 1500);
+    const timer = window.setTimeout(() => void check(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [status, check]);
+
+  // Any device: offer after the player finishes a pack.
+  useEffect(() => {
+    if (status !== 'authenticated' || isCapacitorNative()) return;
+    let timer: number | undefined;
+    const onPackFinished = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void check(true), 1200);
+    };
+    window.addEventListener(PACK_FINISHED_EVENT, onPackFinished);
     return () => {
-      cancelled = true;
+      window.removeEventListener(PACK_FINISHED_EVENT, onPackFinished);
       window.clearTimeout(timer);
     };
-  }, [status]);
+  }, [status, check]);
 
   const dismiss = useCallback(() => {
     declineNotifyPrompt();
-    setVisible(false);
+    setOffer(null);
   }, []);
 
-  async function enable() {
+  async function accept() {
+    if (!offer) return;
     setBusy(true);
     setError(null);
+    // Push first: the permission request must start inside the tap.
+    const pushing = offer.push ? enableWebPush() : Promise.resolve();
+    const wantsEmail = offer.email && (emailChecked || !offer.push);
     try {
-      await enableWebPush();
-      setVisible(false);
+      await pushing;
+      if (wantsEmail) await setUserSettings({ emailStreak: true, emailFreePack: true });
+      declineNotifyPrompt();
+      setOffer(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not enable notifications.');
     } finally {
@@ -71,18 +131,18 @@ export function NotificationPrompt() {
     }
   }
 
-  if (!visible) return null;
+  if (!offer) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-sm xl:hidden"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4"
       role="presentation"
     >
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Turn on notifications"
-        className="w-full rounded-t-2xl bg-zinc-950 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-white/10"
+        aria-label={offer.push ? 'Turn on notifications' : 'Email reminders'}
+        className="w-full rounded-t-2xl bg-zinc-950 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-white/10 sm:max-w-md sm:rounded-2xl sm:pb-5"
       >
         <div className="flex items-start gap-3">
           <span
@@ -107,9 +167,26 @@ export function NotificationPrompt() {
           </button>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-slate-400">
-          Get notified when someone offers you a trade, outbids you on an auction, or a friend
-          challenges you.
+          {offer.push
+            ? 'Get notified when someone outbids you, buys your card or challenges you, and when your free packs are ready.'
+            : 'Get an email when your daily streak is about to break, or when free packs are waiting after a day away.'}
         </p>
+        {offer.push && offer.email ? (
+          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm text-ink-body ring-1 ring-inset ring-white/10">
+            <input
+              type="checkbox"
+              checked={emailChecked}
+              onChange={(event) => setEmailChecked(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-emerald-400"
+            />
+            <span>
+              Also email me reminders
+              <span className="mt-0.5 block text-xs text-slate-400">
+                When my streak is about to break or free packs are waiting. Unsubscribe anytime.
+              </span>
+            </span>
+          </label>
+        ) : null}
         {error ? (
           <p role="alert" className="mt-2 text-sm text-rose-400">
             {error}
@@ -117,12 +194,12 @@ export function NotificationPrompt() {
         ) : null}
         <button
           type="button"
-          onClick={() => void enable()}
+          onClick={() => void accept()}
           disabled={busy}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-60"
         >
           <Bell className="h-4 w-4" aria-hidden />
-          Turn on notifications
+          {offer.push ? 'Turn on notifications' : 'Email me reminders'}
         </button>
         <button
           type="button"

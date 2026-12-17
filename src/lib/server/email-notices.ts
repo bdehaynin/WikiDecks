@@ -1,0 +1,283 @@
+/**
+ * lib/server/email-notices.ts
+ * ---------------------------------------------------------------------------
+ * Notification emails: "you were outbid", "your card sold" and the two
+ * reminders sent by `lib/server/reminders.ts`.
+ *
+ * Rules every email follows:
+ * - Only to a human player whose switch for that kind is on (see
+ *   `lib/email-preferences.ts`). Bots and house accounts never get mail, and
+ *   neither does a reserved `.invalid` address.
+ * - Each one is recorded in `email_notices` under a unique (player, kind,
+ *   subject) key before it goes out, so a retried request or cron tick never
+ *   sends it twice. A failed send releases the key so a later tick can retry.
+ * - Each one carries a one-click unsubscribe link (RFC 8058 headers plus a
+ *   footer link to `/unsubscribe`) that works without signing in.
+ * - Auction emails are capped per player per day, and the outbid email waits
+ *   until the player is away (the bell and push cover them while online).
+ */
+
+import 'server-only';
+
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+import {
+  EMAIL_PREFERENCE_KEYS,
+  EMAIL_PREFERENCE_LABELS,
+  type EmailNoticeKind,
+} from '@/lib/email-preferences';
+import { prisma } from '@/lib/prisma';
+import { getAppUrl } from '@/lib/stripe';
+import { sendEmail } from '@/lib/server/email';
+
+/** A player counts as away this long after their last heartbeat. */
+export const AWAY_AFTER_MS = 10 * 60 * 1000;
+
+/** At most this many auction emails per player per rolling day. */
+export const AUCTION_EMAILS_PER_DAY = 6;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface NoticeContent {
+  subject: string;
+  heading: string;
+  body: string;
+  cta: string;
+  /** App path the button opens, e.g. `/auctions`. */
+  path: string;
+}
+
+export interface NoticeRecipient {
+  id: string;
+  email: string;
+  username: string;
+  isBot: boolean;
+  isHouse: boolean;
+  lastSeenAt: Date | null;
+  emailOutbid: boolean;
+  emailSold: boolean;
+  emailStreak: boolean;
+  emailFreePack: boolean;
+}
+
+export const NOTICE_RECIPIENT_SELECT = {
+  id: true,
+  email: true,
+  username: true,
+  isBot: true,
+  isHouse: true,
+  lastSeenAt: true,
+  emailOutbid: true,
+  emailSold: true,
+  emailStreak: true,
+  emailFreePack: true,
+} as const;
+
+export const OUTBID_EMAIL: NoticeContent = {
+  subject: 'You were outbid on WikiDecks',
+  heading: 'Someone outbid you',
+  body: 'Another player placed a higher bid on a card you wanted. Your WikiCoins are back in your balance, so you can bid again before the auction ends.',
+  cta: 'Bid again',
+  path: '/auctions',
+};
+
+export function soldEmail(price: number): NoticeContent {
+  return {
+    subject: 'Your card sold on WikiDecks',
+    heading: 'Your auction sold',
+    body: `One of your cards found a buyer. ${price.toLocaleString('en-US')} WikiCoins were added to your balance.`,
+    cta: 'See the marketplace',
+    path: '/auctions',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Unsubscribe tokens
+// ---------------------------------------------------------------------------
+
+function unsubscribeSecret(): string | null {
+  const secret = process.env.NEXTAUTH_SECRET;
+  return secret && secret.length > 0 ? secret : null;
+}
+
+function sign(userId: string, secret: string): string {
+  return createHmac('sha256', secret).update(`email-unsubscribe:${userId}`).digest('base64url');
+}
+
+/** A token that lets its holder change this player's email switches. */
+export function unsubscribeToken(userId: string): string | null {
+  const secret = unsubscribeSecret();
+  return secret ? `${userId}.${sign(userId, secret)}` : null;
+}
+
+/** The player id a token was issued for, or null when it does not verify. */
+export function verifyUnsubscribeToken(token: unknown): string | null {
+  if (typeof token !== 'string' || token.length > 200) return null;
+  const secret = unsubscribeSecret();
+  if (!secret) return null;
+  const dot = token.lastIndexOf('.');
+  if (dot <= 0) return null;
+  const userId = token.slice(0, dot);
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(userId)) return null;
+  const given = Buffer.from(token.slice(dot + 1));
+  const expected = Buffer.from(sign(userId, secret));
+  return given.length === expected.length && timingSafeEqual(given, expected) ? userId : null;
+}
+
+// ---------------------------------------------------------------------------
+// Delivery
+// ---------------------------------------------------------------------------
+
+/** True for an address mail can actually reach (bots use `.invalid`). */
+export function isDeliverableAddress(email: string): boolean {
+  return (
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !/\.(invalid|test|example|localhost)$/i.test(email)
+  );
+}
+
+/** Whether this player wants (and can receive) emails of this kind. */
+export function wantsEmail(user: NoticeRecipient, kind: EmailNoticeKind): boolean {
+  return (
+    !user.isBot &&
+    !user.isHouse &&
+    user[EMAIL_PREFERENCE_KEYS[kind]] === true &&
+    isDeliverableAddress(user.email)
+  );
+}
+
+/** Record a notice; false when it was already recorded (sent before). */
+export async function claimNotice(
+  userId: string,
+  kind: EmailNoticeKind,
+  refId: string,
+): Promise<boolean> {
+  try {
+    await prisma.emailNotice.create({ data: { userId, kind, refId } });
+    return true;
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** Forget a notice whose delivery failed, so a later attempt may retry it. */
+export async function releaseNotice(
+  userId: string,
+  kind: EmailNoticeKind,
+  refId: string,
+): Promise<void> {
+  await prisma.emailNotice.deleteMany({ where: { userId, kind, refId } });
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Builds the email; exported for tests. */
+export function renderNoticeEmail(
+  user: Pick<NoticeRecipient, 'id' | 'username'>,
+  kind: EmailNoticeKind,
+  content: NoticeContent,
+  appUrl: string,
+) {
+  const token = unsubscribeToken(user.id);
+  const query = token ? `t=${encodeURIComponent(token)}&k=${kind}` : '';
+  const unsubscribePage = token ? `${appUrl}/unsubscribe?${query}` : `${appUrl}/settings`;
+  const oneClick = token ? `${appUrl}/api/email/unsubscribe?${query}` : null;
+  const link = `${appUrl}${content.path}`;
+  const settings = `${appUrl}/settings`;
+  const label = EMAIL_PREFERENCE_LABELS[EMAIL_PREFERENCE_KEYS[kind]].label;
+  const why = `You get this email because "${label}" emails are on for your WikiDecks account (${user.username}).`;
+
+  const text = [
+    content.heading,
+    '',
+    content.body,
+    '',
+    `${content.cta}: ${link}`,
+    '',
+    '--',
+    why,
+    `Unsubscribe: ${unsubscribePage}`,
+    `All email settings: ${settings}`,
+  ].join('\n');
+
+  const html = `<!doctype html><html><body style="margin:0;background:#0f172a;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e2e8f0">
+<div style="max-width:480px;margin:0 auto;padding:32px 24px">
+<p style="font-size:18px;font-weight:700;margin:0 0 24px">WikiDecks</p>
+<h1 style="font-size:20px;margin:0 0 12px">${escapeHtml(content.heading)}</h1>
+<p style="font-size:14px;line-height:1.6;margin:0 0 24px">${escapeHtml(content.body)}</p>
+<p style="margin:0 0 32px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;font-size:14px">${escapeHtml(content.cta)}</a></p>
+<p style="font-size:12px;line-height:1.6;color:#94a3b8;margin:0">${escapeHtml(why)}<br><a href="${escapeHtml(unsubscribePage)}" style="color:#94a3b8">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#94a3b8">Email settings</a></p>
+</div></body></html>`;
+
+  const headers: Record<string, string> = oneClick
+    ? {
+        'List-Unsubscribe': `<${oneClick}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      }
+    : {};
+  return { subject: content.subject, text, html, headers };
+}
+
+/** Send one notice email. Does not record it: see `claimNotice`. */
+export async function sendNoticeEmail(
+  user: NoticeRecipient,
+  kind: EmailNoticeKind,
+  content: NoticeContent,
+): Promise<boolean> {
+  if (!wantsEmail(user, kind)) return false;
+  const email = renderNoticeEmail(user, kind, content, getAppUrl());
+  const result = await sendEmail({ to: user.email, ...email });
+  return result.sent;
+}
+
+/**
+ * The outbid and sold emails, called after the auction change committed.
+ * Never throws: an email problem must not undo or fail a bid or a sale.
+ */
+export async function emailAuctionNotice(
+  userId: string,
+  kind: 'OUTBID' | 'SOLD',
+  auctionId: string,
+  content: NoticeContent,
+  now: Date = new Date(),
+): Promise<void> {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: NOTICE_RECIPIENT_SELECT,
+    });
+    if (!user || !wantsEmail(user, kind)) return;
+    if (
+      kind === 'OUTBID' &&
+      user.lastSeenAt &&
+      now.getTime() - user.lastSeenAt.getTime() < AWAY_AFTER_MS
+    ) {
+      return;
+    }
+    const recent = await prisma.emailNotice.count({
+      where: {
+        userId,
+        kind: { in: ['OUTBID', 'SOLD'] },
+        createdAt: { gt: new Date(now.getTime() - DAY_MS) },
+      },
+    });
+    if (recent >= AUCTION_EMAILS_PER_DAY) return;
+    if (!(await claimNotice(userId, kind, auctionId))) return;
+    if (!(await sendNoticeEmail(user, kind, content))) {
+      await releaseNotice(userId, kind, auctionId);
+    }
+  } catch (error) {
+    console.error(
+      `[email-notices] ${kind} email failed:`,
+      error instanceof Error ? error.message : 'unknown',
+    );
+  }
+}

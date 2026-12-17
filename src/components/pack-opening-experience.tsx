@@ -52,6 +52,7 @@ import {
   stopBackgroundMusic,
   whenPackRipSoundsReady,
 } from '@/lib/audio';
+import { PACK_FINISHED_EVENT } from '@/lib/pwa';
 import { cn } from '@/lib/cn';
 import { countNewCards } from '@/lib/discoveries';
 import { useSoundEnabled } from '@/lib/settings';
@@ -340,6 +341,7 @@ export function PackOpeningExperience({
     if (completed.current) return;
     completed.current = true;
     finishPendingPackOpening(userId, opening.seed);
+    window.dispatchEvent(new Event(PACK_FINISHED_EVENT));
     onComplete();
   }
 

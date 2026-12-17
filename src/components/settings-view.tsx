@@ -46,6 +46,7 @@ import { detachWebPushBeforeSignOut } from '@/lib/web-push';
 import {
   UsernameEditor,
   ContentPreferences,
+  EmailSettings,
   NotificationSettings,
   PrivacySettings,
   AppearanceSwitch,
@@ -382,6 +383,7 @@ export function SettingsView() {
       </section>
 
       <NotificationSettings />
+      <EmailSettings />
       <PrivacySettings />
       <ContentPreferences />
 

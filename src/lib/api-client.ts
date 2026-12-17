@@ -2632,6 +2632,11 @@ export interface UserSettings {
   allowStrangerMessages?: boolean;
   /** Non-friends can send 1v1 battle challenges. */
   allowStrangerChallenges?: boolean;
+  /** Notification email switches (see `lib/email-preferences.ts`). */
+  emailOutbid?: boolean;
+  emailSold?: boolean;
+  emailStreak?: boolean;
+  emailFreePack?: boolean;
 }
 
 /** Account-backed preferences (sound and content controls follow login). */
@@ -2646,6 +2651,10 @@ export function setUserSettings(input: {
   soundEnabled?: boolean;
   allowStrangerMessages?: boolean;
   allowStrangerChallenges?: boolean;
+  emailOutbid?: boolean;
+  emailSold?: boolean;
+  emailStreak?: boolean;
+  emailFreePack?: boolean;
 }): Promise<{
   settings: UserSettings;
 }> {

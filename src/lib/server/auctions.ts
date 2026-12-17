@@ -14,6 +14,7 @@ import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { after } from 'next/server';
 
 import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
+import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
 import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
@@ -529,7 +530,7 @@ export async function settleDueAuctions(
     }
     if (result) {
       settled.push(result);
-      if (result.outcome === 'sold' && pushPublicKey()) {
+      if (result.outcome === 'sold') {
         const listing = await prisma.auction.findUnique({
           where: { id },
           select: {
@@ -538,13 +539,15 @@ export async function settleDueAuctions(
             highestBidder: { select: { isBot: true } },
           },
         });
-        if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true)
+        if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true) {
           await sendWebPush(listing.sellerId, {
             title: 'Your card sold',
             body: `${result.price} WikiCoins were added to your balance.`,
             url: '/auctions',
             tag: `sold:${id}`,
           });
+          await emailAuctionNotice(listing.sellerId, 'SOLD', id, soldEmail(result.price ?? 0));
+        }
         if (result.winnerId && listing?.highestBidder?.isBot !== true)
           await sendWebPush(result.winnerId, {
             title: 'Auction won',

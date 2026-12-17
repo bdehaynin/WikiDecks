@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { NOTIFY_DECLINED_KEY } from '@/lib/pwa';
+import { NOTIFY_DECLINED_KEY, PACK_FINISHED_EVENT } from '@/lib/pwa';
 import { NotificationPrompt } from './notification-prompt';
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   permission: 'default',
   state: 'disabled',
   enableWebPush: vi.fn(),
+  settings: { emailStreak: false, emailFreePack: false } as Record<string, boolean>,
+  setUserSettings: vi.fn(),
 }));
 
 vi.mock('next-auth/react', () => ({ useSession: () => ({ status: mocks.status }) }));
@@ -26,6 +28,19 @@ vi.mock('@/lib/web-push', () => ({
   getWebPushState: () => Promise.resolve(mocks.state),
   enableWebPush: mocks.enableWebPush,
 }));
+
+vi.mock('@/lib/api-client', () => ({
+  getUserSettings: () => Promise.resolve({ settings: mocks.settings }),
+  setUserSettings: mocks.setUserSettings,
+}));
+
+async function finishPack() {
+  render(<NotificationPrompt />);
+  await act(async () => {
+    window.dispatchEvent(new Event(PACK_FINISHED_EVENT));
+    await vi.advanceTimersByTimeAsync(1300);
+  });
+}
 
 async function showSheet() {
   render(<NotificationPrompt />);
@@ -44,7 +59,9 @@ beforeEach(() => {
     supported: true,
     permission: 'default',
     state: 'disabled',
+    settings: { emailStreak: false, emailFreePack: false },
   });
+  mocks.setUserSettings.mockReset().mockResolvedValue({ settings: {} });
   mocks.enableWebPush.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal('Notification', {
     get permission() {
@@ -111,5 +128,72 @@ describe('NotificationPrompt', () => {
     });
     expect(screen.getByRole('alert').textContent).toContain('blocked');
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+  describe('after a pack', () => {
+    it('offers push and opt-in reminder emails on desktop, outside the installed app', async () => {
+      Object.assign(mocks, { standalone: false, os: null });
+      await finishPack();
+      expect(screen.getByRole('dialog', { name: /turn on notifications/i })).toBeTruthy();
+      const checkbox = screen.getByRole('checkbox', { name: /email me reminders/i });
+      expect((checkbox as HTMLInputElement).checked).toBe(false);
+    });
+
+    it('does not appear on page load, only once a pack is finished', async () => {
+      Object.assign(mocks, { standalone: false, os: null });
+      await showSheet();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('turns on reminder emails only when the box is ticked', async () => {
+      Object.assign(mocks, { standalone: false, os: null });
+      await finishPack();
+      fireEvent.click(screen.getByRole('checkbox', { name: /email me reminders/i }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /turn on notifications/i }));
+      });
+      expect(mocks.enableWebPush).toHaveBeenCalledOnce();
+      expect(mocks.setUserSettings).toHaveBeenCalledWith({
+        emailStreak: true,
+        emailFreePack: true,
+      });
+      expect(window.localStorage.getItem(NOTIFY_DECLINED_KEY)).toBe('1');
+    });
+
+    it('leaves emails off when the box is not ticked', async () => {
+      Object.assign(mocks, { standalone: false, os: null });
+      await finishPack();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /turn on notifications/i }));
+      });
+      expect(mocks.setUserSettings).not.toHaveBeenCalled();
+    });
+
+    it('offers only the emails where push is unavailable', async () => {
+      Object.assign(mocks, { standalone: false, supported: false });
+      await finishPack();
+      expect(screen.getByRole('dialog', { name: /email reminders/i })).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /email me reminders/i }));
+      });
+      expect(mocks.enableWebPush).not.toHaveBeenCalled();
+      expect(mocks.setUserSettings).toHaveBeenCalledWith({
+        emailStreak: true,
+        emailFreePack: true,
+      });
+    });
+
+    it('stays hidden when there is nothing left to offer, or after No thanks', async () => {
+      Object.assign(mocks, {
+        permission: 'granted',
+        settings: { emailStreak: true, emailFreePack: false },
+      });
+      await finishPack();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      cleanup();
+      Object.assign(mocks, { permission: 'default' });
+      window.localStorage.setItem(NOTIFY_DECLINED_KEY, '1');
+      await finishPack();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 });

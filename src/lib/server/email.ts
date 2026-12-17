@@ -23,6 +23,8 @@ export interface OutgoingEmail {
   subject: string;
   text: string;
   html: string;
+  /** Extra headers, such as `List-Unsubscribe` on notification emails. */
+  headers?: Record<string, string>;
 }
 
 export interface SendResult {
@@ -67,6 +69,7 @@ export async function sendEmail(message: OutgoingEmail): Promise<SendResult> {
         subject: message.subject,
         text: message.text,
         html: message.html,
+        ...(message.headers ? { headers: message.headers } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });

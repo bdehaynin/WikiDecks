@@ -76,6 +76,10 @@ describe('POST /api/user/settings', () => {
         soundEnabled: true,
         allowStrangerMessages: true,
         allowStrangerChallenges: true,
+        emailOutbid: true,
+        emailSold: true,
+        emailStreak: true,
+        emailFreePack: true,
       },
     });
   });
@@ -97,6 +101,10 @@ describe('POST /api/user/settings', () => {
         soundEnabled: true,
         allowStrangerMessages: true,
         allowStrangerChallenges: true,
+        emailOutbid: true,
+        emailSold: true,
+        emailStreak: true,
+        emailFreePack: true,
       },
     });
   });
