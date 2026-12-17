@@ -68,7 +68,7 @@ describe('daily streak', () => {
     expect(last).toMatchObject({ day: 6 });
     expect(last.next.graceUsed).toBe(true);
     const seventh = claimOn(last.next, '2026-12-08');
-    expect(seventh).toMatchObject({ day: 7, reward: 120 });
+    expect(seventh).toMatchObject({ day: 7, reward: 50 });
     expect(seventh.next.graceUsed).toBe(false);
     expect(claimOn(seventh.next, '2026-12-09')).toMatchObject({ day: 1, reward: 10 });
     expect(streakDay(8)).toBe(1);

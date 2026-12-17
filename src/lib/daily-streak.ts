@@ -6,14 +6,14 @@
  * Days are UTC days, like the duel allowance. A check-in on the day after
  * the last one grows the streak. Missing a single day is forgiven once per
  * week of streak (the "grace day"); missing more starts over at day 1.
- * Rewards are small on purpose and climb across the week, with day 7 worth
- * about one rotating themed pack, then the week starts again at day 1.
+ * Rewards are small on purpose and climb across the week, with day 7
+ * the biggest one, then the week starts again at day 1.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Coins for days 1 to 7 of a streak week. Day 7 is about one themed pack. */
-export const DAILY_STREAK_REWARDS = [10, 10, 15, 15, 20, 25, 120] as const;
+/** Coins for days 1 to 7 of a streak week. Day 7 is the biggest reward (set by the owner). */
+export const DAILY_STREAK_REWARDS = [10, 10, 15, 15, 20, 25, 50] as const;
 
 /** Extra coins when the player already owns the card of the day. */
 export const DAILY_OWNED_CARD_BONUS = 15;
