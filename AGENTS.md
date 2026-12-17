@@ -1,6 +1,78 @@
-# WikiDecks repository instructions
+# WikiDecks: instructions for coding agents
 
-## Required baseline and deployment checks
+Read this whole file before you change anything. Every session starts from it,
+so a rule written here is a rule for every later change. Keep it short and
+true: if the code and this file disagree, check with the owner, then fix
+whichever is wrong.
+
+## The product
+
+WikiDecks (wiki-decks.com) is a collectible card game made from English
+Wikipedia articles. Rarity, ATK and DEF come from live Wikimedia metrics
+(`src/lib/scoring.ts`). Players open boosters, trade, run auctions, battle and
+join guilds. README.md has the architecture, data model and API routes.
+
+## Stack
+
+- Next.js 15 (App Router), React 19, TypeScript, Tailwind 3.
+- Prisma 7 on PostgreSQL. Production is Neon: the app uses the pooled
+  `DATABASE_URL`, migrations use `DATABASE_URL_UNPOOLED`.
+- NextAuth 4 (email and Google), Stripe (coins and PRO), Resend (account
+  emails), Cloudflare Turnstile, Web Push, Anthropic API (trivia generation).
+- Vercel hosts the site. Crons are in `vercel.json`. The build command is
+  `npm run db:deploy && npm run build`, so a merged migration is applied to
+  the production database on the next production deploy.
+- `.github/workflows/catalogue-enrichment.yml` runs the daily catalogue import.
+
+## Where things live
+
+- `src/app`: pages, and API routes in `src/app/api/**/route.ts`. Crons are
+  under `src/app/api/cron`.
+- `src/components`: UI, with each test next to its file (`*.test.tsx`).
+- `src/lib`: game rules as pure functions, no I/O, unit tested.
+- `src/lib/server`: the database and network side of those rules.
+- `prisma/schema.prisma` and `prisma/migrations` (committed).
+- `scripts`: maintenance and catalogue scripts, run with `tsx`.
+- `docs`, `design`: design notes and audits. `progress.md` is an old log from
+  earlier agents; its rules are not current.
+
+## Commands
+
+```bash
+npm install
+npm run dev          # http://localhost:3000
+npm run verify       # typecheck + lint + format:check
+npm test             # vitest
+npm run build        # prisma generate + next build
+npm run format       # Prettier owns formatting
+```
+
+`npm run verify` and `npm test` must pass before a PR. No check runs on PRs
+yet (PR #112 proposes one), so run them yourself and say in the PR that you
+did.
+
+### Database and migrations
+
+- Create a migration with `npm run db:migrate` against a local or test
+  database. Name it `YYYYMMDDHHMMSS_snake_case` like the existing ones.
+- Never use `db:push` on a shared database: it skips migration history.
+- A migration PR is a production change, because the deploy applies it. Say
+  so at the top of the PR, and keep migrations additive where you can.
+- For tests against real data, use a Neon branch, and list it in the PR so the
+  owner can decide when to delete it.
+- Never run seeds, scripts or SQL that write to the production database
+  without the owner's yes.
+
+## Release rules (set by the owner)
+
+- Nothing goes to production without the owner's explicit yes. A merge to
+  `main` deploys production, so merging needs that yes too.
+- Work on a branch and open a PR. Do not push to `main`.
+- A Preview deployment does not authorize a Production deployment.
+- Rollback is a Vercel promotion of the previous production deployment. It
+  also needs the owner's yes, unless the owner asked for it.
+
+## Baseline and deployment checks
 
 These requirements were explicitly requested by the user after an outdated
 branch deployment restored obsolete theme and booster designs.
@@ -38,3 +110,94 @@ branch deployment restored obsolete theme and booster designs.
 
 `codex/production-setup` and its deployments at `214069e` and `29a2bca` are
 obsolete baselines. Do not use them as the starting point for new work.
+
+## Product rules that are settled
+
+Do not change these without the owner's say-so.
+
+- **English only:** every page, button, email and legal page is in English.
+  The owner may write to you in French; the site stays English.
+- **Economy:** prices, rewards, drop rates and battle balance are the owner's
+  decision. Propose a change, do not build it unasked.
+- **Sensitive blur:** only cards flagged as adult or very graphic violence
+  blur (`src/lib/sensitivity.ts`). Do not widen it to wars, shootings or
+  other news topics.
+- **Bots (players run by the game):** the rules are in the header of
+  `src/lib/bots.ts`. In short: they exist only when `BOTS_ENABLED=1`; they
+  carry `isBot` and plain names (the old `_PNJ` ending was dropped, and players
+  still cannot take a name ending in PNJ); they never bid on a player's lot,
+  only buy it at the close when no player bid; they stay out of every ranking,
+  reward, the battle ladder and market price history; no private messages;
+  the help text discloses them.
+- **Boosters:** only the standard booster is permanent. Three themed boosters
+  are on sale at a time, from a weekly rotation, with one featured.
+- **Game rules live since 2026-12-17:**
+  1. Wiki battle: 24 hours per turn (`TURN_MS`). The idle player loses; it
+     is a draw if nobody has attacked yet. A timeout win pays like a forfeit
+     win.
+  2. Quick match against a bot: the player keeps the coins and gets 100 guild
+     points per win (`BOT_WIN_GUILD_POINTS`).
+  3. Legacy `/duels` is retired: it redirects to `/battle`, and players can
+     only finish duels that were already running.
+  4. The weekly guild reward goes to members who scored at least 1 point for
+     the guild that week, even if they left.
+  5. Leave guild sits in the guild menu at the top, with a WikiDecks dialog
+     (no `window.confirm`).
+  6. Linked cards: a deck card linked to another card in the same deck gets
+     +10% attack (`LINKED_ATTACK_BONUS`), shown at deck selection.
+  7. Players can set a Buy now price on their lots, at least 20% above the
+     starting price (`minimumBuyout`), with the usual buyout fee.
+
+## Code conventions
+
+- Prettier: two spaces, single quotes, semicolons, 100 columns.
+- Imports use the `@/` alias, no deep relative paths.
+- Components and types in `PascalCase`, functions and variables in
+  `camelCase`, Prisma models singular `PascalCase`.
+- Rules go in `src/lib` as pure functions with tests; database work goes in
+  `src/lib/server`.
+- Comments explain why, not what.
+- Coins and cards always move together in one transaction. Re-check the list
+  in README "Touching the purchase route" before changing any purchase.
+- Wikimedia: keep a real `WIKIMEDIA_USER_AGENT`, do not lower the request
+  interval, and never generate cards during a page render.
+- No secrets or keys in the repo. `.env` is ignored; `.env.example` lists the
+  variables without values.
+
+## How we work
+
+These rules keep many agent sessions from tripping over each other.
+
+1. **One purpose per PR.** A PR does one task. No extras tacked on, no
+   docs or refactors that the task did not ask for.
+2. **At most 5 open agent PRs.** Count them before you open one:
+   `gh api "repos/bdehaynin/WikiDecks/pulls?state=open"`. At 5, do not open
+   another: finish, combine or ask the owner which to drop.
+3. **One owner per area.** Before you start, check the open PRs for changes
+   to the same files. If one exists, build on it or wait for it, and name it
+   in your PR. Never open a PR that undoes another open PR.
+4. **Close the loop.** After a release, check the Vercel runtime errors and
+   whether the new feature is used, and report what you saw before the next
+   change in that area.
+5. **Subtract.** Once a month, a cleanup pass removes dead code, unused
+   routes, flags, scripts and stale docs (for example the legacy duel code
+   once the last running duel has ended). That PR only removes.
+6. **Record lessons.** When you fix a mistake that an agent could make again,
+   add one dated line to "Lessons learned" in the same PR.
+7. **Rules change in their own PR.** Changes to the release rules, product
+   rules or this section go in a separate PR for the owner to approve. Adding
+   a lesson line is fine in any PR.
+8. **Stop switches.** The owner can stop any work by saying so.
+   `BOTS_ENABLED=0` turns bots off. `CATALOGUE_ENRICHMENT_ENABLED=false` pauses
+   the metadata job, and the repo variable `CATALOGUE_WORKER_ENABLED=false`
+   stops the daily catalogue workflow.
+
+## Lessons learned
+
+One line each, newest last.
+
+- 2026-10: a deployment from an outdated branch brought back old theme and
+  booster designs. Always start from a freshly fetched `origin/main`.
+- 2026-12-17: four PRs landed while the seven game rules were being released
+  and had to be combined by hand. Respect the open-PR cap and check
+  overlapping files first.
