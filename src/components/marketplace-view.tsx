@@ -216,26 +216,37 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   const isSignedIn = Boolean(session?.user);
 
+  // Filters can change faster than the board loads: only the newest request
+  // may write the board. Settling runs at most every 30 seconds, so a filter
+  // change does not wait on it each time.
+  const boardRequestRef = useRef(0);
+  const lastSettleRef = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++boardRequestRef.current;
     setError(null);
     try {
       // Settle first so expired listings clear before the board renders.
       // A failure here is non-fatal: the listing query still works.
-      try {
-        const settled = await settleAuctions();
-        if (settled.count > 0 && isSignedIn) {
-          const balance = await getCollection({ limit: 1 });
-          setCoinsRef.current(balance.coins);
+      if (Date.now() - lastSettleRef.current > 30_000) {
+        lastSettleRef.current = Date.now();
+        try {
+          const settled = await settleAuctions();
+          if (settled.count > 0 && isSignedIn) {
+            const balance = await getCollection({ limit: 1 });
+            setCoinsRef.current(balance.coins);
+          }
+        } catch {
+          /* offline or anonymous - the board below matters more */
         }
-      } catch {
-        /* offline or anonymous - the board below matters more */
       }
       const board = await listAuctions({ rarity, sort, q: debouncedSearch, limit: 60 });
+      if (request !== boardRequestRef.current) return;
       setAuctions(board.auctions);
     } catch (cause) {
+      if (request !== boardRequestRef.current) return;
       setError(errorMessage(cause, 'Could not load the auction house.'));
     } finally {
-      setIsLoading(false);
+      if (request === boardRequestRef.current) setIsLoading(false);
     }
   }, [rarity, sort, debouncedSearch, isSignedIn]);
 
@@ -387,6 +398,31 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     }
   }, [activeBidsLoadingMore, bids?.activeCursor, notify]);
 
+  // The tab labels show counts ("My listings (2/5)", "My bids (3)"), so load
+  // both summaries as soon as the player is signed in, not only when a tab is
+  // opened: otherwise every label reads 0 until it is clicked.
+  useEffect(() => {
+    if (!isSignedIn) return;
+    let cancelled = false;
+    void listAuctions({ mine: true, sort: 'ending', limit: 60 })
+      .then((board) => {
+        if (!cancelled) setMyListings(board.auctions);
+      })
+      .catch(() => {
+        // The listings tab loads (and reports errors) on its own when opened.
+      });
+    void getMyBids()
+      .then((result) => {
+        if (!cancelled) setBids((current) => current ?? result);
+      })
+      .catch(() => {
+        // The bids tabs load (and report errors) on their own when opened.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn]);
+
   // Opening a tab lazily loads its data once; bidding refreshes the board
   // and the bids dashboard together, so every section stays current with
   // no manual refresh control.
@@ -402,6 +438,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     async (auctionId: string) => {
       try {
         await cancelAuction(auctionId);
+        // Drop it at once so the cancelled lot doesn't linger until the reload.
+        setMyListings((current) => current.filter((listing) => listing.id !== auctionId));
         notify('Listing cancelled.', 'success');
         await Promise.all([refresh(), refreshListings()]);
       } catch (cause) {
@@ -446,7 +484,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }
 
   return (
-    <div className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0">
+    <div className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0">
       {bidTarget ? (
         <AuctionPage
           key={bidTarget.id}
@@ -464,6 +502,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             void cancelListing(bidTarget.id);
             setBidTarget(null);
           }}
+          onUpdate={setBidTarget}
         />
       ) : (
         <>
@@ -482,7 +521,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             </button>
           </div>
           <div
-            className="flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
+            className="scrollbar-none flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
             role="tablist"
             aria-label="Auction sections"
           >
@@ -699,6 +738,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             setShowCreate(false);
             setIsLoading(true);
             void refresh();
+            void refreshListings();
           }}
         />
       ) : null}
@@ -1207,6 +1247,7 @@ function AuctionPage({
   onBid,
   onBalance,
   onCancel,
+  onUpdate,
 }: {
   auction: AuctionListing;
   balance: number | null;
@@ -1215,6 +1256,8 @@ function AuctionPage({
   onBid: (next: AuctionListing) => void;
   onBalance: (coins: number) => void;
   onCancel: () => void;
+  /** A fresher copy of this lot, read while the page is open. */
+  onUpdate: (next: AuctionListing) => void;
 }) {
   // Same +5% raise rule as the server: the floor beats both +1 coin (so
   // penny auctions stay biddable) and +5% (so whales cannot snipe by a coin).
@@ -1223,6 +1266,9 @@ function AuctionPage({
   const [maxBid, setMaxBid] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBuyingOut, setIsBuyingOut] = useState(false);
+  // Set once this player bought the lot outright: the lot is closed and the
+  // card is theirs, so the bid form must not stay on screen.
+  const [boughtFor, setBoughtFor] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
     null,
   );
@@ -1279,9 +1325,9 @@ function AuctionPage({
     try {
       const result = await buyoutAuction(auction.id);
       onBalance(result.coinsRemaining);
-      const board = await listAuctions({ limit: 60 });
-      // A completed buyout leaves the board: fall back to a local snapshot
-      // so the parent still refreshes (same pattern as the bid flow below).
+      const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
+      // Fall back to a local snapshot if the lot can't be read back, so the
+      // parent still refreshes (same pattern as the bid flow below).
       const next = board.auctions.find((entry) => entry.id === auction.id) ?? {
         ...auction,
         currentBid: result.price,
@@ -1290,6 +1336,7 @@ function AuctionPage({
         isHighestBidder: true,
       };
       onBid(next);
+      setBoughtFor(result.price);
       setFeedback({
         kind: 'success',
         text: `Bought for ${formatWikicoins(result.price)} - the card is yours. The seller received ${formatWikicoins(result.sellerReceives)} after the 5% market fee.`,
@@ -1336,13 +1383,16 @@ function AuctionPage({
     try {
       const result = await placeAuctionBid(auction.id, bid, max);
       onBalance(result.coinsRemaining);
-      const board = await listAuctions({ limit: 60 });
+      const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
+      // If the lot can't be read back, build it from the bid's own answer.
+      // A defended bid leaves the rival in the lead.
       const next = board.auctions.find((entry) => entry.id === auction.id) ?? {
         ...auction,
-        currentBid: result.amount,
-        highestBidderId: 'you',
-        bidsCount: auction.bidsCount + 1,
-        isHighestBidder: true,
+        currentBid: result.leadingBid,
+        expiresAt: result.expiresAt,
+        highestBidderId: result.proxyDefended ? auction.highestBidderId : 'you',
+        bidsCount: auction.bidsCount + (result.proxyDefended ? 2 : 1),
+        isHighestBidder: !result.proxyDefended,
       };
       onBid(next);
       if (result.proxyDefended) {
@@ -1377,6 +1427,38 @@ function AuctionPage({
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+  const isEnded = auction.status !== 'ACTIVE' || new Date(auction.expiresAt).getTime() <= now;
+  const isClosed = boughtFor !== null || isEnded;
+
+  // Re-read the lot while it is open: a rival's bid, an anti-snipe extension
+  // or the close then shows here without leaving the page.
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+  useEffect(() => {
+    if (boughtFor !== null || auction.status !== 'ACTIVE') return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const { auctions } = await listAuctions({ id: auction.id });
+        const fresh = auctions.find((entry) => entry.id === auction.id);
+        if (!cancelled && fresh) onUpdateRef.current(fresh);
+      } catch {
+        /* offline for a moment: the next tick tries again */
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 15_000);
+    // Right at the advertised close, look again: an extension may have moved it.
+    const untilClose = new Date(auction.expiresAt).getTime() - Date.now();
+    const closeTimer =
+      untilClose > 0 && untilClose < 15 * 60_000
+        ? window.setTimeout(() => void poll(), untilClose + 1_500)
+        : undefined;
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      if (closeTimer !== undefined) window.clearTimeout(closeTimer);
+    };
+  }, [auction.id, auction.status, auction.expiresAt, boughtFor]);
   const parsedAmount = Number.parseInt(amount, 10);
   const step = (delta: number) =>
     setAmount(
@@ -1437,10 +1519,10 @@ function AuctionPage({
                 Time left
               </span>
               <span className="font-mono font-semibold tabular-nums text-ink-body">
-                {timeLeft(auction.expiresAt, now)}
+                {boughtFor !== null ? 'Sold' : timeLeft(auction.expiresAt, now)}
               </span>
             </div>
-            {auction.isHighestBidder ? (
+            {auction.isHighestBidder && !isClosed ? (
               <p className="rounded-lg bg-emerald-500/10 px-3 py-1.5 text-center text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
                 You hold the highest bid
               </p>
@@ -1458,6 +1540,37 @@ function AuctionPage({
                 <p className="text-center text-xs text-slate-500">
                   Your listing has bids. Payment is credited automatically after it ends.
                 </p>
+              )}
+            </div>
+          ) : isClosed ? (
+            <div className="panel space-y-3 p-4 text-center">
+              {boughtFor !== null ? (
+                <>
+                  <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                    You bought this card for {formatWikicoins(boughtFor)}.
+                  </p>
+                  <p className="text-xs text-ink-muted">It is already in your collection.</p>
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    <Link href="/collection" className="btn-primary px-5">
+                      Open my collection
+                    </Link>
+                    <button type="button" onClick={onBack} className="btn-ghost px-5">
+                      Back to the market
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-ink-body">This auction has ended.</p>
+                  <p className="text-xs text-ink-muted">
+                    {auction.isHighestBidder
+                      ? 'You hold the winning bid. The card arrives in your collection as soon as the sale is settled.'
+                      : 'Bidding is closed. Any WikiCoins you had held for this lot are refunded automatically.'}
+                  </p>
+                  <button type="button" onClick={onBack} className="btn-ghost mx-auto px-5">
+                    Back to the market
+                  </button>
+                </>
               )}
             </div>
           ) : (

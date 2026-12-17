@@ -21,7 +21,6 @@
  * are never stranded by the deploy.
  */
 
-import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -308,8 +307,9 @@ async function resolveMatchDuel(
       },
     });
 
-    if (winnerUserId && duel.opponentId !== BOT_ID)
-      await recordGuildActivity(tx, winnerUserId, `duel:${duel.id}`, 'BATTLE', 500);
+    // No guild points here: in this older duel the opponent's deck is fielded
+    // for them and never answers, so a win would be nearly free. Guild points
+    // come from live battles on /battle, where both players answer.
     const coins = await mintMatchRewards(tx, duel, match.winner, rewards);
     return coins;
   });
@@ -426,8 +426,9 @@ async function resolveLegacyDuel(duel: DuelRow, rawAnswers: unknown) {
         winnerId: winnerUserId,
       },
     });
-    if (winnerUserId && duel.opponentId !== BOT_ID)
-      await recordGuildActivity(tx, winnerUserId, `duel:${duel.id}`, 'BATTLE', 500);
+    // No guild points here: in this older duel the opponent's deck is fielded
+    // for them and never answers, so a win would be nearly free. Guild points
+    // come from live battles on /battle, where both players answer.
     return mintMatchRewards(tx, duel, resolution.winner, rewards);
   });
 

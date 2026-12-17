@@ -34,6 +34,7 @@ import {
 
 import type { PackOpening } from '@/lib/packs';
 import { readPendingPackOpening } from '@/lib/pack-opening-resume';
+import { warmPackRipSounds } from '@/lib/audio';
 import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -456,6 +457,9 @@ export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
     const pending = readPendingPackOpening(userId);
     setResumed(userId && pending ? { userId, opening: pending.opening } : null);
   }, [userId]);
+  // Decode the rip sounds while the player picks a pack, and resume audio on
+  // their tap on Open, so the rip plays the instant the pack tears.
+  useEffect(() => warmPackRipSounds(), []);
   const selections = buildPackShowcaseSelections(themes);
   const defaultIndex = Math.max(
     0,

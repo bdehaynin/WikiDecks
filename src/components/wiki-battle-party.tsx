@@ -222,7 +222,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                   {view.ranking.map((p) => (
                     <li
                       key={p.id}
-                      className={`flex items-center gap-3 rounded-lg p-3 ${p.id === userId ? 'bg-blue-500/10 text-white' : 'bg-surface-sunken text-ink-secondary'}`}
+                      className={`flex items-center gap-3 rounded-lg p-3 ${p.id === userId ? 'bg-blue-500/10 text-blue-900 dark:text-white' : 'bg-surface-sunken text-ink-secondary'}`}
                     >
                       <span
                         className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500'}`}
