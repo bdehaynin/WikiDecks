@@ -710,15 +710,19 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       data: { userId: outcome.winnerId, inAuction: false },
     });
     if (botLot) {
-      // A bot's lot: the bot is paid, but its sales stay out of the market
-      // price history and score nothing.
+      // A bot's lot: the bot is paid and the sale counts in the market price
+      // history like any player's, but it scores nothing (no guild points,
+      // no rankings).
       await tx.user.update({
         where: { id: auction.sellerId },
         data: { coins: { increment: outcome.price } },
       });
+      await tx.marketSale.create({
+        data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
+      });
     } else if (!houseLot) {
       // House lots: the winner's coins leave the game, score nothing, and
-      // stay out of the market price history (player-to-player sales only).
+      // stay out of the market price history (only sales by players and bots).
       await tx.user.update({
         where: { id: auction.sellerId },
         data: { coins: { increment: outcome.price } },
@@ -891,10 +895,14 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
         data: { userId: buyerId, inAuction: false },
       });
       if (auction.seller?.isBot === true) {
-        // A bot's lot: paid like any seller, kept out of rankings and prices.
+        // A bot's lot: paid like any seller and counted in market prices,
+        // but kept out of rankings (no guild points).
         await tx.user.update({
           where: { id: auction.sellerId },
           data: { coins: { increment: sellerReceives } },
+        });
+        await tx.marketSale.create({
+          data: { cardId: auction.userCard.cardId, price, soldAt: new Date() },
         });
       } else if (auction.seller?.isHouse !== true) {
         await tx.user.update({

@@ -394,6 +394,7 @@ wiki-masters-english/
 │   │       ├── auctions/cancel/    Withdraw an unbid listing
 │   │       ├── auctions/create/    Listing alias for trading clients
 │   │       ├── cron/auctions-settle/ Timer settlement sweep (CRON_SECRET)
+│   │       ├── cron/bots/          Bots' routine for an outside timer (BOTS_TICK_SECRET)
 │   │       ├── cron/guild-monthly-reset/ Season settlement tick (CRON_SECRET)
 │   │       ├── market/stats/       Summary public, history PRO-gated
 │   │       ├── market/history/     Per-card realised prices (PRO only)
@@ -471,6 +472,7 @@ wiki-masters-english/
 | `STRIPE_PRO_PRICE_ID`                | for pay  | Recurring $7.99 USD/month PRO price (`price_...`)                             |
 | `SEED_DEMO_PASSWORD`                 | no       | Password for the seeded demo account (default `wikidecks-demo`)               |
 | `CRON_SECRET`                        | **yes**  | Bearer secret for `/api/cron/*` ticks (unset halts with 503)                  |
+| `BOTS_TICK_SECRET`                   | no       | Bot-only bearer secret for `/api/cron/bots` (CRON_SECRET also works)          |
 | `CLOUDFLARE_TURNSTILE_SECRET_KEY`    | **yes**  | Bot-check secret (unset fails closed in production)                           |
 | `WIKIMEDIA_USER_AGENT`               | **yes**  | Policy-compliant User-Agent. Without it the APIs return 429                   |
 | `WIKIPEDIA_ORIGIN`                   | no       | Override the API host (tests/mocks)                                           |
