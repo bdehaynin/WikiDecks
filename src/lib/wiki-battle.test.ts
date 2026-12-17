@@ -11,9 +11,11 @@ import {
   partyCode,
   partyEligible,
   partyPoints,
+  playerToMove,
   publicBattle,
   publicParty,
   resolveDefense,
+  settleTurnTimeout,
   TIMED_OUT,
   QUESTION_MS,
   REVEAL_MS,
@@ -357,6 +359,45 @@ describe('battleCoins', () => {
   it('pays no one for a forfeit before the first attack', () => {
     const state = { winnerId: 'b', reason: 'forfeit' as const, history: [] };
     expect(battleCoins(state, 'a')).toBe(0);
+    expect(battleCoins(state, 'b')).toBe(0);
+  });
+});
+
+describe('turn clock', () => {
+  const fighterOf = (id: string) => ({ id, username: id, deck: [], hp: 1, maxHp: 1, used: [] });
+  const base = (): BattleState => ({
+    players: [fighterOf('a'), fighterOf('b')],
+    turnUserId: 'a',
+    quizzes: {},
+    pending: null,
+    history: [],
+    winnerId: null,
+    reason: null,
+  });
+  it('waits on the defender during an attack and on the turn holder otherwise', () => {
+    const state = base();
+    expect(playerToMove(state)).toBe('a');
+    state.pending = { cardId: 'x', attackerId: 'a', answers: [] };
+    expect(playerToMove(state)).toBe('b');
+  });
+  it('cancels an unaccepted invitation and draws when nobody has attacked', () => {
+    expect(settleTurnTimeout(base(), 'pending')).toEqual({ status: 'cancelled', pay: false });
+    const picking = base();
+    expect(settleTurnTimeout(picking, 'deck_selection')).toEqual({
+      status: 'completed',
+      pay: false,
+    });
+    expect(picking).toMatchObject({ winnerId: null, reason: 'timeout', turnUserId: null });
+    const firstTurn = base();
+    expect(settleTurnTimeout(firstTurn, 'active').pay).toBe(false);
+    expect(firstTurn.winnerId).toBeNull();
+  });
+  it('makes the idle player lose once an attack exists, and pays only the winner', () => {
+    const state = base();
+    state.pending = { cardId: 'x', attackerId: 'a', answers: [] };
+    expect(settleTurnTimeout(state, 'active')).toEqual({ status: 'completed', pay: true });
+    expect(state).toMatchObject({ winnerId: 'a', reason: 'timeout', pending: null });
+    expect(battleCoins(state, 'a')).toBe(50);
     expect(battleCoins(state, 'b')).toBe(0);
   });
 });

@@ -11,6 +11,13 @@ export const QUESTION_MS = 15_000;
 export const REVEAL_MS = 6_000;
 export const BATTLE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 /**
+ * Time a player has for each move in a 1v1 battle: accepting, locking a
+ * deck, attacking, or starting to defend. The clock restarts whenever the
+ * move passes to the other player. The player who lets it run out loses
+ * (see `settleTurnTimeout`).
+ */
+export const TURN_MS = 24 * 60 * 60 * 1000;
+/**
  * Time a defender has for each question once it is on screen. Questions are
  * sent one at a time and only when the defender opens them, so the answer
  * can't be looked up on Wikipedia first.
@@ -105,7 +112,11 @@ export interface BattleState {
   } | null;
   history: BattleTurn[];
   winnerId: string | null;
-  reason: 'ko' | 'hp' | 'forfeit' | null;
+  /**
+   * `timeout`: a player let their 24-hour turn clock run out. With a winner,
+   * the idle player lost; without one, nobody had attacked yet (a draw).
+   */
+  reason: 'ko' | 'hp' | 'forfeit' | 'timeout' | null;
 }
 
 export interface PartyPlayer {
@@ -426,7 +437,47 @@ export function battleCoins(
     : 0;
   if (state.reason === 'forfeit')
     return won && state.history.length > 0 ? WIKI_BATTLE_WIN_COINS + bonus : 0;
+  // A timeout only names a winner once an attack was made (see
+  // settleTurnTimeout); the player who let the clock run out earns nothing.
+  if (state.reason === 'timeout') return won ? WIKI_BATTLE_WIN_COINS + bonus : 0;
   return won ? WIKI_BATTLE_WIN_COINS + bonus : WIKI_BATTLE_LOSS_COINS;
+}
+
+/**
+ * The player who owes the next move in an active battle: the defender while
+ * an attack waits for answers, otherwise the player whose turn it is.
+ */
+export function playerToMove(state: Pick<BattleState, 'players' | 'pending' | 'turnUserId'>) {
+  if (state.pending) return state.players.find((p) => p.id !== state.pending!.attackerId)!.id;
+  return state.turnUserId;
+}
+
+/**
+ * Ends a battle whose turn clock ran out. An invitation nobody accepted is
+ * cancelled. If nobody has attacked yet (decks still being chosen, or the
+ * first attacker never attacked) it is a draw that pays no one. Otherwise the
+ * player who owed the move loses: the other player wins as if they had
+ * forfeited. A waiting attack is not scored, since scoring it could hand the
+ * idle player the win on the last turn. Returns the new status and whether
+ * rewards are due.
+ */
+export function settleTurnTimeout(
+  state: BattleState,
+  status: string,
+): { status: 'cancelled' | 'completed'; pay: boolean } {
+  const idle = status === 'active' ? playerToMove(state) : null;
+  const attacked = state.history.length > 0 || state.pending !== null;
+  state.quizzes = {};
+  state.pending = null;
+  state.turnUserId = null;
+  if (status === 'pending') return { status: 'cancelled', pay: false };
+  state.reason = 'timeout';
+  if (!idle || !attacked) {
+    state.winnerId = null;
+    return { status: 'completed', pay: false };
+  }
+  state.winnerId = state.players.find((p) => p.id !== idle)!.id;
+  return { status: 'completed', pay: true };
 }
 
 /** Resolves exactly one defense after all of its persisted answers arrive. */

@@ -531,12 +531,68 @@ describe('battle persistence and permissions', () => {
     expect(recordGuildActivity).toHaveBeenCalledOnce();
     expect(again.rating).toMatchObject({ season: '2026-12', rated: true });
   });
-  it('cancels expired matches without paying either player', async () => {
+  it('cancels an invitation nobody accepted within 24 hours', async () => {
     battle.expiresAt = new Date(0);
-    battle.status = 'active';
-    const view = await battleAction('match', 'a', { action: 'read' });
+    const view = await battleAction('match', 'b', { action: 'read' });
     expect(view.status).toBe('cancelled');
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('ends as an unpaid draw when the clock runs out before anyone attacks', async () => {
+    battle.expiresAt = new Date(0);
+    battle.status = 'active';
+    battle.state.turnUserId = 'a';
+    const view = await battleAction('match', 'a', { action: 'read' });
+    expect(view).toMatchObject({ status: 'completed', winnerId: null, reason: 'timeout' });
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(recordGuildActivity).not.toHaveBeenCalled();
+    expect(applyBattleRating).not.toHaveBeenCalled();
+    expect(battle.cardIds).toEqual([]);
+  });
+  it('makes the idle player lose once an attack has been made, paying the winner once', async () => {
+    battle.expiresAt = new Date(0);
+    battle.status = 'active';
+    battle.state.history.push({
+      attackerId: 'a',
+      defenderId: 'b',
+      card,
+      correct: 0,
+      total: 2,
+      damage: 100,
+      hpBefore: 1000,
+      hpAfter: 900,
+    });
+    battle.state.turnUserId = 'b';
+    const view = await battleAction('match', 'a', { action: 'read' });
+    expect(view).toMatchObject({ status: 'completed', winnerId: 'a', reason: 'timeout' });
+    expect(tx.user.update.mock.calls).toEqual([
+      [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 50 } } }],
+    ]);
+    expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
+      [tx, 'a', 'wikibattle:match', 'BATTLE', 500],
+    ]);
+    await battleAction('match', 'b', { action: 'read' });
+    expect(tx.user.update).toHaveBeenCalledOnce();
+  });
+  it('makes a defender who never answers the first attack lose', async () => {
+    battle.expiresAt = new Date(0);
+    battle.status = 'active';
+    battle.state.turnUserId = 'a';
+    battle.state.pending = { cardId: 'c1', attackerId: 'a', answers: [], openedAt: null };
+    const view = await battleAction('match', 'b', { action: 'read' });
+    expect(view).toMatchObject({ status: 'completed', winnerId: 'a', reason: 'timeout' });
+    expect(view.pending).toBeNull();
+  });
+  it('restarts the 24-hour clock when the move passes to the other player', async () => {
+    const before = battle.expiresAt.getTime();
+    const view = await battleAction('match', 'b', { action: 'accept' });
+    expect(view.status).toBe('deck_selection');
+    expect(battle.expiresAt.getTime()).toBeGreaterThan(before);
+    expect(battle.expiresAt.getTime()).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+    // Reading changes nothing, so it never buys time.
+    battle.expiresAt = new Date(Date.now() + 3_600_000);
+    const held = battle.expiresAt.getTime();
+    await battleAction('match', 'a', { action: 'read' });
+    expect(battle.expiresAt.getTime()).toBe(held);
   });
 });
 

@@ -254,8 +254,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               </li>
               <li>
                 The winner earns 50 WikiCoins; the loser earns 10. A player who forfeits earns
-                nothing, and a forfeit before the first attack pays no one. Unfinished challenges
-                expire after 24 hours with no reward.
+                nothing, and a forfeit before the first attack pays no one. Each move has 24 hours:
+                a player who lets the clock run out loses as if they had forfeited, and if nobody
+                has attacked yet the battle is a draw with no reward. An invitation not accepted
+                within 24 hours is cancelled.
               </li>
               <li>
                 Finished battles also count on the monthly ranked ladder: beating a higher-rated

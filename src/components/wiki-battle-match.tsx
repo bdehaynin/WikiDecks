@@ -284,9 +284,13 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <p className="text-sm text-ink-muted">
                       {view.reason === 'forfeit'
                         ? 'Battle ended by forfeit.'
-                        : view.reason === 'ko'
-                          ? 'Knockout — no HP remaining.'
-                          : 'All cards played. Remaining HP percentage, raw HP, then the last defender decide the winner.'}
+                        : view.reason === 'timeout'
+                          ? view.winnerId
+                            ? `${view.winnerId === userId ? 'Your opponent' : 'You'} let the 24-hour turn clock run out.`
+                            : 'Nobody attacked before the 24-hour turn clock ran out, so the battle is a draw.'
+                          : view.reason === 'ko'
+                            ? 'Knockout — no HP remaining.'
+                            : 'All cards played. Remaining HP percentage, raw HP, then the last defender decide the winner.'}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {view.players.map((p, i) => (
@@ -416,8 +420,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
             ) : null}
             {!['completed', 'cancelled'].includes(view.status) ? (
               <p className="text-xs text-slate-500">
-                Unfinished battles are cancelled without a winner 24 hours after the challenge.
-                Expires {new Date(view.expiresAt).toLocaleString()}.
+                {view.status === 'pending'
+                  ? 'An invitation that is not accepted within 24 hours is cancelled.'
+                  : 'Each move has 24 hours. A player who lets the clock run out loses; if nobody has attacked yet, the battle is a draw.'}{' '}
+                Time for this move ends {new Date(view.expiresAt).toLocaleString()}.
               </p>
             ) : null}
           </>

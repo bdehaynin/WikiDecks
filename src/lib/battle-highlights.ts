@@ -49,7 +49,7 @@ export function battleHighlights(
   history: ReadonlyArray<HighlightTurn>,
   playerIds: ReadonlyArray<string>,
   winnerId: string | null,
-  reason: 'ko' | 'hp' | 'forfeit' | null,
+  reason: 'ko' | 'hp' | 'forfeit' | 'timeout' | null,
 ): BattleHighlights {
   const players = playerIds.map((playerId): PlayerHighlights => {
     let biggestHit: PlayerHighlights['biggestHit'] = null;
@@ -76,7 +76,7 @@ export function battleHighlights(
   });
 
   let decisiveTurnIndex: number | null = null;
-  if (winnerId && reason !== 'forfeit') {
+  if (winnerId && reason !== 'forfeit' && reason !== 'timeout') {
     if (reason === 'ko') {
       // The knockout blow: the winner's last attack that drew blood.
       for (let i = history.length - 1; i >= 0; i -= 1) {

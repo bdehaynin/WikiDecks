@@ -20,7 +20,10 @@ import {
   QUESTION_MS,
   TIMED_OUT,
   expireDefense,
+  playerToMove,
   resolveDefense,
+  settleTurnTimeout,
+  TURN_MS,
   type BattleCard,
   type BattleState,
   type BattleView,
@@ -167,16 +170,33 @@ const emptyFighter = (player: { id: string; username: string }): Fighter => ({
   used: [],
 });
 
+/**
+ * Which move a live battle is waiting on. When it changes, the 24-hour turn
+ * clock restarts for whoever owes the new move.
+ */
+function moveKey(status: string, state: BattleState): string {
+  if (status !== 'active') return status;
+  return `active:${playerToMove(state)}:${state.pending ? 'defend' : 'attack'}`;
+}
+
 export async function battleHub(userId: string) {
   const now = new Date();
-  await prisma.wikiBattle.updateMany({
+  // Battles whose turn clock ran out are settled before listing: the idle
+  // player loses, or it is a draw if nobody had attacked yet.
+  const expired = await prisma.wikiBattle.findMany({
     where: {
       expiresAt: { lte: now },
       status: { in: liveBattle },
       OR: [{ challengerId: userId }, { opponentId: userId }],
     },
-    data: { status: 'cancelled', cardIds: [] },
+    select: { id: true },
+    take: 20,
   });
+  for (const { id } of expired) {
+    await battleAction(id, userId, { action: 'read' }).catch((error: unknown) => {
+      console.error('[battles] settling an expired battle failed:', error);
+    });
+  }
   const [battles, parties, challengeQuota, partyQuota, ladder] = await Promise.all([
     prisma.wikiBattle.findMany({
       where: { OR: [{ challengerId: userId }, { opponentId: userId }] },
@@ -252,7 +272,7 @@ export async function createPendingBattle(tx: Tx, challengerId: string, opponent
       challengerId,
       opponentId,
       state: json(state),
-      expiresAt: new Date(Date.now() + BATTLE_EXPIRY_MS),
+      expiresAt: new Date(Date.now() + TURN_MS),
     },
     select: { id: true },
   });
@@ -395,6 +415,8 @@ export async function battleAction(
       let pay = false;
       let rating = (battle.rating ?? null) as BattleRatingResult | null;
       const now = Date.now();
+      let deadline = battle.expiresAt;
+      const moveBefore = moveKey(status, state);
       const expired = battle.expiresAt.getTime() <= now && liveBattle.includes(status);
       if (!expired && status === 'active') {
         // A question left open past its clock counts as a wrong answer.
@@ -406,9 +428,10 @@ export async function battleAction(
         }
       }
       if (expired) {
-        status = 'cancelled';
-        state.quizzes = {};
-        state.pending = null;
+        // The player who owed the move let their 24 hours run out.
+        const timeout = settleTurnTimeout(state, status);
+        status = timeout.status;
+        pay = timeout.pay;
         changed = true;
       } else if (input.action !== 'read') {
         const me = state.players.find((p) => p.id === viewerId)!;
@@ -576,6 +599,8 @@ export async function battleAction(
         }
         changed = true;
       }
+      if (!expired && liveBattle.includes(status) && moveKey(status, state) !== moveBefore)
+        deadline = new Date(now + TURN_MS);
       if (pay) {
         // Players run by the game earn no coins: their rewards would only
         // mint coins nobody plays with (see lib/bots.ts).
@@ -617,6 +642,7 @@ export async function battleAction(
           data: {
             status,
             state: json(state),
+            expiresAt: deadline,
             cardIds: ['deck_selection', 'active'].includes(status)
               ? state.players.flatMap((p) => p.deck.map((c) => c.copyId))
               : [],
@@ -654,7 +680,7 @@ export async function battleAction(
         ...publicState,
         id,
         status,
-        expiresAt: battle.expiresAt.toISOString(),
+        expiresAt: deadline.toISOString(),
         headToHead: wins as [number, number],
         serverTime: now,
         rating,
