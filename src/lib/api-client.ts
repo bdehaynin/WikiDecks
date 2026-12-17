@@ -22,6 +22,7 @@ import type { WeeklyQuestBoard } from './server/weekly-quests';
 import type { FeedItem } from './server/friends-feed';
 import type { LinkedCards } from './server/linked-cards';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
+import type { FirstStepsView } from './first-steps';
 import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import type { TrendingCardView } from '@/lib/server/trending';
 import { requestSalesTermsConsent } from './sales-terms-consent';
@@ -3022,4 +3023,25 @@ export function getTrendingCards(): Promise<{ bonus: number; articles: TrendingC
 export async function getSeasonRecap(): Promise<SeasonRecap> {
   const body = await request<{ recap: SeasonRecap }>('/api/recap');
   return body.recap;
+}
+
+/** The signed-in player's guided first steps. */
+export function getFirstSteps(): Promise<FirstStepsView> {
+  return request<FirstStepsView>('/api/first-steps');
+}
+
+/** Collect a finished first step's reward (and the all-done bonus with the last). */
+export function claimFirstStep(
+  step: string,
+): Promise<{ ok: true; reward: number; coins: number; view: FirstStepsView }> {
+  return request('/api/first-steps/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ step }),
+  });
+}
+
+/** Hide the first-steps checklist. */
+export function dismissFirstSteps(): Promise<{ ok: true }> {
+  return request('/api/first-steps/dismiss', { method: 'POST' });
 }

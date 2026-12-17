@@ -165,6 +165,10 @@ model User {
   dailyDuelsCount       Int                 @default(0)
   /// UTC date of the most recent counted duel. Null = never dueled.
   lastDuelDate          DateTime?
+  /// Guided first steps (see `lib/first-steps.ts`): the step rewards
+  /// already paid, and when the player hid the checklist.
+  firstStepsClaimed     String[]            @default([])
+  firstStepsDismissedAt DateTime?
   /// Daily check-in streak (see `lib/daily-streak.ts`): current length,
   /// best ever, the UTC day of the last check-in and whether this week's
   /// grace day (one missed day forgiven) is already spent.
