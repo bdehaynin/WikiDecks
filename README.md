@@ -1253,6 +1253,17 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   `PAYMENTS_ENABLED=true`. Every coin or booster checkout also needs the
   current Terms of Sale accepted (`SALES_TERMS_VERSION`); bump that constant
   when the sale terms change so players accept again.
+- **No real-money sales in Japan.** `BLOCKED_PURCHASE_COUNTRIES` in
+  `src/lib/purchases.ts` lists countries that never get checkout, read from
+  Vercel's `x-vercel-ip-country` header. Visitors there keep playing, opening
+  packs and spending WikiCoins; buy buttons read "Purchases are not available
+  in your country" and `/api/stripe/checkout` and `/api/cosmetics/buy` answer
+  `403 PURCHASES_BLOCKED_IN_COUNTRY`. While sales are paused everywhere, the
+  global "Coming soon" state wins. JPY is never offered or charged.
+  Checkout Sessions cannot restrict the billing country, so before reopening
+  add a Stripe Radar rule such as
+  `Block if :ip_country: = 'jp' or :card_country: = 'jp'` (custom rules need
+  a Radar plan that supports them) to catch VPN visitors with Japanese cards.
 - **Auction bid history lives in `bids`, not on the row.** `Auction` tracks
   the standing bid only; every escrowed offer (including outbid ones) is a
   `Bid` row, so refunds are auditable. Realised prices accumulate in

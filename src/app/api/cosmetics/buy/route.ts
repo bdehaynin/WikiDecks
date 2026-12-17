@@ -18,6 +18,7 @@ import { buyCosmetic } from '@/lib/server/cosmetics';
 import { getAppUrl, getStripe } from '@/lib/stripe';
 import { resolveCharge } from '@/lib/server/charge-currency';
 import { PaymentHoldError } from '@/lib/server/payment-reversals';
+import { purchaseLockForRequest } from '@/lib/purchases';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -43,46 +44,55 @@ export async function POST(request: Request) {
   if (!cosmeticId) return fail('cosmeticId is required.', 400);
 
   try {
-    const result = await buyCosmetic(userId, cosmeticId, async (item) => {
-      const stripe = getStripe();
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { email: true, username: true, stripeCustomerId: true, paymentHoldAt: true },
-      });
-      if (!user) throw new Error('Account no longer exists.');
-      if (user.paymentHoldAt) throw new PaymentHoldError();
-      let customerId = user.stripeCustomerId;
-      if (!customerId) {
-        const customer = await stripe.customers.create({
-          email: user.email,
-          name: user.username,
-          metadata: { userId },
+    const result = await buyCosmetic(
+      userId,
+      cosmeticId,
+      async (item) => {
+        const stripe = getStripe();
+        const user = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { email: true, username: true, stripeCustomerId: true, paymentHoldAt: true },
         });
-        customerId = customer.id;
-        await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: customerId } });
-      }
-      const appUrl = getAppUrl(request.url);
-      const charge = await resolveCharge(item.priceCents, body.currency, body.expectedMinor);
-      const session = await stripe.checkout.sessions.create({
-        mode: 'payment',
-        adaptive_pricing: { enabled: charge.currency === 'USD' },
-        customer: customerId,
-        line_items: [
-          {
-            price_data: {
-              currency: charge.currency.toLowerCase(),
-              unit_amount: charge.minor,
-              product_data: { name: `WikiDecks - ${item.name} (cosmetic)` },
+        if (!user) throw new Error('Account no longer exists.');
+        if (user.paymentHoldAt) throw new PaymentHoldError();
+        let customerId = user.stripeCustomerId;
+        if (!customerId) {
+          const customer = await stripe.customers.create({
+            email: user.email,
+            name: user.username,
+            metadata: { userId },
+          });
+          customerId = customer.id;
+          await prisma.user.update({
+            where: { id: userId },
+            data: { stripeCustomerId: customerId },
+          });
+        }
+        const appUrl = getAppUrl(request.url);
+        const charge = await resolveCharge(item.priceCents, body.currency, body.expectedMinor);
+        const session = await stripe.checkout.sessions.create({
+          mode: 'payment',
+          adaptive_pricing: { enabled: charge.currency === 'USD' },
+          customer: customerId,
+          line_items: [
+            {
+              price_data: {
+                currency: charge.currency.toLowerCase(),
+                unit_amount: charge.minor,
+                product_data: { name: `WikiDecks - ${item.name} (cosmetic)` },
+              },
+              quantity: 1,
             },
-            quantity: 1,
-          },
-        ],
-        metadata: { userId, kind: 'cosmetic', cosmeticId: item.id },
-        success_url: `${appUrl}/shop?bought=${item.id}`,
-        cancel_url: `${appUrl}/shop?cancelled=1`,
-      });
-      return { sessionId: session.id, url: session.url };
-    });
+          ],
+          metadata: { userId, kind: 'cosmetic', cosmeticId: item.id },
+          success_url: `${appUrl}/shop?bought=${item.id}`,
+          cancel_url: `${appUrl}/shop?cancelled=1`,
+        });
+        return { sessionId: session.id, url: session.url };
+      },
+      // Coin items stay buyable everywhere; only Stripe items are locked.
+      purchaseLockForRequest(request),
+    );
 
     switch (result.kind) {
       case 'not_found':
@@ -101,7 +111,9 @@ export async function POST(request: Request) {
       case 'unpriced':
         return fail('That cosmetic is not for sale.', 400);
       case 'payments_unavailable':
-        return fail(result.message, 503);
+        return result.code === 'PURCHASES_BLOCKED_IN_COUNTRY'
+          ? fail(result.message, 403, { code: result.code })
+          : fail(result.message, 503, result.code ? { code: result.code } : undefined);
       case 'stripe':
         return NextResponse.json(
           { sessionId: result.sessionId, url: result.url, cosmeticId },

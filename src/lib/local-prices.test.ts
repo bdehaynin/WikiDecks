@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   chargeAmount,
   countryCurrency,
+  isChargeableCurrency,
   localeCurrency,
   localPrice,
   parseExchangeRates,
@@ -21,12 +22,12 @@ describe('local prices', () => {
 
   it('converts EUR reference rates into USD rates and shows exact amounts', () => {
     const data = parseExchangeRates(
-      "<Cube time='2026-10-13'><Cube currency='USD' rate='1.2'/><Cube currency='CAD' rate='1.8'/><Cube currency='JPY' rate='180'/></Cube>",
+      "<Cube time='2026-10-13'><Cube currency='USD' rate='1.2'/><Cube currency='CAD' rate='1.8'/><Cube currency='KRW' rate='1800'/></Cube>",
       Date.parse('2026-10-14'),
     );
-    expect(data.rates).toEqual({ EUR: 1 / 1.2, USD: 1, CAD: 1.5, JPY: 150 });
+    expect(data.rates).toEqual({ EUR: 1 / 1.2, USD: 1, CAD: 1.5, KRW: 1500 });
     expect(localPrice(799, 'CAD', data.rates)).toBe('CA$11.99 CAD');
-    expect(localPrice(799, 'JPY', data.rates)).toBe('¥1,199 JPY');
+    expect(localPrice(799, 'KRW', data.rates)).toBe('₩11,985');
     expect(localPrice(799, 'USD', data.rates)).toBe('$7.99 USD');
     expect(localPrice(799, 'EUR', data.rates, 'fr-FR')).toContain('6,66');
   });
@@ -40,11 +41,20 @@ describe('local prices', () => {
   });
 
   it('charges exactly what it shows, in the currency minor unit', () => {
-    const rates = { USD: 1, CAD: 1.4166, JPY: 150, IDR: 16000 };
+    const rates = { USD: 1, CAD: 1.4166, KRW: 1500, JPY: 150, IDR: 16000 };
     expect(chargeAmount(199, 'CAD', rates)).toEqual({ currency: 'CAD', minor: 282 });
     expect(localPrice(199, 'CAD', rates)).toBe('CA$2.82 CAD');
-    expect(chargeAmount(199, 'JPY', rates)).toEqual({ currency: 'JPY', minor: 299 });
+    expect(chargeAmount(199, 'KRW', rates)).toEqual({ currency: 'KRW', minor: 2985 });
     expect(chargeAmount(199, 'IDR', rates)).toEqual({ currency: 'USD', minor: 199 });
+  });
+
+  it('never offers or charges JPY', () => {
+    const rates = { USD: 1, JPY: 150 };
+    expect(countryCurrency('JP')).toBeUndefined();
+    expect(localeCurrency('ja-JP')).toBe('USD');
+    expect(isChargeableCurrency('JPY', rates)).toBe(false);
+    expect(chargeAmount(199, 'JPY', rates)).toEqual({ currency: 'USD', minor: 199 });
+    expect(localPrice(199, 'JPY', rates)).toBe('$1.99 USD');
   });
 
   it('falls back to USD for unavailable or invalid rates', () => {

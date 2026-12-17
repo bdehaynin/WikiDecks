@@ -23,10 +23,9 @@ import {
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
 } from '@/lib/products';
-import { PURCHASES_PAUSED_LABEL, PURCHASES_PAUSED_MESSAGE, purchasesPaused } from '@/lib/purchases';
 import { errorMessage, openBillingPortal, startCheckout } from '@/lib/api-client';
 import { usePlayer } from './player-provider';
-import { CurrencySelector, usePrices } from './price-provider';
+import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 
 /**
@@ -47,7 +46,8 @@ function redirectToSession(url: string | null): void {
 export function ProCheckout() {
   const { formatPrice, chargeFor } = usePrices();
   const { isPro, refresh } = usePlayer();
-  const paused = purchasesPaused();
+  const purchaseLock = usePurchaseLock();
+  const paused = purchaseLock !== null;
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,7 +128,7 @@ export function ProCheckout() {
       <CurrencySelector />
       {paused ? (
         <p role="status" className="panel px-4 py-2.5 text-sm text-ink">
-          {PURCHASES_PAUSED_MESSAGE}
+          {purchaseLock?.message}
         </p>
       ) : null}
       {error ? (
@@ -189,7 +189,7 @@ export function ProCheckout() {
                 <Crown className="h-4 w-4" aria-hidden />
               )}
               {paused
-                ? PURCHASES_PAUSED_LABEL
+                ? purchaseLock?.label
                 : pending === 'pro'
                   ? 'Starting checkout…'
                   : 'Subscribe to PRO'}
@@ -232,7 +232,7 @@ export function ProCheckout() {
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                   {paused
-                    ? PURCHASES_PAUSED_LABEL
+                    ? purchaseLock?.label
                     : busy
                       ? 'Starting checkout…'
                       : `Buy for ${formatPrice(bundle.priceCents)}`}
@@ -276,7 +276,7 @@ export function ProCheckout() {
               <PackageOpen className="h-4 w-4" aria-hidden />
             )}
             {paused
-              ? PURCHASES_PAUSED_LABEL
+              ? purchaseLock?.label
               : pending === 'packs'
                 ? 'Starting checkout…'
                 : `Recharge for ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}

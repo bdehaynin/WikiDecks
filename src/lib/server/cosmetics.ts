@@ -17,7 +17,7 @@
 
 import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
-import { PURCHASES_PAUSED_MESSAGE, purchasesPaused } from '@/lib/purchases';
+import { purchaseLock as defaultPurchaseLock, type PurchaseLock } from '@/lib/purchases';
 
 export type CosmeticSlot = 'mat' | 'room';
 
@@ -176,7 +176,7 @@ export type BuyResult =
   | { kind: 'pro_required' }
   | { kind: 'insufficient'; required: number }
   | { kind: 'unpriced' }
-  | { kind: 'payments_unavailable'; message: string };
+  | { kind: 'payments_unavailable'; message: string; code?: PurchaseLock['code'] };
 
 /**
  * Buy with coins (atomic deduct + grant), or mint a Stripe session for
@@ -190,6 +190,8 @@ export async function buyCosmetic(
     name: string;
     priceCents: number;
   }) => Promise<{ sessionId: string; url: string | null }>,
+  /** Why real-money items can't be bought by this request; coin items ignore it. */
+  purchaseLock: PurchaseLock | null = defaultPurchaseLock(false),
 ): Promise<BuyResult> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -228,8 +230,12 @@ export async function buyCosmetic(
 
   // Real-money path.
   if (item.priceCents !== null && item.priceCents !== undefined && item.priceCents > 0) {
-    if (purchasesPaused()) {
-      return { kind: 'payments_unavailable', message: PURCHASES_PAUSED_MESSAGE } as const;
+    if (purchaseLock) {
+      return {
+        kind: 'payments_unavailable',
+        message: purchaseLock.message,
+        code: purchaseLock.code,
+      } as const;
     }
     try {
       const session = await createStripeSession({

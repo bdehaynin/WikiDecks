@@ -14,11 +14,10 @@ import { Loader2 } from 'lucide-react';
 
 import { errorMessage, startCheckout } from '@/lib/api-client';
 import { COIN_BUNDLES } from '@/lib/products';
-import { PURCHASES_PAUSED_LABEL, purchasesPaused } from '@/lib/purchases';
 
 import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
-import { usePrices } from './price-provider';
+import { usePrices, usePurchaseLock } from './price-provider';
 import { ProCard } from './standard-boosters-panel';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -27,7 +26,8 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
   const { formatPrice, chargeFor } = usePrices();
   const { isPro } = usePlayer();
   const { notify } = useToast();
-  const paused = purchasesPaused();
+  const purchaseLock = usePurchaseLock();
+  const paused = purchaseLock !== null;
   const [pending, setPending] = useState<string | null>(null);
 
   async function buy(bundleId: string, priceCents: number) {
@@ -78,7 +78,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
                 disabled={paused || pending !== null}
                 aria-label={
                   paused
-                    ? `${bundle.label}: ${PURCHASES_PAUSED_LABEL}`
+                    ? `${bundle.label}: ${purchaseLock?.label}`
                     : `Buy ${bundle.label} for ${formatPrice(bundle.priceCents)}`
                 }
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--pro-action-bg)] px-3 py-2 text-sm font-bold text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] transition-colors hover:bg-[var(--pro-action-hover)] disabled:opacity-50"
@@ -86,7 +86,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
                 {pending === bundle.id ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                 ) : null}
-                {paused ? PURCHASES_PAUSED_LABEL : formatPrice(bundle.priceCents)}
+                {purchaseLock ? purchaseLock.label : formatPrice(bundle.priceCents)}
               </button>
             </li>
           ))}

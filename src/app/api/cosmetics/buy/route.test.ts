@@ -118,4 +118,24 @@ describe('POST /api/cosmetics/buy', () => {
     mockedBuy.mockResolvedValue({ kind } as Awaited<ReturnType<typeof buyCosmetic>>);
     expect((await POST(post({ cosmeticId: 'x' }))).status).toBe(status);
   });
+
+  it('refuses real-money cosmetics from Japan with a country code', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'false');
+    mockedUserId.mockResolvedValue('u-1');
+    mockedBuy.mockImplementation(async (_user, _item, _session, lock) =>
+      lock
+        ? { kind: 'payments_unavailable', message: lock.message, code: lock.code }
+        : { kind: 'ok', cosmeticId: 'x', coinsRemaining: 0 },
+    );
+    const request = new Request('http://localhost/api/cosmetics/buy', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-vercel-ip-country': 'JP' },
+      body: JSON.stringify({ cosmeticId: 'x' }),
+    });
+    const response = await POST(request);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: 'PURCHASES_BLOCKED_IN_COUNTRY' });
+    expect((await POST(post({ cosmeticId: 'x' }))).status).toBe(201);
+    vi.unstubAllEnvs();
+  });
 });
