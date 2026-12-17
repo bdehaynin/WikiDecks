@@ -19,6 +19,8 @@ import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/li
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { flagDiscoveries } from '@/lib/server/pull-discoveries';
+import { discoveryFields } from '@/lib/discoveries';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 import { getMonthlyPackTitles } from '@/lib/server/monthly-pack-source';
 import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
@@ -110,7 +112,8 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
       cards.map((card) => card.rarity),
       random,
     );
-    const copyPlan = planPackCopies(userId, ordered.cards, ordered.variants, edition.month);
+    const flagged = await flagDiscoveries(userId, ordered.cards);
+    const copyPlan = planPackCopies(userId, flagged, ordered.variants, edition.month);
     timer.mark('draw');
     const result = await prisma.$transaction(async (tx) => {
       const debit = await tx.user.updateMany({
@@ -159,6 +162,7 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
             variant: ordered.variants[slot] ?? { isFullArt: false, isShiny: false },
             card: {
               userCardId: copyPlan.cards[slot]!.userCardId,
+              ...discoveryFields(copyPlan.cards[slot]),
               id: card.id,
               wikiTitle: card.wikiTitle,
               displayTitle: card.displayTitle,

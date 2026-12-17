@@ -35,7 +35,7 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Globe2, Loader2, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
 import { STANDARD_BOOSTER_CARD_COUNT, STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
@@ -53,6 +53,7 @@ import {
   whenPackRipSoundsReady,
 } from '@/lib/audio';
 import { cn } from '@/lib/cn';
+import { countNewCards } from '@/lib/discoveries';
 import { useSoundEnabled } from '@/lib/settings';
 import { prefetchPackArtwork } from '@/lib/prefetch-pack-artwork';
 import type { PackCardFeed } from '@/lib/pack-card-feed';
@@ -406,6 +407,7 @@ export function PackOpeningExperience({
                   // every other rarity keeps the stock timing untouched.
                   style={legendaryActive ? { animationDuration: '3.3s' } : undefined}
                 >
+                  <DiscoveryBadge card={activeCard} />
                   <div
                     style={
                       revealWidth === null
@@ -454,8 +456,11 @@ export function PackOpeningExperience({
                   aria-label={`Card ${position + 1} of ${total}`}
                   aria-current={position === active ? 'true' : undefined}
                   title={cardAt(position)?.displayTitle ?? card.displayTitle}
+                  data-new={cardAt(position)?.newToCollection ? 'true' : undefined}
                   className={cn(
                     'h-2.5 rounded-full transition-all',
+                    cardAt(position)?.newToCollection &&
+                      'ring-2 ring-emerald-400/70 ring-offset-1 ring-offset-transparent',
                     position === active
                       ? 'w-6 bg-sky-600 shadow-[0_0_8px_rgba(2,132,199,0.45)] dark:bg-sky-400'
                       : 'w-2.5 bg-slate-400 hover:bg-sky-500 dark:bg-slate-500 dark:hover:bg-sky-400',
@@ -473,6 +478,7 @@ export function PackOpeningExperience({
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>
           </nav>
+          <NewCardsLine cards={opening.cards.map((card, position) => cardAt(position) ?? card)} />
         </div>
       ) : null}
 
@@ -559,6 +565,57 @@ function useRevealCardWidth(
     };
   }, [enabled, slotRef, navRef]);
   return width;
+}
+
+/**
+ * "New" ribbon above a pull the player did not own yet; "World first" when
+ * nobody had ever pulled that article. Sits above the card's top edge so it
+ * never covers the rarity chip or the favourite star.
+ */
+export function DiscoveryBadge({ card }: { card: DisplayCard }) {
+  if (!card.newToCollection) return null;
+  const world = card.worldFirst === true;
+  return (
+    <span
+      data-testid="discovery-badge"
+      className={cn(
+        'pointer-events-none absolute -top-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider shadow-lg ring-2 motion-safe:animate-badge-pop',
+        world
+          ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-amber-950 ring-white/80'
+          : 'bg-emerald-500 text-white ring-white/80',
+      )}
+    >
+      {world ? (
+        <Globe2 className="h-3 w-3" aria-hidden />
+      ) : (
+        <Sparkles className="h-3 w-3" aria-hidden />
+      )}
+      {world ? 'World first' : 'New'}
+    </span>
+  );
+}
+
+/** One quiet line under the dots: how much of this pack was new. */
+export function NewCardsLine({ cards }: { cards: readonly DisplayCard[] }) {
+  const count = countNewCards(cards);
+  if (count === 0) return null;
+  const worldFirsts = cards.filter((card) => card.newToCollection && card.worldFirst).length;
+  return (
+    <p className="text-center text-xs font-medium text-ink-muted" data-testid="new-cards-line">
+      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+        {count} new {count === 1 ? 'card' : 'cards'}
+      </span>{' '}
+      for your collection
+      {worldFirsts > 0 ? (
+        <>
+          {' · '}
+          <span className="font-bold text-amber-600 dark:text-amber-300">
+            {worldFirsts} world {worldFirsts === 1 ? 'first' : 'firsts'}
+          </span>
+        </>
+      ) : null}
+    </p>
+  );
 }
 
 /**
