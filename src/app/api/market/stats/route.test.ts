@@ -74,4 +74,14 @@ describe('market statistics', () => {
     expect(since).toBeInstanceOf(Date);
     expect(mocks.auctionSales).not.toHaveBeenCalled();
   });
+
+  it('serves the 30-day detail to signed-out and FREE players', async () => {
+    mocks.session.mockResolvedValue(null);
+    mocks.user.mockResolvedValue({ subscriptionTier: 'FREE', subscriptionExpiresAt: null });
+    mocks.query.mockResolvedValueOnce([]);
+    const response = await GET(new Request('https://wiki-decks.com/api/market/stats?detail=1'));
+    expect(response.status).toBe(200);
+    expect((await response.json()).detail.windowDays).toBe(30);
+    expect(mocks.user).not.toHaveBeenCalled();
+  });
 });

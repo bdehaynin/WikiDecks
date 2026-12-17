@@ -71,6 +71,7 @@ vi.mock('@/lib/api-client', () => {
     }),
     getCollection: vi.fn(),
     getMarketHistory: vi.fn(),
+    getMarketStats: vi.fn(),
     getMyBids: vi.fn(),
     listAuctions: vi.fn(),
     placeAuctionBid: vi.fn(),
@@ -81,6 +82,8 @@ vi.mock('@/lib/api-client', () => {
 import {
   getCollection,
   createAuction,
+  getMarketHistory,
+  getMarketStats,
   getMyBids,
   listAuctions,
   settleAuctions,
@@ -92,6 +95,8 @@ const mockedSettle = vi.mocked(settleAuctions);
 const mockedList = vi.mocked(listAuctions);
 const mockedCollection = vi.mocked(getCollection);
 const mockedCreate = vi.mocked(createAuction);
+const mockedHistory = vi.mocked(getMarketHistory);
+const mockedStats = vi.mocked(getMarketStats);
 
 function collectionCard(userCardId: string, title: string) {
   return {
@@ -124,6 +129,26 @@ beforeEach(() => {
   window.localStorage.clear();
   mockedSettle.mockResolvedValue({ settled: [], count: 0 });
   mockedList.mockResolvedValue({ auctions: [] });
+  mockedHistory.mockResolvedValue({
+    cardId: null,
+    windowDays: 30,
+    stats: { count: 0, avgSold: 0, minSold: 0, maxSold: 0 },
+    points: [],
+  });
+  mockedStats.mockResolvedValue({
+    summary: {
+      activeListings: 0,
+      endingSoon: 0,
+      countByRarity: {},
+      floorByRarity: {},
+    },
+    detail: {
+      windowDays: 30,
+      salesCount: 0,
+      byRarity: {},
+      recentSales: [],
+    },
+  } as never);
   // The tab counts load as soon as the player is signed in.
   mockedBids.mockResolvedValue({
     active: [],
@@ -178,11 +203,14 @@ describe('MarketplaceView tabs', () => {
     );
   });
 
-  it('shows no analytics strip and no PRO upsell on the trading floor', async () => {
+  it('shows the 30-day market overview to free players with no PRO upsell', async () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
+    expect(
+      await screen.findByRole('heading', { name: /market activity · last 30 days/i }),
+    ).toBeTruthy();
+    expect(mockedStats).toHaveBeenCalledWith(true);
     expect(screen.queryByText(/active listings/i)).toBeNull();
-    expect(screen.queryByText(/market analytics/i)).toBeNull();
     expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
   });
 });
@@ -445,6 +473,9 @@ describe('Auction tiles and auction page', () => {
     expect(await screen.findByRole('button', { name: /back to the market/i })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Albert Einstein' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /place bid/i })).toBeTruthy();
+    // Free players see the card's sale history too: no PRO upsell.
+    expect(mockedHistory).toHaveBeenCalledWith(auction.card.id);
+    expect(screen.queryByRole('link', { name: /pro members/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /back to the market/i }));
     expect(await screen.findByRole('tab', { name: 'Market' })).toBeTruthy();
