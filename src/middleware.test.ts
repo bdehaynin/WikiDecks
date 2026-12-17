@@ -12,7 +12,7 @@ import { getToken } from 'next-auth/jwt';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isSharedCardPath, middleware } from './middleware';
+import { isSharedCardPath, isSharedRecapPath, middleware } from './middleware';
 
 vi.mock('next-auth/jwt', () => ({ getToken: vi.fn() }));
 
@@ -74,6 +74,8 @@ describe('middleware, signed out', () => {
     '/catalog/',
     '/card/clx0abc123def456ghi789jk',
     '/card/clx0abc123def456ghi789jk/opengraph-image',
+    '/recap/clx0abc123def456ghi789jk-2026-0123456789abcdef',
+    '/recap/clx0abc123def456ghi789jk-2026-0123456789abcdef/opengraph-image',
     '/legal/terms',
     '/legal/privacy',
     '/legal/notice',
@@ -93,6 +95,19 @@ describe('shared card paths', () => {
       expect(isSharedCardPath(path)).toBe(false);
     },
   );
+});
+
+describe('shared recap paths', () => {
+  it.each([
+    '/recap',
+    '/recap/',
+    '/recap/clx0abc123def456ghi789jk',
+    '/recap/clx0abc123def456ghi789jk-2026',
+    '/recap/clx0abc123def456ghi789jk-2026-0123456789abcdef/extra',
+    '/recap/../collection',
+  ])('keeps %s behind sign-in', (path) => {
+    expect(isSharedRecapPath(path)).toBe(false);
+  });
 });
 
 describe('middleware, signed in', () => {

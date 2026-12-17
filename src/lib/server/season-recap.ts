@@ -1,16 +1,18 @@
 /**
  * lib/server/season-recap.ts
  * ---------------------------------------------------------------------------
- * Gathers one player's own counts for the season recap. Read-only.
+ * Gathers one player's own counts for the season recap. Read-only. A shared
+ * recap shows exactly the same counts, never anything more.
  */
 
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { DisplayCard } from '@/lib/card-types';
 import { prisma } from '@/lib/prisma';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
-import { buildSeasonRecap, type SeasonRecap } from '@/lib/season-recap';
+import { buildSeasonRecap, isShareableRecapYear, type SeasonRecap } from '@/lib/season-recap';
 import { TRADE_ACCEPTED } from '@/lib/trades';
 import { CARD_FACE_SELECT } from './card-face-select';
+import { verifyRecapShareCode } from './recap-share';
 
 /** Enough copies to find a favourite category without reading a whole binder. */
 const CATEGORY_SAMPLE = 2000;
@@ -129,4 +131,17 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
     firstCard: first ? faceRowToDisplayCard(first.card as FaceRow, first.acquiredAt) : null,
     bestCard: best ? faceRowToDisplayCard(best.card as FaceRow, best.acquiredAt) : null,
   });
+}
+
+/**
+ * The recap behind a share code (`/recap/<code>`), or null when the code does
+ * not verify, names a year still to come, or the player is gone.
+ */
+export async function loadSharedSeasonRecap(
+  code: string,
+  now: Date = new Date(),
+): Promise<SeasonRecap | null> {
+  const target = verifyRecapShareCode(code);
+  if (!target || !isShareableRecapYear(target.year, now)) return null;
+  return loadSeasonRecap(target.userId, target.year);
 }

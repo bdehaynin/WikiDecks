@@ -5,9 +5,12 @@ import {
   buildSeasonRecap,
   favouriteCategory,
   isRecapSeason,
+  isShareableRecapYear,
   recapPersona,
   recapShareText,
   recapYear,
+  sharedRecapDescription,
+  sharedRecapHeading,
   type RecapCounts,
 } from './season-recap';
 
@@ -114,7 +117,33 @@ describe('buildSeasonRecap', () => {
     );
     expect(recap.heading).toBe('Your 2026 season');
     expect(recapShareText(recap)).toBe(
-      "Your 2026 season on WikiDecks: 120 cards collected, 3 battles won, 2 world firsts. I'm The Collector.",
+      "My 2026 season on WikiDecks: 120 cards collected, 3 battles won, 2 world firsts. I'm The Collector.",
     );
+  });
+});
+
+describe('shared recap', () => {
+  it('names the player in the heading other people read', () => {
+    expect(sharedRecapHeading(buildSeasonRecap(counts()))).toBe("ada's first season");
+    expect(sharedRecapHeading(buildSeasonRecap(counts({ joinedAt: '2025-03-01T00:00:00Z' })))).toBe(
+      "ada's 2026 season",
+    );
+  });
+
+  it('describes the season for link previews', () => {
+    const recap = buildSeasonRecap(counts({ battlesWon: 3 }));
+    expect(sharedRecapDescription(recap)).toBe(
+      'The Collector on WikiDecks: 120 cards collected, 3 battles won.',
+    );
+    expect(recapShareText(recap)).toMatch(/^My first season on WikiDecks/);
+  });
+
+  it('only opens years that have started', () => {
+    const now = new Date('2027-01-10T00:00:00Z');
+    expect(isShareableRecapYear(2026, now)).toBe(true);
+    expect(isShareableRecapYear(2027, now)).toBe(true);
+    expect(isShareableRecapYear(2028, now)).toBe(false);
+    expect(isShareableRecapYear(1999, now)).toBe(false);
+    expect(isShareableRecapYear(2026.5, now)).toBe(false);
   });
 });

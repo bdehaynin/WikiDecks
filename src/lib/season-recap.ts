@@ -56,6 +56,8 @@ export interface SeasonRecap {
   username: string;
   /** "Your first season" when the account was created this year. */
   heading: string;
+  /** True when the account was created in the recap's year. */
+  firstSeason: boolean;
   persona: { title: string; line: string };
   favouriteCategory: string | null;
   slides: RecapSlide[];
@@ -67,6 +69,7 @@ export interface SeasonRecap {
     auctionsSold: number;
     worldFirsts: number;
   };
+  firstCard: DisplayCard | null;
   bestCard: DisplayCard | null;
 }
 
@@ -201,6 +204,7 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
     year: counts.year,
     username: counts.username,
     heading,
+    firstSeason: joinedThisYear,
     persona,
     favouriteCategory: category,
     slides,
@@ -212,14 +216,36 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
       auctionsSold: counts.auctionsSold,
       worldFirsts: counts.worldFirsts,
     },
+    firstCard: counts.firstCard,
     bestCard: counts.bestCard,
   };
 }
 
-/** The text a player shares; no link, the share sheet adds the page. */
-export function recapShareText(recap: SeasonRecap): string {
-  const parts = [`${recap.heading} on WikiDecks: ${recap.totals.cardsCollected} cards collected`];
+/** The heading other players read on a shared recap: "ada's first season". */
+export function sharedRecapHeading(recap: Pick<SeasonRecap, 'username' | 'year' | 'firstSeason'>) {
+  return `${recap.username}'s ${recap.firstSeason ? 'first season' : `${recap.year} season`}`;
+}
+
+/** A shared recap covers a past or current year, never one still to come. */
+export function isShareableRecapYear(year: number, now: Date): boolean {
+  return Number.isInteger(year) && year >= 2024 && year <= now.getUTCFullYear();
+}
+
+/** The totals in one line: "120 cards collected, 3 battles won, 2 world firsts". */
+function totalsLine(recap: SeasonRecap): string {
+  const parts = [`${recap.totals.cardsCollected} cards collected`];
   if (recap.totals.battlesWon > 0) parts.push(`${recap.totals.battlesWon} battles won`);
   if (recap.totals.worldFirsts > 0) parts.push(`${recap.totals.worldFirsts} world firsts`);
-  return `${parts.join(', ')}. I'm ${recap.persona.title}.`;
+  return parts.join(', ');
+}
+
+/** The line a player's share sheet carries; the link to their recap page goes with it. */
+export function recapShareText(recap: SeasonRecap): string {
+  const season = recap.firstSeason ? 'My first season' : `My ${recap.year} season`;
+  return `${season} on WikiDecks: ${totalsLine(recap)}. I'm ${recap.persona.title}.`;
+}
+
+/** The link preview text of a shared recap page. */
+export function sharedRecapDescription(recap: SeasonRecap): string {
+  return `${recap.persona.title} on WikiDecks: ${totalsLine(recap)}.`;
 }

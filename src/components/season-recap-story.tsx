@@ -4,7 +4,8 @@
  * components/season-recap-story.tsx
  * ---------------------------------------------------------------------------
  * "Your first season": story slides about the player's year, tapped or
- * swiped through, ending on a summary card to share. Reads the recap from
+ * swiped through, ending on a summary card whose Share button sends a link
+ * to the player's public recap page (`/recap/<code>`). Reads the recap from
  * `GET /api/recap`; renders nothing but the slides, so it also works as a
  * full-page experience on phones.
  */
@@ -19,10 +20,16 @@ import { cn } from '@/lib/cn';
 import {
   isRecapSeason,
   recapShareText,
+  sharedRecapHeading,
   type RecapSlide,
   type SeasonRecap,
 } from '@/lib/season-recap';
-import { buildProfileShareUrl, copyTextToClipboard, shareLink } from '@/lib/share';
+import {
+  buildProfileShareUrl,
+  buildRecapShareUrl,
+  copyTextToClipboard,
+  shareLink,
+} from '@/lib/share';
 
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
@@ -39,7 +46,7 @@ const BACKDROPS = [
 
 type LoadState =
   | { kind: 'loading' }
-  | { kind: 'ready'; recap: SeasonRecap }
+  | { kind: 'ready'; recap: SeasonRecap; shareCode: string | null }
   | { kind: 'closed'; message: string }
   | { kind: 'error'; message: string };
 
@@ -49,7 +56,7 @@ export function SeasonRecapStory() {
   useEffect(() => {
     let alive = true;
     getSeasonRecap()
-      .then((recap) => alive && setState({ kind: 'ready', recap }))
+      .then(({ recap, shareCode }) => alive && setState({ kind: 'ready', recap, shareCode }))
       .catch((error: unknown) => {
         if (!alive) return;
         if (error instanceof ApiError && error.status === 404) {
@@ -84,10 +91,16 @@ export function SeasonRecapStory() {
       </div>
     );
   }
-  return <RecapSlides recap={state.recap} />;
+  return <RecapSlides recap={state.recap} shareCode={state.shareCode} />;
 }
 
-export function RecapSlides({ recap }: { recap: SeasonRecap }) {
+export function RecapSlides({
+  recap,
+  shareCode = null,
+}: {
+  recap: SeasonRecap;
+  shareCode?: string | null;
+}) {
   const [index, setIndex] = useState(0);
   const total = recap.slides.length;
   const slide = recap.slides[index]!;
@@ -138,7 +151,7 @@ export function RecapSlides({ recap }: { recap: SeasonRecap }) {
         className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-6 text-center motion-safe:animate-reveal-card"
         aria-live="polite"
       >
-        <SlideBody slide={slide} recap={recap} onReplay={() => setIndex(0)} />
+        <SlideBody slide={slide} recap={recap} shareCode={shareCode} onReplay={() => setIndex(0)} />
       </div>
 
       {/* Tap zones: left half back, right half forward (story convention). */}
@@ -190,10 +203,12 @@ export function RecapSlides({ recap }: { recap: SeasonRecap }) {
 function SlideBody({
   slide,
   recap,
+  shareCode,
   onReplay,
 }: {
   slide: RecapSlide;
   recap: SeasonRecap;
+  shareCode: string | null;
   onReplay: () => void;
 }) {
   switch (slide.kind) {
@@ -239,11 +254,19 @@ function SlideBody({
         </div>
       );
     case 'summary':
-      return <RecapSummary recap={recap} onReplay={onReplay} />;
+      return <RecapSummary recap={recap} shareCode={shareCode} onReplay={onReplay} />;
   }
 }
 
-export function RecapSummary({ recap, onReplay }: { recap: SeasonRecap; onReplay: () => void }) {
+export function RecapSummary({
+  recap,
+  shareCode = null,
+  onReplay,
+}: {
+  recap: SeasonRecap;
+  shareCode?: string | null;
+  onReplay: () => void;
+}) {
   const { data: session } = useSession();
   const { notify } = useToast();
   const stats = useMemo(
@@ -259,9 +282,18 @@ export function RecapSummary({ recap, onReplay }: { recap: SeasonRecap; onReplay
 
   async function share() {
     const text = recapShareText(recap);
-    const url =
-      (session?.user?.id && buildProfileShareUrl(window.location.origin, session.user.id)) ||
-      window.location.origin;
+    const origin = window.location.origin;
+    if (shareCode) {
+      // The link opens this player's recap page; on phones the share sheet
+      // also carries the line, on desktop only the link is copied.
+      const url = buildRecapShareUrl(origin, shareCode);
+      const outcome = await shareLink({ title: sharedRecapHeading(recap), text, url });
+      if (outcome === 'copied') notify('Link copied. Send it to your friends.', 'success');
+      if (outcome === 'failed') notify('Could not copy the link.', 'error');
+      return;
+    }
+    // Without a signed link (server not configured) keep the old text share.
+    const url = (session?.user?.id && buildProfileShareUrl(origin, session.user.id)) || origin;
     const outcome = await shareLink({ title: recap.heading, text, url }, undefined, (link) =>
       copyTextToClipboard(`${text} ${link}`),
     );
@@ -325,7 +357,7 @@ export function RecapSummary({ recap, onReplay }: { recap: SeasonRecap; onReplay
 }
 
 /** Quiet, deterministic snow dots; static for reduced motion. */
-function Snowfall() {
+export function Snowfall() {
   const flakes = useMemo(
     () =>
       Array.from({ length: 22 }, (_, i) => ({

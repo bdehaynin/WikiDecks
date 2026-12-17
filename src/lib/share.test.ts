@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildCardShareUrl,
   buildProfileShareUrl,
+  buildRecapShareUrl,
   copyTextToClipboard,
   isShareableCardId,
   shareLink,
@@ -53,6 +54,12 @@ describe('copyTextToClipboard', () => {
 
 describe('card sharing', () => {
   const data = { title: 'Moon · Rare', text: 'Moon, a Rare card', url: 'https://x.test/card/abc' };
+
+  it('builds the public recap URL', () => {
+    expect(buildRecapShareUrl('https://wiki-decks.com/', 'abc-2026-0123456789abcdef')).toBe(
+      'https://wiki-decks.com/recap/abc-2026-0123456789abcdef',
+    );
+  });
 
   it('builds the public card URL', () => {
     expect(buildCardShareUrl('https://wiki-decks.com/', 'clx0abc123def456ghi789jk')).toBe(

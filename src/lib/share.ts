@@ -61,6 +61,11 @@ export function buildCardShareUrl(origin: string, cardId: string): string {
   return `${origin.trim().replace(/\/+$/, '')}/card/${encodeURIComponent(cardId)}`;
 }
 
+/** Public page for one player's season recap (`/recap/<code>`, open to signed-out visitors). */
+export function buildRecapShareUrl(origin: string, shareCode: string): string {
+  return `${origin.trim().replace(/\/+$/, '')}/recap/${encodeURIComponent(shareCode)}`;
+}
+
 export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed';
 
 /**
