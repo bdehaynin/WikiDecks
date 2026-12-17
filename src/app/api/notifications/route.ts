@@ -6,6 +6,7 @@
  * Aggregates actionable events from systems that already record them:
  * outbid auctions, incoming friend requests, incoming pending trades,
  * tactical duel challenges and group-battle room invites. Guild invitations link to the guild inbox.
+ * PRO gifts received in the last 30 days appear too.
  *
  * Read state is device-local (`lib/notifications.ts` compares `createdAt`
  * against a stored watermark): no table, no migration, and guests simply
@@ -30,7 +31,8 @@ export interface NotificationItem {
     | 'room_invite'
     | 'wishlist'
     | 'sale'
-    | 'guild_invite';
+    | 'guild_invite'
+    | 'pro_gift';
   title: string;
   detail: string;
   href: string;
@@ -54,6 +56,7 @@ export async function GET() {
       recentSales,
       wikiChallenges,
       guildInvites,
+      proGifts,
     ] = await Promise.all([
       prisma.bid.findMany({
         where: { bidderId: userId, auction: { status: 'ACTIVE' } },
@@ -157,6 +160,16 @@ export async function GET() {
         include: { guild: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: 20,
+      }),
+      prisma.proGift.findMany({
+        where: {
+          recipientId: userId,
+          reversedAt: null,
+          createdAt: { gt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+        },
+        select: { id: true, months: true, createdAt: true, sender: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
       }),
     ]);
 
@@ -263,6 +276,17 @@ export async function GET() {
         detail: `Sold for ${sale.currentBid.toLocaleString()} WikiCoins. Your proceeds were added to your balance.`,
         href: '/auctions',
         createdAt: sale.updatedAt.toISOString(),
+      });
+    }
+
+    for (const gift of proGifts) {
+      notifications.push({
+        id: `pro_gift:${gift.id}`,
+        kind: 'pro_gift',
+        title: `${gift.sender.username} gifted you PRO`,
+        detail: `${gift.months === 12 ? '1 year' : `${gift.months} month${gift.months === 1 ? '' : 's'}`} of WikiDecks PRO, active now.`,
+        href: '/pro',
+        createdAt: gift.createdAt.toISOString(),
       });
     }
 

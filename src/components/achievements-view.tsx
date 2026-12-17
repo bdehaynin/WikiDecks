@@ -33,6 +33,31 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 
+/**
+ * Mark claimed codes and re-read the wealth bars (Treasury) against the new
+ * balance a claim returns, so they move without a reload. Wealth progress is
+ * the coin balance itself (`lib/server/achievements.ts`), and a claim credits
+ * coins, so it can change on any claim.
+ */
+function afterClaim(
+  entries: AchievementEntry[] | null,
+  claimed: ReadonlySet<string>,
+  coins: number,
+): AchievementEntry[] | null {
+  return (
+    entries?.map((entry) => {
+      const next = claimed.has(entry.code) ? { ...entry, claimed: true } : entry;
+      if (next.category !== 'wealth' || next.target === null || next.target <= 0) return next;
+      return {
+        ...next,
+        progress: coins,
+        percent: Math.min(100, Math.floor((coins / next.target) * 100)),
+        unlocked: coins >= next.target,
+      };
+    }) ?? null
+  );
+}
+
 export function AchievementsView() {
   const { data: session, status } = useSession();
   const { setCoins } = usePlayer();
@@ -95,11 +120,7 @@ export function AchievementsView() {
     try {
       const result = await claimAchievement(code);
       setCoins(result.coins);
-      setEntries(
-        (current) =>
-          current?.map((entry) => (entry.code === code ? { ...entry, claimed: true } : entry)) ??
-          null,
-      );
+      setEntries((current) => afterClaim(current, new Set([code]), result.coins));
       notify(`+${formatWikicoins(result.rewardWB)} claimed.`, 'success');
     } catch (cause) {
       const message =
@@ -119,13 +140,7 @@ export function AchievementsView() {
       const result = await claimAllAchievements();
       setCoins(result.coins);
       if (result.claimed.length > 0) {
-        const claimedSet = new Set(result.claimed);
-        setEntries(
-          (current) =>
-            current?.map((entry) =>
-              claimedSet.has(entry.code) ? { ...entry, claimed: true } : entry,
-            ) ?? null,
-        );
+        setEntries((current) => afterClaim(current, new Set(result.claimed), result.coins));
         notify(
           `+${formatWikicoins(result.totalWB)} claimed across ${result.claimed.length} achievement${result.claimed.length === 1 ? '' : 's'}.`,
           'success',

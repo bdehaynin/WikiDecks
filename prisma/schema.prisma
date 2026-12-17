@@ -149,6 +149,10 @@ model User {
   /// When the current PRO period ends. Null means lifetime/not-expiring only
   /// if tier is PRO via other means; normally set by the webhook.
   subscriptionExpiresAt DateTime?
+  /// End of PRO received as gifts from friends (see `lib/pro-gifts.ts`).
+  /// `subscriptionExpiresAt` is kept at the later of this and the paid
+  /// period, so entitlement checks never read this column directly.
+  giftedProUntil        DateTime?
   /// Last daily PRO pack claim. Null = never claimed.
   dailyProPackClaimedAt DateTime?
   /// Last free-pack claim. Drives the 10-min FREE / 3-min PRO cooldown.
@@ -161,6 +165,13 @@ model User {
   dailyDuelsCount       Int                 @default(0)
   /// UTC date of the most recent counted duel. Null = never dueled.
   lastDuelDate          DateTime?
+  /// Daily check-in streak (see `lib/daily-streak.ts`): current length,
+  /// best ever, the UTC day of the last check-in and whether this week's
+  /// grace day (one missed day forgiven) is already spent.
+  dailyStreak           Int                 @default(0)
+  dailyStreakBest       Int                 @default(0)
+  lastDailyClaimDate    DateTime?
+  dailyStreakGraceUsed  Boolean             @default(false)
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
 
@@ -182,6 +193,9 @@ model User {
   packActionWindow     PackActionWindow?
   coinPurchases        CoinPurchase[]
   packRecharges        PackRecharge[]
+  proGiftsSent         ProGift[]             @relation("ProGiftSender")
+  proGiftsReceived     ProGift[]             @relation("ProGiftRecipient")
+  purchaseReceipts     PurchaseReceipt[]
   cosmetics            UserCosmetic[]
   /// Equipped play mat (`CosmeticItem.id`). Null = default felt.
   equippedMatId        String?
@@ -1389,6 +1403,28 @@ model ProCheckoutAttempt {
   @@map("pro_checkout_attempts")
 }
 
+/// The emailed copy of the contract for one real-money Checkout purchase.
+///
+/// The Terms of Sale promise a copy of the contract by email within 15 days.
+/// One row per `checkout.session.id`: webhook redeliveries reuse it, so a
+/// copy is sent once. `claimedAt` is a short lease that stops two concurrent
+/// deliveries from both sending; `sentAt` is set once Resend accepted it.
+model PurchaseReceipt {
+  id              String    @id @default(cuid())
+  userId          String
+  stripeSessionId String    @unique
+  /// "coins", "packs", "cosmetic" or "pro".
+  kind            String
+  claimedAt       DateTime?
+  sentAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("purchase_receipts")
+}
+
 model PackRecharge {
   id              String   @id @default(cuid())
   userId          String
@@ -1408,6 +1444,37 @@ model PackRecharge {
 
   @@index([userId, createdAt])
   @@map("pack_recharges")
+}
+
+/// Gifted PRO: one paid Checkout Session giving a friend `months` of PRO.
+model ProGift {
+  id              String    @id @default(cuid())
+  /// `checkout.session.id`. Unique: Stripe retries share the session id.
+  stripeSessionId String    @unique
+  /// The buyer. Refund holds and disputes apply to this account.
+  senderId        String
+  recipientId     String
+  months          Int
+  /// The window this gift added to the recipient's `giftedProUntil`.
+  startsAt        DateTime
+  endsAt          DateTime
+  /// Amount actually charged, in the smallest currency unit (cents).
+  amountCents     Int
+  currency        String    @default("usd")
+  /// Optional message from the sender (at most 140 characters).
+  note            String?
+  /// When the recipient saw the surprise popup. Null = still to reveal.
+  revealedAt      DateTime?
+  /// Set when a refund or dispute took the gift back.
+  reversedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  sender    User @relation("ProGiftSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient User @relation("ProGiftRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, revealedAt])
+  @@index([senderId, createdAt])
+  @@map("pro_gifts")
 }
 
 /// Cosmetics catalogue: play mats and room backgrounds for the pack reveal.
@@ -1583,6 +1650,60 @@ model GuildGiftReceipt {
 
   @@unique([userId, day])
   @@map("guild_gift_receipts")
+}
+
+/// One weekly quest reward a player claimed (a quest id, or "bonus" for all
+/// three). Progress is counted from the game's own tables; only the claim is
+/// stored, and the unique key pays each reward once per week.
+model WeeklyQuestClaim {
+  id        String   @id @default(cuid())
+  userId    String
+  /// Monday of the week, YYYY-MM-DD (UTC).
+  weekKey   String
+  questId   String
+  coins     Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, weekKey, questId])
+  @@map("weekly_quest_claims")
+}
+
+/// One "Bravo" a player gave a friend's moment in the friends feed (a big
+/// pull, a win, an achievement). Moments are read from their own tables, so
+/// only the cheer is stored; the unique key makes a second tap a no-op.
+model FeedCheer {
+  id        String   @id @default(cuid())
+  /// Who cheered.
+  userId    String
+  /// Whose moment it was.
+  ownerId   String
+  /// `pull:<packPurchaseCardId>`, `win:<playerActivityId>` or
+  /// `achievement:<userAchievementId>`.
+  eventKey  String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, eventKey])
+  @@index([eventKey])
+  @@index([ownerId, createdAt])
+  @@map("feed_cheers")
+}
+
+/// One weekly guild chest opened by one player. A player opens each chest the
+/// guild reaches once per week, after helping that week; the unique key makes
+/// a double click or a retried request pay once.
+model GuildChestClaim {
+  id        String   @id @default(cuid())
+  userId    String
+  guildId   String
+  /// Monday of the guild week, YYYY-MM-DD (UTC).
+  weekKey   String
+  tier      Int
+  coins     Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, weekKey, tier])
+  @@index([guildId, weekKey])
+  @@map("guild_chest_claims")
 }
 
 /// Immutable source index; Preview calibration never writes Production cards.

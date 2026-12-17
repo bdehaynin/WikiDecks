@@ -123,6 +123,19 @@ describe('CatalogView paging', () => {
     expect(screen.queryByText('English Wikipedia articles to explore')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+  it('opens on the card a site search or link asked for', async () => {
+    mockedCatalogue.mockResolvedValue({
+      ...EMPTY_BOARD,
+      cards: [catalogueCard('c-1', 'Violin')],
+      totalCount: 1,
+      returnedCount: 1,
+    });
+    render(<CatalogView initialQuery="Violin" />);
+    expect(await screen.findByText('Violin')).toBeTruthy();
+    expect(mockedCatalogue).toHaveBeenCalledWith(expect.objectContaining({ q: 'Violin' }));
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('Violin');
+  });
+
   it('offers more while cards remain and appends the next page', async () => {
     mockedCatalogue
       .mockResolvedValueOnce({

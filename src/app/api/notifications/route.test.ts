@@ -22,6 +22,7 @@ vi.mock('@/lib/prisma', () => ({
     roomInvite: { findMany: vi.fn() },
     guildInvitation: { findMany: vi.fn() },
     auction: { findMany: vi.fn() },
+    proGift: { findMany: vi.fn() },
   },
 }));
 
@@ -64,6 +65,7 @@ beforeEach(() => {
   mockedInvites.mockResolvedValue([]);
   vi.mocked(prisma.guildInvitation.findMany).mockResolvedValue([]);
   mockedWishlistLots.mockResolvedValue([]);
+  vi.mocked(prisma.proGift.findMany).mockResolvedValue([]);
 });
 
 describe('GET /api/notifications', () => {

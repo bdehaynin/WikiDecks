@@ -67,8 +67,6 @@ describe('limits', () => {
     expect(pro.proDailyPackSize).toBeGreaterThan(free.proDailyPackSize);
     expect(pro.dailyDuels).toBeGreaterThan(free.dailyDuels);
     expect(pro.maxActiveAuctions).toBeGreaterThan(free.maxActiveAuctions);
-    expect(pro.marketDetail).toBe(true);
-    expect(free.marketDetail).toBe(false);
   });
 
   it('pins the advertised numbers', () => {

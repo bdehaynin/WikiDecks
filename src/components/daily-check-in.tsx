@@ -1,0 +1,315 @@
+'use client';
+
+/**
+ * components/daily-check-in.tsx
+ * ---------------------------------------------------------------------------
+ * The daily check-in: a small chip on the pack page that opens a panel with
+ * the card of the day (Wikipedia's featured article), the 7-day streak
+ * track and the check-in button. Rewards are modest and climb across the
+ * week; day 7 pays about one themed pack. One missed day per week is
+ * forgiven, so a busy day never wipes a streak.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import { CalendarCheck, Check, Flame, Gift, Loader2, ShieldCheck } from 'lucide-react';
+
+import {
+  claimDailyCheckIn,
+  discoverCard,
+  errorMessage,
+  getDailyCheckIn,
+  toDisplayCard,
+} from '@/lib/api-client';
+import type { DisplayCard } from '@/lib/card-types';
+import { cn } from '@/lib/cn';
+import { DAILY_STREAK_REWARDS } from '@/lib/daily-streak';
+import type { DailyCheckInView } from '@/lib/server/daily-check-in';
+
+import { ModalShell } from './modal-shell';
+import { usePlayer } from './player-provider';
+import { useToast } from './toast-provider';
+import { WikiCard } from './wiki-card';
+
+/** Local time of the next UTC midnight, when a new check-in opens. */
+export function nextCheckInTime(now: Date = new Date()): string {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  return next.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+export function DailyCheckInChip() {
+  const { status } = useSession();
+  const [view, setView] = useState<DailyCheckInView | null>(null);
+  const [open, setOpen] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      setView(await getDailyCheckIn());
+    } catch {
+      // The chip is a nudge, not a gate: stay hidden if it can't load.
+      setView(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (status === 'authenticated') void refresh();
+  }, [status, refresh]);
+
+  if (status !== 'authenticated' || !view) return null;
+  const { claimedToday, streak, nextDay } = view.status;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={cn(
+          'relative inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold shadow-sm transition',
+          claimedToday
+            ? 'bg-surface-sunken text-ink-secondary ring-1 ring-inset ring-surface-border hover:text-ink'
+            : 'bg-gradient-to-r from-amber-400 to-orange-500 text-white hover:brightness-110',
+        )}
+      >
+        {claimedToday ? (
+          <Flame className="h-3.5 w-3.5 text-orange-500" aria-hidden />
+        ) : (
+          <CalendarCheck className="h-3.5 w-3.5" aria-hidden />
+        )}
+        {claimedToday ? `${streak}-day streak` : `Day ${nextDay} · Check in`}
+        {!claimedToday ? (
+          <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
+            <span className="absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75 motion-safe:animate-ping" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-orange-500" />
+          </span>
+        ) : null}
+      </button>
+      {open ? (
+        <ModalShell title="Today on WikiDecks" onClose={() => setOpen(false)}>
+          <DailyCheckInPanel view={view} onChange={setView} />
+        </ModalShell>
+      ) : null}
+    </>
+  );
+}
+
+export function DailyCheckInPanel({
+  view,
+  onChange,
+}: {
+  view: DailyCheckInView;
+  onChange: (next: DailyCheckInView) => void;
+}) {
+  const { setCoins } = usePlayer();
+  const { notify } = useToast();
+  const [claiming, setClaiming] = useState(false);
+  const { status, cardOfTheDay } = view;
+  const bonus = cardOfTheDay?.owned ? view.ownedBonus : 0;
+
+  async function checkIn() {
+    setClaiming(true);
+    try {
+      const result = await claimDailyCheckIn();
+      setCoins(result.coins);
+      onChange({ ...view, status: result.status });
+      const total = result.reward + result.bonus;
+      notify(
+        result.day === 7
+          ? `Week complete! +${total} coins, enough for a themed pack.`
+          : `Day ${result.day} done: +${total} coins.`,
+        'success',
+      );
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not check in. Please try again.'), 'error');
+    } finally {
+      setClaiming(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {cardOfTheDay ? (
+        <CardOfTheDay
+          card={cardOfTheDay}
+          bonus={view.ownedBonus}
+          claimedToday={status.claimedToday}
+        />
+      ) : null}
+
+      <section aria-label="Your streak" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
+            <Flame className="h-4 w-4 text-orange-500" aria-hidden />
+            {status.streak > 0 ? `${status.streak}-day streak` : 'Start a streak today'}
+          </p>
+          {status.best > 1 ? (
+            <p className="text-xs text-ink-muted">Best: {status.best} days</p>
+          ) : null}
+        </div>
+        <StreakTrack streak={status.streak} claimedToday={status.claimedToday} />
+      </section>
+
+      {status.claimedToday ? (
+        <p className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/10 px-3 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+          <Check className="h-4 w-4" aria-hidden />
+          Checked in. Day {status.nextDay} opens at {nextCheckInTime()}.
+        </p>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void checkIn()}
+          disabled={claiming}
+          className="btn-primary w-full justify-center"
+        >
+          {claiming ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+          Check in · +{status.nextReward + bonus} coins
+        </button>
+      )}
+
+      <p className="flex items-start gap-1.5 text-xs leading-relaxed text-ink-muted">
+        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+        {status.usesGrace
+          ? 'You missed yesterday, and your grace day keeps the streak going.'
+          : status.graceAvailable
+            ? 'Missed a day? One grace day each week keeps your streak going.'
+            : 'Your grace day is used for this week. It comes back after day 7.'}
+      </p>
+    </div>
+  );
+}
+
+/** Seven slots, one per day of the week; day 7 is the gift. */
+export function StreakTrack({ streak, claimedToday }: { streak: number; claimedToday: boolean }) {
+  // Days done in the current week, and the slot today's check-in fills.
+  const done = streak <= 0 ? 0 : ((streak - 1) % 7) + 1;
+  const weekDone = claimedToday ? done : done === 7 ? 0 : done;
+  const today = claimedToday ? done : weekDone + 1;
+  return (
+    <ol className="grid grid-cols-7 gap-1.5">
+      {DAILY_STREAK_REWARDS.map((coins, index) => {
+        const day = index + 1;
+        const filled = day <= weekDone;
+        const isToday = day === today;
+        const isGift = day === 7;
+        return (
+          <li
+            key={day}
+            aria-label={`Day ${day}: ${coins} coins${filled ? ', done' : isToday ? ', today' : ''}`}
+            className={cn(
+              'flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center ring-1 ring-inset transition',
+              filled
+                ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-white ring-orange-500'
+                : isToday
+                  ? 'bg-amber-50 text-amber-800 ring-2 ring-amber-400 dark:bg-amber-950/40 dark:text-amber-200'
+                  : 'bg-surface-sunken text-ink-muted ring-surface-border',
+            )}
+          >
+            <span className="text-[10px] font-semibold uppercase tracking-wide opacity-80">
+              {isGift ? 'Gift' : `Day ${day}`}
+            </span>
+            {isGift ? (
+              <Gift className="h-4 w-4" aria-hidden />
+            ) : filled ? (
+              <Check className="h-4 w-4" aria-hidden />
+            ) : (
+              <span className="h-4" aria-hidden />
+            )}
+            <span className="font-mono text-[11px] font-bold tabular-nums">{coins}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Card faces already read this session, so reopening the panel is instant. */
+const faceCache = new Map<string, DisplayCard>();
+
+function CardOfTheDay({
+  card,
+  bonus,
+  claimedToday,
+}: {
+  card: NonNullable<DailyCheckInView['cardOfTheDay']>;
+  bonus: number;
+  claimedToday: boolean;
+}) {
+  const [face, setFace] = useState<DisplayCard | null>(() => faceCache.get(card.title) ?? null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (faceCache.has(card.title)) return;
+    let cancelled = false;
+    // The first read can build the card from Wikipedia and time out, so
+    // try once more before falling back to the text tile.
+    discoverCard(card.title)
+      .catch(() =>
+        new Promise((resolve) => setTimeout(resolve, 1500)).then(() => discoverCard(card.title)),
+      )
+      .then((result) => {
+        const display = toDisplayCard(result.card);
+        faceCache.set(card.title, display);
+        if (!cancelled) setFace(display);
+      })
+      .catch(() => {
+        // Some featured articles can't become cards; a text tile stands in.
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [card.title]);
+
+  return (
+    <section aria-label="Card of the day" className="flex items-center gap-4">
+      <div className="w-28 shrink-0 sm:w-32">
+        {face ? (
+          <WikiCard card={face} />
+        ) : !failed ? (
+          <div
+            className="aspect-[5/7] w-full animate-pulse rounded-2xl border border-surface-border bg-surface-sunken"
+            aria-busy="true"
+            aria-label="Loading the card of the day"
+          />
+        ) : (
+          <div className="flex aspect-[5/7] w-full items-center justify-center rounded-2xl border border-surface-border bg-gradient-to-br from-blue-50 to-violet-100 p-3 text-center text-sm font-semibold text-slate-700 shadow-card dark:from-slate-800 dark:to-slate-900 dark:text-slate-100">
+            {card.displayTitle}
+          </div>
+        )}
+      </div>
+      <div className="min-w-0 space-y-1.5">
+        <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-amber-600 dark:text-amber-300">
+          Card of the day
+        </p>
+        <h3 className="text-base font-semibold leading-snug text-ink">{card.displayTitle}</h3>
+        <p className="text-xs text-ink-muted">Today&apos;s featured article on Wikipedia.</p>
+        {card.owned ? (
+          <p className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            <Check className="h-3.5 w-3.5" aria-hidden />
+            In your collection: +{bonus} coins at check-in
+          </p>
+        ) : claimedToday ? (
+          <p className="text-xs text-ink-secondary">
+            A new card of the day arrives tomorrow.{' '}
+            <Link
+              href={`/auctions?${new URLSearchParams({ q: card.displayTitle })}`}
+              className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+            >
+              Find this one on the market
+            </Link>
+          </p>
+        ) : (
+          <p className="text-xs text-ink-secondary">
+            Own it for +{bonus} coins at check-in.{' '}
+            <Link
+              href={`/auctions?${new URLSearchParams({ q: card.displayTitle })}`}
+              className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+            >
+              Look on the market
+            </Link>
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}

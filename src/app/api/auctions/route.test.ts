@@ -345,6 +345,8 @@ describe('POST /api/auctions/[id]/bid', () => {
       outbidBidderId: null,
       extended: false,
       defended: false,
+      leadingBid: 105,
+      expiresAt: new Date('2026-12-20T00:00:00Z'),
     });
     const res = await postBid(
       postRequest('http://localhost/api/auctions/a-1/bid', { amount: 105 }),
@@ -388,6 +390,7 @@ describe('POST /api/auctions/[id]/bid', () => {
       sellerReceives: 950,
       coinsRemaining: 100,
       invalidatedTrades: 0,
+      refundedBidderId: null,
     });
     const res = await postBid(
       postRequest('http://localhost/api/auctions/a-1/bid', { buyout: true }),

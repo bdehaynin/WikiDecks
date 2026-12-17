@@ -13,6 +13,7 @@ import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { PackShowcase } from '@/components/pack-carousel';
 import { PackOddsModal, type OddsTable } from '@/components/pack-odds-modal';
 import { RecapChip } from '@/components/season-recap-story';
+import { DailyCheckInChip } from '@/components/daily-check-in';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,7 +78,7 @@ export default async function PackPage() {
     // contents. In particular, empty-stock restock and PRO actions extend
     // the themed surface below the carousel instead of squeezing the covers.
     <div className="flex min-h-[calc(100dvh-8.5rem)] flex-col">
-      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--stage-bg)] shadow-[var(--shadow-raised-lg)] sm:rounded-3xl">
+      <div className="group/stage relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--stage-bg)] shadow-[var(--shadow-raised-lg)] sm:rounded-3xl">
         {/* The theme's diagonal lavender split, spanning the full stage.
             The radial glow lives in PackCarousel instead, scoped to the
             carousel's own box - this card is much taller than that track
@@ -93,14 +94,17 @@ export default async function PackPage() {
           }}
         />
 
+        {/* While a pack is open (`data-pack-reveal`) only the title stays:
+            the picking blurb gives its height to the revealed card. */}
         <header className="relative shrink-0 px-4 pt-3 text-center sm:px-6 sm:pt-4">
           <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
-          <p className="mt-0.5 text-xs text-ink-secondary md:mt-1 md:text-sm">
+          <p className="mt-0.5 text-xs text-ink-secondary group-has-[[data-pack-reveal]]/stage:hidden md:mt-1 md:text-sm">
             Choose a booster and discover your next cards
           </p>
-          <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2 group-has-[[data-pack-reveal]]/stage:hidden">
             <PackOddsModal tables={tables} />
             <RecapChip />
+            <DailyCheckInChip />
           </div>
         </header>
 

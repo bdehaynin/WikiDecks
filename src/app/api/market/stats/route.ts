@@ -3,14 +3,13 @@
  * ---------------------------------------------------------------------------
  * `GET /api/market/stats` - auction-house overview.
  *
- * Two tiers of visibility, split by the `detail` flag:
+ * Two levels of detail, split by the `detail` flag, both public:
  *
- *   - Summary (public, no session needed): live listing counts, floor prices
- *     per rarity, listings expiring soon. Enough to browse; not enough to
- *     run analytics on.
- *   - Detail (`?detail=1`, PRO only): trailing-30-day sold volume, average /
+ *   - Summary: live listing counts, floor prices per rarity, listings
+ *     expiring soon.
+ *   - Detail (`?detail=1`): adds trailing-30-day sold volume, average /
  *     min / max realised prices per rarity, and the most recent sales.
- *     Anything else gets a 403 with an upgrade hint.
+ *     Market data used to be a PRO perk; it is now free for every player.
  *
  * Realised sale figures come from `market_sales`, the ledger written during
  * settlement. Auction rows can be removed with a user's escrowed copy, but
@@ -20,9 +19,7 @@
 
 import { NextResponse } from 'next/server';
 
-import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { isProTier } from '@/lib/pro';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 
 export const runtime = 'nodejs';
@@ -40,27 +37,6 @@ function emptyBucket(): Bucket {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const wantsDetail = searchParams.get('detail') === '1';
-
-  if (wantsDetail) {
-    const userId = await getCurrentUserId();
-    if (!userId) {
-      return NextResponse.json({ error: 'Sign in to view market history.' }, { status: 401 });
-    }
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { subscriptionTier: true, subscriptionExpiresAt: true },
-    });
-    if (!user || !isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
-      return NextResponse.json(
-        {
-          error: 'Detailed market history is a WikiDecks PRO perk.',
-          code: 'PRO_REQUIRED',
-          upgradeUrl: '/pro',
-        },
-        { status: 403 },
-      );
-    }
-  }
 
   try {
     // Aggregate in Postgres: returning every listing made this endpoint's

@@ -18,7 +18,6 @@ import { useSession } from 'next-auth/react';
 import { Check, CreditCard, Crown, Loader2, LogIn, Store } from 'lucide-react';
 
 import { backgroundById, matById } from '@/lib/cosmetics';
-import { PURCHASES_PAUSED_LABEL, purchasesPaused } from '@/lib/purchases';
 import {
   ApiError,
   buyCosmetic,
@@ -27,7 +26,7 @@ import {
   getCosmetics,
   type CosmeticStoreItem,
 } from '@/lib/api-client';
-import { CurrencySelector, usePrices } from './price-provider';
+import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -190,6 +189,7 @@ function ShopSection({
   onEquip: (item: CosmeticStoreItem) => void;
 }) {
   const { formatPrice } = usePrices();
+  const purchaseLock = usePurchaseLock();
   return (
     <section aria-label={title} className="space-y-3">
       <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">{title}</h2>
@@ -200,7 +200,7 @@ function ShopSection({
           const busyEquip = busy === `equip:${item.id}`;
           // Coin items stay on sale; only real-money ones are paused.
           const unavailable =
-            purchasesPaused() && item.priceCoins == null && (item.priceCents ?? 0) > 0;
+            purchaseLock !== null && item.priceCoins == null && (item.priceCents ?? 0) > 0;
           return (
             <li key={item.id} className="panel flex flex-col p-4">
               <div
@@ -257,7 +257,7 @@ function ShopSection({
                             <WikicoinIcon />
                           )}
                           {unavailable
-                            ? PURCHASES_PAUSED_LABEL
+                            ? purchaseLock?.label
                             : busyBuy
                               ? 'Working…'
                               : `Buy · ${priceLabel(item, formatPrice)}`}
