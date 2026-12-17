@@ -39,6 +39,8 @@ export interface BattleCard {
 export interface Fighter {
   id: string;
   username: string;
+  /** True for a player run by the game; refreshed from the account on each view. */
+  isBot?: boolean;
   deck: BattleCard[];
   hp: number;
   maxHp: number;

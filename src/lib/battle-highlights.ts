@@ -94,12 +94,10 @@ export function battleHighlights(
   return { decisiveTurnIndex, players };
 }
 
-/** Bot opponents are labelled by their name; a rematch against one is a new quick match. */
-export function rematchTarget(
-  opponent: { id: string; username: string },
-  botSuffix: string,
-): { kind: 'quick' } | { kind: 'challenge'; opponentId: string } {
-  return opponent.username.endsWith(botSuffix)
-    ? { kind: 'quick' }
-    : { kind: 'challenge', opponentId: opponent.id };
+/** A rematch against a player run by the game is a new quick match. */
+export function rematchTarget(opponent: {
+  id: string;
+  isBot?: boolean;
+}): { kind: 'quick' } | { kind: 'challenge'; opponentId: string } {
+  return opponent.isBot ? { kind: 'quick' } : { kind: 'challenge', opponentId: opponent.id };
 }
