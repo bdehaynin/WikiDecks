@@ -14,6 +14,7 @@ import { loadTriviaQuizzes, markTriviaSeen } from '@/lib/server/trivia';
 import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 import { applyBattleRating } from '@/lib/server/battle-ladder';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
+import { trendingTitleKeys } from '@/lib/server/trending';
 import type * as TriviaModule from '@/lib/server/trivia';
 import type { BattleQuizQuestion } from '@/lib/battles';
 
@@ -32,6 +33,7 @@ const mockTrivia = (entries: Record<string, BattleQuizQuestion[]>) =>
     );
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/trending', () => ({ trendingTitleKeys: vi.fn(async () => new Set()) }));
 vi.mock('@/lib/server/guild-activity', () => ({ recordGuildActivity: vi.fn() }));
 vi.mock('@/lib/server/trivia-on-demand', () => ({ requestTriviaFor: vi.fn() }));
 vi.mock('@/lib/server/battle-ladder', () => ({
@@ -225,13 +227,23 @@ describe('battle persistence and permissions', () => {
       allowStrangerChallenges: true,
     } as never);
     await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
-    // Game-run accounts are never challenged this way, even by friends.
+    // A player run by the game takes any challenge.
     tx.user.findUnique.mockResolvedValueOnce({
       id: 'b',
       username: 'b',
       subscriptionTier: 'FREE',
       subscriptionExpiresAt: null,
       isBot: true,
+      allowStrangerChallenges: false,
+    } as never);
+    await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
+    // The house account is never challenged this way, even by friends.
+    tx.user.findUnique.mockResolvedValueOnce({
+      id: 'b',
+      username: 'b',
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+      isHouse: true,
       allowStrangerChallenges: true,
     } as never);
     await expect(challengeFriend('a', 'b')).rejects.toMatchObject({ status: 403 });
@@ -267,6 +279,16 @@ describe('battle persistence and permissions', () => {
     await expect(
       battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
     ).rejects.toThrow('already locked');
+  });
+  it('flames trending cards when the deck locks', async () => {
+    vi.mocked(trendingTitleKeys).mockResolvedValueOnce(new Set([card.title.toLowerCase()]));
+    battle.status = 'deck_selection';
+    await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    const deckA = battle.state.players.find((p) => p.id === 'a')!.deck;
+    expect(deckA.every((c) => c.trending === true)).toBe(true);
+    await battleAction('match', 'b', { action: 'submit_deck', cardIds: ['b1', 'b2', 'b3'] });
+    const deckB = battle.state.players.find((p) => p.id === 'b')!.deck;
+    expect(deckB.some((c) => c.trending)).toBe(false);
   });
   it('asks cached trivia first and fills the rest from the article', async () => {
     mockTrivia({ a1: [cachedQuestion('1')], b2: [cachedQuestion('3'), cachedQuestion('4')] });

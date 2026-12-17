@@ -69,6 +69,10 @@ export interface DisplayCard {
   firstPulledAt?: string | null;
   /** Calendar edition for a copy awarded by a monthly booster. */
   editionMonth?: string | null;
+  /** Fresh pulls only: the player owned no copy of this article before the pack. */
+  newToCollection?: boolean;
+  /** Fresh pulls only: nobody had pulled this article from a pack before. */
+  worldFirst?: boolean;
 }
 
 /** Where a set of cards came from, so the UI can label a fallback honestly. */

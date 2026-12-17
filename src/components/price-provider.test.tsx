@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CurrencySelector, LocalPrice, PriceProvider } from './price-provider';
+import { CurrencySelector, LocalPrice, PriceProvider, usePurchaseLock } from './price-provider';
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   cleanup();
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -44,4 +45,53 @@ it('keeps USD prices usable when the rate service fails', async () => {
     render(<Prices />);
   });
   expect(screen.getByTestId('price').textContent).toBe('$7.99 USD');
+});
+
+function LockLabel() {
+  return <span data-testid="lock">{usePurchaseLock()?.label ?? 'Buy'}</span>;
+}
+
+it('shows "not available in your country" for visitors in Japan and never offers JPY', async () => {
+  vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'false');
+  localStorage.setItem('wikidecks.currency.v1', 'JPY');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ purchasesBlocked: true, rates: { USD: 1, JPY: 150, CAD: 1.5 } }),
+    }),
+  );
+  render(
+    <PriceProvider>
+      <CurrencySelector />
+      <LockLabel />
+      <span data-testid="price">
+        <LocalPrice cents={799} />
+      </span>
+    </PriceProvider>,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId('lock').textContent).toBe(
+      'Purchases are not available in your country',
+    ),
+  );
+  expect(screen.getByTestId('price').textContent).toBe('$7.99 USD');
+  const options = Array.from(screen.getByLabelText('Display currency').querySelectorAll('option'));
+  expect(options.map((option) => option.value)).not.toContain('JPY');
+});
+
+it('keeps "Coming soon" while sales are paused, wherever the visitor is', async () => {
+  vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'true');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({ ok: true, json: async () => ({ purchasesBlocked: true }) }),
+  );
+  await act(async () => {
+    render(
+      <PriceProvider>
+        <LockLabel />
+      </PriceProvider>,
+    );
+  });
+  expect(screen.getByTestId('lock').textContent).toBe('Coming soon');
 });

@@ -14,7 +14,14 @@ export const metadata: Metadata = {
  * the signed-in-only category browser, since per-card ownership needs a
  * session - the public catalogue below stays usable without one.
  */
-export default function CatalogPage() {
+export default async function CatalogPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { q } = await searchParams;
+  const initialQuery = typeof q === 'string' ? q.trim().slice(0, 200) : '';
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -24,7 +31,7 @@ export default function CatalogPage() {
         </Link>
       </header>
 
-      <CatalogView />
+      <CatalogView initialQuery={initialQuery} />
     </div>
   );
 }

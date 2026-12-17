@@ -257,6 +257,11 @@ const config: Config = {
           '0%': { transform: 'rotateY(-72deg)', filter: 'brightness(0.35)' },
           '100%': { transform: 'rotateY(0deg)', filter: 'brightness(1)' },
         },
+        'badge-pop': {
+          '0%': { transform: 'translate(-50%, 6px) scale(0.6)', opacity: '0' },
+          '70%': { transform: 'translate(-50%, -2px) scale(1.08)', opacity: '1' },
+          '100%': { transform: 'translate(-50%, 0) scale(1)', opacity: '1' },
+        },
       },
       animation: {
         'stamp-in': 'stamp-in 520ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both',
@@ -270,6 +275,7 @@ const config: Config = {
         'legendary-pulse': 'legendary-pulse 2.2s ease-in-out infinite',
         'stack-in-right': 'stack-in-right 480ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'stack-in-left': 'stack-in-left 480ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'badge-pop': 'badge-pop 420ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
   },

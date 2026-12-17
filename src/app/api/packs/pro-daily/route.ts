@@ -26,6 +26,7 @@ import { timedRoute } from '@/lib/server/request-timing';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { isProTier, PRO_DAILY_WINDOW_MS, TIER_LIMITS } from '@/lib/pro';
 import { getPack, type PackOpening } from '@/lib/packs';
 import { openPackFromDefinition } from '@/lib/server/pack-opener';
@@ -136,7 +137,8 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
         { status: 503 },
       );
     }
-    const copyPlan = planPackCopies(userId, draw.cards, draw.variants);
+    const flagged = await flagDiscoveries(userId, draw.cards);
+    const copyPlan = planPackCopies(userId, flagged, draw.variants);
     timer.mark('draw');
     const result = await prisma.$transaction(async (tx) => {
       const claimed = await tx.user.updateMany({

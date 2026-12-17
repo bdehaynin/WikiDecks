@@ -22,6 +22,7 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ModalShell } from './modal-shell';
 import { WikiCard } from './wiki-card';
@@ -259,6 +260,7 @@ export function GuildHubDashboard({
       ) : null}
       {tab === 'home' ? (
         <>
+          {home?.chest ? <GuildChestPanel chest={home.chest} onOpened={() => void load()} /> : null}
           <section className="panel space-y-3 p-5" aria-label="This week">
             <div className="flex justify-between gap-3">
               <h3 className="font-semibold text-ink">
@@ -279,7 +281,7 @@ export function GuildHubDashboard({
               <tbody>
                 <tr>
                   <td>Duel wins</td>
-                  <td>{(score?.battles ?? 0) * 500}</td>
+                  <td>{score?.battlePoints ?? (score?.battles ?? 0) * 500}</td>
                   <td>{mine('BATTLE')}</td>
                 </tr>
                 <tr>
@@ -329,7 +331,7 @@ export function GuildHubDashboard({
                     {w.title}
                   </Link>
                   <p className="text-xs text-ink-muted">
-                    {w.rarity} · ATK {w.atk} · DEF {w.def}
+                    {RARITY_LABELS[w.rarity as RarityTier] ?? w.rarity} · ATK {w.atk} · DEF {w.def}
                   </p>
                   {w.userId === selfId ? (
                     <button
@@ -395,27 +397,36 @@ export function GuildHubDashboard({
               </div>
               {m.userId !== selfId ? (
                 <>
-                  <Link
-                    href={`/messages?with=${encodeURIComponent(m.userId)}`}
-                    className="btn-ghost"
-                  >
-                    Message
-                  </Link>
-                  <Link href="/friends" className="btn-ghost">
-                    Friends
-                  </Link>
+                  {/* A game-run member reads no messages and can't lead. */}
+                  {m.isBot ? (
+                    <span className="text-xs text-ink-muted">Run by the game</span>
+                  ) : (
+                    <>
+                      <Link
+                        href={`/messages?with=${encodeURIComponent(m.userId)}`}
+                        className="btn-ghost"
+                      >
+                        Message
+                      </Link>
+                      <Link href="/friends" className="btn-ghost">
+                        Friends
+                      </Link>
+                    </>
+                  )}
                   {guild.role === 'LEADER' ? (
                     <>
-                      <button
-                        className="btn-ghost"
-                        disabled={busy}
-                        onClick={() => {
-                          if (window.confirm(`Make ${m.username} the guild leader?`))
-                            void act({ action: 'transfer', userId: m.userId });
-                        }}
-                      >
-                        Transfer leadership
-                      </button>
+                      {m.isBot ? null : (
+                        <button
+                          className="btn-ghost"
+                          disabled={busy}
+                          onClick={() => {
+                            if (window.confirm(`Make ${m.username} the guild leader?`))
+                              void act({ action: 'transfer', userId: m.userId });
+                          }}
+                        >
+                          Transfer leadership
+                        </button>
+                      )}
                       <button
                         className="btn-ghost text-red-700 dark:text-red-300"
                         disabled={busy}
@@ -432,14 +443,16 @@ export function GuildHubDashboard({
               ) : null}
             </div>
           ))}
-          {guild.role === 'LEADER' && guild.memberCount > 1 ? (
+          {guild.role === 'LEADER' && (guild.playerCount ?? guild.memberCount) > 1 ? (
             <p className="text-xs text-amber-700 dark:text-amber-300">
               Transfer leadership to a member before leaving.
             </p>
           ) : null}
           <button
             className="btn-ghost text-red-700 dark:text-red-300"
-            disabled={busy || (guild.role === 'LEADER' && guild.memberCount > 1)}
+            disabled={
+              busy || (guild.role === 'LEADER' && (guild.playerCount ?? guild.memberCount) > 1)
+            }
             onClick={() => void leave()}
           >
             Leave guild

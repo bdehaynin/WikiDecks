@@ -317,6 +317,15 @@ describe('WikiCard artwork viewport', () => {
     ).toBeTruthy();
   });
 
+  it('swaps a broken artwork image for the placeholder', () => {
+    render(<WikiCard card={testCard()} />);
+    fireEvent.error(screen.getByAltText('Ada Lovelace'));
+    expect(screen.queryByAltText('Ada Lovelace')).toBeNull();
+    expect(
+      screen.getByRole('img', { name: /no artwork available for ada lovelace/i }),
+    ).toBeTruthy();
+  });
+
   it('uses the standard placeholder for legacy Full Art cards without artwork', () => {
     render(
       <WikiCard

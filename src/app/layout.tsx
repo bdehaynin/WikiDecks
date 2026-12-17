@@ -12,6 +12,8 @@ import { ToastProvider } from '@/components/toast-provider';
 import { APP_NAME, APP_SHORT_TAGLINE, APP_TAGLINE } from '@/lib/brand';
 
 import { PriceProvider } from '@/components/price-provider';
+import { ProGiftReveal } from '@/components/pro-gift-reveal';
+import { SeasonalCampaignPopup } from '@/components/seasonal-campaign-popup';
 import { TagColorProvider } from '@/components/tag-color-provider';
 import { AccountSettingsSync } from '@/components/account-settings-sync';
 import './fonts.css';
@@ -116,6 +118,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <TagColorProvider>
                   <PriceProvider>
                     <AppShell>{children}</AppShell>
+                    <ProGiftReveal />
+                    <SeasonalCampaignPopup />
                   </PriceProvider>
                 </TagColorProvider>
               </ThemeProvider>

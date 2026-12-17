@@ -61,12 +61,6 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       pro: `${TIER_LIMITS.PRO.maxActiveAuctions} at once`,
       proWins: true,
     },
-    {
-      label: 'Market price history',
-      free: 'Live summary only',
-      pro: 'Full 30-day history and charts',
-      proWins: true,
-    },
   ];
 
   return (

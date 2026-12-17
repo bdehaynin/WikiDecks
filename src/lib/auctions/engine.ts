@@ -190,6 +190,9 @@ export type PlaceBidInvalid =
  * so they surface as transactional results (`not_active`, `too_low`,
  * `insufficient`, …) rather than here.
  */
+/** Highest bid or maximum bid accepted, kept well inside a 32-bit integer. */
+export const MAX_BID_AMOUNT = 1_000_000_000;
+
 export function validatePlaceBidInput(input: PlaceBidInput): { ok: true } | PlaceBidInvalid {
   if (typeof input.auctionId !== 'string' || input.auctionId.trim() === '') {
     return { ok: false, reason: 'AUCTION_ID_REQUIRED' };
@@ -197,12 +200,20 @@ export function validatePlaceBidInput(input: PlaceBidInput): { ok: true } | Plac
   if (typeof input.bidderId !== 'string' || input.bidderId.trim() === '') {
     return { ok: false, reason: 'BIDDER_ID_REQUIRED' };
   }
-  if (!Number.isInteger(input.amount) || input.amount < AUCTION_MIN_BID) {
+  // The database stores coins as 32-bit integers: a larger figure would fail
+  // as a server error instead of a plain "too high".
+  if (
+    !Number.isInteger(input.amount) ||
+    input.amount < AUCTION_MIN_BID ||
+    input.amount > MAX_BID_AMOUNT
+  ) {
     return { ok: false, reason: 'BAD_AMOUNT' };
   }
   if (
     input.maxBid !== undefined &&
-    (!Number.isInteger(input.maxBid) || input.maxBid < input.amount)
+    (!Number.isInteger(input.maxBid) ||
+      input.maxBid < input.amount ||
+      input.maxBid > MAX_BID_AMOUNT)
   ) {
     return { ok: false, reason: 'BAD_MAX_BID' };
   }

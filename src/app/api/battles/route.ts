@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { battleHttp } from '@/lib/server/wiki-battle-http';
 import { battleHub, challengeFriend } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
-import { scheduleBotTick } from '@/lib/server/bots';
+import { isBotUser, runBotTurns, scheduleBotTick } from '@/lib/server/bots';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -14,6 +14,11 @@ export async function POST(request: Request) {
   return battleHttp(async (userId) => {
     const body = z.object({ opponentId: z.string().min(1).max(128) }).parse(await request.json());
     const result = await challengeFriend(userId, body.opponentId);
+    if (await isBotUser(body.opponentId)) {
+      // A player run by the game accepts and locks its deck at once.
+      await runBotTurns(result.id);
+      return result;
+    }
     await sendWebPush(body.opponentId, {
       title: 'Battle challenge',
       body: 'You have a new battle challenge. Accept, then choose your deck.',
