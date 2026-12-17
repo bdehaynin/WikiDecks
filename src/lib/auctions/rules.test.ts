@@ -18,6 +18,7 @@ import {
   AUCTION_MIN_RAISE_BPS,
   escrowMovement,
   isAuctionExpired,
+  minimumBuyout,
   minNextBid,
   parseListingInput,
   settleOutcome,
@@ -331,6 +332,24 @@ describe('parseListingInput', () => {
       ok: false,
       reason: 'BAD_BUYOUT',
     });
+  });
+
+  it('requires a Buy now price at least 20% above the starting price', () => {
+    expect(minimumBuyout(50)).toBe(60);
+    expect(minimumBuyout(10)).toBe(12);
+    expect(minimumBuyout(7)).toBe(9);
+    expect(minimumBuyout(1)).toBe(2);
+    expect(parseListingInput({ userCardId: 'copy-1', startingBid: 50, buyoutPrice: 60 })).toEqual({
+      ok: true,
+      input: { userCardId: 'copy-1', startingBid: 50, buyoutPrice: 60, durationHours: 72 },
+    });
+    expect(parseListingInput({ userCardId: 'copy-1', startingBid: 50, buyoutPrice: 59 })).toEqual({
+      ok: false,
+      reason: 'BAD_BUYOUT',
+    });
+    expect(parseListingInput({ userCardId: 'copy-1', startingBid: 10, buyoutPrice: 12 }).ok).toBe(
+      true,
+    );
   });
 
   it('rejects missing copies, sub-coin bids and wild durations', () => {

@@ -219,6 +219,15 @@ export function settleOutcome(input: {
   return { kind: 'sold', winnerId: highestBid.bidderId, price: auction.currentBid };
 }
 
+/**
+ * A seller's Buy now price must be at least 20% above the starting price, so
+ * the instant price stays a premium over bidding. Integer maths avoids float
+ * error (10 × 1.2 is not exactly 12 in floating point).
+ */
+export function minimumBuyout(startingBid: number): number {
+  return Math.ceil((startingBid * 6) / 5);
+}
+
 export interface ListingInput {
   userCardId: string;
   startingBid: number;
@@ -238,9 +247,9 @@ export type ListingInputError =
  *
  * Accepts the legacy `minBid` field as an alias for `startingBid` so older
  * clients keep working after the column rename. A buyout price, when given,
- * must be a positive integer strictly above the reserve - a buyout at or
- * below the opening bid would let the first bidder end the auction for
- * nothing extra.
+ * must be an integer at least 20% above the reserve (`minimumBuyout`) - a
+ * buyout at or near the opening bid would let the first bidder end the
+ * auction for almost nothing extra.
  */
 export function parseListingInput(body: {
   userCardId?: unknown;
@@ -265,7 +274,11 @@ export function parseListingInput(body: {
   let buyoutPrice: number | null = null;
   if (body.buyoutPrice !== undefined && body.buyoutPrice !== null) {
     const parsed = typeof body.buyoutPrice === 'number' ? Math.floor(body.buyoutPrice) : NaN;
-    if (!Number.isInteger(parsed) || parsed <= startingBid || parsed > AUCTION_MAX_PRICE) {
+    if (
+      !Number.isInteger(parsed) ||
+      parsed < minimumBuyout(startingBid) ||
+      parsed > AUCTION_MAX_PRICE
+    ) {
       return { ok: false, reason: 'BAD_BUYOUT' };
     }
     buyoutPrice = parsed;

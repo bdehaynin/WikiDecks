@@ -53,6 +53,7 @@ import {
   AUCTION_MAX_STARTING_BID,
   AUCTION_MAX_DURATION_HOURS,
   AUCTION_MIN_BID,
+  minimumBuyout,
   parseListingInput,
 } from './index';
 
@@ -85,8 +86,8 @@ export type CreateAuctionInvalid =
  * - `sellerId` missing/blank → `SELLER_ID_REQUIRED`.
  * - `userCardId` missing/blank → `USER_CARD_ID_REQUIRED`.
  * - `startingPrice` not an integer ≥ 1 → `BAD_STARTING_PRICE`.
- * - `buyoutPrice` present and not an integer strictly above the reserve →
- *   `BAD_BUYOUT` (a buyout at/below the opening bid would end the auction
+ * - `buyoutPrice` present and not an integer at least 20% above the reserve →
+ *   `BAD_BUYOUT` (a buyout at or near the opening bid would end the auction
  *   for nothing extra).
  * - `durationHours` present and outside 1/6-168 → `BAD_DURATION`.
  */
@@ -110,7 +111,11 @@ export function validateCreateAuctionInput(
   }
   if (input.buyoutPrice !== undefined && input.buyoutPrice !== null) {
     const buyout = typeof input.buyoutPrice === 'number' ? Math.floor(input.buyoutPrice) : NaN;
-    if (!Number.isInteger(buyout) || buyout <= startingPrice || buyout > AUCTION_MAX_PRICE) {
+    if (
+      !Number.isInteger(buyout) ||
+      buyout < minimumBuyout(startingPrice) ||
+      buyout > AUCTION_MAX_PRICE
+    ) {
       return { ok: false, reason: 'BAD_BUYOUT' };
     }
   }

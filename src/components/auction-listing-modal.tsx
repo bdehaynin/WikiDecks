@@ -17,7 +17,13 @@ import { copyTags } from '@/lib/collection-groups';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { TIER_LIMITS } from '@/lib/pro';
-import { AUCTION_MAX_STARTING_BID } from '@/lib/auctions';
+import {
+  AUCTION_MAX_PRICE,
+  AUCTION_MAX_STARTING_BID,
+  MARKETPLACE_FEE_BPS,
+  minimumBuyout,
+  splitBuyout,
+} from '@/lib/auctions';
 import { WikiCard } from './wiki-card';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ModalShell } from './modal-shell';
@@ -52,6 +58,8 @@ export function AuctionListingModal({
   const [isLoadingCards, setIsLoadingCards] = useState(true);
   const [selectedId, setSelectedId] = useState('');
   const [startingBid, setStartingBid] = useState('10');
+  /** Optional Buy now price; empty means auction only. */
+  const [buyout, setBuyout] = useState('');
   const [durationHours, setDurationHours] = useState<number>(1);
   const [averageSale, setAverageSale] = useState<{ average: number; count: number } | null>(null);
   const [averageLoading, setAverageLoading] = useState(false);
@@ -151,6 +159,14 @@ export function AuctionListingModal({
     [cards],
   );
 
+  const bidValue = Number.parseInt(startingBid, 10);
+  const buyoutFloor = minimumBuyout(Number.isSafeInteger(bidValue) && bidValue > 0 ? bidValue : 1);
+  const buyoutValue = Number(buyout);
+  const buyoutSplit =
+    buyout.trim() !== '' && Number.isSafeInteger(buyoutValue) && buyoutValue >= buyoutFloor
+      ? splitBuyout(buyoutValue)
+      : null;
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (isSubmitting) return;
@@ -165,13 +181,23 @@ export function AuctionListingModal({
       );
       return;
     }
+    const buyNow = buyout.trim() === '' ? null : Number(buyout);
+    if (
+      buyNow !== null &&
+      (!Number.isSafeInteger(buyNow) || buyNow < minimumBuyout(bid) || buyNow > AUCTION_MAX_PRICE)
+    ) {
+      setFeedback(
+        `The Buy now price must be at least ${formatWikicoins(minimumBuyout(bid))}, 20% above the starting price. Leave it empty for an auction only.`,
+      );
+      return;
+    }
     setIsSubmitting(true);
     setFeedback(null);
     try {
       await createAuction({
         userCardId: selectedId,
         startingBid: bid,
-        buyoutPrice: null,
+        buyoutPrice: buyNow,
         durationHours,
       });
       notify('Your card is listed for auction.', 'success');
@@ -364,6 +390,33 @@ export function AuctionListingModal({
             </div>
             <p className="mt-1 text-xs text-slate-500">
               From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)}.
+            </p>
+          </div>
+
+          <div>
+            <label
+              htmlFor="listing-buyout"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
+            >
+              Buy now price (optional)
+            </label>
+            <div className="flex items-center gap-2 rounded-xl border border-surface-border bg-surface-sunken px-3">
+              <WikicoinIcon className="h-4 w-4 text-slate-500" aria-hidden />
+              <input
+                id="listing-buyout"
+                type="number"
+                inputMode="numeric"
+                step={1}
+                value={buyout}
+                placeholder={`At least ${buyoutFloor.toLocaleString()}`}
+                onChange={(event) => setBuyout(event.target.value)}
+                className="w-full bg-transparent py-2.5 text-lg font-semibold tabular-nums text-ink [appearance:textfield] placeholder:text-sm placeholder:font-normal placeholder:text-slate-500 focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              {buyoutSplit
+                ? `A player can buy the card at once for ${formatWikicoins(buyoutSplit.price)}. You would receive ${formatWikicoins(buyoutSplit.sellerReceives)} after the ${MARKETPLACE_FEE_BPS / 100}% Buy now fee.`
+                : `Leave empty for an auction only. A Buy now price must be at least 20% above the starting price (${formatWikicoins(buyoutFloor)} here); a ${MARKETPLACE_FEE_BPS / 100}% fee applies when someone buys now.`}
             </p>
           </div>
 

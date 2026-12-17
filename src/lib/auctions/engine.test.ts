@@ -99,11 +99,18 @@ describe('validateCreateAuctionInput', () => {
     expect(validateCreateAuctionInput({ ...valid, startingPrice: 50.9 })).toEqual({ ok: true });
   });
 
-  it.each([50, 49, 0, -5, 50.5])('rejects a buyout of %p at reserve 50', (buyoutPrice) => {
-    expect(validateCreateAuctionInput({ ...valid, buyoutPrice })).toEqual({
-      ok: false,
-      reason: 'BAD_BUYOUT',
-    });
+  it.each([59, 55, 51, 50, 49, 0, -5, 50.5])(
+    'rejects a buyout of %p at reserve 50',
+    (buyoutPrice) => {
+      expect(validateCreateAuctionInput({ ...valid, buyoutPrice })).toEqual({
+        ok: false,
+        reason: 'BAD_BUYOUT',
+      });
+    },
+  );
+
+  it('accepts a buyout exactly 20% above the reserve', () => {
+    expect(validateCreateAuctionInput({ ...valid, buyoutPrice: 60 })).toEqual({ ok: true });
   });
 
   it.each([0, 0.1, -1, 169, 10_000, NaN])('rejects a duration of %p hours', (durationHours) => {
