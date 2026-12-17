@@ -17,6 +17,7 @@ import {
   packOffset,
 } from './pack-carousel';
 import { CORE_THEMED_PACKS } from '@/lib/packs/themed';
+import { getMonthlyEditions } from '@/lib/packs/monthly';
 
 const ITEMS = [
   { id: 'free', name: 'Free Booster', meta: '5 cards' },
@@ -169,6 +170,40 @@ describe('pack showcase selections', () => {
       CORE_THEMED_PACKS.map(() => 'themed'),
     );
     expect(selections.some((item) => item.id.startsWith('pack:'))).toBe(false);
+  });
+
+  it('adds each monthly edition as its own carousel pack after the themed packs', () => {
+    const editions = getMonthlyEditions(new Date('2026-12-17T00:00:00Z'));
+    const selections = buildPackShowcaseSelections(CORE_THEMED_PACKS, editions);
+    const monthly = selections.slice(-3);
+
+    expect(selections).toHaveLength(CORE_THEMED_PACKS.length + 5);
+    expect(monthly.map((item) => item.id)).toEqual([
+      'monthly:2026-11',
+      'monthly:2026-10',
+      'monthly:2026-09',
+    ]);
+    expect(monthly[0]?.name).toBe('November 2026 Booster');
+    expect(monthly[0]?.meta).toBe('5 cards · 100 WikiCoins');
+  });
+
+  it('shows the month on a monthly edition cover', () => {
+    render(
+      <PackCarousel
+        items={[
+          {
+            id: 'monthly:2026-11',
+            name: 'November 2026 Booster',
+            meta: '5 cards',
+            month: '2026-11',
+          },
+        ]}
+        index={0}
+        onIndex={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('NOV')).toBeTruthy();
+    expect(screen.getByText('MONTHLY EDITION')).toBeTruthy();
   });
 });
 

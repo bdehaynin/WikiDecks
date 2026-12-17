@@ -10,7 +10,7 @@
  * `aria-checked`) - the contract the tests pin. Covers are radios on a
  * circular stage: swipes, arrows and taps update one controlled selection. `PackShowcase` composes
  * it with the central artwork and the existing open panels (free, themed,
- * PRO), so purchase and reveal logic stays in the panels: only the
+ * monthly, PRO), so purchase and reveal logic stays in the panels: only the
  * selection chrome is new. Panels key by item id so switching boosters
  * resets their reveal state instead of showing a stale opening.
  */
@@ -21,6 +21,7 @@ import { useSession } from 'next-auth/react';
 import {
   Atom,
   BookOpen,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -46,7 +47,12 @@ import { ThemedPacksPanel } from './themed-packs-panel';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
-import { MonthlyPacksPanel } from './monthly-packs-panel';
+import { MonthlyPackPanel } from './monthly-packs-panel';
+import {
+  MONTHLY_PACK_CARD_COUNT,
+  MONTHLY_PACK_COST,
+  type MonthlyEdition,
+} from '@/lib/packs/monthly';
 
 export interface CarouselItem {
   id: string;
@@ -54,6 +60,8 @@ export interface CarouselItem {
   meta: string;
   /** Replaces the cover's edition label, e.g. for this week's featured theme. */
   coverLabel?: string;
+  /** `YYYY-MM` of a monthly edition: its cover shows the month instead of an icon. */
+  month?: string;
 }
 
 interface PackCoverStyle {
@@ -68,7 +76,31 @@ function coverStyle(item: CarouselItem): PackCoverStyle {
   return item.coverLabel ? { ...style, label: item.coverLabel } : style;
 }
 
+/** One colorway per calendar month, so the three editions on sale never look alike. */
+const MONTHLY_COVERS: readonly Pick<PackCoverStyle, 'background' | 'glow'>[] = [
+  { background: 'from-slate-100 via-slate-500 to-slate-950', glow: 'bg-white/50' },
+  { background: 'from-rose-200 via-rose-600 to-purple-950', glow: 'bg-rose-100/45' },
+  { background: 'from-lime-200 via-green-600 to-emerald-950', glow: 'bg-lime-100/45' },
+  { background: 'from-pink-200 via-fuchsia-600 to-violet-950', glow: 'bg-pink-100/45' },
+  { background: 'from-yellow-200 via-lime-600 to-teal-950', glow: 'bg-yellow-100/45' },
+  { background: 'from-cyan-200 via-teal-600 to-blue-950', glow: 'bg-cyan-100/45' },
+  { background: 'from-amber-200 via-red-600 to-rose-950', glow: 'bg-amber-100/45' },
+  { background: 'from-yellow-200 via-orange-600 to-amber-950', glow: 'bg-yellow-100/50' },
+  { background: 'from-emerald-200 via-teal-700 to-slate-950', glow: 'bg-emerald-100/45' },
+  { background: 'from-orange-200 via-orange-700 to-stone-950', glow: 'bg-orange-100/45' },
+  { background: 'from-violet-200 via-purple-700 to-slate-950', glow: 'bg-violet-100/45' },
+  { background: 'from-red-200 via-red-700 to-emerald-950', glow: 'bg-red-100/45' },
+];
+
 function baseCoverStyle(item: CarouselItem): PackCoverStyle {
+  if (item.month) {
+    const monthIndex = Number(item.month.slice(5, 7)) - 1;
+    return {
+      ...(MONTHLY_COVERS[monthIndex] ?? MONTHLY_COVERS[0]!),
+      Icon: CalendarDays,
+      label: 'MONTHLY EDITION',
+    };
+  }
   if (item.id === 'free') {
     return {
       background: 'from-emerald-300 via-teal-700 to-slate-950',
@@ -202,10 +234,14 @@ function PackCover({ item }: { item: CarouselItem }) {
       <div className="absolute inset-x-0 top-[24%] flex justify-center">
         <div className="relative flex aspect-square w-[70%] items-center justify-center rounded-full border border-white/35 bg-black/15 shadow-[0_0_35px_rgba(255,255,255,.12)] backdrop-blur-[2px]">
           <div className="absolute inset-1 rounded-full border border-white/15" />
-          <Icon
-            className="h-[52%] w-[52%] text-white drop-shadow-[0_4px_8px_rgba(0,0,0,.65)]"
-            strokeWidth={1.25}
-          />
+          {item.month ? (
+            <MonthMedallion month={item.month} />
+          ) : (
+            <Icon
+              className="h-[52%] w-[52%] text-white drop-shadow-[0_4px_8px_rgba(0,0,0,.65)]"
+              strokeWidth={1.25}
+            />
+          )}
           <Sparkles className="absolute right-[8%] top-[10%] h-[18%] w-[18%] text-white/90" />
         </div>
       </div>
@@ -224,6 +260,35 @@ function PackCover({ item }: { item: CarouselItem }) {
 
       <div className="absolute inset-x-0 top-0 h-1 bg-white/45" />
       <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/35" />
+    </div>
+  );
+}
+
+const MONTH_ABBREVIATIONS = [
+  'JAN',
+  'FEB',
+  'MAR',
+  'APR',
+  'MAY',
+  'JUN',
+  'JUL',
+  'AUG',
+  'SEP',
+  'OCT',
+  'NOV',
+  'DEC',
+] as const;
+
+/** A monthly edition's cover centers its month and year, like a calendar page. */
+function MonthMedallion({ month }: { month: string }) {
+  const abbreviation = MONTH_ABBREVIATIONS[Number(month.slice(5, 7)) - 1] ?? '';
+  return (
+    <div className="flex flex-col items-center leading-none text-white drop-shadow-[0_4px_8px_rgba(0,0,0,.65)]">
+      <CalendarDays className="mb-1 h-3 w-3 opacity-80 sm:h-4 sm:w-4" strokeWidth={1.5} />
+      <span className="text-xl font-black tracking-[.08em] sm:text-3xl">{abbreviation}</span>
+      <span className="mt-1 text-[8px] font-bold tracking-[.3em] text-white/85 sm:text-[11px]">
+        {month.slice(0, 4)}
+      </span>
     </div>
   );
 }
@@ -424,10 +489,25 @@ export type PackShowcaseSelection =
       coverLabel?: string;
       theme: ThemedPack;
     }
+  | {
+      kind: 'monthly';
+      id: string;
+      name: string;
+      meta: string;
+      month: string;
+      edition: MonthlyEdition;
+    }
   | { kind: 'pro'; id: string; name: string; meta: string };
+
+type ConfirmablePack = Extract<PackShowcaseSelection, { kind: 'themed' | 'monthly' }>;
+
+function packPrice(selection: ConfirmablePack): number {
+  return selection.kind === 'themed' ? selection.theme.cost : MONTHLY_PACK_COST;
+}
 
 export function buildPackShowcaseSelections(
   themes: readonly ThemedPack[],
+  monthlyEditions: readonly MonthlyEdition[] = [],
 ): PackShowcaseSelection[] {
   return [
     { kind: 'pro', id: 'pro', name: 'WikiDecks PRO', meta: 'Daily 15-card pack' },
@@ -440,6 +520,14 @@ export function buildPackShowcaseSelections(
       ...(theme.featured ? { coverLabel: 'FEATURED THIS WEEK' } : {}),
       theme,
     })),
+    ...monthlyEditions.map((edition) => ({
+      kind: 'monthly' as const,
+      id: `monthly:${edition.month}`,
+      name: `${edition.name} Booster`,
+      meta: `${MONTHLY_PACK_CARD_COUNT} cards · ${formatWikicoins(MONTHLY_PACK_COST)}`,
+      month: edition.month,
+      edition,
+    })),
   ];
 }
 
@@ -448,7 +536,13 @@ export function buildPackShowcaseSelections(
  * the active pack, with its neighbors faded behind it, over the selected
  * booster panel.
  */
-export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
+export function PackShowcase({
+  themes,
+  monthlyEditions = [],
+}: {
+  themes: readonly ThemedPack[];
+  monthlyEditions?: readonly MonthlyEdition[];
+}) {
   const { coins } = usePlayer();
   const { status: sessionStatus, data: session } = useSession();
   const userId = session?.user?.id;
@@ -460,26 +554,22 @@ export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on Open, so the rip plays the instant the pack tears.
   useEffect(() => warmPackRipSounds(), []);
-  const selections = buildPackShowcaseSelections(themes);
+  const selections = buildPackShowcaseSelections(themes, monthlyEditions);
   const defaultIndex = Math.max(
     0,
     selections.findIndex((entry) => entry.id === 'free'),
   );
   const [index, setIndex] = useState(defaultIndex);
   const [isOpening, setIsOpening] = useState(false);
-  const [monthlyOpening, setMonthlyOpening] = useState(false);
   const [openRequest, setOpenRequest] = useState(0);
-  const [confirmingPack, setConfirmingPack] = useState<Extract<
-    PackShowcaseSelection,
-    { kind: 'themed' }
-  > | null>(null);
+  const [confirmingPack, setConfirmingPack] = useState<ConfirmablePack | null>(null);
   const current = selections[index % selections.length]!;
   const selectPack = (nextIndex: number) => {
     setIsOpening(false);
     setIndex(nextIndex);
   };
   const requestOpen = (selection: PackShowcaseSelection) => {
-    if (selection.kind === 'themed') {
+    if (selection.kind === 'themed' || selection.kind === 'monthly') {
       setConfirmingPack(selection);
       return;
     }
@@ -490,7 +580,7 @@ export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
     setConfirmingPack(null);
     setOpenRequest((request) => request + 1);
   };
-  const price = confirmingPack?.theme.cost ?? 0;
+  const price = confirmingPack ? packPrice(confirmingPack) : 0;
   const canAfford = coins !== null && coins >= price;
 
   if (resumed && resumed.userId === userId) {
@@ -513,42 +603,38 @@ export function PackShowcase({ themes }: { themes: readonly ThemedPack[] }) {
       )}
 
       {/* ------------------------------------------------------ Central stage */}
-      {monthlyOpening ? null : (
-        <section
-          aria-label={`${current.name} stage`}
-          className={cn('relative min-h-0', isOpening ? 'flex-1' : 'shrink-0')}
-        >
-          <TurnstileChallengeProvider>
-            {current.kind === 'free' ? (
-              <StandardBoostersPanel
-                key="free"
-                onOpeningChange={setIsOpening}
-                openRequest={openRequest}
-              />
-            ) : current.kind === 'themed' ? (
-              <ThemedPacksPanel
-                key={current.id}
-                themes={[current.theme]}
-                onOpeningChange={setIsOpening}
-                openRequest={openRequest}
-                onRequestOpen={() => requestOpen(current)}
-              />
-            ) : (
-              <ProDailyPackPanel onOpeningChange={setIsOpening} openRequest={openRequest} />
-            )}
-          </TurnstileChallengeProvider>
-        </section>
-      )}
-      {!isOpening || monthlyOpening ? (
+      <section
+        aria-label={`${current.name} stage`}
+        className={cn('relative min-h-0', isOpening ? 'flex-1' : 'shrink-0')}
+      >
         <TurnstileChallengeProvider>
-          <MonthlyPacksPanel
-            onOpeningChange={(opening) => {
-              setMonthlyOpening(opening);
-              setIsOpening(opening);
-            }}
-          />
+          {current.kind === 'free' ? (
+            <StandardBoostersPanel
+              key="free"
+              onOpeningChange={setIsOpening}
+              openRequest={openRequest}
+            />
+          ) : current.kind === 'themed' ? (
+            <ThemedPacksPanel
+              key={current.id}
+              themes={[current.theme]}
+              onOpeningChange={setIsOpening}
+              openRequest={openRequest}
+              onRequestOpen={() => requestOpen(current)}
+            />
+          ) : current.kind === 'monthly' ? (
+            <MonthlyPackPanel
+              key={current.id}
+              edition={current.edition}
+              onOpeningChange={setIsOpening}
+              openRequest={openRequest}
+              onRequestOpen={() => requestOpen(current)}
+            />
+          ) : (
+            <ProDailyPackPanel onOpeningChange={setIsOpening} openRequest={openRequest} />
+          )}
         </TurnstileChallengeProvider>
-      ) : null}
+      </section>
       {confirmingPack ? (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
