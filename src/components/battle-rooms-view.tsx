@@ -14,18 +14,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Crown, DoorOpen, Flag, Loader2, Play, Trophy, UserPlus } from 'lucide-react';
+import { Flag, Loader2, Play, Trophy, UserPlus } from 'lucide-react';
 
 import {
   answerBattleRound,
   answerRoomInvite,
   cancelBattleRoom,
-  createBattleRoom,
   errorMessage,
   getBattleRoom,
   getCollection,
   inviteToBattleRoom,
-  joinBattleRoom,
   launchBattleRoom,
   listBattleRooms,
   lookupPlayer,
@@ -65,21 +63,6 @@ export function BattleRoomsView() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <CreateRoomCard
-          onCreated={(roomId) => {
-            void load();
-            setOpenId(roomId);
-          }}
-        />
-        <JoinRoomCard
-          onJoined={(roomId) => {
-            void load();
-            setOpenId(roomId);
-          }}
-        />
-      </div>
-
       {directory && directory.invites.length > 0 ? (
         <InvitesPanel invites={directory.invites} onChanged={() => void load()} />
       ) : null}
@@ -163,108 +146,6 @@ function CopyPicker({
         ))}
       </select>
     </div>
-  );
-}
-
-function CreateRoomCard({ onCreated }: { onCreated: (roomId: string) => void }) {
-  const { notify } = useToast();
-  const cards = useUnlockedCards();
-  const [copyId, setCopyId] = useState('');
-  const [isWorking, setIsWorking] = useState(false);
-
-  async function create() {
-    if (!copyId || isWorking) return;
-    setIsWorking(true);
-    try {
-      const result = await createBattleRoom(copyId);
-      notify(`Lobby ${result.code} open - share the code.`, 'success');
-      setCopyId('');
-      onCreated(result.roomId);
-    } catch (cause) {
-      notify(errorMessage(cause, 'Could not create the room.'));
-    } finally {
-      setIsWorking(false);
-    }
-  }
-
-  return (
-    <section aria-label="Create a room" className="panel space-y-3 p-4">
-      <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-        <Crown className="h-4 w-4 text-amber-400" aria-hidden />
-        Host a group battle
-      </h3>
-      <CopyPicker cards={cards} value={copyId} onPick={setCopyId} label="Your card" />
-      <button
-        type="button"
-        onClick={() => void create()}
-        disabled={!copyId || isWorking}
-        className="btn-primary w-full"
-      >
-        {isWorking ? (
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-        ) : (
-          <DoorOpen className="h-4 w-4" aria-hidden />
-        )}
-        Create room (up to 15 players)
-      </button>
-    </section>
-  );
-}
-
-function JoinRoomCard({ onJoined }: { onJoined: (roomId: string) => void }) {
-  const { notify } = useToast();
-  const cards = useUnlockedCards();
-  const [code, setCode] = useState('');
-  const [copyId, setCopyId] = useState('');
-  const [isWorking, setIsWorking] = useState(false);
-
-  async function join() {
-    if (!code.trim() || !copyId || isWorking) return;
-    setIsWorking(true);
-    try {
-      const result = await joinBattleRoom(code, copyId);
-      notify('You joined the lobby. Select Ready when you want to play.', 'success');
-      setCode('');
-      setCopyId('');
-      onJoined(result.roomId);
-    } catch (cause) {
-      notify(errorMessage(cause, 'Could not join the room.'));
-    } finally {
-      setIsWorking(false);
-    }
-  }
-
-  return (
-    <section aria-label="Join a room" className="panel space-y-3 p-4">
-      <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-        <DoorOpen className="h-4 w-4 text-blue-400" aria-hidden />
-        Join with a code
-      </h3>
-      <div>
-        <span className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-          Room code
-        </span>
-        <input
-          type="text"
-          value={code}
-          onChange={(event) => setCode(event.target.value.toUpperCase())}
-          placeholder="WK-XXXX"
-          aria-label="Room code"
-          maxLength={7}
-          className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm uppercase tabular-nums text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        />
-      </div>
-      <CopyPicker cards={cards} value={copyId} onPick={setCopyId} label="Your card" />
-      <button
-        type="button"
-        onClick={() => void join()}
-        disabled={!code.trim() || !copyId || isWorking}
-        className="btn-primary w-full"
-      >
-        {isWorking ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        Join lobby
-      </button>
-    </section>
   );
 }
 

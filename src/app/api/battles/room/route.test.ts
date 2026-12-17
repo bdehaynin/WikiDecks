@@ -44,48 +44,19 @@ beforeEach(() => {
 });
 
 describe('POST /api/battles/room/create', () => {
-  it('requires sign-in and a fielded copy', async () => {
-    expect((await create(post('/api/battles/room/create', {}))).status).toBe(401);
+  it('is retired with the old duels page and opens no lobby', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    expect((await create(post('/api/battles/room/create', {}))).status).toBe(400);
-  });
-
-  it('opens a lobby at 201 with its code', async () => {
-    mockedUserId.mockResolvedValue('u-1');
-    mockedCreate.mockResolvedValue({ kind: 'ok', roomId: 'r-1', code: 'WK-89A2' });
-    const res = await create(post('/api/battles/room/create', { userCardId: 'c-1' }));
-    expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ roomId: 'r-1', code: 'WK-89A2' });
+    expect((await create()).status).toBe(410);
+    expect(mockedCreate).not.toHaveBeenCalled();
   });
 });
-
 describe('POST /api/battles/room/join', () => {
-  it('rejects malformed codes before touching the engine', async () => {
-    mockedUserId.mockResolvedValue('u-1');
-    expect(
-      (await join(post('/api/battles/room/join', { code: 'nope', userCardId: 'c-1' }))).status,
-    ).toBe(400);
+  it('is retired with the old duels page and seats no one', async () => {
+    mockedUserId.mockResolvedValue('u-2');
+    expect((await join()).status).toBe(410);
     expect(mockedJoin).not.toHaveBeenCalled();
   });
-
-  it('seats at 200 and maps lobby states', async () => {
-    mockedUserId.mockResolvedValue('u-2');
-    mockedJoin.mockResolvedValue({ kind: 'ok', roomId: 'r-1' });
-    const res = await join(post('/api/battles/room/join', { code: 'wk-89a2', userCardId: 'c-9' }));
-    expect(res.status).toBe(200);
-    expect(mockedJoin).toHaveBeenCalledWith('u-2', 'WK-89A2', 'c-9', expect.any(Number));
-
-    mockedJoin.mockResolvedValue({ kind: 'full' });
-    expect(
-      (await join(post('/api/battles/room/join', { code: 'WK-89A2', userCardId: 'c-9' }))).status,
-    ).toBe(409);
-    mockedJoin.mockResolvedValue({ kind: 'not_found' });
-    expect(
-      (await join(post('/api/battles/room/join', { code: 'WK-0000', userCardId: 'c-9' }))).status,
-    ).toBe(404);
-  });
 });
-
 describe('POST /api/battles/room/launch', () => {
   it('launches at 200 and gates readiness', async () => {
     mockedUserId.mockResolvedValue('u-1');

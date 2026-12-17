@@ -14,19 +14,17 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Heart, Loader2, Search, Swords, Trophy } from 'lucide-react';
+import { Heart, Loader2, Trophy } from 'lucide-react';
 
 import {
   acceptTacticalDuel,
   answerTacticalTurn,
   cancelTacticalDuel,
-  createTacticalDuel,
   declineTacticalDuel,
   errorMessage,
   getCollection,
   getTacticalDuel,
   listTacticalDuels,
-  lookupPlayer,
   playTacticalTurn,
   type CollectionCard,
   type TacticalDuelView,
@@ -63,130 +61,11 @@ export function TacticalDuelsView() {
 
   return (
     <div className="space-y-4">
-      <ChallengeForm
-        onChallenged={(duelId) => {
-          void load();
-          setOpenId(duelId);
-        }}
-      />
       <DuelInbox inbox={inbox} onChanged={() => void load()} onOpen={setOpenId} />
       {openId ? (
         <DuelBoard duelId={openId} onChanged={() => void load()} onClose={() => setOpenId(null)} />
       ) : null}
     </div>
-  );
-}
-
-function ChallengeForm({ onChallenged }: { onChallenged: (duelId: string) => void }) {
-  const { notify } = useToast();
-  const [username, setUsername] = useState('');
-  const [cards, setCards] = useState<CollectionCard[]>([]);
-  const [deck, setDeck] = useState<string[]>([]);
-  const [isWorking, setIsWorking] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    void getCollection({ limit: 200 })
-      .then((payload) => {
-        if (!cancelled) setCards(payload.cards.filter((card) => !card.inAuction));
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  function toggle(id: string) {
-    setDeck((current) => {
-      if (current.includes(id)) return current.filter((entry) => entry !== id);
-      if (current.length >= 3) return current;
-      return [...current, id];
-    });
-  }
-
-  async function challenge() {
-    const name = username.trim();
-    if (!name || deck.length !== 3 || isWorking) return;
-    setIsWorking(true);
-    try {
-      const player = await lookupPlayer(name);
-      if (player.isSelf) {
-        notify('You cannot duel yourself.');
-        return;
-      }
-      const result = await createTacticalDuel(player.id, deck);
-      notify(`Challenge sent to ${player.username}. They strike first if they accept.`, 'success');
-      setUsername('');
-      setDeck([]);
-      onChallenged(result.duelId);
-    } catch (cause) {
-      notify(errorMessage(cause, 'Could not send the challenge.'));
-    } finally {
-      setIsWorking(false);
-    }
-  }
-
-  return (
-    <section aria-label="Challenge a player" className="panel space-y-3 p-4">
-      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-        <Swords className="h-4 w-4 text-red-400" aria-hidden />
-        Challenge a player
-      </h2>
-      <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-            aria-hidden
-          />
-          <input
-            type="text"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            placeholder="Rival username…"
-            aria-label="Rival username"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={() => void challenge()}
-          disabled={isWorking || deck.length !== 3 || !username.trim()}
-          className="btn-primary"
-        >
-          {isWorking ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-          Challenge ({deck.length}/3)
-        </button>
-      </div>
-      {cards.length > 0 ? (
-        <ul className="grid max-h-56 grid-cols-1 gap-1.5 overflow-y-auto rounded-lg bg-surface-sunken p-2 ring-1 ring-surface-border sm:grid-cols-2">
-          {cards.map((card) => {
-            const active = deck.includes(card.userCardId);
-            return (
-              <li key={card.userCardId}>
-                <button
-                  type="button"
-                  onClick={() => toggle(card.userCardId)}
-                  aria-pressed={active}
-                  className={cn(
-                    'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ring-1 ring-inset transition-colors',
-                    active
-                      ? 'bg-red-500/15 text-red-900 ring-red-500/60 dark:text-white'
-                      : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
-                  )}
-                >
-                  <span className="min-w-0 flex-1 truncate">{card.displayTitle}</span>
-                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
-                    {card.atk}/{card.def}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="text-xs text-slate-500">Choose three available cards for your team.</p>
-      )}
-    </section>
   );
 }
 
