@@ -41,6 +41,7 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { BattleLadderBoard } from './battle-ladder';
+import { RecentBattlesPanel } from './recent-battles';
 import { UserAvatar } from './user-avatar';
 import { WeeklyContest } from './weekly-contest';
 
@@ -174,12 +175,17 @@ export function LeaderboardView() {
         )
       ) : tab === 'fame' ? (
         <HallOfFame players={board.players} selfId={selfId} />
-      ) : board.ladder ? (
-        <BattleLadderBoard ladder={board.ladder} selfId={selfId} />
       ) : (
-        <section className="panel space-y-3 p-4" aria-label="Wiki Battle ladder">
-          <EmptyBoard label="The battle ladder is unavailable right now. Please try again soon." />
-        </section>
+        <div className="space-y-6">
+          {board.ladder ? (
+            <BattleLadderBoard ladder={board.ladder} selfId={selfId} />
+          ) : (
+            <section className="panel space-y-3 p-4" aria-label="Wiki Battle ladder">
+              <EmptyBoard label="The battle ladder is unavailable right now. Please try again soon." />
+            </section>
+          )}
+          <RecentBattlesPanel selfId={selfId} />
+        </div>
       )}
     </div>
   );

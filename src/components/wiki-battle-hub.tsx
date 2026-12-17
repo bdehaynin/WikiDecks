@@ -12,6 +12,7 @@ import { ModalShell } from '@/components/modal-shell';
 import { BattleGate, LoadingBattle } from '@/components/wiki-battle-shared';
 import { useToast } from '@/components/toast-provider';
 import { LadderStandingLine } from '@/components/battle-ladder';
+import { RecentBattlesPanel } from '@/components/recent-battles';
 import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
@@ -155,11 +156,26 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           </p>
           <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
           <p className="mt-2 max-w-xl text-sm text-ink-muted">
-            Challenge a friend with three cards, or bring everyone together for a live Wikipedia
-            quiz.
+            Play a quick match now, challenge a friend with three cards, or bring everyone together
+            for a live Wikipedia quiz.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
-            <button type="button" className="btn-primary" onClick={() => setModal('friends')}>
+            {hub?.quickMatch ? (
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy || hub.challengeQuota.used >= hub.challengeQuota.limit}
+                onClick={() => void quickMatch()}
+              >
+                <Zap className="h-4 w-4" aria-hidden />
+                Quick match
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={hub?.quickMatch ? 'btn-ghost ring-1 ring-surface-border' : 'btn-primary'}
+              onClick={() => setModal('friends')}
+            >
               <Swords className="h-4 w-4" aria-hidden />
               Challenge a friend
             </button>
@@ -171,18 +187,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               <Users className="h-4 w-4" aria-hidden />
               Group battle
             </button>
-            {hub?.quickMatch ? (
-              <button
-                type="button"
-                className="btn-ghost ring-1 ring-surface-border"
-                disabled={busy || hub.challengeQuota.used >= hub.challengeQuota.limit}
-                onClick={() => void quickMatch()}
-              >
-                <Zap className="h-4 w-4" aria-hidden />
-                Quick match
-              </button>
-            ) : null}
           </div>
+          {hub?.quickMatch ? (
+            <p className="mt-3 text-xs text-ink-muted">
+              Quick match starts a battle right away, no waiting for a friend to accept.
+            </p>
+          ) : null}
           {hub ? (
             <p className="mt-4 text-xs text-slate-500">
               {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets at
@@ -230,6 +240,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               <h2 className="text-lg font-semibold text-ink">Battle history</h2>
               {rows(history)}
             </section>
+            <RecentBattlesPanel selfId={session?.user?.id ?? null} />
           </>
         ) : null}
         {modal === 'help' ? (
