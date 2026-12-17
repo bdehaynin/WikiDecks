@@ -368,7 +368,7 @@ function SidebarBody({
                 <p
                   className={cn(
                     'px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
-                    mobileMore ? 'pb-0.5 pt-2 first:pt-0' : 'pb-1 pt-3 first:pt-0.5',
+                    mobileMore ? 'pb-0.5 pt-2 first:pt-0' : 'pb-0.5 pt-2.5 first:pt-0.5',
                   )}
                 >
                   {item.group}
@@ -383,7 +383,7 @@ function SidebarBody({
                     'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
                     mobileMore
                       ? 'min-h-9 gap-2 px-2 py-1 text-xs'
-                      : 'min-h-11 gap-2.5 px-2.5 py-2 text-[13.5px]',
+                      : 'min-h-10 gap-2.5 px-2.5 py-1.5 text-[13.5px]',
                   ),
                   isActive
                     ? 'font-semibold text-[var(--accent-text)]'
