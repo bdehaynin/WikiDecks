@@ -650,6 +650,19 @@ describe('settleOneAuction race guard', () => {
     expect(tx.userCard.update).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps settling the rest of the batch when one lot fails', async () => {
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-broken' }, { id: 'a-1' }]);
+    tx.auction.findUnique
+      .mockRejectedValueOnce(new Error('unreadable lot'))
+      .mockResolvedValue(dueAuction());
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { settled } = await settleDueAuctions(new Date());
+    expect(settled).toHaveLength(1);
+    expect(settled[0]).toMatchObject({ auctionId: 'a-1', outcome: 'sold' });
+    logged.mockRestore();
+  });
+
   it('burns the coins of a won house lot and keeps it out of the price history', async () => {
     tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
     tx.auction.findUnique.mockResolvedValue({

@@ -182,6 +182,7 @@ model User {
   packActionWindow     PackActionWindow?
   coinPurchases        CoinPurchase[]
   packRecharges        PackRecharge[]
+  purchaseReceipts     PurchaseReceipt[]
   cosmetics            UserCosmetic[]
   /// Equipped play mat (`CosmeticItem.id`). Null = default felt.
   equippedMatId        String?
@@ -1389,6 +1390,28 @@ model ProCheckoutAttempt {
   @@map("pro_checkout_attempts")
 }
 
+/// The emailed copy of the contract for one real-money Checkout purchase.
+///
+/// The Terms of Sale promise a copy of the contract by email within 15 days.
+/// One row per `checkout.session.id`: webhook redeliveries reuse it, so a
+/// copy is sent once. `claimedAt` is a short lease that stops two concurrent
+/// deliveries from both sending; `sentAt` is set once Resend accepted it.
+model PurchaseReceipt {
+  id              String    @id @default(cuid())
+  userId          String
+  stripeSessionId String    @unique
+  /// "coins", "packs", "cosmetic" or "pro".
+  kind            String
+  claimedAt       DateTime?
+  sentAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("purchase_receipts")
+}
+
 model PackRecharge {
   id              String   @id @default(cuid())
   userId          String
@@ -1583,6 +1606,60 @@ model GuildGiftReceipt {
 
   @@unique([userId, day])
   @@map("guild_gift_receipts")
+}
+
+/// One weekly quest reward a player claimed (a quest id, or "bonus" for all
+/// three). Progress is counted from the game's own tables; only the claim is
+/// stored, and the unique key pays each reward once per week.
+model WeeklyQuestClaim {
+  id        String   @id @default(cuid())
+  userId    String
+  /// Monday of the week, YYYY-MM-DD (UTC).
+  weekKey   String
+  questId   String
+  coins     Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, weekKey, questId])
+  @@map("weekly_quest_claims")
+}
+
+/// One "Bravo" a player gave a friend's moment in the friends feed (a big
+/// pull, a win, an achievement). Moments are read from their own tables, so
+/// only the cheer is stored; the unique key makes a second tap a no-op.
+model FeedCheer {
+  id        String   @id @default(cuid())
+  /// Who cheered.
+  userId    String
+  /// Whose moment it was.
+  ownerId   String
+  /// `pull:<packPurchaseCardId>`, `win:<playerActivityId>` or
+  /// `achievement:<userAchievementId>`.
+  eventKey  String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, eventKey])
+  @@index([eventKey])
+  @@index([ownerId, createdAt])
+  @@map("feed_cheers")
+}
+
+/// One weekly guild chest opened by one player. A player opens each chest the
+/// guild reaches once per week, after helping that week; the unique key makes
+/// a double click or a retried request pay once.
+model GuildChestClaim {
+  id        String   @id @default(cuid())
+  userId    String
+  guildId   String
+  /// Monday of the guild week, YYYY-MM-DD (UTC).
+  weekKey   String
+  tier      Int
+  coins     Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, weekKey, tier])
+  @@index([guildId, weekKey])
+  @@map("guild_chest_claims")
 }
 
 /// Immutable source index; Preview calibration never writes Production cards.

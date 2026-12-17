@@ -30,8 +30,9 @@ export async function POST(request: Request) {
   }
   try {
     const result = await manageGuild(userId, body);
-    if (body.action === 'invite' && typeof body.targetId === 'string')
-      await sendWebPush(body.targetId, {
+    // The invite names its friend as `userId`, the same field manageGuild reads.
+    if (body.action === 'invite' && typeof body.userId === 'string')
+      await sendWebPush(body.userId, {
         title: 'Guild invitation',
         body: 'A friend invited you to join their guild.',
         url: '/guilds',

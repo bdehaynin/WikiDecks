@@ -20,6 +20,9 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn(), delete: vi.fn() },
     auction: { findFirst: vi.fn() },
+    guild: { findMany: vi.fn(async () => []), update: vi.fn() },
+    guildMember: { findFirst: vi.fn(), update: vi.fn() },
+    $transaction: vi.fn(),
   },
 }));
 
@@ -108,6 +111,25 @@ describe('DELETE /api/account', () => {
     const res = await DELETE(req({ confirm: 'tester' }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ deleted: true });
+    expect(mockedDelete).toHaveBeenCalledWith({ where: { id: 'u-1' } });
+  });
+
+  it('hands a led guild to its longest-standing player before deleting', async () => {
+    mockedDelete.mockResolvedValue({} as never);
+    vi.mocked(prisma.guild.findMany).mockResolvedValueOnce([{ id: 'g-1' }] as never);
+    vi.mocked(prisma.guildMember.findFirst).mockResolvedValueOnce({ userId: 'heir' } as never);
+    const res = await DELETE(req({ confirm: 'tester' }));
+    expect(res.status).toBe(200);
+    expect(prisma.guildMember.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { guildId: 'g-1', userId: { not: 'u-1' }, user: { isBot: false } },
+      }),
+    );
+    expect(prisma.guild.update).toHaveBeenCalledWith({
+      where: { id: 'g-1' },
+      data: { leaderId: 'heir' },
+    });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(mockedDelete).toHaveBeenCalledWith({ where: { id: 'u-1' } });
   });
 });
