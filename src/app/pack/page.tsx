@@ -12,6 +12,7 @@ import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
 import { PackShowcase } from '@/components/pack-carousel';
 import { PackOddsModal, type OddsTable } from '@/components/pack-odds-modal';
+import { DailyCheckInChip } from '@/components/daily-check-in';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,8 +100,9 @@ export default async function PackPage() {
           <p className="mt-0.5 text-xs text-ink-secondary group-has-[[data-pack-reveal]]/stage:hidden md:mt-1 md:text-sm">
             Choose a booster and discover your next cards
           </p>
-          <div className="mt-1 group-has-[[data-pack-reveal]]/stage:hidden">
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2 group-has-[[data-pack-reveal]]/stage:hidden">
             <PackOddsModal tables={tables} />
+            <DailyCheckInChip />
           </div>
         </header>
 

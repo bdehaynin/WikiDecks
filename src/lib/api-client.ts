@@ -21,6 +21,7 @@ import type { WeeklyQuestBoard } from './server/weekly-quests';
 import type { FeedItem } from './server/friends-feed';
 import type { LinkedCards } from './server/linked-cards';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
+import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import { requestSalesTermsConsent } from './sales-terms-consent';
 
 // ---------------------------------------------------------------------------
@@ -2998,4 +2999,14 @@ export function revealProGifts(ids: string[]): Promise<{ revealed: number }> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ids }),
   });
+}
+
+/** The signed-in player's check-in streak and the card of the day. */
+export function getDailyCheckIn(): Promise<DailyCheckInView> {
+  return request<DailyCheckInView>('/api/daily');
+}
+
+/** Check in for today and collect the streak reward. */
+export function claimDailyCheckIn(): Promise<Extract<DailyClaimResult, { ok: true }>> {
+  return request<Extract<DailyClaimResult, { ok: true }>>('/api/daily/claim', { method: 'POST' });
 }
