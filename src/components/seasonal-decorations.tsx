@@ -6,9 +6,10 @@
  * Page-wide seasonal decorations, drawn over the app while a season from
  * `lib/seasons.ts` runs and the player has not turned them off in Settings.
  *
- * Holidays: a string of lights along the top edge, snow falling over the
- * page, and a snowbank along the bottom edge (desktop only: on phones the
- * bottom tab bar sits there).
+ * Holidays: strings of lights along the top edge (and draped on the desktop
+ * sidebar and under the phone top bar, see `SeasonalGarland`), snow falling
+ * over the page, and a snowbank along the bottom edge (desktop only: on
+ * phones the bottom tab bar sits there).
  *
  * Kept light on purpose:
  * - every layer is `pointer-events: none` and `aria-hidden`, so it never
@@ -52,29 +53,66 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-export function SeasonalDecorations() {
+/** Whether seasonal decorations should show on this device right now. */
+function useSeasonalState(): { season: Season | null; twinkle: boolean } {
   const season = useActiveSeason();
   const [enabled] = useSeasonalThemeEnabled();
   const reducedMotion = usePrefersReducedMotion();
-  if (!season || !enabled) return null;
-  switch (season.id) {
-    case 'holidays':
-      return <HolidayDecorations reducedMotion={reducedMotion} />;
-    default:
-      return null;
-  }
+  return { season: enabled ? season : null, twinkle: !reducedMotion };
 }
 
-function HolidayDecorations({ reducedMotion }: { reducedMotion: boolean }) {
+/**
+ * The page-wide layer: snow, plus lights and a snowbank along the window
+ * edges. `layout="shell"` is the signed-in app frame: there the lights and
+ * snowbank leave the desktop sidebar's column to it (it carries its own
+ * string, `SeasonalGarland`), and on phones the lights hang under the top
+ * bar instead of behind it. `layout="full"` is a chromeless page.
+ */
+export function SeasonalDecorations({ layout = 'full' }: { layout?: 'full' | 'shell' }) {
+  const { season, twinkle } = useSeasonalState();
+
+  // Lets page chrome make room (the footer clears the snowbank).
+  useEffect(() => {
+    if (!season) return;
+    document.documentElement.dataset.season = season.id;
+    return () => {
+      delete document.documentElement.dataset.season;
+    };
+  }, [season]);
+
+  if (season?.id !== 'holidays') return null;
+  const shell = layout === 'shell';
   return (
     <div
       aria-hidden
       data-testid="holiday-decorations"
       className="pointer-events-none fixed inset-0 z-30 overflow-hidden"
     >
-      {reducedMotion ? null : <Snowfall />}
-      <HolidayLights twinkle={!reducedMotion} />
-      <Snowbank />
+      {twinkle ? <Snowfall /> : null}
+      <HolidayLights
+        twinkle={twinkle}
+        className={
+          shell
+            ? 'right-0 top-0 hidden xl:left-[16.5rem] xl:block'
+            : 'inset-x-0 top-[env(safe-area-inset-top,0px)]'
+        }
+      />
+      <Snowbank className={shell ? 'right-0 xl:left-[16.5rem]' : 'inset-x-0'} />
+    </div>
+  );
+}
+
+/**
+ * A string of lights draped along the edge of a piece of chrome that sits
+ * above the page layer (the desktop sidebar, the phone top bar). Render it
+ * inside that element, which must be positioned; `className` places it.
+ */
+export function SeasonalGarland({ className }: { className: string }) {
+  const { season, twinkle } = useSeasonalState();
+  if (season?.id !== 'holidays') return null;
+  return (
+    <div aria-hidden className="pointer-events-none">
+      <HolidayLights twinkle={twinkle} className={className} />
     </div>
   );
 }
@@ -89,17 +127,23 @@ const WIRE_TILE = encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="${BULB_SPACING}" height="20" viewBox="0 0 ${BULB_SPACING} 20"><path d="M0 2 Q${BULB_SPACING / 2} 18 ${BULB_SPACING} 2" fill="none" stroke="#64748b" stroke-opacity="0.55" stroke-width="1.5"/></svg>`,
 );
 
-function HolidayLights({ twinkle }: { twinkle: boolean }) {
+function HolidayLights({ twinkle, className }: { twinkle: boolean; className: string }) {
+  const ref = useRef<HTMLDivElement>(null);
   const [count, setCount] = useState(0);
   useEffect(() => {
-    const sync = () => setCount(Math.ceil(window.innerWidth / BULB_SPACING) + 1);
+    const el = ref.current;
+    if (!el) return;
+    const sync = () => setCount(Math.floor(el.clientWidth / BULB_SPACING) + 1);
     sync();
-    window.addEventListener('resize', sync);
-    return () => window.removeEventListener('resize', sync);
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
   return (
     <div
-      className="absolute inset-x-0 top-[env(safe-area-inset-top,0px)] h-6"
+      ref={ref}
+      className={`absolute h-6 ${className}`}
       style={{
         backgroundImage: `url("data:image/svg+xml,${WIRE_TILE}")`,
         backgroundRepeat: 'repeat-x',
@@ -237,21 +281,23 @@ function Snowfall() {
 
 /* ---------------------------------------------------------------- Snowbank */
 
-function Snowbank() {
+function Snowbank({ className }: { className: string }) {
   return (
-    <svg
-      className="holiday-snowbank absolute inset-x-0 bottom-0 hidden h-9 w-full xl:block"
-      viewBox="0 0 1200 40"
-      preserveAspectRatio="none"
-    >
-      <path
-        className="holiday-snowbank-back"
-        d="M0 22 C90 10 170 14 260 20 S430 8 540 16 S730 24 820 14 S1010 6 1100 16 S1180 18 1200 14 V40 H0 Z"
-      />
-      <path
-        className="holiday-snowbank-front"
-        d="M0 28 C120 20 210 30 330 24 S520 16 640 26 S860 32 960 22 S1130 20 1200 26 V40 H0 Z"
-      />
-    </svg>
+    <div className={`absolute bottom-0 hidden h-9 xl:block ${className}`}>
+      <svg
+        className="holiday-snowbank h-full w-full"
+        viewBox="0 0 1200 40"
+        preserveAspectRatio="none"
+      >
+        <path
+          className="holiday-snowbank-back"
+          d="M0 22 C90 10 170 14 260 20 S430 8 540 16 S730 24 820 14 S1010 6 1100 16 S1180 18 1200 14 V40 H0 Z"
+        />
+        <path
+          className="holiday-snowbank-front"
+          d="M0 28 C120 20 210 30 330 24 S520 16 640 26 S860 32 960 22 S1130 20 1200 26 V40 H0 Z"
+        />
+      </svg>
+    </div>
   );
 }

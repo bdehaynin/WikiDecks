@@ -320,6 +320,13 @@
   }
 }
 
+/* The desktop footer clears the snowbank while it shows. */
+@media (min-width: 1280px) {
+  html[data-season='holidays'] .app-footer {
+    padding-bottom: 3.5rem;
+  }
+}
+
 .holiday-snowbank-back {
   fill: #94a3b8;
   opacity: 0.55;
