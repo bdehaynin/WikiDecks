@@ -1,9 +1,8 @@
 /**
  * lib/server/reminders.ts
  * ---------------------------------------------------------------------------
- * Scheduled reminders that bring players back, run by
- * `/api/cron/reminders` (hourly from GitHub Actions, see
- * `.github/workflows/reminders.yml`).
+ * Scheduled reminders that bring players back, run once a day at 20:00 UTC
+ * by the Vercel cron `/api/cron/reminders` (see `vercel.json`).
  *
  * - Streak: on the evening (UTC) of the day a player's daily streak of two
  *   or more days would break at midnight, once per day.
@@ -12,7 +11,7 @@
  *
  * Each reminder goes by push to the player's devices and by email when the
  * player turned that email on. A player with neither gets nothing. Every
- * reminder is recorded in `email_notices`, so an hourly tick never repeats
+ * reminder is recorded in `email_notices`, so a retried tick never repeats
  * one. Bots and house accounts are never reminded.
  */
 
@@ -37,7 +36,10 @@ import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** Streak reminders go out from this UTC hour until midnight. */
+/**
+ * Streak reminders go out from this UTC hour until midnight. The daily cron
+ * runs at 20:00 UTC; the margin covers Vercel's within-the-hour timing.
+ */
 export const STREAK_REMINDER_FROM_UTC_HOUR = 18;
 /** Free-pack reminders wait until the player has been away this long. */
 export const FREE_PACK_AWAY_MS = 20 * HOUR_MS;

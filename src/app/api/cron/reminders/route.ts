@@ -2,12 +2,14 @@
  * app/api/cron/reminders/route.ts
  * ---------------------------------------------------------------------------
  * `GET|POST /api/cron/reminders` - send the streak and free-pack reminders
- * (see `lib/server/reminders.ts`). Called hourly by the "Player reminders"
- * GitHub Actions workflow, since Vercel Hobby crons run once a day.
+ * (see `lib/server/reminders.ts`). Run once a day by a Vercel cron in
+ * `vercel.json` at 20:00 UTC (Hobby crons fire somewhere within that hour),
+ * which falls inside the evening window the streak reminder needs.
+ * Deliberately not on GitHub Actions: those minutes go to the card importer.
  *
  * Idempotent: every reminder is recorded, so extra or retried ticks never
- * repeat one. Needs `Authorization: Bearer <CRON_SECRET>`; with no secret
- * configured it answers 503 instead of running open.
+ * repeat one. Vercel sends `Authorization: Bearer <CRON_SECRET>` itself;
+ * with no secret configured it answers 503 instead of running open.
  */
 
 import { NextResponse } from 'next/server';
