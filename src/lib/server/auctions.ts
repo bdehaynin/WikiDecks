@@ -710,16 +710,22 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       data: { userId: outcome.winnerId, inAuction: false },
     });
     if (botLot) {
-      // A bot's lot: the bot is paid and the sale counts in the market price
-      // history like any player's, but it scores nothing (no guild points,
-      // no rankings).
+      // A bot's lot: the bot is paid but scores nothing (no guild points, no
+      // rankings). A player's purchase counts in the market price history;
+      // a sale between two bots does not, since the game set both prices.
       await tx.user.update({
         where: { id: auction.sellerId },
         data: { coins: { increment: outcome.price } },
       });
-      await tx.marketSale.create({
-        data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
+      const winner = await tx.user.findUnique({
+        where: { id: outcome.winnerId },
+        select: { isBot: true },
       });
+      if (winner !== null && !winner.isBot) {
+        await tx.marketSale.create({
+          data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
+        });
+      }
     } else if (!houseLot) {
       // House lots: the winner's coins leave the game, score nothing, and
       // stay out of the market price history (only sales by players and bots).
@@ -895,7 +901,8 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
         data: { userId: buyerId, inAuction: false },
       });
       if (auction.seller?.isBot === true) {
-        // A bot's lot: paid like any seller and counted in market prices,
+        // A bot's lot: paid like any seller and counted in market prices
+        // (only players buy out, so this is never a sale between two bots),
         // but kept out of rankings (no guild points).
         await tx.user.update({
           where: { id: auction.sellerId },

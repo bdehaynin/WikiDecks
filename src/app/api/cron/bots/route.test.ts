@@ -1,9 +1,9 @@
 /**
  * app/api/cron/bots/route.test.ts
  * ---------------------------------------------------------------------------
- * Route tests for the bots' timer: fail-closed without a secret, either
- * secret accepted, nothing run while bots are off, and a failed daily round
- * not stopping the market activity.
+ * Route tests for the bots' daily cron: fail-closed without CRON_SECRET, a
+ * wrong secret refused, nothing run while bots are off, and a failed daily
+ * round not stopping the market activity.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +31,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockedEnabled.mockReturnValue(true);
   vi.stubEnv('CRON_SECRET', '');
-  vi.stubEnv('BOTS_TICK_SECRET', '');
 });
 
 afterEach(() => {
@@ -46,16 +45,15 @@ describe('/api/cron/bots', () => {
   });
 
   it('refuses a missing or wrong secret', async () => {
-    vi.stubEnv('BOTS_TICK_SECRET', 'bots-only');
+    vi.stubEnv('CRON_SECRET', 'cron');
     expect((await GET(tick('GET'))).status).toBe(401);
     expect((await GET(tick('GET', 'wrong'))).status).toBe(401);
     expect(mockedActivity).not.toHaveBeenCalled();
   });
 
-  it('accepts the bot-only secret or the cron secret', async () => {
-    vi.stubEnv('BOTS_TICK_SECRET', 'bots-only');
+  it('runs on the cron secret, by GET or POST', async () => {
     vi.stubEnv('CRON_SECRET', 'cron');
-    const first = await GET(tick('GET', 'bots-only'));
+    const first = await GET(tick('GET', 'cron'));
     expect(first.status).toBe(200);
     expect(await first.json()).toEqual({
       daily: { skipped: 'already_ran' },

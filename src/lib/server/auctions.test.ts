@@ -685,6 +685,35 @@ describe('settleOneAuction race guard', () => {
     expect(tx.marketSale.create).not.toHaveBeenCalled();
   });
 
+  it("counts a player's purchase of a bot's lot in the price history", async () => {
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue({ ...dueAuction(), seller: { isBot: true } });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    tx.user.findUnique.mockResolvedValue({ isBot: false });
+    await settleDueAuctions(new Date());
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u-seller' },
+      data: { coins: { increment: 150 } },
+    });
+    expect(tx.marketSale.create).toHaveBeenCalledWith({
+      data: { cardId: 'card-1', price: 150, soldAt: expect.any(Date) },
+    });
+  });
+
+  it('keeps a sale between two bots out of the price history', async () => {
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue({ ...dueAuction(), seller: { isBot: true } });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    tx.user.findUnique.mockResolvedValue({ isBot: true });
+    const { settled } = await settleDueAuctions(new Date());
+    expect(settled[0]).toMatchObject({ outcome: 'sold', winnerId: 'u-winner', price: 150 });
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u-seller' },
+      data: { coins: { increment: 150 } },
+    });
+    expect(tx.marketSale.create).not.toHaveBeenCalled();
+  });
+
   it('removes an unsold house lot instead of returning it to the merchant', async () => {
     tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
     tx.auction.findUnique.mockResolvedValue({
