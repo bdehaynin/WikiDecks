@@ -531,6 +531,28 @@ describe('battle persistence and permissions', () => {
     expect(recordGuildActivity).toHaveBeenCalledOnce();
     expect(again.rating).toMatchObject({ season: '2026-12', rated: true });
   });
+  it('scores 100 guild points, not 500, for beating a player run by the game', async () => {
+    tx.user.findMany.mockResolvedValue([{ id: 'b', username: 'b', isBot: true }] as never);
+    battle.status = 'active';
+    battle.state.history.push({
+      attackerId: 'a',
+      defenderId: 'b',
+      card,
+      correct: 0,
+      total: 2,
+      damage: 100,
+      hpBefore: 1000,
+      hpAfter: 900,
+    });
+    await battleAction('match', 'b', { action: 'forfeit' });
+    // The player keeps the usual coins; the bot earns none.
+    expect(tx.user.update.mock.calls).toEqual([
+      [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 50 } } }],
+    ]);
+    expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
+      [tx, 'a', 'wikibattle:match', 'BATTLE', 100],
+    ]);
+  });
   it('cancels expired matches without paying either player', async () => {
     battle.expiresAt = new Date(0);
     battle.status = 'active';
