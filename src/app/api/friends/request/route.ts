@@ -51,12 +51,8 @@ export async function POST(request: Request) {
         code: 'HOUSE_ACCOUNT',
       });
     }
-    if (other.isBot) {
-      // Players run by the game never make friends with players.
-      return fail(`${other.username} isn't accepting friend requests right now.`, 403, {
-        code: 'NOT_ACCEPTING',
-      });
-    }
+    // A player run by the game accepts a friend request at once.
+    const acceptsAtOnce = other.isBot;
 
     return await prisma.$transaction(async (tx) => {
       // Both request directions share a transaction-scoped lock. The database
@@ -90,13 +86,14 @@ export async function POST(request: Request) {
       // direction so the player receiving this new request must consent,
       // even if they were the requester of the old rejected request.
       if (relationship.kind === 'rejected') {
+        const status = acceptsAtOnce ? 'ACCEPTED' : 'PENDING';
         const revived = await tx.friendship.updateMany({
           where: { id: relationship.friendshipId, status: 'REJECTED' },
-          data: { status: 'PENDING', requesterId: userId, addresseeId: otherId },
+          data: { status, requesterId: userId, addresseeId: otherId },
         });
         if (revived.count > 0) {
           return NextResponse.json(
-            { friendshipId: relationship.friendshipId, status: 'PENDING' },
+            { friendshipId: relationship.friendshipId, status },
             { status: 200 },
           );
         }
@@ -115,11 +112,12 @@ export async function POST(request: Request) {
         );
       }
 
+      const status = acceptsAtOnce ? 'ACCEPTED' : 'PENDING';
       const created = await tx.friendship.create({
-        data: { requesterId: userId, addresseeId: otherId, status: 'PENDING' },
+        data: { requesterId: userId, addresseeId: otherId, status },
         select: { id: true },
       });
-      return NextResponse.json({ friendshipId: created.id, status: 'PENDING' }, { status: 201 });
+      return NextResponse.json({ friendshipId: created.id, status }, { status: 201 });
     });
   } catch (error) {
     // Unique-constraint race: a mirror request landed between the check and

@@ -83,6 +83,7 @@ const home = {
         guildId: 'g',
         name: 'Keepers',
         battles: 1,
+        battlePoints: 500,
         auctions: 0,
         influence: 0,
         gifts: 0,

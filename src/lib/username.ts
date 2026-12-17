@@ -21,8 +21,8 @@ export function nextUsernameChangeAt(changedAt: Date | string | null | undefined
 
 /**
  * Names ending in "PNJ" (French for NPC, however it is spelt or punctuated)
- * are kept for players run by the game, so a label on a name always means
- * the game runs that account.
+ * stay off limits to players: bots first carried that ending, so a player
+ * with it would pass for one. Bots themselves now have plain names.
  */
 export const BOT_NAME_LABEL = 'PNJ';
 

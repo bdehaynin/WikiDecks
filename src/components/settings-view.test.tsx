@@ -29,6 +29,7 @@ vi.mock('@/components/settings-account-controls', () => ({
   NotificationSettings: () => null,
   PrivacySettings: () => null,
   AppearanceSwitch: () => null,
+  SeasonalThemeSwitch: () => null,
 }));
 vi.mock('@/lib/web-push', () => ({ detachWebPushBeforeSignOut: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({

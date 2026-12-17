@@ -51,10 +51,14 @@ function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
   };
 }
 
-export function IndexedCatalogView() {
+export function IndexedCatalogView({ initialQuery = '' }: { initialQuery?: string } = {}) {
   const { data: session } = useSession();
   const { isPro } = usePlayer();
-  const [search, setSearch] = useState('');
+  // `/catalog?q=` (site search, guild wishlist links) opens on that card.
+  const [search, setSearch] = useState(initialQuery);
+  useEffect(() => {
+    setSearch(initialQuery);
+  }, [initialQuery]);
   const [wishlistOnly, setWishlistOnly] = useState(false);
   const q = useDebouncedValue(search);
   const [sort, setSort] = useState<IndexedCatalogueSort>('rarity');

@@ -12,11 +12,11 @@ const daysAgo = (n: number) => new Date(now - n * 86_400_000).toISOString();
 describe('niceCeiling', () => {
   it.each([
     [0, 1],
-    [7, 10],
-    [1200, 2000],
+    [7, 8],
+    [1200, 1500],
     [2000, 2000],
     [4100, 5000],
-    [12_500, 20_000],
+    [12_500, 15_000],
   ])('%i -> %i', (value, expected) => expect(niceCeiling(value)).toBe(expected));
 });
 
@@ -39,7 +39,8 @@ describe('PriceHistoryChart', () => {
     ]);
     const labels = [...container.querySelectorAll('text')].map((t) => t.textContent);
     expect(labels).toEqual(expect.arrayContaining(['0', '1,000', '2,000', 'Today', 'avg 1,200']));
-    expect(container.querySelectorAll('path')).toHaveLength(1);
+    // The smooth line plus the area under it.
+    expect(container.querySelectorAll('path')).toHaveLength(2);
   });
 
   it('shows the price and date of a focused sale', () => {

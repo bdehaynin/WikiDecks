@@ -14,7 +14,6 @@ const COUNTRY_CURRENCY: Record<string, string> = {
   GB: 'GBP',
   AU: 'AUD',
   NZ: 'NZD',
-  JP: 'JPY',
   CH: 'CHF',
   LI: 'CHF',
   NO: 'NOK',
@@ -110,10 +109,12 @@ export function parseExchangeRates(xml: string, now = Date.now()): ExchangeRates
 }
 
 /**
- * Currencies whose Stripe minor-unit rules differ from the standard
- * decimal-exponent convention; they are charged in USD instead.
+ * Currencies that are never offered or charged. IDR, HUF and ISK have Stripe
+ * minor-unit rules that differ from the standard decimal-exponent convention;
+ * JPY is excluded by policy, since purchases are not sold in Japan. Prices in
+ * these currencies fall back to USD.
  */
-const NOT_CHARGEABLE = new Set(['IDR', 'HUF', 'ISK']);
+const NOT_CHARGEABLE = new Set(['IDR', 'HUF', 'ISK', 'JPY']);
 
 function validRate(rates: Record<string, number>, currency: string): number | null {
   const rate = rates[currency];
@@ -150,7 +151,7 @@ export function chargeAmount(
 
 /**
  * Currencies whose everyday symbol is shared with another currency this app
- * supports ($ for USD/CAD/AUD/NZD/MXN/SGD/HKD, ¥ for JPY/CNY, kr for
+ * supports ($ for USD/CAD/AUD/NZD/MXN/SGD/HKD, ¥ for CNY, kr for
  * NOK/SEK/DKK) - keep the ISO code on these so the amount stays unambiguous.
  * Every other supported currency's symbol is unique on its own, so the code
  * next to it is just noise (e.g. "7.99 € EUR").
@@ -163,7 +164,6 @@ const AMBIGUOUS_SYMBOL_CURRENCIES = new Set([
   'MXN',
   'SGD',
   'HKD',
-  'JPY',
   'CNY',
   'NOK',
   'SEK',

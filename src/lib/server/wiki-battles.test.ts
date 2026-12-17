@@ -227,13 +227,23 @@ describe('battle persistence and permissions', () => {
       allowStrangerChallenges: true,
     } as never);
     await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
-    // Game-run accounts are never challenged this way, even by friends.
+    // A player run by the game takes any challenge.
     tx.user.findUnique.mockResolvedValueOnce({
       id: 'b',
       username: 'b',
       subscriptionTier: 'FREE',
       subscriptionExpiresAt: null,
       isBot: true,
+      allowStrangerChallenges: false,
+    } as never);
+    await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
+    // The house account is never challenged this way, even by friends.
+    tx.user.findUnique.mockResolvedValueOnce({
+      id: 'b',
+      username: 'b',
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+      isHouse: true,
       allowStrangerChallenges: true,
     } as never);
     await expect(challengeFriend('a', 'b')).rejects.toMatchObject({ status: 403 });
