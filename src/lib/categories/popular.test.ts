@@ -14,9 +14,24 @@ import {
   categoryPopularity,
   isCollectionSetCategory,
   isMaintenanceCategory,
+  isTopicalCategory,
   primaryCategoryFor,
 } from './popular';
 import { CURATED_COLLECTION_SET_TITLES } from './curated-sets';
+
+describe('isTopicalCategory', () => {
+  it('keeps subject categories', () => {
+    expect(isTopicalCategory('State parks of Michigan')).toBe(true);
+    expect(isTopicalCategory('Battleships of the Imperial German Navy')).toBe(true);
+  });
+
+  it('drops housekeeping, stub and empty categories', () => {
+    expect(isTopicalCategory('Articles with short description')).toBe(false);
+    expect(isTopicalCategory('Short description is different from Wikidata')).toBe(false);
+    expect(isTopicalCategory('Gastropod stubs')).toBe(false);
+    expect(isTopicalCategory('  ')).toBe(false);
+  });
+});
 
 describe('isMaintenanceCategory', () => {
   it('flags administrative categories case-insensitively', () => {

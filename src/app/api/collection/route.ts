@@ -24,6 +24,7 @@
  *   offset=<n>           skip the first N matches of the same filter (paging)
  */
 
+import { isTopicalCategory } from '@/lib/categories/popular';
 import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
 import { NextResponse } from 'next/server';
 
@@ -182,7 +183,7 @@ export async function GET(request: Request) {
       .map((facet) => facet.value)
       .sort((a, b) => a.localeCompare(b));
     const userCollections = facets
-      .filter((facet) => facet.kind === 'category')
+      .filter((facet) => facet.kind === 'category' && isTopicalCategory(facet.value))
       .map((facet) => facet.value)
       .sort((a, b) => a.localeCompare(b));
 
