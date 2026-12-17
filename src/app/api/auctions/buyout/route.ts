@@ -13,6 +13,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { sendWebPush } from '@/lib/server/web-push';
 import { buyoutAuction } from '@/lib/auctions/engine';
 
 export const runtime = 'nodejs';
@@ -71,6 +72,13 @@ export async function POST(request: Request) {
           code: 'CONTESTED',
         });
       case 'ok':
+        if (result.refundedBidderId)
+          await sendWebPush(result.refundedBidderId, {
+            title: 'A lot you bid on was bought',
+            body: 'Another player used Buy now. Your WikiCoins have been refunded.',
+            url: '/auctions',
+            tag: `bought:${result.auctionId}`,
+          });
         return NextResponse.json(
           {
             auctionId: result.auctionId,

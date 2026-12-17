@@ -72,6 +72,8 @@ export async function contactAllowed(
     },
   });
   if (!receiver) return { ok: false, status: 404, message: 'Player not found.' };
+  // Players run by the game take any battle challenge, but no messages.
+  if (receiver.isBot && kind !== 'message') return { ok: true };
   if (receiver.isBot || receiver.isHouse) {
     return {
       ok: false,

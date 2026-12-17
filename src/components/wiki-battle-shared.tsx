@@ -160,7 +160,7 @@ export function QuizOptions({
               : correct !== undefined && chosen === i
                 ? 'border-red-400 bg-red-500/20 text-red-800 dark:text-red-100'
                 : chosen === i
-                  ? 'border-blue-400 bg-blue-500/20 text-white'
+                  ? 'border-blue-400 bg-blue-500/20 text-blue-900 dark:text-white'
                   : 'border-surface-border bg-surface-sunken text-ink-body enabled:hover:border-blue-400',
           )}
         >
