@@ -44,33 +44,14 @@ beforeEach(() => {
 });
 
 describe('POST /api/battles/duel/create', () => {
-  it('requires sign-in and an opponent', async () => {
-    expect((await create(post('/api/battles/duel/create', {}))).status).toBe(401);
+  it('is retired with the old duels page and starts nothing', async () => {
     mockedUserId.mockResolvedValue('u-1');
-    expect((await create(post('/api/battles/duel/create', { deckIds: [] }))).status).toBe(400);
+    const res = await create();
+    expect(res.status).toBe(410);
+    expect(await res.json()).toMatchObject({ code: 'DUELS_RETIRED' });
     expect(mockedCreate).not.toHaveBeenCalled();
   });
-
-  it('creates at 201 and maps engine outcomes', async () => {
-    mockedUserId.mockResolvedValue('u-1');
-    mockedCreate.mockResolvedValue({ kind: 'ok', duelId: 'd-1' });
-    const res = await create(
-      post('/api/battles/duel/create', { opponentId: 'u-2', deckIds: ['a', 'b', 'c'] }),
-    );
-    expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ duelId: 'd-1' });
-
-    mockedCreate.mockResolvedValue({ kind: 'self_challenge' });
-    expect(
-      (await create(post('/api/battles/duel/create', { opponentId: 'u-1', deckIds: [] }))).status,
-    ).toBe(400);
-    mockedCreate.mockResolvedValue({ kind: 'allowance_exhausted', used: 3, limit: 3 });
-    expect(
-      (await create(post('/api/battles/duel/create', { opponentId: 'u-2', deckIds: [] }))).status,
-    ).toBe(429);
-  });
 });
-
 describe('POST /api/battles/duel/accept', () => {
   it('accepts at 200 with both HP pools', async () => {
     mockedUserId.mockResolvedValue('u-2');

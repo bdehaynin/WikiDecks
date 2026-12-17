@@ -1,46 +1,48 @@
-import { Suspense } from 'react';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
-import { DuelsView } from '@/components/duels-view';
 import { TacticalDuelsView } from '@/components/tactical-duels-view';
 import { BattleRoomsView } from '@/components/battle-rooms-view';
+import { getCurrentUserId } from '@/lib/auth/session';
+import { hasRunningLegacyMatch } from '@/lib/server/legacy-duels';
 
 export const metadata = {
   title: 'Duels',
-  description: 'Battle with your cards and answer quiz questions to earn WikiCoins.',
+  description: 'Finish a duel or group battle that started before battles moved.',
 };
 
+export const dynamic = 'force-dynamic';
+
 /**
- * The arena is fully client-driven (session-gated fetches, staged flow), so
- * this page holds no data-fetching logic of its own - same split as
- * `/collection`. Static shell, dynamic island. `useSearchParams` in the view
- * (for `?rival=` duel invites) needs the Suspense boundary below.
+ * Retired: battles now live on /battle. Players who still have a tactical
+ * duel or a group battle room in progress (or a pending challenge or invite)
+ * can finish it here; nothing new can be started. Everyone else is sent to
+ * /battle.
  */
-export default function DuelsPage() {
+export default async function DuelsPage() {
+  const userId = await getCurrentUserId();
+  if (!userId || !(await hasRunningLegacyMatch(userId))) redirect('/battle');
   return (
     <div className="space-y-6">
-      <header>
+      <header className="space-y-2">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Duels</h1>
+        <p className="panel p-4 text-sm text-ink-secondary">
+          Duels have moved to{' '}
+          <Link href="/battle" className="font-semibold text-blue-600 dark:text-blue-300">
+            Battle
+          </Link>
+          . You can finish the matches you already started here; new battles start on the Battle
+          page.
+        </p>
       </header>
 
-      <Suspense>
-        <DuelsView />
-      </Suspense>
-
       <section aria-label="Tactical duels" className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-ink">Tactical duels</h2>
-          <p className="mt-0.5 text-sm text-ink-muted">
-            Challenge another player with a team of three cards.
-          </p>
-        </div>
+        <h2 className="text-lg font-semibold text-ink">Tactical duels</h2>
         <TacticalDuelsView />
       </section>
 
       <section aria-label="Group battles" className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-ink">Group battles</h2>
-          <p className="mt-0.5 text-sm text-ink-muted">Play quiz rounds with up to 15 players.</p>
-        </div>
+        <h2 className="text-lg font-semibold text-ink">Group battles</h2>
         <BattleRoomsView />
       </section>
     </div>
