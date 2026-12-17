@@ -12,12 +12,9 @@
  * campaign in list order wins.
  */
 
-export interface MonthDay {
-  /** 1-12. */
-  month: number;
-  /** 1-31. */
-  day: number;
-}
+import { isWithinDateWindow, type MonthDay } from './seasons';
+
+export type { MonthDay };
 
 export interface SeasonalCampaign {
   id: string;
@@ -50,19 +47,6 @@ export const SEASONAL_CAMPAIGNS: readonly SeasonalCampaign[] = [
 
 function ordinal(date: MonthDay): number {
   return date.month * 100 + date.day;
-}
-
-export interface DateWindow {
-  start: MonthDay;
-  end: MonthDay;
-}
-
-/** True when `date` (local calendar) falls in the yearly window, inclusive; may wrap New Year. */
-export function isWithinDateWindow(date: Date, window: DateWindow): boolean {
-  const today = ordinal({ month: date.getMonth() + 1, day: date.getDate() });
-  const start = ordinal(window.start);
-  const end = ordinal(window.end);
-  return end < start ? today >= start || today <= end : today >= start && today <= end;
 }
 
 /**
