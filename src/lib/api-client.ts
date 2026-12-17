@@ -410,6 +410,10 @@ export interface BidResult {
   extended: boolean;
   /** True when a standing proxy instantly answered this bid. */
   proxyDefended: boolean;
+  /** The lot's standing bid once this bid (and any proxy answer) landed. */
+  leadingBid: number;
+  /** The lot's closing time after this bid, anti-sniping included. */
+  expiresAt: string;
 }
 
 export interface SettleResult {
@@ -964,6 +968,8 @@ export interface AuctionListQuery {
   sort?: 'ending' | 'recent' | 'lowest' | 'highest';
   q?: string;
   limit?: number;
+  /** One lot by id, whatever its status (the other filters are ignored). */
+  id?: string;
 }
 
 /** Active auction listings with card previews. */
@@ -977,6 +983,7 @@ export function listAuctions(
   if (query.sort) params.set('sort', query.sort);
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.id) params.set('id', query.id);
   const qs = params.toString();
   return request<{ auctions: AuctionListing[] }>(`/api/auctions${qs ? `?${qs}` : ''}`);
 }
@@ -1700,6 +1707,7 @@ export interface GuildRosterEntry {
   cardCount: number;
   duelsWon: number;
   score: number;
+  isBot?: boolean;
 }
 
 export interface MyGuild {
@@ -1710,6 +1718,8 @@ export interface MyGuild {
   leaderId: string;
   role: string;
   memberCount: number;
+  /** Members who are real players (not run by the game). */
+  playerCount?: number;
   cardCount: number;
   score: number;
   roster: GuildRosterEntry[];

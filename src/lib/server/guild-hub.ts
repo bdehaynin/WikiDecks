@@ -197,9 +197,15 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
                 data: { name, description: description || null },
               });
             } else if (action === 'kick' || action === 'transfer') {
-              const target = await tx.guildMember.findUnique({ where: { userId: targetId } });
+              const target = await tx.guildMember.findUnique({
+                where: { userId: targetId },
+                include: { user: { select: { isBot: true } } },
+              });
               if (!target || target.guildId !== guildId || targetId === userId)
                 throw new GuildActionError('Choose another member of your guild.');
+              // Players run by the game can't lead a guild.
+              if (action === 'transfer' && target.user?.isBot === true)
+                throw new GuildActionError('Choose a player to lead the guild.');
               if (action === 'kick') {
                 await tx.guildWishlist.deleteMany({ where: { guildId, userId: targetId } });
                 await tx.guildMember.delete({ where: { userId: targetId } });
