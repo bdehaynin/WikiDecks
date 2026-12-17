@@ -52,6 +52,7 @@ function board(overrides: Partial<LeaderboardResponse['weekly']> = {}): Leaderbo
       ...overrides,
     },
     ladder: null,
+    contest: null,
   };
 }
 
@@ -227,5 +228,59 @@ describe('LeaderboardView', () => {
     render(<LeaderboardView />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Battle ladder' }));
     expect(screen.getByText(/battle ladder is unavailable/)).toBeTruthy();
+  });
+
+  it('shows the weekly contest theme, my standing, my projected prize and last week', async () => {
+    mocks.getLeaderboard.mockResolvedValue({
+      ...board(),
+      contest: {
+        weekKey: '2026-12-14',
+        theme: {
+          slug: 'science-technology',
+          name: 'Science & Technology',
+          blurb: 'Discoveries.',
+          kind: 'pack',
+        },
+        next: {
+          slug: 'wikipedia-trends',
+          name: "This week's Wikipedia trends",
+          blurb: '',
+          kind: 'trending',
+        },
+        weekEnd: '2026-12-21T00:00:00.000Z',
+        endsInMs: 2 * 86_400_000,
+        totalPlayers: 2,
+        trendingCards: null,
+        players: [
+          { ...weeklyRow(1, 'Ada', 40), cards: 6 },
+          { ...weeklyRow(2, 'Me', 12, 'me'), cards: 3 },
+        ],
+        me: { rank: 2, score: 12, cards: 3, total: 2 },
+        lastWeek: {
+          weekKey: '2026-12-07',
+          themeName: 'Food & Everyday Culture',
+          rank: 1,
+          score: 30,
+          coins: 500,
+          prizeCards: [{ id: 'c1', displayTitle: 'Moon', rarity: 'LEGENDARY' }],
+        },
+      },
+    });
+    render(<LeaderboardView />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Weekly contest' }));
+    const panel = screen.getByRole('region', { name: 'Weekly contest' });
+    expect(within(panel).getByRole('heading', { name: 'Science & Technology' })).toBeTruthy();
+    expect(panel.textContent).toContain('You are #2 of 2 with 12 points from 3 new cards.');
+    expect(panel.textContent).toContain('you would win 300 coins + 5-card pack');
+    expect(panel.textContent).toContain('Last week (Food & Everyday Culture) you finished #1');
+    expect(within(panel).getByRole('link', { name: 'Moon' }).getAttribute('href')).toBe('/card/c1');
+    expect(screen.getByText("This week's Wikipedia trends")).toBeTruthy();
+  });
+
+  it('keeps the other boards when the contest is unavailable', async () => {
+    mocks.getLeaderboard.mockResolvedValue(board());
+    render(<LeaderboardView />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Weekly contest' }));
+    expect(screen.getByText(/weekly contest is unavailable/)).toBeTruthy();
   });
 });
