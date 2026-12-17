@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   hasBattleLockedCopy,
+  isRoomIdle,
   isTacticalDuelIdle,
   lockUserCardRows,
+  ROOM_IDLE_FINISH_MS,
   TACTICAL_IDLE_FORFEIT_MS,
 } from './battle-copy-lock';
 
@@ -75,6 +77,13 @@ describe('battle copy locks', () => {
     expect(isTacticalDuelIdle(undefined, now)).toBe(false);
   });
 
+  it('treats a group room as idle once a round has sat open for the idle window', () => {
+    const now = Date.UTC(2026, 11, 16, 12);
+    expect(isRoomIdle(new Date(now - ROOM_IDLE_FINISH_MS), now)).toBe(true);
+    expect(isRoomIdle(new Date(now - ROOM_IDLE_FINISH_MS + 1), now)).toBe(false);
+    expect(isRoomIdle(undefined, now)).toBe(false);
+  });
+
   it('locks active-room and ready-lobby seats while allowing the current room at launch', async () => {
     const tx = makeTx();
 
@@ -84,7 +93,10 @@ describe('battle copy locks', () => {
       where: {
         userCardId: { in: ['copy-a'] },
         roomId: { not: 'room-own' },
-        OR: [{ room: { status: 'ACTIVE' } }, { ready: true, room: { status: 'LOBBY' } }],
+        OR: [
+          { room: { status: 'ACTIVE', updatedAt: { gt: expect.any(Date) } } },
+          { ready: true, room: { status: 'LOBBY' } },
+        ],
       },
       select: { id: true },
     });

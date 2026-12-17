@@ -38,9 +38,11 @@ import {
   playCardFlip,
   playLegendaryReveal,
   playPackOpen,
+  packRipSoundsReady,
   preloadPackSounds,
   startBackgroundMusic,
   stopBackgroundMusic,
+  whenPackRipSoundsReady,
 } from '@/lib/audio';
 import { cn } from '@/lib/cn';
 import { useSoundEnabled } from '@/lib/settings';
@@ -219,8 +221,12 @@ export function PackOpeningExperience({
       timers.push(setTimeout(() => setPhase('browser'), sealedLeft + 650 * pace));
     };
     // A pack still being built tears once its reveal order is known: the tear sound and
-    // sparkles depend on the best rarity inside.
-    if (feed && !feed.lineup()) void feed.lineupReady.then(schedule);
+    // sparkles depend on the best rarity inside. The tear also waits (briefly) for its
+    // rip sound to be decoded, so the sound lands with the tear instead of after it.
+    const waits: Promise<unknown>[] = [];
+    if (feed && !feed.lineup()) waits.push(feed.lineupReady);
+    if (!packRipSoundsReady()) waits.push(whenPackRipSoundsReady(PACK_SOUND_WAIT_MS));
+    if (waits.length) void Promise.all(waits).then(schedule);
     else schedule();
     return () => {
       cancelled = true;
@@ -541,6 +547,12 @@ function bestDeliveredRarity(rarities: readonly RarityTier[]): RarityTier | null
 
 /** How long the 3D pack may take to load before the flat pack takes over. */
 const PACK_3D_READY_TIMEOUT_MS = 6000;
+/**
+ * Longest an automatic tear waits for its rip sound to finish decoding. The
+ * flat pack's sealed beat (750ms) already covers most of it; past this the
+ * pack opens anyway and a sound that still cannot start on time is dropped.
+ */
+const PACK_SOUND_WAIT_MS = 800;
 
 /**
  * The interactive 3D Standard Booster: tap/click anywhere to tear it open
@@ -590,7 +602,15 @@ function Pack3DStage({
         cardCount={STANDARD_BOOSTER_CARD_COUNT}
         onReady={() => {
           readyRef.current = true;
-          if (autoOpen) openerRef.current?.tearOpen();
+          if (!autoOpen) return;
+          // Free packs rip on their own: give the rip sound a moment to finish
+          // decoding first so it plays with the tear, not a beat after it.
+          if (packRipSoundsReady()) openerRef.current?.tearOpen();
+          else {
+            void whenPackRipSoundsReady(PACK_SOUND_WAIT_MS).then(() =>
+              openerRef.current?.tearOpen(),
+            );
+          }
         }}
         onTearStart={onTearStart}
         onOpened={onOpened}

@@ -82,6 +82,23 @@ const BOTTOM_NAV_ITEMS = [
   { href: '/auctions', label: 'Auctions', icon: Store },
 ] as const;
 
+function matchesNavHref(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * True when the page is one the More menu leads to (every sidebar destination
+ * without its own bottom tab, plus Go Pro), so the More tab can carry the
+ * highlight instead of leaving the bar with no active item.
+ */
+function isMoreNavPath(pathname: string) {
+  if (BOTTOM_NAV_ITEMS.some((item) => matchesNavHref(pathname, item.href))) return false;
+  return (
+    matchesNavHref(pathname, '/pro') ||
+    NAV_ITEMS.some((item) => matchesNavHref(pathname, item.href))
+  );
+}
+
 function subscribeDesktopLayout(onChange: () => void) {
   if (typeof window.matchMedia !== 'function') return () => {};
   const media = window.matchMedia('(min-width: 1280px)');
@@ -223,6 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
  */
 function BottomNav({ onMore }: { onMore: () => void }) {
   const pathname = usePathname();
+  const moreActive = isMoreNavPath(pathname);
   return (
     <nav
       aria-label="Primary"
@@ -232,7 +250,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
       <div className="grid grid-cols-5">
         {BOTTOM_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const isActive = matchesNavHref(pathname, item.href);
           return (
             <Link
               key={item.href}
@@ -254,9 +272,15 @@ function BottomNav({ onMore }: { onMore: () => void }) {
           type="button"
           onClick={onMore}
           aria-label="More navigation"
-          className="flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium text-[var(--muted)] transition-colors hover:text-[var(--text2)]"
+          data-active={moreActive ? 'true' : undefined}
+          className={cn(
+            'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+            moreActive
+              ? 'text-[var(--accent-text)]'
+              : 'text-[var(--muted)] hover:text-[var(--text2)]',
+          )}
         >
-          <MoreHorizontal className="h-5 w-5" aria-hidden />
+          <MoreHorizontal className="h-5 w-5" aria-hidden strokeWidth={moreActive ? 2.1 : 1.75} />
           More
         </button>
       </div>

@@ -64,8 +64,6 @@ export async function POST(request: Request) {
             : 'amount must be a positive integer WikiCoin value.',
           400,
         );
-      case 'invalid':
-        return fail('amount must be a positive integer WikiCoin value.', 400);
       case 'not_found':
         return fail('Auction not found.', 404);
       case 'not_active':
@@ -110,6 +108,8 @@ export async function POST(request: Request) {
             outbidBidderId: result.outbidBidderId,
             extended: result.extended,
             proxyDefended: result.defended,
+            leadingBid: result.leadingBid,
+            expiresAt: result.expiresAt.toISOString(),
           },
           { status: 201 },
         );

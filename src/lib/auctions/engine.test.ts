@@ -232,6 +232,8 @@ describe('placeBid', () => {
       outbidBidderId: null,
       extended: false,
       defended: false,
+      leadingBid: 105,
+      expiresAt: new Date('2026-12-20T00:00:00Z'),
     });
     const result = await placeBid({ auctionId: 'a-1', bidderId: 'b-1', amount: 105 });
     expect(mockedPlaceBid).toHaveBeenCalledWith('a-1', 'b-1', 105, undefined);
@@ -255,6 +257,8 @@ describe('placeBid', () => {
       outbidBidderId: null,
       extended: false,
       defended: false,
+      leadingBid: 105,
+      expiresAt: new Date('2026-12-20T00:00:00Z'),
     });
     await placeBid({ auctionId: 'a-1', bidderId: 'b-1', amount: 105, maxBid: 200 });
     expect(mockedPlaceBid).toHaveBeenCalledWith('a-1', 'b-1', 105, 200);
@@ -300,6 +304,7 @@ describe('buyoutAuction', () => {
       sellerReceives: 950,
       coinsRemaining: 100,
       invalidatedTrades: 0,
+      refundedBidderId: null,
     });
     const result = await buyoutAuction({ auctionId: 'a-1', buyerId: 'b-1' });
     expect(mockedBuyout).toHaveBeenCalledWith('a-1', 'b-1');

@@ -39,6 +39,7 @@ const tx = {
     findMany: mocks.guildRows,
     update: mocks.guildUpdate,
     updateMany: mocks.guildUpdateMany,
+    delete: vi.fn(),
   },
   guildWishlist: { deleteMany: mocks.clearWishlist },
   guildMessage: { create: vi.fn() },
@@ -120,6 +121,21 @@ describe('explicit leadership succession', () => {
     expect(await leaveGuild('leader')).toEqual({ kind: 'transfer_required' });
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(mocks.clearWishlist).not.toHaveBeenCalled();
+  });
+});
+
+describe('leaving a guild shared with players run by the game', () => {
+  it('lets a leader alone with game-run players leave, closing the guild', async () => {
+    mocks.membership.mockResolvedValue({ guildId: 'guild', role: 'LEADER' });
+    mocks.guild.mockResolvedValue({ id: 'guild', leaderId: 'leader', isHouse: false });
+    mocks.roster.mockResolvedValue([
+      { userId: 'bot_PNJ', joinedAt: new Date(), user: { isBot: true } },
+    ]);
+    expect(await leaveGuild('leader')).toEqual({
+      kind: 'ok',
+      guildDeleted: true,
+      newLeaderId: null,
+    });
   });
 });
 

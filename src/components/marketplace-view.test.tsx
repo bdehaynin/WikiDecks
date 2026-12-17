@@ -149,6 +149,16 @@ beforeEach(() => {
       recentSales: [],
     },
   } as never);
+  // The tab counts load as soon as the player is signed in.
+  mockedBids.mockResolvedValue({
+    active: [],
+    history: [],
+    activeCount: 0,
+    historyCount: 0,
+    wonCount: 0,
+    activeCursor: null,
+    historyCursor: null,
+  } as never);
 });
 
 afterEach(() => {
@@ -264,7 +274,8 @@ describe('MarketplaceView bid sections', () => {
     mockedBids.mockResolvedValue(dashboard() as never);
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
-    fireEvent.click(screen.getByRole('tab', { name: /my bids \(0\)/i }));
+    // The counts are on the tabs before the player opens one.
+    fireEvent.click(await screen.findByRole('tab', { name: /my bids \(1\)/i }));
     await screen.findByText(/winning/i);
 
     // Full faces, not text rows; the section stays current without controls.
@@ -284,7 +295,7 @@ describe('MarketplaceView bid sections', () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
 
-    fireEvent.click(screen.getByRole('tab', { name: /won \(0\)/i }));
+    fireEvent.click(await screen.findByRole('tab', { name: /won \(1\)/i }));
     await screen.findByText(/won for/i);
     expect(screen.getByText('140')).toBeTruthy();
     expect(screen.getByRole('button', { name: /view details for ada lovelace/i })).toBeTruthy();

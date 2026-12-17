@@ -96,6 +96,7 @@ import { CardTilt } from './card-tilt';
 import { CardFavoriteButton } from './card-favorite-button';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
+import { LinkedCardsSection } from './linked-cards';
 
 export interface CardDetailsOwner {
   lockReason?: string | null;
@@ -873,6 +874,7 @@ export function CardDetailsModal({
                       </button>
                     ) : null}
                   </div>
+                  <LinkedCardsSection cardId={card.id} />
                 </>
               ) : (
                 <MarketPanel
