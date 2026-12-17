@@ -20,10 +20,13 @@ import {
   BOT_CREATE_BATCH,
   BOT_GUILD_FREE_SEATS,
   BOT_LISTINGS_PER_RUN,
+  BOT_MAX_COLLECTION,
+  BOT_PACKS_PER_RUN,
   BOT_MAX_LISTINGS,
   BOT_LEGACY_NAME_SUFFIX,
   BOT_ROSTER,
   BOT_STARTER_GUILD_SEATS,
+  botAcceptsTrade,
   botAnswer,
   botAttackCard,
   botBidAmount,
@@ -35,6 +38,7 @@ import {
   botStarterCards,
   botsEnabledFlag,
   utcDayKey,
+  utcDayStart,
 } from '@/lib/bots';
 import { minNextBid } from '@/lib/auctions';
 import { STARTER_GUILD_ID } from '@/lib/house';
@@ -43,6 +47,9 @@ import type { BattleState } from '@/lib/wiki-battle';
 import { tacticalQuestionsForRarity } from '@/lib/battles';
 
 import { notifyWishlisters, placeBid, settleDueAuctions } from './auctions';
+import { planPackCopies } from './pack-copies';
+import { openStandardBooster } from './pack-opener';
+import { respondTrade } from './trades';
 import { BattleError, battleAction, createPendingBattle } from './wiki-battles';
 
 /**
@@ -298,6 +305,7 @@ export interface BotActivityResult {
   created: number;
   listed: number;
   bids: number;
+  packs: number;
   settled: number;
 }
 
@@ -311,7 +319,14 @@ const ACTIVITY_KEY = 'activity';
  * price), and settle lots that closed.
  */
 export async function runBotActivity(now: Date = new Date()): Promise<BotActivityResult> {
-  const result: BotActivityResult = { skipped: null, created: 0, listed: 0, bids: 0, settled: 0 };
+  const result: BotActivityResult = {
+    skipped: null,
+    created: 0,
+    listed: 0,
+    bids: 0,
+    packs: 0,
+    settled: 0,
+  };
   if (!botsEnabled()) return { ...result, skipped: 'disabled' };
   const due = new Date(now.getTime() - BOT_ACTIVITY_INTERVAL_MS);
   const claimed = await prisma.$executeRaw`
@@ -322,6 +337,7 @@ export async function runBotActivity(now: Date = new Date()): Promise<BotActivit
   if (claimed === 0) return { ...result, skipped: 'too_soon' };
   await dropLegacyBotNames();
   result.created = await createMissingBots(now, BOT_CREATE_BATCH);
+  result.packs = await openBotPacks(now);
   const sellers = await prisma.$queryRaw<Array<{ id: string }>>`
     SELECT u.id FROM users u
     WHERE u."isBot"
@@ -338,6 +354,32 @@ export async function runBotActivity(now: Date = new Date()): Promise<BotActivit
   result.settled = (await settleDueAuctions(now)).settled.length;
   await prisma.$executeRaw`UPDATE bot_ticks SET "finishedAt" = NOW() WHERE day = ${ACTIVITY_KEY}`;
   return result;
+}
+
+/**
+ * A few bots open a standard booster each, so their collections keep
+ * growing and they always have cards to list. Bots never take a card's
+ * "first pulled" credit, which stays for players, and stop at
+ * `BOT_MAX_COLLECTION` cards.
+ */
+async function openBotPacks(now: Date): Promise<number> {
+  const openers = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT u.id FROM users u
+    WHERE u."isBot"
+      AND (SELECT COUNT(*) FROM user_cards uc WHERE uc."userId" = u.id) < ${BOT_MAX_COLLECTION}
+    ORDER BY random() LIMIT ${BOT_PACKS_PER_RUN}
+  `;
+  let opened = 0;
+  for (const bot of openers) {
+    const opening = await openStandardBooster();
+    if (opening.cards.length === 0) break;
+    const plan = planPackCopies(bot.id, opening.cards, opening.variants);
+    await prisma.userCard.createMany({
+      data: plan.data.map((copy) => ({ ...copy, acquiredAt: now })),
+    });
+    opened += 1;
+  }
+  return opened;
 }
 
 /**
@@ -602,6 +644,61 @@ export async function startQuickMatch(playerId: string): Promise<{ id: string }>
   throw new BattleError('No opponent is free right now. Try again in a minute.', 503);
 }
 
+/**
+ * A bot's answer to a player's trade offer, given right after it is made:
+ * it accepts when the offer is fair to it (`botAcceptsTrade`), otherwise it
+ * declines. Returns the trade's new status, or null when the receiver is
+ * not a bot or the trade is no longer pending.
+ */
+export async function botRespondToTrade(tradeId: string): Promise<'ACCEPTED' | 'REJECTED' | null> {
+  const trade = await prisma.trade.findUnique({
+    where: { id: tradeId },
+    select: {
+      status: true,
+      senderId: true,
+      receiverId: true,
+      senderCoins: true,
+      receiverCoins: true,
+      receiver: { select: { isBot: true } },
+      offeredCards: {
+        select: {
+          side: true,
+          userCard: { select: { card: { select: { id: true, rarity: true } } } },
+        },
+      },
+    },
+  });
+  if (!trade || trade.status !== 'PENDING' || !trade.receiver.isBot) return null;
+  const side = (wanted: string) =>
+    trade.offeredCards
+      .filter((slot) => slot.side === wanted)
+      .map((slot) => ({
+        cardId: slot.userCard.card.id,
+        rarity: slot.userCard.card.rarity as RarityTier,
+      }));
+  const acceptedTodayFromPlayer = await prisma.trade.count({
+    where: {
+      senderId: trade.senderId,
+      receiverId: trade.receiverId,
+      status: 'ACCEPTED',
+      resolvedAt: { gte: utcDayStart(new Date()) },
+    },
+  });
+  const accept = botAcceptsTrade({
+    gives: side('RECEIVER'),
+    gets: side('SENDER'),
+    coinsOut: trade.receiverCoins,
+    coinsIn: trade.senderCoins,
+    acceptedTodayFromPlayer,
+  });
+  if (accept) {
+    const outcome = await respondTrade(trade.receiverId, tradeId, 'ACCEPT');
+    if (outcome.kind === 'ok') return 'ACCEPTED';
+  }
+  const declined = await respondTrade(trade.receiverId, tradeId, 'REJECT');
+  return declined.kind === 'ok' ? 'REJECTED' : null;
+}
+
 /** True when the account is a player run by the game. */
 export async function isBotUser(userId: string): Promise<boolean> {
   const row = await prisma.user.findUnique({ where: { id: userId }, select: { isBot: true } });
@@ -642,6 +739,21 @@ export async function runBotTurns(
     try {
       if (row.status === 'pending' && row.opponentId === bot.id) {
         await battleAction(battleId, bot.id, { action: 'accept' });
+        continue;
+      }
+      if (row.status === 'deck_selection' && me.deck.length === 0) {
+        // A challenge from a player: lock the first playable trio.
+        let locked = false;
+        for (const deck of await botDeckCandidates(bot.id)) {
+          try {
+            await battleAction(battleId, bot.id, { action: 'submit_deck', cardIds: deck });
+            locked = true;
+            break;
+          } catch (error) {
+            if (!(error instanceof BattleError)) throw error;
+          }
+        }
+        if (!locked) return true;
         continue;
       }
       if (row.status !== 'active') return true;

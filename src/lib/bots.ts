@@ -24,8 +24,12 @@
  * - Out of every ranking: the Hall of Fame, guild boards and weekly boards
  *   (`guildScoringDisabled`), the battle ladder (bot battles are unrated),
  *   monthly rewards, and the market price history (`MarketSale`).
- * - No private contact: bots never send direct messages, friend requests or
- *   trade offers, never post in guild chat, and refuse incoming requests.
+ * - No private messages: bots never send or take direct messages and never
+ *   post in guild chat. They never start contact either, but they accept
+ *   friend requests and battle challenges at once, and accept a player's
+ *   trade offer only when it is fair to them (`botAcceptsTrade`).
+ * - Busy: they open a free booster now and then (never claiming a card's
+ *   "first pulled" credit), list often and bid on each other's lots.
  * - No real money: bots never buy coins, packs or PRO.
  * - Bounded coins: a daily budget caps what bots spend on players' lots, and
  *   the daily routine tops each bot up to a floor and burns anything above a
@@ -83,6 +87,15 @@ const NAME_STARTS = [
   'Noble',
   'Olive',
   'Plucky',
+  'Quiet',
+  'Rosy',
+  'Sunny',
+  'Tidy',
+  'Witty',
+  'Zesty',
+  'Bright',
+  'Clever',
+  'Dapper',
 ];
 const NAME_ENDS = [
   'Atlas',
@@ -97,10 +110,18 @@ const NAME_ENDS = [
   'Tome',
   'Verse',
   'Wren',
+  'Almanac',
+  'Digest',
+  'Gazette',
+  'Journal',
+  'Lexicon',
+  'Memo',
+  'Primer',
+  'Saga',
 ];
 
 /**
- * The full roster: the first bots, then 192 names built from the two lists
+ * The full roster: the first bots, then 500 names built from the two lists
  * above, in a fixed order, so every environment creates the same bots.
  * Each fits the player rules (letters, digits, `_`, at most 24 characters).
  */
@@ -185,7 +206,7 @@ export function botCardValue(tier: RarityTier, cardId: string): number {
 /** A bot buys a lot only if its reserve is at most this many fair prices. */
 export const BOT_BUY_CEILING_MULTIPLE = 2;
 /** Most coins all bots together spend on players' lots per UTC day. */
-export const BOT_DAILY_BUY_BUDGET = 2_000;
+export const BOT_DAILY_BUY_BUDGET = 5_000;
 /** Most lots bots buy from one seller per UTC day. */
 export const BOT_DAILY_BUYS_PER_SELLER = 3;
 
@@ -194,9 +215,9 @@ export const BOT_COIN_FLOOR = 1_500;
 export const BOT_COIN_CEILING = 4_000;
 
 /** Live listings each bot keeps, and how long one runs (a spread of hours). */
-export const BOT_MAX_LISTINGS = 2;
-export const BOT_LISTING_MIN_HOURS = 6;
-export const BOT_LISTING_MAX_HOURS = 36;
+export const BOT_MAX_LISTINGS = 3;
+export const BOT_LISTING_MIN_HOURS = 2;
+export const BOT_LISTING_MAX_HOURS = 24;
 
 /** Hours a new bot listing runs: spread out so lots keep closing. */
 export function botListingHours(random: () => number): number {
@@ -210,13 +231,43 @@ export function botListingHours(random: () => number): number {
  * Market activity runs at most this often (on page views), and each run does
  * a small batch, so no single request carries much work.
  */
-export const BOT_ACTIVITY_INTERVAL_MS = 5 * 60_000;
+export const BOT_ACTIVITY_INTERVAL_MS = 2 * 60_000;
 /** Bots created per run until the roster is complete. */
-export const BOT_CREATE_BATCH = 20;
+export const BOT_CREATE_BATCH = 40;
 /** New bot listings per run. */
-export const BOT_LISTINGS_PER_RUN = 12;
+export const BOT_LISTINGS_PER_RUN = 30;
 /** Bot bids on other bots' lots per run. */
-export const BOT_BIDS_PER_RUN = 10;
+export const BOT_BIDS_PER_RUN = 30;
+/** Bots that open a standard booster per run. */
+export const BOT_PACKS_PER_RUN = 6;
+/** A bot stops opening packs once it holds this many cards. */
+export const BOT_MAX_COLLECTION = 60;
+
+/**
+ * A bot accepts a player's trade offer only when what it gets is worth at
+ * least this many times what it gives (cards at `botCardValue`, plus coins),
+ * so trading with bots is fair but never a way to drain them.
+ */
+export const BOT_TRADE_MARGIN = 1.1;
+/** Trades one bot accepts from one player per UTC day. */
+export const BOT_DAILY_TRADES_PER_PLAYER = 3;
+
+/** Whether a bot accepts a trade offer (see `BOT_TRADE_MARGIN`). */
+export function botAcceptsTrade(input: {
+  gives: readonly { rarity: RarityTier; cardId: string }[];
+  gets: readonly { rarity: RarityTier; cardId: string }[];
+  coinsOut: number;
+  coinsIn: number;
+  acceptedTodayFromPlayer: number;
+}): boolean {
+  if (input.acceptedTodayFromPlayer >= BOT_DAILY_TRADES_PER_PLAYER) return false;
+  const worth = (cards: readonly { rarity: RarityTier; cardId: string }[]) =>
+    cards.reduce((sum, card) => sum + botCardValue(card.rarity, card.cardId), 0);
+  const give = worth(input.gives) + Math.max(0, input.coinsOut);
+  const get = worth(input.gets) + Math.max(0, input.coinsIn);
+  if (get <= 0) return false;
+  return get >= give * BOT_TRADE_MARGIN;
+}
 
 /**
  * A bot's bid on another bot's lot, or null when it passes: the lowest

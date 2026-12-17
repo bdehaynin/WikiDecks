@@ -263,8 +263,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 Quick match pairs you at once with a player run by the game. It uses one of your
                 daily challenges and pays the usual coins, but it does not count on the ladder.
                 WikiDecks includes players run by the game, so there is always someone to play or
-                trade with. They buy and sell among themselves, never appear in rankings, never bid
-                on a lot you bid on, and never bid above the fair price.
+                trade with. They accept friend requests and battle challenges, accept trade offers
+                that are fair to them, never send messages, never appear in rankings, never bid on a
+                lot you bid on, and never bid above the fair price.
               </li>
               <li>
                 Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.
