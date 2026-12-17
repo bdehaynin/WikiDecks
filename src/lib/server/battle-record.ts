@@ -1,13 +1,15 @@
 /**
  * lib/server/battle-record.ts
  * ---------------------------------------------------------------------------
- * One player's 1v1 win record across every battle system the game has run:
- * legacy duels, tactical duels and the current wiki battles on /battle.
+ * One player's win record across every battle system the game has run:
+ * legacy duels, tactical duels, the current 1v1 wiki battles on /battle and
+ * group battles (rooms).
  *
  * Achievements (battle wins and win streaks) and the Hall of Fame score read
  * this, so a wiki battle counts on the same terms as its guild and weekly
  * points (`wiki-battles.ts`): a forfeit before the first attack scores for
- * nobody, so it is neither a win nor a streak-breaking loss. Players run by
+ * nobody, so it is neither a win nor a streak-breaking loss. A group battle
+ * is a win for whoever tops the room, as its victory points are. Players run by
  * the game never claim achievements and are left off the Hall of Fame.
  */
 
@@ -24,6 +26,18 @@ export const SCORED_WIKI_BATTLE_SQL = Prisma.sql`status = 'completed'
     state->>'reason' = 'forfeit'
     AND jsonb_array_length(COALESCE(state->'history', '[]'::jsonb)) = 0
   )`;
+
+/**
+ * Completed group battle rooms where someone scored, with the top score.
+ * Topping the room (ties share first place, as in `payoutRoom`) is a win;
+ * any other seat is a loss. A room where nobody scored counts for nobody.
+ */
+export const SCORED_GROUP_ROOMS_SQL = Prisma.sql`
+  SELECT m."roomId", MAX(m.score) AS top, MAX(r."updatedAt") AS at
+  FROM room_members m
+  JOIN battle_rooms r ON r.id = m."roomId" AND r.status = 'COMPLETED'
+  GROUP BY m."roomId"
+  HAVING MAX(m.score) > 0`;
 
 /** How many recent outcomes the streak achievements look at. */
 export const RECENT_BATTLE_LIMIT = 30;
@@ -53,37 +67,59 @@ export interface BattleRecord {
 }
 
 export async function collectBattleRecord(userId: string): Promise<BattleRecord> {
-  const [legacyWins, legacyRecent, tacticalWins, tacticalRecent, wikiWins, wikiRecent] =
-    await Promise.all([
-      prisma.duel.count({ where: { winnerId: userId } }),
-      prisma.duel.findMany({
-        where: { challengerId: userId },
-        select: { winnerId: true, createdAt: true },
-        orderBy: { createdAt: 'desc' },
-        take: RECENT_BATTLE_LIMIT,
-      }),
-      prisma.tacticalDuel.count({ where: { winnerId: userId } }),
-      prisma.tacticalDuel.findMany({
-        where: { status: 'COMPLETED', OR: [{ challengerId: userId }, { opponentId: userId }] },
-        select: { winnerId: true, resolvedAt: true, updatedAt: true },
-        orderBy: { updatedAt: 'desc' },
-        take: RECENT_BATTLE_LIMIT,
-      }),
-      prisma.$queryRaw<{ wins: number }[]>(Prisma.sql`
+  const [
+    legacyWins,
+    legacyRecent,
+    tacticalWins,
+    tacticalRecent,
+    wikiWins,
+    wikiRecent,
+    groupRecent,
+    groupWins,
+  ] = await Promise.all([
+    prisma.duel.count({ where: { winnerId: userId } }),
+    prisma.duel.findMany({
+      where: { challengerId: userId },
+      select: { winnerId: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: RECENT_BATTLE_LIMIT,
+    }),
+    prisma.tacticalDuel.count({ where: { winnerId: userId } }),
+    prisma.tacticalDuel.findMany({
+      where: { status: 'COMPLETED', OR: [{ challengerId: userId }, { opponentId: userId }] },
+      select: { winnerId: true, resolvedAt: true, updatedAt: true },
+      orderBy: { updatedAt: 'desc' },
+      take: RECENT_BATTLE_LIMIT,
+    }),
+    prisma.$queryRaw<{ wins: number }[]>(Prisma.sql`
         SELECT COUNT(*)::int AS wins FROM wiki_battles
         WHERE state->>'winnerId' = ${userId} AND ${SCORED_WIKI_BATTLE_SQL}
       `),
-      prisma.$queryRaw<{ winnerId: string; at: Date }[]>(Prisma.sql`
+    prisma.$queryRaw<{ winnerId: string; at: Date }[]>(Prisma.sql`
         SELECT state->>'winnerId' AS "winnerId", "updatedAt" AS at FROM wiki_battles
         WHERE ("challengerId" = ${userId} OR "opponentId" = ${userId})
           AND ${SCORED_WIKI_BATTLE_SQL}
         ORDER BY "updatedAt" DESC
         LIMIT ${RECENT_BATTLE_LIMIT}
       `),
-    ]);
+    prisma.$queryRaw<{ won: boolean; at: Date }[]>(Prisma.sql`
+        WITH rooms AS (${SCORED_GROUP_ROOMS_SQL})
+        SELECT (m.score = rooms.top) AS won, rooms.at FROM room_members m
+        JOIN rooms ON rooms."roomId" = m."roomId"
+        WHERE m."userId" = ${userId}
+        ORDER BY rooms.at DESC
+        LIMIT ${RECENT_BATTLE_LIMIT}
+      `),
+    prisma.$queryRaw<{ wins: number }[]>(Prisma.sql`
+        WITH rooms AS (${SCORED_GROUP_ROOMS_SQL})
+        SELECT COUNT(*)::int AS wins FROM room_members m
+        JOIN rooms ON rooms."roomId" = m."roomId"
+        WHERE m."userId" = ${userId} AND m.score = rooms.top
+      `),
+  ]);
 
   return {
-    wins: legacyWins + tacticalWins + (wikiWins[0]?.wins ?? 0),
+    wins: legacyWins + tacticalWins + (wikiWins[0]?.wins ?? 0) + (groupWins[0]?.wins ?? 0),
     recent: mergeRecentOutcomes([
       legacyRecent.map((duel) => ({ at: duel.createdAt, won: duel.winnerId === userId })),
       tacticalRecent.map((duel) => ({
@@ -91,6 +127,7 @@ export async function collectBattleRecord(userId: string): Promise<BattleRecord>
         won: duel.winnerId === userId,
       })),
       wikiRecent.map((battle) => ({ at: new Date(battle.at), won: battle.winnerId === userId })),
+      groupRecent.map((room) => ({ at: new Date(room.at), won: room.won })),
     ]),
   };
 }
