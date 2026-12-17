@@ -49,9 +49,14 @@ describe('weekly guild competition', () => {
     expect(query.strings.join('')).toContain('guildScoringDisabled');
   });
 
-  it('pays members directly, records the week atomically and never resets the live week', async () => {
-    tx.$queryRaw.mockResolvedValue(
-      ['first', 'second', 'third', 'fourth'].map((guildId, i) => ({ guildId, score: 1000 - i })),
+  it('pays the players who scored for each top guild, records the week atomically and never resets the live week', async () => {
+    tx.$queryRaw.mockImplementation(async (query: { strings: string[] }) =>
+      query.strings.join('').includes('HAVING')
+        ? [{ userId: 'one' }, { userId: 'two' }]
+        : ['first', 'second', 'third', 'fourth'].map((guildId, i) => ({
+            guildId,
+            score: 1000 - i,
+          })),
     );
     const result = await settleGuildWeek(Date.parse('2026-10-19T00:10:00Z'));
     expect(result.week).toBe('2026-10-12');
@@ -61,15 +66,43 @@ describe('weekly guild competition', () => {
       { guildId: 'third', place: 3, coins: 25, members: 2 },
     ]);
     expect(tx.user.updateMany).toHaveBeenCalledTimes(3);
+    expect(tx.user.updateMany.mock.calls[0]![0]).toEqual({
+      where: { id: { in: ['one', 'two'] } },
+      data: { coins: { increment: 100 } },
+    });
     expect(tx.guildSeason.create).toHaveBeenCalledWith({
       data: { month: 'week:2026-10-12', payouts: result.payouts },
     });
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: 'Serializable',
     });
-    expect(tx.guildMember.findMany.mock.calls[0]![0].where.joinedAt.lt).toEqual(
-      new Date('2026-10-19T00:00:00Z'),
+  });
+
+  it('pays scorers who have left the guild, and not members who scored nothing', async () => {
+    tx.$queryRaw.mockImplementation(async (query: { strings: string[] }) =>
+      query.strings.join('').includes('HAVING')
+        ? [{ userId: 'left-after-scoring' }]
+        : [{ guildId: 'first', score: 500 }],
     );
+    await settleGuildWeek(Date.parse('2026-10-19T00:10:00Z'));
+    // Scorers come from the week's guild activity, not from today's member list.
+    expect(tx.guildMember.findMany).not.toHaveBeenCalled();
+    const scorerQuery = tx.$queryRaw.mock.calls
+      .map((c) => c[0] as { strings: string[]; values: unknown[] })
+      .find((q) => q.strings.join('').includes('HAVING'))!;
+    const sql = scorerQuery.strings.join('');
+    expect(sql).toContain('guild_activities');
+    expect(sql).toContain('SUM(a.points) >= 1');
+    expect(sql).toContain('guildScoringDisabled');
+    expect(scorerQuery.values).toEqual([
+      'first',
+      new Date('2026-10-12T00:00:00Z'),
+      new Date('2026-10-19T00:00:00Z'),
+    ]);
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['left-after-scoring'] } },
+      data: { coins: { increment: 100 } },
+    });
   });
 
   it('does not pay twice and rechecks the ledger after a serialization conflict', async () => {

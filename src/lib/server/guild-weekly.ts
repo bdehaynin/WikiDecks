@@ -75,23 +75,24 @@ export async function settleGuildWeek(now = Date.now()) {
           const payouts = [];
           for (const [index, entry] of entries.slice(0, 3).entries()) {
             const coins = WEEKLY_GUILD_REWARDS[index]!;
-            const members = await tx.guildMember.findMany({
-              where: {
-                guildId: entry.guildId,
-                joinedAt: { lt: previous.end },
-                user: { guildScoringDisabled: false },
-              },
-              select: { userId: true },
-            });
+            // Paid to everyone who scored for this guild during the week, even
+            // if they have left it since; members who scored nothing get nothing.
+            const scorers = await tx.$queryRaw<Array<{ userId: string }>>(Prisma.sql`
+              SELECT a."userId" FROM guild_activities a
+              JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
+              WHERE a."guildId" = ${entry.guildId}
+                AND a."createdAt" >= ${previous.start} AND a."createdAt" < ${previous.end}
+              GROUP BY a."userId" HAVING SUM(a.points) >= 1
+            `);
             await tx.user.updateMany({
-              where: { id: { in: members.map((m) => m.userId) } },
+              where: { id: { in: scorers.map((s) => s.userId) } },
               data: { coins: { increment: coins } },
             });
             payouts.push({
               guildId: entry.guildId,
               place: index + 1,
               coins,
-              members: members.length,
+              members: scorers.length,
             });
           }
           await tx.guildSeason.create({ data: { month: key, payouts } });
