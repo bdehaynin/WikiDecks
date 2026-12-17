@@ -13,11 +13,13 @@ import { BattleGate, LoadingBattle } from '@/components/wiki-battle-shared';
 import { useToast } from '@/components/toast-provider';
 import { LadderStandingLine } from '@/components/battle-ladder';
 import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
+import { TrendingPanel, useTrendingToday } from './trending-panel';
 
 export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const { status, data: session } = useSession();
   const router = useRouter();
   const { notify } = useToast();
+  const trending = useTrendingToday();
   const [hub, setHub] = useState<BattleHub | null>(null);
   const [modal, setModal] = useState<'friends' | 'group' | 'help' | null>(
     friend ? 'friends' : null,
@@ -189,6 +191,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           ) : null}
           {hub?.ladder ? <LadderStandingLine standing={hub.ladder} /> : null}
         </div>
+        <TrendingPanel trending={trending} />
         {error ? (
           <p role="alert" className="text-red-600 dark:text-red-300">
             {error}{' '}

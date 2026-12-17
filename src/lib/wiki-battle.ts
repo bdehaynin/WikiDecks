@@ -1,6 +1,7 @@
 import { evaluateTacticalEnd, tacticalDamage, type BattleQuizQuestion } from '@/lib/battles';
 import type { RarityTier } from '@/lib/scoring';
 import type { BattleRatingResult } from './battle-rating';
+import { trendingBonus } from './trending';
 
 export const PARTY_MIN = 3;
 export const PARTY_MAX = 300;
@@ -34,6 +35,8 @@ export interface BattleCard {
   atk: number;
   def: number;
   snippet: string;
+  /** The article was among Wikipedia's most read when the deck locked. */
+  trending?: boolean;
 }
 
 export interface Fighter {
@@ -409,14 +412,21 @@ export const WIKI_BATTLE_LOSS_COINS = 10;
  * forfeiting battles without playing them.
  */
 export function battleCoins(
-  state: Pick<BattleState, 'winnerId' | 'reason'> & { history: readonly unknown[] },
+  state: Pick<BattleState, 'winnerId' | 'reason'> & {
+    history: readonly unknown[];
+    players?: ReadonlyArray<{ id: string; deck: ReadonlyArray<{ trending?: boolean }> }>;
+  },
   playerId: string,
 ): number {
   if (!state.winnerId) return 0;
   const won = playerId === state.winnerId;
+  // Trending cards in the winner's deck add a small bonus to the win.
+  const bonus = won
+    ? trendingBonus(state.players?.find((player) => player.id === playerId)?.deck ?? [])
+    : 0;
   if (state.reason === 'forfeit')
-    return won && state.history.length > 0 ? WIKI_BATTLE_WIN_COINS : 0;
-  return won ? WIKI_BATTLE_WIN_COINS : WIKI_BATTLE_LOSS_COINS;
+    return won && state.history.length > 0 ? WIKI_BATTLE_WIN_COINS + bonus : 0;
+  return won ? WIKI_BATTLE_WIN_COINS + bonus : WIKI_BATTLE_LOSS_COINS;
 }
 
 /** Resolves exactly one defense after all of its persisted answers arrive. */

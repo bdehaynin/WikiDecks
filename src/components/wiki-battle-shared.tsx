@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Loader2 } from 'lucide-react';
+import { Flame, Loader2 } from 'lucide-react';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { cn } from '@/lib/cn';
 import { useToast } from '@/components/toast-provider';
@@ -115,7 +115,10 @@ export function BattleCardFace({
         </div>
       )}
       <div className="space-y-1 p-3">
-        <p className="truncate font-semibold text-ink">{card.title}</p>
+        <p className="flex items-center gap-1 font-semibold text-ink">
+          <span className="truncate">{card.title}</span>
+          {card.trending ? <TrendingFlame /> : null}
+        </p>
         <p className="text-[10px] uppercase tracking-widest text-ink-muted">
           {RARITY_LABELS[card.rarity] ?? card.rarity}
         </p>
@@ -172,5 +175,21 @@ export function QuizOptions({
         </button>
       ))}
     </div>
+  );
+}
+
+/** Small flame for an article Wikipedia readers opened most today. */
+export function TrendingFlame({ className }: { className?: string }) {
+  return (
+    <span
+      title="Trending on Wikipedia today: a win with it pays a little extra"
+      className={cn(
+        'inline-flex shrink-0 items-center gap-0.5 rounded-full bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-orange-700 ring-1 ring-inset ring-orange-500/30 dark:text-orange-300',
+        className,
+      )}
+    >
+      <Flame className="h-3 w-3" aria-hidden />
+      <span>Trending</span>
+    </span>
   );
 }

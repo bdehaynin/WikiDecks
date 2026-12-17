@@ -2533,6 +2533,7 @@ const featuredFeedSchema = z
               .object({
                 title: z.string(),
                 normalizedtitle: z.string().optional(),
+                description: z.string().optional(),
                 views: z.number().optional(),
                 rank: z.number().optional(),
               })
@@ -2549,7 +2550,14 @@ export interface FeaturedFeed {
   /** Today's featured article, or null when the feed has none. */
   featured: { title: string; displayTitle: string; extract: string } | null;
   /** The day's most-read articles, in rank order (Main Page and specials removed). */
-  mostRead: Array<{ title: string; displayTitle: string; views: number; rank: number }>;
+  mostRead: Array<{
+    title: string;
+    displayTitle: string;
+    /** Wikidata short description, e.g. "American actor (1950–2026)". */
+    description: string;
+    views: number;
+    rank: number;
+  }>;
 }
 
 /**
@@ -2580,6 +2588,7 @@ export async function getFeaturedFeed(date: Date): Promise<FeaturedFeed> {
       .map((article, index) => ({
         title: article.title.replace(/_/g, ' '),
         displayTitle: article.normalizedtitle ?? article.title.replace(/_/g, ' '),
+        description: article.description ?? '',
         views: article.views ?? 0,
         rank: article.rank ?? index + 1,
       })),

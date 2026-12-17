@@ -27,6 +27,8 @@ import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 import { formatCount } from '@/lib/format';
+import { trendingKey } from '@/lib/trending';
+import { useTrendingToday } from '@/components/trending-panel';
 
 export function WikiBattleMatch({ id }: { id: string }) {
   const { data: session, status } = useSession();
@@ -42,6 +44,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
     status === 'authenticated',
   );
   const [deck, setDeck] = useState<DeckCard[]>([]);
+  const trending = useTrendingToday();
   const [deckNote, setDeckNote] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
   const [forfeit, setForfeit] = useState(false);
@@ -161,6 +164,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                               rarity: card.rarity,
                               atk: card.atk,
                               def: card.def,
+                              trending: trending?.keys.has(trendingKey(card.displayTitle)) ?? false,
                             }}
                           />
                           <button
