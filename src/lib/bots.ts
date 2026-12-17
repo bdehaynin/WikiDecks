@@ -23,7 +23,9 @@
  *   start with an Ultra Rare or a Legendary, so the market shows every tier.
  * - Out of every ranking: the Hall of Fame, guild boards and weekly boards
  *   (`guildScoringDisabled`), the battle ladder (bot battles are unrated),
- *   monthly rewards, and the market price history (`MarketSale`).
+ *   monthly rewards. A player's purchase of a bot's lot counts in the market
+ *   price history (`MarketSale`), which has no seller or buyer; sales between
+ *   two bots and bots' last-call buys stay out, since the game set the price.
  * - No private messages: bots never send or take direct messages and never
  *   post in guild chat. They never start contact either, but they accept
  *   friend requests and battle challenges at once, and accept a player's

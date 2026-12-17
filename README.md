@@ -394,6 +394,7 @@ wiki-masters-english/
 │   │       ├── auctions/cancel/    Withdraw an unbid listing
 │   │       ├── auctions/create/    Listing alias for trading clients
 │   │       ├── cron/auctions-settle/ Timer settlement sweep (CRON_SECRET)
+│   │       ├── cron/bots/          Bots' daily market round (CRON_SECRET)
 │   │       ├── cron/guild-monthly-reset/ Season settlement tick (CRON_SECRET)
 │   │       ├── market/stats/       Summary public, history PRO-gated
 │   │       ├── market/history/     Per-card realised prices (PRO only)
