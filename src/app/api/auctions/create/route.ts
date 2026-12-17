@@ -50,7 +50,7 @@ export async function POST(request: Request) {
         return fail('startingBid must be an integer between 1 and 99999 WikiCoins.', 400);
       case 'BAD_BUYOUT':
         return fail(
-          'buyoutPrice must be an integer above the starting bid and at most 2147483647 WikiCoins.',
+          'The Buy now price must be at least 20% above the starting price, and at most 2,147,483,647 WikiCoins.',
           400,
         );
       case 'BAD_DURATION':
