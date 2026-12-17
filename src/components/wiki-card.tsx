@@ -272,6 +272,12 @@ interface WikiCardProps {
    * state and whichever resolves last decides what's on screen.
    */
   skipArticleFetch?: boolean;
+  /**
+   * `sizes` for the artwork image. Defaults to the grid sizes; a card shown
+   * larger than a grid tile (the pack reveal) passes its own so the browser
+   * fetches artwork sharp enough for it.
+   */
+  artworkSizes?: string;
 }
 
 /**
@@ -300,6 +306,7 @@ export function WikiCard({
   tags = [],
   tagColors = {},
   skipArticleFetch = false,
+  artworkSizes,
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
   const treatment = normalizeCardVariant(variant ?? card.variant);
@@ -318,6 +325,10 @@ export function WikiCard({
   const [blurArtwork] = useArtworkBlur();
   const [blockedWords] = useBlockedWords();
   const [revealed, setRevealed] = useState(false);
+  // A Wikimedia file can be renamed or deleted after the card was drawn; show
+  // the neutral placeholder instead of the browser's broken-image alt text.
+  const [failedArtwork, setFailedArtwork] = useState<string | null>(null);
+  const artworkFailed = Boolean(card.imageUrl) && failedArtwork === card.imageUrl;
   const [shouldLoadArticleText, setShouldLoadArticleText] = useState(false);
   const [loadedArticleText, setLoadedArticleText] = useState('');
   const articleRef = useRef<HTMLElement | null>(null);
@@ -478,13 +489,14 @@ export function WikiCard({
         data-testid="card-artwork"
         className="absolute inset-x-0 top-0 z-20 h-[45%] overflow-hidden bg-black/20"
       >
-        {card.imageUrl ? (
+        {card.imageUrl && !artworkFailed ? (
           <Image
             src={card.imageUrl}
             alt={card.displayTitle}
+            onError={() => setFailedArtwork(card.imageUrl ?? null)}
             fill
             priority={priority}
-            sizes={CARD_ARTWORK_SIZES}
+            sizes={artworkSizes ?? CARD_ARTWORK_SIZES}
             style={{ objectPosition: ARTWORK_POSITION }}
             className={cn(
               'object-cover',
@@ -503,7 +515,7 @@ export function WikiCard({
             className="card-holo-foil-overlay pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(255,255,255,0.35)_45%,rgba(190,160,255,0.45)_50%,rgba(255,255,255,0.35)_55%,transparent_70%)] bg-[length:200%_100%] motion-safe:animate-foil"
           />
         ) : null}
-        {blurArtwork && sensitive && card.imageUrl ? (
+        {blurArtwork && sensitive && card.imageUrl && !artworkFailed ? (
           <button
             type="button"
             onClick={() => setRevealed((value) => !value)}

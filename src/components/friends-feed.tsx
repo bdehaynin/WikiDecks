@@ -1,0 +1,164 @@
+'use client';
+
+/**
+ * components/friends-feed.tsx
+ * ---------------------------------------------------------------------------
+ * "This week with friends": big pulls, battles won and achievements of the
+ * player's friends, with a one-tap "Bravo". Your own moments show too, with
+ * the bravos your friends gave them.
+ */
+
+import { useCallback, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import { PartyPopper, Sparkles, Swords, Trophy } from 'lucide-react';
+
+import {
+  cheerFriendMoment,
+  errorMessage,
+  getFriendsFeed,
+  type FriendsFeedItem,
+} from '@/lib/api-client';
+import { timeAgo } from '@/lib/friends-feed';
+import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { RarityLabel } from './rarity-badge';
+
+const ICONS = { pull: Sparkles, win: Swords, achievement: Trophy } as const;
+
+function isRarity(value: string | null): value is RarityTier {
+  return RARITY_TIERS.includes(value as RarityTier);
+}
+
+function bravoCount(n: number) {
+  return `${n} bravo${n === 1 ? '' : 's'}`;
+}
+
+export function FriendsFeed() {
+  const { status } = useSession();
+  const [items, setItems] = useState<FriendsFeedItem[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setItems((await getFriendsFeed()).items);
+      setError('');
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not load the friends feed.'));
+    }
+  }, []);
+  useVisiblePolling(load, 60_000, status === 'authenticated');
+
+  async function cheer(key: string) {
+    setBusy(key);
+    try {
+      const result = await cheerFriendMoment(key);
+      setItems(
+        (current) =>
+          current?.map((item) =>
+            item.key === key ? { ...item, cheers: result.cheers, cheered: true } : item,
+          ) ?? current,
+      );
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not send that bravo.'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (status !== 'authenticated') return null;
+
+  return (
+    <section className="panel space-y-3 p-4" aria-label="This week with friends">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+        <PartyPopper className="h-4 w-4 text-ink-accent" aria-hidden />
+        This week with friends
+      </h2>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          {error}
+        </p>
+      ) : null}
+      {items === null && !error ? (
+        <p role="status" className="text-sm text-ink-muted">
+          Loading…
+        </p>
+      ) : null}
+      {items?.length === 0 ? (
+        <p className="text-sm text-ink-muted">
+          Nothing yet this week. Big pulls, battles won and achievements from you and your friends
+          will show up here.
+        </p>
+      ) : null}
+      {items?.length ? (
+        <ul className="space-y-2">
+          {items.map((item) => {
+            const Icon = ICONS[item.kind];
+            return (
+              <li
+                key={item.key}
+                className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
+              >
+                <Icon className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden />
+                <p className="min-w-0 flex-1 text-sm text-ink-body">
+                  {item.mine ? (
+                    <span className="font-semibold text-ink">You</span>
+                  ) : (
+                    <Link
+                      href={`/profile?userId=${item.userId}`}
+                      className="font-semibold text-ink hover:underline"
+                    >
+                      {item.username}
+                    </Link>
+                  )}{' '}
+                  {item.verb}
+                  {item.subject ? ' ' : ''}
+                  {item.kind === 'pull' && item.cardId ? (
+                    <>
+                      {isRarity(item.rarity) ? (
+                        <>
+                          a <RarityLabel rarity={item.rarity} />,{' '}
+                        </>
+                      ) : null}
+                      <Link href={`/card/${item.cardId}`} className="font-medium hover:underline">
+                        {item.subject}
+                      </Link>
+                    </>
+                  ) : item.subject ? (
+                    <span className="font-medium">{item.subject}</span>
+                  ) : null}
+                  <span className="block text-xs text-ink-muted">{timeAgo(item.at)}</span>
+                </p>
+                {item.mine ? (
+                  item.cheers ? (
+                    <span className="shrink-0 text-xs text-ink-secondary">
+                      {bravoCount(item.cheers)}
+                    </span>
+                  ) : null
+                ) : (
+                  <button
+                    type="button"
+                    className={`${item.cheered ? 'btn-ghost' : 'btn-primary'} shrink-0 !px-3 !py-1.5 text-xs`}
+                    disabled={item.cheered || busy !== null}
+                    aria-pressed={item.cheered}
+                    aria-label={
+                      item.cheered
+                        ? `You cheered ${item.username}`
+                        : `Say bravo to ${item.username}`
+                    }
+                    onClick={() => void cheer(item.key)}
+                  >
+                    <PartyPopper className="h-3.5 w-3.5" aria-hidden />
+                    {item.cheered ? 'Bravo sent' : 'Bravo'}
+                    {item.cheers ? ` · ${item.cheers}` : ''}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}

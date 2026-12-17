@@ -11,13 +11,19 @@
  * change to the card shape propagates to every consumer at compile time.
  */
 
+import type { SeasonRecap } from './season-recap';
 import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
+import type { WeeklyQuestBoard } from './server/weekly-quests';
+import type { FeedItem } from './server/friends-feed';
+import type { LinkedCards } from './server/linked-cards';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
+import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
+import type { TrendingCardView } from '@/lib/server/trending';
 import { requestSalesTermsConsent } from './sales-terms-consent';
 
 // ---------------------------------------------------------------------------
@@ -325,6 +331,14 @@ export interface CheckoutResult {
   priceUsdMonthly?: number;
 }
 
+/** Who and how long, for `startCheckout('pro_gift', ...)`. */
+export interface ProGiftCheckout {
+  recipientId: string;
+  months: number;
+  /** Optional message shown to the friend with the surprise. */
+  note?: string;
+}
+
 export interface FreePackResult {
   opening: PackOpening;
   granted: number;
@@ -407,6 +421,10 @@ export interface BidResult {
   extended: boolean;
   /** True when a standing proxy instantly answered this bid. */
   proxyDefended: boolean;
+  /** The lot's standing bid once this bid (and any proxy answer) landed. */
+  leadingBid: number;
+  /** The lot's closing time after this bid, anti-sniping included. */
+  expiresAt: string;
 }
 
 export interface SettleResult {
@@ -459,10 +477,11 @@ export interface ChargeQuote {
 }
 
 export async function startCheckout(
-  kind: 'coins' | 'packs' | 'pro',
+  kind: 'coins' | 'packs' | 'pro' | 'pro_gift',
   bundleId?: string,
   returnTo?: '/settings',
   charge?: ChargeQuote,
+  gift?: ProGiftCheckout,
 ): Promise<CheckoutResult> {
   const attempt = () =>
     request<CheckoutResult>('/api/stripe/checkout', {
@@ -473,6 +492,13 @@ export async function startCheckout(
         ...(bundleId ? { bundleId } : {}),
         ...(returnTo ? { returnTo } : {}),
         ...(charge ? charge : {}),
+        ...(gift
+          ? {
+              recipientId: gift.recipientId,
+              months: gift.months,
+              ...(gift.note ? { note: gift.note } : {}),
+            }
+          : {}),
       }),
     });
   try {
@@ -961,6 +987,8 @@ export interface AuctionListQuery {
   sort?: 'ending' | 'recent' | 'lowest' | 'highest';
   q?: string;
   limit?: number;
+  /** One lot by id, whatever its status (the other filters are ignored). */
+  id?: string;
 }
 
 /** Active auction listings with card previews. */
@@ -974,6 +1002,7 @@ export function listAuctions(
   if (query.sort) params.set('sort', query.sort);
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.id) params.set('id', query.id);
   const qs = params.toString();
   return request<{ auctions: AuctionListing[] }>(`/api/auctions${qs ? `?${qs}` : ''}`);
 }
@@ -1170,7 +1199,7 @@ export function deleteAccount(username: string): Promise<{ deleted: boolean }> {
   });
 }
 
-/** Realised price history. PRO only (403 otherwise). */
+/** Realised price history, per card or (no cardId) the global recent-sales feed. Free for everyone. */
 export function getMarketHistory(cardId?: string, limit = 30): Promise<PriceHistory> {
   const params = new URLSearchParams();
   if (cardId) params.set('cardId', cardId);
@@ -1199,7 +1228,7 @@ export interface MarketStats {
   };
 }
 
-/** Market overview; `detail: true` requires PRO (403 otherwise). */
+/** Market overview; `detail: true` adds the 30-day sales stats (free for everyone). */
 export function getMarketStats(detail = false): Promise<MarketStats> {
   return request<MarketStats>(`/api/market/stats${detail ? '?detail=1' : ''}`);
 }
@@ -1697,6 +1726,7 @@ export interface GuildRosterEntry {
   cardCount: number;
   duelsWon: number;
   score: number;
+  isBot?: boolean;
 }
 
 export interface MyGuild {
@@ -1707,6 +1737,8 @@ export interface MyGuild {
   leaderId: string;
   role: string;
   memberCount: number;
+  /** Members who are real players (not run by the game). */
+  playerCount?: number;
   cardCount: number;
   score: number;
   roster: GuildRosterEntry[];
@@ -2224,6 +2256,20 @@ export interface MessageThreadView {
 /** Friends, incoming and outgoing requests. */
 export type FriendListKind = 'friends' | 'incoming' | 'outgoing';
 export type FriendListCursors = Partial<Record<FriendListKind, string>>;
+
+export type FriendsFeedItem = FeedItem;
+export function getFriendsFeed(): Promise<{ items: FriendsFeedItem[] }> {
+  return request('/api/friends/feed');
+}
+export function cheerFriendMoment(
+  eventKey: string,
+): Promise<{ eventKey: string; cheers: number; cheered: boolean }> {
+  return request('/api/friends/feed/cheer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventKey }),
+  });
+}
 
 export function listFriends(cursors: FriendListCursors = {}): Promise<{
   friends: FriendView[];
@@ -2856,9 +2902,32 @@ export function discardCommonCards(
   });
 }
 
+export type { WeeklyQuestBoard };
+export function getWeeklyQuests(): Promise<WeeklyQuestBoard> {
+  return request('/api/quests');
+}
+export function claimWeeklyQuest(
+  questId: string,
+): Promise<{ claimId: string; coins: number; balance: number }> {
+  return request('/api/quests/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ questId }),
+  });
+}
+
 export type GuildHome = Awaited<ReturnType<typeof guildHub>>;
 export function getGuildHome(): Promise<GuildHome> {
   return request('/api/guilds/home');
+}
+export function openGuildChest(
+  tier: number,
+): Promise<{ tier: number; name: string; coins: number; balance: number }> {
+  return request('/api/guilds/chest/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tier }),
+  });
 }
 export function manageGuild(input: Record<string, unknown>): Promise<{ ok: true }> {
   return request('/api/guilds/home', {
@@ -2901,8 +2970,56 @@ export function renameGallery(index: number, name: string): Promise<{ ok: boolea
   });
 }
 
+export type { LinkedCards };
+export function getLinkedCards(cardId: string): Promise<LinkedCards> {
+  return request(`/api/cards/linked?id=${encodeURIComponent(cardId)}`);
+}
+
 export function getFriendsWithCard(
   cardId: string,
 ): Promise<{ friends: Array<{ userId: string; username: string; userCardId: string }> }> {
   return request(`/api/cards/friends?cardId=${encodeURIComponent(cardId)}`);
+}
+
+export interface PendingProGift {
+  id: string;
+  months: number;
+  fromUsername: string;
+  note: string | null;
+  endsAt: string;
+}
+
+/** PRO gifts the signed-in player has not opened yet. */
+export function listPendingProGifts(): Promise<{ gifts: PendingProGift[] }> {
+  return request<{ gifts: PendingProGift[] }>('/api/gifts/pro');
+}
+
+/** Mark received PRO gifts as opened. */
+export function revealProGifts(ids: string[]): Promise<{ revealed: number }> {
+  return request<{ revealed: number }>('/api/gifts/pro/reveal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+}
+
+/** The signed-in player's check-in streak and the card of the day. */
+export function getDailyCheckIn(): Promise<DailyCheckInView> {
+  return request<DailyCheckInView>('/api/daily');
+}
+
+/** Check in for today and collect the streak reward. */
+export function claimDailyCheckIn(): Promise<Extract<DailyClaimResult, { ok: true }>> {
+  return request<Extract<DailyClaimResult, { ok: true }>>('/api/daily/claim', { method: 'POST' });
+}
+
+/** Today's trending articles that are cards, with whether the player owns each. */
+export function getTrendingCards(): Promise<{ bonus: number; articles: TrendingCardView[] }> {
+  return request<{ bonus: number; articles: TrendingCardView[] }>('/api/trending');
+}
+
+/** The signed-in player's season recap (`GET /api/recap`). */
+export async function getSeasonRecap(): Promise<SeasonRecap> {
+  const body = await request<{ recap: SeasonRecap }>('/api/recap');
+  return body.recap;
 }

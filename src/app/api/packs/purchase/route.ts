@@ -43,6 +43,8 @@ import { timedRoute } from '@/lib/server/request-timing';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { flagDiscoveries } from '@/lib/server/pull-discoveries';
+import { discoveryFields } from '@/lib/discoveries';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
@@ -194,7 +196,8 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
       // 7. Grant every drawn card as its own instance - duplicates are
       //    real copies now, one row each with its rolled treatment.
       //    Variants persist per copy, index-aligned with `drawn`.
-      const copyPlan = planPackCopies(userId, drawn, variants);
+      const flagged = await flagDiscoveries(userId, drawn);
+      const copyPlan = planPackCopies(userId, flagged, variants);
       await markFirstPulls(tx, userId, drawn);
       await tx.userCard.createMany({ data: copyPlan.data });
 
@@ -230,6 +233,7 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
           card: {
             ...toRewardCard(card, variants[index] ?? { isFullArt: false, isShiny: false }),
             userCardId: copyPlan.cards[index]!.userCardId,
+            ...discoveryFields(copyPlan.cards[index]),
           },
         };
       });

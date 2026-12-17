@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { chargeAmount, isChargeableCurrency, localPrice, localeCurrency } from '@/lib/local-prices';
+import { purchaseLock, type PurchaseLock } from '@/lib/purchases';
 
 const STORAGE_KEY = 'wikidecks.currency.v1';
 const DEFAULT_RATES = { USD: 1 };
@@ -14,6 +15,8 @@ const PriceContext = createContext({
   currency: 'USD',
   currencies: ['USD'],
   setCurrency: (_currency: string) => {},
+  /** True when the server says the visitor's country cannot buy. */
+  purchasesBlocked: false,
 });
 
 export function PriceProvider({ children }: { children: React.ReactNode }) {
@@ -21,6 +24,7 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
   const [preferred, setPreferred] = useState('');
   const [detected, setDetected] = useState('USD');
   const [locale, setLocale] = useState('en-US');
+  const [purchasesBlocked, setPurchasesBlocked] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     setLocale(navigator.language);
@@ -52,6 +56,7 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
           setRates(valid);
         }
         if (typeof data.currency === 'string') setDetected(data.currency);
+        if (data.purchasesBlocked === true) setPurchasesBlocked(true);
       })
       .catch(() => {
         /* USD remains available offline. */
@@ -62,6 +67,7 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(
     () => ({
       currency,
+      purchasesBlocked,
       currencies: Object.keys(rates).sort(),
       formatPrice: (cents: number) => localPrice(cents, currency, rates, locale),
       chargeFor: (cents: number) => {
@@ -78,13 +84,22 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
         }
       },
     }),
-    [currency, rates, locale],
+    [currency, rates, locale, purchasesBlocked],
   );
   return <PriceContext.Provider value={value}>{children}</PriceContext.Provider>;
 }
 
 export function usePrices() {
   return useContext(PriceContext);
+}
+
+/**
+ * Why real-money buy buttons are disabled for this visitor ("Coming soon"
+ * while sales are paused, "Purchases are not available in your country" in a
+ * blocked country), or null when they are live. Coin purchases ignore it.
+ */
+export function usePurchaseLock(): PurchaseLock | null {
+  return purchaseLock(usePrices().purchasesBlocked);
 }
 
 export function LocalPrice({ cents }: { cents: number }) {

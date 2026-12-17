@@ -114,9 +114,7 @@ async function createTradeInTx(
   });
   // Game-run accounts do not trade: only players can be trade partners.
   if (!receiver || receiver.isHouse === true) return { kind: 'receiver_not_found' } as const;
-  // Players run by the game trade only through auctions, never in private.
-  if (receiver.isBot === true)
-    return { kind: 'not_accepting', username: receiver.username } as const;
+  // A player run by the game answers at once (`botRespondToTrade`).
 
   // Coin stakes are quoted now, re-checked at acceptance: a proposal with
   // uncovered sender coins never stores.

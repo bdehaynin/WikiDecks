@@ -13,8 +13,9 @@
  * /api/auctions/settle` with no id): settlement is permissionless and
  * idempotent, which keeps the board fresh without a cron job.
  *
- * PRO members also get the trailing 30-day sales overview by rarity. Detailed
- * price history for an individual card remains available from its inspector.
+ * Market data is free for every player: the trailing 30-day sales overview
+ * by rarity on the market tab, and each card's price history on the auction
+ * page and in the card inspector.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -22,7 +23,6 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
   ArrowLeft,
-  ChartColumn,
   Gavel,
   Loader2,
   LogIn,
@@ -74,11 +74,14 @@ import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
+import { RarityLabel } from './rarity-badge';
+import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
 import type { CollectionCard } from '@/lib/api-client';
 import { EmptyState } from './empty-state';
+import { MarketInsights } from '@/components/cards/market-insights';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
 const COUNTDOWN_TICK_MS = 20_000;
@@ -216,26 +219,37 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   const isSignedIn = Boolean(session?.user);
 
+  // Filters can change faster than the board loads: only the newest request
+  // may write the board. Settling runs at most every 30 seconds, so a filter
+  // change does not wait on it each time.
+  const boardRequestRef = useRef(0);
+  const lastSettleRef = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++boardRequestRef.current;
     setError(null);
     try {
       // Settle first so expired listings clear before the board renders.
       // A failure here is non-fatal: the listing query still works.
-      try {
-        const settled = await settleAuctions();
-        if (settled.count > 0 && isSignedIn) {
-          const balance = await getCollection({ limit: 1 });
-          setCoinsRef.current(balance.coins);
+      if (Date.now() - lastSettleRef.current > 30_000) {
+        lastSettleRef.current = Date.now();
+        try {
+          const settled = await settleAuctions();
+          if (settled.count > 0 && isSignedIn) {
+            const balance = await getCollection({ limit: 1 });
+            setCoinsRef.current(balance.coins);
+          }
+        } catch {
+          /* offline or anonymous - the board below matters more */
         }
-      } catch {
-        /* offline or anonymous - the board below matters more */
       }
       const board = await listAuctions({ rarity, sort, q: debouncedSearch, limit: 60 });
+      if (request !== boardRequestRef.current) return;
       setAuctions(board.auctions);
     } catch (cause) {
+      if (request !== boardRequestRef.current) return;
       setError(errorMessage(cause, 'Could not load the auction house.'));
     } finally {
-      setIsLoading(false);
+      if (request === boardRequestRef.current) setIsLoading(false);
     }
   }, [rarity, sort, debouncedSearch, isSignedIn]);
 
@@ -267,7 +281,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }, []);
 
   useEffect(() => {
-    if (tab !== 'market' || !isPro || marketStats) return;
+    if (tab !== 'market' || marketStats) return;
     let cancelled = false;
     setMarketStatsLoading(true);
     setMarketStatsError(null);
@@ -284,7 +298,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     return () => {
       cancelled = true;
     };
-  }, [tab, isPro, marketStats, marketStatsRetry]);
+  }, [tab, marketStats, marketStatsRetry]);
 
   const listedCopyIds = useMemo(() => new Set(auctions.map((a) => a.userCardId)), [auctions]);
   const { notify } = useToast();
@@ -387,6 +401,31 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     }
   }, [activeBidsLoadingMore, bids?.activeCursor, notify]);
 
+  // The tab labels show counts ("My listings (2/5)", "My bids (3)"), so load
+  // both summaries as soon as the player is signed in, not only when a tab is
+  // opened: otherwise every label reads 0 until it is clicked.
+  useEffect(() => {
+    if (!isSignedIn) return;
+    let cancelled = false;
+    void listAuctions({ mine: true, sort: 'ending', limit: 60 })
+      .then((board) => {
+        if (!cancelled) setMyListings(board.auctions);
+      })
+      .catch(() => {
+        // The listings tab loads (and reports errors) on its own when opened.
+      });
+    void getMyBids()
+      .then((result) => {
+        if (!cancelled) setBids((current) => current ?? result);
+      })
+      .catch(() => {
+        // The bids tabs load (and report errors) on their own when opened.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn]);
+
   // Opening a tab lazily loads its data once; bidding refreshes the board
   // and the bids dashboard together, so every section stays current with
   // no manual refresh control.
@@ -402,6 +441,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     async (auctionId: string) => {
       try {
         await cancelAuction(auctionId);
+        // Drop it at once so the cancelled lot doesn't linger until the reload.
+        setMyListings((current) => current.filter((listing) => listing.id !== auctionId));
         notify('Listing cancelled.', 'success');
         await Promise.all([refresh(), refreshListings()]);
       } catch (cause) {
@@ -446,13 +487,12 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }
 
   return (
-    <div className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0">
+    <div className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0">
       {bidTarget ? (
         <AuctionPage
           key={bidTarget.id}
           auction={bidTarget}
           balance={coins}
-          isPro={isPro}
           onBack={() => setBidTarget(null)}
           onBid={(next) => {
             setBidTarget(next);
@@ -464,6 +504,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             void cancelListing(bidTarget.id);
             setBidTarget(null);
           }}
+          onUpdate={setBidTarget}
         />
       ) : (
         <>
@@ -482,7 +523,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             </button>
           </div>
           <div
-            className="flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
+            className="scrollbar-none flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
             role="tablist"
             aria-label="Auction sections"
           >
@@ -511,14 +552,12 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'market' ? (
             <>
-              {isPro ? (
-                <MarketAnalytics
-                  stats={marketStats}
-                  loading={marketStatsLoading}
-                  error={marketStatsError}
-                  onRetry={() => setMarketStatsRetry((value) => value + 1)}
-                />
-              ) : null}
+              <MarketAnalytics
+                stats={marketStats}
+                loading={marketStatsLoading}
+                error={marketStatsError}
+                onRetry={() => setMarketStatsRetry((value) => value + 1)}
+              />
               {/* ---------------------------------------------------------- Toolbar */}
               <div className="panel flex flex-wrap items-end gap-3 p-4">
                 <div className="min-w-[13rem] flex-1">
@@ -699,6 +738,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             setShowCreate(false);
             setIsLoading(true);
             void refresh();
+            void refreshListings();
           }}
         />
       ) : null}
@@ -1202,19 +1242,20 @@ function LoadOlderAuctions({
 function AuctionPage({
   auction,
   balance,
-  isPro,
   onBack,
   onBid,
   onBalance,
   onCancel,
+  onUpdate,
 }: {
   auction: AuctionListing;
   balance: number | null;
-  isPro: boolean;
   onBack: () => void;
   onBid: (next: AuctionListing) => void;
   onBalance: (coins: number) => void;
   onCancel: () => void;
+  /** A fresher copy of this lot, read while the page is open. */
+  onUpdate: (next: AuctionListing) => void;
 }) {
   // Same +5% raise rule as the server: the floor beats both +1 coin (so
   // penny auctions stay biddable) and +5% (so whales cannot snipe by a coin).
@@ -1223,6 +1264,9 @@ function AuctionPage({
   const [maxBid, setMaxBid] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBuyingOut, setIsBuyingOut] = useState(false);
+  // Set once this player bought the lot outright: the lot is closed and the
+  // card is theirs, so the bid form must not stay on screen.
+  const [boughtFor, setBoughtFor] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
     null,
   );
@@ -1246,7 +1290,6 @@ function AuctionPage({
   }, [minimum]);
 
   useEffect(() => {
-    if (!isPro) return;
     const latestHistory = historyStateRef.current;
     const current = latestHistory?.cardId === auction.card.id ? latestHistory : null;
     if (current?.status === 'loaded' || current?.status === 'error') return;
@@ -1270,7 +1313,7 @@ function AuctionPage({
     return () => {
       cancelled = true;
     };
-  }, [isPro, auction.card.id, historyRetry]);
+  }, [auction.card.id, historyRetry]);
 
   async function buyout() {
     if (auction.buyoutPrice === null) return;
@@ -1279,9 +1322,9 @@ function AuctionPage({
     try {
       const result = await buyoutAuction(auction.id);
       onBalance(result.coinsRemaining);
-      const board = await listAuctions({ limit: 60 });
-      // A completed buyout leaves the board: fall back to a local snapshot
-      // so the parent still refreshes (same pattern as the bid flow below).
+      const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
+      // Fall back to a local snapshot if the lot can't be read back, so the
+      // parent still refreshes (same pattern as the bid flow below).
       const next = board.auctions.find((entry) => entry.id === auction.id) ?? {
         ...auction,
         currentBid: result.price,
@@ -1290,6 +1333,7 @@ function AuctionPage({
         isHighestBidder: true,
       };
       onBid(next);
+      setBoughtFor(result.price);
       setFeedback({
         kind: 'success',
         text: `Bought for ${formatWikicoins(result.price)} - the card is yours. The seller received ${formatWikicoins(result.sellerReceives)} after the 5% market fee.`,
@@ -1336,13 +1380,16 @@ function AuctionPage({
     try {
       const result = await placeAuctionBid(auction.id, bid, max);
       onBalance(result.coinsRemaining);
-      const board = await listAuctions({ limit: 60 });
+      const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
+      // If the lot can't be read back, build it from the bid's own answer.
+      // A defended bid leaves the rival in the lead.
       const next = board.auctions.find((entry) => entry.id === auction.id) ?? {
         ...auction,
-        currentBid: result.amount,
-        highestBidderId: 'you',
-        bidsCount: auction.bidsCount + 1,
-        isHighestBidder: true,
+        currentBid: result.leadingBid,
+        expiresAt: result.expiresAt,
+        highestBidderId: result.proxyDefended ? auction.highestBidderId : 'you',
+        bidsCount: auction.bidsCount + (result.proxyDefended ? 2 : 1),
+        isHighestBidder: !result.proxyDefended,
       };
       onBid(next);
       if (result.proxyDefended) {
@@ -1377,6 +1424,38 @@ function AuctionPage({
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+  const isEnded = auction.status !== 'ACTIVE' || new Date(auction.expiresAt).getTime() <= now;
+  const isClosed = boughtFor !== null || isEnded;
+
+  // Re-read the lot while it is open: a rival's bid, an anti-snipe extension
+  // or the close then shows here without leaving the page.
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+  useEffect(() => {
+    if (boughtFor !== null || auction.status !== 'ACTIVE') return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const { auctions } = await listAuctions({ id: auction.id });
+        const fresh = auctions.find((entry) => entry.id === auction.id);
+        if (!cancelled && fresh) onUpdateRef.current(fresh);
+      } catch {
+        /* offline for a moment: the next tick tries again */
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 15_000);
+    // Right at the advertised close, look again: an extension may have moved it.
+    const untilClose = new Date(auction.expiresAt).getTime() - Date.now();
+    const closeTimer =
+      untilClose > 0 && untilClose < 15 * 60_000
+        ? window.setTimeout(() => void poll(), untilClose + 1_500)
+        : undefined;
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      if (closeTimer !== undefined) window.clearTimeout(closeTimer);
+    };
+  }, [auction.id, auction.status, auction.expiresAt, boughtFor]);
   const parsedAmount = Number.parseInt(amount, 10);
   const step = (delta: number) =>
     setAmount(
@@ -1437,10 +1516,10 @@ function AuctionPage({
                 Time left
               </span>
               <span className="font-mono font-semibold tabular-nums text-ink-body">
-                {timeLeft(auction.expiresAt, now)}
+                {boughtFor !== null ? 'Sold' : timeLeft(auction.expiresAt, now)}
               </span>
             </div>
-            {auction.isHighestBidder ? (
+            {auction.isHighestBidder && !isClosed ? (
               <p className="rounded-lg bg-emerald-500/10 px-3 py-1.5 text-center text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
                 You hold the highest bid
               </p>
@@ -1458,6 +1537,37 @@ function AuctionPage({
                 <p className="text-center text-xs text-slate-500">
                   Your listing has bids. Payment is credited automatically after it ends.
                 </p>
+              )}
+            </div>
+          ) : isClosed ? (
+            <div className="panel space-y-3 p-4 text-center">
+              {boughtFor !== null ? (
+                <>
+                  <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                    You bought this card for {formatWikicoins(boughtFor)}.
+                  </p>
+                  <p className="text-xs text-ink-muted">It is already in your collection.</p>
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    <Link href="/collection" className="btn-primary px-5">
+                      Open my collection
+                    </Link>
+                    <button type="button" onClick={onBack} className="btn-ghost px-5">
+                      Back to the market
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-ink-body">This auction has ended.</p>
+                  <p className="text-xs text-ink-muted">
+                    {auction.isHighestBidder
+                      ? 'You hold the winning bid. The card arrives in your collection as soon as the sale is settled.'
+                      : 'Bidding is closed. Any WikiCoins you had held for this lot are refunded automatically.'}
+                  </p>
+                  <button type="button" onClick={onBack} className="btn-ghost mx-auto px-5">
+                    Back to the market
+                  </button>
+                </>
               )}
             </div>
           ) : (
@@ -1580,25 +1690,13 @@ function AuctionPage({
 
       <AuctionBidHistory auctionId={auction.id} refreshKey={auction.currentBid} />
 
-      {isPro ? (
-        <PriceHistoryBlock
-          history={historyState?.cardId === auction.card.id ? historyState : null}
-          onRetry={() => {
-            setHistoryState(null);
-            setHistoryRetry((value) => value + 1);
-          }}
-        />
-      ) : (
-        <p className="rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-slate-500 ring-1 ring-surface-border">
-          <Link
-            href="/pro"
-            className="font-medium text-amber-700 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200"
-          >
-            PRO members
-          </Link>{' '}
-          see this card&apos;s completed sale prices here before bidding.
-        </p>
-      )}
+      <PriceHistoryBlock
+        history={historyState?.cardId === auction.card.id ? historyState : null}
+        onRetry={() => {
+          setHistoryState(null);
+          setHistoryRetry((value) => value + 1);
+        }}
+      />
     </div>
   );
 }
@@ -1640,19 +1738,50 @@ function MarketAnalytics({
   if (!stats?.detail) return null;
 
   const detail = stats.detail;
+  const busiest = RARITY_TIERS.reduce(
+    (best, tier) =>
+      (detail.byRarity[tier]?.count ?? 0) > (detail.byRarity[best]?.count ?? 0) ? tier : best,
+    RARITY_TIERS[0]!,
+  );
+  const busiestCount = detail.byRarity[busiest]?.count ?? 0;
   return (
-    <section aria-labelledby="market-analytics-title" className="panel space-y-4 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="market-analytics-title" className="font-semibold text-ink">
-          Market activity · last {detail.windowDays} days
-        </h2>
-        <p className="text-xs text-slate-500">{formatNumber(detail.salesCount)} completed sales</p>
+    <section aria-labelledby="market-analytics-title" className="panel space-y-4 p-4 sm:p-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+            Auction house
+          </p>
+          <h2 id="market-analytics-title" className="text-lg font-bold tracking-tight text-ink">
+            Market activity · last {detail.windowDays} days
+          </h2>
+        </div>
+        <dl className="flex gap-2">
+          <div className="rounded-xl bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
+            <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+              Completed sales
+            </dt>
+            <dd className="text-sm font-semibold tabular-nums text-ink">
+              {formatNumber(detail.salesCount)}
+            </dd>
+          </div>
+          {busiestCount ? (
+            <div className="rounded-xl bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
+              <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+                Most traded
+              </dt>
+              <dd className="text-sm">
+                <RarityLabel rarity={busiest} />
+              </dd>
+            </div>
+          ) : null}
+        </dl>
       </div>
-      <div className="overflow-x-auto">
+
+      <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-surface-border">
         <table className="w-full min-w-[28rem] text-left text-xs">
-          <thead className="text-[10px] uppercase tracking-wide text-slate-500">
+          <thead className="bg-surface-sunken text-[10px] uppercase tracking-wider text-ink-muted">
             <tr>
-              <th scope="col" className="py-2 pr-3 font-medium">
+              <th scope="col" className="px-3 py-2 font-medium">
                 Rarity
               </th>
               <th scope="col" className="px-3 py-2 text-right font-medium">
@@ -1661,28 +1790,43 @@ function MarketAnalytics({
               <th scope="col" className="px-3 py-2 text-right font-medium">
                 Average
               </th>
-              <th scope="col" className="py-2 pl-3 text-right font-medium">
+              <th scope="col" className="px-3 py-2 text-right font-medium">
                 Low–high
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-surface-border">
             {RARITY_TIERS.map((tier) => {
               const bucket = detail.byRarity[tier];
+              const sold = Boolean(bucket?.count);
               return (
-                <tr key={tier} className="border-surface-border/60 border-t text-ink-body">
-                  <th scope="row" className="py-2 pr-3 font-medium">
-                    {RARITY_LABELS[tier]}
+                <tr key={tier} className={sold ? 'text-ink-body' : 'text-ink-muted opacity-60'}>
+                  <th scope="row" className="px-3 py-2.5 font-medium">
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        aria-hidden
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: RARITY_COLORS[tier].base }}
+                      />
+                      {RARITY_LABELS[tier]}
+                    </span>
                   </th>
-                  <td className="px-3 py-2 text-right tabular-nums">
+                  <td className="px-3 py-2.5 text-right tabular-nums">
                     {formatNumber(bucket?.count ?? 0)}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {bucket?.count ? formatWikicoins(bucket.avgSold) : '—'}
+                  <td className="px-3 py-2.5 text-right">
+                    {sold ? (
+                      <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-ink">
+                        <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
+                        {formatNumber(bucket!.avgSold)}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
                   </td>
-                  <td className="py-2 pl-3 text-right tabular-nums">
-                    {bucket?.count
-                      ? `${formatWikicoins(bucket.minSold)}–${formatWikicoins(bucket.maxSold)}`
+                  <td className="px-3 py-2.5 text-right tabular-nums text-ink-muted">
+                    {sold
+                      ? `${formatNumber(bucket!.minSold)} – ${formatNumber(bucket!.maxSold)}`
                       : '—'}
                   </td>
                 </tr>
@@ -1691,37 +1835,50 @@ function MarketAnalytics({
           </tbody>
         </table>
       </div>
+
       {detail.recentSales.length ? (
-        <div className="border-t border-surface-border pt-3">
-          <h3 className="mb-2 text-xs font-semibold text-ink-body">Recent sales</h3>
+        <div>
+          <h3 className="mb-2 text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+            Recent sales
+          </h3>
           <ul className="grid gap-2 sm:grid-cols-2">
             {detail.recentSales.slice(0, 6).map((sale, index) => (
               <li
                 key={`${sale.wikiTitle}-${sale.soldAt}-${index}`}
-                className="flex min-w-0 items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-xs"
+                className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-surface-sunken px-3 py-2.5 text-xs ring-1 ring-inset ring-surface-border"
               >
-                <span className="min-w-0 truncate text-ink-body" title={sale.title}>
-                  {sale.title}
-                  <span className="ml-1.5 text-slate-500">
-                    {RARITY_LABELS[sale.rarity as RarityTier] ?? sale.rarity}
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor:
+                        RARITY_COLORS[sale.rarity as RarityTier]?.base ?? 'var(--muted)',
+                    }}
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-ink" title={sale.title}>
+                      {sale.title}
+                    </span>
+                    <span className="text-[10px] text-ink-muted">
+                      {RARITY_LABELS[sale.rarity as RarityTier] ?? sale.rarity} ·{' '}
+                      {new Date(sale.soldAt).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </span>
                   </span>
                 </span>
-                <span className="shrink-0 text-right">
-                  <span className="block font-mono tabular-nums text-amber-700 dark:text-amber-300">
-                    {formatWikicoins(sale.price)}
-                  </span>
-                  <span className="text-[10px] text-slate-500">
-                    {new Date(sale.soldAt).toLocaleDateString()}
-                  </span>
+                <span className="inline-flex shrink-0 items-center gap-1 font-semibold tabular-nums text-ink">
+                  <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
+                  {formatNumber(sale.price)}
                 </span>
               </li>
             ))}
           </ul>
         </div>
       ) : (
-        <p className="border-t border-surface-border pt-3 text-xs text-slate-500">
-          No completed sales in this 30-day window yet.
-        </p>
+        <p className="text-xs text-ink-muted">No completed sales in this 30-day window yet.</p>
       )}
     </section>
   );
@@ -1766,36 +1923,10 @@ function PriceHistoryBlock({
       </p>
     );
   }
-  const max = Math.max(...data.points.map((point) => point.price));
   return (
-    <div>
-      <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-        <ChartColumn className="h-3.5 w-3.5" aria-hidden />
-        30-day history · {formatNumber(data.stats.count)} sales · avg{' '}
-        {formatWikicoins(data.stats.avgSold)}
-      </h3>
-      <p className="mb-2 text-[11px] text-slate-500">
-        Range {formatWikicoins(data.stats.minSold)}–{formatWikicoins(data.stats.maxSold)}
-      </p>
-      <ul className="space-y-1.5">
-        {data.points.map((point) => (
-          <li
-            key={`${point.wikiTitle}-${point.soldAt}-${point.price}`}
-            className="flex items-center gap-2 text-xs"
-          >
-            <span className="w-16 shrink-0 font-mono tabular-nums text-amber-700 dark:text-amber-300">
-              {formatNumber(point.price)}
-            </span>
-            <span
-              className="h-2.5 rounded bg-blue-500/60"
-              style={{ width: `${Math.max(4, Math.round((point.price / max) * 100))}%` }}
-            />
-            <span className="shrink-0 text-slate-500">
-              {new Date(point.soldAt).toLocaleDateString()}
-            </span>
-          </li>
-        ))}
-      </ul>
+    <div className="panel p-4">
+      <h3 className="mb-3 text-sm font-semibold text-ink">Market data</h3>
+      <MarketInsights history={data} wide />
     </div>
   );
 }

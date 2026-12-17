@@ -61,6 +61,7 @@ import {
 } from '@/lib/server/themed-pack-purchase';
 import { getOrCreateWikiCards, type ResolvedWikiCard } from '@/lib/server/wiki-card-resolver';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
+import { discoveryTitleSets, flagDiscoveries } from '@/lib/server/pull-discoveries';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -251,12 +252,13 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
     const ordered = finalizePackLineup(drawn, tiers, random);
 
     timer.mark('draw');
-    const result = await commitThemedPurchase(userId, theme, seed, ordered.cards, ordered.variants);
+    const dealtCards = await flagDiscoveries(userId, ordered.cards);
+    const result = await commitThemedPurchase(userId, theme, seed, dealtCards, ordered.variants);
     if (result.kind === 'insufficient') {
       return fail('You do not have enough WikiCoins for that pack.', 402, { required: theme.cost });
     }
 
-    const slots = ordered.cards.map((card, index) =>
+    const slots = dealtCards.map((card, index) =>
       themedSlot(
         card,
         index,
@@ -337,6 +339,20 @@ async function streamThemedOpening(
   );
   const articles = [...ordered.cards];
   const variants = ordered.variants;
+  // "New" / "World first" markers, keyed by article title because the cards
+  // are shown before their rows exist. A failed lookup shows no markers.
+  let discovery = await discoveryTitleSets(
+    userId,
+    articles.map((article) => article.wikiTitle),
+  );
+  const markDiscovery = (card: ThemedPackCard): ThemedPackCard => {
+    if (!discovery.ok || discovery.owned.has(card.wikiTitle)) return card;
+    return {
+      ...card,
+      newToCollection: true,
+      ...(discovery.pulled.has(card.wikiTitle) ? {} : { worldFirst: true }),
+    };
+  };
 
   return ndjsonResponse(
     async (emit) => {
@@ -374,7 +390,7 @@ async function streamThemedOpening(
           {
             onResult: (position, result) => {
               if (result.kind !== 'ok') return;
-              cards[round[position]!] = toThemedCard(result.card);
+              cards[round[position]!] = markDiscovery(toThemedCard(result.card));
               flush();
             },
             onArtwork: (position, imageUrl) => {
@@ -399,6 +415,15 @@ async function streamThemedOpening(
         pending.forEach((slot, n) => {
           articles[slot] = replacements[n]!;
         });
+        const more = await discoveryTitleSets(
+          userId,
+          replacements.map((article) => article.wikiTitle),
+        );
+        discovery = {
+          ok: discovery.ok && more.ok,
+          owned: new Set([...discovery.owned, ...more.owned]),
+          pulled: new Set([...discovery.pulled, ...more.pulled]),
+        };
       }
 
       const dealt = cards as ThemedPackCard[];

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { FriendsFeed } from '@/components/friends-feed';
 import { FriendsView } from '@/components/friends-view';
 
 export const metadata: Metadata = {
@@ -19,6 +20,8 @@ export default function FriendsPage() {
       </header>
 
       <FriendsView />
+
+      <FriendsFeed />
     </div>
   );
 }
