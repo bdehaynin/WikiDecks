@@ -57,7 +57,7 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
 import { SalesTermsConsentHost } from './sales-terms-consent-host';
-import { SeasonalDecorations } from './seasonal-decorations';
+import { SeasonalDecorations, SeasonalGarland } from './seasonal-decorations';
 
 /**
  * Sidebar destinations, grouped so the list reads as a few short sections
@@ -143,13 +143,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <SeasonalDecorations />
+      <SeasonalDecorations layout="shell" />
 
       {/* Desktop sidebar: a floating glass panel, inset from the viewport
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
       <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl xl:flex">
-        {desktopLayout ? <SidebarBody onNavigate={() => undefined} /> : null}
+        {desktopLayout ? (
+          <>
+            <SeasonalGarland className="inset-x-4 -top-2" />
+            <SidebarBody onNavigate={() => undefined} />
+          </>
+        ) : null}
       </aside>
 
       {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
@@ -161,6 +166,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <SearchButton />
           <TopCoins />
         </div>
+        {!desktopLayout ? <SeasonalGarland className="inset-x-0 top-[calc(100%-6px)]" /> : null}
       </div>
 
       {/* Compact mobile More menu, positioned above its bottom-right tab. */}
@@ -193,7 +199,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <main className="pb-16 pt-4 lg:pt-2">{children}</main>
 
-          <footer className="border-t border-[var(--border)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-8 xl:pb-8">
+          <footer className="app-footer border-t border-[var(--border)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-8 xl:pb-8">
             <p className="text-xs text-[var(--muted)]">
               Card data derived from{' '}
               <a

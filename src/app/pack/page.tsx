@@ -8,6 +8,7 @@ import {
 import { TIER_LIMITS } from '@/lib/pro';
 import { CORE_THEMED_PACKS, CORE_THEMED_PACKS_ON_SALE } from '@/lib/packs/themed';
 import { rotatingPacksOnSale } from '@/lib/packs/rotation';
+import { getMonthlyEditions } from '@/lib/packs/monthly';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
 import { PackShowcase } from '@/components/pack-carousel';
@@ -114,6 +115,7 @@ export default async function PackPage() {
         <div className="relative flex flex-1 flex-col px-4 pb-3 pt-2 sm:px-6 sm:pb-4 sm:pt-3">
           <PackShowcase
             themes={CORE_THEMED_PACKS_ON_SALE ? CORE_THEMED_PACKS : rotatingPacksOnSale()}
+            monthlyEditions={getMonthlyEditions()}
           />
         </div>
       </div>

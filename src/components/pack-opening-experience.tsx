@@ -529,8 +529,11 @@ export function PackOpeningExperience({
 const REVEAL_CARD_BASE_PX = 208;
 /** Never shrink the revealed card below this, even on a very short screen. */
 const REVEAL_CARD_MIN_PX = 176;
-/** Past this the card stops growing: big enough to read across a desk. */
-const REVEAL_CARD_MAX_PX = 360;
+/**
+ * Past this the card stops growing: about 15% bigger than the competitor reveal
+ * the owner compared against (~260px wide on a 1509px-wide desktop).
+ */
+const REVEAL_CARD_MAX_PX = 300;
 /** Breathing room kept under the arrows, above any fixed bottom bar. */
 const REVEAL_BOTTOM_GAP_PX = 20;
 
