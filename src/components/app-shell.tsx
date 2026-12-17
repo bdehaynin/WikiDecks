@@ -57,6 +57,7 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
 import { SalesTermsConsentHost } from './sales-terms-consent-host';
+import { SeasonalDecorations } from './seasonal-decorations';
 
 const NAV_ITEMS = [
   { href: '/pack', label: 'Booster Packs', icon: PackageOpen },
@@ -127,11 +128,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   // here (`/` redirects to `/pack`), so the chromeless frame only
   // ever wraps signed-out content.
   if (['/', '/login', '/register'].includes(pathname) && status !== 'authenticated') {
-    return <div className="min-h-screen">{children}</div>;
+    return (
+      <div className="min-h-screen">
+        {children}
+        <SeasonalDecorations />
+      </div>
+    );
   }
 
   return (
     <div className="min-h-screen">
+      <SeasonalDecorations />
+
       {/* Desktop sidebar: a floating glass panel, inset from the viewport
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
