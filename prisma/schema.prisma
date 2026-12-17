@@ -228,6 +228,7 @@ model User {
   webPushSubscriptions WebPushSubscription[]
   playerActivities     PlayerActivity[]
   weeklyResults        PlayerWeeklyResult[]
+  contestResults       ContestResult[]
   authTokens           AuthToken[]
 
   @@index([createdAt])
@@ -1630,6 +1631,42 @@ model PlayerWeeklyResult {
   @@unique([userId, weekKey])
   @@index([weekKey, rank])
   @@map("player_weekly_results")
+}
+
+/// One weekly themed contest (`weekKey` = Monday date). The theme comes from
+/// the date (`lib/contests.ts`); the row keeps the trending titles gathered
+/// day by day for a trends week, and marks the week as paid out.
+model WeeklyContest {
+  weekKey        String    @id
+  theme          String
+  /// Trends weeks only: Wikipedia titles that trended on any day so far.
+  trendingTitles String[]  @default([])
+  /// UTC days (YYYY-MM-DD) whose trending list is already in `trendingTitles`.
+  trendingDays   String[]  @default([])
+  settledAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@map("weekly_contests")
+}
+
+/// A player's settled result in one weekly contest, written in the same
+/// transaction that pays the coins and grants the prize cards.
+model ContestResult {
+  id           String   @id @default(cuid())
+  userId       String
+  weekKey      String
+  theme        String
+  rank         Int
+  score        Int
+  coins        Int
+  /// Card ids granted as the prize pack (empty for coins only).
+  prizeCardIds String[] @default([])
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekKey])
+  @@index([weekKey, rank])
+  @@map("contest_results")
 }
 
 model GuildInvitation {
