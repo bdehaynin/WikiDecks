@@ -22,7 +22,6 @@ import {
   cancelBattleRoom,
   errorMessage,
   getBattleRoom,
-  getCollection,
   inviteToBattleRoom,
   launchBattleRoom,
   listBattleRooms,
@@ -31,6 +30,7 @@ import {
   type CollectionCard,
   type RoomView,
 } from '@/lib/api-client';
+import { getWholeCollection } from '@/lib/whole-collection';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
@@ -104,9 +104,9 @@ function useUnlockedCards() {
   const [cards, setCards] = useState<CollectionCard[]>([]);
   useEffect(() => {
     let cancelled = false;
-    void getCollection({ limit: 200 })
-      .then((payload) => {
-        if (!cancelled) setCards(payload.cards.filter((card) => !card.inAuction));
+    void getWholeCollection()
+      .then((all) => {
+        if (!cancelled) setCards(all.filter((card) => !card.inAuction));
       })
       .catch(() => {});
     return () => {

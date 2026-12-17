@@ -7,11 +7,11 @@ import {
   ApiError,
   createAuction,
   errorMessage,
-  getCollection,
   getAverageSalePrice,
   listAuctions,
   type CollectionCard,
 } from '@/lib/api-client';
+import { getWholeCollection } from '@/lib/whole-collection';
 import type { DisplayCard } from '@/lib/card-types';
 import { copyTags } from '@/lib/collection-groups';
 import { formatWikicoins } from '@/lib/format';
@@ -87,19 +87,17 @@ export function AuctionListingModal({
 
   useEffect(() => {
     let cancelled = false;
-    const collection = initialCard?.userCardId
-      ? Promise.resolve({
-          cards: [
-            { ...initialCard, userCardId: initialCard.userCardId, tags: [], inAuction: false },
-          ] as CollectionCard[],
-        })
-      : getCollection({ limit: 200, ...(initialCard ? { q: initialCard.wikiTitle } : {}) });
+    const collection: Promise<CollectionCard[]> = initialCard?.userCardId
+      ? Promise.resolve([
+          { ...initialCard, userCardId: initialCard.userCardId, tags: [], inAuction: false },
+        ] as CollectionCard[])
+      : getWholeCollection(initialCard ? { q: initialCard.wikiTitle } : {});
     void collection
-      .then((result) => {
+      .then((owned) => {
         if (!cancelled) {
           const eligibleCards = initialCard
-            ? result.cards.filter((card) => card.id === initialCard.id)
-            : result.cards;
+            ? owned.filter((card) => card.id === initialCard.id)
+            : owned;
           setCards(eligibleCards);
           const first = eligibleCards.find(
             (card) => !card.inAuction && !card.isFavorite && !listedCopyIds.has(card.userCardId),
