@@ -15,6 +15,7 @@ import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 import { applyBattleRating } from '@/lib/server/battle-ladder';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { trendingTitleKeys } from '@/lib/server/trending';
+import { linkedTitles } from '@/lib/server/linked-cards';
 import type * as TriviaModule from '@/lib/server/trivia';
 import type { BattleQuizQuestion } from '@/lib/battles';
 
@@ -34,6 +35,7 @@ const mockTrivia = (entries: Record<string, BattleQuizQuestion[]>) =>
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/trending', () => ({ trendingTitleKeys: vi.fn(async () => new Set()) }));
+vi.mock('@/lib/server/linked-cards', () => ({ linkedTitles: vi.fn(async () => new Set()) }));
 vi.mock('@/lib/server/guild-activity', () => ({ recordGuildActivity: vi.fn() }));
 vi.mock('@/lib/server/trivia-on-demand', () => ({ requestTriviaFor: vi.fn() }));
 vi.mock('@/lib/server/battle-ladder', () => ({
@@ -56,6 +58,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     $transaction: vi.fn(),
     wikiParty: { findUnique: vi.fn() },
+    userCard: { findMany: vi.fn(async () => []) },
     user: {
       findMany: vi.fn(async () => []),
       findUnique: vi.fn(async () => ({ blockedWords: [] })),
@@ -289,6 +292,28 @@ describe('battle persistence and permissions', () => {
     await battleAction('match', 'b', { action: 'submit_deck', cardIds: ['b1', 'b2', 'b3'] });
     const deckB = battle.state.players.find((p) => p.id === 'b')!.deck;
     expect(deckB.some((c) => c.trending)).toBe(false);
+  });
+  it('gives +10% attack to deck cards linked on Wikipedia, and still locks when the check fails', async () => {
+    vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce([
+      { card: { wikiTitle: 'Earth' } },
+    ] as never);
+    vi.mocked(linkedTitles).mockResolvedValueOnce(new Set(['Earth']));
+    battle.status = 'deck_selection';
+    await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    expect(vi.mocked(prisma.userCard.findMany).mock.calls[0]![0]).toMatchObject({
+      where: { id: { in: ['a1', 'a2', 'a3'] }, userId: 'a' },
+    });
+    const deckA = battle.state.players.find((p) => p.id === 'a')!.deck;
+    expect(deckA.every((c) => c.linked === true)).toBe(true);
+    vi.mocked(linkedTitles).mockRejectedValueOnce(new Error('Wikipedia is down'));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const view = await battleAction('match', 'b', {
+      action: 'submit_deck',
+      cardIds: ['b1', 'b2', 'b3'],
+    });
+    error.mockRestore();
+    expect(view.status).toBe('active');
+    expect(battle.state.players.find((p) => p.id === 'b')!.deck.some((c) => c.linked)).toBe(false);
   });
   it('asks cached trivia first and fills the rest from the article', async () => {
     mockTrivia({ a1: [cachedQuestion('1')], b2: [cachedQuestion('3'), cachedQuestion('4')] });

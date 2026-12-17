@@ -1,6 +1,7 @@
 import { evaluateTacticalEnd, tacticalDamage, type BattleQuizQuestion } from '@/lib/battles';
 import type { RarityTier } from '@/lib/scoring';
 import type { BattleRatingResult } from './battle-rating';
+import { battleAttack } from './linked-cards';
 import { trendingBonus } from './trending';
 
 export const PARTY_MIN = 3;
@@ -44,6 +45,8 @@ export interface BattleCard {
   snippet: string;
   /** The article was among Wikipedia's most read when the deck locked. */
   trending?: boolean;
+  /** Linked on Wikipedia to another card in the same deck: +10% attack. */
+  linked?: boolean;
 }
 
 export interface Fighter {
@@ -502,7 +505,7 @@ export function resolveDefense(state: BattleState): boolean {
       ...(question.explanation ? { explanation: question.explanation } : {}),
     };
   });
-  const damage = tacticalDamage(card.atk, quiz.length - correct, quiz.length);
+  const damage = tacticalDamage(battleAttack(card), quiz.length - correct, quiz.length);
   const hpBefore = defender.hp;
   defender.hp = Math.max(0, defender.hp - damage);
   attacker.used.push(card.copyId);

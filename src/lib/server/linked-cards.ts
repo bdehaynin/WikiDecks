@@ -107,4 +107,61 @@ export async function linkedCards(cardId: string, viewerId: string | null) {
   };
 }
 
+const deckLinksSchema = z.object({
+  query: z
+    .object({
+      pages: z
+        .array(
+          z
+            .object({
+              title: z.string(),
+              links: z.array(z.object({ title: z.string() })).optional(),
+            })
+            .passthrough(),
+        )
+        .optional(),
+    })
+    .optional(),
+});
+
+/**
+ * Which of these articles link to, or are linked from, another article in the
+ * same short list (a battle deck). One request: each page's links are read
+ * only toward the other titles. Titles come back with spaces.
+ */
+export async function linkedTitles(titles: string[]): Promise<Set<string>> {
+  const keys = [...new Set(titles.map((t) => t.replace(/_/g, ' ').trim()).filter(Boolean))];
+  const linked = new Set<string>();
+  if (keys.length < 2) return linked;
+  const data = await fetchMediaWikiJson(
+    {
+      prop: 'links',
+      titles: keys.join('|'),
+      pltitles: keys.join('|'),
+      plnamespace: '0',
+      pllimit: 'max',
+    },
+    deckLinksSchema,
+  );
+  for (const page of data.query?.pages ?? []) {
+    for (const link of page.links ?? []) {
+      if (link.title !== page.title && keys.includes(link.title) && keys.includes(page.title)) {
+        linked.add(page.title);
+        linked.add(link.title);
+      }
+    }
+  }
+  return linked;
+}
+
+/** Catalogue card ids (at most three) linked to another card in the list. */
+export async function linkedDeckCardIds(cardIds: string[]): Promise<string[]> {
+  const cards = await prisma.card.findMany({
+    where: { id: { in: cardIds } },
+    select: { id: true, wikiTitle: true },
+  });
+  const linked = await linkedTitles(cards.map((c) => c.wikiTitle));
+  return cards.filter((c) => linked.has(c.wikiTitle.replace(/_/g, ' '))).map((c) => c.id);
+}
+
 export type LinkedCards = NonNullable<Awaited<ReturnType<typeof linkedCards>>>;

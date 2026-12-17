@@ -65,3 +65,11 @@ export function directionLabel(direction: LinkDirection): string {
   if (direction === 'out') return 'Mentioned in this article';
   return 'Mentions this article';
 }
+
+/** Extra attack for a battle card linked to another card in the same deck. */
+export const LINKED_ATTACK_BONUS = 0.1;
+
+/** A card's attack in battle: +10% when it is linked to another deck card. */
+export function battleAttack(card: { atk: number; linked?: boolean }): number {
+  return card.linked ? Math.round(card.atk * (1 + LINKED_ATTACK_BONUS)) : card.atk;
+}

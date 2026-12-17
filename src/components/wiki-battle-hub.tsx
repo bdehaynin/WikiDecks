@@ -246,7 +246,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               </li>
               <li>
                 Damage = ATK × wrong answers ÷ questions, rounded. A perfect defense blocks all
-                damage.
+                damage. A card linked on Wikipedia to another card in the same deck (one article
+                links to the other) attacks with +10% ATK.
               </li>
               <li>
                 A knockout wins immediately. After six attacks, compare remaining HP percentage,

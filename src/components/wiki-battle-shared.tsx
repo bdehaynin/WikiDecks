@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Flame, Loader2 } from 'lucide-react';
+import { Flame, Link2, Loader2 } from 'lucide-react';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { cn } from '@/lib/cn';
 import { useToast } from '@/components/toast-provider';
@@ -11,6 +11,7 @@ import type { BattleCard } from '@/lib/wiki-battle';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { RARITY_LABELS } from '@/lib/scoring';
+import { battleAttack } from '@/lib/linked-cards';
 import { formatCount } from '@/lib/format';
 
 export function useBattleResource<T>(
@@ -119,11 +120,22 @@ export function BattleCardFace({
           <span className="truncate">{card.title}</span>
           {card.trending ? <TrendingFlame /> : null}
         </p>
-        <p className="text-[10px] uppercase tracking-widest text-ink-muted">
-          {RARITY_LABELS[card.rarity] ?? card.rarity}
+        <p className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-ink-muted">
+          <span>{RARITY_LABELS[card.rarity] ?? card.rarity}</span>
+          {card.linked ? (
+            <span
+              className="inline-flex items-center gap-0.5 normal-case tracking-normal text-violet-700 dark:text-violet-300"
+              title="Linked on Wikipedia to another card in this deck: +10% attack"
+            >
+              <Link2 className="h-3 w-3" aria-hidden />
+              Linked +10%
+            </span>
+          ) : null}
         </p>
         <div className="flex justify-between font-mono text-xs">
-          <span className="text-red-700 dark:text-red-300">{card.atk.toLocaleString()} ATK</span>
+          <span className="text-red-700 dark:text-red-300">
+            {battleAttack(card).toLocaleString()} ATK
+          </span>
           <span className="text-blue-700 dark:text-blue-300">{card.def.toLocaleString()} DEF</span>
         </div>
       </div>
