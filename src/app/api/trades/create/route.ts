@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { createTrade } from '@/lib/server/trades';
+import { botRespondToTrade } from '@/lib/server/bots';
 import { parseTradeProposal } from '@/lib/trades';
 
 export const runtime = 'nodejs';
@@ -90,8 +91,17 @@ export async function POST(request: Request) {
         return fail('You cannot cover the WikiCoin stake on your side.', 409, {
           code: 'INSUFFICIENT_FUNDS',
         });
-      case 'ok':
-        return NextResponse.json({ trade: result.trade }, { status: 201 });
+      case 'ok': {
+        // A player run by the game answers the offer right away.
+        const botAnswer = await botRespondToTrade(result.trade.id).catch((error: unknown) => {
+          console.warn('[trades/create] bot answer failed', error);
+          return null;
+        });
+        return NextResponse.json(
+          { trade: botAnswer ? { ...result.trade, status: botAnswer } : result.trade },
+          { status: 201 },
+        );
+      }
     }
   } catch (error) {
     console.error('[trades/create] failed:', error);

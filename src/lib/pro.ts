@@ -47,8 +47,6 @@ export interface TierLimits {
   dailyGroupBattles: number;
   /** Maximum ACTIVE auction listings at once. */
   maxActiveAuctions: number;
-  /** Whether detailed market history is visible. */
-  marketDetail: boolean;
 }
 
 export const TIER_LIMITS: Record<SubscriptionTier, TierLimits> = {
@@ -58,7 +56,6 @@ export const TIER_LIMITS: Record<SubscriptionTier, TierLimits> = {
     dailyDuels: 3,
     dailyGroupBattles: 3,
     maxActiveAuctions: 5,
-    marketDetail: false,
   },
   PRO: {
     freePackCooldownMs: 3 * 60 * 1000,
@@ -66,7 +63,6 @@ export const TIER_LIMITS: Record<SubscriptionTier, TierLimits> = {
     dailyDuels: 20,
     dailyGroupBattles: 10,
     maxActiveAuctions: 10,
-    marketDetail: true,
   },
 };
 

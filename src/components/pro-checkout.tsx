@@ -174,7 +174,6 @@ export function ProCheckout() {
             <li>One 15-card PRO pack every 24 hours</li>
             <li>Send 20 battle challenges a day (vs 3); accepting is unlimited</li>
             <li>10 active auction listings (vs 5)</li>
-            <li>Full market price history and charts</li>
           </ul>
           {isPro ? (
             <button

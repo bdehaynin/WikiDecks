@@ -28,6 +28,8 @@
  *   - cosmetic grant: `UserCosmetic` unique pair absorbs the redelivery.
  *   - PRO gift: `ProGift.stripeSessionId` is unique, same pattern.
  *   - subscription updates: setting the same tier/expiry twice is harmless.
+ *   - contract copy email: one `PurchaseReceipt` row per session, sent once;
+ *     a failed send answers 500 so the retry sends it.
  *   - refunds / disputes: cumulative reversal counters, read under a row
  *     lock (see `lib/server/payment-reversals.ts`).
  *
@@ -47,6 +49,8 @@ import {
   reverseCheckoutSession,
   type ReversalReason,
 } from '@/lib/server/payment-reversals';
+import { sendPurchaseReceipt } from '@/lib/server/purchase-receipts';
+import type { PurchaseKind } from '@/lib/contract-email';
 import { PACK_RECHARGE_PACKS } from '@/lib/stripe';
 import { mergeSubscriptionWithGift } from '@/lib/pro-gifts';
 import { grantProGift } from '@/lib/server/pro-gifts';
@@ -89,12 +93,15 @@ function periodEnd(subscription: Stripe.Subscription): Date | null {
   return ends.length ? new Date(Math.min(...ends) * 1000) : null;
 }
 
-async function handleSessionCompleted(session: Stripe.Checkout.Session) {
+/** What a completed session granted (now or on an earlier delivery), or null. */
+type Granted = { userId: string; kind: PurchaseKind } | null;
+
+async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise<Granted> {
   // Delayed payment methods send `checkout.session.completed` before funds
   // settle. Wait for `checkout.session.async_payment_succeeded` before granting
   // an entitlement; subscriptions with no immediate charge remain eligible.
   if (session.payment_status !== 'paid' && session.payment_status !== 'no_payment_required') {
-    return;
+    return null;
   }
 
   const metadata = session.metadata ?? {};
@@ -109,14 +116,14 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
       kind !== 'pro_gift')
   ) {
     console.warn('[stripe/webhook] session without usable metadata:', session.id);
-    return;
+    return null;
   }
 
   if (kind === 'coins') {
     const coins = Number.parseInt(metadata.coins ?? '', 10);
     if (!Number.isInteger(coins) || coins <= 0) {
       console.warn('[stripe/webhook] coin session with bad amount:', session.id);
-      return;
+      return null;
     }
 
     // One transaction: the unique insert wins exactly once, so a redelivery
@@ -139,11 +146,11 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        return; // Redelivery of an already-credited purchase.
+        return { userId, kind }; // Redelivery of an already-credited purchase.
       }
       throw error;
     }
-    return;
+    return { userId, kind };
   }
 
   if (kind === 'packs') {
@@ -174,11 +181,11 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        return; // Redelivery of an already-credited recharge.
+        return { userId, kind }; // Redelivery of an already-credited recharge.
       }
       throw error;
     }
-    return;
+    return { userId, kind };
   }
 
   // kind === 'cosmetic': grant ownership, idempotent on the unique pair.
@@ -186,24 +193,27 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
     const cosmeticId = typeof metadata.cosmeticId === 'string' ? metadata.cosmeticId : '';
     if (!cosmeticId) {
       console.warn('[stripe/webhook] cosmetic session without cosmeticId:', session.id);
-      return;
+      return null;
     }
     try {
       await prisma.userCosmetic.create({ data: { userId, cosmeticId } });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        return; // Redelivery of an already-granted cosmetic.
+        return { userId, kind }; // Redelivery of an already-granted cosmetic.
       }
       throw error;
     }
-    return;
+    return { userId, kind };
   }
 
   if (kind === 'pro_gift') {
     const outcome = await grantProGift(session);
-    if (outcome === 'invalid')
+    if (outcome === 'invalid') {
       console.warn('[stripe/webhook] gift session with bad metadata:', session.id);
-    return;
+      return null;
+    }
+    // Granted now or on an earlier delivery: the buyer gets the contract copy.
+    return { userId, kind };
   }
 
   // kind === 'pro': activate from the subscription Stripe just created.
@@ -212,10 +222,32 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session) {
     typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
   if (!subscriptionId) {
     console.warn('[stripe/webhook] pro session without subscription:', session.id);
-    return;
+    return null;
   }
   const subscription = await stripe.subscriptions.retrieve(subscriptionId);
   await handleSubscriptionUpdated(subscription);
+  return { userId, kind };
+}
+
+/**
+ * Email the copy of the contract the Terms of Sale promise. Runs after the
+ * grant, on every delivery, and sends once per session; a failed send throws
+ * so Stripe retries (see `lib/server/purchase-receipts.ts`).
+ */
+async function completeSession(
+  session: Stripe.Checkout.Session,
+  event: Stripe.Event,
+  requestUrl: string,
+) {
+  const granted = await handleSessionCompleted(session);
+  if (!granted) return;
+  await sendPurchaseReceipt({
+    session,
+    userId: granted.userId,
+    kind: granted.kind,
+    paidAt: new Date(event.created * 1000),
+    requestUrl,
+  });
 }
 
 function isLiveSubscription(subscription: Stripe.Subscription): boolean {
@@ -380,10 +412,10 @@ export async function POST(request: Request) {
   try {
     switch (event.type) {
       case 'checkout.session.completed':
-        await handleSessionCompleted(event.data.object as Stripe.Checkout.Session);
+        await completeSession(event.data.object as Stripe.Checkout.Session, event, request.url);
         break;
       case 'checkout.session.async_payment_succeeded':
-        await handleSessionCompleted(event.data.object as Stripe.Checkout.Session);
+        await completeSession(event.data.object as Stripe.Checkout.Session, event, request.url);
         break;
       case 'customer.subscription.created':
       case 'customer.subscription.updated':

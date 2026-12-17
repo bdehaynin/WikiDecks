@@ -75,6 +75,8 @@ vi.mock('@/lib/audio', () => ({
   playCardFlip: vi.fn().mockResolvedValue(true),
   playLegendaryReveal: vi.fn().mockResolvedValue(true),
   preloadPackSounds: vi.fn(),
+  packRipSoundsReady: vi.fn().mockReturnValue(true),
+  whenPackRipSoundsReady: vi.fn().mockResolvedValue(undefined),
   startBackgroundMusic: vi.fn().mockReturnValue(true),
   stopBackgroundMusic: vi.fn(),
 }));

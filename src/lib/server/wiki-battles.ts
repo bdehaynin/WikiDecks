@@ -56,14 +56,19 @@ const terminalParty = ['finished', 'cancelled'];
 
 async function currentNames(
   tx: Pick<Tx, 'user'>,
-  players: Array<{ id: string; username: string }>,
+  players: Array<{ id: string; username: string; isBot?: boolean }>,
 ) {
   const names = await tx.user.findMany({
     where: { id: { in: players.map((p) => p.id) } },
-    select: { id: true, username: true },
+    select: { id: true, username: true, isBot: true },
   });
-  const byId = new Map(names.map((p) => [p.id, p.username]));
-  for (const player of players) player.username = byId.get(player.id) ?? player.username;
+  const byId = new Map(names.map((p) => [p.id, p]));
+  for (const player of players) {
+    const row = byId.get(player.id);
+    player.username = row?.username ?? player.username;
+    // Players run by the game are told apart by this flag, not by their name.
+    player.isBot = row?.isBot === true;
+  }
 }
 
 async function applyContentPreferences(

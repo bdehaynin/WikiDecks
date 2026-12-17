@@ -170,7 +170,7 @@ function ChallengeForm({ onChallenged }: { onChallenged: (duelId: string) => voi
                   className={cn(
                     'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ring-1 ring-inset transition-colors',
                     active
-                      ? 'bg-red-500/15 text-white ring-red-500/60'
+                      ? 'bg-red-500/15 text-red-900 ring-red-500/60 dark:text-white'
                       : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
                   )}
                 >
@@ -398,7 +398,7 @@ function DeckPicker({
               className={cn(
                 'flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs ring-1 ring-inset transition-colors',
                 active
-                  ? 'bg-red-500/15 text-white ring-red-500/60'
+                  ? 'bg-red-500/15 text-red-900 ring-red-500/60 dark:text-white'
                   : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
               )}
             >
@@ -621,7 +621,7 @@ function DuelBoard({
                       className={cn(
                         'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-inset transition-colors',
                         answers[index] === optionIndex
-                          ? 'bg-blue-500/15 text-white ring-blue-500/60'
+                          ? 'bg-blue-500/15 text-blue-900 ring-blue-500/60 dark:text-white'
                           : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
                       )}
                     >

@@ -21,8 +21,8 @@
  * ## Data
  *
  * Signed-in wishlist membership and notifications are persisted server-side.
- * Local storage provides an offline cache. Market history is PRO-gated through the
- * existing `/api/market/history` endpoint. Dusting and selling go through
+ * Local storage provides an offline cache. Market history (free for every
+ * player) comes from the `/api/market/history` endpoint. Dusting and selling go through
  * their routes; `onChanged` lets the parent refresh afterwards.
  */
 
@@ -33,8 +33,6 @@ import { useSession } from 'next-auth/react';
 import {
   Bell,
   BellOff,
-  ChartColumn,
-  Crown,
   Gavel,
   Star,
   ArrowRight,
@@ -86,7 +84,7 @@ import { cardSummary } from '@/lib/card-summary';
 import { useTagColors } from '../tag-color-provider';
 import { tagColor, tagColorStyle } from '@/lib/tag-colors';
 import { formatNumber } from '@/lib/format';
-import { PriceHistoryChart } from '@/components/cards/price-history-chart';
+import { MarketInsights } from '@/components/cards/market-insights';
 import { cn } from '@/lib/cn';
 import { buildCardShareUrl, isShareableCardId, shareLink } from '@/lib/share';
 import { TIER_LIMITS } from '@/lib/pro';
@@ -97,6 +95,7 @@ import { CardTilt } from './card-tilt';
 import { CardFavoriteButton } from './card-favorite-button';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
+import { LinkedCardsSection } from './linked-cards';
 
 export interface CardDetailsOwner {
   lockReason?: string | null;
@@ -328,10 +327,10 @@ export function CardDetailsModal({
     };
   }, [onClose]);
 
-  // PRO market data loads lazily on first tab open. Keep the result keyed to
+  // Market data loads lazily on first tab open. Keep the result keyed to
   // the card so a reused modal never shows a previous card's prices.
   useEffect(() => {
-    if (tab !== 'market' || !isPro) return;
+    if (tab !== 'market') return;
     const latestHistory = historyStateRef.current;
     const current = latestHistory?.cardId === card.id ? latestHistory : null;
     if (current?.status === 'loaded' || current?.status === 'error') return;
@@ -353,7 +352,7 @@ export function CardDetailsModal({
     return () => {
       cancelled = true;
     };
-  }, [tab, isPro, card.id, historyRetry]);
+  }, [tab, card.id, historyRetry]);
 
   function persist(next: WishlistEntry[]) {
     setWishlist(next);
@@ -592,15 +591,7 @@ export function CardDetailsModal({
                   <PanelTab
                     active={tab === 'market'}
                     onClick={() => setTab('market')}
-                    label={
-                      <>
-                        Market{' '}
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-amber-600 ring-1 ring-inset ring-amber-500/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30">
-                          <Crown className="h-2.5 w-2.5" aria-hidden />
-                          Pro
-                        </span>
-                      </>
-                    }
+                    label="Market"
                   />
                 </div>
               </div>
@@ -882,11 +873,11 @@ export function CardDetailsModal({
                       </button>
                     ) : null}
                   </div>
+                  <LinkedCardsSection cardId={card.id} />
                 </>
               ) : (
                 <MarketPanel
                   displayTitle={card.displayTitle}
-                  isPro={isPro}
                   history={historyState?.cardId === card.id ? (historyState.history ?? null) : null}
                   loading={
                     !historyState ||
@@ -1154,37 +1145,17 @@ function StatTile({
 
 function MarketPanel({
   displayTitle,
-  isPro,
   history,
   loading,
   error,
   onRetry,
 }: {
   displayTitle: string;
-  isPro: boolean;
   history: PriceHistory | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
 }) {
-  if (!isPro) {
-    return (
-      <div className="space-y-2 rounded-xl bg-surface-sunken p-4 text-center ring-1 ring-surface-border">
-        <p className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-body">
-          <ChartColumn className="h-4 w-4 text-blue-400" aria-hidden />
-          Sale price history
-        </p>
-        <p className="text-xs text-ink-muted">
-          View completed sale prices, averages, and trends with WikiDecks PRO.
-        </p>
-        <Link href="/pro" className="btn-primary mt-1 inline-flex">
-          <Crown className="h-4 w-4" aria-hidden />
-          Upgrade to PRO
-        </Link>
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div className="rounded-xl bg-surface-sunken p-4 text-center ring-1 ring-surface-border">
@@ -1215,45 +1186,5 @@ function MarketPanel({
     );
   }
 
-  const max = Math.max(...history.points.map((point) => point.price));
-  return (
-    <div>
-      <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
-        <ChartColumn className="h-3.5 w-3.5" aria-hidden />
-        30-day history · {formatNumber(history.stats.count)} sales · avg{' '}
-        {formatWikicoins(history.stats.avgSold)}
-      </h3>
-      <p className="mb-2 text-[11px] text-ink-muted">
-        Range {formatWikicoins(history.stats.minSold)}–{formatWikicoins(history.stats.maxSold)}
-      </p>
-      <div className="rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
-        <PriceHistoryChart
-          points={history.points}
-          average={history.stats.avgSold}
-          windowDays={history.windowDays}
-        />
-      </div>
-      <details className="mt-2">
-        <summary className="cursor-pointer text-[11px] text-ink-muted">
-          All {formatNumber(history.points.length)} sales
-        </summary>
-        <ul className="mt-2 space-y-1.5">
-          {history.points.map((point) => (
-            <li key={`${point.soldAt}-${point.price}`} className="flex items-center gap-2 text-xs">
-              <span className="w-16 shrink-0 font-mono tabular-nums text-amber-700 dark:text-amber-300">
-                {formatNumber(point.price)}
-              </span>
-              <span
-                className="h-2.5 rounded bg-blue-500/60"
-                style={{ width: `${Math.max(4, Math.round((point.price / max) * 100))}%` }}
-              />
-              <span className="shrink-0 text-ink-muted">
-                {new Date(point.soldAt).toLocaleDateString()}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </details>
-    </div>
-  );
+  return <MarketInsights history={history} />;
 }

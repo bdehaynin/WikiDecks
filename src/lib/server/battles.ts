@@ -48,7 +48,12 @@ import {
 } from '../battles';
 import { validateDeck } from '../duels';
 import { consumeDuelAllowance } from './duels';
-import { hasBattleLockedCopy, isTacticalDuelIdle, lockUserCardRows } from './battle-copy-lock';
+import {
+  hasBattleLockedCopy,
+  isRoomIdle,
+  isTacticalDuelIdle,
+  lockUserCardRows,
+} from './battle-copy-lock';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from './trivia';
 import { requestTriviaFor } from './trivia-on-demand';
 import {
@@ -1754,6 +1759,29 @@ export async function answerRound(
   });
 }
 
+/**
+ * End a group room whose round has sat open past the idle window: players
+ * who never answered simply score nothing for it, and the room pays out by
+ * the scores it has. Returns true when this call ended it.
+ */
+export async function finishIdleRoom(roomId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "battle_rooms" WHERE "id" = ${roomId} FOR UPDATE`;
+    const room = await tx.battleRoom.findUnique({
+      where: { id: roomId },
+      select: { status: true, updatedAt: true },
+    });
+    if (!room || room.status !== ROOM_STATUS.ACTIVE) return false;
+    if (!isRoomIdle(room.updatedAt)) return false;
+    await tx.battleRoom.update({
+      where: { id: roomId },
+      data: { status: ROOM_STATUS.COMPLETED, currentQuiz: Prisma.DbNull },
+    });
+    await payoutRoom(tx, roomId);
+    return true;
+  });
+}
+
 /** Placement purses at completion: leaderboard order, ties share placement. */
 async function payoutRoom(tx: Prisma.TransactionClient, roomId: string): Promise<void> {
   const members = await tx.roomMember.findMany({
@@ -1849,6 +1877,7 @@ export async function getRoom(
       roundIndex: true,
       currentQuiz: true,
       cardSnapshots: true,
+      updatedAt: true,
       members: {
         select: {
           userId: true,
@@ -1862,6 +1891,9 @@ export async function getRoom(
     },
   });
   if (!room) return { error: 'not_found' };
+  if (room.status === ROOM_STATUS.ACTIVE && isRoomIdle(room.updatedAt)) {
+    if (await finishIdleRoom(roomId)) return getRoom(roomId, viewerId);
+  }
 
   const snapshots = parseBattleCardSnapshots(room.cardSnapshots);
   const missingSnapshotIds = room.members

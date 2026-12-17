@@ -8,6 +8,8 @@ export interface WeeklyGuildEntry {
   guildId: string;
   name: string;
   battles: number;
+  /** Points from battles: 500 per 1v1 win, other amounts for group rooms. */
+  battlePoints: number;
   auctions: number;
   influence: number;
   gifts: number;
@@ -38,6 +40,7 @@ export async function weeklyGuildBoard(tx: Prisma.TransactionClient = prisma, no
   const entries = await tx.$queryRaw<WeeklyGuildEntry[]>(Prisma.sql`
     SELECT g.id AS "guildId", g.name,
       COUNT(*) FILTER (WHERE a.kind = 'BATTLE')::int AS battles,
+      COALESCE(SUM(a.points) FILTER (WHERE a.kind = 'BATTLE'), 0)::int AS "battlePoints",
       COALESCE(SUM(a.points) FILTER (WHERE a.kind = 'AUCTION'), 0)::int AS auctions,
       COALESCE(SUM(a.points) FILTER (WHERE a.kind = 'GIFT'), 0)::int AS influence,
       COUNT(*) FILTER (WHERE a.kind = 'GIFT')::int AS gifts,
