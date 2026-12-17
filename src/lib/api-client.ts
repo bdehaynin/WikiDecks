@@ -11,6 +11,7 @@
  * change to the card shape propagates to every consumer at compile time.
  */
 
+import type { SeasonRecap } from './season-recap';
 import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
@@ -3016,6 +3017,12 @@ export function claimDailyCheckIn(): Promise<Extract<DailyClaimResult, { ok: tru
 /** Today's trending articles that are cards, with whether the player owns each. */
 export function getTrendingCards(): Promise<{ bonus: number; articles: TrendingCardView[] }> {
   return request<{ bonus: number; articles: TrendingCardView[] }>('/api/trending');
+}
+
+/** The signed-in player's season recap (`GET /api/recap`). */
+export async function getSeasonRecap(): Promise<SeasonRecap> {
+  const body = await request<{ recap: SeasonRecap }>('/api/recap');
+  return body.recap;
 }
 
 /** The signed-in player's guided first steps. */

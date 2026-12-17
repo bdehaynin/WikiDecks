@@ -13,6 +13,7 @@ import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { PackShowcase } from '@/components/pack-carousel';
 import { FirstStepsBanner } from '@/components/first-steps-banner';
 import { PackOddsModal, type OddsTable } from '@/components/pack-odds-modal';
+import { RecapChip } from '@/components/season-recap-story';
 import { DailyCheckInChip } from '@/components/daily-check-in';
 
 export const dynamic = 'force-dynamic';
@@ -104,6 +105,7 @@ export default async function PackPage() {
           </p>
           <div className="mt-1 flex flex-wrap items-center justify-center gap-2 group-has-[[data-pack-reveal]]/stage:hidden">
             <PackOddsModal tables={tables} />
+            <RecapChip />
             <DailyCheckInChip />
           </div>
         </header>

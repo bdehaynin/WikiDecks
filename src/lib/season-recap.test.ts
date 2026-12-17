@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+
+import type { DisplayCard } from './card-types';
+import {
+  buildSeasonRecap,
+  favouriteCategory,
+  isRecapSeason,
+  recapPersona,
+  recapShareText,
+  recapYear,
+  type RecapCounts,
+} from './season-recap';
+
+const card = (id: string) =>
+  ({ id, displayTitle: id, rarityLabel: 'Legendary', rarity: 'LEGENDARY' }) as DisplayCard;
+
+const counts = (extra: Partial<RecapCounts> = {}): RecapCounts => ({
+  year: 2026,
+  username: 'ada',
+  cardsCollected: 120,
+  uniqueOwned: 90,
+  battlesWon: 0,
+  tradesCompleted: 0,
+  auctionsSold: 0,
+  worldFirsts: 0,
+  categories: [],
+  firstCard: null,
+  bestCard: null,
+  joinedAt: '2026-11-02T10:00:00.000Z',
+  ...extra,
+});
+
+describe('recap season', () => {
+  it('is open in December and the first half of January', () => {
+    expect(isRecapSeason(new Date('2026-12-01T00:00:00Z'))).toBe(true);
+    expect(isRecapSeason(new Date('2027-01-15T23:00:00Z'))).toBe(true);
+    expect(isRecapSeason(new Date('2027-01-16T00:00:00Z'))).toBe(false);
+    expect(isRecapSeason(new Date('2026-11-30T23:59:00Z'))).toBe(false);
+  });
+
+  it('looks back on last year during January', () => {
+    expect(recapYear(new Date('2027-01-05T00:00:00Z'))).toBe(2026);
+    expect(recapYear(new Date('2026-12-20T00:00:00Z'))).toBe(2026);
+  });
+});
+
+describe('favouriteCategory', () => {
+  it('picks the most frequent, breaking ties alphabetically', () => {
+    expect(favouriteCategory(['Rivers', 'Films', 'Rivers', 'Films', 'Birds'])).toBe('Films');
+    expect(favouriteCategory([])).toBeNull();
+  });
+
+  it('skips Wikipedia housekeeping and stub categories', () => {
+    expect(
+      favouriteCategory([
+        'Articles with short description',
+        'Articles with short description',
+        'Short description is different from Wikidata',
+        'Afyonkarahisar Province geography stubs',
+        'Gastropods described in 1910',
+      ]),
+    ).toBe('Gastropods described in 1910');
+    expect(favouriteCategory(['Articles with short description', 'All stub articles'])).toBeNull();
+  });
+});
+
+describe('recapPersona', () => {
+  it('names a newcomer when nothing happened yet', () => {
+    expect(
+      recapPersona({
+        cardsCollected: 0,
+        battlesWon: 0,
+        tradesCompleted: 0,
+        auctionsSold: 0,
+        worldFirsts: 0,
+      }).title,
+    ).toBe('The Newcomer');
+  });
+
+  it('weights a battle like several cards', () => {
+    expect(
+      recapPersona({
+        cardsCollected: 40,
+        battlesWon: 5,
+        tradesCompleted: 0,
+        auctionsSold: 0,
+        worldFirsts: 0,
+      }).title,
+    ).toBe('The Quiz Champion');
+  });
+});
+
+describe('buildSeasonRecap', () => {
+  it('calls this year a first season and skips empty slides', () => {
+    const recap = buildSeasonRecap(counts({ firstCard: card('a'), bestCard: card('b') }));
+    expect(recap.heading).toBe('Your first season');
+    const kinds = recap.slides.map((slide) => slide.kind);
+    expect(kinds[0]).toBe('intro');
+    expect(kinds.at(-1)).toBe('summary');
+    expect(kinds.filter((kind) => kind === 'card')).toHaveLength(2);
+    expect(
+      recap.slides.some((slide) => slide.kind === 'stat' && slide.label === 'battles won'),
+    ).toBe(false);
+  });
+
+  it('does not show the same card twice when the first pull is also the best', () => {
+    const recap = buildSeasonRecap(counts({ firstCard: card('a'), bestCard: card('a') }));
+    expect(recap.slides.filter((slide) => slide.kind === 'card')).toHaveLength(1);
+  });
+
+  it('names an older account by its year and writes a share line', () => {
+    const recap = buildSeasonRecap(
+      counts({ joinedAt: '2025-03-01T00:00:00Z', battlesWon: 3, worldFirsts: 2 }),
+    );
+    expect(recap.heading).toBe('Your 2026 season');
+    expect(recapShareText(recap)).toBe(
+      "Your 2026 season on WikiDecks: 120 cards collected, 3 battles won, 2 world firsts. I'm The Collector.",
+    );
+  });
+});
