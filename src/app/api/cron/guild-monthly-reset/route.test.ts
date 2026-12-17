@@ -9,14 +9,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { settleGuildWeek } from '@/lib/server/guild-weekly';
+import { settleContestWeek } from '@/lib/server/contests';
 import { settlePlayerWeek } from '@/lib/server/player-weekly';
 import { GET, POST } from './route';
 
 vi.mock('@/lib/server/guild-weekly', () => ({ settleGuildWeek: vi.fn() }));
 vi.mock('@/lib/server/player-weekly', () => ({ settlePlayerWeek: vi.fn() }));
+vi.mock('@/lib/server/contests', () => ({ settleContestWeek: vi.fn() }));
 
 const mockedReset = vi.mocked(settleGuildWeek);
 const mockedPlayers = vi.mocked(settlePlayerWeek);
+const mockedContest = vi.mocked(settleContestWeek);
 
 const SETTLED = {
   week: '2026-10-05',
@@ -39,6 +42,14 @@ beforeEach(() => {
     week: '2026-10-05',
     participants: 3,
     coins: 650,
+  });
+  mockedContest.mockResolvedValue({
+    alreadySettled: false,
+    week: '2026-10-05',
+    theme: 'science-technology',
+    participants: 2,
+    coins: 800,
+    cards: 10,
   });
 });
 
@@ -74,9 +85,22 @@ describe('GET /api/cron/guild-monthly-reset', () => {
       expect.objectContaining({
         week: '2026-10-05',
         players: expect.objectContaining({ participants: 3, coins: 650 }),
+        contest: expect.objectContaining({ participants: 2, cards: 10 }),
       }),
     );
     expect(mockedPlayers).toHaveBeenCalledOnce();
+    expect(mockedContest).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the settled boards when the contest payout fails', async () => {
+    vi.stubEnv('CRON_SECRET', 's3cret');
+    mockedReset.mockResolvedValue(SETTLED);
+    mockedContest.mockRejectedValue(new Error('boom'));
+    const res = await GET(tick('GET', 's3cret'));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { players: unknown; contest: { error: string } };
+    expect(body.players).toBeTruthy();
+    expect(body.contest.error).toMatch(/contest/);
   });
 
   it('replays settled months instead of paying twice', async () => {
