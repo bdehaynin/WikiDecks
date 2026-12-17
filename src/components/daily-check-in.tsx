@@ -85,7 +85,7 @@ export function DailyCheckInChip() {
         ) : null}
       </button>
       {open ? (
-        <ModalShell title="Today on WikiDecks" onClose={() => setOpen(false)} sheet>
+        <ModalShell title="Today on WikiDecks" onClose={() => setOpen(false)}>
           <DailyCheckInPanel view={view} onChange={setView} />
         </ModalShell>
       ) : null}
@@ -128,7 +128,13 @@ export function DailyCheckInPanel({
 
   return (
     <div className="space-y-5">
-      {cardOfTheDay ? <CardOfTheDay card={cardOfTheDay} bonus={view.ownedBonus} /> : null}
+      {cardOfTheDay ? (
+        <CardOfTheDay
+          card={cardOfTheDay}
+          bonus={view.ownedBonus}
+          claimedToday={status.claimedToday}
+        />
+      ) : null}
 
       <section aria-label="Your streak" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -216,23 +222,38 @@ export function StreakTrack({ streak, claimedToday }: { streak: number; claimedT
   );
 }
 
+/** Card faces already read this session, so reopening the panel is instant. */
+const faceCache = new Map<string, DisplayCard>();
+
 function CardOfTheDay({
   card,
   bonus,
+  claimedToday,
 }: {
   card: NonNullable<DailyCheckInView['cardOfTheDay']>;
   bonus: number;
+  claimedToday: boolean;
 }) {
-  const [face, setFace] = useState<DisplayCard | null>(null);
+  const [face, setFace] = useState<DisplayCard | null>(() => faceCache.get(card.title) ?? null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    if (faceCache.has(card.title)) return;
     let cancelled = false;
+    // The first read can build the card from Wikipedia and time out, so
+    // try once more before falling back to the text tile.
     discoverCard(card.title)
+      .catch(() =>
+        new Promise((resolve) => setTimeout(resolve, 1500)).then(() => discoverCard(card.title)),
+      )
       .then((result) => {
-        if (!cancelled) setFace(toDisplayCard(result.card));
+        const display = toDisplayCard(result.card);
+        faceCache.set(card.title, display);
+        if (!cancelled) setFace(display);
       })
       .catch(() => {
-        // Some featured articles can't become cards; the text tile stays.
+        // Some featured articles can't become cards; a text tile stands in.
+        if (!cancelled) setFailed(true);
       });
     return () => {
       cancelled = true;
@@ -244,6 +265,12 @@ function CardOfTheDay({
       <div className="w-28 shrink-0 sm:w-32">
         {face ? (
           <WikiCard card={face} />
+        ) : !failed ? (
+          <div
+            className="aspect-[5/7] w-full animate-pulse rounded-2xl border border-surface-border bg-surface-sunken"
+            aria-busy="true"
+            aria-label="Loading the card of the day"
+          />
         ) : (
           <div className="flex aspect-[5/7] w-full items-center justify-center rounded-2xl border border-surface-border bg-gradient-to-br from-blue-50 to-violet-100 p-3 text-center text-sm font-semibold text-slate-700 shadow-card dark:from-slate-800 dark:to-slate-900 dark:text-slate-100">
             {card.displayTitle}
@@ -260,6 +287,16 @@ function CardOfTheDay({
           <p className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             <Check className="h-3.5 w-3.5" aria-hidden />
             In your collection: +{bonus} coins at check-in
+          </p>
+        ) : claimedToday ? (
+          <p className="text-xs text-ink-secondary">
+            A new card of the day arrives tomorrow.{' '}
+            <Link
+              href={`/auctions?${new URLSearchParams({ q: card.displayTitle })}`}
+              className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+            >
+              Find this one on the market
+            </Link>
           </p>
         ) : (
           <p className="text-xs text-ink-secondary">
