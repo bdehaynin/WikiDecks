@@ -39,6 +39,7 @@ import {
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { trendingKey } from '@/lib/trending';
 import { trendingTitleKeys } from '@/lib/server/trending';
+import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 import { botsEnabledFlag } from '@/lib/bots';
@@ -315,6 +316,24 @@ function cardFace(
   };
 }
 
+/**
+ * Titles of the chosen copies whose articles link to another chosen card's
+ * article. Best effort: when Wikipedia cannot be reached the deck still
+ * locks, just without the linked-cards bonus.
+ */
+async function deckLinks(userId: string, copyIds: string[]): Promise<Set<string>> {
+  try {
+    const copies = await prisma.userCard.findMany({
+      where: { id: { in: copyIds.slice(0, 3) }, userId },
+      select: { card: { select: { wikiTitle: true } } },
+    });
+    return await linkedTitles(copies.map((c) => c.card.wikiTitle));
+  } catch (error) {
+    console.error('[wiki-battles] linked cards check failed:', error);
+    return new Set();
+  }
+}
+
 async function ownedCards(
   tx: Tx,
   userId: string,
@@ -376,8 +395,12 @@ export async function battleAction(
   viewerId: string,
   input: BattleAction,
 ): Promise<BattleView> {
-  // Read before the transaction: the trending list may need a network call.
-  const trending = input.action === 'submit_deck' ? await trendingTitleKeys() : new Set<string>();
+  // Read before the transaction: the trending list and the links between the
+  // deck's articles may need network calls.
+  const [trending, linked] =
+    input.action === 'submit_deck'
+      ? await Promise.all([trendingTitleKeys(), deckLinks(viewerId, input.cardIds)])
+      : [new Set<string>(), new Set<string>()];
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
@@ -451,11 +474,14 @@ export async function battleAction(
             'Choose exactly three distinct card copies.',
             400,
           );
-          const deck = (await ownedCards(tx, viewerId, input.cardIds, id)).map((card) =>
-            !card.isSensitive && trending.has(trendingKey(card.wikiTitle ?? card.title))
-              ? { ...card, trending: true }
-              : card,
-          );
+          const deck = (await ownedCards(tx, viewerId, input.cardIds, id)).map((card) => {
+            const title = card.wikiTitle ?? card.title;
+            return {
+              ...card,
+              ...(!card.isSensitive && trending.has(trendingKey(title)) ? { trending: true } : {}),
+              ...(linked.has(title.replace(/_/g, ' ')) ? { linked: true } : {}),
+            };
+          });
           const deckTrivia = await loadTriviaQuizzes(
             deck.map((card) => card.id),
             MAX_DUEL_QUESTIONS,

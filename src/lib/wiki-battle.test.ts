@@ -182,6 +182,18 @@ describe('reference battle rules', () => {
     resolveDefense(state);
     expect(state.history).toHaveLength(1);
   });
+  it('adds 10% attack to a card linked to another card in its deck', () => {
+    const state = battle();
+    state.players[0].deck[0] = { ...card, linked: true };
+    state.pending!.answers = state.quizzes.c1!.map((q, i) => ({
+      questionId: q.id,
+      submitted: i === 0 ? (q.answerIndex + 1) % 4 : q.answerIndex,
+      correctOption: q.answerIndex,
+    }));
+    resolveDefense(state);
+    // 4,925 ATK becomes 5,418; one wrong answer out of three deals a third.
+    expect(state.history[0]).toMatchObject({ correct: 2, total: 3, damage: 1806 });
+  });
   it('matches the observed half-up damage and records overkill while flooring HP', () => {
     const state = battle();
     state.quizzes.c1 = state.quizzes.c1!.slice(0, 2);

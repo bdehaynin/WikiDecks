@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Flag, Shield, Trophy } from 'lucide-react';
+import { Flag, Link2, Shield, Trophy } from 'lucide-react';
 import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
+import { getDeckLinks } from '@/lib/api-client';
+import { battleAttack } from '@/lib/linked-cards';
 import {
   battleCoins,
   DEFENSE_QUESTION_MS,
@@ -30,6 +32,36 @@ import { formatCount } from '@/lib/format';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
 
+function listTitles(titles: string[]): string {
+  return titles.length > 1
+    ? `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`
+    : (titles[0] ?? '');
+}
+
+/** Catalogue ids of the chosen cards linked to another chosen card. */
+function useDeckLinks(cardIds: string[]): Set<string> {
+  const key = [...cardIds].sort().join(',');
+  const [linked, setLinked] = useState<{ key: string; ids: Set<string> }>({
+    key: '',
+    ids: new Set(),
+  });
+  useEffect(() => {
+    if (key.split(',').filter(Boolean).length < 2) return;
+    let cancelled = false;
+    getDeckLinks(key.split(','))
+      .then(({ linkedIds }) => {
+        if (!cancelled) setLinked({ key, ids: new Set(linkedIds) });
+      })
+      .catch(() => {
+        if (!cancelled) setLinked({ key, ids: new Set() });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+  return linked.key === key ? linked.ids : new Set();
+}
+
 export function WikiBattleMatch({ id }: { id: string }) {
   const { data: session, status } = useSession();
   const [live, setLive] = useState(true);
@@ -45,6 +77,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
   );
   const [deck, setDeck] = useState<DeckCard[]>([]);
   const trending = useTrendingToday();
+  const linkedIds = useDeckLinks(deck.map((c) => c.id));
   const [deckNote, setDeckNote] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
   const [forfeit, setForfeit] = useState(false);
@@ -165,6 +198,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                               atk: card.atk,
                               def: card.def,
                               trending: trending?.keys.has(trendingKey(card.displayTitle)) ?? false,
+                              linked: linkedIds.has(card.id),
                             }}
                           />
                           <button
@@ -190,6 +224,17 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         </button>
                       ) : null}
                     </div>
+                    <p className="flex items-start gap-1.5 text-sm text-ink-secondary">
+                      <Link2
+                        className="mt-0.5 h-4 w-4 shrink-0 text-violet-700 dark:text-violet-300"
+                        aria-hidden
+                      />
+                      {linkedIds.size
+                        ? `${listTitles(
+                            deck.filter((c) => linkedIds.has(c.id)).map((c) => c.displayTitle),
+                          )} are linked on Wikipedia, so each attacks with +10% in this battle.`
+                        : 'Linked cards: when two cards in your deck are linked on Wikipedia (one article links to the other), each attacks with +10%.'}
+                    </p>
                     {deckNote ? (
                       <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
                         {deckNote}
@@ -529,8 +574,8 @@ function DefenseQuiz({
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-ink-muted">
-            Up to {card.atk.toLocaleString()} damage · {pending.total}{' '}
-            {pending.total === 1 ? 'question' : 'questions'}, {limit} seconds each
+            Up to {battleAttack(card).toLocaleString()} damage{card.linked ? ' (linked +10%)' : ''}{' '}
+            · {pending.total} {pending.total === 1 ? 'question' : 'questions'}, {limit} seconds each
           </p>
         </div>
         {question ? (
