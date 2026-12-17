@@ -465,11 +465,11 @@ export function GuildHubDashboard({
           <details className="text-sm text-ink-muted">
             <summary className="cursor-pointer">How scoring works</summary>
             <p className="mt-2">
-              Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per duel win, 1 point
-              for each WikiCoin earned from auction sales, and points for each gifted card: Common
-              100 · Uncommon 200 · Rare 300 · Super Rare 500 · Ultra Rare 1,000 · Legendary 2,000.
-              Collection power does not count. Each member of the top three guilds receives 100, 50,
-              or 25 WikiCoins, respectively.
+              Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per duel win (100 for a
+              win against a player run by the game), 1 point for each WikiCoin earned from auction
+              sales, and points for each gifted card: Common 100 · Uncommon 200 · Rare 300 · Super
+              Rare 500 · Ultra Rare 1,000 · Legendary 2,000. Collection power does not count. Each
+              member of the top three guilds receives 100, 50, or 25 WikiCoins, respectively.
             </p>
           </details>
           <ol className="space-y-3">

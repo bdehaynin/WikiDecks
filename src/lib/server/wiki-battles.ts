@@ -50,6 +50,12 @@ import { recordGuildActivity } from '@/lib/server/guild-activity';
 
 /** Guild and weekly points for a 1v1 wiki battle win, same as a tactical duel. */
 export const WIKI_BATTLE_GUILD_POINTS = 500;
+/**
+ * Guild and weekly points for beating a player run by the game (a quick
+ * match). Lower than a win against a person: quick matches are always
+ * available, so full points would let daily quick matches outscore play.
+ */
+export const BOT_WIN_GUILD_POINTS = 100;
 
 type Tx = Prisma.TransactionClient;
 const random = () => randomInt(0, 0x1000000) / 0x1000000;
@@ -632,7 +638,9 @@ export async function battleAction(
             winnerId,
             `wikibattle:${id}`,
             'BATTLE',
-            WIKI_BATTLE_GUILD_POINTS,
+            state.players.some((p) => p.id !== winnerId && bots.has(p.id))
+              ? BOT_WIN_GUILD_POINTS
+              : WIKI_BATTLE_GUILD_POINTS,
           );
         rating = await applyBattleRating(tx, id, state, new Date(now));
       }
