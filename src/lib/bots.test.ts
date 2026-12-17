@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BOT_BATTLE_CHANCE,
+  botBattleDue,
   BOT_COIN_CEILING,
   BOT_LISTING_MAX_HOURS,
   BOT_LISTING_MIN_HOURS,
@@ -242,5 +244,16 @@ describe('botAcceptsTrade', () => {
         acceptedTodayFromPlayer: BOT_DAILY_TRADES_PER_PLAYER,
       }),
     ).toBe(false);
+  });
+});
+
+describe('botBattleDue', () => {
+  it('plays a bot battle on about one market run in four', () => {
+    expect(BOT_BATTLE_CHANCE).toBeGreaterThan(0);
+    expect(BOT_BATTLE_CHANCE).toBeLessThan(1);
+    expect(botBattleDue(() => 0)).toBe(true);
+    expect(botBattleDue(() => BOT_BATTLE_CHANCE - 0.01)).toBe(true);
+    expect(botBattleDue(() => BOT_BATTLE_CHANCE)).toBe(false);
+    expect(botBattleDue(() => 0.99)).toBe(false);
   });
 });

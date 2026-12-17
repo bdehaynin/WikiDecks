@@ -28,6 +28,9 @@
  *   post in guild chat. They never start contact either, but they accept
  *   friend requests and battle challenges at once, and accept a player's
  *   trade offer only when it is fair to them (`botAcceptsTrade`).
+ * - Battling: now and then two bots play a battle against each other
+ *   (`botBattleDue`), unrated and unpaid, so the recent battles feed is
+ *   never empty. Players only ever battle a bot when they ask to.
  * - Busy: they open a free booster now and then (never claiming a card's
  *   "first pulled" credit), list often and bid on each other's lots.
  * - No real money: bots never buy coins, packs or PRO.
@@ -282,6 +285,19 @@ export function botBidAmount(value: number, minimum: number, random: () => numbe
 
 /** Share of quiz answers a bot gets right when it defends. */
 export const BOT_ACCURACY = 0.5;
+
+/**
+ * Chance that a market run (every `BOT_ACTIVITY_INTERVAL_MS`) also plays one
+ * battle between two bots, so the recent battles feed shows play even when
+ * no player is battling: about 7 an hour while the routine runs. Bot-only
+ * battles pay nothing and never count on the ladder or any board.
+ */
+export const BOT_BATTLE_CHANCE = 0.25;
+
+/** Whether this market run plays a battle between two bots. */
+export function botBattleDue(random: () => number): boolean {
+  return random() < BOT_BATTLE_CHANCE;
+}
 
 /** Bots sitting in the starter guild, and at most one per player guild. */
 export const BOT_STARTER_GUILD_SEATS = 4;
