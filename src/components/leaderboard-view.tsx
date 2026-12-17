@@ -3,10 +3,12 @@
 /**
  * components/leaderboard-view.tsx
  * ---------------------------------------------------------------------------
- * Public rankings. Three tabs:
+ * Public rankings. Four tabs:
  *
  * - "This week": the weekly players board (points for what you did this
  *   week, reset every Monday, with rewards) beside the weekly guild board.
+ * - "Weekly contest": this week's themed contest (`lib/contests.ts`),
+ *   opened directly with `/leaderboard#contest`.
  * - "Hall of Fame": the all-time board (collection power plus duel-win
  *   bounty, never resets).
  * - "Battle ladder": this month's ranked Wiki Battle ratings (opened
@@ -41,8 +43,9 @@ import { cn } from '@/lib/cn';
 import { BattleLadderBoard } from './battle-ladder';
 import { RecentBattlesPanel } from './recent-battles';
 import { UserAvatar } from './user-avatar';
+import { WeeklyContest } from './weekly-contest';
 
-type Tab = 'week' | 'fame' | 'ladder';
+type Tab = 'week' | 'contest' | 'fame' | 'ladder';
 
 function rankMedal(rank: number): string | null {
   if (rank === 1) return 'text-amber-700 dark:text-amber-300';
@@ -87,6 +90,7 @@ export function LeaderboardView() {
 
   useEffect(() => {
     if (window.location.hash === '#ladder') setTab('ladder');
+    if (window.location.hash === '#contest') setTab('contest');
   }, []);
 
   useEffect(() => {
@@ -128,10 +132,11 @@ export function LeaderboardView() {
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Leaderboard" className="flex gap-2">
+      <div role="tablist" aria-label="Leaderboard" className="flex flex-wrap gap-2">
         {(
           [
             ['week', 'This week'],
+            ['contest', 'Weekly contest'],
             ['fame', 'Hall of Fame'],
             ['ladder', 'Battle ladder'],
           ] as const
@@ -160,6 +165,14 @@ export function LeaderboardView() {
           )}
           <GuildsBoard guilds={board.guilds} />
         </div>
+      ) : tab === 'contest' ? (
+        board.contest ? (
+          <WeeklyContest contest={board.contest} selfId={selfId} />
+        ) : (
+          <section className="panel space-y-3 p-4" aria-label="Weekly contest">
+            <EmptyBoard label="The weekly contest is unavailable right now. Please try again soon." />
+          </section>
+        )
       ) : tab === 'fame' ? (
         <HallOfFame players={board.players} selfId={selfId} />
       ) : (
