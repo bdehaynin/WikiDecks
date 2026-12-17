@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SEASONAL_THEME_KEY } from '@/lib/settings';
-import { SeasonalDecorations } from './seasonal-decorations';
+import { SeasonalDecorations, SeasonalGarland } from './seasonal-decorations';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -75,5 +75,30 @@ describe('SeasonalThemeSwitch', () => {
       render(<SeasonalThemeSwitch />);
     });
     expect(screen.queryByRole('switch')).toBeNull();
+  });
+});
+
+describe('SeasonalGarland', () => {
+  it('drapes lights on the chrome in season and not when turned off', async () => {
+    vi.setSystemTime(new Date(2026, 11, 16, 12));
+    const { container, unmount } = render(<SeasonalGarland className="inset-x-0 top-0" />);
+    await act(async () => {});
+    expect(container.querySelector('[aria-hidden]')?.className).toContain('pointer-events-none');
+    expect(container.querySelector('.holiday-bulb')).not.toBeNull();
+    unmount();
+
+    window.localStorage.setItem(SEASONAL_THEME_KEY, 'off');
+    const off = render(<SeasonalGarland className="inset-x-0 top-0" />);
+    await act(async () => {});
+    expect(off.container.innerHTML).toBe('');
+  });
+
+  it('marks the page while the season shows, so the footer can clear the snowbank', async () => {
+    vi.setSystemTime(new Date(2026, 11, 16, 12));
+    const { unmount } = render(<SeasonalDecorations layout="shell" />);
+    await act(async () => {});
+    expect(document.documentElement.dataset.season).toBe('holidays');
+    unmount();
+    expect(document.documentElement.dataset.season).toBeUndefined();
   });
 });
