@@ -127,8 +127,10 @@ Do not change these without the owner's say-so.
   carry `isBot` and plain names (the old `_PNJ` ending was dropped, and players
   still cannot take a name ending in PNJ); they never bid on a player's lot,
   only buy it at the close when no player bid; they stay out of every ranking,
-  reward, the battle ladder and market price history; no private messages;
-  the help text discloses them.
+  reward and the battle ladder; in market price history, a player's purchase
+  of a bot's lot counts, but sales between two bots and bots' last-call buys
+  of players' lots do not; their market round runs once a day from a Vercel
+  cron (`/api/cron/bots`); no private messages; the help text discloses them.
 - **Boosters:** only the standard booster is permanent. Three themed boosters
   are on sale at a time, from a weekly rotation, with one featured.
 - **Game rules live since 2026-12-17:**
