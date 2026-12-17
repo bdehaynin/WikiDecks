@@ -16,6 +16,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { sendWebPush } from '@/lib/server/web-push';
 import { buyoutAuction, placeBid } from '@/lib/auctions/engine';
 
 export const runtime = 'nodejs';
@@ -85,6 +86,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             code: 'CONTESTED',
           });
         case 'ok':
+          if (result.refundedBidderId)
+            await sendWebPush(result.refundedBidderId, {
+              title: 'A lot you bid on was bought',
+              body: 'Another player used Buy now. Your WikiCoins have been refunded.',
+              url: '/auctions',
+              tag: `bought:${result.auctionId}`,
+            });
           return NextResponse.json(
             {
               auctionId: result.auctionId,
@@ -129,8 +137,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             : 'Provide either a positive integer "amount" or "buyout": true.',
           400,
         );
-      case 'invalid':
-        return fail('Provide either a positive integer "amount" or "buyout": true.', 400);
       case 'not_found':
         return fail('Auction not found.', 404);
       case 'not_active':
@@ -160,6 +166,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           },
         );
       case 'ok':
+        if (result.outbidBidderId)
+          await sendWebPush(result.outbidBidderId, {
+            title: 'You were outbid',
+            body: 'Your WikiCoins have been refunded. Open the marketplace to bid again.',
+            url: '/auctions',
+            tag: `outbid:${result.auctionId}:${result.amount}`,
+          });
         return NextResponse.json(
           {
             auctionId: result.auctionId,
@@ -168,6 +181,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             outbidBidderId: result.outbidBidderId,
             extended: result.extended,
             proxyDefended: result.defended,
+            leadingBid: result.leadingBid,
+            expiresAt: result.expiresAt.toISOString(),
           },
           { status: 201 },
         );

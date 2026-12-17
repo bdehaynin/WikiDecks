@@ -13,8 +13,11 @@ const mocks = vi.hoisted(() => ({
   charge: vi.fn(),
   reverse: vi.fn(),
   holdCustomer: vi.fn(),
+  receipt: vi.fn(),
+  cosmetic: vi.fn(),
 }));
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/stripe', () => ({
   PACK_RECHARGE_PACKS: 10,
   getWebhookSecret: () => 'test-signing-secret',
@@ -30,9 +33,11 @@ vi.mock('@/lib/server/payment-reversals', async (importOriginal) => ({
   reverseCheckoutSession: mocks.reverse,
   holdCustomer: mocks.holdCustomer,
 }));
+vi.mock('@/lib/server/purchase-receipts', () => ({ sendPurchaseReceipt: mocks.receipt }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { update: mocks.update, updateMany: mocks.updateMany, findUnique: mocks.user },
+    userCosmetic: { create: mocks.cosmetic },
     $transaction: mocks.transaction,
   },
 }));
@@ -63,6 +68,7 @@ beforeEach(() => {
   mocks.updateMany.mockResolvedValue({ count: 1 });
   mocks.user.mockResolvedValue({ stripeSubscriptionId: null, stripeCustomerId: 'cus_test' });
   mocks.list.mockResolvedValue({ data: [], has_more: false });
+  mocks.receipt.mockResolvedValue('sent');
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -252,6 +258,35 @@ describe('Stripe webhook', () => {
     );
   });
 
+  it('keeps gifted PRO running when the subscription is cancelled', async () => {
+    const giftEnd = new Date((end + 90 * 86_400) * 1000);
+    vi.useFakeTimers({ now: (end - 86_400) * 1000 });
+    try {
+      mocks.user.mockResolvedValue({
+        stripeSubscriptionId: 'sub_test',
+        stripeCustomerId: 'cus_test',
+        giftedProUntil: giftEnd,
+      });
+      mocks.retrieve.mockResolvedValue({ ...subscription, status: 'canceled' });
+      mocks.constructEvent.mockReturnValue({
+        type: 'customer.subscription.deleted',
+        data: { object: { ...subscription, status: 'canceled' } },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'user_test', stripeSubscriptionId: 'sub_test', giftedProUntil: giftEnd },
+          data: expect.objectContaining({
+            subscriptionTier: 'PRO',
+            subscriptionExpiresAt: giftEnd,
+          }),
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('adopts another active subscription before revoking the canceled current one', async () => {
     mocks.user.mockResolvedValue({
       stripeSubscriptionId: 'sub_test',
@@ -368,6 +403,118 @@ describe('Stripe webhook', () => {
       expect((await POST(request())).status).toBe(200);
       expect(mocks.reverse).not.toHaveBeenCalled();
       expect(mocks.holdCustomer).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('contract copy email', () => {
+    const paid = {
+      id: 'cs_paid',
+      payment_status: 'paid',
+      metadata: { kind: 'coins', userId: 'user_test', coins: '2500', bundleId: 'coins-2500' },
+      amount_total: 349,
+      currency: 'usd',
+    };
+
+    function creditCoins() {
+      const create = vi.fn().mockResolvedValue({});
+      const update = vi.fn().mockResolvedValue({});
+      mocks.transaction.mockImplementation((run) =>
+        run({ coinPurchase: { create }, user: { update } }),
+      );
+      return { create, update };
+    }
+
+    it('sends the copy after the grant, dated when Stripe confirmed the payment', async () => {
+      const { create } = creditCoins();
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        created: 1_800_000_000,
+        data: { object: paid },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.receipt).toHaveBeenCalledTimes(1);
+      expect(mocks.receipt).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session: expect.objectContaining({ id: 'cs_paid' }),
+          userId: 'user_test',
+          kind: 'coins',
+          paidAt: new Date(1_800_000_000 * 1000),
+        }),
+      );
+      expect(create.mock.invocationCallOrder[0]!).toBeLessThan(
+        mocks.receipt.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it('still sends the copy on a redelivery of an already-granted purchase', async () => {
+      mocks.transaction.mockRejectedValueOnce({ code: 'P2002' });
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        created: 1_800_000_000,
+        data: { object: paid },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.receipt).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'coins', userId: 'user_test' }),
+      );
+    });
+
+    it('sends nothing while the payment is still pending', async () => {
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        created: 1_800_000_000,
+        data: { object: { ...paid, payment_status: 'unpaid' } },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.receipt).not.toHaveBeenCalled();
+    });
+
+    it('sends the copy for a cosmetic and for the first PRO payment', async () => {
+      mocks.cosmetic.mockResolvedValue({});
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        created: 1_800_000_000,
+        data: {
+          object: {
+            id: 'cs_mat',
+            payment_status: 'paid',
+            metadata: { kind: 'cosmetic', userId: 'user_test', cosmeticId: 'mat-gold' },
+          },
+        },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.cosmetic).toHaveBeenCalledWith({
+        data: { userId: 'user_test', cosmeticId: 'mat-gold' },
+      });
+      expect(mocks.receipt).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'cosmetic' }));
+
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        created: 1_800_000_000,
+        data: {
+          object: {
+            id: 'cs_pro',
+            payment_status: 'paid',
+            subscription: 'sub_test',
+            metadata: { kind: 'pro', userId: 'user_test' },
+          },
+        },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.receipt).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'pro' }));
+    });
+
+    it('answers 500 so Stripe retries when the copy cannot be sent', async () => {
+      creditCoins();
+      mocks.receipt.mockRejectedValueOnce(new Error('Resend down'));
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        created: 1_800_000_000,
+        data: { object: paid },
+      });
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      expect((await POST(request())).status).toBe(500);
+      log.mockRestore();
     });
   });
 });

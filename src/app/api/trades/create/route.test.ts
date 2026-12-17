@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { POST } from './route';
 
+vi.mock('@/lib/server/bots', () => ({ botRespondToTrade: vi.fn(async () => null) }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/trades', () => ({ createTrade: vi.fn() }));
 

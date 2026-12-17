@@ -1,14 +1,27 @@
 import { NextResponse } from 'next/server';
-import { countryCurrency } from '@/lib/local-prices';
+import { countryCurrency, isChargeableCurrency } from '@/lib/local-prices';
+import { purchasesBlockedIn, requestCountry } from '@/lib/purchases';
 import { getExchangeRates } from '@/lib/server/exchange-rates';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const currency = countryCurrency(request.headers.get('x-vercel-ip-country'));
+  const country = requestCountry(request);
+  const currency = countryCurrency(country);
+  // Tells the client to replace buy buttons with "not available in your
+  // country". The checkout routes enforce the same rule on their own.
+  const purchasesBlocked = purchasesBlockedIn(country);
   const data = await getExchangeRates();
+  // Only currencies a checkout can be charged in (never JPY) are offered.
+  const rates = data
+    ? Object.fromEntries(
+        Object.entries(data.rates).filter(([code]) => isChargeableCurrency(code, data.rates)),
+      )
+    : null;
   return NextResponse.json(
-    data ? { ...data, currency } : { date: null, rates: { USD: 1 }, currency },
+    data
+      ? { ...data, rates, currency, purchasesBlocked }
+      : { date: null, rates: { USD: 1 }, currency, purchasesBlocked },
     { headers: { 'Cache-Control': 'private, no-store' } },
   );
 }

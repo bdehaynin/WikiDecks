@@ -12,7 +12,7 @@
  * renders state and collects inputs.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Crown, DoorOpen, Flag, Loader2, Play, Trophy, UserPlus } from 'lucide-react';
 
@@ -346,12 +346,20 @@ function RoomBoard({
 
   const userId = session?.user?.id ?? null;
 
+  // One toast per run of failures, not one every poll, and a way out when the
+  // very first load fails instead of a spinner that never stops.
+  const failingRef = useRef(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const load = useCallback(async () => {
     try {
       const result = await getBattleRoom(roomId);
       setView(result.view);
+      failingRef.current = false;
+      setLoadFailed(false);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load the room.'));
+      if (!failingRef.current) notify(errorMessage(cause, 'Could not load the room.'));
+      failingRef.current = true;
+      setLoadFailed(true);
     }
   }, [roomId, notify]);
 
@@ -364,6 +372,22 @@ function RoomBoard({
   useEffect(() => {
     setAnswers({});
   }, [view?.round?.index]);
+
+  if (!view && loadFailed) {
+    return (
+      <div className="panel flex h-40 flex-col items-center justify-center gap-3 text-center">
+        <p className="text-sm text-ink-muted">This room could not be loaded.</p>
+        <div className="flex gap-2">
+          <button type="button" className="btn-ghost" onClick={() => void load()}>
+            Try again
+          </button>
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!view || !userId) {
     return (
@@ -567,7 +591,7 @@ function RoomBoard({
                           className={cn(
                             'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-inset transition-colors',
                             answers[index] === optionIndex
-                              ? 'bg-blue-500/15 text-white ring-blue-500/60'
+                              ? 'bg-blue-500/15 text-blue-900 ring-blue-500/60 dark:text-white'
                               : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
                           )}
                         >

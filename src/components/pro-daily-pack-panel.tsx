@@ -14,6 +14,7 @@ import { usePrices } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import type { PackOpening } from '@/lib/packs';
 import { BoosterReveal } from './booster-reveal';
+import { warmPackRipSounds } from '@/lib/audio';
 import { usePlayer } from './player-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
@@ -27,6 +28,8 @@ export function ProDailyPackPanel({
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
 }) {
+  // Same rip-sound warmup as the pack page: the panel also lives in Settings.
+  useEffect(() => warmPackRipSounds(), []);
   const { formatPrice } = usePrices();
   const { isPro, isLoading } = usePlayer();
   const { requestTurnstileToken } = useTurnstileChallenge();

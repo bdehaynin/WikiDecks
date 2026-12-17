@@ -13,11 +13,13 @@ import { BattleGate, LoadingBattle } from '@/components/wiki-battle-shared';
 import { useToast } from '@/components/toast-provider';
 import { LadderStandingLine } from '@/components/battle-ladder';
 import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
+import { TrendingPanel, useTrendingToday } from './trending-panel';
 
 export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const { status, data: session } = useSession();
   const router = useRouter();
   const { notify } = useToast();
+  const trending = useTrendingToday();
   const [hub, setHub] = useState<BattleHub | null>(null);
   const [modal, setModal] = useState<'friends' | 'group' | 'help' | null>(
     friend ? 'friends' : null,
@@ -189,6 +191,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           ) : null}
           {hub?.ladder ? <LadderStandingLine standing={hub.ladder} /> : null}
         </div>
+        <TrendingPanel trending={trending} />
         {error ? (
           <p role="alert" className="text-red-600 dark:text-red-300">
             {error}{' '}
@@ -262,10 +265,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               <li>
                 Quick match pairs you at once with a player run by the game. It uses one of your
                 daily challenges and pays the usual coins, but it does not count on the ladder.
-                WikiDecks includes players run by the game, whose names end in _PNJ, so there is
-                always someone to play or trade with. They buy and sell among themselves, never
-                appear in rankings, never bid on a lot you bid on, and never bid above the fair
-                price.
+                WikiDecks includes players run by the game, so there is always someone to play or
+                trade with. They accept friend requests and battle challenges, accept trade offers
+                that are fair to them, never send messages, never appear in rankings, never bid on a
+                lot you bid on, and never bid above the fair price.
               </li>
               <li>
                 Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.

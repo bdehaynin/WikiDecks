@@ -98,11 +98,23 @@ const VOLUMES: Record<Exclude<SoundName, 'bgm'>, number> = {
  * and a low-pass filter rounds off the synthesized WAVs' harsh top end.
  * Without `AudioContext` (old browsers, tests) playback falls back to plain
  * HTML5 `Audio` at the same volumes.
+ *
+ * A sound that cannot start on time is dropped rather than played late: a
+ * rip heard a second after the pack opened reads as a bug, silence does not.
+ * Browsers keep an `AudioContext` suspended until a user gesture resumes it
+ * (iOS Safari only inside the gesture itself), so `installAudioUnlock()`
+ * resumes it on the player's first tap or key press, and a start that still
+ * finds it suspended never queues up to burst out on the next tap.
  */
 const LOWPASS_HZ = 3200;
+/** Longest wait for a suspended context to resume before a one-shot is dropped. */
+const MAX_START_DELAY_MS = 150;
+/** Longest wait for an HTML5 fallback element to start before it is dropped. */
+const MAX_FALLBACK_DELAY_MS = 250;
+const RIP_SOUNDS = ['packRipStandard', 'packRipRare', 'packRipUltra'] as const;
 let audioContext: AudioContext | null = null;
 const decodedBuffers = new Map<string, AudioBuffer>();
-const loadingBuffers = new Set<string>();
+const bufferLoads = new Map<string, Promise<AudioBuffer | null>>();
 
 function getAudioContext(): AudioContext | null {
   if (audioContext) return audioContext;
@@ -119,28 +131,70 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
-function loadBuffer(src: string): void {
+function loadBuffer(src: string): Promise<AudioBuffer | null> {
+  const existing = bufferLoads.get(src);
+  if (existing) return existing;
   const context = getAudioContext();
-  if (!context || decodedBuffers.has(src) || loadingBuffers.has(src)) return;
-  loadingBuffers.add(src);
-  void fetch(src)
+  if (!context) return Promise.resolve(null);
+  const load = fetch(src)
     .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error('fetch'))))
     .then((data) => context.decodeAudioData(data))
     .then((buffer) => {
       decodedBuffers.set(src, buffer);
+      return buffer;
     })
     .catch(() => {
-      // Falls back to HTML5 Audio at play time.
-    })
-    .finally(() => loadingBuffers.delete(src));
+      // Falls back to HTML5 Audio at play time; a later preload may retry.
+      bufferLoads.delete(src);
+      return null;
+    });
+  bufferLoads.set(src, load);
+  return load;
 }
 
-function playBuffered(src: string, volume: number): boolean {
-  const context = audioContext;
-  const buffer = decodedBuffers.get(src);
-  if (!context || !buffer) return false;
+const UNLOCK_EVENTS = ['pointerdown', 'touchend', 'keydown', 'click'] as const;
+let unlockInstalled = false;
+
+/**
+ * Resume (and on iOS, fully unlock with a silent one-sample buffer) the
+ * shared context. Only works when called inside a user gesture handler.
+ */
+function unlockAudioContext(): void {
+  const context = getAudioContext();
+  if (!context) return;
   try {
-    if (context.state === 'suspended') void context.resume();
+    if (context.state !== 'running') void context.resume().catch(() => {});
+    const silent = context.createBuffer(1, 1, context.sampleRate);
+    const source = context.createBufferSource();
+    source.buffer = silent;
+    source.connect(context.destination);
+    source.start();
+  } catch {
+    // Best effort: the next gesture tries again.
+  }
+}
+
+/**
+ * Resume the audio context on the player's taps and key presses, so it is
+ * already running when an opening plays its rip from a timer or a loaded
+ * texture rather than straight from the tap. Idempotent and SSR-safe; the
+ * listeners stay (they are passive and cheap) because iOS can suspend the
+ * context again after a call or a trip to the background.
+ */
+export function installAudioUnlock(): void {
+  if (unlockInstalled || typeof window === 'undefined') return;
+  if (!getAudioContext()) return;
+  unlockInstalled = true;
+  const unlock = () => {
+    if (audioContext?.state !== 'running') unlockAudioContext();
+  };
+  for (const type of UNLOCK_EVENTS) {
+    window.addEventListener(type, unlock, { capture: true, passive: true });
+  }
+}
+
+function startSource(context: AudioContext, buffer: AudioBuffer, volume: number): boolean {
+  try {
     const source = context.createBufferSource();
     source.buffer = buffer;
     const filter = context.createBiquadFilter();
@@ -156,6 +210,33 @@ function playBuffered(src: string, volume: number): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Play a decoded buffer now. `null` means no buffer yet (caller falls back);
+ * otherwise resolves whether it actually played. A suspended context gets a
+ * short chance to resume; past `MAX_START_DELAY_MS` the sound is dropped
+ * instead of being scheduled to burst out whenever the context next wakes.
+ */
+function playBuffered(src: string, volume: number): Promise<boolean> | null {
+  const context = audioContext;
+  const buffer = decodedBuffers.get(src);
+  if (!context || !buffer) return null;
+  if (context.state === 'running') return Promise.resolve(startSource(context, buffer, volume));
+  const requestedAt = Date.now();
+  return context
+    .resume()
+    .then(() => {
+      if (
+        (context.state as AudioContextState) !== 'running' ||
+        Date.now() - requestedAt > MAX_START_DELAY_MS ||
+        !isSoundEnabled()
+      ) {
+        return false;
+      }
+      return startSource(context, buffer, volume);
+    })
+    .catch(() => false);
 }
 
 /** True unless the player muted sounds in settings. SSR-safe. */
@@ -192,15 +273,22 @@ export async function playSound(name: SoundName, volume = 1): Promise<boolean> {
     stopBackgroundMusic();
     return false;
   }
-  if (name !== 'bgm' && playBuffered(AUDIO_PATHS[name], volume)) return true;
-  if (name !== 'bgm') loadBuffer(AUDIO_PATHS[name]);
+  if (name !== 'bgm') {
+    const buffered = playBuffered(AUDIO_PATHS[name], volume);
+    if (buffered) return buffered;
+    void loadBuffer(AUDIO_PATHS[name]);
+  }
   const element = audioElement(AUDIO_PATHS[name], { volume });
   if (!element) return false;
   activeSounds.add(element);
   element.addEventListener?.('ended', () => activeSounds.delete(element), { once: true });
+  const requestedAt = Date.now();
   try {
     await element.play();
-    if (!isSoundEnabled()) {
+    // A one-shot that took too long to start (cold fetch, slow decode) would
+    // land well after the moment it belongs to: drop it instead.
+    const late = name !== 'bgm' && Date.now() - requestedAt > MAX_FALLBACK_DELAY_MS;
+    if (late || !isSoundEnabled()) {
       element.pause();
       activeSounds.delete(element);
       return false;
@@ -277,16 +365,37 @@ export function playLegendaryReveal(): Promise<boolean> {
 }
 
 /**
- * Preload every one-shot pack sound so the larger rips/stings (up to
- * ~290KB) are already cached by the time a pull calls for them - called
- * once per opening mount. Ambient music preloads itself when it starts,
- * so `bgm` is skipped here. SSR-safe: a no-op without `window.Audio`.
+ * Start fetching and decoding the three rip sounds (~540KB together) and
+ * arm the tap unlock. Call it where packs are picked (the pack page), so
+ * the rip is decoded before the player even taps Open. SSR-safe.
+ */
+export function warmPackRipSounds(): void {
+  installAudioUnlock();
+  for (const name of RIP_SOUNDS) void loadBuffer(AUDIO_PATHS[name]);
+}
+
+/**
+ * Preload every one-shot pack sound - called once per opening mount. The
+ * rips load first; flips and the legendary sting follow once the rips are
+ * in, so they never compete with the sound the opening needs first. Ambient
+ * music preloads itself when it starts, so `bgm` is skipped here. Without
+ * Web Audio, HTML5 elements warm the HTTP cache instead. SSR-safe.
  */
 export function preloadPackSounds(): void {
-  if (typeof window === 'undefined' || typeof window.Audio === 'undefined') return;
+  if (typeof window === 'undefined') return;
+  if (getAudioContext()) {
+    warmPackRipSounds();
+    const rips = RIP_SOUNDS.map((name) => loadBuffer(AUDIO_PATHS[name]));
+    void Promise.all(rips).then(() => {
+      for (const [name, src] of Object.entries(AUDIO_PATHS)) {
+        if (name !== 'bgm') void loadBuffer(src);
+      }
+    });
+    return;
+  }
+  if (typeof window.Audio === 'undefined') return;
   for (const [name, src] of Object.entries(AUDIO_PATHS)) {
     if (name === 'bgm') continue;
-    loadBuffer(src);
     try {
       const element = new window.Audio(src);
       element.preload = 'auto';
@@ -295,6 +404,29 @@ export function preloadPackSounds(): void {
       // Best-effort warmup only - playSound() re-creates the element anyway.
     }
   }
+}
+
+/** True once every rip is decoded, or when Web Audio is unavailable. */
+export function packRipSoundsReady(): boolean {
+  if (typeof window === 'undefined' || !getAudioContext()) return true;
+  return RIP_SOUNDS.every((name) => decodedBuffers.has(AUDIO_PATHS[name]));
+}
+
+/**
+ * Resolves once the rips are decoded (or failed to load), or after
+ * `timeoutMs`, whichever comes first, so an automatic tear can wait a
+ * moment for its sound without ever stalling the opening.
+ */
+export function whenPackRipSoundsReady(timeoutMs: number): Promise<void> {
+  if (packRipSoundsReady()) return Promise.resolve();
+  const loads = RIP_SOUNDS.map((name) => loadBuffer(AUDIO_PATHS[name]));
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    void Promise.all(loads).then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }
 
 let bgm: HTMLAudioElement | null = null;

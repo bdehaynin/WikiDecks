@@ -22,10 +22,13 @@ import {
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ModalShell } from '@/components/modal-shell';
 import { BattleRecap, FactExplanation } from '@/components/battle-fact';
+import { BattleHighlightsPanel, RematchButton } from '@/components/battle-highlights';
 import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 import { formatCount } from '@/lib/format';
+import { trendingKey } from '@/lib/trending';
+import { useTrendingToday } from '@/components/trending-panel';
 
 export function WikiBattleMatch({ id }: { id: string }) {
   const { data: session, status } = useSession();
@@ -41,6 +44,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
     status === 'authenticated',
   );
   const [deck, setDeck] = useState<DeckCard[]>([]);
+  const trending = useTrendingToday();
   const [deckNote, setDeckNote] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
   const [forfeit, setForfeit] = useState(false);
@@ -160,6 +164,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                               rarity: card.rarity,
                               atk: card.atk,
                               def: card.def,
+                              trending: trending?.keys.has(trendingKey(card.displayTitle)) ?? false,
                             }}
                           />
                           <button
@@ -307,16 +312,23 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <p className="text-xs text-slate-500">
                       {formatCount(view.history.length, 'turn')} played
                     </p>
-                    <Link className="btn-primary" href="/battle">
-                      New battle
-                    </Link>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <RematchButton opponent={other} />
+                      <Link className="btn-primary" href="/battle">
+                        New battle
+                      </Link>
+                    </div>
                   </section>
+                ) : null}
+                {view.status === 'completed' ? (
+                  <BattleHighlightsPanel view={view} userId={userId} />
                 ) : null}
                 {view.status === 'completed' ? (
                   <BattleRecap history={view.history} players={view.players} />
                 ) : null}
                 {view.status === 'active' && !view.pending ? (
                   <section className="panel space-y-4 p-5">
+                    <LastTurnSummary view={view} userId={userId} />
                     <h2 className="font-semibold text-ink">
                       {view.turnUserId === userId
                         ? 'Choose an unused card to attack'
@@ -593,8 +605,9 @@ function DefenseQuiz({
 }
 
 /**
- * The battle's closing defense resolves straight into the result screen, so
- * the player never sees how that last question round went. Say it here.
+ * A defense resolves as soon as its final answer lands, so the defender never
+ * sees how that last question went. Say it on the next screen: the result
+ * screen at the end, the next attack choice during the battle.
  */
 function LastTurnSummary({ view, userId }: { view: BattleView; userId: string }) {
   if (view.reason === 'forfeit') return null;

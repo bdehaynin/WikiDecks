@@ -14,6 +14,7 @@ import { POST as create } from './create/route';
 import { POST as respond } from './respond/route';
 import { POST as counter } from './counter/route';
 
+vi.mock('@/lib/server/bots', () => ({ botRespondToTrade: vi.fn(async () => null) }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/trades', () => ({
   counterTrade: vi.fn(),

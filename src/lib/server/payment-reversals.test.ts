@@ -8,6 +8,7 @@ const tx = vi.hoisted(() => ({
   userCosmetic: { deleteMany: vi.fn() },
 }));
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     ...tx,

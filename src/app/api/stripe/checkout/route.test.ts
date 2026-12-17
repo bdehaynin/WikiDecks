@@ -6,7 +6,9 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   createCustomer: vi.fn(),
   createCheckout: vi.fn(),
+  checkGiftRecipient: vi.fn(),
 }));
+vi.mock('@/lib/server/pro-gifts', () => ({ checkGiftRecipient: mocks.checkGiftRecipient }));
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/exchange-rates', () => ({
@@ -31,10 +33,14 @@ vi.mock('@/lib/stripe', async (importOriginal) => {
 import { SALES_TERMS_VERSION } from '@/lib/legal';
 import { POST } from './route';
 
-function request(kind: 'packs' | 'coins' = 'packs', extra: Record<string, unknown> = {}) {
+function request(
+  kind: 'packs' | 'coins' = 'packs',
+  extra: Record<string, unknown> = {},
+  headers: Record<string, string> = {},
+) {
   return new Request('https://wiki-decks.com/api/stripe/checkout', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify({ kind, bundleId: 'coins-2500', ...extra }),
   });
 }
@@ -59,7 +65,7 @@ beforeEach(() => {
 describe('paused purchases', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each(['packs', 'coins', 'pro'])(
+  it.each(['packs', 'coins', 'pro', 'pro_gift'])(
     'refuses a %s checkout before touching Stripe',
     async (kind) => {
       vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'true');
@@ -70,6 +76,40 @@ describe('paused purchases', () => {
       expect(mocks.createCheckout).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('purchases from Japan', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['packs', 'coins', 'pro', 'pro_gift'])(
+    'refuses a %s checkout from Japan even when sales are open',
+    async (kind) => {
+      vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'false');
+      const response = await POST(request('packs', { kind }, { 'x-vercel-ip-country': 'JP' }));
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({
+        code: 'PURCHASES_BLOCKED_IN_COUNTRY',
+        error: 'Purchases are not available in your country.',
+      });
+      expect(mocks.user).not.toHaveBeenCalled();
+      expect(mocks.createCustomer).not.toHaveBeenCalled();
+      expect(mocks.createCheckout).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still lets a visitor in Canada check out', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'false');
+    const response = await POST(request('packs', {}, { 'x-vercel-ip-country': 'CA' }));
+    expect(response.status).toBe(201);
+    expect(mocks.createCheckout).toHaveBeenCalledOnce();
+  });
+
+  it('refuses to charge in JPY', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'false');
+    const response = await POST(request('packs', { currency: 'JPY' }));
+    expect(response.status).toBe(409);
+    expect(mocks.createCheckout).not.toHaveBeenCalled();
+  });
 });
 
 describe('Terms of Sale acceptance', () => {
@@ -166,5 +206,64 @@ describe('Stripe checkout customer identity', () => {
     expect(mocks.createCheckout).toHaveBeenCalledWith(
       expect.objectContaining({ customer: 'cus_existing' }),
     );
+  });
+});
+
+describe('PRO gift checkout', () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'false');
+    mocks.checkGiftRecipient.mockResolvedValue({
+      ok: true,
+      recipient: { id: 'user_friend', username: 'Friend' },
+    });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('charges the table price for the chosen length and names the friend', async () => {
+    const response = await POST(
+      request('packs', {
+        kind: 'pro_gift',
+        months: 12,
+        recipientId: 'user_friend',
+        note: ' Happy\nholidays! ',
+      }),
+    );
+    expect(response.status).toBe(201);
+    expect(mocks.checkGiftRecipient).toHaveBeenCalledWith('user_test', 'user_friend');
+    const params = mocks.createCheckout.mock.calls[0]?.[0];
+    expect(params.mode).toBe('payment');
+    expect(params.line_items[0].price_data.unit_amount).toBe(7299);
+    expect(params.line_items[0].price_data.product_data).toEqual({
+      name: 'WikiDecks PRO, 1 year (gift)',
+      description: 'Gifted to Friend',
+    });
+    expect(params.metadata).toMatchObject({
+      userId: 'user_test',
+      kind: 'pro_gift',
+      recipientId: 'user_friend',
+      months: '12',
+      note: 'Happy holidays!',
+    });
+  });
+
+  it('refuses a length that is not on sale', async () => {
+    const response = await POST(
+      request('packs', { kind: 'pro_gift', months: 2, recipientId: 'user_friend' }),
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it('passes on why a recipient cannot receive a gift', async () => {
+    mocks.checkGiftRecipient.mockResolvedValue({
+      ok: false,
+      status: 403,
+      message: 'You can only gift PRO to players on your friends list.',
+    });
+    const response = await POST(
+      request('packs', { kind: 'pro_gift', months: 3, recipientId: 'user_stranger' }),
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.createCheckout).not.toHaveBeenCalled();
   });
 });

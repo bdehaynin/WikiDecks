@@ -37,6 +37,8 @@ import {
   type BattleQuizQuestion,
 } from '@/lib/battles';
 import { matchesBlockedWords } from '@/lib/content-preferences';
+import { trendingKey } from '@/lib/trending';
+import { trendingTitleKeys } from '@/lib/server/trending';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 import { botsEnabledFlag } from '@/lib/bots';
@@ -56,14 +58,19 @@ const terminalParty = ['finished', 'cancelled'];
 
 async function currentNames(
   tx: Pick<Tx, 'user'>,
-  players: Array<{ id: string; username: string }>,
+  players: Array<{ id: string; username: string; isBot?: boolean }>,
 ) {
   const names = await tx.user.findMany({
     where: { id: { in: players.map((p) => p.id) } },
-    select: { id: true, username: true },
+    select: { id: true, username: true, isBot: true },
   });
-  const byId = new Map(names.map((p) => [p.id, p.username]));
-  for (const player of players) player.username = byId.get(player.id) ?? player.username;
+  const byId = new Map(names.map((p) => [p.id, p]));
+  for (const player of players) {
+    const row = byId.get(player.id);
+    player.username = row?.username ?? player.username;
+    // Players run by the game are told apart by this flag, not by their name.
+    player.isBot = row?.isBot === true;
+  }
 }
 
 async function applyContentPreferences(
@@ -369,6 +376,8 @@ export async function battleAction(
   viewerId: string,
   input: BattleAction,
 ): Promise<BattleView> {
+  // Read before the transaction: the trending list may need a network call.
+  const trending = input.action === 'submit_deck' ? await trendingTitleKeys() : new Set<string>();
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
@@ -442,7 +451,11 @@ export async function battleAction(
             'Choose exactly three distinct card copies.',
             400,
           );
-          const deck = await ownedCards(tx, viewerId, input.cardIds, id);
+          const deck = (await ownedCards(tx, viewerId, input.cardIds, id)).map((card) =>
+            !card.isSensitive && trending.has(trendingKey(card.wikiTitle ?? card.title))
+              ? { ...card, trending: true }
+              : card,
+          );
           const deckTrivia = await loadTriviaQuizzes(
             deck.map((card) => card.id),
             MAX_DUEL_QUESTIONS,
