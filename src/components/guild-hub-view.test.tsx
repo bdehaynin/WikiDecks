@@ -8,6 +8,7 @@ import {
   manageGuild,
   joinGuild,
   getCatalogue,
+  leaveGuild,
   setGuildWishlist,
 } from '@/lib/api-client';
 
@@ -147,9 +148,12 @@ describe('guild dashboard flows', () => {
   it('supports tab deep links and requires transfer before a leader can leave', async () => {
     window.history.replaceState(null, '', '/guilds?tab=members');
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={<p>Chat composer</p>} />);
-    expect(
-      ((await screen.findByRole('button', { name: 'Leave guild' })) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Guild menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Leave guild' }));
+    const dialog = screen.getByRole('dialog', { name: 'Leave this guild?' });
+    expect(within(dialog).getByText(/Make another player the guild leader/)).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Leave the guild' })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Not now' }));
     expect(screen.getByRole('link', { name: 'Message' }).getAttribute('href')).toBe(
       '/messages?with=friend',
     );
@@ -162,6 +166,51 @@ describe('guild dashboard flows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
     expect(screen.getByText('Chat composer')).toBeTruthy();
     expect(window.location.search).toBe('?tab=chat');
+  });
+
+  it('explains what leaving means in a site dialog, not a browser prompt, then leaves', async () => {
+    const onChanged = vi.fn();
+    const confirm = vi.spyOn(window, 'confirm');
+    vi.mocked(leaveGuild).mockResolvedValue({} as never);
+    render(
+      <GuildHubDashboard
+        guild={{ ...guild, role: 'MEMBER', leaderId: 'friend' }}
+        onChanged={onChanged}
+        chat={null}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Guild menu' }));
+    expect(screen.queryByRole('menuitem', { name: 'Edit guild' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Leave guild' }));
+    const dialog = screen.getByRole('dialog', { name: 'Leave this guild?' });
+    expect(within(dialog).getByText(/lose access to the guild chat/)).toBeTruthy();
+    expect(within(dialog).getByText(/you still get this week’s reward/)).toBeTruthy();
+    expect(within(dialog).getByText(/keep all your cards and WikiCoins/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stay in the guild' }));
+    expect(leaveGuild).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Guild menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Leave guild' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave the guild' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(leaveGuild).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it('warns the last player that leaving deletes the guild', async () => {
+    render(
+      <GuildHubDashboard
+        guild={{ ...guild, memberCount: 1, playerCount: 1 }}
+        onChanged={vi.fn()}
+        chat={null}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Guild menu' }));
+    expect(screen.getByRole('menuitem', { name: 'Edit guild' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Leave guild' }));
+    const dialog = screen.getByRole('dialog', { name: 'Leave this guild?' });
+    expect(within(dialog).getByText(/deleted for good/)).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Leave and delete the guild' })).toBeTruthy();
   });
 
   it('shows the weekly board and its payout rules', async () => {

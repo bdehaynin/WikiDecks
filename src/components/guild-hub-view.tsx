@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Check, Loader2 } from 'lucide-react';
+import { Check, Ellipsis, Loader2, LogOut, Pencil } from 'lucide-react';
 import {
   getGuildHome,
   manageGuild,
@@ -108,6 +108,85 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+/** Guild actions that are not used every day: edit (leaders) and leave. */
+function GuildMenu({
+  canEdit,
+  onEdit,
+  onLeave,
+}: {
+  canEdit: boolean;
+  onEdit: () => void;
+  onLeave: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const item =
+    'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-surface-sunken focus:bg-surface-sunken focus:outline-none';
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        className="btn-ghost"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Ellipsis className="h-4 w-4" aria-hidden />
+        Guild menu
+      </button>
+      {open ? (
+        <div
+          role="menu"
+          aria-label="Guild menu"
+          className="absolute right-0 z-20 mt-1 w-48 rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border"
+        >
+          {canEdit ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={`${item} text-ink`}
+              onClick={() => {
+                setOpen(false);
+                onEdit();
+              }}
+            >
+              <Pencil className="h-4 w-4" aria-hidden />
+              Edit guild
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            className={`${item} text-red-700 dark:text-red-300`}
+            onClick={() => {
+              setOpen(false);
+              onLeave();
+            }}
+          >
+            <LogOut className="h-4 w-4" aria-hidden />
+            Leave guild
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function GuildHubDashboard({
   guild,
   onChanged,
@@ -122,7 +201,7 @@ export function GuildHubDashboard({
   const [tab, setTab] = useState<Tab>('home');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | null>(null);
+  const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | 'leave' | null>(null);
   const [name, setName] = useState(guild.name);
   const [description, setDescription] = useState(guild.description ?? '');
   const [copied, setCopied] = useState(false);
@@ -168,18 +247,11 @@ export function GuildHubDashboard({
     }
   }
   async function leave() {
-    if (
-      !window.confirm(
-        guild.memberCount === 1
-          ? 'This guild will be disbanded if you leave. Continue?'
-          : 'Leave the guild?',
-      )
-    )
-      return;
     setBusy(true);
     setError('');
     try {
       await leaveGuild();
+      setModal(null);
       onChanged();
     } catch (e) {
       setError(errorMessage(e, 'Couldn’t leave the guild.'));
@@ -187,6 +259,9 @@ export function GuildHubDashboard({
       setBusy(false);
     }
   }
+  const players = guild.playerCount ?? guild.memberCount;
+  const mustTransfer = guild.role === 'LEADER' && players > 1;
+  const lastPlayer = players <= 1 && !guild.isHouse;
   function selectTab(next: Tab) {
     setTab(next);
     window.history.replaceState(null, '', `/guilds?tab=${next}`);
@@ -201,21 +276,21 @@ export function GuildHubDashboard({
       <header className="panel space-y-3 p-5">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="flex-1 text-xl font-bold text-ink">{guild.name}</h2>
-          {guild.role === 'LEADER' ? (
-            <button
-              className="btn-ghost"
-              onClick={() => {
-                setName(guild.name);
-                setDescription(guild.description ?? '');
-                setModal('edit');
-              }}
-            >
-              Edit guild
-            </button>
-          ) : null}
           <button className="btn-primary" onClick={() => setModal('invite')}>
             Invite friends
           </button>
+          <GuildMenu
+            canEdit={guild.role === 'LEADER'}
+            onEdit={() => {
+              setName(guild.name);
+              setDescription(guild.description ?? '');
+              setModal('edit');
+            }}
+            onLeave={() => {
+              setError('');
+              setModal('leave');
+            }}
+          />
         </div>
         <p className="text-sm text-ink-muted">
           {guild.description || 'Collect cards, share with guildmates, and compete each week.'}
@@ -443,20 +518,6 @@ export function GuildHubDashboard({
               ) : null}
             </div>
           ))}
-          {guild.role === 'LEADER' && (guild.playerCount ?? guild.memberCount) > 1 ? (
-            <p className="text-xs text-amber-700 dark:text-amber-300">
-              Transfer leadership to a member before leaving.
-            </p>
-          ) : null}
-          <button
-            className="btn-ghost text-red-700 dark:text-red-300"
-            disabled={
-              busy || (guild.role === 'LEADER' && (guild.playerCount ?? guild.memberCount) > 1)
-            }
-            onClick={() => void leave()}
-          >
-            Leave guild
-          </button>
         </section>
       ) : null}
       {tab === 'leaderboard' ? (
@@ -529,6 +590,72 @@ export function GuildHubDashboard({
               Save
             </button>
           </form>
+        </ModalShell>
+      ) : null}
+      {modal === 'leave' ? (
+        <ModalShell title="Leave this guild?" onClose={() => setModal(null)}>
+          <div className="space-y-3 text-sm text-ink-secondary">
+            {mustTransfer ? (
+              <p>
+                You lead {guild.name}. Make another player the guild leader from the Members tab
+                first, then you can leave.
+              </p>
+            ) : (
+              <>
+                <p>If you leave {guild.name}:</p>
+                <ul className="list-disc space-y-1 pl-5">
+                  {lastPlayer ? (
+                    <li>
+                      You are its last player, so the guild, its chat and its wishlist are deleted
+                      for good.
+                    </li>
+                  ) : (
+                    <>
+                      <li>You lose access to the guild chat, chest and wishlist.</li>
+                      <li>The cards you asked for on the guild wishlist are removed.</li>
+                    </>
+                  )}
+                  <li>
+                    What you do from now on no longer scores for this guild. Points you already
+                    scored this week stay with it
+                    {guild.isHouse
+                      ? '.'
+                      : ', and if it finishes in the top three you still get this week’s reward.'}
+                  </li>
+                  <li>
+                    You keep all your cards and WikiCoins, and you can join another guild right
+                    away.
+                  </li>
+                </ul>
+              </>
+            )}
+            {error ? (
+              <p role="alert" className="text-red-700 dark:text-red-300">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button className="btn-ghost" onClick={() => setModal(null)}>
+                {mustTransfer ? 'Not now' : 'Stay in the guild'}
+              </button>
+              {mustTransfer ? (
+                <button
+                  className="btn-primary"
+                  onClick={() => {
+                    setModal(null);
+                    selectTab('members');
+                  }}
+                >
+                  Go to Members
+                </button>
+              ) : (
+                <button className="btn-danger" disabled={busy} onClick={() => void leave()}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                  {lastPlayer ? 'Leave and delete the guild' : 'Leave the guild'}
+                </button>
+              )}
+            </div>
+          </div>
         </ModalShell>
       ) : null}
       {modal === 'invite' ? (
