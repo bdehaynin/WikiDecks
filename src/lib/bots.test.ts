@@ -4,7 +4,9 @@ import {
   BOT_COIN_CEILING,
   BOT_LISTING_MAX_HOURS,
   BOT_LISTING_MIN_HOURS,
-  BOT_NAME_SUFFIX,
+  botRosterName,
+  botAcceptsTrade,
+  BOT_DAILY_TRADES_PER_PLAYER,
   BOT_ROSTER,
   BOT_STARTER_CARDS,
   BOT_VALUE_MAX_SHARE,
@@ -139,18 +141,26 @@ describe('utc day helpers', () => {
 });
 
 describe('BOT_ROSTER', () => {
-  it('has 200 unique, labelled names that follow the player rules', () => {
-    expect(BOT_ROSTER).toHaveLength(200);
-    expect(new Set(BOT_ROSTER.map((name) => name.toLowerCase())).size).toBe(200);
+  it('has 508 unique, plain names that follow the player rules', () => {
+    expect(BOT_ROSTER).toHaveLength(508);
+    expect(new Set(BOT_ROSTER.map((name) => name.toLowerCase())).size).toBe(508);
     for (const name of BOT_ROSTER) {
       expect(name).toMatch(/^[a-zA-Z0-9_-]{3,24}$/);
-      expect(name.endsWith(BOT_NAME_SUFFIX)).toBe(true);
-      expect(hasBotLabel(name)).toBe(true);
+      expect(hasBotLabel(name)).toBe(false);
+      expect(botRosterName(name)).toBe(name);
     }
   });
 
   it('keeps the first bots first', () => {
-    expect(BOT_ROSTER[0]).toBe('Marginalia_PNJ');
+    expect(BOT_ROSTER[0]).toBe('Marginalia');
+  });
+});
+
+describe('botRosterName', () => {
+  it('drops the legacy ending, whatever its case', () => {
+    expect(botRosterName('NobleAtlas_PNJ')).toBe('NobleAtlas');
+    expect(botRosterName('Lumen_Ink_pnj')).toBe('Lumen_Ink');
+    expect(botRosterName('Marginalia')).toBe('Marginalia');
   });
 });
 
@@ -187,5 +197,50 @@ describe('botStarterCards', () => {
     expect(cards.ULTRA_RARE).toBe(1);
     expect(cards.LEGENDARY).toBe(1);
     expect(cards.COMMON).toBe(BOT_STARTER_CARDS.COMMON);
+  });
+});
+
+describe('botAcceptsTrade', () => {
+  const card = (cardId: string) => ({ rarity: 'RARE' as const, cardId });
+  const worth = (cardId: string) => botCardValue('RARE', cardId);
+
+  it('accepts an offer worth at least 10% more than what it gives', () => {
+    const coinsIn = Math.ceil(worth('x') * 1.1);
+    expect(
+      botAcceptsTrade({
+        gives: [card('x')],
+        gets: [],
+        coinsOut: 0,
+        coinsIn,
+        acceptedTodayFromPlayer: 0,
+      }),
+    ).toBe(true);
+  });
+
+  it('declines an even or worse swap, and empty offers', () => {
+    expect(
+      botAcceptsTrade({
+        gives: [card('x')],
+        gets: [],
+        coinsOut: 0,
+        coinsIn: worth('x'),
+        acceptedTodayFromPlayer: 0,
+      }),
+    ).toBe(false);
+    expect(
+      botAcceptsTrade({ gives: [], gets: [], coinsOut: 0, coinsIn: 0, acceptedTodayFromPlayer: 0 }),
+    ).toBe(false);
+  });
+
+  it('stops after the daily cap with one player', () => {
+    expect(
+      botAcceptsTrade({
+        gives: [],
+        gets: [card('y')],
+        coinsOut: 0,
+        coinsIn: 0,
+        acceptedTodayFromPlayer: BOT_DAILY_TRADES_PER_PLAYER,
+      }),
+    ).toBe(false);
   });
 });

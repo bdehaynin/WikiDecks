@@ -7,7 +7,6 @@ import { Flame, RotateCcw, Sparkles, Swords } from 'lucide-react';
 import { BattleCardFace } from '@/components/wiki-battle-shared';
 import { useToast } from '@/components/toast-provider';
 import { battleHighlights, rematchTarget } from '@/lib/battle-highlights';
-import { BOT_NAME_SUFFIX } from '@/lib/bots';
 import { battleRequest } from '@/lib/wiki-battle-client';
 import type { BattleView } from '@/lib/wiki-battle';
 
@@ -88,11 +87,15 @@ export function BattleHighlightsPanel({ view, userId }: { view: BattleView; user
  * daily challenge, as usual), or a new quick match when the opponent was a
  * game-run bot.
  */
-export function RematchButton({ opponent }: { opponent: { id: string; username: string } }) {
+export function RematchButton({
+  opponent,
+}: {
+  opponent: { id: string; username: string; isBot?: boolean };
+}) {
   const router = useRouter();
   const { notify } = useToast();
   const [busy, setBusy] = useState(false);
-  const target = rematchTarget(opponent, BOT_NAME_SUFFIX);
+  const target = rematchTarget(opponent);
   async function rematch() {
     if (busy) return;
     setBusy(true);
