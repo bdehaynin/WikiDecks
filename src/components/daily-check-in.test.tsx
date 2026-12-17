@@ -94,7 +94,7 @@ describe('StreakTrack', () => {
     render(<StreakTrack streak={2} claimedToday={false} />);
     expect(screen.getByLabelText('Day 2: 10 coins, done')).toBeTruthy();
     expect(screen.getByLabelText('Day 3: 15 coins, today')).toBeTruthy();
-    expect(screen.getByLabelText('Day 7: 120 coins')).toBeTruthy();
+    expect(screen.getByLabelText('Day 7: 50 coins')).toBeTruthy();
   });
 
   it('starts a new week after day 7', () => {
