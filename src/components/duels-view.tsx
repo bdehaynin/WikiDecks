@@ -25,7 +25,6 @@ import { Bot, Loader2, LogIn, Play, RotateCcw, Search, Skull, Swords, Trophy } f
 import {
   ApiError,
   errorMessage,
-  getCollection,
   getDuelAllowance,
   getDuelHistory,
   lookupPlayer,
@@ -37,6 +36,7 @@ import {
   type DuelMatchResult,
   type DuelSubmitResult,
 } from '@/lib/api-client';
+import { getWholeCollection } from '@/lib/whole-collection';
 import type { DisplayCard } from '@/lib/card-types';
 import { DECK_SIZE, questionsForRarity } from '@/lib/duels';
 import { formatWikicoins } from '@/lib/format';
@@ -81,14 +81,19 @@ export function DuelsView() {
     setError(null);
     try {
       const [inventory, duelAllowance, duelHistory] = await Promise.all([
-        getCollection({ limit: 200 }),
+        getWholeCollection(),
         getDuelAllowance(),
         getDuelHistory(10),
       ]);
-      setCollection(inventory.cards);
-      setDeckIds((current) =>
-        current.filter((id) => inventory.cards.some((card) => card.id === id)).slice(0, DECK_SIZE),
-      );
+      // Duel decks name cards, not copies: list each card once.
+      const seen = new Set<string>();
+      const cards = inventory.filter((card) => {
+        if (seen.has(card.id)) return false;
+        seen.add(card.id);
+        return true;
+      });
+      setCollection(cards);
+      setDeckIds((current) => current.filter((id) => seen.has(id)).slice(0, DECK_SIZE));
       setAllowance(duelAllowance);
       setHistory(duelHistory.duels);
     } catch (cause) {

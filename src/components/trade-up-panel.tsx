@@ -23,7 +23,6 @@ import { sharedCollectionTag } from '@/lib/cards/variants';
 import {
   ApiError,
   errorMessage,
-  getCollection,
   tradeUpBulkCraft,
   tradeUpCraft,
   type CollectionCard,
@@ -31,6 +30,7 @@ import {
   type TradeUpResult,
 } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { getWholeCollection } from '@/lib/whole-collection';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -66,27 +66,6 @@ function craftCountFor(tier: string): number {
 /** Exported for the drift test in `lib/server/crafting.test.ts`. */
 export const TRADE_UP_PANEL = { counts: CRAFT_COUNTS, successors: SUCCESSORS };
 
-/** The collection API's largest page. */
-const COLLECTION_PAGE_SIZE = 500;
-/** Stop after this many pages (100,000 copies) whatever the server says. */
-const MAX_COLLECTION_PAGES = 200;
-
-/**
- * Every copy the player owns. The collection lists rarest first, so the
- * Commons of a big collection sit past the first page: reading one page of
- * 200 showed "Common (0)" to a player with 180 Commons.
- */
-async function loadWholeCollection(): Promise<CollectionCard[]> {
-  const cards: CollectionCard[] = [];
-  for (let page = 0; page < MAX_COLLECTION_PAGES; page += 1) {
-    const payload = await getCollection({ limit: COLLECTION_PAGE_SIZE, offset: cards.length });
-    cards.push(...payload.cards);
-    const total = payload.filteredCount ?? payload.totalCount;
-    if (payload.cards.length < COLLECTION_PAGE_SIZE || cards.length >= total) break;
-  }
-  return cards;
-}
-
 export function TradeUpPanel({
   onCrafted,
   onDiscardCommons,
@@ -111,7 +90,7 @@ export function TradeUpPanel({
 
   const loadPanel = useCallback(async () => {
     try {
-      setCards(await loadWholeCollection());
+      setCards(await getWholeCollection());
     } catch {
       setCards([]);
     }
