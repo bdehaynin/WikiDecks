@@ -16,6 +16,7 @@ import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
+import type { ContestTheme } from './contests';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
 import type { WeeklyQuestBoard } from './server/weekly-quests';
@@ -1949,6 +1950,28 @@ export interface WeeklyPlayerBoard {
   lastWeek: { weekKey: string; rank: number; score: number; coins: number } | null;
 }
 
+/** The weekly themed contest (`lib/contests.ts`). */
+export interface WeeklyContestBoard {
+  weekKey: string;
+  theme: ContestTheme;
+  next: ContestTheme;
+  weekEnd: string;
+  endsInMs: number;
+  totalPlayers: number;
+  /** Trends weeks: trending articles that are cards so far; null on other weeks. */
+  trendingCards: number | null;
+  players: Array<WeeklyPlayerRow & { cards: number }>;
+  me: { rank: number; score: number; cards: number; total: number } | null;
+  lastWeek: {
+    weekKey: string;
+    themeName: string;
+    rank: number;
+    score: number;
+    coins: number;
+    prizeCards: Array<{ id: string; displayTitle: string; rarity: RarityTier }>;
+  } | null;
+}
+
 export interface LeaderboardResponse {
   players: LeaderboardPlayer[];
   guilds: LeaderboardGuild[];
@@ -1956,6 +1979,8 @@ export interface LeaderboardResponse {
   weekly: WeeklyPlayerBoard | null;
   /** Ranked Wiki Battle ladder for the current season; null when unavailable. */
   ladder: BattleLadder | null;
+  /** This week's themed contest; null when unavailable. */
+  contest: WeeklyContestBoard | null;
 }
 
 export function getLeaderboard(): Promise<LeaderboardResponse> {

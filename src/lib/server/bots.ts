@@ -27,6 +27,7 @@ import {
   BOT_ROSTER,
   BOT_STARTER_GUILD_SEATS,
   botAcceptsTrade,
+  botBattleDue,
   botAnswer,
   botAttackCard,
   botBidAmount,
@@ -307,6 +308,8 @@ export interface BotActivityResult {
   bids: number;
   packs: number;
   settled: number;
+  /** Battles played between two bots this run (0 or 1). */
+  battles: number;
 }
 
 /** `bot_ticks` key of the market activity's last run. */
@@ -326,6 +329,7 @@ export async function runBotActivity(now: Date = new Date()): Promise<BotActivit
     bids: 0,
     packs: 0,
     settled: 0,
+    battles: 0,
   };
   if (!botsEnabled()) return { ...result, skipped: 'disabled' };
   const due = new Date(now.getTime() - BOT_ACTIVITY_INTERVAL_MS);
@@ -352,6 +356,13 @@ export async function runBotActivity(now: Date = new Date()): Promise<BotActivit
   );
   result.bids = await placeBotBids(now);
   result.settled = (await settleDueAuctions(now)).settled.length;
+  if (botBattleDue(Math.random)) {
+    // Last, and never fatal: the market work above is already done.
+    result.battles = await playBotBattle().catch((error: unknown) => {
+      console.error('[bots] bot battle failed:', error);
+      return 0;
+    });
+  }
   await prisma.$executeRaw`UPDATE bot_ticks SET "finishedAt" = NOW() WHERE day = ${ACTIVITY_KEY}`;
   return result;
 }
@@ -518,7 +529,7 @@ async function seatBotsInGuilds(): Promise<number> {
 /** Copies a bot holds in a live battle, which it can neither list nor field. */
 async function botCopiesInBattle(botId: string): Promise<Set<string>> {
   const rows = await prisma.wikiBattle.findMany({
-    where: { opponentId: botId, status: { in: LIVE_BATTLE } },
+    where: { OR: [{ opponentId: botId }, { challengerId: botId }], status: { in: LIVE_BATTLE } },
     select: { cardIds: true },
   });
   return new Set(rows.flatMap((row) => row.cardIds));
@@ -706,10 +717,12 @@ export async function isBotUser(userId: string): Promise<boolean> {
 }
 
 /**
- * Plays every move that is the bot's in a battle against a bot: accepting,
- * defending (answering each question) and attacking. Stops at the player's
- * move. Called after each request on such a battle, so the player never
- * waits on the bot. Returns whether the battle has a bot in it.
+ * Plays every move that is a bot's in a battle with a bot in it: accepting,
+ * locking a deck, defending (answering each question) and attacking. Stops
+ * at a player's move, so in a battle against a player it is called after
+ * each of the player's requests and the player never waits on the bot; in a
+ * battle between two bots it plays the whole battle. Returns whether the
+ * battle has a bot in it.
  */
 export async function runBotTurns(
   battleId: string,
@@ -724,29 +737,33 @@ export async function runBotTurns(
     },
   });
   if (!battle) return false;
-  const bot = [battle.challenger, battle.opponent].find((p) => p.isBot);
-  if (!bot) return false;
+  const bots = new Set(
+    [battle.challenger, battle.opponent].filter((p) => p.isBot).map((p) => p.id),
+  );
+  if (bots.size === 0) return false;
   if (battle.status === 'completed' || battle.status === 'cancelled') return true;
-  for (let step = 0; step < 32; step += 1) {
+  // A battle between two bots takes about 30 moves (3 per card's questions).
+  for (let step = 0; step < 64; step += 1) {
     const row = await prisma.wikiBattle.findUnique({
       where: { id: battleId },
       select: { status: true, state: true, opponentId: true },
     });
     if (!row) return true;
     const state = row.state as unknown as BattleState;
-    const me = state.players.find((p) => p.id === bot.id);
-    if (!me) return true;
     try {
-      if (row.status === 'pending' && row.opponentId === bot.id) {
-        await battleAction(battleId, bot.id, { action: 'accept' });
+      if (row.status === 'pending') {
+        if (!bots.has(row.opponentId)) return true;
+        await battleAction(battleId, row.opponentId, { action: 'accept' });
         continue;
       }
-      if (row.status === 'deck_selection' && me.deck.length === 0) {
-        // A challenge from a player: lock the first playable trio.
+      if (row.status === 'deck_selection') {
+        const chooser = state.players.find((p) => bots.has(p.id) && p.deck.length === 0);
+        if (!chooser) return true;
+        // Lock the first playable trio.
         let locked = false;
-        for (const deck of await botDeckCandidates(bot.id)) {
+        for (const deck of await botDeckCandidates(chooser.id)) {
           try {
-            await battleAction(battleId, bot.id, { action: 'submit_deck', cardIds: deck });
+            await battleAction(battleId, chooser.id, { action: 'submit_deck', cardIds: deck });
             locked = true;
             break;
           } catch (error) {
@@ -758,11 +775,16 @@ export async function runBotTurns(
       }
       if (row.status !== 'active') return true;
       const pending = state.pending;
-      if (pending && pending.attackerId !== bot.id) {
+      if (pending) {
+        const defender = state.players.find((p) => p.id !== pending.attackerId);
+        if (!defender || !bots.has(defender.id)) return true;
         const question = state.quizzes[pending.cardId]?.[pending.answers.length];
         if (!question) return true;
-        await battleAction(battleId, bot.id, { action: 'open_question', cardId: pending.cardId });
-        await battleAction(battleId, bot.id, {
+        await battleAction(battleId, defender.id, {
+          action: 'open_question',
+          cardId: pending.cardId,
+        });
+        await battleAction(battleId, defender.id, {
           action: 'submit_single_answer',
           cardId: pending.cardId,
           questionId: question.id,
@@ -770,18 +792,61 @@ export async function runBotTurns(
         });
         continue;
       }
-      if (!pending && state.turnUserId === bot.id) {
-        const cardId = botAttackCard(me.deck, me.used, random);
-        if (!cardId) return true;
-        await battleAction(battleId, bot.id, { action: 'submit_attack', cardId });
-        continue;
-      }
-      return true;
+      const attacker = state.players.find((p) => p.id === state.turnUserId);
+      if (!attacker || !bots.has(attacker.id)) return true;
+      const cardId = botAttackCard(attacker.deck, attacker.used, random);
+      if (!cardId) return true;
+      await battleAction(battleId, attacker.id, { action: 'submit_attack', cardId });
     } catch (error) {
-      // The player moved at the same moment: their next request resumes.
+      // A player moved at the same moment: their next request resumes.
       if (error instanceof BattleError) return true;
       throw error;
     }
   }
   return true;
+}
+
+/**
+ * Two bots play a whole battle against each other, so players opening the
+ * battle pages see recent play. Bots that are free (no live battle) and have
+ * a playable deck are picked at random. Bots earn no coins and battles with
+ * a bot never count on the ladder (see `battleAction` and `battle-ladder.ts`).
+ * Returns 1 when a battle finished, else 0. A battle cut off midway expires
+ * like any other.
+ */
+export async function playBotBattle(random: () => number = Math.random): Promise<number> {
+  if (!botsEnabled()) return 0;
+  const candidates = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT u.id FROM users u
+    WHERE u."isBot"
+      AND (SELECT COUNT(*) FROM user_cards uc WHERE uc."userId" = u.id AND NOT uc."inAuction") >= 3
+      AND NOT EXISTS (
+        SELECT 1 FROM wiki_battles b
+        WHERE b.status IN ('pending', 'deck_selection', 'active')
+          AND (b."challengerId" = u.id OR b."opponentId" = u.id)
+      )
+    ORDER BY random() LIMIT 8
+  `;
+  const ready: string[] = [];
+  for (const bot of candidates) {
+    if (ready.length === 2) break;
+    if ((await botDeckCandidates(bot.id)).length > 0) ready.push(bot.id);
+  }
+  if (ready.length < 2) return 0;
+  const [challengerId, opponentId] = ready as [string, string];
+  let id: string;
+  try {
+    ({ id } = await prisma.$transaction((tx) => createPendingBattle(tx, challengerId, opponentId)));
+  } catch (error) {
+    // The challenger's daily challenges are used up: try on a later run.
+    if (error instanceof BattleError) return 0;
+    throw error;
+  }
+  await runBotTurns(id, random);
+  const done = await prisma.wikiBattle.findUnique({ where: { id }, select: { status: true } });
+  if (done?.status === 'completed') return 1;
+  // No playable deck after all, or stuck: drop it rather than leave both
+  // bots' cards locked in a live battle until it expires.
+  if (done) await prisma.wikiBattle.delete({ where: { id } }).catch(() => undefined);
+  return 0;
 }

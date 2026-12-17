@@ -6,7 +6,8 @@
  * Aggregates actionable events from systems that already record them:
  * outbid auctions, incoming friend requests, incoming pending trades,
  * tactical duel challenges and group-battle room invites. Guild invitations link to the guild inbox.
- * PRO gifts received in the last 30 days appear too.
+ * PRO gifts received in the last 30 days appear too, and weekly contest
+ * prizes from the last 7 days.
  *
  * Read state is device-local (`lib/notifications.ts` compares `createdAt`
  * against a stored watermark): no table, no migration, and guests simply
@@ -32,7 +33,8 @@ export interface NotificationItem {
     | 'wishlist'
     | 'sale'
     | 'guild_invite'
-    | 'pro_gift';
+    | 'pro_gift'
+    | 'contest_prize';
   title: string;
   detail: string;
   href: string;
@@ -57,6 +59,7 @@ export async function GET() {
       wikiChallenges,
       guildInvites,
       proGifts,
+      contestPrizes,
     ] = await Promise.all([
       prisma.bid.findMany({
         where: { bidderId: userId, auction: { status: 'ACTIVE' } },
@@ -170,6 +173,16 @@ export async function GET() {
         select: { id: true, months: true, createdAt: true, sender: { select: { username: true } } },
         orderBy: { createdAt: 'desc' },
         take: 10,
+      }),
+      prisma.contestResult.findMany({
+        where: {
+          userId,
+          coins: { gt: 0 },
+          createdAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+        },
+        select: { id: true, rank: true, coins: true, prizeCardIds: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 2,
       }),
     ]);
 
@@ -287,6 +300,18 @@ export async function GET() {
         detail: `${gift.months === 12 ? '1 year' : `${gift.months} month${gift.months === 1 ? '' : 's'}`} of WikiDecks PRO, active now.`,
         href: '/pro',
         createdAt: gift.createdAt.toISOString(),
+      });
+    }
+
+    for (const prize of contestPrizes) {
+      const cards = prize.prizeCardIds.length;
+      notifications.push({
+        id: `contest_prize:${prize.id}`,
+        kind: 'contest_prize',
+        title: `You finished #${prize.rank} in the weekly contest`,
+        detail: `You won ${prize.coins.toLocaleString()} WikiCoins${cards > 0 ? ` and a ${cards}-card prize pack, already in your collection` : ''}.`,
+        href: '/leaderboard#contest',
+        createdAt: prize.createdAt.toISOString(),
       });
     }
 

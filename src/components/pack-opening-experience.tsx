@@ -68,6 +68,7 @@ import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { PackQuickListModal } from './pack-quick-list-modal';
+import { isShareworthyPull, PullShareButton } from './pull-share-button';
 import { PackOpener3D, type PackOpener3DHandle } from './pack-opener-3d';
 
 function prefersReducedMotion(): boolean {
@@ -445,47 +446,57 @@ export function PackOpeningExperience({
             ref={revealNavRef}
             aria-label="Pack cards"
             aria-busy={pendingPosition !== null}
-            className="flex items-center justify-center gap-3"
+            // Three columns keep the arrows centred while a Share button
+            // sits to their right on a rare pull.
+            className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3"
           >
-            <button
-              type="button"
-              onClick={() => step(-1)}
-              disabled={active === 0 || pendingPosition !== null}
-              aria-label="Previous card"
-              className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronLeft className="h-5 w-5" aria-hidden />
-            </button>
-            <div className="flex items-center gap-2" role="group" aria-label="Card position">
-              {opening.cards.map((card, position) => (
-                <button
-                  key={`${opening.seed}-dot-${card.id}-${position}`}
-                  type="button"
-                  onClick={() => showCard(position)}
-                  aria-label={`Card ${position + 1} of ${total}`}
-                  aria-current={position === active ? 'true' : undefined}
-                  title={cardAt(position)?.displayTitle ?? card.displayTitle}
-                  data-new={cardAt(position)?.newToCollection ? 'true' : undefined}
-                  className={cn(
-                    'h-2.5 rounded-full transition-all',
-                    cardAt(position)?.newToCollection &&
-                      'ring-2 ring-emerald-400/70 ring-offset-1 ring-offset-transparent',
-                    position === active
-                      ? 'w-6 bg-sky-600 shadow-[0_0_8px_rgba(2,132,199,0.45)] dark:bg-sky-400'
-                      : 'w-2.5 bg-slate-400 hover:bg-sky-500 dark:bg-slate-500 dark:hover:bg-sky-400',
-                  )}
-                />
-              ))}
+            <span aria-hidden />
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => step(-1)}
+                disabled={active === 0 || pendingPosition !== null}
+                aria-label="Previous card"
+                className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-5 w-5" aria-hidden />
+              </button>
+              <div className="flex items-center gap-2" role="group" aria-label="Card position">
+                {opening.cards.map((card, position) => (
+                  <button
+                    key={`${opening.seed}-dot-${card.id}-${position}`}
+                    type="button"
+                    onClick={() => showCard(position)}
+                    aria-label={`Card ${position + 1} of ${total}`}
+                    aria-current={position === active ? 'true' : undefined}
+                    title={cardAt(position)?.displayTitle ?? card.displayTitle}
+                    data-new={cardAt(position)?.newToCollection ? 'true' : undefined}
+                    className={cn(
+                      'h-2.5 rounded-full transition-all',
+                      cardAt(position)?.newToCollection &&
+                        'ring-2 ring-emerald-400/70 ring-offset-1 ring-offset-transparent',
+                      position === active
+                        ? 'w-6 bg-sky-600 shadow-[0_0_8px_rgba(2,132,199,0.45)] dark:bg-sky-400'
+                        : 'w-2.5 bg-slate-400 hover:bg-sky-500 dark:bg-slate-500 dark:hover:bg-sky-400',
+                    )}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={next}
+                disabled={pendingPosition !== null}
+                aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
+                className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)]"
+              >
+                <ChevronRight className="h-5 w-5" aria-hidden />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={next}
-              disabled={pendingPosition !== null}
-              aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
-              className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)]"
-            >
-              <ChevronRight className="h-5 w-5" aria-hidden />
-            </button>
+            <div className="flex min-w-0 justify-start">
+              {activeCard && isShareworthyPull(activeCard.rarity) ? (
+                <PullShareButton card={activeCard} />
+              ) : null}
+            </div>
           </nav>
           <NewCardsLine cards={opening.cards.map((card, position) => cardAt(position) ?? card)} />
         </div>

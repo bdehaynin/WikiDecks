@@ -23,6 +23,7 @@ vi.mock('@/lib/prisma', () => ({
     guildInvitation: { findMany: vi.fn() },
     auction: { findMany: vi.fn() },
     proGift: { findMany: vi.fn() },
+    contestResult: { findMany: vi.fn() },
   },
 }));
 
@@ -66,6 +67,7 @@ beforeEach(() => {
   vi.mocked(prisma.guildInvitation.findMany).mockResolvedValue([]);
   mockedWishlistLots.mockResolvedValue([]);
   vi.mocked(prisma.proGift.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.contestResult.findMany).mockResolvedValue([]);
 });
 
 describe('GET /api/notifications', () => {
@@ -182,4 +184,29 @@ it('links incoming guild invitations to the guild inbox', async () => {
       title: 'Invitation to Keepers',
     }),
   );
+});
+
+describe('weekly contest prizes', () => {
+  it('links a recent prize to the contest tab', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue('me');
+    vi.mocked(prisma.contestResult.findMany).mockResolvedValue([
+      {
+        id: 'r1',
+        rank: 2,
+        coins: 300,
+        prizeCardIds: ['a', 'b', 'c', 'd', 'e'],
+        createdAt: new Date('2026-12-21T00:01:00Z'),
+      },
+    ] as never);
+    const body = await (await GET()).json();
+    expect(body.notifications).toEqual([
+      expect.objectContaining({
+        id: 'contest_prize:r1',
+        kind: 'contest_prize',
+        title: 'You finished #2 in the weekly contest',
+        href: '/leaderboard#contest',
+      }),
+    ]);
+    expect(body.notifications[0].detail).toContain('5-card prize pack');
+  });
 });

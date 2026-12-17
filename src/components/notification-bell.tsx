@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Bell, Coins, Gavel, Heart, Swords, UserPlus, Users, Zap } from 'lucide-react';
+import { Bell, Coins, Gavel, Heart, Swords, Trophy, UserPlus, Users, Zap } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 import {
@@ -46,6 +46,7 @@ const KIND_ICON = {
   guild_invite: Users,
   wishlist: Heart,
   sale: Coins,
+  contest_prize: Trophy,
 } as const;
 
 function readWatermark(): number {
