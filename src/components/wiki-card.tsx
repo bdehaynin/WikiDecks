@@ -272,6 +272,12 @@ interface WikiCardProps {
    * state and whichever resolves last decides what's on screen.
    */
   skipArticleFetch?: boolean;
+  /**
+   * `sizes` for the artwork image. Defaults to the grid sizes; a card shown
+   * larger than a grid tile (the pack reveal) passes its own so the browser
+   * fetches artwork sharp enough for it.
+   */
+  artworkSizes?: string;
 }
 
 /**
@@ -300,6 +306,7 @@ export function WikiCard({
   tags = [],
   tagColors = {},
   skipArticleFetch = false,
+  artworkSizes,
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
   const treatment = normalizeCardVariant(variant ?? card.variant);
@@ -489,7 +496,7 @@ export function WikiCard({
             onError={() => setFailedArtwork(card.imageUrl ?? null)}
             fill
             priority={priority}
-            sizes={CARD_ARTWORK_SIZES}
+            sizes={artworkSizes ?? CARD_ARTWORK_SIZES}
             style={{ objectPosition: ARTWORK_POSITION }}
             className={cn(
               'object-cover',
