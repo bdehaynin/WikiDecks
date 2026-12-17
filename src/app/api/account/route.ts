@@ -129,6 +129,27 @@ export async function DELETE(request: Request) {
       );
     }
 
+    // A guild belongs to its leader's account row, so deleting the leader
+    // would delete the guild for everyone in it. Hand it to the player who
+    // has been in it longest first; a guild with no other player ends with
+    // the account, as it does when its last player leaves.
+    const ledGuilds = await prisma.guild.findMany({
+      where: { leaderId: userId },
+      select: { id: true },
+    });
+    for (const guild of ledGuilds) {
+      const heir = await prisma.guildMember.findFirst({
+        where: { guildId: guild.id, userId: { not: userId }, user: { isBot: false } },
+        orderBy: { joinedAt: 'asc' },
+        select: { userId: true },
+      });
+      if (!heir) continue;
+      await prisma.$transaction([
+        prisma.guildMember.update({ where: { userId: heir.userId }, data: { role: 'LEADER' } }),
+        prisma.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } }),
+      ]);
+    }
+
     await prisma.user.delete({ where: { id: userId } });
     return NextResponse.json({ deleted: true });
   } catch (error) {

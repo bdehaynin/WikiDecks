@@ -97,6 +97,37 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('battle player experience', () => {
+  it('celebrates a finished battle with highlights and a rematch', async () => {
+    state.pending = null;
+    state.players[0].used = ['copy'];
+    state.history = [
+      {
+        attackerId: 'a',
+        defenderId: 'b',
+        card,
+        correct: 1,
+        total: 3,
+        damage: 150,
+        hpBefore: 200,
+        hpAfter: 50,
+        review: [
+          { prompt: 'Q1', answer: 'A', chosen: 'A', correct: true },
+          { prompt: 'Q2', answer: 'B', chosen: 'C', correct: false },
+          { prompt: 'Q3', answer: 'D', chosen: 'E', correct: false },
+        ],
+      },
+    ];
+    state.players[1].hp = 50;
+    state.winnerId = 'a';
+    state.reason = 'hp';
+    vi.mocked(readBattle).mockImplementation(async () => ({ ...matchView(), status: 'completed' }));
+    render(<WikiBattleMatch id="battle" />);
+    expect(await screen.findByRole('heading', { name: 'Highlights' })).toBeTruthy();
+    expect(screen.getByText('Decisive card')).toBeTruthy();
+    expect(screen.getByText('1 right answer in a row')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Rematch' })).toBeTruthy();
+  });
+
   it('shows each question only once it is opened, saves the first click, and offers the next', async () => {
     vi.mocked(updateBattle).mockImplementation(async (_id, action) => {
       if (action.action === 'open_question') state.pending!.openedAt ??= Date.now();

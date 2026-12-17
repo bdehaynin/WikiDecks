@@ -20,8 +20,9 @@ function botsEnabled(): boolean {
 /**
  * Inside settlement's transaction, for a player's lot closing with no bid:
  * pick a bot that buys it, debit the bot and return the price, or null.
- * Bots never bid otherwise, so their bid rows are exactly these purchases,
- * which is what the daily budget counts.
+ * The daily budget counts only these purchases: bots also bid on each
+ * other's lots (bots.ts), and those bids must not use up the money kept for
+ * players' unsold lots.
  */
 export async function botLastCallBuy(
   tx: Tx,
@@ -36,6 +37,7 @@ export async function botLastCallBuy(
     FROM bids b
     JOIN users u ON u.id = b."bidderId" AND u."isBot"
     JOIN auctions a ON a.id = b."auctionId"
+    JOIN users s ON s.id = a."sellerId" AND NOT s."isBot"
     WHERE b."createdAt" >= ${dayStart}
   `);
   const price = botLastCallPrice({
