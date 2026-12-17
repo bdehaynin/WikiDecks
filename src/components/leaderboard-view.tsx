@@ -330,7 +330,7 @@ function GuildsBoard({ guilds }: { guilds: LeaderboardResponse['guilds'] }) {
         <Swords className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
         Guilds score what their members do this week: {formatNumber(GUILD_WIN_POINTS)} per duel win,
         auction income and gifted cards. Resets every Monday at 00:00 UTC; the top three guilds pay
-        their members.
+        every player who scored for them that week.
       </p>
     </section>
   );
