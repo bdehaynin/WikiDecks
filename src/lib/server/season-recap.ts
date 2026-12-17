@@ -1,0 +1,132 @@
+/**
+ * lib/server/season-recap.ts
+ * ---------------------------------------------------------------------------
+ * Gathers one player's own counts for the season recap. Read-only.
+ */
+
+import { resolveCardImage } from '@/lib/artwork-overrides';
+import type { DisplayCard } from '@/lib/card-types';
+import { prisma } from '@/lib/prisma';
+import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
+import { buildSeasonRecap, type SeasonRecap } from '@/lib/season-recap';
+import { TRADE_ACCEPTED } from '@/lib/trades';
+import { CARD_FACE_SELECT } from './card-face-select';
+
+/** Enough copies to find a favourite category without reading a whole binder. */
+const CATEGORY_SAMPLE = 2000;
+
+type FaceRow = {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  snippet: string;
+  imageUrl: string | null;
+  customImageUrl: string | null;
+  pageUrl: string | null;
+  rarity: RarityTier;
+  atk: number;
+  def: number;
+  qScore: number | null;
+  pageviews: number;
+  categories: string[];
+  isSensitive: boolean;
+};
+
+export function faceRowToDisplayCard(row: FaceRow, acquiredAt: Date | null): DisplayCard {
+  const art = resolveCardImage({
+    wikiTitle: row.wikiTitle,
+    customImageUrl: row.customImageUrl,
+    imageUrl: row.imageUrl,
+  });
+  return {
+    id: row.id,
+    wikiTitle: row.wikiTitle,
+    displayTitle: row.displayTitle,
+    snippet: row.snippet,
+    imageUrl: art.url,
+    rarity: row.rarity,
+    rarityLabel: RARITY_LABELS[row.rarity],
+    raritySlug: RARITY_SLUGS[row.rarity],
+    qScore: row.qScore,
+    atk: row.atk,
+    def: row.def,
+    power: computePower(row.atk, row.def, row.rarity),
+    pageviews: row.pageviews,
+    categories: row.categories,
+    pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
+    isFavorite: false,
+    acquiredAt: acquiredAt?.toISOString() ?? null,
+    degraded: [],
+    isSensitive: row.isSensitive,
+  };
+}
+
+export async function loadSeasonRecap(userId: string, year: number): Promise<SeasonRecap | null> {
+  const from = new Date(Date.UTC(year, 0, 1));
+  const to = new Date(Date.UTC(year + 1, 0, 1));
+  const inYear = { gte: from, lt: to };
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { username: true, createdAt: true },
+  });
+  if (!user) return null;
+
+  const [
+    cardsCollected,
+    owned,
+    sample,
+    first,
+    best,
+    battlesWon,
+    tradesCompleted,
+    auctionsSold,
+    worldFirsts,
+  ] = await Promise.all([
+    prisma.userCard.count({ where: { userId, acquiredAt: inYear } }),
+    prisma.userCard.groupBy({ by: ['cardId'], where: { userId } }),
+    prisma.userCard.findMany({
+      where: { userId, acquiredAt: inYear },
+      orderBy: { acquiredAt: 'desc' },
+      take: CATEGORY_SAMPLE,
+      select: { card: { select: { categories: true } } },
+    }),
+    prisma.userCard.findFirst({
+      where: { userId, acquiredAt: inYear },
+      orderBy: { acquiredAt: 'asc' },
+      select: { acquiredAt: true, card: { select: CARD_FACE_SELECT } },
+    }),
+    prisma.userCard.findFirst({
+      where: { userId, acquiredAt: inYear },
+      orderBy: [{ card: { rarity: 'desc' } }, { card: { pageviews: 'desc' } }],
+      select: { acquiredAt: true, card: { select: CARD_FACE_SELECT } },
+    }),
+    prisma.playerActivity.count({ where: { userId, kind: 'BATTLE', createdAt: inYear } }),
+    prisma.trade.count({
+      where: {
+        status: TRADE_ACCEPTED,
+        resolvedAt: inYear,
+        OR: [{ senderId: userId }, { receiverId: userId }],
+      },
+    }),
+    prisma.auction.count({
+      where: { sellerId: userId, status: { in: ['SOLD', 'COMPLETED'] }, updatedAt: inYear },
+    }),
+    prisma.card.count({ where: { firstPulledByUserId: userId, firstPulledAt: inYear } }),
+  ]);
+
+  return buildSeasonRecap({
+    year,
+    username: user.username,
+    joinedAt: user.createdAt.toISOString(),
+    cardsCollected,
+    uniqueOwned: owned.length,
+    battlesWon,
+    tradesCompleted,
+    auctionsSold,
+    worldFirsts,
+    categories: sample.flatMap((row) => row.card.categories),
+    firstCard: first ? faceRowToDisplayCard(first.card as FaceRow, first.acquiredAt) : null,
+    bestCard: best ? faceRowToDisplayCard(best.card as FaceRow, best.acquiredAt) : null,
+  });
+}
