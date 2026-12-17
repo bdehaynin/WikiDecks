@@ -1,0 +1,59 @@
+/**
+ * lib/recent-battles.ts
+ *
+ * The public "Recent battles" feed: one line per finished 1v1 battle, so the
+ * battle pages show who is playing. Pure: built from a stored battle's state,
+ * so the server and its tests read the same thing.
+ *
+ * A battle is left out when nothing happened in it (forfeited before the
+ * first attack) or it has no winner. Players run by the game appear like
+ * anyone else; their battles are never rated (see `battle-ladder.ts`).
+ */
+
+import { battleHighlights } from '@/lib/battle-highlights';
+import type { BattleState } from '@/lib/wiki-battle';
+
+export interface RecentBattle {
+  id: string;
+  winner: { id: string; username: string };
+  loser: { id: string; username: string };
+  /** 'ko' when the loser ran out of HP, 'hp' when it went the distance, 'forfeit' otherwise. */
+  reason: 'ko' | 'hp' | 'forfeit';
+  /** The winner's HP left, as a share of their deck's HP (0–100). */
+  winnerHpPercent: number;
+  /** Title of the card that decided it, when there is one and it is safe to show. */
+  decisiveCard: string | null;
+  endedAt: string;
+}
+
+/** Feed line for one finished battle, or null when it has nothing to show. */
+export function recentBattleLine(
+  id: string,
+  state: Pick<BattleState, 'players' | 'history' | 'winnerId' | 'reason'>,
+  endedAt: Date,
+): RecentBattle | null {
+  if (!state.winnerId || !state.reason || state.history.length === 0) return null;
+  const winner = state.players.find((p) => p.id === state.winnerId);
+  const loser = state.players.find((p) => p.id !== state.winnerId);
+  if (!winner || !loser) return null;
+  const highlights = battleHighlights(
+    state.history,
+    state.players.map((p) => p.id),
+    state.winnerId,
+    state.reason,
+  );
+  const decisive =
+    highlights.decisiveTurnIndex !== null ? state.history[highlights.decisiveTurnIndex] : null;
+  return {
+    id,
+    winner: { id: winner.id, username: winner.username },
+    loser: { id: loser.id, username: loser.username },
+    reason: state.reason,
+    winnerHpPercent:
+      winner.maxHp > 0
+        ? Math.max(0, Math.min(100, Math.round((winner.hp / winner.maxHp) * 100)))
+        : 0,
+    decisiveCard: decisive && !decisive.card.isSensitive ? decisive.card.title : null,
+    endedAt: endedAt.toISOString(),
+  };
+}
