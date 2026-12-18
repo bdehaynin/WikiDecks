@@ -203,3 +203,7 @@ One line each, newest last.
 - 2026-12-17: four PRs landed while the seven game rules were being released
   and had to be combined by hand. Respect the open-PR cap and check
   overlapping files first.
+- 2026-12-18: table-wide `UPDATE cards ...` backfills left the cards table at
+  5 GB for 0.6 GB of live rows. Rewrite cards in small batches (see
+  `themed-membership-backfill.ts`), never all at once, and never count all
+  cards in a request (use `catalogue-counts.ts`).

@@ -17,6 +17,8 @@ import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
 import { cardSummary } from '@/lib/card-summary';
 
 import { prisma } from '@/lib/prisma';
+import { catalogueRarityCounts } from '@/lib/server/catalogue-counts';
+import { MIN_CONTAINS_LENGTH, SEARCH_COUNT_CAP } from '@/lib/catalogue-search';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { searchWikipediaTitles, type WikipediaSuggestion } from '@/lib/wikipedia';
 import {
@@ -33,15 +35,14 @@ export const dynamic = 'force-dynamic';
 const DEFAULT_LIMIT = 60;
 const MAX_LIMIT = 100;
 
+// Six counter rows, not a count of every card (see catalogue-counts.ts).
 const catalogueCounts = unstable_cache(
-  async () => {
-    const counts = await prisma.card.groupBy({ by: ['rarity'], _count: { rarity: true } });
-    return counts.map((bucket) => ({
-      rarity: bucket.rarity,
-      count: typeof bucket._count === 'object' ? (bucket._count.rarity ?? 0) : 0,
-    }));
-  },
-  ['catalogue-rarity-counts-v1'],
+  async () =>
+    Object.entries(await catalogueRarityCounts()).map(([rarity, count]) => ({
+      rarity: rarity as RarityTier,
+      count,
+    })),
+  ['catalogue-rarity-counts-v2'],
   { revalidate: 60, tags: ['catalogue'] },
 );
 
@@ -54,6 +55,53 @@ const SORT_ORDERS: Record<string, Prisma.CardOrderByWithRelationInput[]> = {
   'def-desc': [{ def: 'desc' }, { id: 'asc' }],
   'def-asc': [{ def: 'asc' }, { id: 'asc' }],
 };
+
+type RarityBucket = { rarity: RarityTier; count: number };
+
+/**
+ * Per-rarity totals for the filter. A wishlist is small enough to count
+ * exactly; rarity alone reads the counters; a text search stops counting at
+ * SEARCH_COUNT_CAP.
+ */
+async function countMatches(
+  where: Prisma.CardWhereInput,
+  filter: { search: string; wishlistOnly: boolean; rarities: RarityTier[] },
+): Promise<{ counts: RarityBucket[]; capped: boolean }> {
+  if (filter.wishlistOnly) {
+    const buckets = await prisma.card.groupBy({ by: ['rarity'], where, _count: { rarity: true } });
+    return {
+      counts: buckets.map((bucket) => ({
+        rarity: bucket.rarity as RarityTier,
+        count: typeof bucket._count === 'object' ? (bucket._count.rarity ?? 0) : 0,
+      })),
+      capped: false,
+    };
+  }
+  if (!filter.search) {
+    const all = await catalogueCounts();
+    return {
+      counts: filter.rarities.length
+        ? all.filter((bucket) => filter.rarities.includes(bucket.rarity))
+        : all,
+      capped: false,
+    };
+  }
+  const sample = await prisma.card.findMany({
+    where,
+    select: { rarity: true },
+    take: SEARCH_COUNT_CAP + 1,
+  });
+  const capped = sample.length > SEARCH_COUNT_CAP;
+  const byRarity = new Map<RarityTier, number>();
+  for (const row of capped ? sample.slice(0, SEARCH_COUNT_CAP) : sample) {
+    const rarity = row.rarity as RarityTier;
+    byRarity.set(rarity, (byRarity.get(rarity) ?? 0) + 1);
+  }
+  return {
+    counts: [...byRarity].map(([rarity, count]) => ({ rarity, count })),
+    capped,
+  };
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -88,16 +136,22 @@ export async function GET(request: Request) {
       ...(wishlistOnly && userId ? { profileWantedBy: { some: { userId } } } : {}),
       ...(search
         ? {
-            OR: [
-              { displayTitle: { contains: search, mode: 'insensitive' as const } },
-              { wikiTitle: { contains: search, mode: 'insensitive' as const } },
-              { snippet: { contains: search, mode: 'insensitive' as const } },
-            ],
+            OR:
+              search.length < MIN_CONTAINS_LENGTH
+                ? [
+                    { displayTitle: { startsWith: search, mode: 'insensitive' as const } },
+                    { wikiTitle: { startsWith: search, mode: 'insensitive' as const } },
+                  ]
+                : [
+                    { displayTitle: { contains: search, mode: 'insensitive' as const } },
+                    { wikiTitle: { contains: search, mode: 'insensitive' as const } },
+                    { snippet: { contains: search, mode: 'insensitive' as const } },
+                  ],
           }
         : {}),
     };
 
-    const [rows, total, counts] = await Promise.all([
+    const [rows, tally] = await Promise.all([
       prisma.card.findMany({
         where,
         orderBy,
@@ -105,16 +159,9 @@ export async function GET(request: Request) {
         take: limit,
         select: CARD_FACE_SELECT,
       }),
-      prisma.card.count({ where }),
-      search || wishlistOnly || rarities.length
-        ? prisma.card.groupBy({ by: ['rarity'], where, _count: { rarity: true } }).then((buckets) =>
-            buckets.map((bucket) => ({
-              rarity: bucket.rarity,
-              count: typeof bucket._count === 'object' ? (bucket._count.rarity ?? 0) : 0,
-            })),
-          )
-        : catalogueCounts(),
+      countMatches(where, { search, wishlistOnly, rarities }),
     ]);
+    const { counts, capped } = tally;
 
     // Discovery: when the local catalogue runs thin on a real query,
     // offer live Wikipedia titles the player can mint on demand. Never
@@ -137,6 +184,7 @@ export async function GET(request: Request) {
     for (const bucket of counts) {
       countByRarity[bucket.rarity as RarityTier] = bucket.count;
     }
+    const total = Object.values(countByRarity).reduce((sum, count) => sum + count, 0);
 
     return NextResponse.json(
       {
@@ -167,9 +215,10 @@ export async function GET(request: Request) {
           };
         }),
         totalCount: total,
+        totalCountCapped: capped,
         returnedCount: rows.length,
         countByRarity,
-        catalogueCount: Object.values(countByRarity).reduce((sum, count) => sum + count, 0),
+        catalogueCount: total,
         suggestions,
       },
       {

@@ -727,6 +727,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
   const [gridSize, setGridSize] = useCardGridSize();
   const [cards, setCards] = useState<PurchasedCard[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [totalCapped, setTotalCapped] = useState(false);
   const [selected, setSelected] = useState<PurchasedCard | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -745,6 +746,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
         if (active) {
           setCards(r.cards);
           setTotalCount(r.totalCount);
+          setTotalCapped(Boolean(r.totalCountCapped));
         }
       })
       .catch((e) => {
@@ -773,6 +775,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       if (generation !== catalogGeneration.current) return;
       setCards((previous) => [...previous, ...next.cards]);
       setTotalCount(next.totalCount);
+      setTotalCapped(Boolean(next.totalCountCapped));
     } catch (e) {
       if (generation === catalogGeneration.current) {
         setError(errorMessage(e, 'Couldn’t load more cards.'));
@@ -883,7 +886,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
                 );
               })}
             </ul>
-            {cards.length < totalCount ? (
+            {totalCapped || cards.length < totalCount ? (
               <div className="mt-4 text-center">
                 <button
                   type="button"
@@ -893,7 +896,9 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
                 >
                   {loadingMore
                     ? 'Loading…'
-                    : `Load more cards (${totalCount - cards.length} remaining)`}
+                    : totalCapped
+                      ? 'Load more cards'
+                      : `Load more cards (${totalCount - cards.length} remaining)`}
                 </button>
               </div>
             ) : null}

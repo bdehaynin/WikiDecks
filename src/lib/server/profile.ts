@@ -5,6 +5,7 @@ import 'server-only';
 import { collectionStats } from './collection-tools';
 import type { AvatarCardView } from '@/lib/avatar';
 import { prisma } from '@/lib/prisma';
+import { catalogueTotal } from '@/lib/server/catalogue-counts';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { resolveShowcase, type ShowcaseCardView, type ShowcaseView } from './showcase';
 import { TACTICAL_STATUS } from './battles';
@@ -106,7 +107,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     prisma.trade.count({
       where: { status: 'ACCEPTED', OR: [{ senderId: userId }, { receiverId: userId }] },
     }),
-    prisma.card.count(),
+    catalogueTotal(),
   ]);
   const duelsPlayed = legacyDuelsPlayed + tacticalDuelsPlayed + wikiBattlesPlayed;
 

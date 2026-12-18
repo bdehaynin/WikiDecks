@@ -12,9 +12,9 @@
  * silently stop maintaining those rows without the triggers.
  *
  * `ensureCatalogueDerivedData` repairs exactly that, idempotently: cheap
- * indexed probes first (a healthy database costs a few counts), then one
- * advisory-locked transaction creating the routines and backfilling from
- * `cards`. It never throws into callers - on any failure the read paths
+ * existence probes first (a healthy database costs a few indexed lookups),
+ * then one advisory-locked transaction creating the routines and backfilling
+ * a bounded batch from `cards`. It never throws into callers - on any failure the read paths
  * keep their existing empty-database behaviour. Call it from catalogue
  * reads once the caller knows the database is up.
  */
@@ -326,25 +326,53 @@ async function createRoutines(execute: (sql: string) => Promise<unknown>): Promi
  * indexed counts. Never throws - callers keep their existing behaviour on
  * failure. Only call once the caller knows the database is reachable.
  */
+/**
+ * Rows a request-time repair rewrites at most. A rewrite leaves one dead
+ * row version per card, so rewriting the whole catalogue (millions of rows)
+ * inside a pack opening would hold row locks for minutes and double the
+ * table on disk. Larger backfills go through `backfillThemedMemberships`
+ * from a script.
+ */
+export const REQUEST_REPAIR_BATCH = 5_000;
+
+/** How long a warm server trusts a healthy probe before probing again. */
+const HEALTHY_PROBE_TTL_MS = 10 * 60_000;
+let healthyUntil = 0;
+
+/** Test hook: forget the cached healthy probe. */
+export function forgetCatalogueHealth(): void {
+  healthyUntil = 0;
+}
+
+/**
+ * Repair catalogue-derived rows and routines when a pushed (never migrated)
+ * database is missing them. Idempotent: a healthy database only pays a few
+ * indexed existence probes, at most once per warm server every ten minutes.
+ * Never throws - callers keep their existing behaviour on failure. Only call
+ * once the caller knows the database is reachable.
+ */
 export async function ensureCatalogueDerivedData(): Promise<void> {
+  if (Date.now() < healthyUntil) return;
   try {
-    const [slotCount, cardCount, unkeyedCount, statCount, triggers, taxonomyState] =
-      await Promise.all([
-        prisma.packDrawSlot.count(),
-        prisma.card.count(),
-        // Only cards that have categories can gain keys: an article with no
-        // categories keeps `[]` after a rewrite, so counting it would rerun the
-        // full-table repair on every pack opening.
-        prisma.card.count({
-          where: { categoryKeys: { isEmpty: true }, NOT: { categories: { isEmpty: true } } },
-        }),
-        prisma.categorySetStat.count(),
-        prisma.$queryRaw<Array<{ tgname: string }>>`
-          SELECT tgname FROM pg_trigger
-          WHERE NOT tgisinternal AND tgrelid = 'cards'::regclass
-        `,
-        prisma.themedPackTaxonomyState.findUnique({ where: { id: 1 } }),
-      ]);
+    // Existence probes, not counts: counting millions of cards on every pack
+    // opening cost over a second at 300k cards and grows with the catalogue.
+    const [anySlot, anyCard, unkeyedCard, anyStat, triggers, taxonomyState] = await Promise.all([
+      prisma.packDrawSlot.findFirst({ select: { cardId: true } }),
+      prisma.card.findFirst({ select: { id: true } }),
+      // Only cards that have categories can gain keys: an article with no
+      // categories keeps `[]` after a rewrite, so probing it would rerun the
+      // repair on every pack opening.
+      prisma.card.findFirst({
+        where: { categoryKeys: { isEmpty: true }, NOT: { categories: { isEmpty: true } } },
+        select: { id: true },
+      }),
+      prisma.categorySetStat.findFirst({ select: { category: true } }),
+      prisma.$queryRaw<Array<{ tgname: string }>>`
+        SELECT tgname FROM pg_trigger
+        WHERE NOT tgisinternal AND tgrelid = 'cards'::regclass
+      `,
+      prisma.themedPackTaxonomyState.findUnique({ where: { id: 1 } }),
+    ]);
     const legacyStatsPresent = triggers.some((trigger) =>
       ['cards_category_set_stats_insert_delete', 'cards_category_set_stats_update'].includes(
         trigger.tgname,
@@ -353,8 +381,8 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
     const routinesOk =
       !legacyStatsPresent &&
       EXPECTED_CARD_TRIGGERS.every((name) => triggers.some((trigger) => trigger.tgname === name));
-    const needsSlots = cardCount > 0 && slotCount === 0;
-    const needsKeys = unkeyedCount > 0;
+    const needsSlots = anyCard !== null && anySlot === null;
+    const needsKeys = unkeyedCard !== null;
     const needsMemberships =
       Boolean(taxonomyState?.activeVersion) &&
       !triggers.some((trigger) => trigger.tgname === 'cards_assign_themed_pack_memberships');
@@ -366,8 +394,12 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
     // Missing topic triggers mean this database still has legacy primary
     // category counters, so rebuild once. A zero counter table with existing
     // pack slots also signals a pushed catalogue whose routines never ran.
-    const needsStats = legacyStatsPresent || !topicStatsReady || (statCount === 0 && slotCount > 0);
-    if (routinesOk && !needsSlots && !needsKeys && !needsStats && !needsMemberships) return;
+    const needsStats =
+      legacyStatsPresent || !topicStatsReady || (anyStat === null && anySlot !== null);
+    if (routinesOk && !needsSlots && !needsKeys && !needsStats && !needsMemberships) {
+      healthyUntil = Date.now() + HEALTHY_PROBE_TTL_MS;
+      return;
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${MAINTENANCE_LOCK}))`;
@@ -401,13 +433,34 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
           WHERE counter."rarity" = counts."rarity"
         `;
       }
+      // Rewriting `categories` re-runs the membership trigger. Only rows that
+      // need it, and at most one bounded batch per request: see
+      // REQUEST_REPAIR_BATCH. A bigger backlog is logged for the script.
+      let repaired = 0;
       if (needsMemberships) {
-        await tx.$executeRaw`UPDATE "cards" SET "categories" = "categories"`;
-      } else if (needsKeys) {
-        await tx.$executeRaw`
+        repaired = await tx.$executeRaw`
           UPDATE "cards" SET "categories" = "categories"
-          WHERE "categoryKeys" = '{}' AND cardinality("categories") > 0
+          WHERE "id" IN (
+            SELECT "id" FROM "cards"
+            WHERE cardinality("categories") > 0
+              AND "themeAssignmentVersion" IS DISTINCT FROM ${taxonomyState?.activeVersion ?? null}
+            LIMIT ${REQUEST_REPAIR_BATCH}
+          )
         `;
+      } else if (needsKeys) {
+        repaired = await tx.$executeRaw`
+          UPDATE "cards" SET "categories" = "categories"
+          WHERE "id" IN (
+            SELECT "id" FROM "cards"
+            WHERE "categoryKeys" = '{}' AND cardinality("categories") > 0
+            LIMIT ${REQUEST_REPAIR_BATCH}
+          )
+        `;
+      }
+      if (repaired >= REQUEST_REPAIR_BATCH) {
+        console.warn(
+          '[catalogue-maintenance] more cards need themed memberships; run scripts/backfill-themed-memberships.ts',
+        );
       }
       if (needsStats) {
         await tx.$executeRaw`TRUNCATE TABLE category_set_stats`;
