@@ -1,7 +1,7 @@
 /**
  * app/api/cron/bots/route.test.ts
  * ---------------------------------------------------------------------------
- * Route tests for the bots' daily cron: fail-closed without CRON_SECRET, a
+ * Route tests for the bots' cron: fail-closed without CRON_SECRET, a
  * wrong secret refused, nothing run while bots are off, and a failed daily
  * round not stopping the market activity.
  */

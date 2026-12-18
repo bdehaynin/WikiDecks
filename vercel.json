@@ -23,5 +23,12 @@
       "schedule": "0 20 * * *"
     }
   ],
+  "schedules": {
+    "bots-market": {
+      "schedule": "*/30 * * * *",
+      "path": "/api/cron/bots",
+      "requestMethod": "GET"
+    }
+  },
   "buildCommand": "npm run db:deploy && npm run build"
 }

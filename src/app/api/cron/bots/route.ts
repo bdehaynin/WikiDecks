@@ -1,18 +1,21 @@
 /**
  * app/api/cron/bots/route.ts
  * ---------------------------------------------------------------------------
- * `GET|POST /api/cron/bots` - the bots' market round once a day (Vercel cron,
- * see `vercel.json`), so they still list, bid, open packs and settle lots on
- * a day nobody visits. Pages that list auctions or battles still trigger it
- * too (`scheduleBotTick`); `bot_ticks` rows keep runs from overlapping, so
- * the market activity runs at most once per `BOT_ACTIVITY_INTERVAL_MS` and
- * the daily routine once a day, however often this is called. The daily
- * routine also rides on `/api/cron/auctions-settle`; calling it here again is
- * a no-op once it ran, and a retry if it failed there.
+ * `GET|POST /api/cron/bots` - the bots' market round every 30 minutes, from
+ * a Vercel Schedule (`schedules` in `vercel.json`; Hobby allows every 15
+ * minutes at most, cron jobs only daily), so they still list, bid, open packs
+ * and settle lots while nobody is on the site. The daily cron in `crons`
+ * calls it too, as a fallback while Schedules are in beta. Pages that list
+ * auctions or battles still trigger it (`scheduleBotTick`); `bot_ticks` rows
+ * keep runs from overlapping, so the market activity runs at most once per
+ * `BOT_ACTIVITY_INTERVAL_MS` and the daily routine once a day, however often
+ * this is called. The daily routine also rides on `/api/cron/auctions-settle`;
+ * calling it here again is a no-op once it ran, and a retry if it failed
+ * there. No GitHub Actions timer: Actions minutes belong to the card importer.
  *
  * Like every cron, it needs `CRON_SECRET` (Vercel sends it as
- * `Authorization: Bearer <secret>`): a missing secret halts with 503 instead
- * of running open. It does nothing while BOTS_ENABLED is off.
+ * `Authorization: Bearer <secret>` to crons and path schedules alike): a
+ * missing secret halts with 503 instead of running open. It does nothing while BOTS_ENABLED is off.
  */
 
 import { timingSafeEqual } from 'node:crypto';

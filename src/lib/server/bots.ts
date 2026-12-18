@@ -445,7 +445,8 @@ let lastLazyCheck = 0;
 
 /**
  * Runs the bots' work after the current response, when a page that lists
- * auctions or battles is opened (crons only run once a day). Never fails the
+ * auctions or battles is opened, on top of the half-hourly schedule
+ * (`/api/cron/bots`). Never fails the
  * request it rides on.
  */
 export function scheduleBotTick(): void {
