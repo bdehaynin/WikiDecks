@@ -376,8 +376,10 @@ export function PackOpeningExperience({
 
       {phase === 'browser' && !imagesPending ? (
         // The extra top padding is the room the "New" / "World first" ribbon
-        // and the "Legendary pull" label take above the card.
-        <div className="space-y-2 px-2 pb-2 pt-7 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-6">
+        // and the "Legendary pull" label take above the card. Their bottom
+        // margin centres them between the page title and the card (the
+        // title grows at md).
+        <div className="space-y-2 px-2 pb-2 pt-10 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-9">
           <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
             {rarePull ? (
               <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
@@ -398,7 +400,7 @@ export function PackOpeningExperience({
               {/* Above the card, never on it: a Legendary pull shares one row
                   with its New / World first ribbon. */}
               {legendaryActive ? (
-                <div className="absolute bottom-full left-1/2 z-30 mb-1.5 flex -translate-x-1/2 items-center gap-1.5">
+                <div className="absolute bottom-full left-1/2 z-30 mb-[17px] flex -translate-x-1/2 items-center gap-1.5 md:mb-[18px]">
                   <p
                     role="status"
                     aria-label="Legendary pull"
@@ -612,7 +614,7 @@ export function DiscoveryBadge({ card, inline = false }: { card: DisplayCard; in
       className={cn(
         'pointer-events-none inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider shadow-lg ring-2',
         !inline &&
-          'absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2 motion-safe:animate-badge-pop',
+          'absolute bottom-full left-1/2 z-20 mb-[17px] -translate-x-1/2 motion-safe:animate-badge-pop md:mb-[20px]',
         world
           ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-amber-950 ring-white/80'
           : 'bg-emerald-500 text-white ring-white/80',
