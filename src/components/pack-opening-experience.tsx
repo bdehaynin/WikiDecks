@@ -376,9 +376,8 @@ export function PackOpeningExperience({
 
       {phase === 'browser' && !imagesPending ? (
         // The extra top padding is the room the "New" / "World first" ribbon
-        // and the "Legendary pull" label take above the card, so neither
-        // touches the page title.
-        <div className="space-y-2 px-2 pb-2 pt-5 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-6">
+        // and the "Legendary pull" label take above the card.
+        <div className="space-y-2 px-2 pb-2 pt-7 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-6">
           <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
             {rarePull ? (
               <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
@@ -396,15 +395,20 @@ export function PackOpeningExperience({
               style={revealWidth === null ? undefined : { width: revealWidth }}
               aria-live="polite"
             >
+              {/* Above the card, never on it: a Legendary pull shares one row
+                  with its New / World first ribbon. */}
               {legendaryActive ? (
-                <p
-                  role="status"
-                  aria-label="Legendary pull"
-                  className="absolute left-1/2 top-0 z-30 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-800 shadow-md ring-1 ring-inset ring-amber-400/60 dark:bg-amber-950 dark:text-amber-300"
-                >
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                  Legendary pull
-                </p>
+                <div className="absolute bottom-full left-1/2 z-30 mb-1.5 flex -translate-x-1/2 items-center gap-1.5">
+                  <p
+                    role="status"
+                    aria-label="Legendary pull"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-800 shadow-md ring-1 ring-inset ring-amber-400/60 dark:bg-amber-950 dark:text-amber-300"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                    Legendary pull
+                  </p>
+                  {activeCard ? <DiscoveryBadge card={activeCard} inline /> : null}
+                </div>
               ) : null}
               {activeCard ? (
                 <div
@@ -420,7 +424,7 @@ export function PackOpeningExperience({
                   // every other rarity keeps the stock timing untouched.
                   style={legendaryActive ? { animationDuration: '3.3s' } : undefined}
                 >
-                  <DiscoveryBadge card={activeCard} />
+                  {legendaryActive ? null : <DiscoveryBadge card={activeCard} />}
                   <div
                     style={
                       revealWidth === null
@@ -595,17 +599,20 @@ function useRevealCardWidth(
 
 /**
  * "New" ribbon above a pull the player did not own yet; "World first" when
- * nobody had ever pulled that article. Sits above the card's top edge so it
- * never covers the rarity chip or the favourite star.
+ * nobody had ever pulled that article. Sits fully above the card's top edge
+ * so it covers neither the card nor the page title. `inline` drops the
+ * positioning, for a row it shares with the Legendary pull label.
  */
-export function DiscoveryBadge({ card }: { card: DisplayCard }) {
+export function DiscoveryBadge({ card, inline = false }: { card: DisplayCard; inline?: boolean }) {
   if (!card.newToCollection) return null;
   const world = card.worldFirst === true;
   return (
     <span
       data-testid="discovery-badge"
       className={cn(
-        'pointer-events-none absolute -top-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider shadow-lg ring-2 motion-safe:animate-badge-pop',
+        'pointer-events-none inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider shadow-lg ring-2',
+        !inline &&
+          'absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2 motion-safe:animate-badge-pop',
         world
           ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-amber-950 ring-white/80'
           : 'bg-emerald-500 text-white ring-white/80',
