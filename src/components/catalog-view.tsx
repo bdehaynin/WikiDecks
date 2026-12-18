@@ -54,6 +54,7 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
   const [cards, setCards] = useState<PurchasedCard[]>([]);
   const [countByRarity, setCountByRarity] = useState<Record<string, number>>({});
   const [totalCount, setTotalCount] = useState(0);
+  const [totalCapped, setTotalCapped] = useState(false);
   const [sourceIndex, setSourceIndex] = useState<CatalogueSourceStats['index']>();
   const [suggestions, setSuggestions] = useState<WikipediaSuggestionView[]>([]);
   const [discovering, setDiscovering] = useState<string | null>(null);
@@ -105,6 +106,7 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
         setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
         setCountByRarity(result.countByRarity);
         setTotalCount(result.totalCount);
+        setTotalCapped(Boolean(result.totalCountCapped));
         // Live Wikipedia titles only ride the first page: deeper pages are
         // catalogue territory, not discovery territory.
         setSuggestions(append ? [] : (result.suggestions ?? []));
@@ -234,9 +236,10 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
             ))}
           </ul>
           <p className="text-center text-xs text-slate-500">
-            Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} matching cards.
+            Showing {formatNumber(cards.length)} of {formatNumber(totalCount)}
+            {totalCapped ? '+' : ''} matching cards.
           </p>
-          {cards.length < totalCount ? (
+          {totalCapped || cards.length < totalCount ? (
             <div className="text-center">
               <button
                 type="button"
@@ -245,7 +248,9 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
                 className="btn-ghost"
               >
                 {isLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                Show more ({formatNumber(totalCount - cards.length)} remaining)
+                {totalCapped
+                  ? 'Show more'
+                  : `Show more (${formatNumber(totalCount - cards.length)} remaining)`}
               </button>
             </div>
           ) : null}

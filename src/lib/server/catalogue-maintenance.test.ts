@@ -9,31 +9,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { prisma } from '@/lib/prisma';
-import { ensureCatalogueDerivedData } from './catalogue-maintenance';
+import { ensureCatalogueDerivedData, forgetCatalogueHealth } from './catalogue-maintenance';
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    packDrawSlot: { count: vi.fn() },
-    card: { count: vi.fn() },
-    categorySetStat: { count: vi.fn() },
+    packDrawSlot: { findFirst: vi.fn() },
+    card: { findFirst: vi.fn() },
+    categorySetStat: { findFirst: vi.fn() },
     themedPackTaxonomyState: { findUnique: vi.fn() },
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   },
 }));
 
-const mockedSlots = vi.mocked(prisma.packDrawSlot.count);
-const mockedCards = vi.mocked(prisma.card.count);
-const mockedStats = vi.mocked(prisma.categorySetStat.count);
+const mockedSlots = vi.mocked(prisma.packDrawSlot.findFirst);
+const mockedCards = vi.mocked(prisma.card.findFirst);
+const mockedStats = vi.mocked(prisma.categorySetStat.findFirst);
+const row = { id: 'card' } as never;
 const mockedTaxonomyState = vi.mocked(prisma.themedPackTaxonomyState.findUnique);
 const mockedRaw = vi.mocked(prisma.$queryRaw);
 const mockedTransaction = vi.mocked(prisma.$transaction);
 
 function healthyCounts() {
-  mockedSlots.mockResolvedValue(275);
-  // card.count serves the catalogue and unkeyed-category probes.
-  mockedCards.mockResolvedValueOnce(275).mockResolvedValueOnce(0);
-  mockedStats.mockResolvedValue(14);
+  mockedSlots.mockResolvedValue(row);
+  // card.findFirst serves the any-card and unkeyed-category probes.
+  mockedCards.mockResolvedValueOnce(row).mockResolvedValueOnce(null);
+  mockedStats.mockResolvedValue(row);
   mockedTaxonomyState.mockResolvedValue({ id: 1, activeVersion: null, activatedAt: null } as never);
   mockedRaw.mockResolvedValue([
     { tgname: 'cards_pack_draw_slots_insert' },
@@ -47,6 +48,7 @@ function healthyCounts() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  forgetCatalogueHealth();
 });
 
 describe('ensureCatalogueDerivedData', () => {
@@ -57,9 +59,9 @@ describe('ensureCatalogueDerivedData', () => {
   });
 
   it('backfills slots, keys, stats and routines on a pushed database', async () => {
-    mockedSlots.mockResolvedValue(0);
-    mockedCards.mockResolvedValueOnce(275).mockResolvedValueOnce(275);
-    mockedStats.mockResolvedValue(0);
+    mockedSlots.mockResolvedValue(null);
+    mockedCards.mockResolvedValueOnce(row).mockResolvedValueOnce(row);
+    mockedStats.mockResolvedValue(null);
     mockedRaw.mockResolvedValue([]);
     const executed: string[] = [];
     mockedTransaction.mockImplementation(async (operation: unknown) =>
@@ -126,8 +128,35 @@ describe('ensureCatalogueDerivedData', () => {
     await ensureCatalogueDerivedData();
     expect(mockedCards).toHaveBeenCalledWith({
       where: { categoryKeys: { isEmpty: true }, NOT: { categories: { isEmpty: true } } },
+      select: { id: true },
     });
     expect(mockedTransaction).not.toHaveBeenCalled();
+  });
+
+  it('trusts a healthy probe for a while instead of probing on every pack', async () => {
+    healthyCounts();
+    await ensureCatalogueDerivedData();
+    await ensureCatalogueDerivedData();
+    expect(mockedSlots).toHaveBeenCalledTimes(1);
+  });
+
+  it('repairs keys in one bounded batch, never the whole table', async () => {
+    healthyCounts();
+    mockedCards.mockReset();
+    mockedCards.mockResolvedValueOnce(row).mockResolvedValueOnce(row);
+    const executed: string[] = [];
+    mockedTransaction.mockImplementation(async (operation: unknown) =>
+      (operation as (tx: unknown) => Promise<unknown>)({
+        $executeRaw: vi.fn(async (sql: TemplateStringsArray) => {
+          executed.push(sql.join('?'));
+          return 1;
+        }),
+        $executeRawUnsafe: vi.fn(async () => 0),
+      }),
+    );
+    await ensureCatalogueDerivedData();
+    const rewrite = executed.find((sql) => sql.includes('SET "categories" = "categories"'));
+    expect(rewrite).toContain('LIMIT');
   });
 
   it('never throws, even with the database down', async () => {

@@ -5,6 +5,8 @@ import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { Pool } from 'pg';
 
+import { backfillThemedMemberships } from '../src/lib/server/themed-membership-backfill';
+
 /** Progress output; the lint rule keeps `console.log` out of app code. */
 const log = (message: string) => process.stdout.write(`${message}\n`);
 
@@ -231,13 +233,22 @@ async function main() {
         `ON CONFLICT ("id") DO UPDATE SET "activeVersion" = EXCLUDED."activeVersion"`,
       [version],
     );
-    log(`Activating ${version}; recomputing themed memberships for existing cards…`);
-    const backfill = await client.query('UPDATE "cards" SET "categories" = "categories"');
+    log(`Activating ${version}…`);
     await client.query('COMMIT');
     transactionOpen = false;
     log(
-      `Loaded ${rows.toLocaleString()} category rows and ${articleRows.toLocaleString()} themed source ranks for ${version}/${snapshotId}; updated ${backfill.rowCount?.toLocaleString() ?? 'unknown'} cards.`,
+      `Loaded ${rows.toLocaleString()} category rows and ${articleRows.toLocaleString()} themed source ranks for ${version}/${snapshotId}.`,
     );
+    // New and refreshed cards pick up the new version from the trigger at
+    // once; existing cards are recomputed in small batches after the swap
+    // rather than in one table-wide UPDATE, which left a dead copy of every
+    // card on disk. Rerun scripts/backfill-themed-memberships.ts if this stops.
+    const backfill = await backfillThemedMemberships(client, version, {
+      onProgress: (rewritten) => {
+        if (rewritten % 50_000 < 2_000) log(`${rewritten.toLocaleString()} cards recomputed…`);
+      },
+    });
+    log(`Recomputed themed memberships for ${backfill.toLocaleString()} cards.`);
   } catch (error) {
     if (transactionOpen) await client.query('ROLLBACK');
     throw error;
