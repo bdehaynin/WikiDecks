@@ -375,7 +375,10 @@ export function PackOpeningExperience({
       ) : null}
 
       {phase === 'browser' && !imagesPending ? (
-        <div className="space-y-2 px-2 py-2 sm:space-y-3 sm:px-4 sm:py-3">
+        // The extra top padding is the room the "New" / "World first" ribbon
+        // and the "Legendary pull" label take above the card, so neither
+        // touches the page title.
+        <div className="space-y-2 px-2 pb-2 pt-5 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-6">
           <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
             {rarePull ? (
               <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
