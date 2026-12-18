@@ -1040,3 +1040,23 @@ describe('early quality lookups and screening for a waiting player', () => {
     expect(profile?.imageFileCategories).toEqual([]);
   });
 });
+
+describe('requestKind', () => {
+  it('labels REST routes and action API modules by wiki', async () => {
+    const { requestKind } = await import('./wikipedia');
+    expect(requestKind('https://en.wikipedia.org/api/rest_v1/page/summary/Paris')).toBe(
+      'en:rest:page/summary',
+    );
+    expect(
+      requestKind(
+        'https://commons.wikimedia.org/w/api.php?action=query&prop=categories&titles=File%3AX.jpg',
+      ),
+    ).toBe('commons:query:categories');
+    expect(
+      requestKind(
+        'https://en.wikipedia.org/w/api.php?action=query&prop=categories%7Clinks&continue=%7C%7C',
+      ),
+    ).toBe('en:query:categories|links:continue');
+    expect(requestKind('not a url')).toBe('other');
+  });
+});

@@ -44,6 +44,12 @@ async function main() {
           .map((theme) => `${theme.slug} ${theme.skipped ?? theme.queued}`)
           .join(', ')}.`
       : '',
+    report.wikipediaRequests && Object.keys(report.wikipediaRequests).length
+      ? `Wikipedia requests by kind: ${Object.entries(report.wikipediaRequests)
+          .sort((a, b) => b[1] - a[1])
+          .map(([kind, count]) => `${kind} ${count}`)
+          .join(', ')}.`
+      : '',
     `Cards scored with fallback quality: ${report.qualityFallbacks ?? 0}. Batches retried: ${report.batchRetries ?? 0}.`,
     `Card tables size: ${report.catalogueBytes === null ? 'not measured' : (report.catalogueBytes / 1024 ** 2).toFixed(1) + ' MiB'}.`,
     report.retryAt ? `Resume no earlier than ${report.retryAt}.` : '',
