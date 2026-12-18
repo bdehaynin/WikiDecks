@@ -488,6 +488,25 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     );
   }
 
+  // Card size and Sell sit with the filters on the market tab, and under the
+  // tabs elsewhere, so the top of the page starts straight with the tabs.
+  const listingControls = (
+    <div className="flex items-center gap-2">
+      <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+      <button
+        type="button"
+        onClick={() => {
+          setCreateCard(null);
+          setShowCreate(true);
+        }}
+        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-400 to-teal-400 px-4 text-sm font-bold text-emerald-950 shadow-[0_8px_24px_-12px_rgba(52,211,153,0.75)] transition hover:from-emerald-300 hover:to-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        <Plus className="h-4 w-4" aria-hidden />
+        Sell a card
+      </button>
+    </div>
+  );
+
   return (
     <div className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0">
       {bidTarget ? (
@@ -510,20 +529,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardGridSizeControl size={gridSize} onChange={setGridSize} />
-            <button
-              type="button"
-              onClick={() => {
-                setCreateCard(null);
-                setShowCreate(true);
-              }}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-5 text-sm font-bold text-emerald-950 shadow-[0_8px_24px_-12px_rgba(52,211,153,0.75)] transition hover:-translate-y-0.5 hover:from-emerald-300 hover:to-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              Sell a card
-            </button>
-          </div>
           <div
             className="scrollbar-none flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
             role="tablist"
@@ -551,6 +556,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               label={`History (${bids?.historyCount ?? 0})`}
             />
           </div>
+
+          {tab !== 'market' ? <div className="flex justify-end">{listingControls}</div> : null}
 
           {tab === 'market' ? (
             <>
@@ -596,13 +603,16 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                     <option value="highest">Highest bid</option>
                   </select>
                 </div>
-                <div className="w-full min-w-0">
-                  <RarityFilters
-                    selected={new Set(rarity ? [rarity] : [])}
-                    onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
-                    onClear={() => setRarity(null)}
-                    label="Filter by rarity"
-                  />
+                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3">
+                  <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+                    <RarityFilters
+                      selected={new Set(rarity ? [rarity] : [])}
+                      onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+                      onClear={() => setRarity(null)}
+                      label="Filter by rarity"
+                    />
+                  </div>
+                  <div className="ml-auto">{listingControls}</div>
                 </div>
               </div>
 
