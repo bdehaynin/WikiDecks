@@ -10,6 +10,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { ToastProvider } from '@/components/toast-provider';
 
 import { APP_NAME, APP_SHORT_TAGLINE, APP_TAGLINE } from '@/lib/brand';
+import { siteOrigin } from '@/lib/site';
 
 import { PriceProvider } from '@/components/price-provider';
 import { ProGiftReveal } from '@/components/pro-gift-reveal';
@@ -32,6 +33,8 @@ const PRELOADED_FONTS = [
 const DISPLAY_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? APP_NAME;
 
 export const metadata: Metadata = {
+  // Canonical links and preview images resolve against the public origin.
+  metadataBase: new URL(siteOrigin()),
   title: {
     default: DISPLAY_NAME,
     template: `%s · ${DISPLAY_NAME}`,

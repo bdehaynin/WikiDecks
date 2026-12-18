@@ -1,50 +1,73 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 
+import { CardPageActions } from '@/components/card-page-actions';
 import { WikiCard } from '@/components/wiki-card';
-import { getCurrentUserId } from '@/lib/auth/session';
+import { APP_NAME } from '@/lib/brand';
+import {
+  cardPageDescription,
+  cardPageTitle,
+  cardStructuredData,
+  jsonLdScript,
+  summarize,
+  WIKIPEDIA_TEXT_LICENSE,
+} from '@/lib/card-seo';
 import { formatNumber } from '@/lib/format';
 import { getShareCard } from '@/lib/server/cards';
+import { siteOrigin } from '@/lib/site';
 
-export const dynamic = 'force-dynamic';
+/**
+ * Cached for a day and built on first visit (no card is built at deploy
+ * time). The page is the same for every visitor, so search crawlers and
+ * shared links are mostly answered from the CDN instead of a function call.
+ */
+export const revalidate = 86400;
+export const dynamicParams = true;
+export function generateStaticParams(): Array<{ id: string }> {
+  return [];
+}
 
 const loadCard = cache(getShareCard);
 
 type Props = { params: Promise<{ id: string }> };
 
-function summary(text: string, max = 160): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
-}
+const SITE_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? APP_NAME;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const card = await loadCard((await params).id);
-  if (!card) return { title: 'Card not found' };
-  const title = `${card.displayTitle} · ${card.rarityLabel}`;
-  const description = `ATK ${formatNumber(card.atk)} · DEF ${formatNumber(card.def)}. ${summary(card.snippet, 120)}`;
+  if (!card) return { title: 'Card not found', robots: { index: false } };
+  const title = cardPageTitle(card);
+  const description = cardPageDescription(card);
+  const url = `/card/${card.id}`;
   return {
     title,
     description,
-    alternates: { canonical: `/card/${card.id}` },
-    openGraph: { title, description, type: 'website', url: `/card/${card.id}` },
+    alternates: { canonical: url },
+    // Flagged (adult or very graphic) cards stay reachable by link, not by search.
+    robots: card.isSensitive ? { index: false, follow: true } : undefined,
+    openGraph: { title, description, type: 'website', url, siteName: SITE_NAME },
     twitter: { card: 'summary_large_image', title, description },
   };
 }
 
 /**
- * Public share page for one card. Anyone with the link can see it (the
- * middleware lets `/card/*` through); the preview image comes from the
- * sibling `opengraph-image.tsx`.
+ * Public share page for one card. Anyone can open it (the middleware does
+ * not run on `/card/*`); the preview image comes from the sibling
+ * `opengraph-image.tsx`.
  */
 export default async function CardSharePage({ params }: Props) {
   const card = await loadCard((await params).id);
   if (!card) notFound();
-  const signedIn = (await getCurrentUserId()) !== null;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col items-center gap-8 py-6 sm:flex-row sm:items-start">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: jsonLdScript(cardStructuredData(card, siteOrigin(), SITE_NAME)),
+        }}
+      />
       <div className="w-64 shrink-0">
         <WikiCard card={card} interactive={false} priority skipArticleFetch />
       </div>
@@ -55,36 +78,29 @@ export default async function CardSharePage({ params }: Props) {
           {card.rarityLabel} · ATK {formatNumber(card.atk)} · DEF {formatNumber(card.def)} · Power{' '}
           {formatNumber(card.power)}
         </p>
-        <p className="text-sm leading-relaxed text-ink-body">{summary(card.snippet, 400)}</p>
-        <div className="flex flex-wrap justify-center gap-3 sm:justify-start">
-          {signedIn ? (
-            <Link className="btn-primary" href="/catalog">
-              Open the catalog
-            </Link>
-          ) : (
-            <>
-              <Link className="btn-primary" href="/register">
-                Start collecting
-              </Link>
-              <Link className="btn-ghost" href="/catalog">
-                Browse the catalog
-              </Link>
-            </>
-          )}
-          {card.pageUrl ? (
-            <a
-              className="btn-ghost text-ink-accent"
-              href={card.pageUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Read on Wikipedia →
-            </a>
-          ) : null}
-        </div>
+        <p className="text-sm leading-relaxed text-ink-body">{summarize(card.snippet, 400)}</p>
+        <CardPageActions pageUrl={card.pageUrl || null} />
         <p className="text-xs text-ink-muted">
           Every card is a Wikipedia article. Its rarity follows how often the article is read.
         </p>
+        {card.pageUrl ? (
+          <p className="text-xs text-ink-muted">
+            Text from the Wikipedia article{' '}
+            <a className="underline" href={card.pageUrl} target="_blank" rel="noopener noreferrer">
+              {card.displayTitle}
+            </a>
+            , available under{' '}
+            <a
+              className="underline"
+              href={WIKIPEDIA_TEXT_LICENSE}
+              target="_blank"
+              rel="noopener noreferrer license"
+            >
+              CC BY-SA 4.0
+            </a>
+            .
+          </p>
+        ) : null}
       </section>
     </div>
   );

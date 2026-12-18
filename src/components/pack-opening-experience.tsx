@@ -375,7 +375,11 @@ export function PackOpeningExperience({
       ) : null}
 
       {phase === 'browser' && !imagesPending ? (
-        <div className="space-y-2 px-2 py-2 sm:space-y-3 sm:px-4 sm:py-3">
+        // The extra top padding is the room the "New" / "World first" ribbon
+        // and the "Legendary pull" label take above the card. Their bottom
+        // margin centres them between the page title and the card (the
+        // title grows at md).
+        <div className="space-y-2 px-2 pb-2 pt-10 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-9">
           <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
             {rarePull ? (
               <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
@@ -393,15 +397,20 @@ export function PackOpeningExperience({
               style={revealWidth === null ? undefined : { width: revealWidth }}
               aria-live="polite"
             >
+              {/* Above the card, never on it: a Legendary pull shares one row
+                  with its New / World first ribbon. */}
               {legendaryActive ? (
-                <p
-                  role="status"
-                  aria-label="Legendary pull"
-                  className="absolute left-1/2 top-0 z-30 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-800 shadow-md ring-1 ring-inset ring-amber-400/60 dark:bg-amber-950 dark:text-amber-300"
-                >
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                  Legendary pull
-                </p>
+                <div className="absolute bottom-full left-1/2 z-30 mb-[17px] flex -translate-x-1/2 items-center gap-1.5 md:mb-[18px]">
+                  <p
+                    role="status"
+                    aria-label="Legendary pull"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-800 shadow-md ring-1 ring-inset ring-amber-400/60 dark:bg-amber-950 dark:text-amber-300"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                    Legendary pull
+                  </p>
+                  {activeCard ? <DiscoveryBadge card={activeCard} inline /> : null}
+                </div>
               ) : null}
               {activeCard ? (
                 <div
@@ -417,7 +426,7 @@ export function PackOpeningExperience({
                   // every other rarity keeps the stock timing untouched.
                   style={legendaryActive ? { animationDuration: '3.3s' } : undefined}
                 >
-                  <DiscoveryBadge card={activeCard} />
+                  {legendaryActive ? null : <DiscoveryBadge card={activeCard} />}
                   <div
                     style={
                       revealWidth === null
@@ -592,17 +601,20 @@ function useRevealCardWidth(
 
 /**
  * "New" ribbon above a pull the player did not own yet; "World first" when
- * nobody had ever pulled that article. Sits above the card's top edge so it
- * never covers the rarity chip or the favourite star.
+ * nobody had ever pulled that article. Sits fully above the card's top edge
+ * so it covers neither the card nor the page title. `inline` drops the
+ * positioning, for a row it shares with the Legendary pull label.
  */
-export function DiscoveryBadge({ card }: { card: DisplayCard }) {
+export function DiscoveryBadge({ card, inline = false }: { card: DisplayCard; inline?: boolean }) {
   if (!card.newToCollection) return null;
   const world = card.worldFirst === true;
   return (
     <span
       data-testid="discovery-badge"
       className={cn(
-        'pointer-events-none absolute -top-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider shadow-lg ring-2 motion-safe:animate-badge-pop',
+        'pointer-events-none inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider shadow-lg ring-2',
+        !inline &&
+          'absolute bottom-full left-1/2 z-20 mb-[17px] -translate-x-1/2 motion-safe:animate-badge-pop md:mb-[20px]',
         world
           ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-amber-950 ring-white/80'
           : 'bg-emerald-500 text-white ring-white/80',
@@ -757,6 +769,8 @@ function Pack3DStage({
   onFail: () => void;
 }) {
   const openerRef = useRef<PackOpener3DHandle>(null);
+  const packRef = useRef<HTMLDivElement>(null);
+  const packHeight = usePack3DHeight(packRef, autoOpen ? 0 : PACK_3D_HINT_PX);
   // Watchdog: a GPU that never finishes loading the pack (or a throttled
   // animation loop) must not strand the player on an empty stage.
   const readyRef = useRef(false);
@@ -771,34 +785,97 @@ function Pack3DStage({
 
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-6" aria-live="polite">
-      <PackOpener3D
-        ref={openerRef}
-        frontSrc="/img/packs/standard-iridescent-front.png"
-        backSrc="/img/packs/standard-iridescent-back.png"
-        gesture="tap"
-        interactive={!autoOpen}
-        holo={0.6}
-        cardCount={STANDARD_BOOSTER_CARD_COUNT}
-        onReady={() => {
-          readyRef.current = true;
-          if (!autoOpen) return;
-          // Free packs rip on their own: give the rip sound a moment to finish
-          // decoding first so it plays with the tear, not a beat after it.
-          if (packRipSoundsReady()) openerRef.current?.tearOpen();
-          else {
-            void whenPackRipSoundsReady(PACK_SOUND_WAIT_MS).then(() =>
-              openerRef.current?.tearOpen(),
-            );
-          }
-        }}
-        onTearStart={onTearStart}
-        onOpened={onOpened}
-        onFail={onFail}
-        className="h-[360px] w-56"
-      />
+      <div
+        ref={packRef}
+        className={cn(packHeight === null && 'h-[360px] w-56')}
+        style={
+          packHeight === null
+            ? undefined
+            : { height: packHeight, width: Math.round(packHeight * PACK_3D_ASPECT) }
+        }
+      >
+        <PackOpener3D
+          ref={openerRef}
+          frontSrc="/img/packs/standard-iridescent-front.png"
+          backSrc="/img/packs/standard-iridescent-back.png"
+          gesture="tap"
+          interactive={!autoOpen}
+          holo={0.6}
+          cardCount={STANDARD_BOOSTER_CARD_COUNT}
+          onReady={() => {
+            readyRef.current = true;
+            if (!autoOpen) return;
+            // Free packs rip on their own: give the rip sound a moment to finish
+            // decoding first so it plays with the tear, not a beat after it.
+            if (packRipSoundsReady()) openerRef.current?.tearOpen();
+            else {
+              void whenPackRipSoundsReady(PACK_SOUND_WAIT_MS).then(() =>
+                openerRef.current?.tearOpen(),
+              );
+            }
+          }}
+          onTearStart={onTearStart}
+          onOpened={onOpened}
+          onFail={onFail}
+          aspect={PACK_3D_ASPECT}
+          className="h-full w-full"
+        />
+      </div>
       {autoOpen ? null : <p className="text-xs text-ink-muted">Tap the pack to open it</p>}
     </div>
   );
+}
+
+/** Width-to-height ratio of the 3D pack silhouette. */
+const PACK_3D_ASPECT = 0.585;
+/**
+ * The sealed pack is as wide as the largest revealed card, so the card that
+ * comes out of it never looks bigger than the pack. Taller than the card,
+ * like a real booster.
+ */
+const PACK_3D_MAX_HEIGHT_PX = Math.round(REVEAL_CARD_MAX_PX / PACK_3D_ASPECT);
+/** Floor for very short windows: as wide as the smallest revealed card. */
+const PACK_3D_MIN_HEIGHT_PX = Math.round(REVEAL_CARD_MIN_PX / PACK_3D_ASPECT);
+/** Room for the "Tap the pack to open it" line under a pack that waits for a tap. */
+const PACK_3D_HINT_PX = 28;
+
+/**
+ * Height for the sealed 3D pack: the tallest that fits on screen above any
+ * fixed bottom bar, without scrolling, up to `PACK_3D_MAX_HEIGHT_PX`.
+ * Measured the same way as `useRevealCardWidth`, so the pack and the card
+ * it reveals scale together. `null` until measured.
+ */
+function usePack3DHeight(
+  packRef: RefObject<HTMLDivElement | null>,
+  belowPx: number,
+): number | null {
+  const [height, setHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const pack = packRef.current;
+      const stage = pack?.parentElement;
+      if (!pack || !stage) return;
+      // Page offset, so scrolling does not resize the pack.
+      const packTop = pack.getBoundingClientRect().top + window.scrollY;
+      const bottomBar = document.querySelector<HTMLElement>('[data-bottom-nav]');
+      const bottomBarHeight = bottomBar?.getBoundingClientRect().height ?? 0;
+      const stageStyle = window.getComputedStyle(stage);
+      const stageInner =
+        stage.clientWidth -
+        parseFloat(stageStyle.paddingLeft) -
+        parseFloat(stageStyle.paddingRight);
+      const availableHeight =
+        window.innerHeight - packTop - belowPx - bottomBarHeight - REVEAL_BOTTOM_GAP_PX;
+      const fit = Math.min(availableHeight, stageInner / PACK_3D_ASPECT, PACK_3D_MAX_HEIGHT_PX);
+      const floor = Math.min(PACK_3D_MIN_HEIGHT_PX, stageInner / PACK_3D_ASPECT);
+      const next = Math.round(Math.max(floor, fit));
+      setHeight((previous) => (previous === next ? previous : next));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [packRef, belowPx]);
+  return height;
 }
 
 function AutoCutPack({ name, total, tearing }: { name: string; total: number; tearing: boolean }) {
