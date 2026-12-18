@@ -625,12 +625,15 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 <ul className={cardGridClassName(gridSize)}>
                   {auctions.map((auction) => (
                     <li key={auction.id} className={LISTING_TILE}>
-                      <WikiCard
-                        size={cardContentSize(gridSize)}
-                        gridDensity={gridSize}
-                        card={toDisplayCardFromAuctionCard(auction.card)}
-                        onSelect={() => setBidTarget(auction)}
-                      />
+                      <div className="relative">
+                        <WikiCard
+                          size={cardContentSize(gridSize)}
+                          gridDensity={gridSize}
+                          card={toDisplayCardFromAuctionCard(auction.card)}
+                          onSelect={() => setBidTarget(auction)}
+                        />
+                        <BidBadge auction={auction} />
+                      </div>
                       <AuctionMeta auction={auction} now={now} />
                     </li>
                   ))}
@@ -804,6 +807,28 @@ function BidStanding({ auction, className }: { auction: AuctionListing; classNam
   );
 }
 
+/**
+ * Corner badge on lots the viewer bid on, so every tile keeps the same
+ * footer height. The lot page names the rival who outbid them.
+ */
+function BidBadge({ auction }: { auction: AuctionListing }) {
+  if (auction.isSeller) return null;
+  const leading = auction.isHighestBidder;
+  if (!leading && !auction.hasBid) return null;
+  return (
+    <span
+      className={cn(
+        'pointer-events-none absolute right-2 top-2 z-10 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm ring-1 ring-inset',
+        leading
+          ? 'bg-emerald-50 text-emerald-700 ring-emerald-500/40 dark:bg-emerald-950/90 dark:text-emerald-300'
+          : 'bg-amber-50 text-amber-700 ring-amber-500/40 dark:bg-amber-950/90 dark:text-amber-300',
+      )}
+    >
+      {leading ? 'Top bidder' : 'Outbid'}
+    </span>
+  );
+}
+
 function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number }) {
   const hasBids = auction.currentBid > 0;
   return (
@@ -837,7 +862,6 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
           Sold by <span className="text-ink-secondary">{auction.seller.username}</span>
         </p>
       )}
-      <BidStanding auction={auction} className="truncate" />
     </div>
   );
 }

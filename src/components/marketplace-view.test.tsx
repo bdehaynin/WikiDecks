@@ -490,7 +490,7 @@ describe('Auction tiles and auction page', () => {
     fireEvent.click(screen.getByRole('button', { name: /back to the market/i }));
     expect(await screen.findByRole('tab', { name: 'Market' })).toBeTruthy();
   });
-  it('keeps the seller and adds where the player stands on lots they bid on', async () => {
+  it('keeps the seller and badges only the lots the player bid on', async () => {
     mockedList.mockResolvedValue({
       auctions: [
         { ...auction, id: 'lead', currentBid: 30, isHighestBidder: true, hasBid: true },
@@ -507,8 +507,8 @@ describe('Auction tiles and auction page', () => {
     render(<MarketplaceView />);
     await screen.findAllByRole('button', { name: /albert einstein/i });
     expect(screen.getAllByText(/sold by/i)).toHaveLength(3);
-    expect(screen.getAllByText('You’re the top bidder')).toHaveLength(1);
-    expect(screen.getByText(/outbid by/i).textContent).toContain('Rival');
+    expect(screen.getAllByText('Top bidder')).toHaveLength(1);
+    expect(screen.getAllByText('Outbid')).toHaveLength(1);
     expect(screen.queryByText(/Other/)).toBeNull();
   });
 
