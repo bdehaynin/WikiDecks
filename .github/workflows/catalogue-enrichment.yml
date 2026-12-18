@@ -56,6 +56,9 @@ jobs:
           WIKIDECKS_SOURCE_INDEX_ENABLED: 'true'
           WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST: ep-blue-firefly-b4basz32.c-6.us-east-2.aws.neon.tech
           WIKIMEDIA_USER_AGENT: 'WikiDecks/1.0 (https://wiki-decks.com; scheduled catalog enrichment)'
+          # Optional OAuth 2 owner-only access token. Wikimedia sets rate limits per client, so a
+          # signed-in client gets its account's limit. Unset means anonymous requests.
+          WIKIMEDIA_ACCESS_TOKEN: ${{ secrets.WIKIMEDIA_ACCESS_TOKEN }}
           MAX_ARTICLES: ${{ inputs.max_articles || '1000000' }}
           JOB_MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '355' }}
           # Optional repository variables. Unset means the default in the code applies.

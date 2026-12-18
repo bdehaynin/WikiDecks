@@ -1,5 +1,6 @@
 /** Wikimedia LiftWing quality for the same English revision used for ATK. */
 import { computeQuality, DEFAULT_Q_SCORE } from './scoring';
+import { wikimediaAuthHeaders } from './wikimedia-auth';
 
 export interface ArticleQuality {
   qScore: number;
@@ -71,6 +72,7 @@ export async function getArticleQuality(
                 'User-Agent':
                   process.env.WIKIMEDIA_USER_AGENT ??
                   'WikiDecks/0.1 (https://wiki-decks.com; article quality)',
+                ...wikimediaAuthHeaders(),
               },
               body: JSON.stringify({ rev_id: revisionId }),
               signal: AbortSignal.timeout(8000),

@@ -26,6 +26,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from 'zod';
 import { getArticleQuality } from './article-quality';
+import { wikimediaAuthHeaders } from './wikimedia-auth';
 
 import {
   computeCardStats,
@@ -462,6 +463,7 @@ async function requestJson(url: string, attempt: number): Promise<unknown> {
           'User-Agent': config.userAgent,
           Accept: 'application/json',
           'Api-User-Agent': config.userAgent,
+          ...wikimediaAuthHeaders(),
         },
         cache: 'no-store',
         signal: AbortSignal.timeout(config.timeoutMs),
