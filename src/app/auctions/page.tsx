@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { FirstVisitGuide } from '@/components/first-visit-guide';
 import { MarketplaceView } from '@/components/marketplace-view';
 
 export const metadata: Metadata = {
@@ -22,6 +23,7 @@ export default async function AuctionsPage({
 
   return (
     <div className="space-y-6">
+      <FirstVisitGuide page="auctions" />
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Auction House</h1>
       </header>

@@ -7,6 +7,9 @@
  * a progress count; opened it lists four short goals, each with a link to
  * the right page and a small coin reward once done. Finishing all four pays
  * a bonus with the last claim. The player can hide it at any time.
+ *
+ * While a brand-new player follows the first-visit guide, the guide strip
+ * takes this slot instead, so the Packs page never shows both.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -17,6 +20,14 @@ import { Check, ChevronDown, Coins, Loader2, Sparkles, X } from 'lucide-react';
 import { claimFirstStep, dismissFirstSteps, errorMessage, getFirstSteps } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import type { FirstStepId, FirstStepsView } from '@/lib/first-steps';
+import { PACK_FINISHED_EVENT } from '@/lib/pwa';
+
+import {
+  FirstVisitStrip,
+  stageForView,
+  updateFirstVisitMemory,
+  useFirstVisitMemory,
+} from './first-visit-guide';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -34,11 +45,29 @@ export function FirstStepsBanner() {
     }
   }, []);
 
+  const { userId, memory } = useFirstVisitMemory();
+
   useEffect(() => {
     if (status === 'authenticated') void refresh();
   }, [status, refresh]);
 
-  if (status !== 'authenticated' || !view?.visible) return null;
+  // A finished pack completes the guide's first step and the checklist's.
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    const onPackFinished = () => void refresh();
+    window.addEventListener(PACK_FINISHED_EVENT, onPackFinished);
+    return () => window.removeEventListener(PACK_FINISHED_EVENT, onPackFinished);
+  }, [status, refresh]);
+
+  const guideStage = view && memory ? stageForView(view, memory) : null;
+  useEffect(() => {
+    if (userId && guideStage && !memory?.started) updateFirstVisitMemory(userId, { started: true });
+  }, [userId, guideStage, memory?.started]);
+
+  if (status !== 'authenticated' || !view || !memory) return null;
+  if (userId && guideStage)
+    return <FirstVisitStrip userId={userId} stage={guideStage} page="pack" />;
+  if (!view.visible) return null;
   return <FirstStepsPanel view={view} onChange={setView} />;
 }
 
