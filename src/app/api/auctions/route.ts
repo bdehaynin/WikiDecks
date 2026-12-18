@@ -131,6 +131,20 @@ export async function GET(request: Request) {
           .slice(offset, offset + limit)
       : sortAuctions(visibleRows, sort).slice(offset, offset + limit);
 
+    // Lots the caller has bid on, so a tile can say who leads only to players
+    // in the race; one indexed read for the page.
+    const bidOn = new Set(
+      callerId && ordered.length
+        ? (
+            await prisma.bid.findMany({
+              where: { bidderId: callerId, auctionId: { in: ordered.map((row) => row.id) } },
+              select: { auctionId: true },
+              distinct: ['auctionId'],
+            })
+          ).map((bid) => bid.auctionId)
+        : [],
+    );
+
     return NextResponse.json({
       auctions: ordered.map((row) => {
         const card = row.userCard.card;
@@ -155,6 +169,7 @@ export async function GET(request: Request) {
           seller: row.seller,
           isSeller: callerId !== null && callerId === row.sellerId,
           isHighestBidder: callerId !== null && callerId === row.highestBidderId,
+          hasBid: bidOn.has(row.id),
           card: {
             id: card.id,
             wikiTitle: card.wikiTitle,

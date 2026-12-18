@@ -1,16 +1,15 @@
 /**
  * app/api/auctions/[id]/bid/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/auctions/[id]/bid` - bid on a listing, or buy it out.
+ * `POST /api/auctions/[id]/bid` - bid on a listing.
  *
- * Body: `{ "amount": 150 }` to place an escrowed bid, or `{ "buyout": true }`
- * to pay the seller's instant-buy price. The auction id comes from the path;
- * a body `auctionId`, if present, must match it.
+ * Body: `{ "amount": 150 }` to place an escrowed bid. The auction id comes
+ * from the path; a body `auctionId`, if present, must match it.
  *
- * Both branches are thin wrappers over `lib/auctions/engine.ts` - one atomic
- * transaction each (see the engine docs for the escrow model). The legacy
- * flat routes (`/api/auctions/bid`, `/api/auctions/buyout`) share the same
- * engine, so the two URL shapes cannot drift apart.
+ * A thin wrapper over `lib/auctions/engine.ts` - one atomic transaction (see
+ * the engine docs for the escrow model). The legacy flat route
+ * (`/api/auctions/bid`) shares the same engine, so the two URL shapes cannot
+ * drift apart.
  */
 
 import { after, NextResponse } from 'next/server';
@@ -18,7 +17,7 @@ import { after, NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { sendWebPush } from '@/lib/server/web-push';
 import { emailAuctionNotice, OUTBID_EMAIL } from '@/lib/server/email-notices';
-import { buyoutAuction, placeBid } from '@/lib/auctions/engine';
+import { placeBid } from '@/lib/auctions/engine';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -53,63 +52,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   // Instant-buy branch.
+  // Buy now was retired on 2026-12-18 so every lot goes to auction. Old pages
+  // may still send it; nothing moves.
   if (body.buyout === true) {
-    try {
-      const result = await buyoutAuction({ auctionId, buyerId: userId });
-
-      switch (result.kind) {
-        case 'invalid':
-          return fail('Auction id is required.', 400);
-        case 'not_found':
-          return fail('Auction not found.', 404);
-        case 'not_active':
-          return fail('That auction is no longer active.', 410);
-        case 'ended':
-          return fail('That auction has ended. Run settlement to close it.', 410, {
-            code: 'AUCTION_ENDED',
-          });
-        case 'own_auction':
-          return fail('You cannot buy out your own listing.', 403);
-        case 'no_buyout':
-          return fail('That listing has no buyout price. Bid on it instead.', 409, {
-            code: 'NO_BUYOUT',
-          });
-        case 'bid_above_buyout':
-          return fail('Bidding has passed the instant-buy price. Bid on it instead.', 409, {
-            code: 'BID_ABOVE_BUYOUT',
-          });
-        case 'insufficient':
-          return fail('You do not have enough WikiCoins for the buyout price.', 402, {
-            code: 'INSUFFICIENT_FUNDS',
-          });
-        case 'contested':
-          return fail('Someone just beat you to it - review the board and try again.', 409, {
-            code: 'CONTESTED',
-          });
-        case 'ok':
-          if (result.refundedBidderId)
-            await sendWebPush(result.refundedBidderId, {
-              title: 'A lot you bid on was bought',
-              body: 'Another player used Buy now. Your WikiCoins have been refunded.',
-              url: '/auctions',
-              tag: `bought:${result.auctionId}`,
-            });
-          return NextResponse.json(
-            {
-              auctionId: result.auctionId,
-              price: result.price,
-              fee: result.fee,
-              sellerReceives: result.sellerReceives,
-              coinsRemaining: result.coinsRemaining,
-              invalidatedTrades: result.invalidatedTrades,
-            },
-            { status: 200 },
-          );
-      }
-    } catch (error) {
-      console.error('[auctions/[id]/bid] buyout failed:', error);
-      return fail('Could not complete the buyout.', 500);
-    }
+    return fail('Buy now is no longer available. Place a bid instead.', 410, {
+      code: 'BUY_NOW_RETIRED',
+    });
   }
 
   // Escrowed-bid branch.
@@ -121,7 +69,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         ? Math.floor(body.maxBid)
         : NaN;
   if (!Number.isInteger(amount) || amount < 1) {
-    return fail('Provide either a positive integer "amount" or "buyout": true.', 400);
+    return fail('Provide a positive integer "amount".', 400);
   }
   if (maxBid !== undefined && (!Number.isInteger(maxBid) || maxBid < amount)) {
     return fail('maxBid must be a whole number at or above your bid.', 400);
@@ -135,7 +83,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return fail(
           result.reason === 'BAD_MAX_BID'
             ? 'maxBid must be a whole number at or above your bid.'
-            : 'Provide either a positive integer "amount" or "buyout": true.',
+            : 'Provide a positive integer "amount".',
           400,
         );
       case 'not_found':

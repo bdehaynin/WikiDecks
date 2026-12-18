@@ -23,6 +23,7 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
   ArrowLeft,
+  ChevronDown,
   Gavel,
   Loader2,
   LogIn,
@@ -36,7 +37,6 @@ import {
 
 import {
   ApiError,
-  buyoutAuction,
   cancelAuction,
   errorMessage,
   getCollection,
@@ -216,6 +216,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [marketStatsError, setMarketStatsError] = useState<string | null>(null);
   const [marketStatsLoading, setMarketStatsLoading] = useState(false);
   const [marketStatsRetry, setMarketStatsRetry] = useState(0);
+  // Folded by default: the 30-day stats load only once a player opens them.
+  const [marketStatsOpen, setMarketStatsOpen] = useState(false);
 
   const isSignedIn = Boolean(session?.user);
 
@@ -281,7 +283,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }, []);
 
   useEffect(() => {
-    if (tab !== 'market' || marketStats) return;
+    if (tab !== 'market' || !marketStatsOpen || marketStats) return;
     let cancelled = false;
     setMarketStatsLoading(true);
     setMarketStatsError(null);
@@ -298,7 +300,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     return () => {
       cancelled = true;
     };
-  }, [tab, marketStats, marketStatsRetry]);
+  }, [tab, marketStatsOpen, marketStats, marketStatsRetry]);
 
   const listedCopyIds = useMemo(() => new Set(auctions.map((a) => a.userCardId)), [auctions]);
   const { notify } = useToast();
@@ -553,6 +555,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           {tab === 'market' ? (
             <>
               <MarketAnalytics
+                open={marketStatsOpen}
+                onToggle={() => setMarketStatsOpen((value) => !value)}
                 stats={marketStats}
                 loading={marketStatsLoading}
                 error={marketStatsError}
@@ -620,7 +624,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               ) : auctions.length > 0 ? (
                 <ul className={cardGridClassName(gridSize)}>
                   {auctions.map((auction) => (
-                    <li key={auction.id} className="flex flex-col gap-2">
+                    <li key={auction.id} className={LISTING_TILE}>
                       <WikiCard
                         size={cardContentSize(gridSize)}
                         gridDensity={gridSize}
@@ -775,43 +779,65 @@ function SectionTab({
   );
 }
 
+/** A soft frame per lot, so neighbouring listings read as separate items. */
+const LISTING_TILE =
+  'flex flex-col gap-2 rounded-2xl border border-surface-border bg-[var(--panel)] p-2 shadow-sm';
+
+/**
+ * Where the viewer stands on a lot they bid on: in the lead, or who leads
+ * instead. Nothing for lots they never bid on.
+ */
+function BidStanding({ auction, className }: { auction: AuctionListing; className?: string }) {
+  if (auction.isSeller) return null;
+  if (auction.isHighestBidder) {
+    return (
+      <p className={cn('text-emerald-700 dark:text-emerald-300', className)}>
+        You’re the top bidder
+      </p>
+    );
+  }
+  if (!auction.hasBid || !auction.highestBidder) return null;
+  return (
+    <p className={cn('text-amber-700 dark:text-amber-300', className)}>
+      Outbid by <span className="font-medium">{auction.highestBidder.username}</span>
+    </p>
+  );
+}
+
 function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number }) {
   const hasBids = auction.currentBid > 0;
   return (
     <div className="space-y-1.5 px-1 text-xs">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <p className="whitespace-nowrap text-[11px] text-ink-muted">
             {hasBids ? 'Current bid' : 'Starting at'}
           </p>
-          <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+          <p className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
             <WikicoinIcon className="h-4 w-4" />
             {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
             Time left
           </p>
-          <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink-body">
+          <p className="mt-0.5 text-sm font-medium tabular-nums text-ink-secondary">
             {timeLeft(auction.expiresAt, now)}
           </p>
         </div>
       </div>
-      {auction.isHighestBidder ? (
-        <p className="font-medium text-emerald-700 dark:text-emerald-300">
-          You hold the highest bid
-        </p>
-      ) : auction.isSeller ? (
-        <p className="truncate text-slate-500">
+      {auction.isSeller ? (
+        <p className="truncate text-ink-muted">
           Your listing · {auction.bidsCount} bid{auction.bidsCount === 1 ? '' : 's'}
         </p>
       ) : (
-        <p className="truncate text-slate-500">
+        <p className="truncate text-ink-muted">
           Sold by <span className="text-ink-secondary">{auction.seller.username}</span>
         </p>
       )}
+      <BidStanding auction={auction} className="truncate" />
     </div>
   );
 }
@@ -832,12 +858,12 @@ function EndedMeta({
     <div className="space-y-1.5 px-1 text-xs">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <p className="whitespace-nowrap text-[11px] text-ink-muted">
             {sold ? soldLabel : 'Not sold'}
           </p>
           <p
             className={cn(
-              'mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums',
+              'mt-0.5 inline-flex items-center gap-1 text-sm font-semibold tabular-nums',
               sold ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted',
             )}
           >
@@ -846,11 +872,11 @@ function EndedMeta({
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
             Duration
           </p>
-          <p className="mt-0.5 text-sm font-semibold text-ink-secondary">Ended</p>
+          <p className="mt-0.5 text-sm font-medium text-ink-secondary">Ended</p>
         </div>
       </div>
       {byLine ? <p className="truncate text-slate-500">{byLine}</p> : null}
@@ -936,7 +962,7 @@ function MyListingsPanel({
       ) : showingSales && pastSales.length > 0 ? (
         <ul className={cardGridClassName(gridSize)}>
           {pastSales.map((auction) => (
-            <li key={auction.id} className="flex flex-col gap-2">
+            <li key={auction.id} className={LISTING_TILE}>
               <WikiCard
                 size={cardContentSize(gridSize)}
                 gridDensity={gridSize}
@@ -961,7 +987,7 @@ function MyListingsPanel({
       ) : !showingSales && listings.length > 0 ? (
         <ul className={cardGridClassName(gridSize)}>
           {listings.map((auction) => (
-            <li key={auction.id} className="flex flex-col gap-2">
+            <li key={auction.id} className={LISTING_TILE}>
               <WikiCard
                 size={cardContentSize(gridSize)}
                 gridDensity={gridSize}
@@ -1032,7 +1058,7 @@ function LiveBidsSection({
       {bids && bids.length > 0 ? (
         <ul className={cardGridClassName(gridSize)}>
           {bids.map((bid) => (
-            <li key={bid.auctionId} className="flex flex-col gap-2">
+            <li key={bid.auctionId} className={LISTING_TILE}>
               <WikiCard
                 card={myBidFace(bid)}
                 size={cardContentSize(gridSize)}
@@ -1042,20 +1068,18 @@ function LiveBidsSection({
               <div className="space-y-1.5 px-1 text-xs">
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                   <div className="min-w-0">
-                    <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                      Current bid
-                    </p>
-                    <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                    <p className="whitespace-nowrap text-[11px] text-ink-muted">Current bid</p>
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
                       <WikicoinIcon className="h-4 w-4" />
                       {formatNumber(bid.currentBid)}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
                       <Timer className="h-3 w-3" aria-hidden />
                       Time left
                     </p>
-                    <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink-body">
+                    <p className="mt-0.5 text-sm font-medium tabular-nums text-ink-secondary">
                       {timeLeft(bid.expiresAt, now)}
                     </p>
                   </div>
@@ -1124,7 +1148,7 @@ function WonBidsSection({
       {bids && bids.length > 0 ? (
         <ul className={cardGridClassName(gridSize)}>
           {bids.map((bid) => (
-            <li key={bid.auctionId} className="flex flex-col gap-2">
+            <li key={bid.auctionId} className={LISTING_TILE}>
               <WikiCard
                 card={myBidFace(bid)}
                 size={cardContentSize(gridSize)}
@@ -1186,7 +1210,7 @@ function BidHistorySection({
       {bids && bids.length > 0 ? (
         <ul className={cardGridClassName(gridSize)}>
           {bids.map((bid) => (
-            <li key={bid.auctionId} className="flex flex-col gap-2">
+            <li key={bid.auctionId} className={LISTING_TILE}>
               <WikiCard
                 card={myBidFace(bid)}
                 size={cardContentSize(gridSize)}
@@ -1263,10 +1287,8 @@ function AuctionPage({
   const [amount, setAmount] = useState(String(minimum));
   const [maxBid, setMaxBid] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isBuyingOut, setIsBuyingOut] = useState(false);
-  // Set once this player bought the lot outright: the lot is closed and the
-  // card is theirs, so the bid form must not stay on screen.
-  const [boughtFor, setBoughtFor] = useState<number | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const { isPro } = usePlayer();
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
     null,
   );
@@ -1315,47 +1337,6 @@ function AuctionPage({
     };
   }, [auction.card.id, historyRetry]);
 
-  async function buyout() {
-    if (auction.buyoutPrice === null) return;
-    setIsBuyingOut(true);
-    setFeedback(null);
-    try {
-      const result = await buyoutAuction(auction.id);
-      onBalance(result.coinsRemaining);
-      const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
-      // Fall back to a local snapshot if the lot can't be read back, so the
-      // parent still refreshes (same pattern as the bid flow below).
-      const next = board.auctions.find((entry) => entry.id === auction.id) ?? {
-        ...auction,
-        currentBid: result.price,
-        highestBidderId: 'you',
-        bidsCount: auction.bidsCount + 1,
-        isHighestBidder: true,
-      };
-      onBid(next);
-      setBoughtFor(result.price);
-      setFeedback({
-        kind: 'success',
-        text: `Bought for ${formatWikicoins(result.price)} - the card is yours. The seller received ${formatWikicoins(result.sellerReceives)} after the 5% market fee.`,
-      });
-      notify(
-        `Bought ${auction.card.displayTitle} for ${formatWikicoins(result.price)}.`,
-        'success',
-      );
-    } catch (cause) {
-      const message =
-        cause instanceof ApiError && cause.status === 402
-          ? 'You do not have enough WikiCoins for the instant-buy price.'
-          : cause instanceof ApiError && cause.status === 410
-            ? 'That auction just ended. Your WikiCoins were not moved.'
-            : errorMessage(cause, 'Could not complete the buyout.');
-      setFeedback({ kind: 'error', text: message });
-      notify(message);
-    } finally {
-      setIsBuyingOut(false);
-    }
-  }
-
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const bid = Number.parseInt(amount, 10);
@@ -1390,6 +1371,7 @@ function AuctionPage({
         highestBidderId: result.proxyDefended ? auction.highestBidderId : 'you',
         bidsCount: auction.bidsCount + (result.proxyDefended ? 2 : 1),
         isHighestBidder: !result.proxyDefended,
+        hasBid: true,
       };
       onBid(next);
       if (result.proxyDefended) {
@@ -1400,7 +1382,7 @@ function AuctionPage({
       } else {
         setFeedback({
           kind: 'success',
-          text: `Bid of ${formatWikicoins(result.amount)} placed - you are the highest bidder. WikiCoins are held in escrow until someone outbids you.${result.extended ? ' The auction was extended by one minute.' : ''}`,
+          text: `Bid of ${formatWikicoins(result.amount)} placed - you are the highest bidder.${result.extended ? ' The auction was extended by one minute.' : ''}`,
         });
         notify(`Bid of ${formatWikicoins(result.amount)} placed.`, 'success');
       }
@@ -1425,14 +1407,14 @@ function AuctionPage({
     return () => window.clearInterval(timer);
   }, []);
   const isEnded = auction.status !== 'ACTIVE' || new Date(auction.expiresAt).getTime() <= now;
-  const isClosed = boughtFor !== null || isEnded;
+  const isClosed = isEnded;
 
   // Re-read the lot while it is open: a rival's bid, an anti-snipe extension
   // or the close then shows here without leaving the page.
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
   useEffect(() => {
-    if (boughtFor !== null || auction.status !== 'ACTIVE') return;
+    if (auction.status !== 'ACTIVE') return;
     let cancelled = false;
     const poll = async () => {
       try {
@@ -1455,7 +1437,7 @@ function AuctionPage({
       window.clearInterval(timer);
       if (closeTimer !== undefined) window.clearTimeout(closeTimer);
     };
-  }, [auction.id, auction.status, auction.expiresAt, boughtFor]);
+  }, [auction.id, auction.status, auction.expiresAt]);
   const parsedAmount = Number.parseInt(amount, 10);
   const step = (delta: number) =>
     setAmount(
@@ -1479,7 +1461,7 @@ function AuctionPage({
             card={toDisplayCardFromAuctionCard(auction.card)}
             size="lg"
             action={null}
-            interactive={false}
+            onSelect={() => setDetailsOpen(true)}
           />
         </div>
 
@@ -1516,14 +1498,10 @@ function AuctionPage({
                 Time left
               </span>
               <span className="font-mono font-semibold tabular-nums text-ink-body">
-                {boughtFor !== null ? 'Sold' : timeLeft(auction.expiresAt, now)}
+                {timeLeft(auction.expiresAt, now)}
               </span>
             </div>
-            {auction.isHighestBidder && !isClosed ? (
-              <p className="rounded-lg bg-emerald-500/10 px-3 py-1.5 text-center text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
-                You hold the highest bid
-              </p>
-            ) : null}
+            {!isClosed ? <BidStanding auction={auction} className="text-center text-xs" /> : null}
           </div>
 
           {auction.isSeller ? (
@@ -1541,34 +1519,17 @@ function AuctionPage({
             </div>
           ) : isClosed ? (
             <div className="panel space-y-3 p-4 text-center">
-              {boughtFor !== null ? (
-                <>
-                  <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-                    You bought this card for {formatWikicoins(boughtFor)}.
-                  </p>
-                  <p className="text-xs text-ink-muted">It is already in your collection.</p>
-                  <div className="flex flex-wrap justify-center gap-2 pt-1">
-                    <Link href="/collection" className="btn-primary px-5">
-                      Open my collection
-                    </Link>
-                    <button type="button" onClick={onBack} className="btn-ghost px-5">
-                      Back to the market
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm font-semibold text-ink-body">This auction has ended.</p>
-                  <p className="text-xs text-ink-muted">
-                    {auction.isHighestBidder
-                      ? 'You hold the winning bid. The card arrives in your collection as soon as the sale is settled.'
-                      : 'Bidding is closed. Any WikiCoins you had held for this lot are refunded automatically.'}
-                  </p>
-                  <button type="button" onClick={onBack} className="btn-ghost mx-auto px-5">
-                    Back to the market
-                  </button>
-                </>
-              )}
+              <>
+                <p className="text-sm font-semibold text-ink-body">This auction has ended.</p>
+                <p className="text-xs text-ink-muted">
+                  {auction.isHighestBidder
+                    ? 'You hold the winning bid. The card arrives in your collection as soon as the sale is settled.'
+                    : 'Bidding is closed.'}
+                </p>
+                <button type="button" onClick={onBack} className="btn-ghost mx-auto px-5">
+                  Back to the market
+                </button>
+              </>
             </div>
           ) : (
             <form onSubmit={submit} className="panel space-y-3 p-4">
@@ -1656,39 +1617,28 @@ function AuctionPage({
                   {feedback.text}
                 </p>
               ) : null}
-
-              <p className="text-xs leading-relaxed text-slate-500">
-                Your bid is held in escrow and refunded in full if someone outbids you.
-              </p>
-
-              {auction.buyoutPrice !== null && auction.currentBid < auction.buyoutPrice ? (
-                <div className="space-y-2 border-t border-surface-border pt-3">
-                  <button
-                    type="button"
-                    disabled={isBuyingOut}
-                    onClick={() => void buyout()}
-                    className="btn-ghost w-full"
-                  >
-                    {isBuyingOut ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                    ) : (
-                      <WikicoinIcon />
-                    )}
-                    {isBuyingOut
-                      ? 'Buying…'
-                      : `Buy now for ${formatWikicoins(auction.buyoutPrice)}`}
-                  </button>
-                  <p className="text-center text-[11px] text-slate-500">
-                    Receive this card immediately at the instant-buy price.
-                  </p>
-                </div>
-              ) : null}
             </form>
           )}
         </div>
       </div>
 
       <AuctionBidHistory auctionId={auction.id} refreshKey={auction.currentBid} />
+
+      {detailsOpen ? (
+        <CardDetailsModal
+          card={toDisplayCardFromAuctionCard(auction.card)}
+          // Same owner rule as the grid's details: a seller's copy is locked in the lot.
+          owner={
+            auction.isSeller
+              ? { userCardId: auction.userCardId, inAuction: true, isFavorite: false }
+              : null
+          }
+          isPro={isPro}
+          notify={notify}
+          onClose={() => setDetailsOpen(false)}
+          onChanged={() => undefined}
+        />
+      ) : null}
 
       <PriceHistoryBlock
         history={historyState?.cardId === auction.card.id ? historyState : null}
@@ -1702,6 +1652,48 @@ function AuctionPage({
 }
 
 function MarketAnalytics({
+  open,
+  onToggle,
+  stats,
+  loading,
+  error,
+  onRetry,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  stats: MarketStats | null;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  return (
+    <section className="panel">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls="market-analytics-body"
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-semibold text-ink-body transition hover:text-ink sm:px-5"
+      >
+        <span>Market activity · last 30 days</span>
+        <ChevronDown
+          className={cn(
+            'h-4 w-4 shrink-0 text-ink-muted transition-transform',
+            open && 'rotate-180',
+          )}
+          aria-hidden
+        />
+      </button>
+      {open ? (
+        <div id="market-analytics-body" className="border-t border-surface-border p-4 sm:p-5">
+          <MarketAnalyticsBody stats={stats} loading={loading} error={error} onRetry={onRetry} />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function MarketAnalyticsBody({
   stats,
   loading,
   error,
@@ -1714,25 +1706,25 @@ function MarketAnalytics({
 }) {
   if (error && !stats) {
     return (
-      <section className="panel flex flex-wrap items-center justify-between gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p role="alert" className="text-sm text-red-600 dark:text-red-300">
           {error}
         </p>
         <button type="button" onClick={onRetry} className="btn-ghost min-h-9 px-3 text-xs">
           Retry market stats
         </button>
-      </section>
+      </div>
     );
   }
   if (!stats && loading) {
     return (
-      <section
-        className="panel flex min-h-24 items-center justify-center gap-2 p-4 text-sm text-slate-500"
+      <div
+        className="flex min-h-24 items-center justify-center gap-2 text-sm text-slate-500"
         aria-busy="true"
       >
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
         Loading 30-day market stats…
-      </section>
+      </div>
     );
   }
   if (!stats?.detail) return null;
@@ -1745,37 +1737,27 @@ function MarketAnalytics({
   );
   const busiestCount = detail.byRarity[busiest]?.count ?? 0;
   return (
-    <section aria-labelledby="market-analytics-title" className="panel space-y-4 p-4 sm:p-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-            Auction house
-          </p>
-          <h2 id="market-analytics-title" className="text-lg font-bold tracking-tight text-ink">
-            Market activity · last {detail.windowDays} days
-          </h2>
+    <div className="space-y-4">
+      <dl className="flex flex-wrap gap-2">
+        <div className="rounded-xl bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
+          <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+            Completed sales
+          </dt>
+          <dd className="text-sm font-semibold tabular-nums text-ink">
+            {formatNumber(detail.salesCount)}
+          </dd>
         </div>
-        <dl className="flex gap-2">
+        {busiestCount ? (
           <div className="rounded-xl bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
             <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-              Completed sales
+              Most traded
             </dt>
-            <dd className="text-sm font-semibold tabular-nums text-ink">
-              {formatNumber(detail.salesCount)}
+            <dd className="text-sm">
+              <RarityLabel rarity={busiest} />
             </dd>
           </div>
-          {busiestCount ? (
-            <div className="rounded-xl bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
-              <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-                Most traded
-              </dt>
-              <dd className="text-sm">
-                <RarityLabel rarity={busiest} />
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      </div>
+        ) : null}
+      </dl>
 
       <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-surface-border">
         <table className="w-full min-w-[28rem] text-left text-xs">
@@ -1880,7 +1862,7 @@ function MarketAnalytics({
       ) : (
         <p className="text-xs text-ink-muted">No completed sales in this 30-day window yet.</p>
       )}
-    </section>
+    </div>
   );
 }
 

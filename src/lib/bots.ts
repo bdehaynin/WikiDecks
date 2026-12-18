@@ -327,17 +327,12 @@ export function botLastCallPrice(input: {
 }
 
 /**
- * Opening and buyout prices of a bot's own listing, around the card's value:
- * it opens at 75 to 95% of it and buys out at 115 to 140%, drawn anew for
- * each listing.
+ * Opening price of a bot's own listing: 75 to 95% of the card's value, drawn
+ * anew for each listing. Bot lots have no Buy now price, like every lot.
  */
-export function botListingPrices(
-  value: number,
-  random: () => number,
-): { startingBid: number; buyoutPrice: number } {
+export function botListingPrices(value: number, random: () => number): { startingBid: number } {
   const startingBid = Math.max(1, Math.round(value * (0.75 + 0.2 * random())));
-  const buyoutPrice = Math.max(startingBid + 1, Math.round(value * (1.15 + 0.25 * random())));
-  return { startingBid, buyoutPrice };
+  return { startingBid };
 }
 
 /** Coin change the daily routine applies to one bot (positive mints). */
