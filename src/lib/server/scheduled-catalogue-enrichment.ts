@@ -123,6 +123,8 @@ export interface EnrichmentTickResult {
   themeImports?: ThemeSeedResult[];
   /** Where the run's time went, in milliseconds. */
   timings?: { selectMs: number; wikipediaMs: number; persistMs: number; commitMs: number };
+  /** Wikipedia requests sent this run by kind, retries included (see `requestKind`). */
+  wikipediaRequests?: Record<string, number>;
   retryAt?: string;
 }
 
@@ -410,6 +412,8 @@ export async function runScheduledCatalogueEnrichment(
           }
         : undefined,
     });
+    // The same object the budget fills in, so every return path reports it.
+    result.wikipediaRequests = requestBudget.requestsByKind;
     const verifySample = rateFromEnv('CATALOGUE_VERIFY_PAGEVIEWS_SAMPLE', 0.01);
     // Summaries come from the batched metrics request when possible (about 90% identical to
     // the REST summary text; articles it cannot judge still use the REST summary). Set

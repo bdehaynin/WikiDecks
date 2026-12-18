@@ -98,6 +98,11 @@ export interface WikipediaRequestBudget {
   minIntervalMs: number;
   /** Requests allowed in flight at once. Wikimedia asks clients to stay at 3 or fewer. */
   concurrency: number;
+  /**
+   * Requests sent under this budget, retries included, by kind (see `requestKind`), plus
+   * `rate-limited` for 429 answers. Shows which calls the import spends its pace on.
+   */
+  requestsByKind: Record<string, number>;
 }
 const wikipediaRequestBudget = new AsyncLocalStorage<WikipediaRequestBudget>();
 
@@ -120,6 +125,7 @@ export function createWikipediaRequestBudget(options: {
     requests: 0,
     minIntervalMs: options.minIntervalMs ?? config.minRequestIntervalMs,
     concurrency,
+    requestsByKind: {},
   };
 }
 
@@ -453,8 +459,37 @@ function isRetryableStatus(status: number): boolean {
 // Core fetch
 // ---------------------------------------------------------------------------
 
+/**
+ * A short label for a request: the wiki, then the REST route or the action API modules,
+ * e.g. `en:rest:page/summary` or `commons:query:categories`.
+ */
+export function requestKind(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return 'other';
+  }
+  const wiki = parsed.hostname.split('.')[0] || 'other';
+  const rest = parsed.pathname.match(/\/api\/rest_v1\/([^/]+\/[^/]+)/);
+  if (rest) return `${wiki}:rest:${rest[1]}`;
+  if (parsed.pathname.endsWith('/api.php')) {
+    const action = parsed.searchParams.get('action') ?? 'query';
+    const modules = parsed.searchParams.get('prop') ?? parsed.searchParams.get('list') ?? '';
+    const continued = parsed.searchParams.has('continue') ? ':continue' : '';
+    return `${wiki}:${action}:${modules}${continued}`;
+  }
+  return `${wiki}:other`;
+}
+
+function countRequest(kind: string) {
+  const budget = wikipediaRequestBudget.getStore();
+  if (budget?.requestsByKind) budget.requestsByKind[kind] = (budget.requestsByKind[kind] ?? 0) + 1;
+}
+
 async function requestJson(url: string, attempt: number): Promise<unknown> {
   let response: Response;
+  countRequest(requestKind(url));
   try {
     response = await schedule(() =>
       fetch(url, {
@@ -486,6 +521,7 @@ async function requestJson(url: string, attempt: number): Promise<unknown> {
   }
 
   if (!response.ok) {
+    if (response.status === 429) countRequest('rate-limited');
     if (response.status === 404) {
       throw new WikipediaNotFoundError(new URL(url).pathname.split('/').pop() ?? url);
     }
