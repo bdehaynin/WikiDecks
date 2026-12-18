@@ -7,12 +7,18 @@
  * password from a link, and confirm an email address from a link.
  */
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 
-import { errorMessage, requestPasswordReset, resetPassword, verifyEmail } from '@/lib/api-client';
+import {
+  ApiError,
+  errorMessage,
+  requestPasswordReset,
+  resetPassword,
+  verifyEmail,
+} from '@/lib/api-client';
 
 /** Mirrors PASSWORD_MIN_LENGTH in lib/auth/password.ts (server-only: node:crypto). */
 const PASSWORD_MIN_LENGTH = 8;
@@ -234,9 +240,11 @@ export function ResetPasswordForm() {
 
 export function VerifyEmailPanel() {
   const token = useSearchParams().get('token') ?? '';
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(Boolean(token));
   const [error, setError] = useState<string | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const started = useRef(false);
 
   async function confirm() {
     setError(null);
@@ -246,10 +254,21 @@ export function VerifyEmailPanel() {
       setVerifiedEmail(result.email);
     } catch (cause) {
       setError(errorMessage(cause, 'Could not confirm your email. Please try again.'));
+      // A dead link stays dead; only a network or server hiccup is worth retrying.
+      setCanRetry(!(cause instanceof ApiError && cause.status === 400));
     } finally {
       setPending(false);
     }
   }
+
+  // The click on the email's button is the confirmation: no second click here.
+  // The ref keeps React's development double effect from sending it twice.
+  useEffect(() => {
+    if (!token || started.current) return;
+    started.current = true;
+    void confirm();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   if (!token) {
     return (
@@ -259,31 +278,38 @@ export function VerifyEmailPanel() {
     );
   }
 
+  if (verifiedEmail) {
+    return (
+      <Frame title="Email confirmed">
+        <SuccessLine>{verifiedEmail} is confirmed. Thank you!</SuccessLine>
+        <p className="text-center text-sm text-ink-muted">
+          <Link href="/pack" className="text-blue-400 hover:text-blue-300">
+            Go to WikiDecks
+          </Link>
+        </p>
+      </Frame>
+    );
+  }
+
+  if (pending) {
+    return (
+      <Frame title="Confirm your email">
+        <p role="status" className="flex items-center justify-center gap-2 text-sm text-ink-muted">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          Confirming your email…
+        </p>
+      </Frame>
+    );
+  }
+
   return (
-    <Frame title="Confirm your email" intro="One click and your account can be recovered by email.">
-      {verifiedEmail ? (
-        <>
-          <SuccessLine>{verifiedEmail} is confirmed. Thank you!</SuccessLine>
-          <p className="text-center text-sm text-ink-muted">
-            <Link href="/pack" className="text-blue-400 hover:text-blue-300">
-              Go to WikiDecks
-            </Link>
-          </p>
-        </>
-      ) : (
-        <>
-          {error ? <ErrorLine message={error} /> : null}
-          <button
-            type="button"
-            onClick={() => void confirm()}
-            disabled={pending}
-            className="btn-primary w-full"
-          >
-            {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-            {pending ? 'Confirming…' : 'Confirm my email'}
-          </button>
-        </>
-      )}
+    <Frame title="Confirm your email">
+      {error ? <ErrorLine message={error} /> : null}
+      {canRetry ? (
+        <button type="button" onClick={() => void confirm()} className="btn-primary w-full">
+          Try again
+        </button>
+      ) : null}
     </Frame>
   );
 }
