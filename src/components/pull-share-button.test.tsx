@@ -38,9 +38,9 @@ afterEach(() => {
 });
 
 describe('isShareworthyPull', () => {
-  it('offers sharing from Super Rare up', () => {
+  it('offers sharing from Ultra Rare up', () => {
     expect(isShareworthyPull('RARE')).toBe(false);
-    expect(isShareworthyPull('SUPER_RARE')).toBe(true);
+    expect(isShareworthyPull('SUPER_RARE')).toBe(false);
     expect(isShareworthyPull('ULTRA_RARE')).toBe(true);
     expect(isShareworthyPull('LEGENDARY')).toBe(true);
     expect(isShareworthyPull(undefined)).toBe(false);

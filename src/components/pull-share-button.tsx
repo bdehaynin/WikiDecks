@@ -23,9 +23,9 @@ import {
 } from '@/lib/share';
 import { useToast } from './toast-provider';
 
-/** Pulls worth bragging about: Super Rare and up, as for the reveal sparkles. */
+/** Pulls worth bragging about: Ultra Rare and up (the owner's call; Super Rares are too common). */
 export function isShareworthyPull(rarity: RarityTier | undefined): boolean {
-  return rarity !== undefined && rarityRank(rarity) >= rarityRank('SUPER_RARE');
+  return rarity !== undefined && rarityRank(rarity) >= rarityRank('ULTRA_RARE');
 }
 
 /** What the post says, before the link. */
