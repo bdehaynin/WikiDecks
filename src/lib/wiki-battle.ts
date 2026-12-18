@@ -120,6 +120,12 @@ export interface BattleState {
    * the idle player lost; without one, nobody had attacked yet (a draw).
    */
   reason: 'ko' | 'hp' | 'forfeit' | 'timeout' | null;
+  /**
+   * Players paid nothing for this battle because it was a practice match: a
+   * battle against a player run by the game past their daily rewarded ones
+   * (`TIER_LIMITS.dailyDuels`). Set when the battle is settled.
+   */
+  practice?: string[];
 }
 
 export interface PartyPlayer {
@@ -628,6 +634,7 @@ export function publicBattle(state: BattleState, options: { hideOpponentDecksFor
     history: state.history.map((turn) => ({ ...turn, card: publicCard(turn.card) })),
     winnerId: state.winnerId,
     reason: state.reason,
+    practice: state.practice ?? [],
     pending: pending
       ? {
           ...pending,

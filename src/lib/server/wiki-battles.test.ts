@@ -578,6 +578,39 @@ describe('battle persistence and permissions', () => {
       [tx, 'a', 'wikibattle:match', 'BATTLE', 100],
     ]);
   });
+  it('makes bot battles past the daily rewarded ones practice: no coins, no points', async () => {
+    tx.user.findMany.mockResolvedValue([{ id: 'b', username: 'b', isBot: true }] as never);
+    // Three earlier battles against bots today: a free player's rewarded ones are used.
+    tx.wikiBattle.count.mockResolvedValue(3);
+    battle.status = 'active';
+    battle.state.history.push({
+      attackerId: 'a',
+      defenderId: 'b',
+      card,
+      correct: 0,
+      total: 2,
+      damage: 100,
+      hpBefore: 1000,
+      hpAfter: 900,
+    });
+    const view = await battleAction('match', 'b', { action: 'forfeit' });
+    expect(view.practice).toEqual(['a']);
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(recordGuildActivity).not.toHaveBeenCalled();
+  });
+  it('lets a player battle a player run by the game with no daily challenge left', async () => {
+    tx.wikiBattle.count.mockResolvedValue(3);
+    tx.user.findUnique.mockImplementation((async ({ where }: { where: { id: string } }) => ({
+      id: where.id,
+      username: where.id,
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+      isBot: where.id === 'b',
+    })) as never);
+    await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
+    // The challenge count only looks at battles against players.
+    expect(tx.wikiBattle.count).not.toHaveBeenCalled();
+  });
   it('cancels an invitation nobody accepted within 24 hours', async () => {
     battle.expiresAt = new Date(0);
     const view = await battleAction('match', 'b', { action: 'read' });

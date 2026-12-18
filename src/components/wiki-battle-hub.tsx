@@ -164,7 +164,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               <button
                 type="button"
                 className="btn-primary"
-                disabled={busy || hub.challengeQuota.used >= hub.challengeQuota.limit}
+                disabled={busy}
                 onClick={() => void quickMatch()}
               >
                 <Zap className="h-4 w-4" aria-hidden />
@@ -190,7 +190,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           </div>
           {hub?.quickMatch ? (
             <p className="mt-3 text-xs text-ink-muted">
-              Quick match starts a battle right away, no waiting for a friend to accept.
+              Quick match starts a battle right away and uses no challenge. Your first{' '}
+              {hub.challengeQuota.limit} each day pay coins; after that they are practice.
             </p>
           ) : null}
           {hub ? (
@@ -277,13 +278,15 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 times a month, and a battle forfeited before the first attack is unrated.
               </li>
               <li>
-                Quick match pairs you at once with a player run by the game. It uses one of your
-                daily challenges and pays the usual coins, but a win scores 100 guild and weekly
-                points instead of 500, and it does not count on the ladder. WikiDecks includes
-                players run by the game, so there is always someone to play or trade with. They
-                accept friend requests and battle challenges, accept trade offers that are fair to
-                them, never send messages, never appear in rankings, never bid on a lot you bid on,
-                and never bid above the fair price.
+                Quick match pairs you at once with a player run by the game. It uses none of your
+                daily challenges, so you can play as many as you like. Your first quick matches each
+                day, as many as your daily challenges, pay the usual coins, and a win scores 100
+                guild and weekly points instead of 500; later ones are practice, with no coins or
+                points. Quick matches never count on the ladder. WikiDecks includes players run by
+                the game, so there is always someone to play or trade with. They accept friend
+                requests and battle challenges, accept trade offers that are fair to them, never
+                send messages, never appear in rankings, never bid on a lot you bid on, and never
+                bid above the fair price.
               </li>
               <li>
                 Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.
