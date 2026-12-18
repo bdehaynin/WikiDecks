@@ -147,8 +147,9 @@ Do not change these without the owner's say-so.
      (no `window.confirm`).
   6. Linked cards: a deck card linked to another card in the same deck gets
      +10% attack (`LINKED_ATTACK_BONUS`), shown at deck selection.
-  7. Players can set a Buy now price on their lots, at least 20% above the
-     starting price (`minimumBuyout`), with the usual buyout fee.
+  7. No Buy now (owner's decision, 2026-12-18): every lot is sold by
+     auction, to players and bots alike. A Buy now request is refused with
+     410 `BUY_NOW_RETIRED` (PR #172).
 
 ## Code conventions
 
