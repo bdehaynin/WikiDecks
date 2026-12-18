@@ -131,7 +131,8 @@ export async function createListing(
               userCardId: input.userCardId,
               sellerId,
               startingBid: input.startingBid,
-              buyoutPrice: input.buyoutPrice,
+              // Buy now was retired on 2026-12-18: every lot is an auction.
+              buyoutPrice: null,
               currentBid: 0,
               expiresAt: new Date(Date.now() + input.durationHours * 3_600_000),
             },
@@ -196,9 +197,7 @@ export async function notifyWishlisters(auctionId: string): Promise<number> {
     take: WISHLIST_ALERT_CAP,
   });
   const title = auction.userCard.card.displayTitle;
-  const price = `Bids start at ${auction.startingBid.toLocaleString('en-US')} WikiCoins${
-    auction.buyoutPrice ? `, or buy it now for ${auction.buyoutPrice.toLocaleString('en-US')}` : ''
-  }.`;
+  const price = `Bids start at ${auction.startingBid.toLocaleString('en-US')} WikiCoins.`;
   for (let i = 0; i < wanters.length; i += 20) {
     await Promise.all(
       wanters.slice(i, i + 20).map((wanter) =>

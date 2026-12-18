@@ -111,7 +111,7 @@ export async function DELETE(request: Request) {
     });
     if (sellingWithBids) {
       return fail(
-        'You have an active auction with bids on it. Wait for it to end, or let the buyout close it, before deleting your account - deleting now would erase the bidders’ escrowed WikiCoins with no refund.',
+        'You have an active auction with bids on it. Wait for it to end before deleting your account - deleting now would erase the bidders’ escrowed WikiCoins with no refund.',
         409,
         { code: 'ACTIVE_AUCTION_WITH_BIDS' },
       );

@@ -34,7 +34,9 @@ vi.mock('@/lib/auctions/engine', () => ({
   buyoutAuction: vi.fn(),
   cancelAuction: vi.fn(),
 }));
-vi.mock('@/lib/prisma', () => ({ prisma: { auction: { findMany: vi.fn() } } }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: { auction: { findMany: vi.fn() }, bid: { findMany: vi.fn(async () => []) } },
+}));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
 const mockedCreate = vi.mocked(createAuction);
@@ -384,38 +386,15 @@ describe('POST /api/auctions/[id]/bid', () => {
     expect(broke.status).toBe(402);
   });
 
-  it('buys out at 200 with the fee split', async () => {
+  it('refuses Buy now at 410 now that every lot is an auction', async () => {
     mockedUserId.mockResolvedValue('bidder-1');
-    mockedBuyout.mockResolvedValue({
-      kind: 'ok',
-      auctionId: 'a-1',
-      price: 1000,
-      fee: 50,
-      sellerReceives: 950,
-      coinsRemaining: 100,
-      invalidatedTrades: 0,
-      refundedBidderId: null,
-    });
     const res = await postBid(
       postRequest('http://localhost/api/auctions/a-1/bid', { buyout: true }),
       params('a-1'),
     );
-    expect(res.status).toBe(200);
-    expect(mockedBuyout).toHaveBeenCalledWith({ auctionId: 'a-1', buyerId: 'bidder-1' });
-    expect(await res.json()).toEqual(
-      expect.objectContaining({ price: 1000, fee: 50, sellerReceives: 950 }),
-    );
-  });
-
-  it('maps a buyout-less listing to 409', async () => {
-    mockedUserId.mockResolvedValue('bidder-1');
-    mockedBuyout.mockResolvedValue({ kind: 'no_buyout' });
-    const res = await postBid(
-      postRequest('http://localhost/api/auctions/a-1/bid', { buyout: true }),
-      params('a-1'),
-    );
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual(expect.objectContaining({ code: 'NO_BUYOUT' }));
+    expect(res.status).toBe(410);
+    expect(mockedBuyout).not.toHaveBeenCalled();
+    expect(await res.json()).toEqual(expect.objectContaining({ code: 'BUY_NOW_RETIRED' }));
   });
 });
 

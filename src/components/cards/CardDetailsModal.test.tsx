@@ -707,7 +707,6 @@ describe('CardDetailsModal owner actions', () => {
       expect(createAuction).toHaveBeenCalledWith({
         userCardId: 'copy-1',
         startingBid: 10,
-        buyoutPrice: null,
         durationHours: 1 / 6,
       }),
     );

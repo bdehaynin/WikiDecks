@@ -36,43 +36,14 @@ function open() {
   render(<AuctionListingModal initialCard={card} onClose={() => {}} onCreated={() => {}} />);
 }
 
-describe('AuctionListingModal Buy now price', () => {
-  it('stays an auction only when the Buy now price is left empty', async () => {
+describe('AuctionListingModal', () => {
+  it('lists an auction with no Buy now price', async () => {
     open();
-    await screen.findByText(/Leave empty for an auction only/);
     fireEvent.click(await screen.findByRole('button', { name: 'Start auction' }));
     await waitFor(() =>
-      expect(createAuction).toHaveBeenCalledWith(
-        expect.objectContaining({ startingBid: 10, buyoutPrice: null }),
-      ),
+      expect(createAuction).toHaveBeenCalledWith(expect.objectContaining({ startingBid: 10 })),
     );
-  });
-
-  it('refuses a Buy now price under 20% above the starting price', async () => {
-    open();
-    fireEvent.change(await screen.findByLabelText('Starting price'), { target: { value: '100' } });
-    fireEvent.change(screen.getByLabelText('Buy now price (optional)'), {
-      target: { value: '119' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Start auction' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/at least 120 WikiCoins/);
-    expect(createAuction).not.toHaveBeenCalled();
-  });
-
-  it('shows what the seller receives after the fee and sends the Buy now price', async () => {
-    open();
-    fireEvent.change(await screen.findByLabelText('Starting price'), { target: { value: '100' } });
-    fireEvent.change(screen.getByLabelText('Buy now price (optional)'), {
-      target: { value: '200' },
-    });
-    expect(
-      screen.getByText(/You would receive 190 WikiCoins after the 5% Buy now fee/),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Start auction' }));
-    await waitFor(() =>
-      expect(createAuction).toHaveBeenCalledWith(
-        expect.objectContaining({ startingBid: 100, buyoutPrice: 200 }),
-      ),
-    );
+    expect(vi.mocked(createAuction).mock.calls[0]![0]).not.toHaveProperty('buyoutPrice');
+    expect(screen.queryByLabelText(/Buy now/)).toBeNull();
   });
 });

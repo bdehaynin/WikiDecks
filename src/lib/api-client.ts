@@ -398,7 +398,7 @@ export interface AuctionListing {
   status: string;
   userCardId: string;
   startingBid: number;
-  /** Instant-buy price, or null for auction-only listings. */
+  /** Retired Buy now price: null on every lot listed since 2026-12-18. */
   buyoutPrice: number | null;
   currentBid: number;
   highestBidderId: string | null;
@@ -411,6 +411,8 @@ export interface AuctionListing {
   seller: { id: string; username: string; isHouse?: boolean };
   isSeller: boolean;
   isHighestBidder: boolean;
+  /** True once the caller has bid on this lot (absent from older responses). */
+  hasBid?: boolean;
   card: AuctionListingCard;
 }
 
@@ -964,8 +966,6 @@ export function getCardTags(userCardId: string): Promise<{ userCardId: string; t
 export function createAuction(input: {
   userCardId: string;
   startingBid: number;
-  /** Optional instant-buy price; must exceed the starting bid. */
-  buyoutPrice?: number | null;
   durationHours?: number;
 }): Promise<AuctionResult> {
   return request<AuctionResult>('/api/auctions/create', {
@@ -1043,27 +1043,6 @@ export function cancelAuction(auctionId: string): Promise<{ auctionId: string; s
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ auctionId }),
-  });
-}
-
-export interface BuyoutResult {
-  auctionId: string;
-  price: number;
-  fee: number;
-  sellerReceives: number;
-  coinsRemaining: number;
-  invalidatedTrades: number;
-}
-
-/**
- * Instantly buy a listing at its buyout price. The seller is credited minus
- * the 5% burned marketplace fee; a standing bidder's escrow is refunded.
- */
-export function buyoutAuction(auctionId: string): Promise<BuyoutResult> {
-  return request<BuyoutResult>(`/api/auctions/${auctionId}/bid`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ buyout: true }),
   });
 }
 
