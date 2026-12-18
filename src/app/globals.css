@@ -347,6 +347,28 @@ html.dark .holiday-snowbank-front {
 }
 
 /*
+ * First-visit guide: the control the current step is about glows softly.
+ * Keyed on <html data-guide-active> so it works whenever the control mounts.
+ */
+html[data-guide-active='open-pack'] [data-guide-target='open-pack']:not(:disabled),
+html[data-guide-active='quick-match'] [data-guide-target='quick-match']:not(:disabled) {
+  border-radius: 9999px;
+  outline: 2px solid rgb(59 130 246 / 0.7);
+  outline-offset: 4px;
+  animation: guide-glow 1.8s ease-in-out infinite;
+}
+
+@keyframes guide-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(59 130 246 / 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgb(59 130 246 / 0);
+  }
+}
+
+/*
  * Respect the OS "reduce motion" setting: reveals become instant rather than
  * animating, which is also what a screenshot tool will capture.
  */

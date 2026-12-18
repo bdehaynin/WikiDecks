@@ -128,19 +128,20 @@ export function cardSkin(rarity: RarityTier): CardSkin {
 function useTitleIsTall(title: string): {
   ref: React.RefObject<HTMLHeadingElement | null>;
   tall: boolean;
+  lines: number;
 } {
   const ref = useRef<HTMLHeadingElement | null>(null);
-  const [tall, setTall] = useState(false);
+  const [lines, setLines] = useState(1);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
       const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
       if (!Number.isFinite(lineHeight) || lineHeight <= 0) {
-        setTall(false);
+        setLines(1);
         return;
       }
-      setTall(Math.round(el.clientHeight / lineHeight) >= 2);
+      setLines(Math.max(1, Math.round(el.clientHeight / lineHeight)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -150,7 +151,7 @@ function useTitleIsTall(title: string): {
     measure();
     return () => observer.disconnect();
   }, [title]);
-  return { ref, tall };
+  return { ref, tall: lines >= 2, lines };
 }
 
 /**
@@ -278,7 +279,21 @@ interface WikiCardProps {
    * fetches artwork sharp enough for it.
    */
   artworkSizes?: string;
+  /**
+   * Never clip the title. For a card shown smaller than a grid tile (the card
+   * of the day), where two lines at grid type cut most article titles: the
+   * title wraps freely, long titles step down a size, and the summary gives
+   * way once the title wraps (it would only show a clipped line or two).
+   */
+  fitTitle?: boolean;
 }
+
+/**
+ * Titles longer than this take a smaller face under `fitTitle`, so even a
+ * four-line title leaves room for the ATK/DEF footer. A length rule rather
+ * than a measured one: shrinking on measured lines would flip back and forth.
+ */
+export const FIT_TITLE_LONG_CHARS = 32;
 
 /**
  * A single playable card, styled like the physical collectible: a hard
@@ -307,6 +322,7 @@ export function WikiCard({
   tagColors = {},
   skipArticleFetch = false,
   artworkSizes,
+  fitTitle = false,
 }: WikiCardProps) {
   const skin = CARD_SKIN[card.rarity];
   const treatment = normalizeCardVariant(variant ?? card.variant);
@@ -400,7 +416,7 @@ export function WikiCard({
   // stored `isSensitive` flag (resolved server-side before first paint),
   // so late-arriving copy can neither blur nor unblur the artwork.
   const detailExcerpt = size === 'lg' && articleText.trim() ? articleText : null;
-  const { ref: titleRef, tall: titleTall } = useTitleIsTall(card.displayTitle);
+  const { ref: titleRef, tall: titleTall, lines: titleLines } = useTitleIsTall(card.displayTitle);
   const [summaryLinesFree, summaryLinesTall] = CARD_TYPE[gridDensity].summaryLines;
   const summaryClamp = SUMMARY_CLAMP[titleTall ? summaryLinesTall : summaryLinesFree];
   const bodyContentRef = useRef<HTMLDivElement | null>(null);
@@ -578,8 +594,15 @@ export function WikiCard({
           <h3
             ref={titleRef}
             className={cn(
-              'line-clamp-2 shrink-0 text-center font-bold leading-snug text-slate-900',
-              CARD_TYPE[gridDensity].title,
+              'shrink-0 text-center font-bold text-slate-900',
+              fitTitle
+                ? cn(
+                    'leading-tight [overflow-wrap:anywhere]',
+                    card.displayTitle.length > FIT_TITLE_LONG_CHARS
+                      ? 'text-[clamp(8px,8cqw,11px)]'
+                      : 'text-[clamp(9px,9cqw,12px)]',
+                  )
+                : cn('line-clamp-2 leading-snug', CARD_TYPE[gridDensity].title),
             )}
           >
             {card.displayTitle}
@@ -597,7 +620,7 @@ export function WikiCard({
             >
               {detailExcerpt}
             </p>
-          ) : bodyText ? (
+          ) : bodyText && !(fitTitle && titleLines >= 2) ? (
             <p
               className={cn(
                 'mt-0.5 min-h-0 overflow-hidden px-0.5 text-center text-slate-800',

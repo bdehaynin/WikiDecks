@@ -27,6 +27,7 @@ import { cn } from '@/lib/cn';
 import { DAILY_STREAK_REWARDS } from '@/lib/daily-streak';
 import type { DailyCheckInView } from '@/lib/server/daily-check-in';
 
+import { CardDetailsModal } from './cards/card-details-modal';
 import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -236,6 +237,9 @@ function CardOfTheDay({
 }) {
   const [face, setFace] = useState<DisplayCard | null>(() => faceCache.get(card.title) ?? null);
   const [failed, setFailed] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const { isPro } = usePlayer();
+  const marketHref = `/auctions?${new URLSearchParams({ q: card.displayTitle })}`;
 
   useEffect(() => {
     if (faceCache.has(card.title)) return;
@@ -264,7 +268,12 @@ function CardOfTheDay({
     <section aria-label="Card of the day" className="flex items-center gap-4">
       <div className="w-28 shrink-0 sm:w-32">
         {face ? (
-          <WikiCard card={face} />
+          <WikiCard
+            card={face}
+            fitTitle
+            onSelect={() => setDetailsOpen(true)}
+            selectLabel={`View details for ${card.displayTitle}, the card of the day`}
+          />
         ) : !failed ? (
           <div
             className="aspect-[5/7] w-full animate-pulse rounded-2xl border border-surface-border bg-surface-sunken"
@@ -292,7 +301,7 @@ function CardOfTheDay({
           <p className="text-xs text-ink-secondary">
             A new card of the day arrives tomorrow.{' '}
             <Link
-              href={`/auctions?${new URLSearchParams({ q: card.displayTitle })}`}
+              href={marketHref}
               className="font-medium text-blue-600 hover:underline dark:text-blue-400"
             >
               Find this one on the market
@@ -302,7 +311,7 @@ function CardOfTheDay({
           <p className="text-xs text-ink-secondary">
             Own it for +{bonus} coins at check-in.{' '}
             <Link
-              href={`/auctions?${new URLSearchParams({ q: card.displayTitle })}`}
+              href={marketHref}
               className="font-medium text-blue-600 hover:underline dark:text-blue-400"
             >
               Look on the market
@@ -310,6 +319,18 @@ function CardOfTheDay({
           </p>
         )}
       </div>
+      {detailsOpen && face ? (
+        // Portalled above the check-in panel, which stays open behind it.
+        <CardDetailsModal
+          card={face}
+          portal
+          owner={null}
+          isPro={isPro}
+          onClose={() => setDetailsOpen(false)}
+          onChanged={() => undefined}
+          marketSearchHref={marketHref}
+        />
+      ) : null}
     </section>
   );
 }

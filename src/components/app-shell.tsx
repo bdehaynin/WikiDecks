@@ -149,12 +149,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
       <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl xl:flex">
-        {desktopLayout ? (
-          <>
-            <SeasonalGarland className="inset-x-4 -top-2" />
-            <SidebarBody onNavigate={() => undefined} />
-          </>
-        ) : null}
+        {desktopLayout ? <SidebarBody onNavigate={() => undefined} /> : null}
       </aside>
 
       {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
