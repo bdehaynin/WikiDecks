@@ -232,6 +232,7 @@ export function StandardBoostersPanel({
             type="button"
             onClick={() => void open()}
             disabled={!canOpen}
+            data-guide-target="open-pack"
             className="min-h-[2.5rem] text-lg font-bold text-emerald-400 transition-colors hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isOpening ? (

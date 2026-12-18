@@ -14,6 +14,7 @@ import { useToast } from '@/components/toast-provider';
 import { LadderStandingLine } from '@/components/battle-ladder';
 import { RecentBattlesPanel } from '@/components/recent-battles';
 import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
+import { FirstVisitGuide, updateFirstVisitMemory } from '@/components/first-visit-guide';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
 export function WikiBattleHub({ friend = '' }: { friend?: string }) {
@@ -67,6 +68,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
     setBusy(true);
     try {
       const result = await battleRequest<{ id: string }>('/api/battles/quick', {}, 'POST');
+      if (session?.user?.id) updateFirstVisitMemory(session.user.id, { battled: true });
       router.push(`/battle/${result.id}`);
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : 'Could not start a quick match.');
@@ -136,6 +138,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   return (
     <BattleGate>
       <div className="space-y-6">
+        <FirstVisitGuide page="battle" />
         <header className="flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-bold text-ink">Battle</h1>
           <span className="rounded border border-blue-400/30 px-2 py-0.5 text-[10px] tracking-widest text-blue-700 dark:text-blue-300">
@@ -166,6 +169,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 className="btn-primary"
                 disabled={busy}
                 onClick={() => void quickMatch()}
+                data-guide-target="quick-match"
               >
                 <Zap className="h-4 w-4" aria-hidden />
                 Quick match
