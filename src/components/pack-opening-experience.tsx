@@ -757,6 +757,8 @@ function Pack3DStage({
   onFail: () => void;
 }) {
   const openerRef = useRef<PackOpener3DHandle>(null);
+  const packRef = useRef<HTMLDivElement>(null);
+  const packHeight = usePack3DHeight(packRef, autoOpen ? 0 : PACK_3D_HINT_PX);
   // Watchdog: a GPU that never finishes loading the pack (or a throttled
   // animation loop) must not strand the player on an empty stage.
   const readyRef = useRef(false);
@@ -771,34 +773,97 @@ function Pack3DStage({
 
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-6" aria-live="polite">
-      <PackOpener3D
-        ref={openerRef}
-        frontSrc="/img/packs/standard-iridescent-front.png"
-        backSrc="/img/packs/standard-iridescent-back.png"
-        gesture="tap"
-        interactive={!autoOpen}
-        holo={0.6}
-        cardCount={STANDARD_BOOSTER_CARD_COUNT}
-        onReady={() => {
-          readyRef.current = true;
-          if (!autoOpen) return;
-          // Free packs rip on their own: give the rip sound a moment to finish
-          // decoding first so it plays with the tear, not a beat after it.
-          if (packRipSoundsReady()) openerRef.current?.tearOpen();
-          else {
-            void whenPackRipSoundsReady(PACK_SOUND_WAIT_MS).then(() =>
-              openerRef.current?.tearOpen(),
-            );
-          }
-        }}
-        onTearStart={onTearStart}
-        onOpened={onOpened}
-        onFail={onFail}
-        className="h-[360px] w-56"
-      />
+      <div
+        ref={packRef}
+        className={cn(packHeight === null && 'h-[360px] w-56')}
+        style={
+          packHeight === null
+            ? undefined
+            : { height: packHeight, width: Math.round(packHeight * PACK_3D_ASPECT) }
+        }
+      >
+        <PackOpener3D
+          ref={openerRef}
+          frontSrc="/img/packs/standard-iridescent-front.png"
+          backSrc="/img/packs/standard-iridescent-back.png"
+          gesture="tap"
+          interactive={!autoOpen}
+          holo={0.6}
+          cardCount={STANDARD_BOOSTER_CARD_COUNT}
+          onReady={() => {
+            readyRef.current = true;
+            if (!autoOpen) return;
+            // Free packs rip on their own: give the rip sound a moment to finish
+            // decoding first so it plays with the tear, not a beat after it.
+            if (packRipSoundsReady()) openerRef.current?.tearOpen();
+            else {
+              void whenPackRipSoundsReady(PACK_SOUND_WAIT_MS).then(() =>
+                openerRef.current?.tearOpen(),
+              );
+            }
+          }}
+          onTearStart={onTearStart}
+          onOpened={onOpened}
+          onFail={onFail}
+          aspect={PACK_3D_ASPECT}
+          className="h-full w-full"
+        />
+      </div>
       {autoOpen ? null : <p className="text-xs text-ink-muted">Tap the pack to open it</p>}
     </div>
   );
+}
+
+/** Width-to-height ratio of the 3D pack silhouette. */
+const PACK_3D_ASPECT = 0.585;
+/**
+ * The sealed pack is as wide as the largest revealed card, so the card that
+ * comes out of it never looks bigger than the pack. Taller than the card,
+ * like a real booster.
+ */
+const PACK_3D_MAX_HEIGHT_PX = Math.round(REVEAL_CARD_MAX_PX / PACK_3D_ASPECT);
+/** Floor for very short windows: as wide as the smallest revealed card. */
+const PACK_3D_MIN_HEIGHT_PX = Math.round(REVEAL_CARD_MIN_PX / PACK_3D_ASPECT);
+/** Room for the "Tap the pack to open it" line under a pack that waits for a tap. */
+const PACK_3D_HINT_PX = 28;
+
+/**
+ * Height for the sealed 3D pack: the tallest that fits on screen above any
+ * fixed bottom bar, without scrolling, up to `PACK_3D_MAX_HEIGHT_PX`.
+ * Measured the same way as `useRevealCardWidth`, so the pack and the card
+ * it reveals scale together. `null` until measured.
+ */
+function usePack3DHeight(
+  packRef: RefObject<HTMLDivElement | null>,
+  belowPx: number,
+): number | null {
+  const [height, setHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const pack = packRef.current;
+      const stage = pack?.parentElement;
+      if (!pack || !stage) return;
+      // Page offset, so scrolling does not resize the pack.
+      const packTop = pack.getBoundingClientRect().top + window.scrollY;
+      const bottomBar = document.querySelector<HTMLElement>('[data-bottom-nav]');
+      const bottomBarHeight = bottomBar?.getBoundingClientRect().height ?? 0;
+      const stageStyle = window.getComputedStyle(stage);
+      const stageInner =
+        stage.clientWidth -
+        parseFloat(stageStyle.paddingLeft) -
+        parseFloat(stageStyle.paddingRight);
+      const availableHeight =
+        window.innerHeight - packTop - belowPx - bottomBarHeight - REVEAL_BOTTOM_GAP_PX;
+      const fit = Math.min(availableHeight, stageInner / PACK_3D_ASPECT, PACK_3D_MAX_HEIGHT_PX);
+      const floor = Math.min(PACK_3D_MIN_HEIGHT_PX, stageInner / PACK_3D_ASPECT);
+      const next = Math.round(Math.max(floor, fit));
+      setHeight((previous) => (previous === next ? previous : next));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [packRef, belowPx]);
+  return height;
 }
 
 function AutoCutPack({ name, total, tearing }: { name: string; total: number; tearing: boolean }) {
