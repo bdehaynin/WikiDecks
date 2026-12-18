@@ -9,9 +9,11 @@
  * then one primary-key range scan, and the index needs only the six counters
  * in `pack_draw_counters`, never a count over millions of cards.
  *
- * Rarest cards come first, and `maxCards` caps how many are listed: every
- * crawled card page is a function call on Vercel, and the Hobby plan pauses
- * the whole site when its monthly allowance runs out.
+ * Rarest cards come first. Only cards at or above `lowest` rarity are
+ * listed (Legendary only for now, as a test of whether card pages bring
+ * players), and `maxCards` caps the total: every crawled card page is a
+ * function call on Vercel, and the Hobby plan pauses the whole site when
+ * its monthly allowance runs out.
  */
 
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -21,6 +23,9 @@ export const CARD_SITEMAP_CHUNK = 25_000;
 
 /** Card URLs listed when SITEMAP_MAX_CARDS is unset. */
 export const DEFAULT_SITEMAP_MAX_CARDS = 100_000;
+
+/** Lowest rarity listed when SITEMAP_LOWEST_RARITY is unset. */
+export const DEFAULT_SITEMAP_LOWEST_RARITY: RarityTier = 'LEGENDARY';
 
 /** Public pages that signed-out visitors (and crawlers) can open. */
 export const STATIC_SITEMAP_PATHS = [
@@ -58,15 +63,29 @@ export function sitemapMaxCards(raw: string | undefined): number {
   return Number.isFinite(value) && value >= 0 ? Math.floor(value) : DEFAULT_SITEMAP_MAX_CARDS;
 }
 
-/** The sitemap files for the cards, rarest first, within `maxCards` slots. */
+/** Reads SITEMAP_LOWEST_RARITY (e.g. `ULTRA_RARE`); anything else means the default. */
+export function sitemapLowestRarity(raw: string | undefined): RarityTier {
+  const value = raw?.trim().toUpperCase().replace(/-/g, '_');
+  return (RARITY_TIERS as readonly string[]).includes(value ?? '')
+    ? (value as RarityTier)
+    : DEFAULT_SITEMAP_LOWEST_RARITY;
+}
+
+/**
+ * The sitemap files for the cards, rarest first, down to `lowest` rarity
+ * and within `maxCards` slots.
+ */
 export function planCardSitemaps(
   counts: Partial<Record<RarityTier, number>>,
   maxCards: number,
+  lowest: RarityTier = 'COMMON',
   chunk = CARD_SITEMAP_CHUNK,
 ): CardSitemapPart[] {
   const parts: CardSitemapPart[] = [];
   let budget = Math.max(0, Math.floor(maxCards));
+  const floor = RARITY_TIERS.indexOf(lowest);
   for (const rarity of RAREST_FIRST) {
+    if (RARITY_TIERS.indexOf(rarity) < floor) break;
     const total = Math.min(Math.max(0, Math.floor(counts[rarity] ?? 0)), budget);
     budget -= total;
     for (let from = 0, part = 0; from < total; from += chunk, part += 1) {

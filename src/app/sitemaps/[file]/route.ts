@@ -4,6 +4,7 @@ import {
   findCardSitemap,
   planCardSitemaps,
   SITEMAP_HEADERS,
+  sitemapLowestRarity,
   sitemapMaxCards,
   STATIC_SITEMAP_PATHS,
   urlSetXml,
@@ -30,6 +31,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   const parts = planCardSitemaps(
     await getCardCountsByRarity(),
     sitemapMaxCards(process.env.SITEMAP_MAX_CARDS),
+    sitemapLowestRarity(process.env.SITEMAP_LOWEST_RARITY),
   );
   const part = findCardSitemap(parts, file);
   if (!part) return new Response('Not found', { status: 404 });

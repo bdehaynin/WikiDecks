@@ -4,6 +4,7 @@ import {
   planCardSitemaps,
   SITEMAP_HEADERS,
   sitemapIndexXml,
+  sitemapLowestRarity,
   sitemapMaxCards,
 } from '@/lib/sitemap';
 import { getCardCountsByRarity } from '@/lib/server/sitemap';
@@ -16,6 +17,7 @@ export async function GET() {
   const parts = planCardSitemaps(
     await getCardCountsByRarity(),
     sitemapMaxCards(process.env.SITEMAP_MAX_CARDS),
+    sitemapLowestRarity(process.env.SITEMAP_LOWEST_RARITY),
   );
   const files = ['pages.xml', ...parts.map(cardSitemapFile)];
   return new Response(
