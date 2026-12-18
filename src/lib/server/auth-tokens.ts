@@ -99,3 +99,24 @@ export async function consumeAuthToken(
   if (claimed.count !== 1) return null;
   return { userId: row.userId, email: row.email };
 }
+
+/**
+ * The owner of an already-spent verify link, when that link did confirm the
+ * address the account still has. Some mail scanners open links in a real
+ * browser and run the page's script, which spends the token before the player
+ * clicks; the player's own click must then still read as confirmed.
+ */
+export async function findSpentVerification(token: string): Promise<{ email: string } | null> {
+  const row = await prisma.authToken.findUnique({
+    where: { tokenHash: hashToken(token) },
+    select: {
+      purpose: true,
+      usedAt: true,
+      email: true,
+      user: { select: { email: true, emailVerifiedAt: true } },
+    },
+  });
+  if (!row || row.purpose !== 'VERIFY_EMAIL' || !row.usedAt) return null;
+  if (row.user.email !== row.email || !row.user.emailVerifiedAt) return null;
+  return { email: row.email };
+}

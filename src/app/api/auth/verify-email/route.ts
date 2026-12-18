@@ -2,15 +2,21 @@
  * app/api/auth/verify-email/route.ts
  * ---------------------------------------------------------------------------
  * `POST /api/auth/verify-email` `{ token }` - confirm an address from the
- * emailed link. POST (from a button on /verify-email), not GET, so link
- * scanners that prefetch URLs cannot spend the token.
+ * emailed link. /verify-email sends it as soon as the page loads, so the
+ * email's button is the only click. POST, not GET, so link scanners that only
+ * fetch the URL cannot spend the token; one that runs the page's script and
+ * spends it first leaves the player's click still showing "confirmed".
  */
 
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
-import { consumeAuthToken, isWellFormedToken } from '@/lib/server/auth-tokens';
+import {
+  consumeAuthToken,
+  findSpentVerification,
+  isWellFormedToken,
+} from '@/lib/server/auth-tokens';
 import { authTokenIpLimiter } from '@/lib/server/shared-rate-limit';
 
 export const runtime = 'nodejs';
@@ -40,6 +46,8 @@ export async function POST(request: Request) {
 
   const claim = await consumeAuthToken(body.token, 'VERIFY_EMAIL');
   if (!claim) {
+    const spent = await findSpentVerification(body.token);
+    if (spent) return NextResponse.json({ ok: true, email: spent.email });
     return NextResponse.json({ error: INVALID_LINK, code: 'INVALID_TOKEN' }, { status: 400 });
   }
 
