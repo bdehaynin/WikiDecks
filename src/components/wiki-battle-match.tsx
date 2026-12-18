@@ -342,7 +342,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         <div key={p.id} className="rounded-xl bg-surface-sunken p-4">
                           <p className="font-semibold text-ink">{p.username}</p>
                           <p className="mt-1 text-amber-700 dark:text-amber-300">
-                            +{battleCoins(view, p.id)} WikiCoins
+                            {view.practice.includes(p.id)
+                              ? 'Practice match: no WikiCoins'
+                              : `+${p.isBot ? 0 : battleCoins(view, p.id)} WikiCoins`}
                           </p>
                           <RatingChange result={view.rating} playerId={p.id} />
                           <p className="mt-2 text-xs text-ink-muted">

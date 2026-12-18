@@ -2,8 +2,8 @@
  * app/api/battles/quick/route.ts
  * ---------------------------------------------------------------------------
  * `POST /api/battles/quick` - start a battle at once against a player run by
- * the game (see `lib/server/bots.ts`). Uses one daily challenge, pays the
- * usual battle coins and never counts on the ladder.
+ * the game (see `lib/server/bots.ts`). Uses no daily challenge; the first
+ * few each day pay the usual coins, later ones are practice. Never rated.
  */
 
 import { battleHttp } from '@/lib/server/wiki-battle-http';

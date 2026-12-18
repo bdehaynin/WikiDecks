@@ -615,8 +615,8 @@ async function botDeckCandidates(botId: string): Promise<string[][]> {
 
 /**
  * Starts a battle against a bot for a player who wants a game now. It uses
- * one of the player's daily challenges, like a friend challenge; the bot
- * accepts and locks its deck at once, and the battle is unrated.
+ * no daily challenge (only the first few a day pay, see `battleAction`); the
+ * bot accepts and locks its deck at once, and the battle is unrated.
  */
 export async function startQuickMatch(playerId: string): Promise<{ id: string }> {
   if (!botsEnabled()) throw new BattleError('Quick match is not available right now.', 503);
@@ -838,7 +838,7 @@ export async function playBotBattle(random: () => number = Math.random): Promise
   try {
     ({ id } = await prisma.$transaction((tx) => createPendingBattle(tx, challengerId, opponentId)));
   } catch (error) {
-    // The challenger's daily challenges are used up: try on a later run.
+    // A rule refused the battle (it uses no daily challenge): try on a later run.
     if (error instanceof BattleError) return 0;
     throw error;
   }

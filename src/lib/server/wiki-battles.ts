@@ -156,9 +156,13 @@ async function quota(tx: Tx, id: string, kind: 'battle' | 'party', now = new Dat
   const player = await user(tx, id);
   const { start, resetsAt } = quotaWindow(now);
   const pro = isProTier(player.subscriptionTier, player.subscriptionExpiresAt);
+  // Battles against players run by the game are free: only challenges to
+  // players count (see `rewardedBotBattlesLeft` for their rewards).
   const used =
     kind === 'battle'
-      ? await tx.wikiBattle.count({ where: { challengerId: id, createdAt: { gte: start } } })
+      ? await tx.wikiBattle.count({
+          where: { challengerId: id, createdAt: { gte: start }, opponent: { isBot: false } },
+        })
       : await tx.wikiParty.count({ where: { creatorId: id, createdAt: { gte: start } } });
   const limits = TIER_LIMITS[pro ? 'PRO' : 'FREE'];
   return {
@@ -252,18 +256,46 @@ export async function battleHub(userId: string) {
 }
 
 /**
+ * Whether a player's battle against a player run by the game, settled now,
+ * still pays: the first `dailyDuels` of them each UTC day (3, or 20 with PRO)
+ * pay coins and guild points as usual, later ones are practice. Quick matches
+ * use no daily challenge, so this keeps them from becoming a coin farm.
+ */
+async function botBattleRewarded(tx: Tx, playerId: string, battleId: string, now: Date) {
+  const player = await user(tx, playerId);
+  const { start } = quotaWindow(now);
+  const pro = isProTier(player.subscriptionTier, player.subscriptionExpiresAt);
+  const earlier = await tx.wikiBattle.count({
+    where: {
+      id: { not: battleId },
+      status: 'completed',
+      createdAt: { gte: start },
+      OR: [
+        { challengerId: playerId, opponent: { isBot: true } },
+        { opponentId: playerId, challenger: { isBot: true } },
+      ],
+    },
+  });
+  return earlier < TIER_LIMITS[pro ? 'PRO' : 'FREE'].dailyDuels;
+}
+
+/**
  * Lock the challenger, check their daily challenge quota and store a new
- * pending battle. Shared by friend challenges and quick matches.
+ * pending battle. Shared by friend challenges and quick matches; a battle
+ * against a player run by the game uses no daily challenge.
  */
 export async function createPendingBattle(tx: Tx, challengerId: string, opponentId: string) {
   // One lock protects both independent daily creation quotas across requests.
   await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${challengerId} FOR UPDATE`;
-  const allowance = await quota(tx, challengerId, 'battle');
-  requireRule(
-    allowance.used < allowance.limit,
-    'Daily challenge limit reached. Resets at midnight UTC.',
-    429,
-  );
+  const against = await tx.user.findUnique({ where: { id: opponentId }, select: { isBot: true } });
+  if (!against?.isBot) {
+    const allowance = await quota(tx, challengerId, 'battle');
+    requireRule(
+      allowance.used < allowance.limit,
+      'Daily challenge limit reached. Resets at midnight UTC.',
+      429,
+    );
+  }
   const [challenger, opponent] = await Promise.all([user(tx, challengerId), user(tx, opponentId)]);
   const state: BattleState = {
     players: [emptyFighter(challenger), emptyFighter(opponent)],
@@ -644,9 +676,17 @@ export async function battleAction(
             })
           ).map((row) => row.id),
         );
+        // Against a player run by the game, a player's battles past their
+        // daily rewarded ones are practice: no coins and no guild points.
+        if (bots.size === 1) {
+          const player = state.players.find((p) => !bots.has(p.id))!;
+          if (!(await botBattleRewarded(tx, player.id, id, new Date(now))))
+            state.practice = [player.id];
+        }
+        const practice = new Set(state.practice ?? []);
         // The match row lock and balance updates make settlement exactly once.
         for (const p of [...state.players].sort((a, b) => a.id.localeCompare(b.id))) {
-          const coins = bots.has(p.id) ? 0 : battleCoins(state, p.id);
+          const coins = bots.has(p.id) || practice.has(p.id) ? 0 : battleCoins(state, p.id);
           if (coins === 0) continue;
           await tx.user.update({
             where: { id: p.id },
@@ -658,7 +698,12 @@ export async function battleAction(
         // the same terms as its coins: no points for a forfeit before the
         // first attack, and none for players run by the game.
         const winnerId = state.winnerId;
-        if (winnerId && !bots.has(winnerId) && battleCoins(state, winnerId) > 0)
+        if (
+          winnerId &&
+          !bots.has(winnerId) &&
+          !practice.has(winnerId) &&
+          battleCoins(state, winnerId) > 0
+        )
           await recordGuildActivity(
             tx,
             winnerId,
