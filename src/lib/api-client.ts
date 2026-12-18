@@ -2698,6 +2698,8 @@ export interface WikipediaSuggestionView {
 export interface CatalogueResult {
   cards: PurchasedCard[];
   totalCount: number;
+  /** True when a text search stopped counting: there are more than totalCount matches. */
+  totalCountCapped?: boolean;
   returnedCount: number;
   catalogueCount?: number;
   countByRarity: Record<string, number>;

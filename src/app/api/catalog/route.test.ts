@@ -10,7 +10,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import { searchWikipediaTitles } from '@/lib/wikipedia';
 import { GET } from './route';
+import { SEARCH_COUNT_CAP } from '@/lib/catalogue-search';
 import { getCurrentUserId } from '@/lib/auth/session';
+import { catalogueRarityCounts } from '@/lib/server/catalogue-counts';
 
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
@@ -19,11 +21,14 @@ vi.mock('@/lib/prisma', () => ({
   prisma: { card: { findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() } },
 }));
 vi.mock('@/lib/wikipedia', () => ({ searchWikipediaTitles: vi.fn() }));
+vi.mock('@/lib/server/catalogue-counts', () => ({ catalogueRarityCounts: vi.fn() }));
 
 const mockedFind = vi.mocked(prisma.card.findMany);
 const mockedCount = vi.mocked(prisma.card.count);
 const mockedGroup = vi.mocked(prisma.card.groupBy);
 const mockedSearch = vi.mocked(searchWikipediaTitles);
+const mockedCounters = vi.mocked(catalogueRarityCounts);
+const noCards = { COMMON: 0, PC: 0, RARE: 0, SUPER_RARE: 0, ULTRA_RARE: 0, LEGENDARY: 0 };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -31,6 +36,7 @@ beforeEach(() => {
   mockedCount.mockResolvedValue(0);
   mockedGroup.mockResolvedValue([]);
   mockedSearch.mockResolvedValue([]);
+  mockedCounters.mockResolvedValue(noCards);
 });
 
 describe('GET /api/catalog paging', () => {
@@ -99,13 +105,43 @@ describe('GET /api/catalog paging', () => {
     expect(mockedFind).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 100 }));
   });
 
-  it('reports totals so clients know when to offer more', async () => {
+  it('reports totals from the counters, never counting every card', async () => {
     mockedFind.mockResolvedValue([]);
-    mockedCount.mockResolvedValue(275);
+    mockedCounters.mockResolvedValue({ ...noCards, COMMON: 200, RARE: 75 });
     const res = await GET(new Request('http://localhost/api/catalog?limit=60&offset=240'));
     expect(await res.json()).toEqual(
-      expect.objectContaining({ totalCount: 275, returnedCount: 0 }),
+      expect.objectContaining({ totalCount: 275, returnedCount: 0, totalCountCapped: false }),
     );
+    expect(mockedCount).not.toHaveBeenCalled();
+    expect(mockedGroup).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the selected rarities when totalling from the counters', async () => {
+    mockedCounters.mockResolvedValue({ ...noCards, COMMON: 200, RARE: 75 });
+    const res = await GET(new Request('http://localhost/api/catalog?rarities=RARE'));
+    expect(await res.json()).toEqual(expect.objectContaining({ totalCount: 75 }));
+  });
+
+  it('stops counting a broad search at the cap', async () => {
+    mockedFind.mockImplementation((async (args: { take?: number }) =>
+      args.take === SEARCH_COUNT_CAP + 1
+        ? Array.from({ length: SEARCH_COUNT_CAP + 1 }, () => ({ rarity: 'COMMON' }))
+        : []) as never);
+    const res = await GET(new Request('http://localhost/api/catalog?q=the'));
+    expect(await res.json()).toEqual(
+      expect.objectContaining({ totalCount: SEARCH_COUNT_CAP, totalCountCapped: true }),
+    );
+    expect(mockedCount).not.toHaveBeenCalled();
+  });
+
+  it('matches title starts for one- and two-letter searches', async () => {
+    await GET(new Request('http://localhost/api/catalog?q=ad'));
+    expect(mockedFind.mock.calls[0]?.[0]?.where).toEqual({
+      OR: [
+        { displayTitle: { startsWith: 'ad', mode: 'insensitive' } },
+        { wikiTitle: { startsWith: 'ad', mode: 'insensitive' } },
+      ],
+    });
   });
 });
 

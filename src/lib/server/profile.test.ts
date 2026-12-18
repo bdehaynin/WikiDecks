@@ -16,6 +16,7 @@ vi.mock('./collection-tools', () => ({
   collectionStats: vi.fn(async () => ({ total: 0, totalUnique: 0 })),
 }));
 vi.mock('./showcase', () => ({ resolveShowcase: vi.fn(() => ({})) }));
+vi.mock('@/lib/server/catalogue-counts', () => ({ catalogueTotal: vi.fn(async () => 0) }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
@@ -24,7 +25,6 @@ vi.mock('@/lib/prisma', () => ({
     wikiBattle: { count: vi.fn() },
     auction: { count: vi.fn() },
     trade: { count: vi.fn() },
-    card: { count: vi.fn() },
     userCard: { findMany: vi.fn(async () => []) },
   },
 }));
@@ -72,7 +72,6 @@ describe('getPlayerProfile duel stats', () => {
     }) as never);
     vi.mocked(prisma.auction.count).mockResolvedValue(0);
     vi.mocked(prisma.trade.count).mockResolvedValue(0);
-    vi.mocked(prisma.card.count).mockResolvedValue(0);
 
     const { profile } = await getPlayerProfile('u-1');
     expect(profile?.stats.duelsPlayed).toBe(9);
