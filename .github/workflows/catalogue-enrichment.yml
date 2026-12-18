@@ -2,7 +2,9 @@ name: Daily catalog enrichment
 
 on:
   schedule:
-    - cron: '17 7 * * *'
+    # Four slots a day. With 355-minute runs (the default below) they cover the whole day;
+    # the concurrency group below queues a run that starts while another is still going.
+    - cron: '17 1,7,13,19 * * *'
   workflow_dispatch:
     inputs:
       max_articles:
@@ -13,7 +15,7 @@ on:
       minutes:
         description: 'Job time limit in minutes (6-355); the import itself stops 5 minutes earlier'
         required: false
-        default: '60'
+        default: '355'
         type: string
 
 permissions:
@@ -29,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The whole job's limit. Workflow expressions cannot do arithmetic, so the import step
     # below subtracts its five minutes of headroom (checkout, install, shutdown) in the shell.
-    timeout-minutes: ${{ fromJSON(inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '60') }}
+    timeout-minutes: ${{ fromJSON(inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '355') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,12 +57,14 @@ jobs:
           WIKIDECKS_EXPECTED_PRODUCTION_DATABASE_HOST: ep-blue-firefly-b4basz32.c-6.us-east-2.aws.neon.tech
           WIKIMEDIA_USER_AGENT: 'WikiDecks/1.0 (https://wiki-decks.com; scheduled catalog enrichment)'
           MAX_ARTICLES: ${{ inputs.max_articles || '1000000' }}
-          JOB_MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '60' }}
+          JOB_MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '355' }}
           # Optional repository variables. Unset means the default in the code applies.
           # Storage ceiling for the card tables in MiB (default: no ceiling).
           CATALOGUE_MAX_MIB: ${{ vars.CATALOGUE_MAX_MIB }}
-          # Articles attempted per day across all runs (default 100000).
-          CATALOGUE_DAILY_LIMIT: ${{ vars.CATALOGUE_DAILY_LIMIT }}
+          # Articles attempted per day across all runs (code default 100000).
+          # Four 355-minute runs store about 440,000 cards a day at the current pace, so this
+          # ceiling sits above that and the run time is what limits a day.
+          CATALOGUE_DAILY_LIMIT: ${{ vars.CATALOGUE_DAILY_LIMIT || '500000' }}
           # Pacing: gap between Wikipedia request starts in ms (here 200, about 5 requests a
           # second, still at most 3 at once), concurrent Wikipedia requests (default and
           # maximum 3), cards built in parallel (default 16), articles per batch (default 100),
