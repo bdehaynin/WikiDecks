@@ -6,8 +6,8 @@
  * Page-wide seasonal decorations, drawn over the app while a season from
  * `lib/seasons.ts` runs and the player has not turned them off in Settings.
  *
- * Holidays: strings of lights along the top edge (and draped on the desktop
- * sidebar and under the phone top bar, see `SeasonalGarland`), snow falling
+ * Holidays: a string of lights along the top edge (under the top bar on
+ * phones, see `SeasonalGarland`), snow falling
  * over the page, and a snowbank along the bottom edge (desktop only: on
  * phones the bottom tab bar sits there).
  *
@@ -64,8 +64,8 @@ function useSeasonalState(): { season: Season | null; twinkle: boolean } {
 /**
  * The page-wide layer: snow, plus lights and a snowbank along the window
  * edges. `layout="shell"` is the signed-in app frame: there the lights and
- * snowbank leave the desktop sidebar's column to it (it carries its own
- * string, `SeasonalGarland`), and on phones the lights hang under the top
+ * snowbank start right of the desktop sidebar column (the owner found lights
+ * on the panel itself too busy), and on phones the lights hang under the top
  * bar instead of behind it. `layout="full"` is a chromeless page.
  */
 export function SeasonalDecorations({ layout = 'full' }: { layout?: 'full' | 'shell' }) {
@@ -104,7 +104,7 @@ export function SeasonalDecorations({ layout = 'full' }: { layout?: 'full' | 'sh
 
 /**
  * A string of lights draped along the edge of a piece of chrome that sits
- * above the page layer (the desktop sidebar, the phone top bar). Render it
+ * above the page layer (the phone top bar). Render it
  * inside that element, which must be positioned; `className` places it.
  */
 export function SeasonalGarland({ className }: { className: string }) {
