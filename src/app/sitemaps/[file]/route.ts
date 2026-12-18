@@ -1,3 +1,4 @@
+import { isShareableCardId } from '@/lib/share';
 import { siteOrigin } from '@/lib/site';
 import {
   findCardSitemap,
@@ -33,7 +34,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   const part = findCardSitemap(parts, file);
   if (!part) return new Response('Not found', { status: 404 });
 
-  const rows = await getCardSitemapRows(part);
+  // Only ids that have a card page (older test rows use other id shapes).
+  const rows = (await getCardSitemapRows(part)).filter((row) => isShareableCardId(row.id));
   return new Response(
     urlSetXml(rows.map((row) => ({ loc: `${origin}/card/${row.id}`, lastmod: row.updatedAt }))),
     { headers: SITEMAP_HEADERS },
