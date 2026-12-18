@@ -47,7 +47,7 @@ describe('notifyWishlisters', () => {
     );
     expect(mocks.sendWebPush).toHaveBeenCalledWith('a', {
       title: 'On your wishlist: Moon is up for auction',
-      body: 'Bids start at 1,200 WikiCoins, or buy it now for 5,000.',
+      body: 'Bids start at 1,200 WikiCoins.',
       url: '/auctions',
       tag: 'wishlist:auc1',
     });

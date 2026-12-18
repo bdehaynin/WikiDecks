@@ -43,6 +43,16 @@ vi.mock('next/image', () => ({
   ),
 }));
 
+import type * as CardDetailsModule from './cards/card-details-modal';
+
+// The inspector has its own tests; here it only needs to open.
+vi.mock('./cards/card-details-modal', async (importOriginal) => ({
+  ...(await importOriginal<typeof CardDetailsModule>()),
+  CardDetailsModal: ({ card }: { card: { displayTitle: string } }) => (
+    <div role="dialog" aria-label={`Details: ${card.displayTitle}`} />
+  ),
+}));
+
 vi.mock('@/lib/api-client', () => {
   class ApiError extends Error {
     readonly status: number;
@@ -55,7 +65,6 @@ vi.mock('@/lib/api-client', () => {
     ApiError,
     errorMessage: (cause: unknown, fallback: string) =>
       cause instanceof Error ? cause.message : fallback,
-    buyoutAuction: vi.fn(),
     cancelAuction: vi.fn(),
     createAuction: vi.fn(),
     getAverageSalePrice: vi.fn().mockResolvedValue({ cardId: 'card-1', count: 0, average: 0 }),
@@ -203,13 +212,15 @@ describe('MarketplaceView tabs', () => {
     );
   });
 
-  it('shows the 30-day market overview to free players with no PRO upsell', async () => {
+  it('folds the 30-day market overview into a line that opens on click, free for all', async () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
-    expect(
-      await screen.findByRole('heading', { name: /market activity · last 30 days/i }),
-    ).toBeTruthy();
-    expect(mockedStats).toHaveBeenCalledWith(true);
+    const toggle = screen.getByRole('button', { name: /market activity · last 30 days/i });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(mockedStats).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await waitFor(() => expect(mockedStats).toHaveBeenCalledWith(true));
     expect(screen.queryByText(/active listings/i)).toBeNull();
     expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
   });
@@ -382,7 +393,6 @@ describe('MarketplaceView auction listing dialog', () => {
     expect(mockedCreate).toHaveBeenCalledWith({
       userCardId: 'copy-b',
       startingBid: 10,
-      buyoutPrice: null,
       durationHours: 1,
     });
     // Success closes the modal back to the board.
@@ -479,5 +489,38 @@ describe('Auction tiles and auction page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /back to the market/i }));
     expect(await screen.findByRole('tab', { name: 'Market' })).toBeTruthy();
+  });
+  it('keeps the seller and badges only the lots the player bid on', async () => {
+    mockedList.mockResolvedValue({
+      auctions: [
+        { ...auction, id: 'lead', currentBid: 30, isHighestBidder: true, hasBid: true },
+        {
+          ...auction,
+          id: 'outbid',
+          currentBid: 40,
+          hasBid: true,
+          highestBidder: { id: 'u-rival', username: 'Rival' },
+        },
+        { ...auction, id: 'none', currentBid: 50, highestBidder: { id: 'u-x', username: 'Other' } },
+      ],
+    } as never);
+    render(<MarketplaceView />);
+    await screen.findAllByRole('button', { name: /albert einstein/i });
+    expect(screen.getAllByText(/sold by/i)).toHaveLength(3);
+    expect(screen.getAllByText('Top bidder')).toHaveLength(1);
+    expect(screen.getAllByText('Outbid')).toHaveLength(1);
+    expect(screen.queryByText(/Other/)).toBeNull();
+  });
+
+  it('offers bidding only, without escrow notes, and opens the card details from the lot', async () => {
+    mockedList.mockResolvedValue({ auctions: [{ ...auction, buyoutPrice: 500 }] } as never);
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
+    await screen.findByRole('button', { name: /place bid/i });
+    expect(screen.queryByRole('button', { name: /buy now/i })).toBeNull();
+    expect(screen.queryByText(/escrow/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /view details for albert einstein/i }));
+    expect(await screen.findByRole('dialog', { name: 'Details: Albert Einstein' })).toBeTruthy();
   });
 });

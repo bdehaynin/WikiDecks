@@ -26,6 +26,21 @@ vi.mock('@/lib/api-client', () => ({
   toDisplayCard: (card: unknown) => card,
 }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ setCoins: mocks.setCoins }) }));
+vi.mock('./cards/card-details-modal', () => ({
+  CardDetailsModal: ({
+    card,
+    onClose,
+  }: {
+    card: { displayTitle: string };
+    onClose: () => void;
+  }) => (
+    <div role="dialog" aria-label={`Details: ${card.displayTitle}`}>
+      <button type="button" onClick={onClose}>
+        Close details
+      </button>
+    </div>
+  ),
+}));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 
 const view: DailyCheckInView = {
@@ -86,6 +101,47 @@ describe('DailyCheckInPanel', () => {
     );
     expect(screen.getByText(/Checked in\. Day 4 opens at/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Check in/ })).toBeNull();
+  });
+});
+
+describe('Card of the day', () => {
+  const title = 'For Your Eyes Only (short story collection)';
+  const face = {
+    id: 'c1',
+    wikiTitle: title,
+    displayTitle: title,
+    snippet: 'Collection of short stories by Ian Fleming',
+    imageUrl: null,
+    rarity: 'RARE',
+    rarityLabel: 'R',
+    raritySlug: 'rare',
+    atk: 5573,
+    def: 9502,
+    power: 15075,
+    categories: [],
+    isSensitive: false,
+  };
+
+  it('shows the whole title and opens the card details on click', async () => {
+    mocks.discoverCard.mockResolvedValue({ card: face, created: false });
+    render(
+      <DailyCheckInPanel
+        view={{ ...view, cardOfTheDay: { title, displayTitle: title, extract: '', owned: false } }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    const card = await screen.findByRole('button', {
+      name: `View details for ${title}, the card of the day`,
+    });
+    const heading = card.querySelector('h3');
+    expect(heading?.textContent).toBe(title);
+    expect(heading?.className).not.toContain('line-clamp');
+
+    fireEvent.click(card);
+    expect(screen.getByRole('dialog', { name: `Details: ${title}` })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+    expect(screen.queryByRole('dialog', { name: `Details: ${title}` })).toBeNull();
   });
 });
 

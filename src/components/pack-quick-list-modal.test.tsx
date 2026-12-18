@@ -43,7 +43,6 @@ describe('PackQuickListModal', () => {
       expect(createAuction).toHaveBeenCalledWith({
         userCardId: 'exact-pull',
         startingBid: 120,
-        buyoutPrice: null,
         durationHours: 1,
       }),
     );

@@ -87,11 +87,11 @@ describe('botCardValue', () => {
 });
 
 describe('botListingPrices', () => {
-  it('opens below the value and buys out above it', () => {
+  it('opens below the value with no Buy now price', () => {
     for (const roll of [0, 0.5, 0.999]) {
       const prices = botListingPrices(120, () => roll);
       expect(prices.startingBid).toBeLessThan(120);
-      expect(prices.buyoutPrice).toBeGreaterThan(120);
+      expect(prices).not.toHaveProperty('buyoutPrice');
     }
   });
 });

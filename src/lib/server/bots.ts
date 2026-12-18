@@ -563,7 +563,6 @@ async function listBotCards(now: Date, botIds: readonly string[], perBot: number
             userCardId: copy.id,
             sellerId: botId,
             startingBid: prices.startingBid,
-            buyoutPrice: prices.buyoutPrice,
             currentBid: 0,
             expiresAt: new Date(now.getTime() + botListingHours(Math.random) * 3_600_000),
           },
