@@ -11,7 +11,8 @@
  * - Signed in + app page -> through.
  * - Legal pages, emailed account links and the email unsubscribe page
  *   (`isOpenPage`) -> through for all.
- * - Shared card and season recap pages -> through for all.
+ * - Shared card and season recap pages -> through for all (`/card/*` is
+ *   left out of the matcher entirely).
  *
  * Session truth comes from `getToken` (the verified NextAuth JWT), not from
  * cookie presence, so a forged or expired cookie cannot pass. `/api/*` is
@@ -85,7 +86,8 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except API routes (own 401s), Next internals and files
-  // carrying an extension (favicon, manifest, icons, card art, sw.js).
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)'],
+  // Everything except API routes (own 401s), public card pages (open to all,
+  // so crawlers cost no middleware call), Next internals and files carrying
+  // an extension (favicon, manifest, icons, card art, sw.js, sitemaps).
+  matcher: ['/((?!api|card/|_next/static|_next/image|favicon.ico|.*\\..*).*)'],
 };
