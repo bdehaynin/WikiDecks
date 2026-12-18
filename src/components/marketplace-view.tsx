@@ -1445,7 +1445,7 @@ function AuctionPage({
     );
 
   return (
-    <div className="touch-pan-y space-y-6 [overscroll-behavior-y:contain]">
+    <div className="touch-pan-y space-y-4 [overscroll-behavior-y:contain]">
       <button
         type="button"
         onClick={onBack}
@@ -1455,8 +1455,9 @@ function AuctionPage({
         Back to the market
       </button>
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:items-start">
-        <div className="mx-auto w-full max-w-[20rem]">
+      {/* Sized so the card, the bid form and the first bids fit one laptop screen. */}
+      <div className="grid gap-5 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] md:items-start">
+        <div className="mx-auto w-full max-w-[12rem] md:max-w-[16rem]">
           <WikiCard
             card={toDisplayCardFromAuctionCard(auction.card)}
             size="lg"
@@ -1465,10 +1466,10 @@ function AuctionPage({
           />
         </div>
 
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-3">
           <div>
-            <h1 className="text-2xl font-bold text-ink">{auction.card.displayTitle}</h1>
-            <p className="mt-1 text-sm text-ink-muted">
+            <h1 className="text-xl font-bold text-ink">{auction.card.displayTitle}</h1>
+            <p className="mt-0.5 text-sm text-ink-muted">
               {auction.isSeller ? (
                 'Your listing'
               ) : (
@@ -1482,13 +1483,13 @@ function AuctionPage({
             </p>
           </div>
 
-          <div className="panel space-y-3 p-4">
+          <div className="panel space-y-2 px-4 py-3">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              <span className="text-sm text-ink-muted">
                 {hasBids ? 'Current bid' : 'Starting bid'}
               </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
-                <WikicoinIcon className="h-6 w-6" />
+              <span className="inline-flex items-center gap-1.5 text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                <WikicoinIcon className="h-5 w-5" />
                 {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
               </span>
             </div>
@@ -1497,11 +1498,11 @@ function AuctionPage({
                 <Timer className="h-4 w-4" aria-hidden />
                 Time left
               </span>
-              <span className="font-mono font-semibold tabular-nums text-ink-body">
+              <span className="font-semibold tabular-nums text-ink-body">
                 {timeLeft(auction.expiresAt, now)}
               </span>
             </div>
-            {!isClosed ? <BidStanding auction={auction} className="text-center text-xs" /> : null}
+            {!isClosed ? <BidStanding auction={auction} className="text-sm" /> : null}
           </div>
 
           {auction.isSeller ? (
@@ -1532,7 +1533,7 @@ function AuctionPage({
               </>
             </div>
           ) : (
-            <form onSubmit={submit} className="panel space-y-3 p-4">
+            <form onSubmit={submit} className="panel space-y-2.5 px-4 py-3">
               <div className="flex items-center justify-between gap-3 text-sm text-ink-muted">
                 <span>
                   Your balance:{' '}
@@ -1562,7 +1563,7 @@ function AuctionPage({
                     step={1}
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
-                    className="min-w-0 bg-transparent py-3 text-center font-mono text-lg tabular-nums text-ink-body focus:outline-none"
+                    className="min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none"
                   />
                   <button
                     type="button"
@@ -1583,12 +1584,9 @@ function AuctionPage({
                 </button>
               </div>
 
-              <div>
-                <label
-                  htmlFor="bid-max"
-                  className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
-                >
-                  Maximum bid (optional)
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <label htmlFor="bid-max" className="text-sm text-ink-muted">
+                  Maximum bid <span className="text-xs">(optional)</span>
                 </label>
                 <input
                   id="bid-max"
@@ -1598,10 +1596,11 @@ function AuctionPage({
                   value={maxBid}
                   onChange={(event) => setMaxBid(event.target.value)}
                   placeholder={`At least ${formatNumber(minimum)}`}
-                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono tabular-nums text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  aria-describedby="bid-max-hint"
+                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
-                <p className="mt-1 text-xs text-slate-500">
-                  Automatically raises your bid, up to this limit, when another player bids.
+                <p id="bid-max-hint" className="w-full text-xs text-ink-muted">
+                  Raises your bid automatically, up to this limit, when another player bids.
                 </p>
               </div>
 
