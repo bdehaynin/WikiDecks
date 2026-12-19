@@ -611,7 +611,7 @@ export function ProfileView({
               Manage in My Collection
             </Link>
           ) : null}
-          <ProfileCollectionTab userId={ownerId} />
+          <ProfileCollectionTab userId={ownerId} isSelf={isSelf} />
         </div>
       ) : null}
 
