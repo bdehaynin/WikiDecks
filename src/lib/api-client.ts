@@ -2213,6 +2213,7 @@ export interface FeedNotification {
     | 'outbid'
     | 'friend_request'
     | 'trade_offer'
+    | 'trade_answer'
     | 'duel_challenge'
     | 'room_invite'
     | 'wishlist'
@@ -2645,6 +2646,8 @@ export interface UserSettings {
   allowStrangerMessages?: boolean;
   /** Non-friends can send 1v1 battle challenges. */
   allowStrangerChallenges?: boolean;
+  /** Non-friends can send new trade offers. */
+  allowStrangerTrades?: boolean;
   /** Notification email switches (see `lib/email-preferences.ts`). */
   emailOutbid?: boolean;
   emailSold?: boolean;
@@ -2664,6 +2667,7 @@ export function setUserSettings(input: {
   soundEnabled?: boolean;
   allowStrangerMessages?: boolean;
   allowStrangerChallenges?: boolean;
+  allowStrangerTrades?: boolean;
   emailOutbid?: boolean;
   emailSold?: boolean;
   emailStreak?: boolean;
@@ -2822,6 +2826,8 @@ export interface PublicInventoryQuery {
   tag?: string | null;
   /** Exact collection (VTE set) match on the card's `primaryCategory`. */
   category?: string | null;
+  /** Exact rarity tier (e.g. `RARE`), applied to the whole inventory. */
+  rarity?: RarityTier | null;
   sort?: 'rarity' | 'name' | 'date-added';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
@@ -2912,6 +2918,7 @@ export function getPublicInventory(
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   if (query.category?.trim()) params.set('category', query.category.trim());
+  if (query.rarity) params.set('rarity', query.rarity);
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));

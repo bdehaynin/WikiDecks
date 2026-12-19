@@ -12,7 +12,7 @@
  * buckets: a trade answered elsewhere must never linger as answerable.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import Image from 'next/image';
@@ -42,7 +42,7 @@ import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
-import { sentOfferNotice } from '@/lib/trades';
+import { sentOfferNotice, tradeOutcome, type TradeTone } from '@/lib/trades';
 
 import { ConfirmDialog } from './confirm-dialog';
 import { RarityBadge } from './rarity-badge';
@@ -81,15 +81,28 @@ export function TradesView() {
     const notice = sentOfferNotice(outcome, username, isCounter);
     notify(notice.message, notice.kind);
     if (outcome === 'ACCEPTED') void refreshPlayer();
+    pickedFirstTab.current = true;
     setTab(outcome === 'PENDING' ? 'outgoing' : 'history');
     setIsLoading(true);
     void refresh();
   }
 
+  // The first load opens the first tab with something in it, so a player
+  // with only sent offers does not land on an empty Received list.
+  const pickedFirstTab = useRef(false);
+
   const refresh = useCallback(async () => {
     setError(null);
     try {
-      setBuckets(await listTrades());
+      const next = await listTrades();
+      setBuckets(next);
+      if (!pickedFirstTab.current) {
+        pickedFirstTab.current = true;
+        if (next.incoming.length === 0) {
+          if (next.outgoing.length > 0) setTab('outgoing');
+          else if (next.history.length > 0) setTab('history');
+        }
+      }
     } catch (cause) {
       const message = errorMessage(cause, 'Could not load trades.');
       setError(message);
@@ -144,7 +157,10 @@ export function TradesView() {
           <button
             key={entry.id}
             type="button"
-            onClick={() => setTab(entry.id)}
+            onClick={() => {
+              pickedFirstTab.current = true;
+              setTab(entry.id);
+            }}
             aria-pressed={tab === entry.id}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors',
@@ -325,6 +341,7 @@ function TradeCard({
   const receiveCoins = isSender ? trade.receiverCoins : trade.senderCoins;
 
   const pending = trade.status === 'PENDING';
+  const outcome = tradeOutcome(trade.status, trade.receiverNote);
   const other = isSender ? trade.receiver.username : trade.sender.username;
   const otherId = isSender ? trade.receiver.id : trade.sender.id;
 
@@ -363,11 +380,15 @@ function TradeCard({
             </>
           )}
         </h2>
-        <StatusPill status={trade.status} />
+        <StatusPill label={outcome.label} tone={outcome.tone} />
         <span className="ml-auto text-[11px] tabular-nums text-slate-500">
-          {new Date(trade.createdAt).toLocaleDateString()}
+          {trade.resolvedAt && !pending
+            ? `${outcome.label} ${new Date(trade.resolvedAt).toLocaleDateString()}`
+            : `Sent ${new Date(trade.createdAt).toLocaleDateString()}`}
         </span>
       </div>
+
+      {outcome.reason ? <p className="text-xs text-ink-muted">{outcome.reason}</p> : null}
 
       {trade.senderNote ? (
         <p className="rounded-lg bg-surface-sunken px-3 py-2 text-xs italic text-ink-muted ring-1 ring-surface-border">
@@ -647,19 +668,19 @@ function TradeCardPreview({
   );
 }
 
-function StatusPill({ status }: { status: string }) {
+function StatusPill({ label, tone }: { label: string; tone: TradeTone }) {
   return (
     <span
       className={cn(
-        'rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ring-1 ring-inset',
-        status === 'PENDING' && 'bg-blue-500/10 text-blue-700 ring-blue-500/30 dark:text-blue-300',
-        status === 'ACCEPTED' &&
+        'rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        tone === 'pending' && 'bg-blue-500/10 text-blue-700 ring-blue-500/30 dark:text-blue-300',
+        tone === 'done' &&
           'bg-emerald-500/10 text-emerald-700 ring-emerald-500/30 dark:text-emerald-300',
-        status === 'REJECTED' && 'bg-red-500/10 text-red-700 ring-red-500/30 dark:text-red-300',
-        status === 'CANCELLED' && 'bg-slate-500/10 text-ink-muted ring-slate-500/30',
+        tone === 'declined' && 'bg-red-500/10 text-red-700 ring-red-500/30 dark:text-red-300',
+        tone === 'muted' && 'bg-slate-500/10 text-ink-muted ring-slate-500/30',
       )}
     >
-      {status}
+      {label}
     </span>
   );
 }

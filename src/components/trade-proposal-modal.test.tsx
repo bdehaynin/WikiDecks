@@ -239,6 +239,28 @@ describe('TradeProposalModal', () => {
     expect(onCreated).toHaveBeenCalled();
   });
 
+  it('sends an optional message with the offer', async () => {
+    mockedCreate.mockResolvedValue({ trade: { id: 't-note' } });
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
+    fireEvent.change(screen.getByLabelText(/message to pal/i), {
+      target: { value: '  Fair swap for your set?  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
+    await act(async () => {});
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ senderNote: 'Fair swap for your set?' }),
+    );
+  });
+
   it('shows the card size selector in the trade picker', async () => {
     render(
       <TradeProposalModal
@@ -333,6 +355,11 @@ describe('TradeProposalModal', () => {
     await act(async () => {});
 
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ rarity: 'RARE' }));
+    // The partner's side is filtered on the server too, past the first page.
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ rarity: 'RARE' }),
+    );
     expect(
       (screen.getByRole('combobox', { name: 'Filter by rarity' }) as HTMLSelectElement).value,
     ).toBe('RARE');

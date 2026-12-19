@@ -253,3 +253,33 @@ describe('TradesView incoming offers', () => {
     expect(screen.queryByRole('button', { name: /click to reveal/i })).toBeNull();
   });
 });
+
+describe('TradesView tabs and history', () => {
+  it('opens the first tab that has offers in it', async () => {
+    const sent = {
+      ...incoming(),
+      sender: { id: 'u-me', username: 'Me' },
+      receiver: { id: 'u-pal', username: 'Pal' },
+    };
+    mockedList.mockResolvedValue({ incoming: [], outgoing: [sent], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: /sent/i }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Offer to')).toBeTruthy();
+  });
+
+  it('says in plain words how a past offer ended, and why', async () => {
+    const expired = {
+      ...incoming(),
+      status: 'CANCELLED',
+      receiverNote: 'Expired without an answer.',
+      resolvedAt: new Date().toISOString(),
+    };
+    mockedList.mockResolvedValue({ incoming: [], outgoing: [], history: [expired] });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getAllByText('Expired').length).toBeGreaterThan(0);
+    expect(screen.getByText('No answer within 7 days.')).toBeTruthy();
+    expect(screen.queryByText('CANCELLED')).toBeNull();
+  });
+});

@@ -20,7 +20,17 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Bell, Coins, Gavel, Heart, Swords, Trophy, UserPlus, Users, Zap } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Bell,
+  Coins,
+  Gavel,
+  Heart,
+  Trophy,
+  UserPlus,
+  Users,
+  Zap,
+} from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 import {
@@ -40,7 +50,8 @@ import { useToast } from './toast-provider';
 const KIND_ICON = {
   outbid: Gavel,
   friend_request: UserPlus,
-  trade_offer: Swords,
+  trade_offer: ArrowLeftRight,
+  trade_answer: ArrowLeftRight,
   duel_challenge: Zap,
   room_invite: Users,
   guild_invite: Users,

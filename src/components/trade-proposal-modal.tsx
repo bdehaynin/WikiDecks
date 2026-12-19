@@ -32,6 +32,7 @@ import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
+import { TRADE_NOTE_MAX_LENGTH } from '@/lib/trades';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
@@ -142,6 +143,7 @@ export function TradeProposalModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [note, setNote] = useState('');
   const { notify } = useToast();
 
   const isCounter = counter !== undefined;
@@ -159,6 +161,7 @@ export function TradeProposalModal({
       }),
       getPublicInventory(receiverId, {
         q: debouncedSearch,
+        rarity,
         tag: filter.startsWith('tag:') ? filter.slice(4) : null,
         sort: 'date-added',
         limit: 200,
@@ -222,6 +225,7 @@ export function TradeProposalModal({
       } else {
         const result = await getPublicInventory(receiverId, {
           q: debouncedSearch,
+          rarity,
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           sort: 'date-added',
           limit: 200,
@@ -287,6 +291,7 @@ export function TradeProposalModal({
       setFeedback('Add a card or WikiCoins to at least one side of the offer.');
       return;
     }
+    const trimmedNote = note.trim();
     setIsSubmitting(true);
     setFeedback(null);
     try {
@@ -299,6 +304,7 @@ export function TradeProposalModal({
           receiverCardIds: [...selectedTheirs],
           ...(myCoinsValue > 0 ? { senderCoins: myCoinsValue } : {}),
           ...(theirCoinsValue > 0 ? { receiverCoins: theirCoinsValue } : {}),
+          ...(trimmedNote ? { senderNote: trimmedNote } : {}),
         });
       } else {
         const created = await createTrade({
@@ -307,6 +313,7 @@ export function TradeProposalModal({
           receiverCardIds: [...selectedTheirs],
           ...(myCoinsValue > 0 ? { senderCoins: myCoinsValue } : {}),
           ...(theirCoinsValue > 0 ? { receiverCoins: theirCoinsValue } : {}),
+          ...(trimmedNote ? { senderNote: trimmedNote } : {}),
         });
         outcome = created.trade.status ?? 'PENDING';
       }
@@ -563,7 +570,9 @@ export function TradeProposalModal({
                   emptyHint={
                     tab === 'mine'
                       ? `You hold ${formatNumber(mineTotal)} cards - nothing matches those filters.`
-                      : 'They own no cards yet, or nothing matches those filters.'
+                      : search.trim() || rarity !== null || filter
+                        ? 'Nothing of theirs matches those filters.'
+                        : 'They own no cards yet.'
                   }
                 />
                 {(tab === 'mine' ? (mine?.length ?? 0) : (theirs?.length ?? 0)) <
@@ -581,6 +590,23 @@ export function TradeProposalModal({
                 ) : null}
               </div>
             </div>
+
+            <label className="block shrink-0">
+              <span className="sr-only">Message to {receiverUsername} (optional)</span>
+              <textarea
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                maxLength={TRADE_NOTE_MAX_LENGTH}
+                rows={2}
+                placeholder={`Add a message for ${receiverUsername} (optional)`}
+                className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+              {note.length > TRADE_NOTE_MAX_LENGTH - 40 ? (
+                <span className="mt-1 block text-right text-[11px] tabular-nums text-ink-muted">
+                  {note.length}/{TRADE_NOTE_MAX_LENGTH}
+                </span>
+              ) : null}
+            </label>
 
             {feedback ? (
               <p

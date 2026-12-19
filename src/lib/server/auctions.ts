@@ -34,7 +34,7 @@ import {
   splitBuyout,
   type ListingInput,
 } from '../auctions';
-import { TRADE_PENDING } from '../trades';
+import { CARD_MOVED_NOTE, TRADE_PENDING } from '../trades';
 import { botLastCallBuy } from './bot-market';
 import { botsEnabledFlag } from '@/lib/bots';
 
@@ -664,7 +664,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
             status: TRADE_PENDING,
             offeredCards: { some: { userCardId: auction.userCardId } },
           },
-          data: { status: 'CANCELLED', resolvedAt: now },
+          data: { status: 'CANCELLED', receiverNote: CARD_MOVED_NOTE, resolvedAt: now },
         });
         return { auctionId, outcome: 'sold', price: buy.price, winnerId: buy.botId };
       }
@@ -763,7 +763,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         status: TRADE_PENDING,
         offeredCards: { some: { userCardId: auction.userCardId } },
       },
-      data: { status: 'CANCELLED', resolvedAt: now },
+      data: { status: 'CANCELLED', receiverNote: CARD_MOVED_NOTE, resolvedAt: now },
     });
 
     return { auctionId, outcome: 'sold', price: outcome.price, winnerId: outcome.winnerId };
@@ -944,7 +944,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           status: TRADE_PENDING,
           offeredCards: { some: { userCardId: auction.userCardId } },
         },
-        data: { status: 'CANCELLED', resolvedAt: new Date() },
+        data: { status: 'CANCELLED', receiverNote: CARD_MOVED_NOTE, resolvedAt: new Date() },
       });
 
       const after = await tx.user.findUnique({

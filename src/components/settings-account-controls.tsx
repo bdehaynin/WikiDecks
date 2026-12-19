@@ -270,7 +270,7 @@ export function ContentPreferences() {
   );
 }
 
-type PrivacyKey = 'allowStrangerMessages' | 'allowStrangerChallenges';
+type PrivacyKey = 'allowStrangerMessages' | 'allowStrangerChallenges' | 'allowStrangerTrades';
 
 const PRIVACY_ROWS: { key: PrivacyKey; label: string; on: string; off: string }[] = [
   {
@@ -285,9 +285,15 @@ const PRIVACY_ROWS: { key: PrivacyKey; label: string; on: string; off: string }[
     on: 'Any player can send you a 1v1 battle challenge.',
     off: 'Only friends can challenge you to a battle.',
   },
+  {
+    key: 'allowStrangerTrades',
+    label: 'Anyone can send me trade offers',
+    on: 'Any player can send you a trade offer.',
+    off: 'Only friends can send you new offers. Counter-offers to your own offers still arrive.',
+  },
 ];
 
-/** Who outside the friends list can message or challenge this player. */
+/** Who outside the friends list can message, challenge or trade with this player. */
 export function PrivacySettings() {
   const [values, setValues] = useState<Record<PrivacyKey, boolean> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -301,6 +307,7 @@ export function PrivacySettings() {
         setValues({
           allowStrangerMessages: settings.allowStrangerMessages ?? true,
           allowStrangerChallenges: settings.allowStrangerChallenges ?? true,
+          allowStrangerTrades: settings.allowStrangerTrades ?? true,
         });
       })
       .catch((cause) => {
@@ -318,14 +325,11 @@ export function PrivacySettings() {
     setBusy(true);
     setError('');
     try {
-      const { settings } = await setUserSettings(
-        key === 'allowStrangerMessages'
-          ? { allowStrangerMessages: next[key] }
-          : { allowStrangerChallenges: next[key] },
-      );
+      const { settings } = await setUserSettings({ [key]: next[key] });
       setValues({
         allowStrangerMessages: settings.allowStrangerMessages ?? next.allowStrangerMessages,
         allowStrangerChallenges: settings.allowStrangerChallenges ?? next.allowStrangerChallenges,
+        allowStrangerTrades: settings.allowStrangerTrades ?? next.allowStrangerTrades,
       });
     } catch (cause) {
       setValues(previous);
@@ -365,7 +369,7 @@ export function PrivacySettings() {
         </div>
       ))}
       <p className="text-xs leading-relaxed text-ink-muted">
-        Friends can always message and challenge you. Trades are not affected.
+        Friends can always message, challenge and trade with you.
       </p>
       {error ? (
         <p role="alert" className="text-xs text-red-700 dark:text-red-300">

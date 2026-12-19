@@ -12,7 +12,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { counterTrade, respondTrade } from './trades';
+import { counterTrade, createTrade, expireStaleTrades, respondTrade } from './trades';
 import type { TradeProposalInput } from '@/lib/trades';
 
 vi.mock('server-only', () => ({}));
@@ -27,6 +27,7 @@ vi.mock('@/lib/prisma', () => {
     userCard: { updateMany: vi.fn(), findMany: vi.fn() },
     user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
     tradeCard: { findMany: vi.fn() },
+    friendship: { findFirst: vi.fn() },
   };
   return {
     prisma: {
@@ -58,6 +59,7 @@ function pendingTrade() {
     receiverId: 'u-me',
     senderCoins: 0,
     receiverCoins: 0,
+    createdAt: new Date(),
     offeredCards: [
       {
         userCardId: 'copy-a',
@@ -142,6 +144,37 @@ describe('respondTrade race guards', () => {
     expect(result).toEqual({ kind: 'not_pending' });
   });
 
+  it('names the favorite that blocks an accept instead of a generic change', async () => {
+    const trade = pendingTrade() as unknown as {
+      offeredCards: Array<{ userCard: { isFavorite: boolean } }>;
+    };
+    trade.offeredCards[1]!.userCard.isFavorite = true;
+    mockedFind.mockResolvedValue(trade as never);
+    expect(await respondTrade('u-me', 't-1', 'ACCEPT')).toEqual({
+      kind: 'favorite',
+      userCardId: 'copy-b',
+      side: 'RECEIVER',
+    });
+    expect(mockedMoves).not.toHaveBeenCalled();
+    expect(mockedStamp).not.toHaveBeenCalled();
+  });
+
+  it('closes an offer past its answer window instead of accepting it', async () => {
+    const old = { ...(pendingTrade() as object), createdAt: new Date('2020-01-01T00:00:00Z') };
+    mockedFind.mockResolvedValue(old as never);
+    mockedStamp.mockResolvedValue({ count: 1 });
+    expect(await respondTrade('u-me', 't-1', 'ACCEPT')).toEqual({ kind: 'expired' });
+    expect(mockedStamp).toHaveBeenCalledWith({
+      where: { id: 't-1', status: 'PENDING' },
+      data: {
+        status: 'CANCELLED',
+        receiverNote: 'Expired without an answer.',
+        resolvedAt: expect.any(Date),
+      },
+    });
+    expect(mockedMoves).not.toHaveBeenCalled();
+  });
+
   it('rejects through the same conditional stamp', async () => {
     mockedStamp.mockResolvedValue({ count: 1 });
     const result = await respondTrade('u-me', 't-1', 'REJECT');
@@ -216,5 +249,66 @@ describe('counterTrade', () => {
 
     expect(result).toEqual({ kind: 'insufficient_funds', side: 'SENDER' });
     expect(mockedCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('expireStaleTrades', () => {
+  it('closes only pending offers older than seven days that involve the player', async () => {
+    mockedStamp.mockResolvedValue({ count: 2 });
+    const now = new Date('2026-12-19T00:00:00Z');
+    expect(await expireStaleTrades('u-me', now)).toBe(2);
+    expect(mockedStamp).toHaveBeenCalledWith({
+      where: {
+        status: 'PENDING',
+        createdAt: { lt: new Date('2026-12-12T00:00:00Z') },
+        OR: [{ senderId: 'u-me' }, { receiverId: 'u-me' }],
+      },
+      data: { status: 'CANCELLED', receiverNote: 'Expired without an answer.', resolvedAt: now },
+    });
+  });
+});
+
+describe('trade privacy', () => {
+  function offer(): TradeProposalInput {
+    return {
+      receiverId: 'u-private',
+      senderCardIds: [],
+      receiverCardIds: [],
+      senderNote: null,
+      senderCoins: 0,
+      receiverCoins: 0,
+    };
+  }
+
+  it('turns away a new offer from a stranger when the player limits offers to friends', async () => {
+    mockedUser.mockResolvedValue({
+      id: 'u-private',
+      username: 'Quiet',
+      isHouse: false,
+      isBot: false,
+      allowStrangerTrades: false,
+    } as never);
+    vi.mocked(prisma.friendship.findFirst).mockResolvedValue(null);
+    expect(await createTrade('u-me', offer())).toEqual({
+      kind: 'not_accepting',
+      username: 'Quiet',
+    });
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it('lets a friend through', async () => {
+    mockedUser.mockResolvedValue({
+      id: 'u-private',
+      username: 'Quiet',
+      isHouse: false,
+      isBot: false,
+      allowStrangerTrades: false,
+      coins: 1000,
+    } as never);
+    vi.mocked(prisma.friendship.findFirst).mockResolvedValue({ id: 'f-1' } as never);
+    mockedCopies.mockResolvedValue([] as never);
+    mockedCreate.mockResolvedValue({ id: 't-9' } as never);
+    const result = await createTrade('u-me', { ...offer(), senderCoins: 10 });
+    expect(result).toEqual({ kind: 'ok', trade: { id: 't-9' } });
   });
 });

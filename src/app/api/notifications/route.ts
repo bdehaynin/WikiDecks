@@ -5,6 +5,7 @@
  *
  * Aggregates actionable events from systems that already record them:
  * outbid auctions, incoming friend requests, incoming pending trades,
+ * answers to my own trade offers (last 7 days),
  * tactical duel challenges and group-battle room invites. Guild invitations link to the guild inbox.
  * PRO gifts received in the last 30 days appear too, and weekly contest
  * prizes from the last 7 days.
@@ -18,9 +19,13 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** Answers this close to the send came back on screen right away. */
+const INSTANT_ANSWER_MS = 10_000;
 
 export interface NotificationItem {
   id: string;
@@ -28,6 +33,7 @@ export interface NotificationItem {
     | 'outbid'
     | 'friend_request'
     | 'trade_offer'
+    | 'trade_answer'
     | 'duel_challenge'
     | 'room_invite'
     | 'wishlist'
@@ -52,6 +58,7 @@ export async function GET() {
       myBids,
       friendRequests,
       tradeOffers,
+      tradeAnswers,
       challenges,
       invites,
       wishlistLots,
@@ -95,10 +102,33 @@ export async function GET() {
         select: {
           id: true,
           createdAt: true,
+          senderCoins: true,
+          receiverCoins: true,
           sender: { select: { username: true } },
-          _count: { select: { offeredCards: true } },
+          offeredCards: { select: { side: true } },
         },
         orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      // My own offers that got an answer (or ended on their own) this week.
+      // Counters are left out: the counter itself arrives as a new offer.
+      prisma.trade.findMany({
+        where: {
+          senderId: userId,
+          status: { not: 'PENDING' },
+          resolvedAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+          OR: [{ receiverNote: null }, { receiverNote: { not: COUNTER_NOTE } }],
+        },
+        select: {
+          id: true,
+          status: true,
+          receiverNote: true,
+          createdAt: true,
+          resolvedAt: true,
+          updatedAt: true,
+          receiver: { select: { username: true } },
+        },
+        orderBy: { resolvedAt: 'desc' },
         take: 20,
       }),
       prisma.tacticalDuel.findMany({
@@ -237,13 +267,44 @@ export async function GET() {
     }
 
     for (const trade of tradeOffers) {
+      const theirCards = trade.offeredCards.filter((card) => card.side === 'SENDER').length;
+      const myCards = trade.offeredCards.length - theirCards;
       notifications.push({
         id: `trade:${trade.id}`,
         kind: 'trade_offer',
         title: `Trade offer from ${trade.sender.username}`,
-        detail: `${trade._count.offeredCards} card${trade._count.offeredCards === 1 ? '' : 's'} in this offer.`,
+        detail: `They give ${offerContents(theirCards, trade.senderCoins)} for ${offerContents(myCards, trade.receiverCoins)} of yours.`,
         href: '/trades',
         createdAt: trade.createdAt.toISOString(),
+      });
+    }
+
+    for (const trade of tradeAnswers) {
+      const outcome = tradeOutcome(trade.status, trade.receiverNote);
+      // Offers I withdrew myself need no news.
+      if (outcome.label === 'Cancelled' && !outcome.reason) continue;
+      // A bot answers inside the send request, and the page already said so.
+      const answeredAt = trade.resolvedAt ?? trade.updatedAt;
+      if (answeredAt.getTime() - trade.createdAt.getTime() < INSTANT_ANSWER_MS) continue;
+      const who = trade.receiver.username;
+      const title =
+        outcome.label === 'Completed'
+          ? `${who} accepted your trade`
+          : outcome.label === 'Declined'
+            ? `${who} declined your trade`
+            : outcome.label === 'Expired'
+              ? `Your trade offer to ${who} expired`
+              : `Your trade offer to ${who} was cancelled`;
+      notifications.push({
+        id: `trade_answer:${trade.id}`,
+        kind: 'trade_answer',
+        title,
+        detail:
+          outcome.label === 'Completed'
+            ? 'The cards and WikiCoins have moved. See them in your collection.'
+            : (outcome.reason ?? 'See it in your trade history.'),
+        href: '/trades',
+        createdAt: answeredAt.toISOString(),
       });
     }
 
