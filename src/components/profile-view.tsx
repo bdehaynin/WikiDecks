@@ -271,7 +271,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-xl font-bold text-ink">{profile.user.username}</h2>
-            {profile.user.isHouse ? (
+            {profile.user.isHouse || profile.user.isBot ? (
               <div className="mt-1 space-y-1">
                 <HouseBadge />
                 {profile.houseNote ? (
@@ -407,8 +407,10 @@ export function ProfileView({ userId }: { userId: string | null }) {
           contact={contact}
           onRelationshipChange={(next) => {
             setRelationship(next);
-            // Friends can always message and challenge each other.
-            if (next === 'friends') setContact({ message: true, challenge: true });
+            // Friends can always message and challenge each other, except a
+            // player run by the game, which takes no messages.
+            if (next === 'friends')
+              setContact({ message: profile.user.isBot !== true, challenge: true });
           }}
         />
       ) : null}

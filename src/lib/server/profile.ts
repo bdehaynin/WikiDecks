@@ -30,6 +30,8 @@ export interface PlayerProfile {
     avatarCard: AvatarCardView | null;
     /** Game-run account (the starter-guild guides), not a player. */
     isHouse: boolean;
+    /** A player run by the game: labelled, takes no messages. */
+    isBot: boolean;
   };
   /** What a game-run account does, shown on its profile; null for players. */
   houseNote: string | null;
@@ -64,6 +66,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       showcaseTheme: true,
       showcaseThemes: true,
       isHouse: true,
+      isBot: true,
       bio: true,
       _count: { select: { collection: true, duelsWon: true } },
     },
@@ -165,6 +168,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
         avatar: user.avatar,
         avatarCard: toAvatarCardView(user),
         isHouse: user.isHouse === true,
+        isBot: user.isBot === true,
       },
       houseNote: user.isHouse === true ? (user.bio ?? null) : null,
       stats: {
