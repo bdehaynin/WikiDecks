@@ -1,7 +1,7 @@
 import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
-import { guildWeek, WEEKLY_GUILD_REWARDS } from '@/lib/guilds';
+import { guildWeek, WEEKLY_GUILD_REWARDS, WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { isTransactionConflict } from './transaction-errors';
 
 export interface WeeklyGuildEntry {
@@ -14,6 +14,8 @@ export interface WeeklyGuildEntry {
   influence: number;
   gifts: number;
   score: number;
+  /** Members not run by the game, right now. */
+  playerCount: number;
 }
 
 /** Same eligibility and week boundaries for member splits and the global board. */
@@ -44,7 +46,9 @@ export async function weeklyGuildBoard(tx: Prisma.TransactionClient = prisma, no
       COALESCE(SUM(a.points) FILTER (WHERE a.kind = 'AUCTION'), 0)::int AS auctions,
       COALESCE(SUM(a.points) FILTER (WHERE a.kind = 'GIFT'), 0)::int AS influence,
       COUNT(*) FILTER (WHERE a.kind = 'GIFT')::int AS gifts,
-      SUM(a.points)::int AS score
+      SUM(a.points)::int AS score,
+      (SELECT COUNT(*) FROM guild_members m JOIN users mu ON mu.id = m."userId"
+        WHERE m."guildId" = g.id AND NOT mu."isBot")::int AS "playerCount"
     FROM guild_activities a JOIN guilds g ON g.id = a."guildId"
     JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
     WHERE a."createdAt" >= ${week.start} AND a."createdAt" < ${week.end}
@@ -73,7 +77,11 @@ export async function settleGuildWeek(now = Date.now()) {
             return { alreadySettled: true, week: previous.key, payouts: settled.payouts };
           const { entries } = await weeklyGuildBoard(tx, previous.start.getTime());
           const payouts = [];
-          for (const [index, entry] of entries.slice(0, 3).entries()) {
+          // Places go to the best guilds with enough players; smaller ones are skipped.
+          const eligible = entries.filter(
+            (entry) => (entry.playerCount ?? 0) >= WEEKLY_REWARD_MIN_PLAYERS,
+          );
+          for (const [index, entry] of eligible.slice(0, 3).entries()) {
             const coins = WEEKLY_GUILD_REWARDS[index]!;
             // Paid to everyone who scored for this guild during the week, even
             // if they have left it since; members who scored nothing get nothing.

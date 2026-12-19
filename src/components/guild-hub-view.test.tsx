@@ -90,6 +90,7 @@ const home = {
         influence: 0,
         gifts: 0,
         score: 500,
+        playerCount: 3,
       },
     ],
     weekStart: '2026-10-12',
