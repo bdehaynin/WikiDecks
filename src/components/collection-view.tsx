@@ -38,7 +38,6 @@ import {
   LogIn,
   Search,
   Sparkles,
-  Star,
   StarOff,
   Tag,
   Trash2,
@@ -59,6 +58,12 @@ import {
 } from '@/lib/api-client';
 import { type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
+import {
+  AnimatedFavoriteStar,
+  FAVORITE_CORNER_BUTTON_CLASS,
+  FAVORITE_CORNER_STAR_CLASS,
+  FavoriteStar,
+} from './cards/favorite-star';
 import { stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
 import { tagColor } from '@/lib/tag-colors';
 import { formatCount, formatNumber } from '@/lib/format';
@@ -748,11 +753,7 @@ export function CollectionView() {
                   : 'text-ink-secondary ring-surface-border hover:text-ink',
               )}
             >
-              <Star
-                className="h-3.5 w-3.5"
-                aria-hidden
-                fill={favoritesOnly ? 'currentColor' : 'none'}
-              />
+              <FavoriteStar filled={favoritesOnly} className="h-3.5 w-3.5" />
               Favorites only
             </button>
             <RarityFilters
@@ -901,15 +902,12 @@ export function CollectionView() {
                                   ? 'Remove favorite'
                                   : 'Mark as favorite'
                             }
-                            className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm transition-colors hover:text-amber-500"
+                            className={FAVORITE_CORNER_BUTTON_CLASS}
                           >
-                            <Star
-                              className={cn(
-                                'h-4 w-4',
-                                stackFavorite ? 'text-amber-500' : 'text-slate-900/30',
-                              )}
-                              aria-hidden
-                              fill={stackFavorite ? 'currentColor' : 'none'}
+                            <AnimatedFavoriteStar
+                              filled={stackFavorite}
+                              onArt
+                              className={FAVORITE_CORNER_STAR_CLASS}
                             />
                           </button>
                         )
@@ -1032,7 +1030,7 @@ export function CollectionView() {
                   onClick={() => void applyBulkFavorite(true)}
                   disabled={toFavorite === 0 || bulkBusy}
                 >
-                  <Star className="h-4 w-4" aria-hidden />
+                  <FavoriteStar filled={false} className="h-4 w-4" />
                   Favorite ({formatNumber(toFavorite)})
                 </button>
                 <button
