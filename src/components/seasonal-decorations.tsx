@@ -133,7 +133,10 @@ function HolidayLights({ twinkle, className }: { twinkle: boolean; className: st
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const sync = () => setCount(Math.floor(el.clientWidth / BULB_SPACING) + 1);
+    // The last 7px bulb must end inside the strip: one poking past the edge made
+    // the whole page a few pixels wider than the phone, which pushed the fixed
+    // bottom bar off screen on Android.
+    const sync = () => setCount(Math.floor(Math.max(0, el.clientWidth - 4) / BULB_SPACING) + 1);
     sync();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(sync);
