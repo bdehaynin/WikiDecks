@@ -139,6 +139,7 @@ describe('TradesView incoming offers', () => {
     );
     await waitFor(() => expect(screen.getByLabelText('Player balance').textContent).toBe('0'));
     fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^accept trade$/i }));
     expect(mockedCollection).toHaveBeenCalledTimes(1);
     await act(async () => {
       completeTrade({
@@ -162,12 +163,45 @@ describe('TradesView incoming offers', () => {
     expect(screen.getByText(/\+50 WikiCoins/)).toBeTruthy();
   });
 
-  it('accepts through the respond endpoint', async () => {
+  it('asks before accepting, then accepts through the respond endpoint', async () => {
     render(<TradesView />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    expect(mockedRespond).not.toHaveBeenCalled();
+    expect(screen.getByText(/cannot be undone/i)).toBeTruthy();
+    expect(screen.getByText(/Grace Hopper/, { selector: 'p' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^accept trade$/i }));
     await act(async () => {});
     expect(mockedRespond).toHaveBeenCalledWith('t-1', 'ACCEPT');
+    expect(mocks.notify).toHaveBeenCalledWith('Trade completed.', 'success');
+  });
+
+  it('keeps the offer when the accept dialog is cancelled', async () => {
+    render(<TradesView />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    await act(async () => {});
+    expect(mockedRespond).not.toHaveBeenCalled();
+    expect(screen.queryByText(/cannot be undone/i)).toBeNull();
+  });
+
+  it('says in a toast which other offers and auctions the accept cancelled', async () => {
+    mockedRespond.mockResolvedValueOnce({
+      tradeId: 't-1',
+      status: 'ACCEPTED',
+      invalidatedTrades: 2,
+      invalidatedAuctions: 1,
+    });
+    render(<TradesView />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^accept trade$/i }));
+    await act(async () => {});
+    expect(mocks.notify).toHaveBeenCalledWith(
+      'Trade completed. 2 other offers and 1 auction on those cards were cancelled.',
+      'success',
+    );
   });
 
   it('opens the counter editor for the trade', async () => {

@@ -36,9 +36,10 @@ import {
   type TradeBuckets,
   type TradeView,
 } from '@/lib/api-client';
-import { formatNumber, formatWikicoins } from '@/lib/format';
+import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
+import { ConfirmDialog } from './confirm-dialog';
 import { RarityBadge } from './rarity-badge';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
@@ -293,6 +294,7 @@ function TradeCard({
   const [isWorking, setIsWorking] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [previewCard, setPreviewCard] = useState<TradeView['offeredCards'][number] | null>(null);
+  const [confirmAccept, setConfirmAccept] = useState(false);
   const { notify } = useToast();
   const { refresh: refreshPlayer } = usePlayer();
 
@@ -320,12 +322,9 @@ function TradeCard({
       const result = await respondTrade(trade.id, action);
       if (action === 'ACCEPT') {
         void refreshPlayer();
-        notify('Trade completed.', 'success');
-      }
-      if (action === 'ACCEPT' && (result.invalidatedTrades > 0 || result.invalidatedAuctions > 0)) {
-        setFeedback(
-          `Swapped. ${result.invalidatedTrades} rival trade${result.invalidatedTrades === 1 ? '' : 's'} and ${result.invalidatedAuctions} auction${result.invalidatedAuctions === 1 ? '' : 's'} on those cards were cancelled.`,
-        );
+        // A toast, not inline feedback: the refresh below moves this trade
+        // out of the Received list, so a message on the card would vanish.
+        notify(acceptedMessage(result.invalidatedTrades, result.invalidatedAuctions), 'success');
       }
       onChanged();
     } catch (cause) {
@@ -395,7 +394,7 @@ function TradeCard({
             <>
               <button
                 type="button"
-                onClick={() => void act('ACCEPT')}
+                onClick={() => setConfirmAccept(true)}
                 disabled={isWorking}
                 className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -448,8 +447,45 @@ function TradeCard({
       {previewCard ? (
         <TradeCardPreview slot={previewCard} onClose={() => setPreviewCard(null)} />
       ) : null}
+      {confirmAccept ? (
+        <ConfirmDialog
+          title={`Accept ${other}'s offer?`}
+          confirmLabel="Accept trade"
+          onCancel={() => setConfirmAccept(false)}
+          onConfirm={() => {
+            setConfirmAccept(false);
+            void act('ACCEPT');
+          }}
+        >
+          <p>
+            <span className="font-semibold text-ink">You give:</span> {sideSummary(give, giveCoins)}
+          </p>
+          <p className="mt-1">
+            <span className="font-semibold text-ink">You receive:</span>{' '}
+            {sideSummary(receive, receiveCoins)}
+          </p>
+          <p className="mt-2">The swap happens at once and cannot be undone.</p>
+        </ConfirmDialog>
+      ) : null}
     </article>
   );
+}
+
+/** One side of a trade in words, for the accept dialog. */
+function sideSummary(slots: TradeView['offeredCards'], coins: number): string {
+  const parts = slots.map((slot) => slot.card.displayTitle);
+  if (coins > 0) parts.push(formatWikicoins(coins));
+  return parts.length > 0 ? parts.join(', ') : 'nothing';
+}
+
+function acceptedMessage(invalidatedTrades: number, invalidatedAuctions: number): string {
+  const cancelled = [
+    invalidatedTrades > 0 ? formatCount(invalidatedTrades, 'other offer') : null,
+    invalidatedAuctions > 0 ? formatCount(invalidatedAuctions, 'auction') : null,
+  ].filter((part): part is string => part !== null);
+  if (cancelled.length === 0) return 'Trade completed.';
+  const verb = invalidatedTrades + invalidatedAuctions === 1 ? 'was' : 'were';
+  return `Trade completed. ${cancelled.join(' and ')} on those cards ${verb} cancelled.`;
 }
 
 function SideColumn({
