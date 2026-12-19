@@ -41,6 +41,8 @@ export interface SetCardView {
 
 export interface CollectionSetView {
   category: string;
+  /** The collection's theme (History, Nature, Science...). */
+  theme: string;
   description: string;
   rewardTitle: string;
   targetCount: number;
@@ -106,12 +108,38 @@ function toSetCard(
  * Ordering: claimable (complete + unclaimed) first, then by completion
  * percent descending, then name - the next payout is always on top.
  */
-export async function getCollectionSets(userId: string): Promise<{ sets: CollectionSetView[] }> {
+/**
+ * Every set with the caller's progress. `userId` is null for a visitor: the
+ * list is the same, with nothing owned, claimed or wishlisted.
+ */
+export async function getCollectionSets(
+  userId: string | null,
+): Promise<{ sets: CollectionSetView[] }> {
+  // Visitors all see the same list, so one copy serves them for a while
+  // instead of a full scan of every set per page view.
+  if (!userId && guestSetsCache && Date.now() - guestSetsCache.at < GUEST_SETS_TTL_MS) {
+    return guestSetsCache.value;
+  }
+  const result = await loadCollectionSets(userId);
+  if (!userId) guestSetsCache = { at: Date.now(), value: result };
+  return result;
+}
+
+const GUEST_SETS_TTL_MS = 10 * 60 * 1000;
+let guestSetsCache: { at: number; value: { sets: CollectionSetView[] } } | null = null;
+
+/** Tests only: forget the visitors' copy. */
+export function resetGuestSetsCacheForTests() {
+  guestSetsCache = null;
+}
+
+async function loadCollectionSets(userId: string | null): Promise<{ sets: CollectionSetView[] }> {
   // The curated snapshot includes every eligible source article.
   const [groups, claims, wishlistCounts] = await Promise.all([
     prisma.$queryRaw<
       Array<{
         category: string;
+        theme: string;
         description: string;
         targetCount: number;
         difficultyTier: 'Medium' | 'Large' | 'Apex';
@@ -121,6 +149,7 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
       }>
     >`
       SELECT d.title AS category,
+             d.family AS theme,
              d.description,
              d.target_count::int AS "targetCount",
              d.difficulty_tier AS "difficultyTier",
@@ -134,15 +163,18 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
       LEFT JOIN cards c ON c."wikiTitle" = m.wiki_title
       LEFT JOIN user_cards uc ON uc."cardId" = c.id AND uc."userId" = ${userId}
       WHERE state.id = 1
-      GROUP BY d.title, d.description, d.target_count, d.difficulty_tier, d.member_count, c.rarity
+      GROUP BY d.title, d.family, d.description, d.target_count, d.difficulty_tier, d.member_count, c.rarity
     `,
-    prisma.categoryRewardClaim.findMany({
-      where: { userId },
-      select: { category: true, claimedAt: true },
-    }),
+    userId
+      ? prisma.categoryRewardClaim.findMany({
+          where: { userId },
+          select: { category: true, claimedAt: true },
+        })
+      : Promise.resolve([]),
     // Starts from the player's own wishlist rows, so it stays small however
     // large the sets are.
-    prisma.$queryRaw<Array<{ category: string; wishlisted: number }>>`
+    userId
+      ? prisma.$queryRaw<Array<{ category: string; wishlisted: number }>>`
       SELECT m.set_title AS category, COUNT(DISTINCT m.wiki_title)::int AS wishlisted
       FROM profile_wishlist w
       JOIN collection_set_state state ON state.id = 1
@@ -150,7 +182,8 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
         ON m.snapshot_id = state.active_snapshot_id AND m.wiki_title = w."wikiTitle"
       WHERE w."userId" = ${userId}
       GROUP BY m.set_title
-    `,
+    `
+      : Promise.resolve([]),
   ]);
   const wishlistedBy = new Map(wishlistCounts.map((row) => [row.category, row.wishlisted]));
 
@@ -177,6 +210,7 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
       const claimedAt = claimedBy.get(category) ?? null;
       return {
         category,
+        theme: members[0]?.theme ?? '',
         description: members[0]?.description ?? '',
         rewardTitle: rewardInfo?.rewardTitle ?? '',
         targetCount: members[0]?.targetCount ?? 0,
@@ -229,7 +263,7 @@ function decodeSetCursor(raw: string | null): { pageviews: number; id: number } 
 
 /** Load a bounded page for one expanded set, with optional card filters. */
 export async function getCollectionSetCards(
-  userId: string,
+  userId: string | null,
   options: {
     category: string;
     search?: string;

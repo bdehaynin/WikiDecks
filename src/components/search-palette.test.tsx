@@ -101,6 +101,7 @@ describe('SearchPalette', () => {
       sets: [
         {
           category: 'Alice literature',
+          theme: 'Culture',
           rewardTitle: 'Story Seeker',
           description: 'Articles about Alice in fiction.',
           targetCount: 20,

@@ -20,10 +20,14 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
   setCoins: vi.fn(),
   toDisplayCard: vi.fn((card: { displayTitle: string }) => card),
+  session: {
+    data: { user: { id: 'u-1' } } as { user: { id: string } } | null,
+    status: 'authenticated' as 'authenticated' | 'unauthenticated' | 'loading',
+  },
 }));
 
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({ data: { user: { id: 'u-1' } }, status: 'authenticated' }),
+  useSession: () => mocks.session,
 }));
 vi.mock('next/image', () => ({
   default: ({ alt, ...props }: { alt: string; [key: string]: unknown }) => (
@@ -71,10 +75,13 @@ vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.session.data = { user: { id: 'u-1' } };
+  mocks.session.status = 'authenticated';
   mocks.listCollectionSets.mockResolvedValue({
     sets: [
       {
         category: 'Pantheons of the World',
+        theme: 'Culture',
         rewardTitle: 'Pantheon Tradition Keeper',
         description:
           'Collect gods, goddesses, and legendary figures from mythic traditions around the world.',
@@ -93,6 +100,7 @@ beforeEach(() => {
       },
       {
         category: 'Living Fossils',
+        theme: 'Nature',
         rewardTitle: 'Living Fossil Species Sage',
         description: 'Explore species whose ancient lineages survive in the modern world.',
         targetCount: 50,
@@ -161,6 +169,87 @@ describe('CollectionSetsView scope', () => {
     render(<CollectionSetsView scope="started" />);
     await screen.findByText('Pantheons of the World');
     expect(screen.queryByText('Living Fossils')).toBeNull();
+  });
+});
+
+describe('CollectionSetsView filters', () => {
+  it('narrows by theme and progress, and keeps the filters in the address', async () => {
+    render(<CollectionSetsView />);
+    await screen.findByText('Pantheons of the World');
+    expect(screen.getByText('2 collections')).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Theme' }), {
+      target: { value: 'Nature' },
+    });
+    expect(screen.queryByText('Pantheons of the World')).toBeNull();
+    expect(screen.getByText('Living Fossils')).toBeTruthy();
+    expect(screen.getByText('1 of 2 collections')).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toBe('?theme=Nature'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Progress' }), {
+      target: { value: 'in-progress' },
+    });
+    expect(screen.getByText('Pantheons of the World')).toBeTruthy();
+    expect(screen.queryByText('Living Fossils')).toBeNull();
+    await waitFor(() => expect(window.location.search).toBe('?progress=in-progress'));
+  });
+
+  it('opens with the filters from a shared address', async () => {
+    window.history.replaceState(null, '', '/catalog/sets?size=Medium&sort=name&theme=Nature');
+    render(<CollectionSetsView />);
+    await screen.findByText('Living Fossils');
+    expect(screen.queryByText('Pantheons of the World')).toBeNull();
+    expect(
+      (screen.getByRole('combobox', { name: 'Sort collections' }) as HTMLSelectElement).value,
+    ).toBe('name');
+  });
+
+  it('says how many cards are left instead of showing a dead Claim button', async () => {
+    render(<CollectionSetsView />);
+    await screen.findByText('Pantheons of the World');
+    expect(screen.getByText('24 more to go')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Claim/ })).toBeNull();
+  });
+});
+
+describe('CollectionSetsView for visitors', () => {
+  beforeEach(() => {
+    mocks.session.data = null;
+    mocks.session.status = 'unauthenticated';
+  });
+
+  it('lists every collection without progress, claims or wishlist buttons', async () => {
+    render(<CollectionSetsView scope="all" />);
+    await screen.findByText('Pantheons of the World');
+    expect(mocks.listCollectionSets).toHaveBeenCalled();
+    expect(screen.getByText('Sign in to track your progress and claim set rewards.')).toBeTruthy();
+    expect(screen.getByText('View 25 cards')).toBeTruthy();
+    expect(screen.queryByText(/more to go/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Wishlist/ })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Progress' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Theme' })).toBeTruthy();
+  });
+
+  it('opens a collection and offers sign-in instead of loading a card', async () => {
+    render(<CollectionSetsView scope="all" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Pantheons of the World: view/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pantheons of the World' });
+    await within(dialog).findByRole('button', { name: /Atom/ });
+    expect(within(dialog).queryByText('Missing')).toBeNull();
+    expect(within(dialog).queryByRole('group', { name: 'Show cards' })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Atom/ }));
+    expect(
+      await screen.findByText('Sign in to load the full card and add it to your wishlist.'),
+    ).toBeTruthy();
+    expect(mocks.discoverCard).not.toHaveBeenCalled();
+  });
+
+  it('still asks visitors to sign in on their own Collection sets', async () => {
+    render(<CollectionSetsView scope="started" />);
+    expect(await screen.findByText('Sign in to see collection sets')).toBeTruthy();
+    expect(mocks.listCollectionSets).not.toHaveBeenCalled();
   });
 });
 

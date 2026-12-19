@@ -2033,6 +2033,8 @@ export interface SetCardView {
 
 export interface CollectionSetView {
   category: string;
+  /** The collection's theme (History, Nature, Science...). */
+  theme: string;
   description: string;
   rewardTitle: string;
   targetCount: number;

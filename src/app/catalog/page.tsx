@@ -12,8 +12,7 @@ export const metadata: Metadata = {
 /**
  * Fully public: the catalogue is the game's shop window, so this page holds
  * no data-fetching logic of its own. The "All collections" link leads to
- * the signed-in-only category browser, since per-card ownership needs a
- * session - the public catalogue below stays usable without one.
+ * the category browser, which is public too; progress there needs a session.
  */
 export default async function CatalogPage({
   searchParams,

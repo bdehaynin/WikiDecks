@@ -13,9 +13,11 @@
  * `'started'` (the Collection page) keeps only categories with at least one
  * owned card - the player's own, in-progress sets. `'all'` (the Catalog
  * page) lists every category in the game, started or not, so it doubles as
- * a browsable index of what exists to collect. The claim button enables
- * only at 100% unclaimed, and the player's balance refreshes from the
- * server's figure on success.
+ * a browsable index of what exists to collect, and visitors may browse it
+ * without progress. Theme, size, progress and sort filters live in the
+ * address. A set shows how many cards are left until it is complete, then a
+ * Claim button; the player's balance refreshes from the server's figure on
+ * success.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -52,6 +54,24 @@ import {
   filterAlbumSlots,
   type AlbumFilter,
 } from '@/lib/album';
+import {
+  countActiveSetFilters,
+  DEFAULT_SET_FILTERS,
+  filterAndSortSets,
+  parseSetFilters,
+  PROGRESS_SORTS,
+  SET_PROGRESS,
+  SET_PROGRESS_LABELS,
+  SET_SIZES,
+  SET_SORT_LABELS,
+  SET_SORTS,
+  setThemes,
+  writeSetFilters,
+  type SetFilterState,
+  type SetProgress,
+  type SetSize,
+  type SetSort,
+} from '@/lib/collection-set-filters';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { rarityRank, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
@@ -73,6 +93,10 @@ import { ModalShell } from './modal-shell';
 import { ConfirmDialog } from './confirm-dialog';
 import { RarityFilters } from './rarity-filters';
 import { CardDetailsModal } from './cards/card-details-modal';
+
+function wikipediaUrl(wikiTitle: string): string {
+  return `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiTitle.replace(/ /g, '_'))}`;
+}
 
 /** Owned first, then rarest-to-commonest, then alphabetical by title. */
 function sortSetCards(cards: SetCardView[]): SetCardView[] {
@@ -101,7 +125,11 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   const [sets, setSets] = useState<CollectionSetView[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [claiming, setClaiming] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [filters, setFilters] = useState<SetFilterState>(DEFAULT_SET_FILTERS);
+  const [filtersRead, setFiltersRead] = useState(false);
+  const signedIn = Boolean(session?.user);
+  // Visitors may browse every collection; their own sets need an account.
+  const guestAllowed = scope === 'all';
   const [wishlisting, setWishlisting] = useState<string | null>(null);
   const [confirmWishlist, setConfirmWishlist] = useState<{
     category: string;
@@ -120,8 +148,31 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   }, [notify]);
 
   useEffect(() => {
-    if (status === 'authenticated') void refresh();
-  }, [status, refresh]);
+    if (status === 'authenticated' || (status === 'unauthenticated' && guestAllowed)) {
+      void refresh();
+    }
+  }, [status, guestAllowed, refresh]);
+
+  // Filters live in the address so a reload or a shared link keeps them.
+  // Read once after mount (the server render has no window), then write
+  // with replaceState so typing doesn't stack history entries.
+  useEffect(() => {
+    setFilters(parseSetFilters(new URLSearchParams(window.location.search)));
+    setFiltersRead(true);
+  }, []);
+
+  useEffect(() => {
+    if (!filtersRead) return;
+    const url = new URL(window.location.href);
+    const next = writeSetFilters(url.searchParams, filters).toString();
+    if (next === url.searchParams.toString()) return;
+    url.search = next;
+    window.history.replaceState(window.history.state, '', url);
+  }, [filters, filtersRead]);
+
+  function updateFilters(patch: Partial<SetFilterState>) {
+    setFilters((current) => ({ ...current, ...patch }));
+  }
 
   // A selected collection is addressable so players can bookmark or share it.
   // The category data is loaded asynchronously, so resolve the URL after each
@@ -230,7 +281,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     );
   }
 
-  if (!session?.user) {
+  if (!session?.user && !guestAllowed) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Layers className="h-10 w-10 text-slate-600" aria-hidden />
@@ -279,38 +330,41 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     );
   }
 
-  const query = search.trim().toLocaleLowerCase();
-  const visibleSets = scoped.filter(
-    (set) =>
-      !query ||
-      set.category.toLocaleLowerCase().includes(query) ||
-      set.description.toLocaleLowerCase().includes(query),
-  );
+  const visibleSets = filterAndSortSets(scoped, filters, { signedIn });
+  const activeFilters = countActiveSetFilters(signedIn ? filters : { ...filters, progress: null });
 
   return (
     <div className="space-y-4">
-      <div className="panel space-y-3 p-4">
-        <label className="relative block">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search collections…"
-            aria-label="Search collections"
-            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </label>
-      </div>
+      <SetFilterBar
+        filters={filters}
+        themes={setThemes(scoped)}
+        signedIn={signedIn}
+        scope={scope}
+        shown={visibleSets.length}
+        total={scoped.length}
+        active={activeFilters}
+        onChange={updateFilters}
+        onClear={() => setFilters((current) => ({ ...DEFAULT_SET_FILTERS, sort: current.sort }))}
+      />
+
+      {!signedIn ? (
+        <p className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm text-ink-muted">
+          <span>Sign in to track your progress and claim set rewards.</span>
+          <Link
+            href="/login?callbackUrl=/catalog/sets"
+            className="btn-primary !px-3 !py-1.5 text-xs"
+          >
+            <LogIn className="h-3.5 w-3.5" aria-hidden />
+            Sign in
+          </Link>
+        </p>
+      ) : null}
 
       {visibleSets.length === 0 ? (
         <EmptyState
           icon={<Search className="h-9 w-9 text-slate-600" aria-hidden />}
           title="No matching collections"
-          description="Try another collection name."
+          description="Try another name, or clear the filters."
         />
       ) : null}
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -330,13 +384,24 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 onClick={() => openSet(set)}
                 className="block w-full text-left"
                 aria-haspopup="dialog"
-                aria-label={`${set.category}: view ${set.owned} of ${set.total} cards, ${set.percent}% complete`}
+                aria-label={
+                  signedIn
+                    ? `${set.category}: view ${set.owned} of ${set.total} cards, ${set.percent}% complete`
+                    : `${set.category}: view its ${set.total} cards`
+                }
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate text-base font-semibold text-ink">{set.category}</h2>
-                    <span className="mt-1 inline-flex rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
-                      {set.difficultyTier}
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {set.theme ? (
+                        <span className="inline-flex rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                          {set.theme}
+                        </span>
+                      ) : null}
+                      <span className="inline-flex rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                        {set.difficultyTier}
+                      </span>
                     </span>
                     {set.description ? (
                       <p className="mt-1 text-xs leading-relaxed text-ink-muted">
@@ -354,74 +419,84 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                     {formatNumber(set.reward)}
                   </span>
                 </div>
-                <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
-                  View {set.owned} / {set.total} cards · {set.percent}%
-                </p>
-                <AlbumProgressBar
-                  className="mt-2"
-                  percent={set.percent}
-                  complete={set.complete}
-                  label={`${set.category}: ${set.owned} of ${set.total} collected`}
-                />
+                {signedIn ? (
+                  <>
+                    <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
+                      View {set.owned} / {set.total} cards · {set.percent}%
+                    </p>
+                    <AlbumProgressBar
+                      className="mt-2"
+                      percent={set.percent}
+                      complete={set.complete}
+                      label={`${set.category}: ${set.owned} of ${set.total} collected`}
+                    />
+                  </>
+                ) : (
+                  <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
+                    View {formatNumber(set.total)} cards
+                  </p>
+                )}
               </button>
 
-              <div className="flex flex-wrap gap-2">
-                {set.claimed ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
-                    <Check className="h-3.5 w-3.5" aria-hidden />
-                    Claimed
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void claim(set.category)}
-                    disabled={!set.complete || claiming !== null}
-                    className="btn-primary !px-3 !py-1.5 text-xs"
-                    title={
-                      set.complete
-                        ? `Claim ${formatWikicoins(set.reward)}`
-                        : 'Complete the set first'
-                    }
-                  >
-                    {claiming === set.category ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-                    ) : (
-                      <Award className="h-3.5 w-3.5" aria-hidden />
-                    )}
-                    {claiming === set.category ? 'Claiming…' : 'Claim'}
-                  </button>
-                )}
-                {missing > set.wishlisted ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void addMissingToWishlist(set.category, missing - set.wishlisted)
-                    }
-                    disabled={wishlisting !== null}
-                    className="btn-ghost !px-3 !py-1.5 text-xs"
-                    title={`Add the ${missing - set.wishlisted} unowned articles in this set to your wishlist`}
-                  >
-                    {wishlisting === set.category ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-                    ) : (
-                      <Heart className="h-3.5 w-3.5" aria-hidden />
-                    )}
-                    Wishlist {missing - set.wishlisted} missing
-                  </button>
-                ) : null}
-                {set.wishlisted > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => void removeSetFromWishlist(set.category)}
-                    disabled={wishlisting !== null}
-                    className="btn-ghost !px-3 !py-1.5 text-xs"
-                    title={`Remove this set's ${set.wishlisted} articles from your wishlist`}
-                  >
-                    <HeartOff className="h-3.5 w-3.5" aria-hidden />
-                    Remove {set.wishlisted} from wishlist
-                  </button>
-                ) : null}
-              </div>
+              {signedIn ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {set.claimed ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
+                      <Check className="h-3.5 w-3.5" aria-hidden />
+                      Claimed
+                    </span>
+                  ) : !set.complete ? (
+                    <span className="inline-flex items-center rounded-full bg-surface-sunken px-2.5 py-1 font-mono text-xs tabular-nums text-ink-muted">
+                      {formatNumber(missing)} more to go
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void claim(set.category)}
+                      disabled={claiming !== null}
+                      className="btn-primary !px-3 !py-1.5 text-xs"
+                      title={`Claim ${formatWikicoins(set.reward)}`}
+                    >
+                      {claiming === set.category ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                      ) : (
+                        <Award className="h-3.5 w-3.5" aria-hidden />
+                      )}
+                      {claiming === set.category ? 'Claiming…' : 'Claim'}
+                    </button>
+                  )}
+                  {missing > set.wishlisted ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void addMissingToWishlist(set.category, missing - set.wishlisted)
+                      }
+                      disabled={wishlisting !== null}
+                      className="btn-ghost !px-3 !py-1.5 text-xs"
+                      title={`Add the ${missing - set.wishlisted} unowned articles in this set to your wishlist`}
+                    >
+                      {wishlisting === set.category ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                      ) : (
+                        <Heart className="h-3.5 w-3.5" aria-hidden />
+                      )}
+                      Wishlist {missing - set.wishlisted} missing
+                    </button>
+                  ) : null}
+                  {set.wishlisted > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => void removeSetFromWishlist(set.category)}
+                      disabled={wishlisting !== null}
+                      className="btn-ghost !px-3 !py-1.5 text-xs"
+                      title={`Remove this set's ${set.wishlisted} articles from your wishlist`}
+                    >
+                      <HeartOff className="h-3.5 w-3.5" aria-hidden />
+                      Remove {set.wishlisted} from wishlist
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </li>
           );
         })}
@@ -430,6 +505,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       {open ? (
         <SetCardsPopup
           set={open}
+          signedIn={signedIn}
           isPro={isPro}
           onClose={closeSet}
           onDiscovered={() => void refresh()}
@@ -461,11 +537,13 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
  */
 function SetCardsPopup({
   set,
+  signedIn,
   isPro,
   onClose,
   onDiscovered,
 }: {
   set: CollectionSetView;
+  signedIn: boolean;
   isPro: boolean;
   onClose: () => void;
   onDiscovered: () => void;
@@ -481,6 +559,7 @@ function SetCardsPopup({
   const [discovering, setDiscovering] = useState<Set<string>>(new Set());
   const discoveringRef = useRef(new Set<string>());
   const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [guestCard, setGuestCard] = useState<SetCardView | null>(null);
   const [marketSearchHref, setMarketSearchHref] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestVersion = useRef(0);
@@ -530,6 +609,11 @@ function SetCardsPopup({
   const visible = filterAlbumSlots(sorted, slotFilter);
 
   async function openCard(card: SetCardView) {
+    // Loading a full card can create it, which needs an account.
+    if (!signedIn) {
+      setGuestCard(card);
+      return;
+    }
     if (discoveringRef.current.has(card.wikiTitle)) return;
     discoveringRef.current.add(card.wikiTitle);
     setDiscovering(new Set(discoveringRef.current));
@@ -560,22 +644,29 @@ function SetCardsPopup({
         {set.description ? (
           <p className="max-w-3xl text-sm leading-relaxed text-ink-secondary">{set.description}</p>
         ) : null}
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-mono text-xs tabular-nums text-ink-muted">
-              {set.owned} / {set.total} collected · {set.percent}%
-            </p>
-            <p className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary">
-              <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden />
-              {albumMilestoneLine(set.owned, set.total)}
-            </p>
+        {signedIn ? (
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="font-mono text-xs tabular-nums text-ink-muted">
+                {set.owned} / {set.total} collected · {set.percent}%
+              </p>
+              <p className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary">
+                <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden />
+                {albumMilestoneLine(set.owned, set.total)}
+              </p>
+            </div>
+            <AlbumProgressBar
+              percent={set.percent}
+              complete={set.complete}
+              label={`${set.category}: ${set.owned} of ${set.total} collected`}
+            />
           </div>
-          <AlbumProgressBar
-            percent={set.percent}
-            complete={set.complete}
-            label={`${set.category}: ${set.owned} of ${set.total} collected`}
-          />
-        </div>
+        ) : (
+          <p className="font-mono text-xs tabular-nums text-ink-muted">
+            {formatNumber(set.total)} cards · {set.theme ? `${set.theme} · ` : ''}
+            {set.difficultyTier}
+          </p>
+        )}
         <label className="relative block">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -599,7 +690,9 @@ function SetCardsPopup({
           />
           <CardGridSizeControl size={gridSize} onChange={setGridSize} />
         </div>
-        <AlbumFilterChips value={slotFilter} counts={slotCounts} onChange={setSlotFilter} />
+        {signedIn ? (
+          <AlbumFilterChips value={slotFilter} counts={slotCounts} onChange={setSlotFilter} />
+        ) : null}
 
         {error ? (
           <p role="alert" className="rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-200">
@@ -618,6 +711,7 @@ function SetCardsPopup({
               <li key={card.cardId} className="min-w-0">
                 <CollectionSetCard
                   card={card}
+                  guest={!signedIn}
                   gridSize={gridSize}
                   busy={discovering.has(card.wikiTitle)}
                   onSelect={() => void openCard(card)}
@@ -656,6 +750,32 @@ function SetCardsPopup({
           marketSearchHref={marketSearchHref}
         />
       ) : null}
+      {guestCard ? (
+        <ModalShell title={guestCard.displayTitle} onClose={() => setGuestCard(null)}>
+          <div className="space-y-4 p-5">
+            {guestCard.rarityLabel ? (
+              <p className="text-sm font-semibold text-ink-secondary">{guestCard.rarityLabel}</p>
+            ) : null}
+            <p className="text-sm text-ink-muted">
+              Sign in to load the full card and add it to your wishlist.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/login?callbackUrl=/catalog/sets" className="btn-primary">
+                <LogIn className="h-4 w-4" aria-hidden />
+                Sign in
+              </Link>
+              <a
+                className="btn-ghost text-emerald-400"
+                href={wikipediaUrl(guestCard.wikiTitle)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View article on Wikipedia →
+              </a>
+            </div>
+          </div>
+        </ModalShell>
+      ) : null}
     </ModalShell>
   );
 }
@@ -663,11 +783,14 @@ function SetCardsPopup({
 /** Shares catalog faces; unknown profiles keep a neutral frame until opened. */
 export function CollectionSetCard({
   card,
+  guest = false,
   gridSize = 'medium',
   busy = false,
   onSelect,
 }: {
   card: SetCardView;
+  /** A visitor owns nothing, so cards show plain, with no Owned / Missing tag. */
+  guest?: boolean;
   gridSize?: CardGridSize;
   busy?: boolean;
   onSelect: () => void;
@@ -678,6 +801,7 @@ export function CollectionSetCard({
         <div
           className={cn(
             !card.owned &&
+              !guest &&
               'opacity-60 grayscale transition duration-300 group-focus-within:opacity-90 group-focus-within:grayscale-0 group-hover:opacity-90 group-hover:grayscale-0',
           )}
         >
@@ -696,7 +820,7 @@ export function CollectionSetCard({
               power: card.power,
               pageviews: 0,
               categories: [],
-              pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(card.wikiTitle.replace(/ /g, '_'))}`,
+              pageUrl: wikipediaUrl(card.wikiTitle),
               isFavorite: false,
               acquiredAt: null,
               degraded: [],
@@ -706,7 +830,7 @@ export function CollectionSetCard({
             size={cardContentSize(gridSize)}
             gridDensity={gridSize}
             action={
-              card.owned ? (
+              guest ? undefined : card.owned ? (
                 <span className="rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                   Owned
                 </span>
@@ -758,6 +882,133 @@ export function CollectionSetCard({
           <Loader2 aria-hidden="true" className="size-7 animate-spin text-white" />
         </span>
       ) : null}
+    </div>
+  );
+}
+
+const SELECT_CLASS =
+  'w-full min-w-0 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500';
+
+/** Search, then Theme / Size / Progress / Sort, then what is showing. */
+function SetFilterBar({
+  filters,
+  themes,
+  signedIn,
+  scope,
+  shown,
+  total,
+  active,
+  onChange,
+  onClear,
+}: {
+  filters: SetFilterState;
+  themes: string[];
+  signedIn: boolean;
+  scope: 'started' | 'all';
+  shown: number;
+  total: number;
+  active: number;
+  onChange: (patch: Partial<SetFilterState>) => void;
+  onClear: () => void;
+}) {
+  // The Collection page only lists started sets, so "Not started" is empty there.
+  const progressOptions = SET_PROGRESS.filter(
+    (value) => scope === 'all' || value !== 'not-started',
+  );
+  const sortOptions = SET_SORTS.filter((value) => signedIn || !PROGRESS_SORTS.includes(value));
+  const sortValue = sortOptions.includes(filters.sort) ? filters.sort : 'recommended';
+  return (
+    <div className="panel space-y-3 p-4">
+      <label className="relative block">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+          aria-hidden
+        />
+        <input
+          type="search"
+          value={filters.search}
+          onChange={(event) => onChange({ search: event.target.value })}
+          placeholder="Search collections…"
+          aria-label="Search collections"
+          className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        />
+      </label>
+      <div className={cn('grid grid-cols-2 gap-2', signedIn ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+        <select
+          value={filters.theme ?? ''}
+          onChange={(event) => onChange({ theme: event.target.value || null })}
+          aria-label="Theme"
+          className={SELECT_CLASS}
+        >
+          <option value="">All themes</option>
+          {themes.map((theme) => (
+            <option key={theme} value={theme}>
+              {theme}
+            </option>
+          ))}
+        </select>
+        <select
+          value={filters.size ?? ''}
+          onChange={(event) => onChange({ size: (event.target.value || null) as SetSize | null })}
+          aria-label="Size"
+          className={SELECT_CLASS}
+        >
+          <option value="">All sizes</option>
+          {SET_SIZES.map((size) => (
+            <option key={size} value={size}>
+              {size}
+            </option>
+          ))}
+        </select>
+        {signedIn ? (
+          <select
+            value={filters.progress ?? ''}
+            onChange={(event) =>
+              onChange({ progress: (event.target.value || null) as SetProgress | null })
+            }
+            aria-label="Progress"
+            className={SELECT_CLASS}
+          >
+            <option value="">Any progress</option>
+            {progressOptions.map((value) => (
+              <option key={value} value={value}>
+                {SET_PROGRESS_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        <select
+          value={sortValue}
+          onChange={(event) => onChange({ sort: event.target.value as SetSort })}
+          aria-label="Sort collections"
+          className={cn(SELECT_CLASS, !signedIn && 'col-span-2 sm:col-span-1')}
+        >
+          {sortOptions.map((value) => (
+            <option key={value} value={value}>
+              Sort: {SET_SORT_LABELS[value]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted"
+        aria-live="polite"
+      >
+        <span className="font-mono tabular-nums">
+          {shown === total
+            ? `${formatNumber(total)} collection${total === 1 ? '' : 's'}`
+            : `${formatNumber(shown)} of ${formatNumber(total)} collections`}
+        </span>
+        {active > 0 ? (
+          <button
+            type="button"
+            onClick={onClear}
+            className="font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
+          >
+            Clear filters
+          </button>
+        ) : null}
+      </p>
     </div>
   );
 }

@@ -17,12 +17,18 @@ beforeEach(() => {
 });
 
 describe('GET /api/collections/sets/cards', () => {
-  it('requires authentication and a valid rarity', async () => {
+  it('lets visitors browse, with no owner, and checks the rarity', async () => {
     mockedUser.mockResolvedValue(null);
-    expect((await GET(new Request('http://localhost/api/collections/sets/cards'))).status).toBe(
-      401,
+    expect(
+      (await GET(new Request('http://localhost/api/collections/sets/cards?category=Science')))
+        .status,
+    ).toBe(200);
+    expect(mockedGetCards).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({ category: 'Science' }),
     );
 
+    mockedGetCards.mockClear();
     mockedUser.mockResolvedValue('u-1');
     expect(
       (await GET(new Request('http://localhost/api/collections/sets/cards?rarity=bogus'))).status,

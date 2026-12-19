@@ -3,6 +3,8 @@
  * ---------------------------------------------------------------------------
  * `GET /api/collections/sets` - every category set with the caller's
  * progress, coin reward and claim state. Claimable sets sort first.
+ * Visitors get the same list with no progress, so All collections works as
+ * a public index like the Catalog.
  */
 
 import { NextResponse } from 'next/server';
@@ -15,9 +17,6 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const userId = await getCurrentUserId();
-  if (!userId) {
-    return NextResponse.json({ error: 'You must be signed in to see sets.' }, { status: 401 });
-  }
 
   try {
     return NextResponse.json(await getCollectionSets(userId));
