@@ -76,6 +76,7 @@ describe('ProfileWishlistTab', () => {
     mockedList.mockResolvedValueOnce({
       user: { id: 'u-current', username: 'Current' },
       cards: [wantedCard('current', 'Grace Hopper')],
+      total: 1,
     });
     const { rerender } = render(<ProfileWishlistTab userId="u-previous" isSelf={false} />);
     rerender(<ProfileWishlistTab userId="u-current" isSelf={false} />);
@@ -84,6 +85,7 @@ describe('ProfileWishlistTab', () => {
       finishPrevious({
         user: { id: 'u-previous', username: 'Previous' },
         cards: [wantedCard('previous', 'Ada Lovelace')],
+        total: 1,
       });
     });
     expect(screen.getByText('Grace Hopper')).toBeTruthy();
@@ -94,6 +96,7 @@ describe('ProfileWishlistTab', () => {
     mockedList.mockResolvedValue({
       user: { id: 'u-pal', username: 'Pal' },
       cards: [wantedCard('c-1', 'Ada Lovelace')],
+      total: 1,
     });
     const { container } = render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
     await act(async () => {});
@@ -107,6 +110,7 @@ describe('ProfileWishlistTab', () => {
     mockedList.mockResolvedValue({
       user: { id: 'u-me', username: 'Me' },
       cards: [wantedCard('c-1', 'Ada Lovelace')],
+      total: 1,
     });
     mockedUnwant.mockResolvedValue({ cardId: 'c-1', removed: true });
     render(<ProfileWishlistTab userId="u-me" isSelf />);
@@ -117,13 +121,34 @@ describe('ProfileWishlistTab', () => {
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
   });
 
+  it('loads the next page on demand', async () => {
+    mockedList
+      .mockResolvedValueOnce({
+        user: { id: 'u-pal', username: 'Pal' },
+        cards: [wantedCard('c-1', 'Ada Lovelace')],
+        total: 2,
+      })
+      .mockResolvedValueOnce({
+        user: { id: 'u-pal', username: 'Pal' },
+        cards: [wantedCard('c-2', 'Grace Hopper')],
+        total: 2,
+      });
+    render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /show more \(1 left\)/i }));
+    await act(async () => {});
+    expect(mockedList).toHaveBeenLastCalledWith('u-pal', { limit: 60, offset: 1 });
+    expect(screen.getByText('Grace Hopper')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /show more/i })).toBeNull();
+  });
+
   it('explains the empty shelf to each audience', async () => {
-    mockedList.mockResolvedValue({ user: { id: 'u-me', username: 'Me' }, cards: [] });
+    mockedList.mockResolvedValue({ user: { id: 'u-me', username: 'Me' }, cards: [], total: 0 });
     render(<ProfileWishlistTab userId="u-me" isSelf />);
     await act(async () => {});
-    expect(screen.getByText(/use the star on an unowned card/i)).toBeTruthy();
+    expect(screen.getByText(/use the heart on an unowned card/i)).toBeTruthy();
     cleanup();
-    mockedList.mockResolvedValue({ user: { id: 'u-pal', username: 'Pal' }, cards: [] });
+    mockedList.mockResolvedValue({ user: { id: 'u-pal', username: 'Pal' }, cards: [], total: 0 });
     render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
     await act(async () => {});
     expect(screen.getByText(/has not added any cards to their wishlist/i)).toBeTruthy();

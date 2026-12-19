@@ -2,11 +2,12 @@
 import { useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { manageCollection, errorMessage, type CollectionStats } from '@/lib/api-client';
-import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
+import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { PALETTE } from '@/lib/tag-colors';
 import { stripTagHashes } from '@/lib/tags';
 import { cn } from '@/lib/cn';
 import { ModalShell } from './modal-shell';
+import { ConfirmDialog } from './confirm-dialog';
 
 const DEFAULT_COLOR = PALETTE[0]!;
 
@@ -23,6 +24,7 @@ export function CollectionOrganizer({
   const [selected, setSelected] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   function pick(tag?: { name: string; color: string }) {
     setSelected(tag?.name ?? '');
@@ -32,11 +34,6 @@ export function CollectionOrganizer({
   }
 
   async function act(action: string, target = name) {
-    if (action === 'delete') {
-      const count = stats?.tagOptions.find((t) => t.name === target)?.cardCount ?? 0;
-      if (!window.confirm(`Delete “${target}”? It will be removed from ${count} card copies.`))
-        return;
-    }
     setBusy(true);
     setError('');
     try {
@@ -49,8 +46,10 @@ export function CollectionOrganizer({
       window.dispatchEvent(new Event('wikidecks:tags-changed'));
     } catch (e) {
       setError(errorMessage(e, 'Could not update the tag.'));
+      if (action === 'delete') setOpen(true);
     } finally {
       setBusy(false);
+      setConfirmDelete(null);
     }
   }
 
@@ -76,10 +75,11 @@ export function CollectionOrganizer({
         </button>
       </div>
       {stats ? (
-        <div className="flex flex-wrap gap-3 text-xs text-ink-muted">
-          {Object.entries(stats.rarityCounts).map(([rarity, count]) => (
-            <span key={rarity}>
-              {RARITY_LABELS[rarity as RarityTier] ?? rarity}: {count.toLocaleString()}
+        <div className="flex flex-wrap gap-3 text-xs text-ink-muted max-sm:hidden">
+          {/* Common to Legendary, the order used everywhere else. */}
+          {RARITY_TIERS.filter((tier) => stats.rarityCounts[tier] !== undefined).map((tier) => (
+            <span key={tier}>
+              {RARITY_LABELS[tier]}: {stats.rarityCounts[tier]!.toLocaleString()}
             </span>
           ))}
         </div>
@@ -237,7 +237,11 @@ export function CollectionOrganizer({
                     <button
                       className="btn-ghost text-red-700 dark:text-red-300"
                       disabled={busy}
-                      onClick={() => void act('delete', selected)}
+                      onClick={() => {
+                        // One dialog at a time: the confirmation replaces the tag editor.
+                        setOpen(false);
+                        setConfirmDelete(selected);
+                      }}
                     >
                       Delete tag
                     </button>
@@ -247,6 +251,22 @@ export function CollectionOrganizer({
             </div>
           </div>
         </ModalShell>
+      ) : null}
+      {confirmDelete !== null ? (
+        <ConfirmDialog
+          title={`Delete “${stripTagHashes(confirmDelete)}”?`}
+          confirmLabel={busy ? 'Deleting…' : 'Delete tag'}
+          danger
+          busy={busy}
+          onConfirm={() => void act('delete', confirmDelete)}
+          onCancel={() => setConfirmDelete(null)}
+        >
+          It will be removed from{' '}
+          {(
+            stats?.tagOptions.find((t) => t.name === confirmDelete)?.cardCount ?? 0
+          ).toLocaleString()}{' '}
+          card copies. The cards themselves are kept.
+        </ConfirmDialog>
       ) : null}
     </section>
   );

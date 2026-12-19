@@ -2045,6 +2045,8 @@ export interface CollectionSetView {
   claimed: boolean;
   claimedAt: string | null;
   rarities: RarityTier[];
+  /** Articles of this set on the caller's wishlist. */
+  wishlisted: number;
 }
 
 /** Every category set with the caller's progress and claim state. */
@@ -2489,13 +2491,34 @@ export interface WishlistCardView {
 }
 
 /** Wanted articles for a profile's public Wishlist tab. */
-export function listWishlist(userId: string): Promise<{
+export function listWishlist(
+  userId: string,
+  options: { limit?: number; offset?: number; q?: string } = {},
+): Promise<{
   user: { id: string; username: string };
   cards: WishlistCardView[];
+  total: number;
 }> {
-  return request<{ user: { id: string; username: string }; cards: WishlistCardView[] }>(
-    `/api/wishlist?userId=${encodeURIComponent(userId)}`,
-  );
+  const params = new URLSearchParams({ userId });
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
+  if (options.offset) params.set('offset', String(options.offset));
+  if (options.q?.trim()) params.set('q', options.q.trim());
+  return request<{
+    user: { id: string; username: string };
+    cards: WishlistCardView[];
+    total: number;
+  }>(`/api/wishlist?${params}`);
+}
+
+/** Stop wanting several articles, a whole collection set, or everything. */
+export function unwantWishlistBulk(
+  target: { wikiTitles: string[] } | { category: string } | { all: true },
+): Promise<{ removed: number }> {
+  return request<{ removed: number }>('/api/wishlist/unwant/bulk', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(target),
+  });
 }
 
 /** Want an article on your public wishlist (idempotent). */

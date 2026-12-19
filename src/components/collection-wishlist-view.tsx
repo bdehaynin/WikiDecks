@@ -1,0 +1,383 @@
+'use client';
+
+/**
+ * components/collection-wishlist-view.tsx
+ * ---------------------------------------------------------------------------
+ * The signed-in player's own wishlist, managed from the Collection section.
+ *
+ * Cards reach the wishlist in bulk (a whole set, or a catalog selection), so
+ * this view removes them in bulk too: select several, select a page, or
+ * clear everything behind a confirmation. The list is read one page at a
+ * time because one tap on a set can add hundreds of rows.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import { Check, Heart, ListChecks, Loader2, Search, Trash2, X } from 'lucide-react';
+
+import {
+  errorMessage,
+  listWishlist,
+  toDisplayCardFromWishlist,
+  unwantWishlistBulk,
+  type WishlistCardView,
+} from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
+import { cn } from '@/lib/cn';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
+
+import { ConfirmDialog } from './confirm-dialog';
+import { EmptyState } from './empty-state';
+import { useToast } from './toast-provider';
+import { WikiCard } from './wiki-card';
+import { cardGridClassName } from './card-grid-size';
+
+const PAGE_SIZE = 60;
+
+export function CollectionWishlistView() {
+  const { data: session, status } = useSession();
+  const userId = session?.user?.id ?? null;
+  const { notify } = useToast();
+
+  const [cards, setCards] = useState<WishlistCardView[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const requestId = useRef(0);
+
+  const load = useCallback(
+    async (page: number) => {
+      if (!userId) return;
+      const id = ++requestId.current;
+      setIsLoading(true);
+      setError(null);
+      try {
+        const result = await listWishlist(userId, {
+          limit: PAGE_SIZE,
+          offset: page * PAGE_SIZE,
+          q: debouncedSearch,
+        });
+        if (id !== requestId.current) return;
+        // Removing the last rows of a later page leaves it empty: step back.
+        if (result.cards.length === 0 && page > 0 && result.total > 0) {
+          void load(Math.max(0, Math.ceil(result.total / PAGE_SIZE) - 1));
+          return;
+        }
+        setCards(result.cards);
+        setTotal(result.total);
+        setPageIndex(page);
+        setSelected(new Set());
+      } catch (cause) {
+        if (id === requestId.current)
+          setError(errorMessage(cause, 'Could not load your wishlist.'));
+      } finally {
+        if (id === requestId.current) setIsLoading(false);
+      }
+    },
+    [userId, debouncedSearch],
+  );
+
+  useEffect(() => {
+    void load(0);
+  }, [load]);
+
+  function toggle(title: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(title)) next.delete(title);
+      else next.add(title);
+      return next;
+    });
+  }
+
+  async function remove(titles: string[]) {
+    if (titles.length === 0 || busy) return;
+    setBusy(true);
+    try {
+      const { removed } = await unwantWishlistBulk({ wikiTitles: titles });
+      notify(
+        `${formatNumber(removed)} card${removed === 1 ? '' : 's'} removed from your wishlist.`,
+        'success',
+      );
+      await load(pageIndex);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not update your wishlist.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearAll() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { removed } = await unwantWishlistBulk({ all: true });
+      notify(`Wishlist cleared: ${formatNumber(removed)} cards removed.`, 'success');
+      setConfirmClear(false);
+      setSelecting(false);
+      await load(0);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not clear your wishlist.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (status === 'loading' || (isLoading && cards.length === 0 && !error)) {
+    return (
+      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <span className="sr-only">Loading your wishlist</span>
+      </div>
+    );
+  }
+
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const allOnPage = cards.length > 0 && cards.every((card) => selected.has(card.wikiTitle));
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-ink-muted">
+          <span className="font-mono tabular-nums text-ink">{formatNumber(total)}</span>{' '}
+          {debouncedSearch ? 'matching' : 'wanted'} card{total === 1 ? '' : 's'}. Other players see
+          your wishlist on your profile.
+        </p>
+        {total > 0 || selecting ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSelecting((active) => !active);
+                setSelected(new Set());
+              }}
+              aria-pressed={selecting}
+              className={cn(
+                'btn-ghost min-h-9 px-2.5 text-xs sm:text-sm',
+                selecting && 'border-emerald-400/40 text-emerald-700 dark:text-emerald-300',
+              )}
+            >
+              {selecting ? (
+                <X className="h-4 w-4" aria-hidden />
+              ) : (
+                <ListChecks className="h-4 w-4" aria-hidden />
+              )}
+              {selecting ? 'Exit selection' : 'Select multiple'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              disabled={busy || debouncedSearch !== '' || total === 0}
+              title={debouncedSearch ? 'Clear the search to empty the whole wishlist' : undefined}
+              className="btn-ghost min-h-9 px-2.5 text-xs text-red-700 dark:text-red-300 sm:text-sm"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden />
+              Clear wishlist
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="panel p-4">
+        <label
+          htmlFor="wishlist-search"
+          className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
+        >
+          Search
+        </label>
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            aria-hidden
+          />
+          <input
+            id="wishlist-search"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search your wishlist…"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
+      </div>
+
+      {error ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      {cards.length === 0 && !error ? (
+        <EmptyState
+          icon={<Heart className="h-9 w-9 text-slate-600" aria-hidden />}
+          title={debouncedSearch ? 'No wanted card matches' : 'Your wishlist is empty'}
+          description={
+            debouncedSearch ? (
+              'Try another search.'
+            ) : (
+              <>
+                Wishlist cards from the{' '}
+                <Link href="/catalog" className="text-blue-400 hover:text-blue-300">
+                  Catalog
+                </Link>{' '}
+                or a whole set from{' '}
+                <Link href="/collection/sets" className="text-blue-400 hover:text-blue-300">
+                  Sets & rewards
+                </Link>
+                .
+              </>
+            )
+          }
+        />
+      ) : (
+        <>
+          <ul className={cn(cardGridClassName('medium'), isLoading && 'opacity-60')}>
+            {cards.map((row) => {
+              const isSelected = selected.has(row.wikiTitle);
+              return (
+                <li key={row.wikiTitle} className="relative">
+                  {row.playable === false ? (
+                    <a
+                      href={row.pageUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(event) => {
+                        if (!selecting) return;
+                        event.preventDefault();
+                        toggle(row.wikiTitle);
+                      }}
+                      className={cn(
+                        'flex min-h-36 items-center justify-center rounded-2xl border bg-surface-raised px-4 py-6 text-center text-sm font-semibold text-ink transition-colors hover:border-blue-400/50',
+                        isSelected ? 'border-emerald-400' : 'border-surface-border',
+                      )}
+                    >
+                      {row.displayTitle}
+                    </a>
+                  ) : (
+                    <WikiCard
+                      card={toDisplayCardFromWishlist(row)}
+                      size="md"
+                      gridDensity="medium"
+                      onSelect={selecting ? () => toggle(row.wikiTitle) : undefined}
+                    />
+                  )}
+                  {selecting ? (
+                    <button
+                      type="button"
+                      onClick={() => toggle(row.wikiTitle)}
+                      aria-pressed={isSelected}
+                      aria-label={`${isSelected ? 'Deselect' : 'Select'} ${row.displayTitle}`}
+                      className={cn(
+                        'absolute right-2 top-2 rounded-md border p-1 shadow-sm backdrop-blur-sm',
+                        isSelected
+                          ? 'border-emerald-300 bg-emerald-400 text-emerald-950'
+                          : 'border-white/60 bg-black/50 text-white',
+                      )}
+                    >
+                      {isSelected ? (
+                        <Check className="h-4 w-4" aria-hidden />
+                      ) : (
+                        <span className="block h-4 w-4" />
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void remove([row.wikiTitle])}
+                      disabled={busy}
+                      aria-label={`Remove ${row.displayTitle} from your wishlist`}
+                      title="Remove from wishlist"
+                      className="absolute right-2 top-2 rounded-lg bg-black/70 p-1.5 text-slate-300 ring-1 ring-white/20 transition-colors hover:bg-black/90 hover:text-white disabled:opacity-50"
+                    >
+                      <X className="h-4 w-4" aria-hidden />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          {pageCount > 1 ? (
+            <nav aria-label="Wishlist pages" className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={isLoading || pageIndex === 0}
+                onClick={() => void load(pageIndex - 1)}
+              >
+                Previous
+              </button>
+              <span className="text-sm text-ink-muted">
+                Page {pageIndex + 1} / {pageCount}
+              </span>
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={isLoading || pageIndex + 1 >= pageCount}
+                onClick={() => void load(pageIndex + 1)}
+              >
+                Next
+              </button>
+            </nav>
+          ) : null}
+        </>
+      )}
+
+      {selecting ? (
+        <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 xl:bottom-4">
+          <span className="mr-1 text-sm text-slate-300">
+            <strong className="text-emerald-300">{selected.size}</strong> selected
+          </span>
+          <button
+            type="button"
+            className="btn-ghost"
+            disabled={cards.length === 0}
+            onClick={() =>
+              setSelected(allOnPage ? new Set() : new Set(cards.map((card) => card.wikiTitle)))
+            }
+          >
+            {allOnPage ? 'Deselect page' : 'Select page'}
+          </button>
+          <button
+            type="button"
+            className="btn-ghost border-red-500/30 text-red-700 hover:bg-red-500/10 dark:text-red-300"
+            disabled={selected.size === 0 || busy}
+            onClick={() => void remove([...selected])}
+          >
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <Trash2 className="h-4 w-4" aria-hidden />
+            )}
+            Remove selected
+          </button>
+        </div>
+      ) : null}
+
+      {confirmClear ? (
+        <ConfirmDialog
+          title="Clear your wishlist?"
+          confirmLabel={busy ? 'Clearing…' : `Remove ${formatNumber(total)} cards`}
+          danger
+          busy={busy}
+          onConfirm={() => void clearAll()}
+          onCancel={() => setConfirmClear(false)}
+        >
+          This removes all {formatNumber(total)} cards from your wishlist. Your owned cards are not
+          affected.
+        </ConfirmDialog>
+      ) : null}
+    </div>
+  );
+}
