@@ -24,6 +24,7 @@ vi.mock('@/lib/prisma', () => ({
     auction: { findMany: vi.fn() },
     proGift: { findMany: vi.fn() },
     contestResult: { findMany: vi.fn() },
+    guildGiftReceipt: { findMany: vi.fn() },
   },
 }));
 
@@ -68,6 +69,7 @@ beforeEach(() => {
   mockedWishlistLots.mockResolvedValue([]);
   vi.mocked(prisma.proGift.findMany).mockResolvedValue([]);
   vi.mocked(prisma.contestResult.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.guildGiftReceipt.findMany).mockResolvedValue([]);
 });
 
 describe('GET /api/notifications', () => {
@@ -285,4 +287,19 @@ describe('weekly contest prizes', () => {
     ]);
     expect(body.notifications[0].detail).toContain('5-card prize pack');
   });
+});
+
+it('tells a player when a guildmate gifted them a requested card', async () => {
+  mockedUserId.mockResolvedValue('u-me');
+  vi.mocked(prisma.guildGiftReceipt.findMany).mockResolvedValue([
+    { id: 'receipt', userId: 'u-me', day: '2026-12-19', createdAt: new Date() },
+  ] as never);
+  const result = await (await GET()).json();
+  expect(result.notifications).toContainEqual(
+    expect.objectContaining({
+      kind: 'guild_gift',
+      href: '/collection',
+      title: 'A guildmate gifted you a card',
+    }),
+  );
 });

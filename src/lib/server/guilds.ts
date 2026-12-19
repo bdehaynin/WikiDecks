@@ -1016,7 +1016,13 @@ export async function getGuildMessages(
 }
 
 export type PostMessageResult =
-  { kind: 'ok'; message: GuildChatMessage } | { kind: 'not_in_guild' };
+  | { kind: 'ok'; message: GuildChatMessage }
+  | { kind: 'not_in_guild' }
+  | { kind: 'rate_limited' };
+
+/** At most this many messages per player in CHAT_BURST_WINDOW_MS, to stop floods. */
+export const CHAT_BURST_LIMIT = 5;
+export const CHAT_BURST_WINDOW_MS = 10_000;
 
 export async function postGuildMessage(
   userId: string,
@@ -1029,12 +1035,17 @@ export async function postGuildMessage(
       select: { guildId: true },
     });
     if (member?.guildId !== guildId) return null;
+    const recent = await tx.guildMessage.count({
+      where: { authorId: userId, createdAt: { gte: new Date(Date.now() - CHAT_BURST_WINDOW_MS) } },
+    });
+    if (recent >= CHAT_BURST_LIMIT) return 'rate_limited' as const;
     return tx.guildMessage.create({
       data: { guildId, authorId: userId, content },
       include: { author: chatAuthorSelect },
     });
   });
   if (!row) return { kind: 'not_in_guild' };
+  if (row === 'rate_limited') return { kind: 'rate_limited' };
   await awardAchievements([userId], ['GUILD_VOICE']);
   return {
     kind: 'ok',

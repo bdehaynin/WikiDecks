@@ -515,7 +515,7 @@ function GuildChat({ guildId }: { guildId: string }) {
   const [isSending, setIsSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const { notify } = useToast();
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -529,8 +529,11 @@ function GuildChat({ guildId }: { guildId: string }) {
 
   useVisiblePolling(load, CHAT_POLL_MS);
 
+  // Scroll the message box only: scrollIntoView would also move the whole
+  // page to the chat on every new message, even while reading the hub.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'nearest' });
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
   }, [messages.length]);
 
   async function send(event: React.FormEvent) {
@@ -559,6 +562,7 @@ function GuildChat({ guildId }: { guildId: string }) {
     <section className="panel flex flex-col p-4" aria-label="Guild chat">
       <h3 className="mb-3 text-sm font-semibold text-ink">Chat</h3>
       <div
+        ref={logRef}
         className="mb-3 flex max-h-80 min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
         role="log"
         aria-live="polite"
@@ -590,7 +594,6 @@ function GuildChat({ guildId }: { guildId: string }) {
         ) : (
           <p className="py-6 text-center text-xs text-slate-500">Be the first to say hello.</p>
         )}
-        <div ref={bottomRef} />
       </div>
 
       {feedback ? (
