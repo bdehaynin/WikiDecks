@@ -196,6 +196,7 @@ export function IndexedCatalogView({
     totalCount: hideOwned ? visibleTitles.length : (page?.totalCount ?? 0),
     filters: bulkFilters,
     onChanged: reload,
+    userId: session?.user?.id ?? null,
   });
   async function open(article: IndexedCatalogueArticle) {
     if (opening !== null) return;

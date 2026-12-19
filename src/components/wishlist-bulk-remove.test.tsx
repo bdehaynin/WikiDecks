@@ -16,6 +16,7 @@ vi.mock('@/lib/api-client', () => ({
   discoverCard: vi.fn(),
   getCatalogue: vi.fn(),
   getOwnedTitles: vi.fn(async () => ({ owned: [] })),
+  listWishlist: vi.fn(),
   unwantWishlistBulk: vi.fn(),
   errorMessage: (error: Error) => error.message,
   toDisplayCard: (card: { wikiTitle: string }) => ({
@@ -43,7 +44,7 @@ vi.mock('./wiki-card', () => ({
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ isPro: false }) }));
 vi.mock('./cards/card-details-modal', () => ({ CardDetailsModal: () => null }));
 
-import { getCatalogue, unwantWishlistBulk } from '@/lib/api-client';
+import { getCatalogue, listWishlist, unwantWishlistBulk } from '@/lib/api-client';
 
 const card = (wikiTitle: string) => ({
   id: wikiTitle,
@@ -64,6 +65,7 @@ beforeEach(() => {
   auth.signedIn = true;
   vi.stubGlobal('fetch', vi.fn());
   vi.mocked(getCatalogue).mockResolvedValue(page(['Dune', 'Emma', 'Ivanhoe']) as never);
+  vi.mocked(listWishlist).mockRejectedValue(new Error('offline'));
 });
 afterEach(() => {
   cleanup();
@@ -126,6 +128,22 @@ describe('Wishlist bulk remove in the catalog', () => {
 
     await waitFor(() => expect(unwantWishlistBulk).toHaveBeenCalledWith({ all: true }));
     expect(await screen.findByText('Your wishlist is empty. 3 cards removed.')).toBeTruthy();
+  });
+
+  it('says how many cards a full clear removes, filters or not', async () => {
+    vi.mocked(listWishlist).mockResolvedValue({ total: 1240 } as never);
+    vi.mocked(unwantWishlistBulk).mockResolvedValue({ removed: 1240 });
+    render(<IndexedCatalogView initialState={wishlist} />);
+    await screen.findByText('Dune');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear wishlist…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Clear your wishlist?' });
+    const confirm = await within(dialog).findByRole('button', { name: 'Remove all 1,240 cards' });
+    expect(within(dialog).getByText(/This takes all 1,240 cards off your wishlist/)).toBeTruthy();
+    expect(listWishlist).toHaveBeenCalledWith('viewer', { limit: 1 });
+
+    fireEvent.click(confirm);
+    await waitFor(() => expect(unwantWishlistBulk).toHaveBeenCalledWith({ all: true }));
   });
 
   it('keeps the selection when the removal fails and says why', async () => {

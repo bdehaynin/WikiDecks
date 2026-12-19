@@ -27,6 +27,7 @@ vi.mock('@/lib/api-client', () => ({
 }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 vi.mock('./wiki-card', () => ({
+  ArtworkFallback: ({ label }: { label: string }) => <span>{`initial of ${label}`}</span>,
   WikiCard: ({ card, onSelect }: { card: { displayTitle: string }; onSelect?: () => void }) => (
     <button type="button" onClick={onSelect}>
       {card.displayTitle}
@@ -53,6 +54,27 @@ afterEach(() => {
 });
 
 describe('CollectionWishlistView', () => {
+  it('draws a wish that is not a card yet as a readable tile that opens Wikipedia', async () => {
+    mocks.listWishlist.mockResolvedValue({
+      user: { id: 'u-me', username: 'Me' },
+      cards: [
+        {
+          ...row('Hedy Lamarr'),
+          playable: false,
+          pageUrl: 'https://en.wikipedia.org/wiki/Hedy_Lamarr',
+        },
+      ],
+      total: 1,
+    });
+    render(<CollectionWishlistView />);
+
+    const tile = await screen.findByTestId('wishlist-pending-tile');
+    expect(tile.getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Hedy_Lamarr');
+    expect(tile.textContent).toContain('initial of Hedy Lamarr');
+    expect(tile.textContent).toContain('Not in the game yet');
+    expect(tile.textContent).toContain('Read on Wikipedia');
+  });
+
   it('removes several selected cards in one request', async () => {
     render(<CollectionWishlistView />);
     await screen.findByText('Ada Lovelace');

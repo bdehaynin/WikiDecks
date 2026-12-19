@@ -411,7 +411,14 @@ describe('CollectionSetsView popup checklist', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Wishlist 24 missing' }));
     await waitFor(() => expect(mocks.wantCollectionMissingCards).toHaveBeenCalledOnce());
     expect(mocks.wantCollectionMissingCards).toHaveBeenCalledWith('Pantheons of the World');
-    expect(mocks.notify).toHaveBeenCalledWith('2 missing cards added to your wishlist.', 'success');
+    expect(mocks.notify).toHaveBeenCalledWith(
+      '2 missing cards added to your wishlist.',
+      'success',
+      {
+        label: 'View wishlist',
+        href: '/collection/wishlist',
+      },
+    );
     expect(mocks.listCollectionSetCards).not.toHaveBeenCalled();
     // The added cards can be taken off again from the same row.
     mocks.unwantWishlistBulk.mockResolvedValue({ removed: 2 });
@@ -452,6 +459,42 @@ describe('CollectionSetsView popup checklist', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add 80 cards' }));
     await waitFor(() => expect(mocks.wantCollectionMissingCards).toHaveBeenCalledOnce());
     expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it('writes big set counts with thousands separators', async () => {
+    mocks.listCollectionSets.mockResolvedValueOnce({
+      sets: [
+        {
+          category: 'Pantheons of the World',
+          description: '',
+          rewardTitle: '',
+          targetCount: 0,
+          difficultyTier: 'Hard',
+          owned: 1,
+          total: 1241,
+          percent: 0,
+          complete: false,
+          reward: 100,
+          claimed: false,
+          claimedAt: null,
+          rarities: ['COMMON'],
+          wishlisted: 0,
+        },
+      ],
+    });
+    mocks.wantCollectionMissingCards.mockResolvedValue({ added: 1240 });
+    render(<CollectionSetsView />);
+
+    expect(await screen.findByText('View 1 / 1,241 cards · 0%')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Wishlist 1,240 missing' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 1,240 cards' }));
+    await waitFor(() =>
+      expect(mocks.notify).toHaveBeenCalledWith(
+        '1,240 missing cards added to your wishlist.',
+        'success',
+        { label: 'View wishlist', href: '/collection/wishlist' },
+      ),
+    );
   });
 
   it('applies a typed filter to the popup card request', async () => {

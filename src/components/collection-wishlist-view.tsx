@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Check, Heart, ListChecks, Loader2, Search, Trash2, X } from 'lucide-react';
+import { Check, ExternalLink, Heart, ListChecks, Loader2, Search, Trash2, X } from 'lucide-react';
 
 import {
   errorMessage,
@@ -30,7 +30,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
 import { useToast } from './toast-provider';
-import { WikiCard } from './wiki-card';
+import { ArtworkFallback, WikiCard } from './wiki-card';
 import { cardGridClassName } from './card-grid-size';
 
 const PAGE_SIZE = 60;
@@ -257,12 +257,25 @@ export function CollectionWishlistView() {
                         event.preventDefault();
                         toggle(row.wikiTitle);
                       }}
+                      data-testid="wishlist-pending-tile"
                       className={cn(
-                        'flex min-h-36 items-center justify-center rounded-2xl border bg-surface-raised px-4 py-6 text-center text-sm font-semibold text-ink transition-colors hover:border-blue-400/50',
+                        'group flex aspect-[5/7] flex-col overflow-hidden rounded-2xl border-2 border-dashed bg-surface-raised transition-colors [container-type:inline-size] hover:border-blue-400/60',
                         isSelected ? 'border-emerald-400' : 'border-surface-border',
                       )}
                     >
-                      {row.displayTitle}
+                      <div className="min-h-0 flex-1 bg-gradient-to-br from-slate-600 to-slate-900">
+                        <ArtworkFallback label={row.displayTitle} />
+                      </div>
+                      <div className="space-y-1 px-3 py-2.5">
+                        <p className="line-clamp-2 text-sm font-semibold leading-snug text-ink">
+                          {row.displayTitle}
+                        </p>
+                        <p className="text-xs text-ink-muted">Not in the game yet</p>
+                        <p className="flex items-center gap-1 text-xs text-ink-accent group-hover:underline">
+                          Read on Wikipedia
+                          <ExternalLink className="h-3 w-3" aria-hidden />
+                        </p>
+                      </div>
                     </a>
                   ) : (
                     <WikiCard
