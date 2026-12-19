@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Check, Ellipsis, Loader2, LogOut, Pencil } from 'lucide-react';
 import {
+  getGuild,
   getGuildHome,
   manageGuild,
   getCatalogue,
@@ -53,9 +54,20 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
   }, []);
   useVisiblePolling(load, 30_000);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('invite'))
-      setLink({ guildId: params.get('invite')!, name: params.get('name') || 'this guild' });
+    const guildId = new URLSearchParams(window.location.search).get('invite');
+    if (!guildId) return;
+    let active = true;
+    // The guild's own name, never the link's: anyone can write a link.
+    void getGuild(guildId)
+      .then(({ guild }) => {
+        if (active) setLink({ guildId, name: guild.name });
+      })
+      .catch(() => {
+        if (active) setError('That invite link didn’t open. The guild may no longer exist.');
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   async function respond(guildId: string, accept: boolean) {
     setBusy(true);
@@ -672,7 +684,7 @@ export function GuildHubDashboard({
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(
-                    `${window.location.origin}/guilds?invite=${encodeURIComponent(guild.id)}&name=${encodeURIComponent(guild.name)}`,
+                    `${window.location.origin}/guilds?invite=${encodeURIComponent(guild.id)}`,
                   );
                   setCopied(true);
                 } catch {

@@ -22,6 +22,7 @@ import {
   giftDayKey,
   giftPointsForRarity,
   giftsReceivedToday,
+  guildNameReserved,
   guildScore,
   MONTHLY_PAYOUTS,
   monthlyPayouts,
@@ -85,6 +86,26 @@ describe('parseGuildInput', () => {
       ok: false,
       reason: 'NAME_TOO_LONG',
     });
+  });
+
+  it('keeps names that could pass for the game itself', () => {
+    expect(parseGuildInput({ name: 'WikiDecks Staff' })).toEqual({
+      ok: false,
+      reason: 'NAME_RESERVED',
+    });
+    expect(parseGuildInput({ name: 'Wiki-Decks Official' })).toEqual({
+      ok: false,
+      reason: 'NAME_RESERVED',
+    });
+    expect(parseGuildInput({ name: "Newcomers' Lodge" })).toEqual({
+      ok: false,
+      reason: 'NAME_RESERVED',
+    });
+    expect(guildNameReserved('Moderators')).toBe(true);
+    expect(guildNameReserved('Support')).toBe(true);
+    // Ordinary names that merely contain a short word stay allowed.
+    expect(guildNameReserved('Tech Support Group')).toBe(false);
+    expect(guildNameReserved('The Footnotes')).toBe(false);
   });
 
   it('caps descriptions at a tagline', () => {

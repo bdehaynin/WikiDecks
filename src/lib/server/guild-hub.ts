@@ -1,6 +1,11 @@
 import 'server-only';
 import { prisma } from '@/lib/prisma';
-import { giftDayKey, GUILD_DESCRIPTION_MAX_LENGTH } from '@/lib/guilds';
+import {
+  giftDayKey,
+  GUILD_DESCRIPTION_MAX_LENGTH,
+  GUILD_NAME_RESERVED_MESSAGE,
+  guildNameReserved,
+} from '@/lib/guilds';
 import { weeklyGuildBoard, weeklyGuildContributions } from './guild-weekly';
 import { hasBattleLockedCopy } from './battle-copy-lock';
 import { isTransactionConflict } from './transaction-errors';
@@ -192,6 +197,7 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
                 throw new GuildActionError(
                   'Use a 3–30 character name and a description of at most 200 characters.',
                 );
+              if (guildNameReserved(name)) throw new GuildActionError(GUILD_NAME_RESERVED_MESSAGE);
               await tx.guild.update({
                 where: { id: guildId },
                 data: { name, description: description || null },
