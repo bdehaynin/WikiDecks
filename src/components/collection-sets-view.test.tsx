@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   listCollectionSetCards: vi.fn(),
   listCollectionSets: vi.fn(),
   wantCollectionMissingCards: vi.fn(),
+  unwantWishlistBulk: vi.fn(),
   notify: vi.fn(),
   setCoins: vi.fn(),
   toDisplayCard: vi.fn((card: { displayTitle: string }) => card),
@@ -44,6 +45,7 @@ vi.mock('@/lib/api-client', () => ({
   toDisplayCard: mocks.toDisplayCard,
   getCatalogueArticleExtract: vi.fn().mockResolvedValue({ extract: '' }),
   wantCollectionMissingCards: mocks.wantCollectionMissingCards,
+  unwantWishlistBulk: mocks.unwantWishlistBulk,
 }));
 vi.mock('./cards/card-details-modal', () => ({
   CardDetailsModal: ({
@@ -87,6 +89,7 @@ beforeEach(() => {
         claimed: false,
         claimedAt: null,
         rarities: ['COMMON', 'RARE'],
+        wishlisted: 0,
       },
       {
         category: 'Living Fossils',
@@ -103,6 +106,7 @@ beforeEach(() => {
         claimed: false,
         claimedAt: null,
         rarities: ['COMMON'],
+        wishlisted: 0,
       },
     ],
   });
@@ -320,6 +324,45 @@ describe('CollectionSetsView popup checklist', () => {
     expect(mocks.wantCollectionMissingCards).toHaveBeenCalledWith('Pantheons of the World');
     expect(mocks.notify).toHaveBeenCalledWith('2 missing cards added to your wishlist.', 'success');
     expect(mocks.listCollectionSetCards).not.toHaveBeenCalled();
+    // The added cards can be taken off again from the same row.
+    mocks.unwantWishlistBulk.mockResolvedValue({ removed: 2 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove 2 from wishlist' }));
+    await waitFor(() =>
+      expect(mocks.unwantWishlistBulk).toHaveBeenCalledWith({ category: 'Pantheons of the World' }),
+    );
+    expect(mocks.notify).toHaveBeenCalledWith('2 cards removed from your wishlist.', 'success');
+    expect(screen.queryByRole('button', { name: /from wishlist/ })).toBeNull();
+  });
+
+  it('asks in a WikiDecks dialog before wishlisting a large set', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    mocks.listCollectionSets.mockResolvedValueOnce({
+      sets: [
+        {
+          category: 'Pantheons of the World',
+          description: '',
+          rewardTitle: '',
+          targetCount: 0,
+          difficultyTier: 'Medium',
+          owned: 0,
+          total: 80,
+          percent: 0,
+          complete: false,
+          reward: 100,
+          claimed: false,
+          claimedAt: null,
+          rarities: ['COMMON'],
+          wishlisted: 0,
+        },
+      ],
+    });
+    mocks.wantCollectionMissingCards.mockResolvedValue({ added: 80 });
+    render(<CollectionSetsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Wishlist 80 missing' }));
+    expect(mocks.wantCollectionMissingCards).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 80 cards' }));
+    await waitFor(() => expect(mocks.wantCollectionMissingCards).toHaveBeenCalledOnce());
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 
   it('applies a typed filter to the popup card request', async () => {

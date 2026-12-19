@@ -113,6 +113,7 @@ describe('SearchPalette', () => {
           claimed: false,
           claimedAt: null,
           rarities: ['COMMON'],
+          wishlisted: 0,
         },
       ],
     });

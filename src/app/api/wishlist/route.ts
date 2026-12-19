@@ -1,8 +1,10 @@
 /**
  * app/api/wishlist/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/wishlist?userId=…` - public wanted-article list for the profile
- * Wishlist tab. Card data only; the viewer needs no session.
+ * `GET /api/wishlist?userId=…&limit=60&offset=0&q=…` - public wanted-article
+ * list for the profile Wishlist tab and the Collection Wishlist tab, one page
+ * at a time with the matching `total`. Card data only; the viewer needs no
+ * session.
  */
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -27,7 +29,14 @@ export async function GET(request: Request) {
         { error: 'This profile is visible to friends only, or is unavailable.' },
         { status: 403 },
       );
-    const result = await listWishlist(userId);
+    const limit = Number.parseInt(searchParams.get('limit') ?? '', 10);
+    const offset = Number.parseInt(searchParams.get('offset') ?? '', 10);
+    const q = searchParams.get('q') ?? '';
+    const result = await listWishlist(userId, {
+      ...(Number.isFinite(limit) ? { limit } : {}),
+      ...(Number.isFinite(offset) ? { offset } : {}),
+      ...(q.trim() ? { q } : {}),
+    });
     if (!result.user) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
     }

@@ -101,20 +101,44 @@ function toView(row: {
   };
 }
 
-/** Wanted articles for a profile, newest first. Null user when unknown. */
+export const WISHLIST_PAGE_SIZE = 60;
+export const WISHLIST_MAX_PAGE_SIZE = 200;
+
+/**
+ * Wanted articles for a profile, newest first, one page at a time. A set can
+ * add hundreds of rows in one click, so the list is never read whole. Null
+ * user when unknown.
+ */
 export async function listWishlist(
   userId: string,
-): Promise<{ user: { id: string; username: string } | null; cards: WishlistCardView[] }> {
+  options: { limit?: number; offset?: number; q?: string } = {},
+): Promise<{
+  user: { id: string; username: string } | null;
+  cards: WishlistCardView[];
+  total: number;
+}> {
+  const limit = Math.min(Math.max(options.limit ?? WISHLIST_PAGE_SIZE, 1), WISHLIST_MAX_PAGE_SIZE);
+  const offset = Math.max(options.offset ?? 0, 0);
+  const q = options.q?.trim().slice(0, 100) ?? '';
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, username: true },
   });
-  if (!user) return { user: null, cards: [] };
-  const rows = await prisma.profileWishlist.findMany({
-    where: { userId },
-    include: { card: true },
-    orderBy: { createdAt: 'desc' },
-  });
+  if (!user) return { user: null, cards: [], total: 0 };
+  const where = {
+    userId,
+    ...(q ? { wikiTitle: { contains: q.replace(/_/g, ' '), mode: 'insensitive' as const } } : {}),
+  };
+  const [rows, total] = await Promise.all([
+    prisma.profileWishlist.findMany({
+      where,
+      include: { card: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      skip: offset,
+    }),
+    prisma.profileWishlist.count({ where }),
+  ]);
   // Article-only wishlist rows can resolve to a full card later without a
   // second write path. Match against the canonical Wikipedia title on read.
   const unresolvedTitles = rows.filter((row) => !row.card).map((row) => row.wikiTitle);
@@ -127,6 +151,7 @@ export async function listWishlist(
     cards: rows.map((row) =>
       toView({ ...row, card: row.card ?? byTitle.get(row.wikiTitle) ?? null }),
     ),
+    total,
   };
 }
 
@@ -158,4 +183,36 @@ export async function removeWishlist(
     },
   });
   return { removed: result.count > 0 };
+}
+
+/** Most titles one bulk removal accepts, matching the bulk add. */
+export const WISHLIST_BULK_MAX = 500;
+
+/**
+ * Stop wanting several articles at once, a whole collection set, or every
+ * article. Adding is one click per set, so removing must be too.
+ */
+export async function removeWishlistBulk(
+  userId: string,
+  target: { wikiTitles: string[] } | { category: string } | { all: true },
+): Promise<{ removed: number }> {
+  if ('all' in target) {
+    const result = await prisma.profileWishlist.deleteMany({ where: { userId } });
+    return { removed: result.count };
+  }
+  if ('wikiTitles' in target) {
+    if (target.wikiTitles.length === 0) return { removed: 0 };
+    const result = await prisma.profileWishlist.deleteMany({
+      where: { userId, wikiTitle: { in: target.wikiTitles } },
+    });
+    return { removed: result.count };
+  }
+  const removed = await prisma.$executeRaw`
+    DELETE FROM profile_wishlist w
+    USING collection_set_state state
+    JOIN collection_set_members m
+      ON m.snapshot_id = state.active_snapshot_id AND m.set_title = ${target.category}
+    WHERE state.id = 1 AND w."userId" = ${userId} AND w."wikiTitle" = m.wiki_title
+  `;
+  return { removed };
 }
