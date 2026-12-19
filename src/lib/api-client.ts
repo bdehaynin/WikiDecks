@@ -2661,8 +2661,6 @@ export interface UserSettings {
   allowStrangerMessages?: boolean;
   /** Non-friends can send 1v1 battle challenges. */
   allowStrangerChallenges?: boolean;
-  /** Non-friends can send new trade offers. */
-  allowStrangerTrades?: boolean;
   /** Notification email switches (see `lib/email-preferences.ts`). */
   emailOutbid?: boolean;
   emailSold?: boolean;
@@ -2682,7 +2680,6 @@ export function setUserSettings(input: {
   soundEnabled?: boolean;
   allowStrangerMessages?: boolean;
   allowStrangerChallenges?: boolean;
-  allowStrangerTrades?: boolean;
   emailOutbid?: boolean;
   emailSold?: boolean;
   emailStreak?: boolean;

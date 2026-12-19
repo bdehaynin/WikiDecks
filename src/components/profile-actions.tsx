@@ -6,7 +6,7 @@
  * What a player can do from someone else's profile: challenge them to a
  * battle and message them (friends always; anyone else unless that player
  * limited it to friends in Settings), add them as a friend, and propose a
- * trade (open to anyone).
+ * trade (friends only).
  */
 
 import { useState } from 'react';
@@ -138,16 +138,18 @@ export function ProfileActions({
           {relationship === 'pending_incoming' ? 'Accept friend request' : 'Add friend'}
         </button>
       )}
-      <button
-        type="button"
-        onClick={() => setTrading(true)}
-        className="btn-ghost !px-3 !py-1.5 text-sm"
-      >
-        <Send className="h-4 w-4" aria-hidden />
-        Propose a trade
-      </button>
+      {friends ? (
+        <button
+          type="button"
+          onClick={() => setTrading(true)}
+          className="btn-ghost !px-3 !py-1.5 text-sm"
+        >
+          <Send className="h-4 w-4" aria-hidden />
+          Propose a trade
+        </button>
+      ) : null}
 
-      {trading ? (
+      {trading && friends ? (
         <TradeProposalModal
           receiverId={userId}
           receiverUsername={username}

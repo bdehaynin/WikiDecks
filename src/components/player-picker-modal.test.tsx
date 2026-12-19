@@ -2,8 +2,9 @@
 /**
  * components/player-picker-modal.test.tsx
  * ---------------------------------------------------------------------------
- * Component tests for the trade picker: friends list on open, live fuzzy
- * search on typing, immediate pick on click (everyone but yourself).
+ * Component tests for the trade picker: trades go to friends only, so it
+ * lists friends, filters them by name, and points a player with no friends
+ * to the Friends page.
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -18,32 +19,32 @@ vi.mock('@/lib/api-client', () => ({
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
   listFriends: vi.fn(),
-  searchPlayers: vi.fn(),
 }));
 
-import { listFriends, searchPlayers } from '@/lib/api-client';
+import { listFriends } from '@/lib/api-client';
 
 const mockedFriends = vi.mocked(listFriends);
-const mockedSearch = vi.mocked(searchPlayers);
 
-const FRIEND = {
-  friendshipId: 'f-1',
-  userId: 'u-pal',
-  username: 'Pal',
-  avatar: null,
-  avatarCard: null,
-  lastSeenAt: null,
-  online: true,
-};
+function friend(id: string, username: string) {
+  return {
+    friendshipId: `f-${id}`,
+    userId: id,
+    username,
+    avatar: null,
+    avatarCard: null,
+    lastSeenAt: null,
+    online: true,
+  };
+}
 
-const MATCH = {
-  id: 'u-weird',
-  username: 'ujujujjspace',
-  avatar: null,
-  avatarCard: null,
-  cards: 12,
-  relationship: 'none' as const,
-};
+function page(friends: ReturnType<typeof friend>[], next: string | null = null) {
+  return {
+    friends,
+    incoming: [],
+    outgoing: [],
+    nextCursors: { friends: next, incoming: null, outgoing: null },
+  };
+}
 
 function renderPicker(onPick = vi.fn()) {
   render(<PlayerPickerModal onClose={() => {}} onPick={onPick} />);
@@ -52,9 +53,7 @@ function renderPicker(onPick = vi.fn()) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  window.localStorage.clear();
-  mockedFriends.mockResolvedValue({ friends: [FRIEND], incoming: [], outgoing: [] } as never);
-  mockedSearch.mockResolvedValue({ players: [] });
+  mockedFriends.mockResolvedValue(page([friend('u-pal', 'Pal')]));
 });
 
 afterEach(() => {
@@ -62,38 +61,43 @@ afterEach(() => {
 });
 
 describe('PlayerPickerModal', () => {
-  it('lists friends by default for one-click picks', async () => {
+  it('lists friends for one-click picks', async () => {
     const onPick = renderPicker();
-    expect(await screen.findByText('Pal')).toBeTruthy();
-    expect(mockedSearch).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('Pal'));
+    fireEvent.click(await screen.findByText('Pal'));
     expect(onPick).toHaveBeenCalledWith({ id: 'u-pal', username: 'Pal' });
   });
 
-  it('finds partial usernames while typing', async () => {
-    mockedSearch.mockResolvedValue({ players: [MATCH] });
-    renderPicker();
-    fireEvent.change(screen.getByLabelText(/search players/i), { target: { value: 'uj' } });
-    expect(await screen.findByText('ujujujjspace')).toBeTruthy();
-    expect(mockedSearch).toHaveBeenCalledWith('uj');
-  });
-
-  it('waits for two characters before searching', async () => {
+  it('offers no search of other players', async () => {
     renderPicker();
     await screen.findByText('Pal');
-    fireEvent.change(screen.getByLabelText(/search players/i), { target: { value: 'u' } });
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(mockedSearch).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText(/search players/i)).toBeNull();
   });
 
-  it('refuses yourself with feedback instead of picking', async () => {
-    mockedSearch.mockResolvedValue({
-      players: [{ ...MATCH, id: 'u-me', username: 'Me', relationship: 'self' as const }],
-    });
-    const onPick = renderPicker();
-    fireEvent.change(screen.getByLabelText(/search players/i), { target: { value: 'me' } });
-    fireEvent.click(await screen.findByText('Me'));
-    expect(onPick).not.toHaveBeenCalled();
-    expect(mockedNotify).toHaveBeenCalledWith('You cannot trade with yourself.');
+  it('loads every page of friends', async () => {
+    mockedFriends
+      .mockResolvedValueOnce(page([friend('u-a', 'Alpha')], 'cursor-1'))
+      .mockResolvedValueOnce(page([friend('u-b', 'Bravo')]));
+    renderPicker();
+    expect(await screen.findByText('Bravo')).toBeTruthy();
+    expect(screen.getByText('Alpha')).toBeTruthy();
+    expect(mockedFriends).toHaveBeenLastCalledWith({ friends: 'cursor-1' });
+  });
+
+  it('filters a long friend list by name', async () => {
+    mockedFriends.mockResolvedValue(
+      page(['Ada', 'Bob', 'Cleo', 'Dan', 'Eve', 'Finn'].map((name) => friend(`u-${name}`, name))),
+    );
+    renderPicker();
+    await screen.findByText('Finn');
+    fireEvent.change(screen.getByLabelText(/search your friends/i), { target: { value: 'cl' } });
+    expect(screen.getByText('Cleo')).toBeTruthy();
+    expect(screen.queryByText('Finn')).toBeNull();
+  });
+
+  it('points a player with no friends to the Friends page', async () => {
+    mockedFriends.mockResolvedValue(page([]));
+    renderPicker();
+    const link = await screen.findByRole('link', { name: /find friends/i });
+    expect(link.getAttribute('href')).toBe('/friends');
   });
 });

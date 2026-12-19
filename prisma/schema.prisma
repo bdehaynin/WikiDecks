@@ -106,8 +106,8 @@ model User {
   /// Privacy: when false, only accepted friends can challenge this player to
   /// a 1v1 battle.
   allowStrangerChallenges Boolean           @default(true)
-  /// Privacy: when false, only accepted friends can send this player new
-  /// trade offers (counter-offers to their own offers still arrive).
+  /// Unused since 2026-12-19: trades go between friends only, for everyone.
+  /// Kept so removing the switch needed no migration.
   allowStrangerTrades     Boolean           @default(true)
   /// Pack-opening sound effects preference, synced across signed-in devices.
   /// Null means the account has not yet adopted an existing device preference.

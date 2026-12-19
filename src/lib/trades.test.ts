@@ -19,7 +19,6 @@ import {
   planSwapMoves,
   sentOfferNotice,
   tradeBalance,
-  tradeExpiresIn,
   validateAccept,
 } from './trades';
 
@@ -296,17 +295,6 @@ describe('sentOfferNotice', () => {
 });
 
 describe('offer screen helpers', () => {
-  const sent = new Date('2026-12-10T00:00:00Z');
-
-  it('counts down to the expiry of a pending offer', () => {
-    expect(tradeExpiresIn(sent, Date.parse('2026-12-11T00:00:00Z'))).toBe('Expires in 6 days');
-    expect(tradeExpiresIn(sent, Date.parse('2026-12-15T23:00:00Z'))).toBe('Expires in 1 day');
-    expect(tradeExpiresIn(sent, Date.parse('2026-12-16T19:00:00Z'))).toBe('Expires in 5 h');
-    expect(tradeExpiresIn(sent, Date.parse('2026-12-16T23:30:00Z'))).toBe(
-      'Expires within the hour',
-    );
-  });
-
   it('calls a one-sided offer a gift, from the viewer side', () => {
     expect(giftDirection({ cards: 0, coins: 0 }, { cards: 1, coins: 0 })).toBe('to-you');
     expect(giftDirection({ cards: 0, coins: 50 }, { cards: 0, coins: 0 })).toBe('from-you');

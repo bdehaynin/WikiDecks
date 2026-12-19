@@ -53,9 +53,7 @@ import {
   giftDirection,
   sentOfferNotice,
   tradeBalance,
-  tradeExpiresIn,
   tradeOutcome,
-  TRADE_OFFER_TTL_DAYS,
   type TradeTone,
 } from '@/lib/trades';
 
@@ -70,13 +68,6 @@ import { usePlayer } from './player-provider';
 import type { RarityTier } from '@/lib/scoring';
 
 type Tab = 'incoming' | 'outgoing' | 'history';
-
-/** The empty Received and Sent tabs explain how a trade works. */
-const HOW_TO_TRADE = [
-  'Pick a player, a friend or anyone open to offers.',
-  'Choose what you give and what you want: cards, coins, or both.',
-  `They have ${TRADE_OFFER_TTL_DAYS} days to accept, decline or counter.`,
-];
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'incoming', label: 'Received' },
@@ -248,33 +239,14 @@ export function TradesView() {
                 : 'No trade history yet'
           }
           description={
-            tab === 'history'
-              ? 'Completed, declined, and cancelled offers appear here.'
-              : tab === 'incoming'
-                ? 'Offers other players send you land here. You can also start one yourself.'
-                : 'Swap cards and WikiCoins with another player in three steps.'
+            tab === 'history' ? 'Completed, declined, and cancelled offers appear here.' : undefined
           }
           action={
             tab !== 'history' ? (
-              <div className="flex flex-col items-center gap-4">
-                <ol className="grid max-w-lg gap-2 text-left text-sm text-ink-body sm:grid-cols-3">
-                  {HOW_TO_TRADE.map((step, index) => (
-                    <li
-                      key={step}
-                      className="flex gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
-                    >
-                      <span className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-300">
-                        {index + 1}
-                      </span>
-                      <span>{step}</span>
-                    </li>
-                  ))}
-                </ol>
-                <button type="button" onClick={() => setShowLookup(true)} className="btn-primary">
-                  <Plus className="h-4 w-4" aria-hidden />
-                  New trade
-                </button>
-              </div>
+              <button type="button" onClick={() => setShowLookup(true)} className="btn-primary">
+                <Plus className="h-4 w-4" aria-hidden />
+                New trade
+              </button>
             ) : undefined
           }
         />
@@ -439,12 +411,6 @@ function TradeCard({
               <time dateTime={trade.createdAt} title={sentAt.toLocaleString()}>
                 Sent {timeAgo(sentAt)}
               </time>
-              {pending ? (
-                <span className="text-amber-700 dark:text-amber-300">
-                  {' · '}
-                  {tradeExpiresIn(sentAt)}
-                </span>
-              ) : null}
             </>
           )}
         </span>

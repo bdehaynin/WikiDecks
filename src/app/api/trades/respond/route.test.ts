@@ -57,12 +57,4 @@ describe('POST /api/trades/respond', () => {
     expect(body.code).toBe('FAVORITE');
     expect(body.error).toMatch(/remove it from your favorites/i);
   });
-
-  it('reports an expired offer', async () => {
-    mockedUserId.mockResolvedValue('u-2');
-    mockedRespond.mockResolvedValue({ kind: 'expired' } as never);
-    const res = await POST(post({ tradeId: 't-1', action: 'ACCEPT' }));
-    expect(res.status).toBe(410);
-    expect(await res.json()).toEqual(expect.objectContaining({ code: 'EXPIRED' }));
-  });
 });

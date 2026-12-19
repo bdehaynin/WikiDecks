@@ -270,7 +270,7 @@ export function ContentPreferences() {
   );
 }
 
-type PrivacyKey = 'allowStrangerMessages' | 'allowStrangerChallenges' | 'allowStrangerTrades';
+type PrivacyKey = 'allowStrangerMessages' | 'allowStrangerChallenges';
 
 const PRIVACY_ROWS: { key: PrivacyKey; label: string; on: string; off: string }[] = [
   {
@@ -285,15 +285,9 @@ const PRIVACY_ROWS: { key: PrivacyKey; label: string; on: string; off: string }[
     on: 'Any player can send you a 1v1 battle challenge.',
     off: 'Only friends can challenge you to a battle.',
   },
-  {
-    key: 'allowStrangerTrades',
-    label: 'Anyone can send me trade offers',
-    on: 'Any player can send you a trade offer.',
-    off: 'Only friends can send you new offers. Counter-offers to your own offers still arrive.',
-  },
 ];
 
-/** Who outside the friends list can message, challenge or trade with this player. */
+/** Who outside the friends list can message or challenge this player (trades are friends-only). */
 export function PrivacySettings() {
   const [values, setValues] = useState<Record<PrivacyKey, boolean> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -307,7 +301,6 @@ export function PrivacySettings() {
         setValues({
           allowStrangerMessages: settings.allowStrangerMessages ?? true,
           allowStrangerChallenges: settings.allowStrangerChallenges ?? true,
-          allowStrangerTrades: settings.allowStrangerTrades ?? true,
         });
       })
       .catch((cause) => {
@@ -329,7 +322,6 @@ export function PrivacySettings() {
       setValues({
         allowStrangerMessages: settings.allowStrangerMessages ?? next.allowStrangerMessages,
         allowStrangerChallenges: settings.allowStrangerChallenges ?? next.allowStrangerChallenges,
-        allowStrangerTrades: settings.allowStrangerTrades ?? next.allowStrangerTrades,
       });
     } catch (cause) {
       setValues(previous);

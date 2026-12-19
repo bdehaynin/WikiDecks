@@ -45,16 +45,12 @@ export const COUNTER_NOTE = 'Countered with a new offer.';
 /** Receiver note stamped on offers cancelled because a pinned copy moved. */
 export const CARD_MOVED_NOTE = 'A card in this offer changed hands.';
 
-/** Receiver note stamped on offers nobody answered in time. */
+/**
+ * Receiver note on offers closed by the old 7-day answer window. Offers no
+ * longer expire (owner's rule, 2026-12-19); the note stays so history
+ * still labels the ones that did.
+ */
 export const EXPIRED_NOTE = 'Expired without an answer.';
-
-/** A pending offer lapses after this many days without an answer. */
-export const TRADE_OFFER_TTL_DAYS = 7;
-
-/** The moment before which a pending offer counts as expired. */
-export function tradeExpiryCutoff(now: Date): Date {
-  return new Date(now.getTime() - TRADE_OFFER_TTL_DAYS * 24 * 60 * 60 * 1000);
-}
 
 export const TRADE_NOTE_MAX_LENGTH = 280;
 
@@ -293,7 +289,7 @@ export function tradeOutcome(
     return {
       label: 'Expired',
       tone: 'muted',
-      reason: `No answer within ${TRADE_OFFER_TTL_DAYS} days.`,
+      reason: 'No answer within 7 days.',
     };
   }
   return { label: 'Cancelled', tone: 'muted', reason: null };
@@ -326,16 +322,6 @@ export const TRADE_NOTE_PRESETS: readonly string[] = [
   'Fair swap?',
   'Thanks for the last trade!',
 ];
-
-/** "Expires in 3 days" for a pending offer, from when it was sent. */
-export function tradeExpiresIn(createdAt: string | Date, now = Date.now()): string {
-  const expiresAt = new Date(createdAt).getTime() + TRADE_OFFER_TTL_DAYS * 24 * 60 * 60 * 1000;
-  const hours = Math.max(0, Math.floor((expiresAt - now) / (60 * 60 * 1000)));
-  if (hours < 1) return 'Expires within the hour';
-  if (hours < 24) return `Expires in ${hours} h`;
-  const days = Math.floor(hours / 24);
-  return `Expires in ${days} day${days === 1 ? '' : 's'}`;
-}
 
 /**
  * An offer with nothing on one side is a gift. From the viewer's side:
