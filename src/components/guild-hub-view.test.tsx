@@ -15,6 +15,7 @@ import {
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { id: 'self' } } }) }));
 vi.mock('@/lib/api-client', () => ({
   getGuildHome: vi.fn(),
+  getGuild: vi.fn(async (id: string) => ({ guild: { id, name: 'Linked Guild' } })),
   manageGuild: vi.fn(async () => ({ ok: true })),
   giftWishlistCard: vi.fn(async () => ({})),
   joinGuild: vi.fn(async () => ({})),
@@ -314,9 +315,12 @@ describe('guild dashboard flows', () => {
   });
 
   it('accepts an invitation link and clears it from the URL', async () => {
-    window.history.replaceState(null, '', '/guilds?invite=linked&name=Linked%20Guild');
+    window.history.replaceState(null, '', '/guilds?invite=linked&name=Official%20Staff');
     const changed = vi.fn();
     render(<GuildInvitations onChanged={changed} />);
+    // The guild's real name, not the one written into the link.
+    expect(await screen.findByText('Linked Guild')).toBeTruthy();
+    expect(screen.queryByText('Official Staff')).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     await waitFor(() => expect(joinGuild).toHaveBeenCalledWith('linked'));
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());

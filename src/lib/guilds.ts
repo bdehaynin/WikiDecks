@@ -97,11 +97,35 @@ export type GuildInputError =
   | { ok: false; reason: 'NAME_REQUIRED' }
   | { ok: false; reason: 'NAME_TOO_SHORT' }
   | { ok: false; reason: 'NAME_TOO_LONG' }
+  | { ok: false; reason: 'NAME_RESERVED' }
   | { ok: false; reason: 'DESCRIPTION_TOO_LONG' }
   | { ok: false; reason: 'BAD_ICON_URL' }
   | { ok: false; reason: 'BAD_TAG' }
   | { ok: false; reason: 'BAD_ACCESS' }
   | { ok: false; reason: 'BAD_EMBLEM' };
+
+/** Words a player guild may not use, so no guild can pass for one run by the game. */
+const RESERVED_GUILD_NAME_PARTS = ['wikidecks', 'runbythegame', 'newcomerslodge'];
+const RESERVED_GUILD_NAMES = [
+  'admin',
+  'administrator',
+  'moderator',
+  'moderators',
+  'staff',
+  'support',
+];
+
+export const GUILD_NAME_RESERVED_MESSAGE =
+  'That name could pass for a guild run by the game. Please choose another.';
+
+/** True when a guild name could pass for the game's own (letters and digits compared). */
+export function guildNameReserved(name: string): boolean {
+  const normalized = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return (
+    RESERVED_GUILD_NAME_PARTS.some((part) => normalized.includes(part)) ||
+    RESERVED_GUILD_NAMES.includes(normalized)
+  );
+}
 
 /**
  * Parse and normalise a create-guild body.
@@ -124,6 +148,7 @@ export function parseGuildInput(body: {
   if (!name) return { ok: false, reason: 'NAME_REQUIRED' };
   if (name.length < GUILD_NAME_MIN_LENGTH) return { ok: false, reason: 'NAME_TOO_SHORT' };
   if (name.length > GUILD_NAME_MAX_LENGTH) return { ok: false, reason: 'NAME_TOO_LONG' };
+  if (guildNameReserved(name)) return { ok: false, reason: 'NAME_RESERVED' };
 
   let description: string | null = null;
   if (body.description !== undefined && body.description !== null) {
