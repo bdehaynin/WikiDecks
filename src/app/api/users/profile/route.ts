@@ -54,11 +54,24 @@ export async function GET(request: Request) {
 
   try {
     const viewerId = await getCurrentUserId();
-    if (!(await canViewProfile(userId, viewerId)))
+    if (!(await canViewProfile(userId, viewerId))) {
+      // A private profile still shows who it is, so a visitor can send a
+      // friend request; nothing else about the player leaves the server.
+      const owner = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, username: true },
+      });
+      if (!owner) return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
       return NextResponse.json(
-        { error: 'This profile is visible to friends only, or is unavailable.' },
+        {
+          error: 'This profile is visible to friends only.',
+          code: 'PROFILE_PRIVATE',
+          player: owner,
+          relationship: await viewerRelationship(viewerId, userId),
+        },
         { status: 403 },
       );
+    }
     const { profile } = await getPlayerProfile(userId);
     if (!profile) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
