@@ -12,11 +12,11 @@ export default function PackOpener3DDevPage() {
   return (
     <main className="flex min-h-screen flex-col items-center gap-6 bg-slate-950 px-4 py-12">
       <div className="max-w-md text-center">
-        <h1 className="text-xl font-bold text-ink">3D Pack Opener — Playground</h1>
+        <h1 className="text-xl font-bold text-ink">3D Pack Opener: Playground</h1>
         <p className="mt-2 text-sm text-slate-400">
           Drag anywhere to rotate. Swipe along the top edge to tear it open. Placeholder art lives
           at <code className="text-slate-300">public/img/pack-demo-front.svg</code> and{' '}
-          <code className="text-slate-300">pack-demo-back.svg</code> — swap those (or pass different
+          <code className="text-slate-300">pack-demo-back.svg</code>: swap those (or pass different
           URLs) to re-skin.
         </p>
       </div>

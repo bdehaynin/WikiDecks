@@ -117,6 +117,8 @@ Do not change these without the owner's say-so.
 
 - **English only:** every page, button, email and legal page is in English.
   The owner may write to you in French; the site stays English.
+- **No em dash:** player-facing text never uses the em dash (U+2014). Use a
+  plain hyphen, a colon or a new sentence instead (owner's rule).
 - **Economy:** prices, rewards, drop rates and battle balance are the owner's
   decision. Propose a change, do not build it unasked.
 - **Sensitive blur:** only cards flagged as adult or very graphic violence
