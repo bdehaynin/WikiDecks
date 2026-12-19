@@ -219,4 +219,37 @@ describe('TradesView incoming offers', () => {
     expect(screen.getByRole('dialog', { name: 'Card details: Ada Lovelace' })).toBeTruthy();
     expect(screen.getByText('A real Wikipedia article.')).toBeTruthy();
   });
+
+  it('blurs flagged artwork in the card preview until the player reveals it', async () => {
+    const trade = incoming();
+    trade.offeredCards[0] = {
+      ...trade.offeredCards[0]!,
+      card: {
+        ...trade.offeredCards[0]!.card,
+        imageUrl: 'https://upload.wikimedia.org/flagged.jpg',
+        isSensitive: true,
+      },
+    };
+    mockedList.mockResolvedValue({ incoming: [trade], outgoing: [], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
+    expect(screen.getByTestId('trade-preview-artwork').className).toContain('blur-md');
+    fireEvent.click(screen.getByRole('button', { name: /click to reveal/i }));
+    expect(screen.getByTestId('trade-preview-artwork').className).not.toContain('blur-md');
+  });
+
+  it('keeps ordinary artwork sharp in the card preview', async () => {
+    const trade = incoming();
+    trade.offeredCards[0] = {
+      ...trade.offeredCards[0]!,
+      card: { ...trade.offeredCards[0]!.card, imageUrl: 'https://upload.wikimedia.org/ok.jpg' },
+    };
+    mockedList.mockResolvedValue({ incoming: [trade], outgoing: [], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
+    expect(screen.getByTestId('trade-preview-artwork').className).not.toContain('blur-md');
+    expect(screen.queryByRole('button', { name: /click to reveal/i })).toBeNull();
+  });
 });
