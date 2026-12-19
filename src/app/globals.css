@@ -135,6 +135,11 @@
 
   html {
     -webkit-text-size-adjust: 100%;
+    /* Nothing may make the page wider than the screen: on Android a few
+       pixels of sideways overflow widen and lengthen the layout viewport,
+       and the fixed bottom bar then sits below the visible area. `clip`
+       (not `hidden`) keeps sticky headers working. */
+    overflow-x: clip;
   }
 
   /* The page canvas: a soft diagonal wash plus a top-left glow, per theme. */
