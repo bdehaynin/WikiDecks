@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import Image from 'next/image';
@@ -599,7 +600,9 @@ function TradeCardPreview({
     matchesBlockedWords(blockedWords, slot.card.displayTitle, slot.card.snippet, slot.card.extract);
   const canBlur = blurArtwork && sensitive;
   const blurred = canBlur && !revealed;
-  return (
+  // Rendered on <body>: the trade's `.panel` has a backdrop filter, which
+  // would pin a `fixed` overlay to that one trade box instead of the screen.
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
       onClick={onClose}
@@ -664,7 +667,8 @@ function TradeCardPreview({
           {slot.card.extract || slot.card.snippet || slot.card.wikiTitle}
         </p>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

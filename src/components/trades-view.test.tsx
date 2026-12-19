@@ -216,8 +216,11 @@ describe('TradesView incoming offers', () => {
     render(<TradesView />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
-    expect(screen.getByRole('dialog', { name: 'Card details: Ada Lovelace' })).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: 'Card details: Ada Lovelace' });
     expect(screen.getByText('A real Wikipedia article.')).toBeTruthy();
+    // The overlay sits on <body>, outside the trade box, so it covers the whole screen.
+    expect(dialog.parentElement?.parentElement).toBe(document.body);
+    expect(dialog.closest('article')).toBeNull();
   });
 
   it('blurs flagged artwork in the card preview until the player reveals it', async () => {
