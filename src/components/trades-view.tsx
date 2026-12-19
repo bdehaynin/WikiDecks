@@ -20,6 +20,7 @@ import {
   ArrowLeftRight,
   Check,
   Eye,
+  EyeOff,
   Inbox,
   Loader2,
   LogIn,
@@ -38,6 +39,8 @@ import {
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { matchesBlockedWords } from '@/lib/content-preferences';
+import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 
 import { RarityBadge } from './rarity-badge';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
@@ -518,6 +521,17 @@ function TradeCardPreview({
   slot: TradeView['offeredCards'][number];
   onClose: () => void;
 }) {
+  // Same rule as the card face (`wiki-card.tsx`): flagged or blocked-word
+  // artwork stays blurred until the player peeks, unless they turned the
+  // blur off in Settings.
+  const [blurArtwork] = useArtworkBlur();
+  const [blockedWords] = useBlockedWords();
+  const [revealed, setRevealed] = useState(false);
+  const sensitive =
+    slot.card.isSensitive === true ||
+    matchesBlockedWords(blockedWords, slot.card.displayTitle, slot.card.snippet, slot.card.extract);
+  const canBlur = blurArtwork && sensitive;
+  const blurred = canBlur && !revealed;
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
@@ -543,14 +557,35 @@ function TradeCardPreview({
           </button>
         </div>
         {slot.card.imageUrl ? (
-          <Image
-            src={slot.card.imageUrl}
-            alt=""
-            width={600}
-            height={420}
-            unoptimized
-            className="mb-3 max-h-56 w-full rounded-lg bg-surface-sunken object-contain"
-          />
+          <div className="relative mb-3 overflow-hidden rounded-lg">
+            <Image
+              src={slot.card.imageUrl}
+              alt=""
+              width={600}
+              height={420}
+              unoptimized
+              data-testid="trade-preview-artwork"
+              className={cn(
+                'max-h-56 w-full bg-surface-sunken object-contain',
+                blurred && 'scale-110 blur-md',
+              )}
+            />
+            {canBlur ? (
+              <button
+                type="button"
+                onClick={() => setRevealed((value) => !value)}
+                aria-pressed={revealed}
+                className="absolute bottom-2 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white ring-1 ring-white/30 transition-colors hover:bg-black/85"
+              >
+                {revealed ? (
+                  <EyeOff className="h-3 w-3" aria-hidden />
+                ) : (
+                  <Eye className="h-3 w-3" aria-hidden />
+                )}
+                {revealed ? 'Blur' : 'Click to reveal'}
+              </button>
+            ) : null}
+          </div>
         ) : null}
         <div className="flex items-center justify-between gap-3">
           <RarityBadge rarity={slot.card.rarity as RarityTier} />
