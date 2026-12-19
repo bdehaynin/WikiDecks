@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  formatProgressPercent,
   formatBidTime,
   formatCount,
   formatCountdownShort,
@@ -56,5 +57,14 @@ describe('formatCount', () => {
     expect(formatCount(0, 'card')).toBe('0 cards');
     expect(formatCount(1200, 'unique card')).toBe('1,200 unique cards');
     expect(formatCount(2, 'copy', 'copies')).toBe('2 copies');
+  });
+});
+
+describe('formatProgressPercent', () => {
+  it('never shows a started set at 0%', () => {
+    expect(formatProgressPercent(1, 0)).toBe('<1%');
+    expect(formatProgressPercent(0, 0)).toBe('0%');
+    expect(formatProgressPercent(13, 50)).toBe('50%');
+    expect(formatProgressPercent(26, 100)).toBe('100%');
   });
 });

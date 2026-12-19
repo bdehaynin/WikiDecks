@@ -28,6 +28,14 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat('en-US').format(value);
 }
 
+/**
+ * Set progress as shown to players: a started set never reads `0%`.
+ * `(1, 0)` -> `<1%`, `(0, 0)` -> `0%`, `(13, 50)` -> `50%`.
+ */
+export function formatProgressPercent(owned: number, percent: number): string {
+  return owned > 0 && percent < 1 ? '<1%' : `${percent}%`;
+}
+
 /** `1` -> `wikicoin`, anything else -> `wikicoins`. */
 export function wikicoinLabel(value: number): 'WikiCoin' | 'WikiCoins' {
   return value === 1 ? 'WikiCoin' : 'WikiCoins';
