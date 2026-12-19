@@ -391,4 +391,10 @@ export function guildWeek(now = Date.now()) {
   };
 }
 export const WEEKLY_GUILD_REWARDS = [100, 50, 25] as const;
+
+/**
+ * Players (not run by the game) a guild needs when the week settles to take
+ * a weekly reward, so a guild made alone cannot collect one every week.
+ */
+export const WEEKLY_REWARD_MIN_PLAYERS = 3;
 export const GUILD_WIN_POINTS = 500;

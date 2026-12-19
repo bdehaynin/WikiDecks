@@ -56,6 +56,7 @@ describe('weekly guild competition', () => {
         : ['first', 'second', 'third', 'fourth'].map((guildId, i) => ({
             guildId,
             score: 1000 - i,
+            playerCount: 3,
           })),
     );
     const result = await settleGuildWeek(Date.parse('2026-10-19T00:10:00Z'));
@@ -82,7 +83,7 @@ describe('weekly guild competition', () => {
     tx.$queryRaw.mockImplementation(async (query: { strings: string[] }) =>
       query.strings.join('').includes('HAVING')
         ? [{ userId: 'left-after-scoring' }]
-        : [{ guildId: 'first', score: 500 }],
+        : [{ guildId: 'first', score: 500, playerCount: 4 }],
     );
     await settleGuildWeek(Date.parse('2026-10-19T00:10:00Z'));
     // Scorers come from the week's guild activity, not from today's member list.
@@ -103,6 +104,20 @@ describe('weekly guild competition', () => {
       where: { id: { in: ['left-after-scoring'] } },
       data: { coins: { increment: 100 } },
     });
+  });
+
+  it('skips guilds with fewer than 3 players and gives their place to the next guild', async () => {
+    tx.$queryRaw.mockImplementation(async (query: { strings: string[] }) =>
+      query.strings.join('').includes('HAVING')
+        ? [{ userId: 'one' }]
+        : [
+            { guildId: 'solo', score: 900, playerCount: 1 },
+            { guildId: 'team', score: 500, playerCount: 3 },
+          ],
+    );
+    const result = await settleGuildWeek(Date.parse('2026-10-19T00:10:00Z'));
+    expect(result.payouts).toEqual([{ guildId: 'team', place: 1, coins: 100, members: 1 }]);
+    expect(tx.user.updateMany).toHaveBeenCalledOnce();
   });
 
   it('does not pay twice and rechecks the ledger after a serialization conflict', async () => {

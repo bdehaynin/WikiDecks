@@ -23,6 +23,7 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { isRunByGame } from '@/lib/house';
 import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
@@ -546,9 +547,9 @@ export function GuildHubDashboard({
               win against a player run by the game), 1 point for each WikiCoin earned from auction
               sales, and points for each gifted card: Common 100 · Uncommon 200 · Rare 300 · Super
               Rare 500 · Ultra Rare 1,000 · Legendary 2,000. Collection power does not count. In the
-              top three guilds, every player who scored at least 1 point for the guild that week
-              receives 100, 50, or 25 WikiCoins, respectively, even if they have left the guild
-              since.
+              top three guilds with at least 3 players, every player who scored at least 1 point for
+              the guild that week receives 100, 50, or 25 WikiCoins, respectively, even if they have
+              left the guild since.
             </p>
           </details>
           <ol className="space-y-3">
@@ -559,6 +560,11 @@ export function GuildHubDashboard({
               >
                 <span>
                   {index + 1}. {e.name}
+                  {e.playerCount < WEEKLY_REWARD_MIN_PLAYERS ? (
+                    <span className="block text-xs text-ink-muted">
+                      Needs {WEEKLY_REWARD_MIN_PLAYERS} players for the weekly reward
+                    </span>
+                  ) : null}
                 </span>
                 <strong>{formatNumber(e.score)} pts</strong>
               </li>
