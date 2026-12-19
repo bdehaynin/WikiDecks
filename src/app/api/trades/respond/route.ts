@@ -65,6 +65,16 @@ export async function POST(request: Request) {
           code: 'COPY_IN_BATTLE',
           userCardId: result.userCardId,
         });
+      case 'favorite':
+        return fail(
+          result.side === 'RECEIVER'
+            ? 'One of your cards in this offer is a favorite. Remove it from your favorites to accept.'
+            : 'The other player marked one of their cards in this offer as a favorite, so it cannot be traded.',
+          409,
+          { code: 'FAVORITE', userCardId: result.userCardId },
+        );
+      case 'expired':
+        return fail('This offer expired without an answer.', 410, { code: 'EXPIRED' });
       case 'insufficient_funds':
         return fail('One side can no longer cover the WikiCoin stake.', 409, {
           code: 'INSUFFICIENT_FUNDS',

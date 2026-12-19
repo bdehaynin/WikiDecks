@@ -10,7 +10,8 @@
  * (`userCardId`) because trade proposals pin exact copies.
  *
  * Query parameters: `q` (title/wiki/snippet/collection search), `tag`
- * (exact player tag), `category` (exact collection/VTE set), `sort`
+ * (exact player tag), `category` (exact collection/VTE set), `rarity`
+ * (exact tier, e.g. `RARE`), `sort`
  * (`rarity`, `name`, `date-added`), `limit` (page size, default 200),
  * `offset` (paging cursor - reset
  * it whenever the filters change).
@@ -21,6 +22,7 @@ import { canViewProfile } from '@/lib/server/profile-access';
 import { NextResponse } from 'next/server';
 
 import { getPublicInventory } from '@/lib/server/trades';
+import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,6 +39,10 @@ export async function GET(request: Request) {
   const q = searchParams.get('q')?.trim() ?? '';
   const tag = searchParams.get('tag')?.trim() ?? '';
   const category = searchParams.get('category')?.trim() ?? '';
+  const requestedRarity = searchParams.get('rarity')?.trim() ?? '';
+  const rarity = (RARITY_TIERS as readonly string[]).includes(requestedRarity)
+    ? (requestedRarity as RarityTier)
+    : null;
   const requestedSort = searchParams.get('sort');
   const sort =
     requestedSort === 'rarity' || requestedSort === 'name' ? requestedSort : 'date-added';
@@ -53,6 +59,7 @@ export async function GET(request: Request) {
       ...(q ? { q } : {}),
       ...(tag ? { tag } : {}),
       ...(category ? { category } : {}),
+      ...(rarity ? { rarity } : {}),
       sort,
       ...(Number.isFinite(limitParam) ? { limit: limitParam } : {}),
       ...(Number.isFinite(offsetParam) ? { offset: offsetParam } : {}),

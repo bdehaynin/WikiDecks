@@ -87,12 +87,14 @@ describe('GET /api/notifications', () => {
     mockedFriendships.mockResolvedValue([
       { id: 'f-1', createdAt: new Date('2026-10-08T13:00:00Z'), requester: { username: 'Pal' } },
     ] as never);
-    mockedTrades.mockResolvedValue([
+    mockedTrades.mockResolvedValueOnce([
       {
         id: 't-1',
         createdAt: new Date('2026-10-08T11:00:00Z'),
+        senderCoins: 0,
+        receiverCoins: 0,
         sender: { username: 'Trader' },
-        _count: { offeredCards: 2 },
+        offeredCards: [{ side: 'SENDER' }, { side: 'RECEIVER' }],
       },
     ] as never);
     mockedChallenges.mockResolvedValue([
@@ -124,6 +126,80 @@ describe('GET /api/notifications', () => {
     ]);
     expect(body.notifications.find((item) => item.id === 'outbid:a-out')?.href).toBe('/auctions');
     expect(body.notifications.find((item) => item.id === 'duel:d-1')?.href).toBe('/duels');
+  });
+
+  it('spells out what each side of an incoming offer holds', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    mockedTrades.mockResolvedValueOnce([
+      {
+        id: 't-2',
+        createdAt: new Date('2026-10-08T11:00:00Z'),
+        senderCoins: 50,
+        receiverCoins: 0,
+        sender: { username: 'Trader' },
+        offeredCards: [{ side: 'SENDER' }, { side: 'SENDER' }, { side: 'RECEIVER' }],
+      },
+    ] as never);
+    const res = await GET();
+    const body = (await res.json()) as { notifications: Array<{ id: string; detail: string }> };
+    expect(body.notifications[0]?.detail).toBe(
+      'They give 2 cards and 50 WikiCoins for 1 card of yours.',
+    );
+  });
+
+  it('tells me when my own offers get an answer, skipping counters and instant bot answers', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    const sent = new Date('2026-10-08T09:00:00Z');
+    const later = new Date('2026-10-08T12:00:00Z');
+    mockedTrades.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        id: 'a-1',
+        status: 'ACCEPTED',
+        receiverNote: null,
+        createdAt: sent,
+        resolvedAt: later,
+        updatedAt: later,
+        receiver: { username: 'Pal' },
+      },
+      {
+        id: 'a-2',
+        status: 'CANCELLED',
+        receiverNote: 'Expired without an answer.',
+        createdAt: sent,
+        resolvedAt: new Date('2026-10-08T11:00:00Z'),
+        updatedAt: later,
+        receiver: { username: 'Quiet' },
+      },
+      {
+        id: 'a-3',
+        status: 'CANCELLED',
+        receiverNote: null,
+        createdAt: sent,
+        resolvedAt: later,
+        updatedAt: later,
+        receiver: { username: 'Withdrawn' },
+      },
+      {
+        id: 'a-4',
+        status: 'REJECTED',
+        receiverNote: null,
+        createdAt: sent,
+        resolvedAt: new Date(sent.getTime() + 1000),
+        updatedAt: sent,
+        receiver: { username: 'Bot' },
+      },
+    ] as never);
+    const res = await GET();
+    const body = (await res.json()) as {
+      notifications: Array<{ id: string; kind: string; title: string }>;
+    };
+    expect(body.notifications.map((item) => [item.id, item.title])).toEqual([
+      ['trade_answer:a-1', 'Pal accepted your trade'],
+      ['trade_answer:a-2', 'Your trade offer to Quiet expired'],
+    ]);
+    expect(mockedTrades.mock.calls[1]?.[0]).toMatchObject({
+      where: { senderId: 'u-me', status: { not: 'PENDING' } },
+    });
   });
 
   it('flags wanted cards on the block, skipping my own listings', async () => {

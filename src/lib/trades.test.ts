@@ -12,7 +12,13 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { conflictingTradeIds, parseTradeProposal, planSwapMoves, validateAccept } from './trades';
+import {
+  conflictingTradeIds,
+  parseTradeProposal,
+  planSwapMoves,
+  sentOfferNotice,
+  validateAccept,
+} from './trades';
 
 const SENDER = 'sender-id';
 const RECEIVER = 'receiver-id';
@@ -262,5 +268,26 @@ describe('conflictingTradeIds', () => {
 
   it('returns nothing when nothing overlaps', () => {
     expect(conflictingTradeIds([], [{ tradeId: 'rival-1', userCardIds: ['copy-a'] }])).toEqual([]);
+  });
+});
+
+describe('sentOfferNotice', () => {
+  it('says the offer was sent while it waits for an answer', () => {
+    expect(sentOfferNotice('PENDING', 'Pal')).toEqual({
+      message: 'Trade offer sent to Pal.',
+      kind: 'success',
+    });
+    expect(sentOfferNotice('PENDING', 'Pal', true).message).toBe('Counter-offer sent to Pal.');
+  });
+
+  it('reports an instant answer instead of "sent"', () => {
+    expect(sentOfferNotice('ACCEPTED', 'Marginalia')).toEqual({
+      message: 'Marginalia accepted your offer. The swap is done.',
+      kind: 'success',
+    });
+    expect(sentOfferNotice('REJECTED', 'Marginalia')).toEqual({
+      message: 'Marginalia declined your offer.',
+      kind: 'info',
+    });
   });
 });

@@ -63,7 +63,10 @@ export async function POST(request: Request) {
       case 'receiver_not_found':
         return fail('Player not found.', 404);
       case 'not_accepting':
-        return fail(`${result.username} isn't accepting trade offers right now.`, 403);
+        return fail(
+          `${result.username} only takes trade offers from friends. Send them a friend request first.`,
+          403,
+        );
       case 'self_trade':
         return fail('You cannot trade with yourself.', 400);
       case 'not_owned':

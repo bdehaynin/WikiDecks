@@ -28,6 +28,8 @@ export interface CardPickEntry {
   /** `#n` tag when the same card appears more than once in its list. */
   copyTag: string | null;
   face: DisplayCard;
+  /** Short reason the copy can't be picked (e.g. "Favorite"); null when free. */
+  lockLabel?: string | null;
 }
 
 export function CardPickGrid({
@@ -63,16 +65,24 @@ export function CardPickGrid({
     >
       {entries.map((entry) => {
         const active = selected.has(entry.userCardId);
+        const lockLabel = entry.lockLabel ?? null;
+        // A locked copy can still be un-picked (e.g. a counter-offer prefill).
+        const blocked = lockLabel !== null && !active;
         return (
           <li key={entry.userCardId} className="relative min-w-0">
             <button
               type="button"
               onClick={() => onToggle(entry.userCardId)}
+              disabled={blocked}
               aria-pressed={active}
-              aria-label={`${entry.displayTitle}${entry.copyTag ? ` ${entry.copyTag}` : ''}`}
+              aria-label={`${entry.displayTitle}${entry.copyTag ? ` ${entry.copyTag}` : ''}${
+                lockLabel ? ` (${lockLabel}, can't be traded)` : ''
+              }`}
+              title={lockLabel ? `${lockLabel}: can't be traded` : undefined}
               className={cn(
                 'block w-full rounded-2xl ring-2 ring-offset-2 ring-offset-surface-sunken transition',
                 active ? 'ring-emerald-400' : 'ring-transparent hover:ring-slate-500',
+                blocked && 'cursor-not-allowed opacity-45 grayscale hover:ring-transparent',
               )}
             >
               <WikiCard
@@ -83,6 +93,14 @@ export function CardPickGrid({
                 action={null}
               />
             </button>
+            {lockLabel ? (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow"
+              >
+                {lockLabel}
+              </span>
+            ) : null}
             {active ? (
               <span
                 aria-hidden

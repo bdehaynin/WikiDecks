@@ -18,7 +18,7 @@ import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import type { Prisma } from '@/generated/prisma/client';
-import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
+import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import {
   planSwapMoves,
   TRADE_ACCEPTED,
@@ -26,7 +26,10 @@ import {
   TRADE_PENDING,
   TRADE_REJECTED,
   validateAccept,
+  CARD_MOVED_NOTE,
   COUNTER_NOTE,
+  EXPIRED_NOTE,
+  tradeExpiryCutoff,
   type TradeProposalInput,
   type TradeSide,
 } from '@/lib/trades';
@@ -99,21 +102,37 @@ async function tradeTransaction<T>(run: (tx: Prisma.TransactionClient) => Promis
 // Interactive-transaction client: same model delegates as `prisma`, minus
 // the transaction entry points. Lets the counter flow reuse the proposal
 // core inside one transaction instead of duplicating its guards.
-type TradeTx = Pick<typeof prisma, 'user' | 'userCard' | 'auction' | 'trade'>;
+type TradeTx = Pick<typeof prisma, 'user' | 'userCard' | 'auction' | 'trade' | 'friendship'>;
 
 async function createTradeInTx(
   tx: TradeTx,
   senderId: string,
   input: TradeProposalInput,
+  options: { isReply?: boolean } = {},
 ): Promise<CreateTradeResult> {
   if (input.receiverId === senderId) return { kind: 'self_trade' } as const;
 
   const receiver = await tx.user.findUnique({
     where: { id: input.receiverId },
-    select: { id: true, username: true, isHouse: true, isBot: true },
+    select: { id: true, username: true, isHouse: true, isBot: true, allowStrangerTrades: true },
   });
   // Game-run accounts do not trade: only players can be trade partners.
   if (!receiver || receiver.isHouse === true) return { kind: 'receiver_not_found' } as const;
+  // Privacy: a player can limit new offers to friends. A counter-offer
+  // answers an offer they sent, so it always goes through.
+  if (receiver.allowStrangerTrades === false && !options.isReply) {
+    const friendship = await tx.friendship.findFirst({
+      where: {
+        status: 'ACCEPTED',
+        OR: [
+          { requesterId: senderId, addresseeId: input.receiverId },
+          { requesterId: input.receiverId, addresseeId: senderId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!friendship) return { kind: 'not_accepting', username: receiver.username } as const;
+  }
   // A player run by the game answers at once (`botRespondToTrade`).
 
   // Coin stakes are quoted now, re-checked at acceptance: a proposal with
@@ -328,6 +347,7 @@ export async function listTrades(userId: string): Promise<{
   outgoing: TradeView[];
   history: TradeView[];
 }> {
+  await expireStaleTrades(userId);
   const [incomingRows, outgoingRows, historyRows] = await Promise.all([
     prisma.trade.findMany({
       where: { receiverId: userId, status: TRADE_PENDING },
@@ -356,6 +376,22 @@ export async function listTrades(userId: string): Promise<{
   };
 }
 
+/**
+ * Close this player's offers that waited longer than the answer window.
+ * Lazy: runs when someone opens their trades, so no extra scheduled job.
+ */
+export async function expireStaleTrades(userId: string, now = new Date()): Promise<number> {
+  const expired = await prisma.trade.updateMany({
+    where: {
+      status: TRADE_PENDING,
+      createdAt: { lt: tradeExpiryCutoff(now) },
+      OR: [{ senderId: userId }, { receiverId: userId }],
+    },
+    data: { status: TRADE_CANCELLED, receiverNote: EXPIRED_NOTE, resolvedAt: now },
+  });
+  return expired.count;
+}
+
 // ---------------------------------------------------------------------------
 // Respond (accept / reject / cancel)
 // ---------------------------------------------------------------------------
@@ -376,6 +412,8 @@ export type RespondResult =
   | { kind: 'stale'; userCardId: string }
   | { kind: 'locked'; userCardId: string }
   | { kind: 'battle_locked'; userCardId: string }
+  | { kind: 'favorite'; userCardId: string; side: TradeSide }
+  | { kind: 'expired' }
   | { kind: 'insufficient_funds'; side: TradeSide };
 
 /**
@@ -433,6 +471,14 @@ export async function respondTrade(
       if (trade.status !== TRADE_PENDING) return { kind: 'not_pending' } as const;
 
       const now = new Date();
+      // An offer past its answer window can no longer be accepted.
+      if (action === 'ACCEPT' && trade.createdAt < tradeExpiryCutoff(now)) {
+        await tx.trade.updateMany({
+          where: { id: tradeId, status: TRADE_PENDING },
+          data: { status: TRADE_CANCELLED, receiverNote: EXPIRED_NOTE, resolvedAt: now },
+        });
+        return { kind: 'expired' } as const;
+      }
 
       if (action === 'REJECT') {
         if (callerId !== trade.receiverId) {
@@ -483,7 +529,7 @@ export async function respondTrade(
         include: {
           offeredCards: {
             include: {
-              userCard: { select: { id: true, userId: true, cardId: true } },
+              userCard: { select: { id: true, userId: true, cardId: true, isFavorite: true } },
             },
           },
         },
@@ -534,6 +580,17 @@ export async function respondTrade(
         }
       }
 
+      // A favourite never moves. Say which side marked it rather than the
+      // generic "changed hands" the guarded move below would report.
+      const favorite = currentTrade.offeredCards.find((slot) => slot.userCard.isFavorite);
+      if (favorite) {
+        return {
+          kind: 'favorite',
+          userCardId: favorite.userCardId,
+          side: favorite.side === 'RECEIVER' ? 'RECEIVER' : 'SENDER',
+        } as const;
+      }
+
       // Each side simply receives more rows: duplicates are plain instances,
       // so no fulfilment check is needed before the swap.
       const moves = planSwapMoves({
@@ -580,7 +637,7 @@ export async function respondTrade(
       if (rivalTradeIds.length > 0) {
         const cancelled = await tx.trade.updateMany({
           where: { id: { in: rivalTradeIds }, status: TRADE_PENDING },
-          data: { status: TRADE_CANCELLED, resolvedAt: now },
+          data: { status: TRADE_CANCELLED, receiverNote: CARD_MOVED_NOTE, resolvedAt: now },
         });
         invalidatedTrades = cancelled.count;
       }
@@ -649,7 +706,7 @@ export async function counterTrade(
         data: { status: TRADE_REJECTED, receiverNote: COUNTER_NOTE, resolvedAt: new Date() },
       });
       if (rejected.count === 0) throw new TradeRace();
-      const created = await createTradeInTx(tx, callerId, input);
+      const created = await createTradeInTx(tx, callerId, input, { isReply: true });
       // Any non-ok result must roll back the REJECTED stamp above too: the
       // original offer should stay pending if the counter never went out.
       if (created.kind !== 'ok') throw new CounterCreateFailed(created);
@@ -675,6 +732,8 @@ export interface PublicInventoryCard extends TradeCardView {
   acquiredAt: string | null;
   /** Player tags on the copy (drives the profile tab filter). */
   tags: string[];
+  /** False for favourites and copies on the auction block (not offerable). */
+  tradable: boolean;
 }
 
 export type PublicInventorySort = 'rarity' | 'name' | 'date-added';
@@ -682,6 +741,8 @@ export type PublicInventorySort = 'rarity' | 'name' | 'date-added';
 export interface PublicInventoryQuery {
   q?: string;
   tag?: string | null;
+  /** Exact rarity tier, so the trade picker filters the whole inventory. */
+  rarity?: RarityTier | null;
   /** Exact collection (VTE set) match on the card's `primaryCategory`. */
   category?: string | null;
   sort?: PublicInventorySort;
@@ -714,10 +775,18 @@ export async function getPublicInventory(
   const offset =
     Number.isInteger(query.offset) && (query.offset as number) > 0 ? (query.offset as number) : 0;
 
+  const rarity = query.rarity ?? null;
   const where = {
     userId,
     ...(tag ? { tags: { has: tag } } : {}),
-    ...(category ? { card: { primaryCategory: category } } : {}),
+    ...(category || rarity
+      ? {
+          card: {
+            ...(category ? { primaryCategory: category } : {}),
+            ...(rarity ? { rarity } : {}),
+          },
+        }
+      : {}),
     ...(search
       ? {
           OR: [
@@ -754,6 +823,8 @@ export async function getPublicInventory(
         id: true,
         acquiredAt: true,
         tags: true,
+        isFavorite: true,
+        inAuction: true,
         card: {
           select: {
             id: true,
@@ -812,6 +883,9 @@ export async function getPublicInventory(
         side: 'SENDER' as TradeSide,
         acquiredAt: row.acquiredAt.toISOString(),
         tags: row.tags,
+        // Favourites and copies on the auction block can't be traded, so the
+        // offer picker greys them out instead of failing after Send.
+        tradable: !row.isFavorite && !row.inAuction,
         card: {
           id: card.id,
           wikiTitle: card.wikiTitle,

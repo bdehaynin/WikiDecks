@@ -3,7 +3,8 @@
  * ---------------------------------------------------------------------------
  * `GET /api/user/settings` - the caller's account-backed preferences.
  * `POST /api/user/settings` - store them (`{ blurArtwork?, soundEnabled?,
- *   allowStrangerMessages?, allowStrangerChallenges?, emailOutbid?,
+ *   allowStrangerMessages?, allowStrangerChallenges?, allowStrangerTrades?,
+ *   emailOutbid?,
  *   emailSold?, emailStreak?, emailFreePack? }`, all booleans).
  *
  * Account preferences follow players across devices, while device-local
@@ -27,6 +28,7 @@ const SETTINGS_SELECT = {
   soundEnabled: true,
   allowStrangerMessages: true,
   allowStrangerChallenges: true,
+  allowStrangerTrades: true,
   emailOutbid: true,
   emailSold: true,
   emailStreak: true,
@@ -39,6 +41,7 @@ const BOOLEAN_KEYS = [
   'soundEnabled',
   'allowStrangerMessages',
   'allowStrangerChallenges',
+  'allowStrangerTrades',
   ...EMAIL_PREFERENCE_LIST,
 ] as const;
 
@@ -65,6 +68,7 @@ export async function GET() {
         soundEnabled: user.soundEnabled,
         allowStrangerMessages: user.allowStrangerMessages,
         allowStrangerChallenges: user.allowStrangerChallenges,
+        allowStrangerTrades: user.allowStrangerTrades,
         emailOutbid: user.emailOutbid,
         emailSold: user.emailSold,
         emailStreak: user.emailStreak,
@@ -121,6 +125,7 @@ export async function POST(request: Request) {
         soundEnabled: user.soundEnabled,
         allowStrangerMessages: user.allowStrangerMessages,
         allowStrangerChallenges: user.allowStrangerChallenges,
+        allowStrangerTrades: user.allowStrangerTrades,
         emailOutbid: user.emailOutbid,
         emailSold: user.emailSold,
         emailStreak: user.emailStreak,

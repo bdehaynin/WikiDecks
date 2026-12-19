@@ -24,6 +24,8 @@
  * only change hands once, so losers must die rather than dangle.
  */
 
+import { formatCount, formatWikicoins } from './format';
+
 export const TRADE_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'] as const;
 
 export type TradeStatus = (typeof TRADE_STATUSES)[number];
@@ -39,6 +41,20 @@ export type TradeSide = (typeof TRADE_SIDES)[number];
 
 /** Receiver note stamped on the answered proposal when it is countered. */
 export const COUNTER_NOTE = 'Countered with a new offer.';
+
+/** Receiver note stamped on offers cancelled because a pinned copy moved. */
+export const CARD_MOVED_NOTE = 'A card in this offer changed hands.';
+
+/** Receiver note stamped on offers nobody answered in time. */
+export const EXPIRED_NOTE = 'Expired without an answer.';
+
+/** A pending offer lapses after this many days without an answer. */
+export const TRADE_OFFER_TTL_DAYS = 7;
+
+/** The moment before which a pending offer counts as expired. */
+export function tradeExpiryCutoff(now: Date): Date {
+  return new Date(now.getTime() - TRADE_OFFER_TTL_DAYS * 24 * 60 * 60 * 1000);
+}
 
 export const TRADE_NOTE_MAX_LENGTH = 280;
 
@@ -224,4 +240,69 @@ export function conflictingTradeIds(
     if (other.userCardIds.some((id) => moved.has(id))) conflicts.add(other.tradeId);
   }
   return [...conflicts];
+}
+
+/**
+ * The toast after sending an offer. A player run by the game answers at
+ * once, so the offer may already be accepted or declined - saying "sent"
+ * then would send the player to an empty Sent tab.
+ */
+export function sentOfferNotice(
+  outcome: 'PENDING' | 'ACCEPTED' | 'REJECTED',
+  username: string,
+  isCounter = false,
+): { message: string; kind: 'success' | 'info' } {
+  if (outcome === 'ACCEPTED') {
+    return { message: `${username} accepted your offer. The swap is done.`, kind: 'success' };
+  }
+  if (outcome === 'REJECTED') {
+    return { message: `${username} declined your offer.`, kind: 'info' };
+  }
+  return {
+    message: isCounter ? `Counter-offer sent to ${username}.` : `Trade offer sent to ${username}.`,
+    kind: 'success',
+  };
+}
+
+export type TradeTone = 'pending' | 'done' | 'declined' | 'muted';
+
+/**
+ * How a trade's state reads to a player: a plain label plus, for an offer
+ * that ended on its own, the reason. Stored statuses stay coarse (a counter
+ * is a REJECTED row with the counter note), so the notes decide the words.
+ */
+export function tradeOutcome(
+  status: string,
+  receiverNote: string | null,
+): { label: string; tone: TradeTone; reason: string | null } {
+  if (status === TRADE_PENDING) return { label: 'Pending', tone: 'pending', reason: null };
+  if (status === TRADE_ACCEPTED) return { label: 'Completed', tone: 'done', reason: null };
+  if (status === TRADE_REJECTED) {
+    return receiverNote === COUNTER_NOTE
+      ? { label: 'Countered', tone: 'pending', reason: 'Answered with a counter-offer.' }
+      : { label: 'Declined', tone: 'declined', reason: null };
+  }
+  if (receiverNote === CARD_MOVED_NOTE) {
+    return {
+      label: 'Cancelled',
+      tone: 'muted',
+      reason: 'Cancelled automatically: a card in this offer changed hands.',
+    };
+  }
+  if (receiverNote === EXPIRED_NOTE) {
+    return {
+      label: 'Expired',
+      tone: 'muted',
+      reason: `No answer within ${TRADE_OFFER_TTL_DAYS} days.`,
+    };
+  }
+  return { label: 'Cancelled', tone: 'muted', reason: null };
+}
+
+/** "2 cards and 50 WikiCoins" - what one side of an offer holds, in words. */
+export function offerContents(cardCount: number, coins: number): string {
+  const parts: string[] = [];
+  if (cardCount > 0) parts.push(formatCount(cardCount, 'card'));
+  if (coins > 0) parts.push(formatWikicoins(coins));
+  return parts.length > 0 ? parts.join(' and ') : 'nothing';
 }

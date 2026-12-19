@@ -197,7 +197,25 @@ describe('TradeProposalModal', () => {
         senderCoins: 120,
       }),
     );
-    expect(onCreated).toHaveBeenCalled();
+    expect(onCreated).toHaveBeenCalledWith('PENDING');
+  });
+
+  it('passes on an instant answer from the partner', async () => {
+    mockedCreate.mockResolvedValue({ trade: { id: 't-2', status: 'ACCEPTED' } });
+    const onCreated = vi.fn();
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={onCreated}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
+    await act(async () => {});
+    expect(onCreated).toHaveBeenCalledWith('ACCEPTED');
   });
 
   it('lets a player gift a card without requesting anything back', async () => {
@@ -219,6 +237,28 @@ describe('TradeProposalModal', () => {
       expect.objectContaining({ senderCardIds: ['copy-a'], receiverCardIds: [] }),
     );
     expect(onCreated).toHaveBeenCalled();
+  });
+
+  it('sends an optional message with the offer', async () => {
+    mockedCreate.mockResolvedValue({ trade: { id: 't-note' } });
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
+    fireEvent.change(screen.getByLabelText(/message to pal/i), {
+      target: { value: '  Fair swap for your set?  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
+    await act(async () => {});
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ senderNote: 'Fair swap for your set?' }),
+    );
   });
 
   it('shows the card size selector in the trade picker', async () => {
@@ -315,6 +355,11 @@ describe('TradeProposalModal', () => {
     await act(async () => {});
 
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ rarity: 'RARE' }));
+    // The partner's side is filtered on the server too, past the first page.
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ rarity: 'RARE' }),
+    );
     expect(
       (screen.getByRole('combobox', { name: 'Filter by rarity' }) as HTMLSelectElement).value,
     ).toBe('RARE');
@@ -326,7 +371,7 @@ describe('TradeProposalModal', () => {
     );
   });
 
-  it('filters favorites and player tags from the Filter menu', async () => {
+  it('filters player tags from the Filter menu, with no Favorites option', async () => {
     render(
       <TradeProposalModal
         receiverId="u-pal"
@@ -337,10 +382,14 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
 
-    fireEvent.change(screen.getByLabelText('Filter cards'), { target: { value: 'favorites' } });
+    // Favourites can't be traded, so the trade picker doesn't offer them as a filter.
+    expect(screen.queryByRole('option', { name: 'Favorites' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Filter cards'), {
+      target: { value: 'tag:Trade bait' },
+    });
     await act(async () => {});
     expect(mockedCollection).toHaveBeenLastCalledWith(
-      expect.objectContaining({ favoritesOnly: true }),
+      expect.objectContaining({ tag: 'Trade bait' }),
     );
 
     fireEvent.click(screen.getByRole('tab', { name: /pal's cards/i }));
@@ -351,6 +400,57 @@ describe('TradeProposalModal', () => {
       'u-pal',
       expect.objectContaining({ tag: 'Wanted' }),
     );
+  });
+
+  it('greys out copies that cannot be traded on both sides', async () => {
+    mockedCollection.mockResolvedValue({
+      cards: [
+        { ...ownCard('a', 'Ada Lovelace'), isFavorite: true, lockReason: 'Favorite' },
+        { ...ownCard('c', 'Alan Turing'), inAuction: true, lockReason: 'Auction' },
+        { ...ownCard('d', 'Marie Curie'), lockReason: 'Pending trade' },
+      ],
+      totalCount: 3,
+      returnedCount: 3,
+      userTags: [],
+      userCollections: [],
+      coins: 500,
+      username: 'me',
+      subscriptionTier: 'FREE',
+      isPro: false,
+    });
+    mockedInventory.mockResolvedValue({
+      user: { id: 'u-pal', username: 'Pal' },
+      cards: [{ ...theirCard('b', 'Grace Hopper'), tradable: false }],
+      totalCount: 1,
+      returnedCount: 1,
+      userTags: [],
+      userCollections: [],
+      note: '',
+    });
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+
+    const favorite = screen.getByRole('button', { name: /ada lovelace/i });
+    expect((favorite as HTMLButtonElement).disabled).toBe(true);
+    expect(favorite.getAttribute('aria-label')).toMatch(/favorite, can't be traded/i);
+    expect(
+      (screen.getByRole('button', { name: /alan turing/i }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    // A copy already in another pending offer can still be offered.
+    const pending = screen.getByRole('button', { name: /marie curie/i }) as HTMLButtonElement;
+    expect(pending.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('tab', { name: /pal's cards/i }));
+    const theirs = screen.getByRole('button', { name: /grace hopper/i }) as HTMLButtonElement;
+    expect(theirs.disabled).toBe(true);
+    expect(screen.getByText('Not for trade')).toBeTruthy();
   });
 
   it('loads inventory beyond the first 200 cards', async () => {

@@ -12,7 +12,7 @@
  * buckets: a trade answered elsewhere must never linger as answerable.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import Image from 'next/image';
@@ -20,6 +20,7 @@ import {
   ArrowLeftRight,
   Check,
   Eye,
+  EyeOff,
   Inbox,
   Loader2,
   LogIn,
@@ -34,11 +35,16 @@ import {
   listTrades,
   respondTrade,
   type TradeBuckets,
+  type TradeOutcome,
   type TradeView,
 } from '@/lib/api-client';
-import { formatNumber, formatWikicoins } from '@/lib/format';
+import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { matchesBlockedWords } from '@/lib/content-preferences';
+import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
+import { sentOfferNotice, tradeOutcome, type TradeTone } from '@/lib/trades';
 
+import { ConfirmDialog } from './confirm-dialog';
 import { RarityBadge } from './rarity-badge';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
@@ -67,11 +73,36 @@ export function TradesView() {
   const [counterTarget, setCounterTarget] = useState<TradeView | null>(null);
   const [showLookup, setShowLookup] = useState(false);
   const { notify } = useToast();
+  const { refresh: refreshPlayer } = usePlayer();
+
+  // Shared by new offers and counters: an instant answer lands the trade in
+  // History (and may move coins), a pending one in Sent.
+  function afterSending(outcome: TradeOutcome, username: string, isCounter: boolean) {
+    const notice = sentOfferNotice(outcome, username, isCounter);
+    notify(notice.message, notice.kind);
+    if (outcome === 'ACCEPTED') void refreshPlayer();
+    pickedFirstTab.current = true;
+    setTab(outcome === 'PENDING' ? 'outgoing' : 'history');
+    setIsLoading(true);
+    void refresh();
+  }
+
+  // The first load opens the first tab with something in it, so a player
+  // with only sent offers does not land on an empty Received list.
+  const pickedFirstTab = useRef(false);
 
   const refresh = useCallback(async () => {
     setError(null);
     try {
-      setBuckets(await listTrades());
+      const next = await listTrades();
+      setBuckets(next);
+      if (!pickedFirstTab.current) {
+        pickedFirstTab.current = true;
+        if (next.incoming.length === 0) {
+          if (next.outgoing.length > 0) setTab('outgoing');
+          else if (next.history.length > 0) setTab('history');
+        }
+      }
     } catch (cause) {
       const message = errorMessage(cause, 'Could not load trades.');
       setError(message);
@@ -126,7 +157,10 @@ export function TradesView() {
           <button
             key={entry.id}
             type="button"
-            onClick={() => setTab(entry.id)}
+            onClick={() => {
+              pickedFirstTab.current = true;
+              setTab(entry.id);
+            }}
             aria-pressed={tab === entry.id}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors',
@@ -226,12 +260,10 @@ export function TradesView() {
           receiverId={proposeTarget.id}
           receiverUsername={proposeTarget.username}
           onClose={() => setProposeTarget(null)}
-          onCreated={() => {
+          onCreated={(outcome) => {
+            const username = proposeTarget.username;
             setProposeTarget(null);
-            notify('Trade offer sent.', 'success');
-            setTab('outgoing');
-            setIsLoading(true);
-            void refresh();
+            afterSending(outcome, username, false);
           }}
         />
       ) : null}
@@ -241,12 +273,10 @@ export function TradesView() {
           receiverId={counterTarget.sender.id}
           receiverUsername={counterTarget.sender.username}
           onClose={() => setCounterTarget(null)}
-          onCreated={() => {
+          onCreated={(outcome) => {
+            const username = counterTarget.sender.username;
             setCounterTarget(null);
-            notify('Counter-offer sent.', 'success');
-            setTab('outgoing');
-            setIsLoading(true);
-            void refresh();
+            afterSending(outcome, username, true);
           }}
           counter={counterPrefill(counterTarget)}
         />
@@ -293,6 +323,7 @@ function TradeCard({
   const [isWorking, setIsWorking] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [previewCard, setPreviewCard] = useState<TradeView['offeredCards'][number] | null>(null);
+  const [confirmAccept, setConfirmAccept] = useState(false);
   const { notify } = useToast();
   const { refresh: refreshPlayer } = usePlayer();
 
@@ -310,6 +341,7 @@ function TradeCard({
   const receiveCoins = isSender ? trade.receiverCoins : trade.senderCoins;
 
   const pending = trade.status === 'PENDING';
+  const outcome = tradeOutcome(trade.status, trade.receiverNote);
   const other = isSender ? trade.receiver.username : trade.sender.username;
   const otherId = isSender ? trade.receiver.id : trade.sender.id;
 
@@ -320,12 +352,9 @@ function TradeCard({
       const result = await respondTrade(trade.id, action);
       if (action === 'ACCEPT') {
         void refreshPlayer();
-        notify('Trade completed.', 'success');
-      }
-      if (action === 'ACCEPT' && (result.invalidatedTrades > 0 || result.invalidatedAuctions > 0)) {
-        setFeedback(
-          `Swapped. ${result.invalidatedTrades} rival trade${result.invalidatedTrades === 1 ? '' : 's'} and ${result.invalidatedAuctions} auction${result.invalidatedAuctions === 1 ? '' : 's'} on those cards were cancelled.`,
-        );
+        // A toast, not inline feedback: the refresh below moves this trade
+        // out of the Received list, so a message on the card would vanish.
+        notify(acceptedMessage(result.invalidatedTrades, result.invalidatedAuctions), 'success');
       }
       onChanged();
     } catch (cause) {
@@ -351,11 +380,15 @@ function TradeCard({
             </>
           )}
         </h2>
-        <StatusPill status={trade.status} />
+        <StatusPill label={outcome.label} tone={outcome.tone} />
         <span className="ml-auto text-[11px] tabular-nums text-slate-500">
-          {new Date(trade.createdAt).toLocaleDateString()}
+          {trade.resolvedAt && !pending
+            ? `${outcome.label} ${new Date(trade.resolvedAt).toLocaleDateString()}`
+            : `Sent ${new Date(trade.createdAt).toLocaleDateString()}`}
         </span>
       </div>
+
+      {outcome.reason ? <p className="text-xs text-ink-muted">{outcome.reason}</p> : null}
 
       {trade.senderNote ? (
         <p className="rounded-lg bg-surface-sunken px-3 py-2 text-xs italic text-ink-muted ring-1 ring-surface-border">
@@ -395,7 +428,7 @@ function TradeCard({
             <>
               <button
                 type="button"
-                onClick={() => void act('ACCEPT')}
+                onClick={() => setConfirmAccept(true)}
                 disabled={isWorking}
                 className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -448,8 +481,45 @@ function TradeCard({
       {previewCard ? (
         <TradeCardPreview slot={previewCard} onClose={() => setPreviewCard(null)} />
       ) : null}
+      {confirmAccept ? (
+        <ConfirmDialog
+          title={`Accept ${other}'s offer?`}
+          confirmLabel="Accept trade"
+          onCancel={() => setConfirmAccept(false)}
+          onConfirm={() => {
+            setConfirmAccept(false);
+            void act('ACCEPT');
+          }}
+        >
+          <p>
+            <span className="font-semibold text-ink">You give:</span> {sideSummary(give, giveCoins)}
+          </p>
+          <p className="mt-1">
+            <span className="font-semibold text-ink">You receive:</span>{' '}
+            {sideSummary(receive, receiveCoins)}
+          </p>
+          <p className="mt-2">The swap happens at once and cannot be undone.</p>
+        </ConfirmDialog>
+      ) : null}
     </article>
   );
+}
+
+/** One side of a trade in words, for the accept dialog. */
+function sideSummary(slots: TradeView['offeredCards'], coins: number): string {
+  const parts = slots.map((slot) => slot.card.displayTitle);
+  if (coins > 0) parts.push(formatWikicoins(coins));
+  return parts.length > 0 ? parts.join(', ') : 'nothing';
+}
+
+function acceptedMessage(invalidatedTrades: number, invalidatedAuctions: number): string {
+  const cancelled = [
+    invalidatedTrades > 0 ? formatCount(invalidatedTrades, 'other offer') : null,
+    invalidatedAuctions > 0 ? formatCount(invalidatedAuctions, 'auction') : null,
+  ].filter((part): part is string => part !== null);
+  if (cancelled.length === 0) return 'Trade completed.';
+  const verb = invalidatedTrades + invalidatedAuctions === 1 ? 'was' : 'were';
+  return `Trade completed. ${cancelled.join(' and ')} on those cards ${verb} cancelled.`;
 }
 
 function SideColumn({
@@ -518,6 +588,17 @@ function TradeCardPreview({
   slot: TradeView['offeredCards'][number];
   onClose: () => void;
 }) {
+  // Same rule as the card face (`wiki-card.tsx`): flagged or blocked-word
+  // artwork stays blurred until the player peeks, unless they turned the
+  // blur off in Settings.
+  const [blurArtwork] = useArtworkBlur();
+  const [blockedWords] = useBlockedWords();
+  const [revealed, setRevealed] = useState(false);
+  const sensitive =
+    slot.card.isSensitive === true ||
+    matchesBlockedWords(blockedWords, slot.card.displayTitle, slot.card.snippet, slot.card.extract);
+  const canBlur = blurArtwork && sensitive;
+  const blurred = canBlur && !revealed;
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
@@ -543,14 +624,35 @@ function TradeCardPreview({
           </button>
         </div>
         {slot.card.imageUrl ? (
-          <Image
-            src={slot.card.imageUrl}
-            alt=""
-            width={600}
-            height={420}
-            unoptimized
-            className="mb-3 max-h-56 w-full rounded-lg bg-surface-sunken object-contain"
-          />
+          <div className="relative mb-3 overflow-hidden rounded-lg">
+            <Image
+              src={slot.card.imageUrl}
+              alt=""
+              width={600}
+              height={420}
+              unoptimized
+              data-testid="trade-preview-artwork"
+              className={cn(
+                'max-h-56 w-full bg-surface-sunken object-contain',
+                blurred && 'scale-110 blur-md',
+              )}
+            />
+            {canBlur ? (
+              <button
+                type="button"
+                onClick={() => setRevealed((value) => !value)}
+                aria-pressed={revealed}
+                className="absolute bottom-2 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white ring-1 ring-white/30 transition-colors hover:bg-black/85"
+              >
+                {revealed ? (
+                  <EyeOff className="h-3 w-3" aria-hidden />
+                ) : (
+                  <Eye className="h-3 w-3" aria-hidden />
+                )}
+                {revealed ? 'Blur' : 'Click to reveal'}
+              </button>
+            ) : null}
+          </div>
         ) : null}
         <div className="flex items-center justify-between gap-3">
           <RarityBadge rarity={slot.card.rarity as RarityTier} />
@@ -566,19 +668,19 @@ function TradeCardPreview({
   );
 }
 
-function StatusPill({ status }: { status: string }) {
+function StatusPill({ label, tone }: { label: string; tone: TradeTone }) {
   return (
     <span
       className={cn(
-        'rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ring-1 ring-inset',
-        status === 'PENDING' && 'bg-blue-500/10 text-blue-700 ring-blue-500/30 dark:text-blue-300',
-        status === 'ACCEPTED' &&
+        'rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        tone === 'pending' && 'bg-blue-500/10 text-blue-700 ring-blue-500/30 dark:text-blue-300',
+        tone === 'done' &&
           'bg-emerald-500/10 text-emerald-700 ring-emerald-500/30 dark:text-emerald-300',
-        status === 'REJECTED' && 'bg-red-500/10 text-red-700 ring-red-500/30 dark:text-red-300',
-        status === 'CANCELLED' && 'bg-slate-500/10 text-ink-muted ring-slate-500/30',
+        tone === 'declined' && 'bg-red-500/10 text-red-700 ring-red-500/30 dark:text-red-300',
+        tone === 'muted' && 'bg-slate-500/10 text-ink-muted ring-slate-500/30',
       )}
     >
-      {status}
+      {label}
     </span>
   );
 }

@@ -26,11 +26,13 @@ import {
   toDisplayCardFromInventory,
   type CollectionCard,
   type PublicInventoryCard,
+  type TradeOutcome,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
+import { TRADE_NOTE_MAX_LENGTH } from '@/lib/trades';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
@@ -67,6 +69,23 @@ interface Entry {
   copyTag: string | null;
   rarity: RarityTier;
   face: DisplayCard;
+  lockLabel: string | null;
+}
+
+/** Locks that make a copy impossible to trade. A pending trade is not one of them. */
+const TRADE_LOCK_LABELS: Record<string, string> = {
+  Favorite: 'Favorite',
+  Auction: 'In auction',
+  'Active battle': 'In battle',
+  'Battle room': 'In battle',
+  'Group battle': 'In battle',
+};
+
+function tradeLockLabel(card: CollectionCard | PublicInventoryCard): string | null {
+  if ('lockReason' in card) {
+    return card.lockReason ? (TRADE_LOCK_LABELS[card.lockReason] ?? null) : null;
+  }
+  return 'tradable' in card && card.tradable === false ? 'Not for trade' : null;
 }
 
 function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | null): Entry {
@@ -77,6 +96,7 @@ function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | n
     copyTag,
     rarity: face.rarity,
     face,
+    lockLabel: tradeLockLabel(card),
   };
 }
 
@@ -97,7 +117,8 @@ export function TradeProposalModal({
   receiverId: string;
   receiverUsername: string;
   onClose: () => void;
-  onCreated: () => void;
+  /** `ACCEPTED`/`REJECTED` when the partner answered at once. */
+  onCreated: (outcome: TradeOutcome) => void;
   counter?: CounterPrefill;
 }) {
   const { coins } = usePlayer();
@@ -122,6 +143,7 @@ export function TradeProposalModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [note, setNote] = useState('');
   const { notify } = useToast();
 
   const isCounter = counter !== undefined;
@@ -133,13 +155,13 @@ export function TradeProposalModal({
       getCollection({
         q: debouncedSearch,
         rarity: rarity ?? undefined,
-        favoritesOnly: filter === 'favorites',
         tag: filter.startsWith('tag:') ? filter.slice(4) : null,
         sort: 'date-added',
         limit: 200,
       }),
       getPublicInventory(receiverId, {
         q: debouncedSearch,
+        rarity,
         tag: filter.startsWith('tag:') ? filter.slice(4) : null,
         sort: 'date-added',
         limit: 200,
@@ -187,7 +209,6 @@ export function TradeProposalModal({
         const result = await getCollection({
           q: debouncedSearch,
           rarity: rarity ?? undefined,
-          favoritesOnly: filter === 'favorites',
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           sort: 'date-added',
           limit: 200,
@@ -204,6 +225,7 @@ export function TradeProposalModal({
       } else {
         const result = await getPublicInventory(receiverId, {
           q: debouncedSearch,
+          rarity,
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           sort: 'date-added',
           limit: 200,
@@ -269,9 +291,11 @@ export function TradeProposalModal({
       setFeedback('Add a card or WikiCoins to at least one side of the offer.');
       return;
     }
+    const trimmedNote = note.trim();
     setIsSubmitting(true);
     setFeedback(null);
     try {
+      let outcome: TradeOutcome = 'PENDING';
       if (isCounter && counter) {
         await counterTrade({
           tradeId: counter.tradeId,
@@ -280,17 +304,20 @@ export function TradeProposalModal({
           receiverCardIds: [...selectedTheirs],
           ...(myCoinsValue > 0 ? { senderCoins: myCoinsValue } : {}),
           ...(theirCoinsValue > 0 ? { receiverCoins: theirCoinsValue } : {}),
+          ...(trimmedNote ? { senderNote: trimmedNote } : {}),
         });
       } else {
-        await createTrade({
+        const created = await createTrade({
           receiverId,
           senderCardIds: [...selectedMine],
           receiverCardIds: [...selectedTheirs],
           ...(myCoinsValue > 0 ? { senderCoins: myCoinsValue } : {}),
           ...(theirCoinsValue > 0 ? { receiverCoins: theirCoinsValue } : {}),
+          ...(trimmedNote ? { senderNote: trimmedNote } : {}),
         });
+        outcome = created.trade.status ?? 'PENDING';
       }
-      onCreated();
+      onCreated(outcome);
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 409
@@ -519,7 +546,6 @@ export function TradeProposalModal({
                   className="min-w-28 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 >
                   <option value="">All cards</option>
-                  {tab === 'mine' ? <option value="favorites">Favorites</option> : null}
                   {(tab === 'mine' ? mineTagOptions : theirTagOptions).map((tag) => (
                     <option key={tag} value={`tag:${tag}`}>
                       {tag}
@@ -544,7 +570,9 @@ export function TradeProposalModal({
                   emptyHint={
                     tab === 'mine'
                       ? `You hold ${formatNumber(mineTotal)} cards - nothing matches those filters.`
-                      : 'They own no cards yet, or nothing matches those filters.'
+                      : search.trim() || rarity !== null || filter
+                        ? 'Nothing of theirs matches those filters.'
+                        : 'They own no cards yet.'
                   }
                 />
                 {(tab === 'mine' ? (mine?.length ?? 0) : (theirs?.length ?? 0)) <
@@ -562,6 +590,23 @@ export function TradeProposalModal({
                 ) : null}
               </div>
             </div>
+
+            <label className="block shrink-0">
+              <span className="sr-only">Message to {receiverUsername} (optional)</span>
+              <textarea
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                maxLength={TRADE_NOTE_MAX_LENGTH}
+                rows={2}
+                placeholder={`Add a message for ${receiverUsername} (optional)`}
+                className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+              {note.length > TRADE_NOTE_MAX_LENGTH - 40 ? (
+                <span className="mt-1 block text-right text-[11px] tabular-nums text-ink-muted">
+                  {note.length}/{TRADE_NOTE_MAX_LENGTH}
+                </span>
+              ) : null}
+            </label>
 
             {feedback ? (
               <p

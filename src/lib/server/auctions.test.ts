@@ -741,7 +741,11 @@ describe('settleOneAuction race guard', () => {
     await settleDueAuctions(new Date());
     expect(prisma.trade.updateMany).toHaveBeenCalledWith({
       where: { status: 'PENDING', offeredCards: { some: { userCardId: 'copy-1' } } },
-      data: { status: 'CANCELLED', resolvedAt: expect.any(Date) },
+      data: {
+        status: 'CANCELLED',
+        receiverNote: 'A card in this offer changed hands.',
+        resolvedAt: expect.any(Date),
+      },
     });
   });
 

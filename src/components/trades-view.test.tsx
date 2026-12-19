@@ -139,6 +139,7 @@ describe('TradesView incoming offers', () => {
     );
     await waitFor(() => expect(screen.getByLabelText('Player balance').textContent).toBe('0'));
     fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^accept trade$/i }));
     expect(mockedCollection).toHaveBeenCalledTimes(1);
     await act(async () => {
       completeTrade({
@@ -162,12 +163,45 @@ describe('TradesView incoming offers', () => {
     expect(screen.getByText(/\+50 WikiCoins/)).toBeTruthy();
   });
 
-  it('accepts through the respond endpoint', async () => {
+  it('asks before accepting, then accepts through the respond endpoint', async () => {
     render(<TradesView />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    expect(mockedRespond).not.toHaveBeenCalled();
+    expect(screen.getByText(/cannot be undone/i)).toBeTruthy();
+    expect(screen.getByText(/Grace Hopper/, { selector: 'p' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^accept trade$/i }));
     await act(async () => {});
     expect(mockedRespond).toHaveBeenCalledWith('t-1', 'ACCEPT');
+    expect(mocks.notify).toHaveBeenCalledWith('Trade completed.', 'success');
+  });
+
+  it('keeps the offer when the accept dialog is cancelled', async () => {
+    render(<TradesView />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    await act(async () => {});
+    expect(mockedRespond).not.toHaveBeenCalled();
+    expect(screen.queryByText(/cannot be undone/i)).toBeNull();
+  });
+
+  it('says in a toast which other offers and auctions the accept cancelled', async () => {
+    mockedRespond.mockResolvedValueOnce({
+      tradeId: 't-1',
+      status: 'ACCEPTED',
+      invalidatedTrades: 2,
+      invalidatedAuctions: 1,
+    });
+    render(<TradesView />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^accept trade$/i }));
+    await act(async () => {});
+    expect(mocks.notify).toHaveBeenCalledWith(
+      'Trade completed. 2 other offers and 1 auction on those cards were cancelled.',
+      'success',
+    );
   });
 
   it('opens the counter editor for the trade', async () => {
@@ -184,5 +218,68 @@ describe('TradesView incoming offers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
     expect(screen.getByRole('dialog', { name: 'Card details: Ada Lovelace' })).toBeTruthy();
     expect(screen.getByText('A real Wikipedia article.')).toBeTruthy();
+  });
+
+  it('blurs flagged artwork in the card preview until the player reveals it', async () => {
+    const trade = incoming();
+    trade.offeredCards[0] = {
+      ...trade.offeredCards[0]!,
+      card: {
+        ...trade.offeredCards[0]!.card,
+        imageUrl: 'https://upload.wikimedia.org/flagged.jpg',
+        isSensitive: true,
+      },
+    };
+    mockedList.mockResolvedValue({ incoming: [trade], outgoing: [], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
+    expect(screen.getByTestId('trade-preview-artwork').className).toContain('blur-md');
+    fireEvent.click(screen.getByRole('button', { name: /click to reveal/i }));
+    expect(screen.getByTestId('trade-preview-artwork').className).not.toContain('blur-md');
+  });
+
+  it('keeps ordinary artwork sharp in the card preview', async () => {
+    const trade = incoming();
+    trade.offeredCards[0] = {
+      ...trade.offeredCards[0]!,
+      card: { ...trade.offeredCards[0]!.card, imageUrl: 'https://upload.wikimedia.org/ok.jpg' },
+    };
+    mockedList.mockResolvedValue({ incoming: [trade], outgoing: [], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
+    expect(screen.getByTestId('trade-preview-artwork').className).not.toContain('blur-md');
+    expect(screen.queryByRole('button', { name: /click to reveal/i })).toBeNull();
+  });
+});
+
+describe('TradesView tabs and history', () => {
+  it('opens the first tab that has offers in it', async () => {
+    const sent = {
+      ...incoming(),
+      sender: { id: 'u-me', username: 'Me' },
+      receiver: { id: 'u-pal', username: 'Pal' },
+    };
+    mockedList.mockResolvedValue({ incoming: [], outgoing: [sent], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: /sent/i }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Offer to')).toBeTruthy();
+  });
+
+  it('says in plain words how a past offer ended, and why', async () => {
+    const expired = {
+      ...incoming(),
+      status: 'CANCELLED',
+      receiverNote: 'Expired without an answer.',
+      resolvedAt: new Date().toISOString(),
+    };
+    mockedList.mockResolvedValue({ incoming: [], outgoing: [], history: [expired] });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getAllByText('Expired').length).toBeGreaterThan(0);
+    expect(screen.getByText('No answer within 7 days.')).toBeTruthy();
+    expect(screen.queryByText('CANCELLED')).toBeNull();
   });
 });
