@@ -62,10 +62,11 @@ export async function POST(request: Request) {
     switch (result.kind) {
       case 'receiver_not_found':
         return fail('Player not found.', 404);
-      case 'not_accepting':
+      case 'not_friends':
         return fail(
-          `${result.username} only takes trade offers from friends. Send them a friend request first.`,
+          `You can only trade with friends. Send ${result.username} a friend request first.`,
           403,
+          { code: 'NOT_FRIENDS' },
         );
       case 'self_trade':
         return fail('You cannot trade with yourself.', 400);

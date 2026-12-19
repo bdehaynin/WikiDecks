@@ -28,8 +28,6 @@ import {
   validateAccept,
   CARD_MOVED_NOTE,
   COUNTER_NOTE,
-  EXPIRED_NOTE,
-  tradeExpiryCutoff,
   TRADE_PENDING_PER_PLAYER,
   TRADE_PENDING_TOTAL,
   type TradeProposalInput,
@@ -43,7 +41,7 @@ import {
 export type CreateTradeResult =
   | { kind: 'ok'; trade: { id: string } }
   | { kind: 'receiver_not_found' }
-  | { kind: 'not_accepting'; username: string }
+  | { kind: 'not_friends'; username: string }
   | { kind: 'self_trade' }
   | { kind: 'not_owned'; userCardId: string; side: TradeSide }
   | { kind: 'locked'; userCardId: string }
@@ -117,25 +115,23 @@ async function createTradeInTx(
 
   const receiver = await tx.user.findUnique({
     where: { id: input.receiverId },
-    select: { id: true, username: true, isHouse: true, isBot: true, allowStrangerTrades: true },
+    select: { id: true, username: true, isHouse: true, isBot: true },
   });
   // Game-run accounts do not trade: only players can be trade partners.
   if (!receiver || receiver.isHouse === true) return { kind: 'receiver_not_found' } as const;
-  // Privacy: a player can limit new offers to friends. A counter-offer
-  // answers an offer they sent, so it always goes through.
-  if (receiver.allowStrangerTrades === false && !options.isReply) {
-    const friendship = await tx.friendship.findFirst({
-      where: {
-        status: 'ACCEPTED',
-        OR: [
-          { requesterId: senderId, addresseeId: input.receiverId },
-          { requesterId: input.receiverId, addresseeId: senderId },
-        ],
-      },
-      select: { id: true },
-    });
-    if (!friendship) return { kind: 'not_accepting', username: receiver.username } as const;
-  }
+  // Trades only go between friends (owner's rule, 2026-12-19). A counter
+  // is a new offer too, so it needs the friendship to still stand.
+  const friendship = await tx.friendship.findFirst({
+    where: {
+      status: 'ACCEPTED',
+      OR: [
+        { requesterId: senderId, addresseeId: input.receiverId },
+        { requesterId: input.receiverId, addresseeId: senderId },
+      ],
+    },
+    select: { id: true },
+  });
+  if (!friendship) return { kind: 'not_friends', username: receiver.username } as const;
   // A player run by the game answers at once (`botRespondToTrade`).
 
   // Anti-spam: cap the offers left waiting, per partner and overall. A
@@ -372,7 +368,6 @@ export async function listTrades(userId: string): Promise<{
   outgoing: TradeView[];
   history: TradeView[];
 }> {
-  await expireStaleTrades(userId);
   const [incomingRows, outgoingRows, historyRows] = await Promise.all([
     prisma.trade.findMany({
       where: { receiverId: userId, status: TRADE_PENDING },
@@ -431,22 +426,6 @@ async function markCardsForViewer(userId: string, slots: TradeCardView[]): Promi
   }
 }
 
-/**
- * Close this player's offers that waited longer than the answer window.
- * Lazy: runs when someone opens their trades, so no extra scheduled job.
- */
-export async function expireStaleTrades(userId: string, now = new Date()): Promise<number> {
-  const expired = await prisma.trade.updateMany({
-    where: {
-      status: TRADE_PENDING,
-      createdAt: { lt: tradeExpiryCutoff(now) },
-      OR: [{ senderId: userId }, { receiverId: userId }],
-    },
-    data: { status: TRADE_CANCELLED, receiverNote: EXPIRED_NOTE, resolvedAt: now },
-  });
-  return expired.count;
-}
-
 // ---------------------------------------------------------------------------
 // Respond (accept / reject / cancel)
 // ---------------------------------------------------------------------------
@@ -468,7 +447,6 @@ export type RespondResult =
   | { kind: 'locked'; userCardId: string }
   | { kind: 'battle_locked'; userCardId: string }
   | { kind: 'favorite'; userCardId: string; side: TradeSide }
-  | { kind: 'expired' }
   | { kind: 'insufficient_funds'; side: TradeSide };
 
 /**
@@ -526,15 +504,6 @@ export async function respondTrade(
       if (trade.status !== TRADE_PENDING) return { kind: 'not_pending' } as const;
 
       const now = new Date();
-      // An offer past its answer window can no longer be accepted.
-      if (action === 'ACCEPT' && trade.createdAt < tradeExpiryCutoff(now)) {
-        await tx.trade.updateMany({
-          where: { id: tradeId, status: TRADE_PENDING },
-          data: { status: TRADE_CANCELLED, receiverNote: EXPIRED_NOTE, resolvedAt: now },
-        });
-        return { kind: 'expired' } as const;
-      }
-
       if (action === 'REJECT') {
         if (callerId !== trade.receiverId) {
           return { kind: 'forbidden', detail: 'Only the receiver can reject a trade.' } as const;

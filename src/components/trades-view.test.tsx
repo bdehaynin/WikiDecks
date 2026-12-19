@@ -297,7 +297,7 @@ describe('TradesView tabs and history', () => {
 });
 
 describe('TradesView offer details', () => {
-  it('links the partner to their profile and shows when the offer was sent and expires', async () => {
+  it('links the partner and shows when the offer was sent, with no expiry', async () => {
     const trade = { ...incoming(), createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString() };
     mockedList.mockResolvedValue({ incoming: [trade], outgoing: [], history: [] });
     render(<TradesView />);
@@ -306,7 +306,7 @@ describe('TradesView offer details', () => {
       '/profile?userId=u-pal',
     );
     expect(screen.getByText('Sent 2 days ago')).toBeTruthy();
-    expect(screen.getByText(/Expires in 4 days/)).toBeTruthy();
+    expect(screen.queryByText(/Expires/)).toBeNull();
   });
 
   it('tells the player what each card they would receive means for their collection', async () => {
@@ -347,11 +347,13 @@ describe('TradesView offer details', () => {
     expect(screen.getByText('Gift')).toBeTruthy();
   });
 
-  it('explains how to trade when there is nothing to show', async () => {
+  it('keeps the empty state plain: a title and New trade, no rules', async () => {
     mockedList.mockResolvedValue({ incoming: [], outgoing: [], history: [] });
     render(<TradesView />);
     await act(async () => {});
-    expect(screen.getByText(/They have 7 days to accept, decline or counter/)).toBeTruthy();
+    expect(screen.getByText('No incoming requests')).toBeTruthy();
+    expect(screen.queryByText(/days to accept/)).toBeNull();
+    expect(screen.queryByRole('list')).toBeNull();
     expect(screen.getAllByRole('button', { name: /new trade/i }).length).toBeGreaterThan(1);
   });
 });

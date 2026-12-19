@@ -73,8 +73,6 @@ export async function POST(request: Request) {
           409,
           { code: 'FAVORITE', userCardId: result.userCardId },
         );
-      case 'expired':
-        return fail('This offer expired without an answer.', 410, { code: 'EXPIRED' });
       case 'insufficient_funds':
         return fail('One side can no longer cover the WikiCoin stake.', 409, {
           code: 'INSUFFICIENT_FUNDS',

@@ -12,7 +12,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { counterTrade, createTrade, expireStaleTrades, listTrades, respondTrade } from './trades';
+import { counterTrade, createTrade, listTrades, respondTrade } from './trades';
 import type { TradeProposalInput } from '@/lib/trades';
 
 vi.mock('server-only', () => ({}));
@@ -93,6 +93,7 @@ beforeEach(() => {
   mockedRivals.mockResolvedValue([]);
   mockedAuctionCancel.mockResolvedValue({ count: 0 });
   vi.mocked(prisma.trade.count).mockResolvedValue(0);
+  vi.mocked(prisma.friendship.findFirst).mockResolvedValue({ id: 'f-1' } as never);
 });
 
 describe('respondTrade race guards', () => {
@@ -167,20 +168,15 @@ describe('respondTrade race guards', () => {
     expect(mockedStamp).not.toHaveBeenCalled();
   });
 
-  it('closes an offer past its answer window instead of accepting it', async () => {
+  it('still accepts an offer sent long ago: offers no longer expire', async () => {
     const old = { ...(pendingTrade() as object), createdAt: new Date('2020-01-01T00:00:00Z') };
     mockedFind.mockResolvedValue(old as never);
     mockedStamp.mockResolvedValue({ count: 1 });
-    expect(await respondTrade('u-me', 't-1', 'ACCEPT')).toEqual({ kind: 'expired' });
-    expect(mockedStamp).toHaveBeenCalledWith({
-      where: { id: 't-1', status: 'PENDING' },
-      data: {
-        status: 'CANCELLED',
-        receiverNote: 'Expired without an answer.',
-        resolvedAt: expect.any(Date),
-      },
+    expect(await respondTrade('u-me', 't-1', 'ACCEPT')).toMatchObject({
+      kind: 'ok',
+      status: 'ACCEPTED',
     });
-    expect(mockedMoves).not.toHaveBeenCalled();
+    expect(mockedMoves).toHaveBeenCalledTimes(2);
   });
 
   it('rejects through the same conditional stamp', async () => {
@@ -260,26 +256,10 @@ describe('counterTrade', () => {
   });
 });
 
-describe('expireStaleTrades', () => {
-  it('closes only pending offers older than seven days that involve the player', async () => {
-    mockedStamp.mockResolvedValue({ count: 2 });
-    const now = new Date('2026-12-19T00:00:00Z');
-    expect(await expireStaleTrades('u-me', now)).toBe(2);
-    expect(mockedStamp).toHaveBeenCalledWith({
-      where: {
-        status: 'PENDING',
-        createdAt: { lt: new Date('2026-12-12T00:00:00Z') },
-        OR: [{ senderId: 'u-me' }, { receiverId: 'u-me' }],
-      },
-      data: { status: 'CANCELLED', receiverNote: 'Expired without an answer.', resolvedAt: now },
-    });
-  });
-});
-
-describe('trade privacy', () => {
+describe('friends only', () => {
   function offer(): TradeProposalInput {
     return {
-      receiverId: 'u-private',
+      receiverId: 'u-other',
       senderCardIds: [],
       receiverCardIds: [],
       senderNote: null,
@@ -288,36 +268,59 @@ describe('trade privacy', () => {
     };
   }
 
-  it('turns away a new offer from a stranger when the player limits offers to friends', async () => {
+  beforeEach(() => {
     mockedUser.mockResolvedValue({
-      id: 'u-private',
-      username: 'Quiet',
+      id: 'u-other',
+      username: 'Other',
       isHouse: false,
       isBot: false,
-      allowStrangerTrades: false,
+      coins: 1000,
     } as never);
+    mockedCopies.mockResolvedValue([] as never);
+    mockedCreate.mockResolvedValue({ id: 't-9' } as never);
+  });
+
+  it('turns away an offer to a player who is not a friend', async () => {
     vi.mocked(prisma.friendship.findFirst).mockResolvedValue(null);
-    expect(await createTrade('u-me', offer())).toEqual({
-      kind: 'not_accepting',
-      username: 'Quiet',
+    expect(await createTrade('u-me', { ...offer(), senderCoins: 10 })).toEqual({
+      kind: 'not_friends',
+      username: 'Other',
     });
     expect(mockedCreate).not.toHaveBeenCalled();
   });
 
+  it('checks the friendship both ways', async () => {
+    await createTrade('u-me', { ...offer(), senderCoins: 10 });
+    expect(prisma.friendship.findFirst).toHaveBeenCalledWith({
+      where: {
+        status: 'ACCEPTED',
+        OR: [
+          { requesterId: 'u-me', addresseeId: 'u-other' },
+          { requesterId: 'u-other', addresseeId: 'u-me' },
+        ],
+      },
+      select: { id: true },
+    });
+  });
+
   it('lets a friend through', async () => {
-    mockedUser.mockResolvedValue({
-      id: 'u-private',
-      username: 'Quiet',
-      isHouse: false,
-      isBot: false,
-      allowStrangerTrades: false,
-      coins: 1000,
-    } as never);
-    vi.mocked(prisma.friendship.findFirst).mockResolvedValue({ id: 'f-1' } as never);
-    mockedCopies.mockResolvedValue([] as never);
-    mockedCreate.mockResolvedValue({ id: 't-9' } as never);
     const result = await createTrade('u-me', { ...offer(), senderCoins: 10 });
     expect(result).toEqual({ kind: 'ok', trade: { id: 't-9' } });
+  });
+
+  it('turns away a counter-offer once the two are no longer friends', async () => {
+    vi.mocked(prisma.friendship.findFirst).mockResolvedValue(null);
+    mockedStamp.mockResolvedValue({ count: 1 });
+    const result = await counterTrade('u-me', 't-1', {
+      receiverId: 'u-sender',
+      senderCardIds: [],
+      receiverCardIds: [],
+      senderNote: null,
+      senderCoins: 10,
+      receiverCoins: 0,
+    });
+    expect(result).toMatchObject({ kind: 'not_friends' });
+    expect(mockedCreate).not.toHaveBeenCalled();
   });
 });
 
@@ -339,7 +342,6 @@ describe('pending offer limits', () => {
       username: 'Pal',
       isHouse: false,
       isBot: false,
-      allowStrangerTrades: true,
     } as never);
     mockedCopies.mockResolvedValue([] as never);
     mockedCreate.mockResolvedValue({ id: 't-new' } as never);
