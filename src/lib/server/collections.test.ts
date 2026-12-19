@@ -54,7 +54,7 @@ beforeEach(() => {
 
 describe('collection set browsing', () => {
   it('aggregates overview progress in the database and counts distinct owned cards', async () => {
-    mockedQueryRaw.mockResolvedValue([
+    mockedQueryRaw.mockResolvedValueOnce([
       {
         category: 'Pantheons of the World',
         description: 'A journey through the world’s mythic pantheons.',
@@ -86,6 +86,9 @@ describe('collection set browsing', () => {
         owned: 25,
       },
     ] as never);
+    mockedQueryRaw.mockResolvedValueOnce([
+      { category: 'Pantheons of the World', wishlisted: 7 },
+    ] as never);
     mockedClaims.mockResolvedValue([] as never);
 
     const { sets } = await getCollectionSets('owner');
@@ -101,6 +104,7 @@ describe('collection set browsing', () => {
         complete: true,
         reward: COLLECTION_SET_REWARDS_BY_NAME.get('Cheeseboard of the World')?.rewardCoins,
         rarities: ['RARE'],
+        wishlisted: 0,
       }),
       expect.objectContaining({
         category: 'Pantheons of the World',
@@ -113,12 +117,15 @@ describe('collection set browsing', () => {
         complete: false,
         reward: COLLECTION_SET_REWARDS_BY_NAME.get('Pantheons of the World')?.rewardCoins,
         rarities: ['COMMON', 'SUPER_RARE'],
+        wishlisted: 7,
       }),
     ]);
     expect(mockedCards).not.toHaveBeenCalled();
     expect(mockedOwnedCards).not.toHaveBeenCalled();
-    expect(mockedQueryRaw).toHaveBeenCalledOnce();
+    // Progress, then the player's wishlist counts per set.
+    expect(mockedQueryRaw).toHaveBeenCalledTimes(2);
     expect(mockedQueryRaw.mock.calls[0]?.slice(1)).toEqual(['owner']);
+    expect(String(mockedQueryRaw.mock.calls[1]?.[0])).toContain('profile_wishlist');
     const query = String(mockedQueryRaw.mock.calls[0]?.[0]);
     expect(query).toContain('GROUP BY');
     expect(query).toContain('collection_set_members');
