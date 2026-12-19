@@ -73,7 +73,7 @@ import {
   type SetSize,
   type SetSort,
 } from '@/lib/collection-set-filters';
-import { formatNumber, formatWikicoins } from '@/lib/format';
+import { formatNumber, formatProgressPercent, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { rarityRank, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import type { DisplayCard } from '@/lib/card-types';
@@ -396,7 +396,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 aria-haspopup="dialog"
                 aria-label={
                   signedIn
-                    ? `${set.category}: view ${formatNumber(set.owned)} of ${formatNumber(set.total)} cards, ${set.percent}% complete`
+                    ? `${set.category}: view ${formatNumber(set.owned)} of ${formatNumber(set.total)} cards, ${formatProgressPercent(set.owned, set.percent)} complete`
                     : `${set.category}: view its ${formatNumber(set.total)} cards`
                 }
               >
@@ -433,7 +433,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                   <>
                     <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
                       View {formatNumber(set.owned)} / {formatNumber(set.total)} cards ·{' '}
-                      {set.percent}%
+                      {formatProgressPercent(set.owned, set.percent)}
                     </p>
                     <AlbumProgressBar
                       className="mt-2"
@@ -659,7 +659,8 @@ function SetCardsPopup({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-mono text-xs tabular-nums text-ink-muted">
-                {set.owned} / {set.total} collected · {set.percent}%
+                {set.owned} / {set.total} collected ·{' '}
+                {formatProgressPercent(set.owned, set.percent)}
               </p>
               <p className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary">
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden />

@@ -288,4 +288,20 @@ describe('empty collection', () => {
     const link = await screen.findByRole('link', { name: /open your free packs/i });
     expect(link.getAttribute('href')).toBe('/pack');
   });
+
+  it('hides the card tools until the player owns a card', async () => {
+    mocks.load.mockResolvedValueOnce({
+      cards: [],
+      totalCount: 0,
+      filteredCount: 0,
+      coins: 10,
+      userTags: [],
+      userCollections: [],
+    });
+    render(<CollectionView />);
+    await screen.findByRole('link', { name: /open your free packs/i });
+    expect(screen.getByRole('button', { name: 'Select multiple' }).closest('.hidden')).toBeTruthy();
+    expect(screen.getByRole('searchbox').closest('.hidden')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Collection statistics' })).toBeNull();
+  });
 });

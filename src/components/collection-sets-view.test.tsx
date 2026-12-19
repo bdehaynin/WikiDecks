@@ -496,7 +496,7 @@ describe('CollectionSetsView popup checklist', () => {
     mocks.wantCollectionMissingCards.mockResolvedValue({ added: 1240 });
     render(<CollectionSetsView />);
 
-    expect(await screen.findByText('View 1 / 1,241 cards · 0%')).toBeTruthy();
+    expect(await screen.findByText('View 1 / 1,241 cards · <1%')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Wishlist 1,240 missing' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add 1,240 cards' }));
     await waitFor(() =>

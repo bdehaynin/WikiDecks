@@ -452,6 +452,9 @@ export function CollectionView() {
 
   const cards = data?.cards ?? [];
   const ownedCount = data?.totalCount ?? 0;
+  // A player who owns nothing yet sees only the empty state and its
+  // "Open your free packs" button, not tools for cards they do not have.
+  const ownsNothing = data !== null && ownedCount === 0 && !hasFilters && !isLoading;
   const filteredCount = data?.filteredCount ?? ownedCount;
   // Duplicate copies stack per card + treatment; variants stay separate.
   // Computed inline over the loaded page(s): `cards` is a fresh array per
@@ -499,7 +502,9 @@ export function CollectionView() {
   return (
     <div className="space-y-6 max-sm:space-y-4">
       {/* ------------------------------------------------------------ Summary */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div
+        className={cn('flex flex-wrap items-center justify-between gap-4', ownsNothing && 'hidden')}
+      >
         {/* Phones skip this line: the statistics panel below gives the same count. */}
         <p
           className={cn('text-sm text-ink-muted', data?.stats && ownedCount > 0 && 'max-sm:hidden')}
@@ -592,7 +597,7 @@ export function CollectionView() {
       </div>
 
       {/* ------------------------------------------------------------ Filters */}
-      <div className="panel space-y-4 p-4">
+      <div className={cn('panel space-y-4 p-4', ownsNothing && 'hidden')}>
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0 flex-1 max-sm:basis-0 sm:min-w-[14rem]">
             <label
@@ -775,7 +780,9 @@ export function CollectionView() {
           <Link href="/login?callbackUrl=/collection">Sign in again to view your collection.</Link>
         </p>
       ) : null}
-      <CollectionOrganizer stats={data?.stats} onChanged={() => void load()} />
+      {ownsNothing ? null : (
+        <CollectionOrganizer stats={data?.stats} onChanged={() => void load()} />
+      )}
       {/* --------------------------------------------------------------- Grid */}
       {isLoading && cards.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
