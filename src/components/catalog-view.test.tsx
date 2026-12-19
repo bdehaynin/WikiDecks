@@ -112,7 +112,8 @@ describe('CatalogView paging', () => {
     expect(rarity.parentElement?.parentElement?.contains(cardSize)).toBe(true);
     expect(screen.queryByText('2,246')).toBeNull();
     expect(screen.queryByText('7,123,456')).toBeNull();
-    const wishlist = screen.getByRole('button', { name: 'Wishlist' });
+    // Signed out here: the wishlist chip is a visible sign-in link.
+    const wishlist = screen.getByRole('link', { name: 'Sign in for your wishlist' });
     expect(
       wishlist
         .closest('[aria-label="Catalog filters"]')

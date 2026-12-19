@@ -750,7 +750,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
         }
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e, 'Couldn’t search the catalogue.'));
+        if (active) setError(errorMessage(e, 'Couldn’t search the catalog.'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -811,7 +811,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
           <input
             className={`${CONTROL} min-w-0 flex-1 basis-64`}
             aria-label="Search cards to request"
-            placeholder="Search the catalogue…"
+            placeholder="Search the catalog…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

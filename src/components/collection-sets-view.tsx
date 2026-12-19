@@ -325,7 +325,12 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       <EmptyState
         icon={<Layers className="h-9 w-9 text-slate-600" aria-hidden />}
         title="No collections started yet"
-        description="A collection appears here once you own a card from a topic with at least 20 cards in the catalogue."
+        description="A collection appears here once you own a card from a topic with at least 20 cards in the catalog."
+        action={
+          <Link href="/catalog" className="btn-primary mt-1">
+            Browse the catalog
+          </Link>
+        }
       />
     );
   }

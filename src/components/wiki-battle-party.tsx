@@ -87,7 +87,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                   </div>
                   <p className="text-sm text-ink-muted">
                     Share this code with your group. Each player can propose one Rare or higher
-                    card. Up to 15 cards are drawn, with catalogue cards filling any gaps.
+                    card. Up to 15 cards are drawn, with catalog cards filling any gaps.
                   </p>
                   {!me ? (
                     <button
@@ -306,7 +306,7 @@ function PartyQuiz({
           </p>
           <h2 className="mt-2 text-lg font-semibold text-ink">{question.card.title}</h2>
           <p className="mt-1 text-xs text-slate-500">
-            {question.proposedBy ? `Proposed by ${question.proposedBy}` : 'From the catalogue'}
+            {question.proposedBy ? `Proposed by ${question.proposedBy}` : 'From the catalog'}
           </p>
         </div>
         <div

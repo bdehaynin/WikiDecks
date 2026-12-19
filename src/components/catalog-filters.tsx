@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { EyeOff, Heart, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
@@ -98,9 +99,12 @@ export function CatalogFilterBar({
   selected,
   onToggle,
   onClear,
+  signInHref = '/login?callbackUrl=%2Fcatalog',
 }: {
   wishlistOnly: boolean;
   canWishlist: boolean;
+  /** Where a visitor goes to sign in before using the wishlist filter. */
+  signInHref?: string;
   onWishlist: () => void;
   /** Signed-in only: drop cards the player already owns from the grid. */
   hideOwned?: boolean;
@@ -111,22 +115,33 @@ export function CatalogFilterBar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Catalog filters">
-      <button
-        type="button"
-        onClick={onWishlist}
-        disabled={!canWishlist}
-        aria-pressed={wishlistOnly}
-        title={canWishlist ? 'Show cards on your wishlist' : 'Sign in to filter your wishlist'}
-        className={cn(
-          'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-          wishlistOnly
-            ? 'border-rose-400 bg-rose-500/15 text-rose-700 dark:text-rose-300'
-            : 'border-transparent bg-white/5 text-ink-muted hover:border-rose-500/40 hover:text-rose-400',
-        )}
-      >
-        <Heart className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />
-        Wishlist
-      </button>
+      {canWishlist ? (
+        <button
+          type="button"
+          onClick={onWishlist}
+          aria-pressed={wishlistOnly}
+          title="Show cards on your wishlist"
+          className={cn(
+            'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+            wishlistOnly
+              ? 'border-rose-400 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+              : 'border-transparent bg-white/5 text-ink-muted hover:border-rose-500/40 hover:text-rose-400',
+          )}
+        >
+          <Heart className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />
+          Wishlist
+        </button>
+      ) : (
+        // Visitors see why the filter is off and can act on it, on a phone too
+        // (a hover tooltip never shows there).
+        <Link
+          href={signInHref}
+          className="inline-flex items-center gap-2 rounded-full border border-dashed border-rose-500/40 px-3 py-1 text-sm font-medium text-ink-muted transition-colors hover:text-rose-400"
+        >
+          <Heart className="h-4 w-4" aria-hidden />
+          Sign in for your wishlist
+        </Link>
+      )}
       {onHideOwned ? (
         <button
           type="button"

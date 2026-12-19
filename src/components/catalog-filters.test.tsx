@@ -34,3 +34,10 @@ it('toggles Hide owned and reflects its pressed state', () => {
     'true',
   );
 });
+
+it('shows visitors a visible sign-in link instead of a greyed-out Wishlist filter', () => {
+  render(<CatalogFilterBar {...base} canWishlist={false} />);
+  expect(screen.queryByRole('button', { name: 'Wishlist' })).toBeNull();
+  const link = screen.getByRole('link', { name: 'Sign in for your wishlist' });
+  expect(link.getAttribute('href')).toBe('/login?callbackUrl=%2Fcatalog');
+});

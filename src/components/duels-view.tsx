@@ -490,7 +490,7 @@ function SetupStage(props: {
 
           {opponentTab === 'bot' ? (
             <p className="text-xs text-slate-500">
-              The house fields a random 3-card deck from the catalogue. No stakes for anyone else;
+              The house fields a random 3-card deck from the catalog. No stakes for anyone else;
               rewards are awarded.
             </p>
           ) : (
