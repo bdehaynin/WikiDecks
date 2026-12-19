@@ -29,6 +29,7 @@ import {
 import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/stripe';
 import { sendEmail } from '@/lib/server/email';
+import { soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
 
 /** A player counts as away this long after their last heartbeat. */
 export const AWAY_AFTER_MS = 10 * 60 * 1000;
@@ -81,11 +82,17 @@ export const OUTBID_EMAIL: NoticeContent = {
   path: '/auctions',
 };
 
-export function soldEmail(price: number): NoticeContent {
+export interface SoldNotice extends SaleNoticeParties {
+  price: number;
+}
+
+export function soldEmail(notice: SoldNotice): NoticeContent {
+  const { buyer, card } = soldNoticeParts(notice);
+  const coins = notice.price.toLocaleString('en-US');
   return {
-    subject: 'Your card sold on WikiDecks',
+    subject: `${buyer} bought your card on WikiDecks`,
     heading: 'Your auction sold',
-    body: `One of your cards found a buyer. ${price.toLocaleString('en-US')} WikiCoins were added to your balance.`,
+    body: `${buyer} won your auction for ${card}. ${coins} WikiCoins were added to your balance.`,
     cta: 'See the marketplace',
     path: '/auctions',
   };

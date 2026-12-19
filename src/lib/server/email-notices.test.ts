@@ -9,6 +9,7 @@ import {
   verifyUnsubscribeToken,
   wantsEmail,
   OUTBID_EMAIL,
+  soldEmail,
   type NoticeRecipient,
 } from './email-notices';
 import { streakBreaksTonight } from './reminders';
@@ -139,5 +140,29 @@ describe('streakBreaksTonight', () => {
         evening,
       ),
     ).toBe(false);
+  });
+});
+
+describe('sold email', () => {
+  it('names the buyer and the card', () => {
+    const content = soldEmail({ price: 1200, buyerName: 'Lumen', cardTitle: 'Mount Fuji' });
+    expect(content.subject).toBe('Lumen bought your card on WikiDecks');
+    expect(content.body).toBe(
+      'Lumen won your auction for \u201cMount Fuji\u201d. 1,200 WikiCoins were added to your balance.',
+    );
+  });
+
+  it('reads naturally when the buyer is unknown', () => {
+    const content = soldEmail({ price: 20, buyerName: null, cardTitle: null });
+    expect(content.body).toBe(
+      'A player won your auction for your card. 20 WikiCoins were added to your balance.',
+    );
+  });
+
+  it('escapes the buyer and card in the HTML', () => {
+    const content = soldEmail({ price: 5, buyerName: 'x', cardTitle: '<b>Bold</b>' });
+    const email = renderNoticeEmail(player, 'SOLD', content, 'https://wiki-decks.com');
+    expect(email.html).toContain('&lt;b&gt;Bold&lt;/b&gt;');
+    expect(email.html).not.toContain('<b>Bold</b>');
   });
 });
