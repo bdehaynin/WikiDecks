@@ -40,14 +40,16 @@ export function RarityFilters({
   onToggle,
   onClear,
   label = 'Rarity filter',
+  className = 'flex flex-wrap gap-2',
 }: {
   selected: ReadonlySet<RarityTier>;
   onToggle: (tier: RarityTier) => void;
   onClear: () => void;
   label?: string;
+  className?: string;
 }) {
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+    <div className={className} role="group" aria-label={label}>
       <RarityFilterChip active={selected.size === 0} label="All" onClick={onClear} />
       {RARITY_TIERS.map((tier) => (
         <RarityFilterChip

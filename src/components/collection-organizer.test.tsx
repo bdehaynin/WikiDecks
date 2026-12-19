@@ -29,17 +29,35 @@ it('shows distinct totals and renames an existing tag using the original name', 
   fireEvent.click(screen.getByRole('button', { name: 'Manage tags' }));
   fireEvent.click(screen.getByRole('button', { name: /History/ }));
   fireEvent.change(screen.getByLabelText('Tag name'), { target: { value: 'Civilizations' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+  // One Save, no separate name and color buttons.
+  expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save color' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Use color #a78bfa' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
     expect(manageCollection).toHaveBeenCalledWith({
       scope: 'tag',
       action: 'rename',
       name: 'History',
       nextName: 'Civilizations',
-      color: '#123456',
+      color: '#a78bfa',
     }),
   );
   expect(changed).toHaveBeenCalledOnce();
+});
+it('saves a color change alone as a recolor, and only once something changed', async () => {
+  render(<CollectionOrganizer stats={stats} onChanged={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manage tags' }));
+  fireEvent.click(screen.getByRole('button', { name: /History/ }));
+  const save = screen.getByRole('button', { name: 'Save' });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Use color #a78bfa' }));
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(manageCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'color', name: 'History', color: '#a78bfa' }),
+    ),
+  );
 });
 it('confirms tag deletion in a WikiDecks dialog with the affected copy count', async () => {
   const confirm = vi.spyOn(window, 'confirm');

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type * as ApiClient from '@/lib/api-client';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
@@ -58,7 +58,7 @@ it('does not repeat the WikiCoins balance beside the collection selection contro
   expect(await screen.findByRole('button', { name: 'Select multiple' })).toBeTruthy();
   expect(screen.queryByText('WikiCoins')).toBeNull();
 });
-it('keeps collection actions together and offers tag filters in a dropdown', async () => {
+it('keeps collection actions together and offers tags as tick boxes that combine with OR', async () => {
   mocks.load.mockResolvedValueOnce({
     cards: [],
     totalCount: 100,
@@ -78,15 +78,36 @@ it('keeps collection actions together and offers tag filters in a dropdown', asy
   });
   render(<CollectionView />);
 
-  const select = await screen.findByRole('combobox', { name: 'Tag' });
-  expect(select.querySelectorAll('option')).toHaveLength(4);
-  expect(screen.getByRole('option', { name: '#Animals (12)' })).toBeTruthy();
-  expect(screen.getByRole('option', { name: '#Gaming (6)' })).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Tags: All tags' }));
+  const animals = screen.getByRole('checkbox', { name: '#Animals (12)' });
+  const gaming = screen.getByRole('checkbox', { name: '#Gaming (6)' });
+  expect(screen.queryByRole('combobox', { name: 'Tag' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Select multiple' })).toBeTruthy();
-  fireEvent.change(select, { target: { value: '__UNTAGGED__' } });
+  fireEvent.click(animals);
+  fireEvent.click(gaming);
+  expect(animals.getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Tags: 2 tags' })).toBeTruthy();
   await waitFor(() =>
-    expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ untagged: true })),
+    expect(mocks.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: ['Animals', 'Gaming'], untagged: false }),
+    ),
   );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Untagged' }));
+  await waitFor(() =>
+    expect(mocks.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: ['Animals', 'Gaming'], untagged: true }),
+    ),
+  );
+});
+it('puts the card size beside Select multiple and opens Clean up toward the screen', async () => {
+  render(<CollectionView />);
+  const select = await screen.findByRole('button', { name: 'Select multiple' });
+  const actions = select.parentElement!;
+  expect(within(actions).getByRole('group', { name: 'Card size' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Clean up' }));
+  const menu = screen.getByRole('menu', { name: 'Clean up' });
+  expect(menu.className).toContain('left-0');
+  expect(menu.className).not.toContain('right-0');
 });
 it('keeps the top of the collection short on phones', async () => {
   mocks.load.mockResolvedValueOnce({
@@ -103,12 +124,12 @@ it('keeps the top of the collection short on phones', async () => {
   // The statistics panel already gives the count, so phones hide this line.
   const summary = (await screen.findByText('cards collected', { exact: false })).closest('p');
   expect(summary?.className).toContain('max-sm:hidden');
-  // The search label is read aloud but not drawn on phones, so the Filters
-  // button fits on the same row as the search box.
+  // The search label is read aloud but not drawn on phones; tags and sort share
+  // the next line, so the filters stay short.
   expect(screen.getByText('Search', { selector: 'label' }).className).toContain('max-sm:sr-only');
-  expect(screen.getByRole('searchbox').closest('div.flex-1')?.className).toContain(
-    'max-sm:basis-0',
-  );
+  const tags = screen.getByRole('button', { name: 'Tags: All tags' });
+  const sort = screen.getByRole('button', { name: 'Sort: Rarity' });
+  expect(tags.closest('.grid')).toBe(sort.closest('.grid'));
 });
 async function openConfirmation() {
   render(<CollectionView />);
@@ -182,9 +203,8 @@ it('pages in groups of 50 and resets to the first page when filtering untagged c
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(await screen.findByText('Page 2 / 3')).toBeTruthy();
   expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50 }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Tag' }), {
-    target: { value: '__UNTAGGED__' },
-  });
+  fireEvent.click(screen.getByRole('button', { name: 'Tags: All tags' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Untagged' }));
   await waitFor(() =>
     expect(mocks.load).toHaveBeenLastCalledWith(
       expect.objectContaining({ untagged: true, offset: 0 }),
@@ -258,14 +278,20 @@ it('selects every matching copy across pages for bulk actions', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Select multiple' }));
   mocks.load.mockResolvedValueOnce({
     ...page,
-    cards: [copy('a1', 'a'), copy('b1', 'b'), copy('c1', 'c')],
+    cards: [copy('a1', 'a'), copy('b1', 'b', { isFavorite: true }), copy('c1', 'c')],
   });
   fireEvent.click(screen.getByRole('button', { name: 'Select all 3' }));
   await waitFor(() =>
     expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 500, offset: 0 })),
   );
-  await screen.findByText('selected', { exact: false });
-  fireEvent.click(screen.getByRole('button', { name: 'Unfavorite' }));
+  await screen.findByText('cards selected', { exact: false });
+  // Each action counts what it would change; the favorite is kept from discard.
+  expect(screen.getByRole('button', { name: 'Favorite (2)' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Remove tag (0)' }).hasAttribute('disabled')).toBe(
+    true,
+  );
+  expect(screen.getByRole('button', { name: /Discard \(2\) for \+2/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Unfavorite (1)' }));
   await waitFor(() =>
     expect(mocks.manage).toHaveBeenCalledWith({
       action: 'unfavorite',

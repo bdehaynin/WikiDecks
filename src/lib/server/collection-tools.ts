@@ -203,7 +203,13 @@ export async function manageCollectionTag(
         });
         await tx.userTagColor.deleteMany({ where: { userId, name: key } });
         await tx.userTagColor.create({
-          data: { userId, name: nextKey!, label: next!, color: old?.color ?? '#60a5fa' },
+          data: {
+            userId,
+            name: nextKey!,
+            label: next!,
+            // One Save can rename and recolor a tag at once.
+            color: validTagColor(color) ? String(color).toLowerCase() : (old?.color ?? '#60a5fa'),
+          },
         });
       } else await tx.userTagColor.deleteMany({ where: { userId, name: key } });
     }
