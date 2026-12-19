@@ -1,10 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Star } from 'lucide-react';
 
 import { errorMessage, setFavorite } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+
+import {
+  AnimatedFavoriteStar,
+  FAVORITE_CORNER_BUTTON_CLASS,
+  FAVORITE_CORNER_STAR_CLASS,
+} from './favorite-star';
 
 /** Favorites apply to an owned copy, never to a public catalog card. */
 export function CardFavoriteButton({
@@ -60,23 +65,14 @@ export function CardFavoriteButton({
       aria-pressed={favorite}
       aria-label={`${favorite ? 'Unfavorite' : 'Favorite'} ${title}`}
       title={favorite ? 'Remove favorite' : 'Mark as favorite'}
-      className={cn(
-        'flex h-[clamp(20px,16cqw,30px)] w-[clamp(20px,16cqw,30px)] items-center justify-center rounded-full bg-slate-950/50 shadow-sm ring-1 ring-white/15 transition-transform hover:scale-110 hover:bg-slate-950/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300',
-        favorite ? 'text-amber-300' : 'text-amber-100',
-      )}
+      aria-busy={pending || undefined}
+      className={FAVORITE_CORNER_BUTTON_CLASS}
     >
-      {pending ? (
-        <Loader2
-          className="h-[clamp(10px,8cqw,14px)] w-[clamp(10px,8cqw,14px)] animate-spin"
-          aria-hidden
-        />
-      ) : (
-        <Star
-          className="h-[clamp(12px,9.5cqw,17px)] w-[clamp(12px,9.5cqw,17px)]"
-          aria-hidden
-          fill={favorite ? 'currentColor' : 'none'}
-        />
-      )}
+      {/* The change is shown at once (optimistic), so no spinner replaces
+          the star while it saves; it only dims a little. */}
+      <span className={cn('inline-flex transition-opacity', pending && 'opacity-70')}>
+        <AnimatedFavoriteStar filled={favorite} onArt className={FAVORITE_CORNER_STAR_CLASS} />
+      </span>
     </button>
   );
 
@@ -92,18 +88,17 @@ export function CardFavoriteButton({
       aria-pressed={favorite}
       aria-label={`${favorite ? 'Unfavorite' : 'Favorite'} ${title}`}
       title={favorite ? 'Remove favorite' : 'Mark as favorite'}
+      aria-busy={pending || undefined}
       className={cn(
-        'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400',
+        'group/fav inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 disabled:cursor-wait',
         favorite
-          ? 'border-transparent bg-amber-500 text-slate-950'
+          ? 'border-amber-400/60 bg-amber-400/15 text-amber-800 dark:border-amber-300/50 dark:bg-amber-300/10 dark:text-amber-200'
           : 'border-amber-500/40 bg-transparent text-amber-600 hover:bg-amber-500/10 dark:border-amber-400/30 dark:text-amber-300 dark:hover:bg-amber-400/10',
       )}
     >
-      {pending ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-      ) : (
-        <Star className="h-3.5 w-3.5" aria-hidden fill={favorite ? 'currentColor' : 'none'} />
-      )}
+      <span className={cn('inline-flex transition-opacity', pending && 'opacity-70')}>
+        <AnimatedFavoriteStar filled={favorite} className="h-4 w-4" />
+      </span>
       {favorite ? 'Favorited' : 'Favorite'}
     </button>
   );

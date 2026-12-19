@@ -41,4 +41,24 @@ describe('CardFavoriteButton', () => {
       'false',
     );
   });
+  it('draws a bare outline star that fills with gold once favorited', async () => {
+    vi.mocked(setFavorite).mockResolvedValue({ userCardId: 'copy', isFavorite: true });
+    render(<CardFavoriteButton userCardId="copy" title="Ada" isFavorite={false} />);
+    const button = screen.getByRole('button', { name: 'Favorite Ada' });
+    // No bubble behind the star, and no spinner swapped in while it saves.
+    expect(button.className).not.toMatch(/bg-slate/);
+    expect(button.querySelector('svg')?.getAttribute('data-filled')).toBe('false');
+    fireEvent.click(button);
+    expect(button.querySelector('svg')?.getAttribute('data-filled')).toBe('true');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Unfavorite Ada' })).toBeTruthy(),
+    );
+    expect(button.querySelector('.motion-safe\\:animate-favorite-pop')).toBeTruthy();
+  });
+  it('does not animate a star that was already a favorite', () => {
+    render(<CardFavoriteButton userCardId="copy" title="Ada" isFavorite />);
+    const button = screen.getByRole('button', { name: 'Unfavorite Ada' });
+    expect(button.querySelector('svg')?.getAttribute('data-filled')).toBe('true');
+    expect(button.querySelector('.motion-safe\\:animate-favorite-pop')).toBeNull();
+  });
 });
