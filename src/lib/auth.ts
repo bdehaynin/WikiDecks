@@ -254,7 +254,7 @@ export const authOptions: NextAuthOptions = {
     // TEST BRANCH ONLY (test/e2e-2026-12-15, never merged): passwordless
     // sign-in for e2e_ fixture accounts on this one Preview.
     ...(process.env.VERCEL_ENV === 'preview' &&
-    process.env.VERCEL_GIT_COMMIT_REF === 'test/e2e-2026-12-15'
+    process.env.VERCEL_GIT_COMMIT_REF === 'test/e2e-2026-12-19'
       ? [
           CredentialsProvider({
             id: 'e2e',
