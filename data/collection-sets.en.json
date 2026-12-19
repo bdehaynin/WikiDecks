@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "curationVersion": 6,
+  "curationVersion": 7,
   "source": {
     "wiki": "enwiki",
     "wikiDate": "2026-10-01",
@@ -11,7 +11,7 @@
   "minimumSetSize": 20,
   "maximumSetSize": 100000,
   "setCount": 158,
-  "membershipCount": 17971,
+  "membershipCount": 17955,
   "excludedUndersizedSets": [],
   "excludedOversizedSets": [],
   "sourceCategoryTargets": 208141,
@@ -43922,7 +43922,7 @@
     {
       "title": "Founders of Modern Physics",
       "family": "Science",
-      "memberCount": 48,
+      "memberCount": 32,
       "candidateCount": 11327,
       "description": "Meet the scientists whose theories and experiments transformed our understanding of matter, energy, and space.",
       "targetCount": 48,

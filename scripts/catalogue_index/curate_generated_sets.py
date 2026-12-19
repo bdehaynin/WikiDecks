@@ -3,6 +3,7 @@ import argparse
 import json
 import re
 import sqlite3
+from collections import Counter
 from pathlib import Path
 
 from .pipeline import parse_category_link, sql_records
@@ -16,6 +17,63 @@ SOURCE_EXCLUDES = (
     "top-importance ", "featured articles", "good articles",
     "former member states of the united nations",
 )
+
+
+# Fiction matched by a real-world term ("Fictional physicists" for physicists,
+# "Characters in Puppets Who Kill" for puppets) put comic-book villains in
+# science sets. These sets are about characters, so keep their sources.
+CHARACTER_THEMED_SETS = frozenset({
+    "The Golden Age of Animation",
+    "Guardians of Olympus",
+    "Puppets Take the Stage",
+    "Scripts Before the Alphabet",
+})
+_FICTION_SOURCE = re.compile(r"\bfictional\b|\bcharacters?\b")
+
+
+def is_fiction_source(category):
+    """True for a category about fictional people, places or characters."""
+    return _FICTION_SOURCE.search(category.casefold()) is not None
+
+
+def source_allowed(set_title, category):
+    return set_title in CHARACTER_THEMED_SETS or not is_fiction_source(category)
+
+
+def load_article_exclusions(path, concept_names):
+    """Editorial removals: real articles a category match got wrong for a set."""
+    if path is None or not Path(path).exists():
+        return {}
+    exclusions = json.loads(Path(path).read_text(encoding="utf-8"))
+    unknown = set(exclusions) - set(concept_names)
+    if unknown:
+        raise ValueError(f"Article exclusions reference unknown sets: {sorted(unknown)!r}")
+    normalized = {}
+    for set_title, titles in exclusions.items():
+        if len(titles) != len(set(titles)):
+            raise ValueError(f"Article exclusions for {set_title} contain duplicates")
+        normalized[set_title] = {title.replace(" ", "_") for title in titles}
+    return normalized
+
+
+def apply_article_exclusions(manifest, member_rows, exclusions, version):
+    """Drop excluded members from an existing snapshot and recount it.
+
+    Lets a reviewed removal ship without re-reading the full category dump; a
+    later full regeneration applies the same exclusions on its own.
+    """
+    kept = [
+        row for row in member_rows
+        if row["title"] not in exclusions.get(row["set"], ())
+    ]
+    counts = Counter(row["set"] for row in kept)
+    for entry in manifest["sets"]:
+        entry["memberCount"] = counts.get(entry["title"], 0)
+        if entry["memberCount"] < MIN_SET_SIZE:
+            raise ValueError(f"{entry['title']} would drop below {MIN_SET_SIZE} members")
+    manifest["membershipCount"] = len(kept)
+    manifest["curationVersion"] = version
+    return manifest, kept
 
 
 def normalize_phrase(value):
@@ -71,7 +129,8 @@ def discover_sources(db, concepts, terms_by_set):
             for phrase, owners in phrases_by_first_token.get(token, ()):
                 if tuple(tokens[start : start + len(phrase)]) == phrase:
                     for set_title in owners:
-                        sources[set_title].add(category)
+                        if source_allowed(set_title, category):
+                            sources[set_title].add(category)
     sources = {title: sorted(categories, key=str.casefold) for title, categories in sources.items()}
     return sources
 
@@ -134,7 +193,7 @@ def import_selected_links(db, dump_path, source_categories):
 
 def build_snapshot(index_path, concepts_path, terms_path, dump_path, wiki_date, version,
                    manifest_path, members_path, registry_path, picks_path,
-                   skip_link_import=False):
+                   skip_link_import=False, exclusions_path=None):
     concepts = json.loads(concepts_path.read_text(encoding="utf-8"))
     terms_by_set = json.loads(terms_path.read_text(encoding="utf-8"))
     picks_by_set = json.loads(picks_path.read_text(encoding="utf-8"))
@@ -142,6 +201,7 @@ def build_snapshot(index_path, concepts_path, terms_path, dump_path, wiki_date, 
         raise ValueError("Set concepts must have unique names")
     concept_names = {item["setName"] for item in concepts}
     concepts_by_name = {item["setName"]: item for item in concepts}
+    exclusions = load_article_exclusions(exclusions_path, concept_names)
     if set(picks_by_set) - concept_names:
         raise ValueError("Manual article picks reference an unknown set")
     for title, picks in picks_by_set.items():
@@ -227,10 +287,11 @@ def build_snapshot(index_path, concepts_path, terms_path, dump_path, wiki_date, 
                 for page_id, value in rows_by_page.items()
             ]
             eligible = set(page_id for page_id, _ in thematic_members(title, candidates))
+            excluded = exclusions.get(title, ())
             rows = [
                 (page_id, value[0], value[1], value[2], value[3])
                 for page_id, value in rows_by_page.items()
-                if page_id in eligible
+                if page_id in eligible and value[0] not in excluded
             ]
             candidate_count = len(rows)
             if len(rows) < MIN_SET_SIZE:
@@ -337,16 +398,18 @@ def main():
     parser.add_argument("--article-picks", type=Path, default=Path("data/collection-set-article-picks.en.json"))
     parser.add_argument("--categorylinks", required=True, type=Path)
     parser.add_argument("--wiki-date", required=True)
-    parser.add_argument("--curation-version", type=int, default=6)
+    parser.add_argument("--curation-version", type=int, default=7)
     parser.add_argument("--output", type=Path, default=Path("data/collection-sets.en.json"))
     parser.add_argument("--members-output", type=Path, default=Path("data/collection-set-members.en.jsonl"))
     parser.add_argument("--registry-output", type=Path, default=Path("src/lib/categories/curated-sets.ts"))
+    parser.add_argument("--article-exclusions", type=Path, default=Path("data/collection-set-article-exclusions.en.json"))
     parser.add_argument("--skip-link-import", action="store_true")
     args = parser.parse_args()
     build_snapshot(
         args.index, args.concepts, args.source_terms, args.categorylinks,
         args.wiki_date, args.curation_version, args.output, args.members_output,
         args.registry_output, args.article_picks, args.skip_link_import,
+        args.article_exclusions,
     )
 
 
