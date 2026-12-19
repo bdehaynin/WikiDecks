@@ -233,6 +233,7 @@ describe('GET /api/notifications', () => {
         currentBid: 245,
         updatedAt: new Date('2026-10-08T16:00:00Z'),
         userCard: { card: { displayTitle: 'Sale card' } },
+        highestBidder: { username: 'Lumen' },
       },
     ] as never);
     const response = await GET();
@@ -243,7 +244,7 @@ describe('GET /api/notifications', () => {
       expect.objectContaining({
         id: 'sale:sale-1',
         title: 'Sale card sold',
-        detail: expect.stringContaining('245 WikiCoins'),
+        detail: expect.stringContaining('Lumen bought it for 245 WikiCoins'),
       }),
     );
   });

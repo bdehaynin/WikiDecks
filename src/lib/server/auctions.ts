@@ -15,6 +15,7 @@ import { after } from 'next/server';
 
 import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
+import { soldNoticeParts } from '@/lib/sale-notice';
 import { prisma } from '@/lib/prisma';
 import { linkWishlistCards } from '@/lib/server/wishlist-links';
 import { isTransactionConflict } from './transaction-errors';
@@ -545,17 +546,25 @@ export async function settleDueAuctions(
           select: {
             sellerId: true,
             seller: { select: { isHouse: true, isBot: true } },
-            highestBidder: { select: { isBot: true } },
+            // Only the winner's public username is used, never anything else.
+            highestBidder: { select: { isBot: true, username: true } },
+            userCard: { select: { card: { select: { displayTitle: true } } } },
           },
         });
         if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true) {
+          const sale = {
+            price: result.price ?? 0,
+            buyerName: listing.highestBidder?.username ?? null,
+            cardTitle: listing.userCard.card.displayTitle,
+          };
+          const { buyer, card } = soldNoticeParts(sale);
           await sendWebPush(listing.sellerId, {
             title: 'Your card sold',
-            body: `${result.price} WikiCoins were added to your balance.`,
+            body: `${buyer} bought ${card} for ${sale.price.toLocaleString('en-US')} WikiCoins.`,
             url: '/auctions',
             tag: `sold:${id}`,
           });
-          await emailAuctionNotice(listing.sellerId, 'SOLD', id, soldEmail(result.price ?? 0));
+          await emailAuctionNotice(listing.sellerId, 'SOLD', id, soldEmail(sale));
         }
         if (result.winnerId && listing?.highestBidder?.isBot !== true)
           await sendWebPush(result.winnerId, {

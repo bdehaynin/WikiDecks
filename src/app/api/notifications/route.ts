@@ -19,6 +19,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { soldNoticeParts } from '@/lib/sale-notice';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
 export const runtime = 'nodejs';
@@ -180,6 +181,8 @@ export async function GET() {
           currentBid: true,
           updatedAt: true,
           userCard: { select: { card: { select: { displayTitle: true } } } },
+          // Only the buyer's public username, to name them in the notice.
+          highestBidder: { select: { username: true } },
         },
         orderBy: { updatedAt: 'desc' },
         take: 20,
@@ -360,11 +363,15 @@ export async function GET() {
     }
 
     for (const sale of recentSales) {
+      const { buyer } = soldNoticeParts({
+        buyerName: sale.highestBidder?.username ?? null,
+        cardTitle: null,
+      });
       notifications.push({
         id: `sale:${sale.id}`,
         kind: 'sale',
         title: `${sale.userCard.card.displayTitle} sold`,
-        detail: `Sold for ${sale.currentBid.toLocaleString()} WikiCoins. Your proceeds were added to your balance.`,
+        detail: `${buyer} bought it for ${sale.currentBid.toLocaleString()} WikiCoins. Your proceeds were added to your balance.`,
         href: '/auctions',
         createdAt: sale.updatedAt.toISOString(),
       });

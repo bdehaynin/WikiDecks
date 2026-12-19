@@ -19,10 +19,11 @@ import {
   settleDueAuctions,
   listMyBids,
 } from './auctions';
+import { soldEmail } from '@/lib/server/email-notices';
 
 vi.mock('@/lib/server/email-notices', () => ({
   emailAuctionNotice: vi.fn(),
-  soldEmail: () => ({}),
+  soldEmail: vi.fn(() => ({})),
 }));
 vi.mock('@/lib/prisma', () => {
   const tx = {
@@ -278,7 +279,7 @@ function liveAuction() {
     highestBidderId: 'u-prev',
     expiresAt: new Date(Date.now() + 3_600_000),
     userCardId: 'copy-1',
-    userCard: { cardId: 'card-1' },
+    userCard: { cardId: 'card-1', card: { rarity: 'COMMON', displayTitle: 'Mount Fuji' } },
   };
 }
 
@@ -652,6 +653,22 @@ describe('settleOneAuction race guard', () => {
     const second = await settleDueAuctions(new Date());
     expect(second.settled).toHaveLength(0);
     expect(tx.userCard.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the buyer and the card in the seller's sold email", async () => {
+    tx.auction.findMany.mockResolvedValue([{ id: 'a-1' }]);
+    tx.auction.findUnique.mockResolvedValue({
+      ...dueAuction(),
+      seller: { isHouse: false, isBot: false },
+      highestBidder: { isBot: false, username: 'Lumen' },
+    });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    await settleDueAuctions(new Date());
+    expect(soldEmail).toHaveBeenCalledWith({
+      price: 150,
+      buyerName: 'Lumen',
+      cardTitle: 'Mount Fuji',
+    });
   });
 
   it('keeps settling the rest of the batch when one lot fails', async () => {
