@@ -91,6 +91,9 @@ export async function POST(request: Request) {
     if (result.kind === 'not_in_guild') {
       return fail('Only guild members can post here.', 403);
     }
+    if (result.kind === 'rate_limited') {
+      return fail('You’re sending messages too fast. Wait a few seconds.', 429);
+    }
     return NextResponse.json({ message: result.message }, { status: 201 });
   } catch (error) {
     console.error('[guilds/messages] post failed:', error);

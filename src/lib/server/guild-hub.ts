@@ -10,6 +10,7 @@ import { weeklyGuildBoard, weeklyGuildContributions } from './guild-weekly';
 import { hasBattleLockedCopy } from './battle-copy-lock';
 import { isTransactionConflict } from './transaction-errors';
 import { guildChest } from './guild-chest';
+import { CHEST_TIERS } from '@/lib/guild-chest';
 
 export class GuildActionError extends Error {
   constructor(
@@ -18,6 +19,70 @@ export class GuildActionError extends Error {
   ) {
     super(message);
   }
+}
+
+export interface GuildEvent {
+  id: string;
+  kind: 'BATTLE' | 'AUCTION' | 'GIFT' | 'CHEST';
+  /** Guild points for BATTLE / AUCTION / GIFT, WikiCoins for CHEST. */
+  amount: number;
+  /** CHEST only: the chest that was opened. */
+  chest?: string;
+  createdAt: Date;
+  author: { id: string; username: string; isBot: boolean };
+}
+
+const EVENT_LIMIT = 20;
+const SCORED_KINDS = new Set(['BATTLE', 'AUCTION', 'GIFT']);
+
+/** What members did for the guild lately: wins, sales, gifts and chests opened. */
+export async function guildEvents(guildId: string): Promise<GuildEvent[]> {
+  const [scored, chests] = await Promise.all([
+    prisma.guildActivity.findMany({
+      where: { guildId, points: { gt: 0 } },
+      orderBy: { createdAt: 'desc' },
+      take: EVENT_LIMIT,
+      select: { id: true, userId: true, kind: true, points: true, createdAt: true },
+    }),
+    prisma.guildChestClaim.findMany({
+      where: { guildId },
+      orderBy: { createdAt: 'desc' },
+      take: EVENT_LIMIT,
+      select: { id: true, userId: true, tier: true, coins: true, createdAt: true },
+    }),
+  ]);
+  const userIds = [...new Set([...scored, ...chests].map((row) => row.userId))];
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds } },
+    select: { id: true, username: true, isBot: true },
+  });
+  const byId = new Map(users.map((user) => [user.id, user]));
+  function author(id: string) {
+    return byId.get(id) ?? { id, username: 'Former member', isBot: false };
+  }
+  const events: GuildEvent[] = [];
+  for (const row of scored) {
+    if (!SCORED_KINDS.has(row.kind)) continue;
+    events.push({
+      id: row.id,
+      kind: row.kind as GuildEvent['kind'],
+      amount: row.points,
+      createdAt: row.createdAt,
+      author: author(row.userId),
+    });
+  }
+  for (const row of chests) {
+    events.push({
+      id: row.id,
+      kind: 'CHEST',
+      amount: row.coins,
+      chest: CHEST_TIERS.find((tier) => tier.tier === row.tier)?.name ?? 'Guild chest',
+      createdAt: row.createdAt,
+      author: author(row.userId),
+    });
+  }
+  events.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return events.slice(0, EVENT_LIMIT);
 }
 
 export async function guildHub(userId: string) {
@@ -51,12 +116,7 @@ export async function guildHub(userId: string) {
         tradeCards: { where: { trade: { status: 'PENDING' } }, select: { id: true } },
       },
     }),
-    prisma.guildMessage.findMany({
-      where: { guildId },
-      take: 20,
-      orderBy: { createdAt: 'desc' },
-      include: { author: { select: { id: true, username: true, isBot: true } } },
-    }),
+    guildEvents(guildId),
     prisma.guildActivity.aggregate({ where: { guildId, kind: 'GIFT' }, _sum: { points: true } }),
     weeklyGuildContributions(guildId),
     prisma.friendship.findMany({

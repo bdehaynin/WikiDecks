@@ -213,6 +213,20 @@ function GuildMenu({
   );
 }
 
+type GuildActivityEvent = NonNullable<GuildHome['home']>['activity'][number];
+
+/** One line of the guild's activity feed, after the member's name. */
+function activityLine(event: GuildActivityEvent): string {
+  if (event.kind === 'CHEST') return `opened the ${event.chest} · +${event.amount} coins`;
+  const what =
+    event.kind === 'BATTLE'
+      ? 'won a battle'
+      : event.kind === 'AUCTION'
+        ? 'sold a card at auction'
+        : 'gifted a card';
+  return `${what} · +${event.amount} pts`;
+}
+
 export function GuildHubDashboard({
   guild,
   onChanged,
@@ -507,14 +521,16 @@ export function GuildHubDashboard({
               <p key={a.id} className="text-sm text-ink-muted">
                 <strong className="text-ink-body">{a.author.username}</strong>{' '}
                 {isRunByGame(a.author) ? <HouseBadge className="mr-1" /> : null}
-                {a.content}{' '}
+                {activityLine(a)}{' '}
                 <time className="text-xs" dateTime={String(a.createdAt)}>
                   {new Date(a.createdAt).toLocaleString()}
                 </time>
               </p>
             ))}
             {!home?.activity.length ? (
-              <p className="text-sm text-slate-500">No activity yet.</p>
+              <p className="text-sm text-slate-500">
+                Wins, auction sales, gifts and opened chests show up here.
+              </p>
             ) : null}
           </section>
         </>

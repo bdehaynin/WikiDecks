@@ -7,8 +7,13 @@ const tx = vi.hoisted(() => ({
   friendship: { findFirst: vi.fn() },
 }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/prisma', () => ({ prisma: { $transaction: vi.fn((run) => run(tx)) } }));
-import { manageGuild } from './guild-hub';
+const db = vi.hoisted(() => ({
+  guildActivity: { findMany: vi.fn() },
+  guildChestClaim: { findMany: vi.fn() },
+  user: { findMany: vi.fn() },
+}));
+vi.mock('@/lib/prisma', () => ({ prisma: { ...db, $transaction: vi.fn((run) => run(tx)) } }));
+import { guildEvents, manageGuild } from './guild-hub';
 
 beforeEach(() => vi.resetAllMocks());
 // resetAllMocks preserves the transaction's original implementation in Vitest.
@@ -70,5 +75,31 @@ describe('guild leader and invite permissions', () => {
     expect(tx.guildWishlist.deleteMany).toHaveBeenCalledWith({
       where: { guildId: 'g', userId: 'target' },
     });
+  });
+});
+
+describe('guild activity feed', () => {
+  it('merges scored actions and opened chests, newest first, with names', async () => {
+    db.guildActivity.findMany.mockResolvedValue([
+      { id: 'a1', userId: 'ana', kind: 'BATTLE', points: 500, createdAt: new Date('2026-12-18') },
+      { id: 'a2', userId: 'bo', kind: 'GIFT', points: 50, createdAt: new Date('2026-12-16') },
+    ]);
+    db.guildChestClaim.findMany.mockResolvedValue([
+      { id: 'c1', userId: 'bo', tier: 2, coins: 50, createdAt: new Date('2026-12-17') },
+    ]);
+    db.user.findMany.mockResolvedValue([
+      { id: 'ana', username: 'Ana', isBot: false },
+      { id: 'bo', username: 'Bo', isBot: false },
+    ]);
+    const events = await guildEvents('g');
+    expect(events.map((e) => [e.kind, e.author.username, e.amount])).toEqual([
+      ['BATTLE', 'Ana', 500],
+      ['CHEST', 'Bo', 50],
+      ['GIFT', 'Bo', 50],
+    ]);
+    expect(events[1]?.chest).toBe('Silver chest');
+    expect(db.guildActivity.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { guildId: 'g', points: { gt: 0 } } }),
+    );
   });
 });

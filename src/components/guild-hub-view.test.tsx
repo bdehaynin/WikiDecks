@@ -140,6 +140,35 @@ describe('guild dashboard flows', () => {
     expect(screen.getByRole('button', { name: 'Gift this card' })).toBeTruthy();
   });
 
+  it('shows what members did for the guild in the activity feed', async () => {
+    vi.mocked(getGuildHome).mockResolvedValue({
+      ...home,
+      home: {
+        ...home.home,
+        activity: [
+          {
+            id: 'a1',
+            kind: 'BATTLE',
+            amount: 500,
+            createdAt: '2026-10-14T10:00:00Z',
+            author: { id: 'friend', username: 'Friend', isBot: false },
+          },
+          {
+            id: 'c1',
+            kind: 'CHEST',
+            amount: 50,
+            chest: 'Silver chest',
+            createdAt: '2026-10-14T09:00:00Z',
+            author: { id: 'friend', username: 'Friend', isBot: false },
+          },
+        ],
+      },
+    } as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    expect(await screen.findByText(/won a battle · \+500 pts/)).toBeTruthy();
+    expect(screen.getByText(/opened the Silver chest · \+50 coins/)).toBeTruthy();
+  });
+
   it('gives the spare to the selected wishlist request and refreshes', async () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={<p>Chat composer</p>} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Gift this card' }));

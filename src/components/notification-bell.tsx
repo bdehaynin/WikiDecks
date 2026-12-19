@@ -55,6 +55,7 @@ const KIND_ICON = {
   duel_challenge: Zap,
   room_invite: Users,
   guild_invite: Users,
+  guild_gift: Heart,
   wishlist: Heart,
   sale: Coins,
   contest_prize: Trophy,

@@ -39,6 +39,7 @@ export interface NotificationItem {
     | 'wishlist'
     | 'sale'
     | 'guild_invite'
+    | 'guild_gift'
     | 'pro_gift'
     | 'contest_prize';
   title: string;
@@ -67,6 +68,7 @@ export async function GET() {
       guildInvites,
       proGifts,
       contestPrizes,
+      guildGifts,
     ] = await Promise.all([
       prisma.bid.findMany({
         where: { bidderId: userId, auction: { status: 'ACTIVE' } },
@@ -214,6 +216,12 @@ export async function GET() {
         orderBy: { createdAt: 'desc' },
         take: 2,
       }),
+      // A guildmate gifted me a card I asked for (one receipt per day at most).
+      prisma.guildGiftReceipt.findMany({
+        where: { userId, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
+        orderBy: { createdAt: 'desc' },
+        take: 7,
+      }),
     ]);
 
     // Latest bid per auction wins; only auctions I no longer lead qualify.
@@ -231,6 +239,15 @@ export async function GET() {
         detail: 'Join your friends in a guild.',
         href: '/guilds',
         createdAt: invite.createdAt.toISOString(),
+      });
+    for (const gift of guildGifts)
+      notifications.push({
+        id: `guild_gift:${gift.id}`,
+        kind: 'guild_gift',
+        title: 'A guildmate gifted you a card',
+        detail: 'The card you asked for on the guild wishlist is in your collection.',
+        href: '/collection',
+        createdAt: gift.createdAt.toISOString(),
       });
     for (const challenge of wikiChallenges) {
       notifications.push({
