@@ -41,6 +41,8 @@ export interface PlayerProfile {
   collectionStats: Awaited<ReturnType<typeof collectionStats>>;
   stats: ProfileStats;
   completion: { owned: number; total: number; percent: number };
+  /** Cards on the player's wishlist, for the Wishlist tab's count. */
+  wishlistCount: number;
   showcase: ShowcaseView;
 }
 
@@ -68,7 +70,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       isHouse: true,
       isBot: true,
       bio: true,
-      _count: { select: { collection: true } },
+      _count: { select: { collection: true, profileWishlist: true } },
     },
   });
   if (!user) return { profile: null };
@@ -156,6 +158,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
         total: catalogueSize,
         percent: catalogueSize > 0 ? Math.round((uniqueCardsOwned / catalogueSize) * 100) : 0,
       },
+      wishlistCount: user._count.profileWishlist,
       showcase,
     },
   };

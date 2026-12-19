@@ -42,6 +42,7 @@ import {
 } from '@/lib/api-client';
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { type ProfileTab } from '@/lib/profile-tabs';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -65,7 +66,14 @@ export function notifyAvatarChanged(): void {
   }
 }
 
-export function ProfileView({ userId }: { userId: string | null }) {
+export function ProfileView({
+  userId,
+  initialTab = 'showcase',
+}: {
+  userId: string | null;
+  /** Tab named in the address (`?tab=`). */
+  initialTab?: ProfileTab;
+}) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
   const [profile, setProfile] = useState<PlayerProfileView | null>(null);
@@ -90,11 +98,13 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const [showcaseSlot, setShowcaseSlot] = useState<number | null>(null);
   const [isSavingShowcase, setIsSavingShowcase] = useState(false);
 
-  // Public profiles split into tabs; the self view keeps its single scroll.
-  const [profileTab, setProfileTab] = useState<'showcase' | 'collection' | 'wishlist'>('showcase');
+  // Showcase (stats and featured cards), Collection and Wishlist, for every profile.
+  const [profileTab, setProfileTab] = useState<ProfileTab>(initialTab);
   const { setCoins } = usePlayer();
 
   const isSelf = !userId || userId === session?.user?.id;
+  /** Whose cards the Collection and Wishlist tabs show. */
+  const ownerId = userId ?? session?.user?.id ?? null;
   const [relationship, setRelationship] = useState<ProfileRelationship | null>(null);
   const [contact, setContact] = useState<ProfileContact | null>(null);
   // A profile limited to friends: who it belongs to, for the Add friend card.
@@ -106,11 +116,24 @@ export function ProfileView({ userId }: { userId: string | null }) {
   // Opening another profile starts fresh: its loading state, first tab and buttons.
   useEffect(() => {
     setIsLoading(true);
-    setProfileTab('showcase');
+    setProfileTab(initialTab);
     setRelationship(null);
     setContact(null);
     setLocked(null);
-  }, [userId]);
+  }, [userId, initialTab]);
+
+  /** Switch tab and keep it in the address, so a link or Back returns to it. */
+  function selectTab(tab: ProfileTab) {
+    setProfileTab(tab);
+    try {
+      const url = new URL(window.location.href);
+      if (tab === 'showcase') url.searchParams.delete('tab');
+      else url.searchParams.set('tab', tab);
+      window.history.replaceState(window.history.state, '', url);
+    } catch {
+      // Address left as it was: the tab still switches.
+    }
+  }
 
   useEffect(() => {
     if (!visibilityFeedback) return;
@@ -447,8 +470,8 @@ export function ProfileView({ userId }: { userId: string | null }) {
         />
       ) : null}
 
-      {/* --------------------------------------------- Showcase / collection */}
-      {!isSelf && userId ? (
+      {/* --------------------------------------- Showcase / collection / wishlist */}
+      {ownerId ? (
         <div
           className="flex gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border"
           role="tablist"
@@ -456,9 +479,9 @@ export function ProfileView({ userId }: { userId: string | null }) {
         >
           {(
             [
-              { id: 'showcase', label: 'Showcase' },
-              { id: 'collection', label: 'Collection' },
-              { id: 'wishlist', label: 'Wishlist' },
+              { id: 'showcase', label: 'Showcase', count: null },
+              { id: 'collection', label: 'Collection', count: profile.stats.cards },
+              { id: 'wishlist', label: 'Wishlist', count: profile.wishlistCount ?? null },
             ] as const
           ).map((entry) => (
             <button
@@ -466,7 +489,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
               type="button"
               role="tab"
               aria-selected={profileTab === entry.id}
-              onClick={() => setProfileTab(entry.id)}
+              onClick={() => selectTab(entry.id)}
               className={cn(
                 'flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
                 profileTab === entry.id
@@ -475,12 +498,17 @@ export function ProfileView({ userId }: { userId: string | null }) {
               )}
             >
               {entry.label}
+              {entry.count !== null ? (
+                <span className="ml-1.5 font-mono text-xs tabular-nums text-ink-muted">
+                  {formatNumber(entry.count)}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
       ) : null}
 
-      {(isSelf || profileTab === 'showcase') && (
+      {profileTab === 'showcase' && (
         <>
           {/* -------------------------------------------------------------- Stats */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -575,19 +603,20 @@ export function ProfileView({ userId }: { userId: string | null }) {
         </>
       )}
 
-      {!isSelf && userId && profileTab === 'collection' ? (
-        <ProfileCollectionTab userId={userId} />
+      {ownerId && profileTab === 'collection' ? (
+        <div className="space-y-3">
+          {isSelf ? (
+            <Link href="/collection" className="btn-ghost !px-3 !py-1.5 text-sm">
+              <BookMarked className="h-4 w-4" aria-hidden />
+              Manage in My Collection
+            </Link>
+          ) : null}
+          <ProfileCollectionTab userId={ownerId} />
+        </div>
       ) : null}
 
-      {!isSelf && userId && profileTab === 'wishlist' ? (
-        <ProfileWishlistTab userId={userId} isSelf={false} />
-      ) : null}
-
-      {isSelf && session?.user?.id ? (
-        <section aria-label="Wishlist" className="space-y-3">
-          <h3 className="text-sm font-semibold text-ink">Wishlist</h3>
-          <ProfileWishlistTab userId={session.user.id} isSelf />
-        </section>
+      {ownerId && profileTab === 'wishlist' ? (
+        <ProfileWishlistTab userId={ownerId} isSelf={isSelf} />
       ) : null}
 
       {/* ----------------------------------------------------- Photo modals */}
