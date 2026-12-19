@@ -2434,6 +2434,8 @@ export interface PlayerProfileView {
     tradesCompleted: number;
   };
   completion: { owned: number; total: number; percent: number };
+  /** Cards on the wishlist (absent from older responses). */
+  wishlistCount?: number;
   showcase: ProfileShowcaseView;
 }
 

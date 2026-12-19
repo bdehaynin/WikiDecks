@@ -57,7 +57,7 @@ describe('getPlayerProfile duel stats', () => {
       showcaseCards: [],
       showcaseTheme: null,
       showcaseThemes: [],
-      _count: { collection: 0 },
+      _count: { collection: 0, profileWishlist: 3 },
     } as never);
     vi.mocked(prisma.auction.count).mockResolvedValue(0);
     vi.mocked(prisma.trade.count).mockResolvedValue(0);
@@ -66,5 +66,6 @@ describe('getPlayerProfile duel stats', () => {
     expect(collectBattleTotals).toHaveBeenCalledWith('u-1');
     expect(profile?.stats.duelsPlayed).toBe(9);
     expect(profile?.stats.duelsWon).toBe(5);
+    expect(profile?.wishlistCount).toBe(3);
   });
 });

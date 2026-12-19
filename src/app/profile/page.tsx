@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { ProfileView } from '@/components/profile-view';
+import { parseProfileTab } from '@/lib/profile-tabs';
 
 export const metadata: Metadata = {
   title: 'Profile',
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 
 /**
  * Self showcase by default; `?userId=` opens another player's public
- * showcase. Read server-side (no Suspense needed) and handed down.
+ * showcase and `?tab=` opens the Collection or Wishlist tab. Read server-side (no Suspense needed) and handed down.
  */
 export default async function ProfilePage({
   searchParams,
@@ -19,6 +20,8 @@ export default async function ProfilePage({
   const params = await searchParams;
   const raw = params['userId'];
   const userId = (Array.isArray(raw) ? raw[0] : raw)?.trim() || null;
+  const rawTab = params['tab'];
+  const initialTab = parseProfileTab(Array.isArray(rawTab) ? rawTab[0] : rawTab);
 
   return (
     <div className="space-y-6">
@@ -26,7 +29,7 @@ export default async function ProfilePage({
         <h1 className="text-2xl font-bold tracking-tight text-ink">Profile</h1>
       </header>
 
-      <ProfileView userId={userId} />
+      <ProfileView userId={userId} initialTab={initialTab} />
     </div>
   );
 }
