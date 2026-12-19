@@ -7,8 +7,10 @@
  * replaces) the grid.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { DEFAULT_CATALOG_STATE } from '@/lib/catalog-url-state';
 
 import { CatalogView } from './catalog-view';
 
@@ -19,8 +21,12 @@ vi.mock('next/image', () => ({
   ),
 }));
 
+const auth = vi.hoisted(() => ({ signedIn: false }));
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({ data: null, status: 'unauthenticated' }),
+  useSession: () =>
+    auth.signedIn
+      ? { data: { user: { id: 'viewer' } }, status: 'authenticated' }
+      : { data: null, status: 'unauthenticated' },
 }));
 
 vi.mock('@/lib/api-client', () => ({
@@ -31,6 +37,8 @@ vi.mock('@/lib/api-client', () => ({
   getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
   getCatalogueArticleExtract: vi.fn(async () => ({ title: '', extract: '' })),
   discoverCard: vi.fn(),
+  getOwnedTitles: vi.fn(async () => ({ owned: [] })),
+  unwantWishlistBulk: vi.fn(),
   toDisplayCard: (card: Record<string, unknown>) => ({
     ...card,
     isFavorite: false,
@@ -43,6 +51,7 @@ import {
   discoverCard,
   getCatalogue,
   getCatalogueSourceStats,
+  unwantWishlistBulk,
   type PurchasedCard,
 } from '@/lib/api-client';
 
@@ -78,6 +87,7 @@ const EMPTY_BOARD = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.signedIn = false;
   vi.mocked(getCatalogueSourceStats).mockResolvedValue({ articleCount: 7_123_456 });
   window.localStorage.clear();
 });
@@ -200,5 +210,30 @@ describe('CatalogView discovery', () => {
     expect(mockedDiscover).toHaveBeenCalledWith('Ada Lovelace');
     // The minted card opens for inspection.
     expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+});
+
+describe('CatalogView wishlist bulk remove', () => {
+  it('removes selected wishlist cards in one go', async () => {
+    auth.signedIn = true;
+    mockedCatalogue.mockResolvedValue({
+      ...EMPTY_BOARD,
+      cards: [catalogueCard('c1', 'Alpha'), catalogueCard('c2', 'Beta')],
+      totalCount: 2,
+      returnedCount: 2,
+    });
+    vi.mocked(unwantWishlistBulk).mockResolvedValue({ removed: 1 });
+    render(<CatalogView initialState={{ ...DEFAULT_CATALOG_STATE, wishlist: true }} />);
+    await screen.findByText('Alpha');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select multiple' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select Beta' }));
+    const bar = screen.getByRole('toolbar', { name: 'Wishlist selection' });
+    fireEvent.click(within(bar).getByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove 1 card?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(unwantWishlistBulk).toHaveBeenCalledWith({ wikiTitles: ['Beta'] }));
+    expect(await screen.findByText('Removed 1 card from your wishlist.')).toBeTruthy();
   });
 });
