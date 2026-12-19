@@ -261,6 +261,29 @@ describe('TradeProposalModal', () => {
     );
   });
 
+  it('fills the message from a quick message chip', async () => {
+    mockedCreate.mockResolvedValue({ trade: { id: 't-chip' } });
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merry Christmas!' }));
+    expect((screen.getByLabelText(/message to pal/i) as HTMLTextAreaElement).value).toBe(
+      'Merry Christmas!',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
+    await act(async () => {});
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ senderNote: 'Merry Christmas!' }),
+    );
+  });
+
   it('shows the card size selector in the trade picker', async () => {
     render(
       <TradeProposalModal

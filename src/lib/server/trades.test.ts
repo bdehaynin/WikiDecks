@@ -12,7 +12,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { counterTrade, createTrade, expireStaleTrades, respondTrade } from './trades';
+import { counterTrade, createTrade, expireStaleTrades, listTrades, respondTrade } from './trades';
 import type { TradeProposalInput } from '@/lib/trades';
 
 vi.mock('server-only', () => ({}));
@@ -22,9 +22,16 @@ vi.mock('@/lib/prisma', () => {
     $queryRaw: vi.fn(),
     tacticalDuel: { findFirst: vi.fn() },
     roomMember: { findFirst: vi.fn() },
-    trade: { findUnique: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+    trade: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      updateMany: vi.fn(),
+      create: vi.fn(),
+      count: vi.fn(),
+    },
     auction: { findMany: vi.fn(), updateMany: vi.fn() },
-    userCard: { updateMany: vi.fn(), findMany: vi.fn() },
+    userCard: { updateMany: vi.fn(), findMany: vi.fn(), groupBy: vi.fn() },
+    profileWishlist: { findMany: vi.fn() },
     user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
     tradeCard: { findMany: vi.fn() },
     friendship: { findFirst: vi.fn() },
@@ -85,6 +92,7 @@ beforeEach(() => {
   mockedAuctions.mockResolvedValue([]);
   mockedRivals.mockResolvedValue([]);
   mockedAuctionCancel.mockResolvedValue({ count: 0 });
+  vi.mocked(prisma.trade.count).mockResolvedValue(0);
 });
 
 describe('respondTrade race guards', () => {
@@ -310,5 +318,117 @@ describe('trade privacy', () => {
     mockedCreate.mockResolvedValue({ id: 't-9' } as never);
     const result = await createTrade('u-me', { ...offer(), senderCoins: 10 });
     expect(result).toEqual({ kind: 'ok', trade: { id: 't-9' } });
+  });
+});
+
+describe('pending offer limits', () => {
+  function offer(): TradeProposalInput {
+    return {
+      receiverId: 'u-pal',
+      senderCardIds: [],
+      receiverCardIds: [],
+      senderNote: null,
+      senderCoins: 0,
+      receiverCoins: 0,
+    };
+  }
+
+  beforeEach(() => {
+    mockedUser.mockResolvedValue({
+      id: 'u-pal',
+      username: 'Pal',
+      isHouse: false,
+      isBot: false,
+      allowStrangerTrades: true,
+    } as never);
+    mockedCopies.mockResolvedValue([] as never);
+    mockedCreate.mockResolvedValue({ id: 't-new' } as never);
+  });
+
+  it('refuses a fourth waiting offer to the same player', async () => {
+    vi.mocked(prisma.trade.count).mockResolvedValueOnce(3).mockResolvedValueOnce(3);
+    expect(await createTrade('u-me', offer())).toEqual({
+      kind: 'too_many_pending',
+      scope: 'player',
+      username: 'Pal',
+    });
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new offer once twenty are waiting overall', async () => {
+    vi.mocked(prisma.trade.count).mockResolvedValueOnce(0).mockResolvedValueOnce(20);
+    expect(await createTrade('u-me', offer())).toEqual({
+      kind: 'too_many_pending',
+      scope: 'total',
+      username: 'Pal',
+    });
+  });
+
+  it('lets an offer through under both limits', async () => {
+    vi.mocked(prisma.trade.count).mockResolvedValueOnce(2).mockResolvedValueOnce(19);
+    expect(await createTrade('u-me', offer())).toEqual({ kind: 'ok', trade: { id: 't-new' } });
+  });
+});
+
+describe('listTrades', () => {
+  function row(id: string, senderId: string, receiverId: string) {
+    const card = (cardId: string) => ({
+      id: cardId,
+      wikiTitle: cardId,
+      displayTitle: cardId,
+      snippet: '',
+      imageUrl: null,
+      customImageUrl: null,
+      rarity: 'RARE',
+      atk: 10,
+      def: 10,
+      pageviews: 0,
+      isSensitive: false,
+    });
+    return {
+      id,
+      status: 'PENDING',
+      sender: { id: senderId, username: senderId },
+      receiver: { id: receiverId, username: receiverId },
+      senderNote: null,
+      receiverNote: null,
+      senderCoins: 0,
+      receiverCoins: 0,
+      createdAt: new Date('2026-12-18T00:00:00Z'),
+      resolvedAt: null,
+      offeredCards: [
+        { userCardId: `${id}-s`, side: 'SENDER', userCard: { card: card(`${id}-card-s`) } },
+        { userCardId: `${id}-r`, side: 'RECEIVER', userCard: { card: card(`${id}-card-r`) } },
+      ],
+    };
+  }
+
+  it('marks only the cards the player would receive with owned copies and wishlist', async () => {
+    mockedStamp.mockResolvedValue({ count: 0 });
+    vi.mocked(prisma.trade.findMany)
+      .mockResolvedValueOnce([row('in', 'u-pal', 'u-me')] as never)
+      .mockResolvedValueOnce([row('out', 'u-me', 'u-pal')] as never)
+      .mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.userCard.groupBy).mockResolvedValue([
+      { cardId: 'in-card-s', _count: { _all: 2 } },
+    ] as never);
+    vi.mocked(prisma.profileWishlist.findMany).mockResolvedValue([
+      { cardId: 'out-card-r' },
+    ] as never);
+
+    const result = await listTrades('u-me');
+
+    const incoming = result.incoming[0]!.offeredCards;
+    expect(incoming.find((slot) => slot.side === 'SENDER')?.forYou).toEqual({
+      owned: 2,
+      onWishlist: false,
+    });
+    expect(incoming.find((slot) => slot.side === 'RECEIVER')?.forYou).toBeUndefined();
+    const outgoing = result.outgoing[0]!.offeredCards;
+    expect(outgoing.find((slot) => slot.side === 'RECEIVER')?.forYou).toEqual({
+      owned: 0,
+      onWishlist: true,
+    });
+    expect(outgoing.find((slot) => slot.side === 'SENDER')?.forYou).toBeUndefined();
   });
 });

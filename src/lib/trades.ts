@@ -306,3 +306,73 @@ export function offerContents(cardCount: number, coins: number): string {
   if (coins > 0) parts.push(formatWikicoins(coins));
   return parts.length > 0 ? parts.join(' and ') : 'nothing';
 }
+
+// ---------------------------------------------------------------------------
+// Offer screen helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Anti-spam: how many offers one player may leave waiting at once, towards
+ * one partner and overall. A counter-offer answers an offer, so it never
+ * counts against these. Game rules: the owner can change them.
+ */
+export const TRADE_PENDING_PER_PLAYER = 3;
+export const TRADE_PENDING_TOTAL = 20;
+
+/** One-tap starters for the offer message. */
+export const TRADE_NOTE_PRESETS: readonly string[] = [
+  'Merry Christmas!',
+  'For your set',
+  'Fair swap?',
+  'Thanks for the last trade!',
+];
+
+/** "Expires in 3 days" for a pending offer, from when it was sent. */
+export function tradeExpiresIn(createdAt: string | Date, now = Date.now()): string {
+  const expiresAt = new Date(createdAt).getTime() + TRADE_OFFER_TTL_DAYS * 24 * 60 * 60 * 1000;
+  const hours = Math.max(0, Math.floor((expiresAt - now) / (60 * 60 * 1000)));
+  if (hours < 1) return 'Expires within the hour';
+  if (hours < 24) return `Expires in ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `Expires in ${days} day${days === 1 ? '' : 's'}`;
+}
+
+/**
+ * An offer with nothing on one side is a gift. From the viewer's side:
+ * `to-you` when they give nothing, `from-you` when they get nothing.
+ */
+export function giftDirection(
+  give: { cards: number; coins: number },
+  receive: { cards: number; coins: number },
+): 'to-you' | 'from-you' | null {
+  const gives = give.cards + give.coins > 0;
+  const receives = receive.cards + receive.coins > 0;
+  if (gives && !receives) return 'from-you';
+  if (!gives && receives) return 'to-you';
+  return null;
+}
+
+/** Above this ratio, one side of an offer counts as clearly worth more. */
+export const TRADE_BALANCE_RATIO = 1.3;
+
+/**
+ * Compare the estimated value of both sides (cards at their usual price,
+ * plus coins). Informational only: nothing blocks an uneven offer.
+ */
+export function tradeBalance(
+  giveValue: number,
+  receiveValue: number,
+): { tone: 'fair' | 'uneven'; label: string; giveShare: number } {
+  const total = giveValue + receiveValue;
+  const giveShare = total > 0 ? giveValue / total : 0.5;
+  const low = Math.max(1, Math.min(giveValue, receiveValue));
+  const high = Math.max(giveValue, receiveValue);
+  if (high / low <= TRADE_BALANCE_RATIO) {
+    return { tone: 'fair', label: 'Looks fair', giveShare };
+  }
+  return {
+    tone: 'uneven',
+    label: giveValue > receiveValue ? 'You give more' : 'You get more',
+    giveShare,
+  };
+}

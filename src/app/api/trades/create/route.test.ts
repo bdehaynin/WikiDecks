@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { createTrade } from '@/lib/server/trades';
 import { POST } from './route';
 
 vi.mock('@/lib/server/bots', () => ({ botRespondToTrade: vi.fn(async () => null) }));
@@ -33,5 +34,19 @@ beforeEach(() => {
 describe('POST /api/trades/create', () => {
   it('requires sign-in', async () => {
     expect((await POST(post(PROPOSAL))).status).toBe(401);
+  });
+
+  it('asks the player to wait when too many of their offers are pending', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    vi.mocked(createTrade).mockResolvedValue({
+      kind: 'too_many_pending',
+      scope: 'player',
+      username: 'Pal',
+    });
+    const response = await POST(post(PROPOSAL));
+    expect(response.status).toBe(429);
+    const body = (await response.json()) as { error: string; code: string };
+    expect(body.code).toBe('TOO_MANY_PENDING');
+    expect(body.error).toMatch(/3 offers waiting for Pal/);
   });
 });

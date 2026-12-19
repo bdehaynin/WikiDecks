@@ -286,3 +286,63 @@ describe('TradesView tabs and history', () => {
     expect(screen.queryByText('CANCELLED')).toBeNull();
   });
 });
+
+describe('TradesView offer details', () => {
+  it('links the partner to their profile and shows when the offer was sent and expires', async () => {
+    const trade = { ...incoming(), createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString() };
+    mockedList.mockResolvedValue({ incoming: [trade], outgoing: [], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getByRole('link', { name: 'Pal' }).getAttribute('href')).toBe(
+      '/profile?userId=u-pal',
+    );
+    expect(screen.getByText('Sent 2 days ago')).toBeTruthy();
+    expect(screen.getByText(/Expires in 4 days/)).toBeTruthy();
+  });
+
+  it('tells the player what each card they would receive means for their collection', async () => {
+    const trade = incoming();
+    trade.offeredCards[0] = { ...trade.offeredCards[0]!, forYou: { owned: 0, onWishlist: true } };
+    mockedList.mockResolvedValue({
+      incoming: [
+        trade,
+        {
+          ...incoming(),
+          id: 't-2',
+          offeredCards: [
+            { ...slot('copy-c', 'SENDER', 'Alan Turing'), forYou: { owned: 3, onWishlist: false } },
+          ],
+        },
+      ],
+      outgoing: [],
+      history: [],
+    });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getByText('On your wishlist')).toBeTruthy();
+    expect(screen.getByText('New for you')).toBeTruthy();
+    expect(screen.getByText('You own 3')).toBeTruthy();
+  });
+
+  it('shows a value check on a two-sided offer and a gift label on a one-sided one', async () => {
+    const gift = {
+      ...incoming(),
+      id: 't-gift',
+      senderCoins: 0,
+      offeredCards: [slot('copy-g', 'SENDER', 'Gift card')],
+    };
+    mockedList.mockResolvedValue({ incoming: [incoming(), gift], outgoing: [], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getAllByTestId('trade-value-check')).toHaveLength(1);
+    expect(screen.getByText('Gift')).toBeTruthy();
+  });
+
+  it('explains how to trade when there is nothing to show', async () => {
+    mockedList.mockResolvedValue({ incoming: [], outgoing: [], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getByText(/They have 7 days to accept, decline or counter/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /new trade/i }).length).toBeGreaterThan(1);
+  });
+});
