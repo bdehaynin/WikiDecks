@@ -142,23 +142,26 @@ describe('guild dashboard flows', () => {
   it('shows what members did for the guild in the activity feed', async () => {
     vi.mocked(getGuildHome).mockResolvedValue({
       ...home,
-      activity: [
-        {
-          id: 'a1',
-          kind: 'BATTLE',
-          amount: 500,
-          createdAt: '2026-10-14T10:00:00Z',
-          author: { id: 'friend', username: 'Friend', isBot: false },
-        },
-        {
-          id: 'c1',
-          kind: 'CHEST',
-          amount: 50,
-          chest: 'Silver chest',
-          createdAt: '2026-10-14T09:00:00Z',
-          author: { id: 'friend', username: 'Friend', isBot: false },
-        },
-      ],
+      home: {
+        ...home.home,
+        activity: [
+          {
+            id: 'a1',
+            kind: 'BATTLE',
+            amount: 500,
+            createdAt: '2026-10-14T10:00:00Z',
+            author: { id: 'friend', username: 'Friend', isBot: false },
+          },
+          {
+            id: 'c1',
+            kind: 'CHEST',
+            amount: 50,
+            chest: 'Silver chest',
+            createdAt: '2026-10-14T09:00:00Z',
+            author: { id: 'friend', username: 'Friend', isBot: false },
+          },
+        ],
+      },
     } as never);
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
     expect(await screen.findByText(/won a battle · \+500 pts/)).toBeTruthy();
