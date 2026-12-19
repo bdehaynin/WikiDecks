@@ -545,7 +545,7 @@ it('narrows tag suggestions as the player types', async () => {
 });
 
 describe('CardDetailsModal wishlist', () => {
-  it('uses a transparent corner star instead of a second wishlist button', () => {
+  it('uses a transparent corner heart instead of a second wishlist button', () => {
     render(
       <CardDetailsModal
         card={testCard()}

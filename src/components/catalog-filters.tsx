@@ -1,6 +1,6 @@
 'use client';
 
-import { Bookmark } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -65,11 +65,11 @@ export function CatalogFilterBar({
         className={cn(
           'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
           wishlistOnly
-            ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-            : 'border-transparent bg-white/5 text-ink-muted hover:border-emerald-500/40 hover:text-emerald-300',
+            ? 'border-rose-400 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+            : 'border-transparent bg-white/5 text-ink-muted hover:border-rose-500/40 hover:text-rose-400',
         )}
       >
-        <Bookmark className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />
+        <Heart className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />
         Wishlist
       </button>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Rarity filter">

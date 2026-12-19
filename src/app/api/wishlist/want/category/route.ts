@@ -29,9 +29,11 @@ export async function POST(request: Request) {
   try {
     // Insert the whole missing set in Postgres. No unbounded card-ID list is
     // read into the function, and ON CONFLICT makes retries idempotent.
+    // Alerts start off: a set can add hundreds of cards, and one push per
+    // listing would flood the player. Each card's details turn them on.
     const added = await prisma.$executeRaw`
       INSERT INTO profile_wishlist (id, "userId", "cardId", "wikiTitle", "createdAt", notify)
-      SELECT gen_random_uuid()::text, ${userId}, c.id, m.wiki_title, NOW(), TRUE
+      SELECT gen_random_uuid()::text, ${userId}, c.id, m.wiki_title, NOW(), FALSE
       FROM collection_set_state state
       JOIN collection_set_members m ON m.snapshot_id=state.active_snapshot_id AND m.set_title=${category}
       LEFT JOIN cards c ON c."wikiTitle"=m.wiki_title

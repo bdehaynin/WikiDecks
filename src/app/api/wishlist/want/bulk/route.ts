@@ -49,7 +49,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'One or more cards could not be found.' }, { status: 404 });
     }
     const result = await prisma.profileWishlist.createMany({
-      data: cards.map((card) => ({ userId, cardId: card.id, wikiTitle: card.wikiTitle })),
+      // Alerts start off for bulk adds, as in want/category.
+      data: cards.map((card) => ({
+        userId,
+        cardId: card.id,
+        wikiTitle: card.wikiTitle,
+        notify: false,
+      })),
       skipDuplicates: true,
     });
     return NextResponse.json({ added: result.count }, { status: 201 });
