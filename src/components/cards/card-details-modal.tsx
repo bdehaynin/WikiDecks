@@ -34,7 +34,7 @@ import {
   Bell,
   BellOff,
   Gavel,
-  Star,
+  Heart,
   ArrowRight,
   Loader2,
   Recycle,
@@ -556,9 +556,11 @@ export function CardDetailsModal({
                       disabled={wishPending}
                       aria-pressed={wished}
                       aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-                      className="flex h-9 w-9 items-center justify-center text-amber-500 dark:text-amber-300"
+                      title={wished ? 'Remove from wishlist' : 'Add to wishlist'}
+                      // A heart, never a star: the star marks a favourite owned copy.
+                      className="flex h-9 w-9 items-center justify-center text-rose-500 dark:text-rose-400"
                     >
-                      <Star
+                      <Heart
                         className="h-7 w-7"
                         fill={wished ? 'currentColor' : 'none'}
                         aria-hidden

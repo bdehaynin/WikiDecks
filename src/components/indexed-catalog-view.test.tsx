@@ -10,6 +10,8 @@ vi.mock('@/lib/use-debounced-value', () => ({ useDebouncedValue: (value: string)
 vi.mock('@/lib/api-client', () => ({
   discoverCard: vi.fn(),
   getCatalogue: vi.fn(),
+  getOwnedTitles: vi.fn(async () => ({ owned: [] })),
+
   errorMessage: (error: Error) => error.message,
   toDisplayCard: vi.fn(),
 }));
@@ -28,7 +30,7 @@ vi.mock('./wiki-card', () => ({
 }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ isPro: false }) }));
 vi.mock('./cards/card-details-modal', () => ({ CardDetailsModal: () => null }));
-import { discoverCard, getCatalogue, toDisplayCard } from '@/lib/api-client';
+import { discoverCard, getCatalogue, getOwnedTitles, toDisplayCard } from '@/lib/api-client';
 const request = vi.fn();
 const row = (pageId: number, wikiTitle: string) => ({
   pageId,
@@ -157,4 +159,74 @@ it('opens on the card a site search or link asked for', async () => {
   await screen.findByText('Dune (novel) DEF pending');
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('Violin');
   expect(request.mock.calls[0]?.[0]).toContain('q=Violin');
+});
+
+it('hides owned articles for a signed-in player and says how many', async () => {
+  auth.signedIn = true;
+  vi.mocked(getOwnedTitles).mockResolvedValue({ owned: ['Dune (novel)'] });
+  request.mockResolvedValue(
+    Response.json(result([row(1, 'Dune (novel)'), row(2, 'Dune Messiah')], 'next')),
+  );
+  render(<IndexedCatalogView />);
+  await screen.findByText('Dune Messiah DEF pending');
+  await waitFor(() =>
+    expect(getOwnedTitles).toHaveBeenCalledWith(['Dune (novel)', 'Dune Messiah']),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Hide owned' }));
+  await waitFor(() => expect(screen.queryByText('Dune (novel) DEF pending')).toBeNull());
+  expect(screen.getByText('Dune Messiah DEF pending')).toBeTruthy();
+  expect(screen.getByText(/1 owned hidden/)).toBeTruthy();
+});
+
+it('offers no Hide owned control to a guest', async () => {
+  render(<IndexedCatalogView />);
+  await screen.findByText('Dune (novel) DEF pending');
+  expect(screen.queryByRole('button', { name: 'Hide owned' })).toBeNull();
+  expect(getOwnedTitles).not.toHaveBeenCalled();
+});
+
+it('opens on the filters from the address and writes changes back to it', async () => {
+  auth.signedIn = true;
+  window.history.replaceState(null, '', '/catalog?rarity=legendary');
+  render(
+    <IndexedCatalogView
+      initialState={{
+        q: '',
+        rarities: ['LEGENDARY'],
+        sort: 'name-asc',
+        wishlist: false,
+        hideOwned: false,
+      }}
+    />,
+  );
+  await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('rarities=LEGENDARY'));
+  expect(request.mock.calls.at(-1)?.[0]).toContain('sort=name-asc');
+  await waitFor(() => expect(window.location.search).toBe('?rarity=legendary&sort=name-asc'));
+  fireEvent.click(screen.getByRole('button', { name: 'Hide owned' }));
+  await waitFor(() =>
+    expect(window.location.search).toBe('?rarity=legendary&sort=name-asc&hideOwned=1'),
+  );
+  window.history.replaceState(null, '', '/');
+});
+
+it('folds the filter chips behind a Filters button that counts active filters', async () => {
+  render(
+    <IndexedCatalogView
+      initialState={{
+        q: '',
+        rarities: ['RARE', 'LEGENDARY'],
+        sort: 'rarity',
+        wishlist: false,
+        hideOwned: false,
+      }}
+    />,
+  );
+  const toggle = await screen.findByRole('button', { name: /Filters/ });
+  expect(toggle.textContent).toContain('2');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.getElementById('catalog-filter-row')?.className).toContain('hidden sm:flex');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(document.getElementById('catalog-filter-row')?.className).not.toContain('hidden');
+  window.history.replaceState(null, '', '/');
 });

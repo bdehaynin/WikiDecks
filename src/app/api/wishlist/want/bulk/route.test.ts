@@ -54,8 +54,8 @@ describe('POST /api/wishlist/want/bulk', () => {
     });
     expect(mockedCreateMany).toHaveBeenCalledWith({
       data: [
-        { userId: 'u-1', cardId: 'c-1', wikiTitle: 'Ada Lovelace' },
-        { userId: 'u-1', cardId: 'c-2', wikiTitle: 'Alan Turing' },
+        { userId: 'u-1', cardId: 'c-1', wikiTitle: 'Ada Lovelace', notify: false },
+        { userId: 'u-1', cardId: 'c-2', wikiTitle: 'Alan Turing', notify: false },
       ],
       skipDuplicates: true,
     });

@@ -49,5 +49,7 @@ describe('POST /api/wishlist/want/category', () => {
     expect(String(call?.[0])).toContain('cards');
     expect(String(call?.[0])).toContain('LEFT JOIN cards');
     expect(String(call?.[0])).toContain('"wikiTitle"');
+    // Bulk adds start with alerts off, so a big set cannot flood push.
+    expect(String(call?.[0])).toMatch(/NOW\(\), FALSE/);
   });
 });

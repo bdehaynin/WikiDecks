@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { CatalogView } from '@/components/catalog-view';
+import { parseCatalogUrlState } from '@/lib/catalog-url-state';
 
 export const metadata: Metadata = {
   title: 'Catalog',
@@ -19,8 +20,7 @@ export default async function CatalogPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { q } = await searchParams;
-  const initialQuery = typeof q === 'string' ? q.trim().slice(0, 200) : '';
+  const initialState = parseCatalogUrlState(await searchParams);
 
   return (
     <div className="space-y-6">
@@ -31,7 +31,7 @@ export default async function CatalogPage({
         </Link>
       </header>
 
-      <CatalogView initialQuery={initialQuery} />
+      <CatalogView initialState={initialState} />
     </div>
   );
 }

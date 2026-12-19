@@ -2073,6 +2073,15 @@ export function listCollectionSetCards(input: {
   return request<CollectionSetCardPage>(`/api/collections/sets/cards?${params}`);
 }
 
+/** Which of these articles (one catalogue page at most) the signed-in player owns. */
+export function getOwnedTitles(wikiTitles: string[]): Promise<{ owned: string[] }> {
+  return request<{ owned: string[] }>('/api/cards/owned', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ wikiTitles }),
+  });
+}
+
 /** Add a group of catalogue articles to the signed-in player's profile wishlist. */
 export function wantWishlistCards(cardIds: string[]): Promise<{ added: number }> {
   return request<{ added: number }>('/api/wishlist/want/bulk', {
