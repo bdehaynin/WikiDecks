@@ -54,6 +54,8 @@ export function CollectionOrganizer({
   }
 
   const isNew = selected === '';
+  const savedColor = stats?.tagOptions.find((t) => t.name === selected)?.color;
+  const changed = name.trim() !== selected || color.toLowerCase() !== savedColor?.toLowerCase();
   const preview = stripTagHashes(name.trim()) || 'tag name';
 
   return (
@@ -227,17 +229,13 @@ export function CollectionOrganizer({
                   <>
                     <button
                       className="btn-primary"
-                      disabled={busy || !name.trim()}
-                      onClick={() => void act('rename', selected)}
+                      disabled={busy || !name.trim() || !changed}
+                      // A new name goes with the color in one rename; a color alone recolors.
+                      onClick={() =>
+                        void act(name.trim() === selected ? 'color' : 'rename', selected)
+                      }
                     >
-                      Save name
-                    </button>
-                    <button
-                      className="btn-ghost"
-                      disabled={busy}
-                      onClick={() => void act('color', selected)}
-                    >
-                      Save color
+                      {busy ? 'Saving…' : 'Save'}
                     </button>
                     <button
                       className="btn-ghost text-red-700 dark:text-red-300"

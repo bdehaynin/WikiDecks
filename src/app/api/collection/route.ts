@@ -13,8 +13,12 @@
  * Query parameters:
  *   rarity=RARE          exact rarity match
  *   favoritesOnly=1      favourites only
- *   tag=<text>           exact player-tag match (case-sensitive; the UI
- *                        sends values verbatim from the `userTags` list)
+ *   tags=<text>          player-tag filter, repeatable: a copy matches when it
+ *                        carries any of them (OR). Exact, case-sensitive; the
+ *                        UI sends values verbatim from the `userTags` list.
+ *                        With 2+ tags, copies carrying more of them come first.
+ *   tag=<text>           legacy single tag, merged into `tags`
+ *   untagged=1           copies with no tag (ORed with `tags`)
  *   category=<text>      exact collection match on the card's VTE set
  *                        (`primaryCategory`; the UI sends values verbatim
  *                        from the `userCollections` list)
@@ -25,6 +29,7 @@
  */
 
 import { isTopicalCategory } from '@/lib/categories/popular';
+import { rankByTagMatches } from '@/lib/collection-tag-rank';
 import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
 import { NextResponse } from 'next/server';
 
@@ -48,6 +53,14 @@ export const dynamic = 'force-dynamic';
 
 const MAX_LIMIT = 500;
 const DEFAULT_LIMIT = 50;
+/** Most tags one filter can name. */
+const MAX_FILTER_TAGS = 50;
+/**
+ * A multi-tag filter ranks copies by how many of the chosen tags they carry,
+ * which the database order cannot express. Up to this many matches are ranked
+ * in memory; beyond it the usual sort applies.
+ */
+const MAX_TAG_RANKED = 3000;
 
 export async function GET(request: Request) {
   const userId = await getCurrentUserId();
@@ -58,7 +71,13 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const search = searchParams.get('q')?.trim() ?? '';
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
-  const tag = searchParams.get('tag')?.trim() ?? '';
+  const tags = [
+    ...new Set(
+      [...searchParams.getAll('tags'), searchParams.get('tag') ?? '']
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, MAX_FILTER_TAGS);
   const untagged = searchParams.get('untagged') === '1';
   const category = searchParams.get('category')?.trim() ?? '';
   const requestedSort = searchParams.get('sort');
@@ -97,10 +116,19 @@ export async function GET(request: Request) {
   if (rarities.length > 0) cardFilter.rarity = { in: rarities };
   if (category) cardFilter.primaryCategory = category;
 
+  // Inclusive-OR tag filter: any chosen tag, or no tag at all for "Untagged".
+  const tagMatches = [
+    ...(untagged ? [{ tags: { isEmpty: true } }] : []),
+    ...(tags.length > 0 ? [{ tags: { hasSome: tags } }] : []),
+  ];
   const where = {
     userId,
     ...(favoritesOnly ? { isFavorite: true } : {}),
-    ...(untagged ? { tags: { isEmpty: true } } : tag ? { tags: { has: tag } } : {}),
+    ...(tagMatches.length === 1
+      ? tagMatches[0]
+      : tagMatches.length > 1
+        ? { AND: [{ OR: tagMatches }] }
+        : {}),
     ...(Object.keys(cardFilter).length > 0 ? { card: cardFilter } : {}),
     ...(search
       ? {
@@ -138,7 +166,14 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Account no longer exists.' }, { status: 401 });
     }
 
-    const rows = await prisma.userCard.findMany({
+    const filteredCount =
+      Object.keys(where).length === 1
+        ? owner._count.collection
+        : await prisma.userCard.count({ where });
+    // Several tags: the copies sharing the most chosen tags come first.
+    const rankByTags = tags.length > 1 && filteredCount <= MAX_TAG_RANKED;
+
+    const found = await prisma.userCard.findMany({
       where,
       include: { card: { select: CARD_FACE_SELECT } },
       orderBy:
@@ -154,13 +189,9 @@ export async function GET(request: Request) {
                   { id: 'asc' },
                 ]
               : [{ acquiredAt: 'desc' }, { id: 'desc' }],
-      skip: offset,
-      take: limit,
+      ...(rankByTags ? {} : { skip: offset, take: limit }),
     });
-    const filteredCount =
-      Object.keys(where).length === 1
-        ? owner._count.collection
-        : await prisma.userCard.count({ where });
+    const rows = rankByTags ? rankByTagMatches(found, tags).slice(offset, offset + limit) : found;
 
     // Return only the distinct facet values needed by the dropdowns. The
     // former query transferred every owned copy and all of its tags to the

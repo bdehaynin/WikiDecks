@@ -59,6 +59,7 @@ import {
 import { type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
 import { stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
+import { tagColor } from '@/lib/tag-colors';
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -81,6 +82,8 @@ import {
 const PAGE_LIMIT = 50;
 /** Most copies one bulk request accepts (`/api/collection/manage`). */
 const BULK_LIMIT = 500;
+/** Tag-filter value for copies with no tag. */
+const UNTAGGED = '__UNTAGGED__';
 
 type CollectionSort = 'rarity' | 'name' | 'date-added';
 
@@ -119,7 +122,8 @@ export function CollectionView() {
   const commonDialogRef = useRef<HTMLDivElement>(null);
   const [commonBusy, setCommonBusy] = useState(false);
   const [confirmBulkDust, setConfirmBulkDust] = useState(false);
-  const [tag, setTag] = useState<string | null>(null);
+  // Inclusive-OR tag filter (UNTAGGED stands for copies with no tag).
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [collection, setCollection] = useState<string | null>(null);
   const [details, setDetails] = useState<CollectionCard | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
@@ -151,8 +155,8 @@ export function CollectionView() {
           rarities: [...rarities],
           sort: sortBy,
           favoritesOnly,
-          tag: tag === '__UNTAGGED__' ? null : tag,
-          untagged: tag === '__UNTAGGED__',
+          tags: tagFilter.filter((entry) => entry !== UNTAGGED),
+          untagged: tagFilter.includes(UNTAGGED),
           stats: nextOffset === 0,
           category: collection,
           limit: PAGE_LIMIT,
@@ -180,7 +184,7 @@ export function CollectionView() {
         if (id === requestId.current) setIsLoading(false);
       }
     },
-    [debouncedSearch, isSignedIn, rarities, setCoins, tag, collection, sortBy, favoritesOnly],
+    [debouncedSearch, isSignedIn, rarities, setCoins, tagFilter, collection, sortBy, favoritesOnly],
   );
 
   useEffect(() => {
@@ -209,20 +213,22 @@ export function CollectionView() {
   // A selection can span pages, so only a new filter resets it.
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [debouncedSearch, rarities, tag, collection, sortBy, favoritesOnly]);
+  }, [debouncedSearch, rarities, tagFilter, collection, sortBy, favoritesOnly]);
 
   // Keep the tag filter valid: a retag can orphan the selected value.
   const userTags = [
     ...new Set([...(data?.userTags ?? []), ...(data?.stats?.tagOptions.map((t) => t.name) ?? [])]),
   ];
   useEffect(() => {
-    if (
-      tag !== null &&
-      tag !== '__UNTAGGED__' &&
-      !userTags.includes(tag) &&
-      !data?.stats?.tagOptions.some((t) => t.name === tag)
-    )
-      setTag(null);
+    setTagFilter((current) => {
+      const kept = current.filter(
+        (entry) =>
+          entry === UNTAGGED ||
+          userTags.includes(entry) ||
+          Boolean(data?.stats?.tagOptions.some((t) => t.name === entry)),
+      );
+      return kept.length === current.length ? current : kept;
+    });
     // Runs only when the tag list itself changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userTags]);
@@ -235,15 +241,23 @@ export function CollectionView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userCollections]);
 
-  const hasFilters = Boolean(search || rarities.size > 0 || favoritesOnly || tag || collection);
+  const hasFilters = Boolean(
+    search || rarities.size > 0 || favoritesOnly || tagFilter.length > 0 || collection,
+  );
 
   const clearFilters = useCallback(() => {
     setSearch('');
     setRarities(new Set());
     setSortBy('rarity');
     setFavoritesOnly(false);
-    setTag(null);
+    setTagFilter([]);
     setCollection(null);
+  }, []);
+
+  const toggleTag = useCallback((entry: string) => {
+    setTagFilter((current) =>
+      current.includes(entry) ? current.filter((item) => item !== entry) : [...current, entry],
+    );
   }, []);
 
   const toggleRarity = useCallback((tier: RarityTier) => {
@@ -304,8 +318,8 @@ export function CollectionView() {
         rarities: [...rarities],
         sort: sortBy,
         favoritesOnly,
-        tag: tag === '__UNTAGGED__' ? null : tag,
-        untagged: tag === '__UNTAGGED__',
+        tags: tagFilter.filter((entry) => entry !== UNTAGGED),
+        untagged: tagFilter.includes(UNTAGGED),
         category: collection,
         limit: BULK_LIMIT,
         offset: 0,
@@ -503,7 +517,10 @@ export function CollectionView() {
     <div className="space-y-6 max-sm:space-y-4">
       {/* ------------------------------------------------------------ Summary */}
       <div
-        className={cn('flex flex-wrap items-center justify-between gap-4', ownsNothing && 'hidden')}
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2',
+          ownsNothing && 'hidden',
+        )}
       >
         {/* Phones skip this line: the statistics panel below gives the same count. */}
         <p
@@ -521,7 +538,7 @@ export function CollectionView() {
           )}
         </p>
 
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        <div className="flex items-center gap-2 text-sm max-sm:w-full">
           <div className="relative" ref={cleanupRef}>
             <button
               type="button"
@@ -535,10 +552,11 @@ export function CollectionView() {
               <ChevronDown className="h-3.5 w-3.5" aria-hidden />
             </button>
             {cleanupOpen ? (
+              // Opens to the right of its button, so it never runs off a phone screen.
               <div
                 role="menu"
                 aria-label="Clean up"
-                className="absolute right-0 top-full z-30 mt-1 w-64 space-y-1 rounded-xl border border-surface-border bg-surface-raised p-1.5 shadow-xl"
+                className="absolute left-0 top-full z-30 mt-1 w-64 max-w-[calc(100vw-2rem)] space-y-1 rounded-xl border border-surface-border bg-surface-raised p-1.5 shadow-xl"
               >
                 <button
                   type="button"
@@ -593,12 +611,16 @@ export function CollectionView() {
             )}
             {multiSelect ? 'Exit selection' : 'Select multiple'}
           </button>
+          {/* Card size stays in reach beside the actions, outside the filters. */}
+          <div className="ml-auto sm:ml-1">
+            <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+          </div>
         </div>
       </div>
 
       {/* ------------------------------------------------------------ Filters */}
-      <div className={cn('panel space-y-4 p-4', ownsNothing && 'hidden')}>
-        <div className="flex flex-wrap items-end gap-3">
+      <div className={cn('panel space-y-3 p-4 max-sm:p-3', ownsNothing && 'hidden')}>
+        <div className="flex items-end gap-3">
           <div className="min-w-0 flex-1 max-sm:basis-0 sm:min-w-[14rem]">
             <label
               htmlFor="collection-search"
@@ -632,47 +654,15 @@ export function CollectionView() {
             <Settings2 className="h-4 w-4" aria-hidden />
             {filtersOpen ? 'Hide filters' : 'Filters'}
           </button>
+        </div>
 
-          <div className={`min-w-[10rem] flex-1 max-sm:basis-full sm:flex-none ${moreFilters}`}>
-            <label
-              htmlFor="collection-tag"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
-            >
-              Tag
-            </label>
-            <select
-              id="collection-tag"
-              value={tag ?? ''}
-              onChange={(event) => setTag(event.target.value || null)}
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-            >
-              <option value="">All tags</option>
-              <option value="__UNTAGGED__">Untagged</option>
-              {userTags.map((entry) => {
-                const count = data?.stats?.tagOptions.find(
-                  (option) => option.name.toLocaleLowerCase() === entry.toLocaleLowerCase(),
-                )?.cardCount;
-                return (
-                  <option key={entry} value={entry}>
-                    #{stripTagHashes(entry)}
-                    {count === undefined ? '' : ` (${count})`}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-
-          <div className={`max-sm:basis-full ${moreFilters}`}>
-            <p
-              id="collection-sort-label"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
-            >
-              Sort
-            </p>
+        <div id="collection-more-filters" className={cn('space-y-3', moreFilters)}>
+          {/* Sort and set on one line. */}
+          <div className="flex flex-wrap items-center gap-2">
             <div
               role="radiogroup"
-              aria-labelledby="collection-sort-label"
-              className="inline-flex rounded-lg bg-surface-sunken p-0.5 ring-1 ring-inset ring-surface-border"
+              aria-label="Sort"
+              className="inline-flex shrink-0 rounded-lg bg-surface-sunken p-0.5 ring-1 ring-inset ring-surface-border"
             >
               {SORT_OPTIONS.map((option) => (
                 <button
@@ -692,23 +682,14 @@ export function CollectionView() {
                 </button>
               ))}
             </div>
-          </div>
 
-          {userCollections.length > 0 ? (
-            <div
-              className={`min-w-0 max-w-full basis-full sm:flex-none sm:basis-auto ${moreFilters}`}
-            >
-              <label
-                htmlFor="collection-collection"
-                className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
-              >
-                Category
-              </label>
+            {userCollections.length > 0 ? (
               <select
                 id="collection-collection"
+                aria-label="Category"
                 value={collection ?? ''}
                 onChange={(event) => setCollection(event.target.value || null)}
-                className="w-full min-w-0 max-w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto"
+                className="min-w-0 max-w-full flex-1 rounded-lg border border-surface-border bg-surface-sunken px-2.5 py-1.5 text-xs text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:max-w-[16rem] sm:flex-none"
               >
                 <option value="">All categories</option>
                 {userCollections.map((entry) => (
@@ -717,51 +698,82 @@ export function CollectionView() {
                   </option>
                 ))}
               </select>
-            </div>
-          ) : null}
+            ) : null}
 
-          {hasFilters ? (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="btn-ghost pb-0.5 max-sm:basis-full max-sm:justify-center"
-            >
-              <X className="h-4 w-4" aria-hidden />
-              Clear
-            </button>
-          ) : null}
-        </div>
-
-        <div
-          id="collection-more-filters"
-          className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${moreFilters}`}
-        >
-          <button
-            type="button"
-            onClick={() => setFavoritesOnly((only) => !only)}
-            aria-pressed={favoritesOnly}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-              favoritesOnly
-                ? 'bg-amber-400/15 text-amber-700 ring-amber-400/60 dark:text-amber-300'
-                : 'text-ink-secondary ring-surface-border hover:text-ink',
-            )}
-          >
-            <Star
-              className="h-3.5 w-3.5"
-              aria-hidden
-              fill={favoritesOnly ? 'currentColor' : 'none'}
-            />
-            Favorites only
-          </button>
-          <div className="min-w-0 flex-1">
-            <RarityFilters
-              selected={rarities}
-              onToggle={toggleRarity}
-              onClear={() => setRarities(new Set())}
-            />
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="btn-ghost ml-auto min-h-8 px-2.5 text-xs"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden />
+                Clear
+              </button>
+            ) : null}
           </div>
-          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+
+          {/* Favorites and rarities: one line that scrolls sideways on phones. */}
+          <div className="-mx-3 overflow-x-auto px-3 pb-0.5 sm:mx-0 sm:overflow-visible sm:px-0">
+            <div className="flex w-max items-center gap-2 sm:w-auto sm:flex-wrap">
+              <button
+                type="button"
+                onClick={() => setFavoritesOnly((only) => !only)}
+                aria-pressed={favoritesOnly}
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+                  favoritesOnly
+                    ? 'bg-amber-400/15 text-amber-700 ring-amber-400/60 dark:text-amber-300'
+                    : 'text-ink-secondary ring-surface-border hover:text-ink',
+                )}
+              >
+                <Star
+                  className="h-3.5 w-3.5"
+                  aria-hidden
+                  fill={favoritesOnly ? 'currentColor' : 'none'}
+                />
+                Favorites only
+              </button>
+              <RarityFilters
+                className="flex shrink-0 gap-2 whitespace-nowrap sm:flex-wrap"
+                selected={rarities}
+                onToggle={toggleRarity}
+                onClear={() => setRarities(new Set())}
+              />
+            </div>
+          </div>
+
+          {/* Tags: tick several, a card shows when it has any of them. */}
+          <div className="-mx-3 overflow-x-auto px-3 pb-0.5 sm:mx-0 sm:overflow-visible sm:px-0">
+            <div
+              role="group"
+              aria-label="Tag filter"
+              className="flex w-max items-center gap-2 sm:w-auto sm:flex-wrap"
+            >
+              <span className="shrink-0 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                Tags
+              </span>
+              <TagFilterChip
+                label="Untagged"
+                checked={tagFilter.includes(UNTAGGED)}
+                onToggle={() => toggleTag(UNTAGGED)}
+              />
+              {userTags.map((entry) => {
+                const count = data?.stats?.tagOptions.find(
+                  (option) => option.name.toLocaleLowerCase() === entry.toLocaleLowerCase(),
+                )?.cardCount;
+                return (
+                  <TagFilterChip
+                    key={entry}
+                    label={`#${stripTagHashes(entry)}`}
+                    count={count}
+                    color={tagColor(entry, tagColors)}
+                    checked={tagFilter.includes(entry)}
+                    onToggle={() => toggleTag(entry)}
+                  />
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1312,5 +1324,60 @@ function BulkTagModal({
         </form>
       </div>
     </div>
+  );
+}
+
+/** A tag in the filter: a chip with a tick box, so several can be on at once. */
+function TagFilterChip({
+  label,
+  count,
+  color,
+  checked,
+  onToggle,
+}: {
+  label: string;
+  count?: number;
+  color?: string;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={count === undefined ? label : `${label} (${count})`}
+      onClick={onToggle}
+      style={
+        color
+          ? {
+              color,
+              borderColor: color + (checked ? 'cc' : '55'),
+              backgroundColor: color + (checked ? '26' : '0d'),
+            }
+          : undefined
+      }
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+        !color &&
+          (checked
+            ? 'border-slate-400 bg-white/10 text-ink'
+            : 'border-surface-border text-ink-secondary hover:text-ink'),
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border border-current',
+          checked ? 'bg-current' : 'opacity-60',
+        )}
+      >
+        {checked ? <Check className="h-3 w-3 text-surface-raised" strokeWidth={3} /> : null}
+      </span>
+      {label}
+      {count === undefined ? null : (
+        <span className="font-mono tabular-nums opacity-70">{count}</span>
+      )}
+    </button>
   );
 }

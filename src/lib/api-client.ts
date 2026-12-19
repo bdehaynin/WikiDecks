@@ -109,6 +109,9 @@ export interface CollectionQuery {
   rarities?: RarityTier[];
   favoritesOnly?: boolean;
   tag?: string | null;
+  /** Inclusive-OR tag filter; with 2+ tags, copies carrying more come first. */
+  tags?: string[];
+  /** Copies with no tag, ORed with `tags`. */
   untagged?: boolean;
   /** Exact collection (VTE set) match on the card's `primaryCategory`. */
   category?: string | null;
@@ -217,6 +220,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.untagged) params.set('untagged', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
+  for (const tag of query.tags ?? []) if (tag.trim()) params.append('tags', tag.trim());
   if (query.category?.trim()) params.set('category', query.category.trim());
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
