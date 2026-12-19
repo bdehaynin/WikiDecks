@@ -144,7 +144,7 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
         {isSelf ? (
           <>
             {' '}
-            — visible to players viewing your profile.{' '}
+            - visible to players viewing your profile.{' '}
             <Link href="/collection/wishlist" className="text-blue-400 hover:text-blue-300">
               Manage your wishlist
             </Link>

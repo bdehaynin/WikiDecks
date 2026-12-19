@@ -13,8 +13,8 @@ export function PackOpener3DDemo() {
   if (failed) {
     return (
       <p className="text-sm text-rose-400">
-        WebGL failed to initialize in this browser — this is the fallback path a caller should use
-        to swap in the flat CSS pack instead.
+        WebGL failed to initialize in this browser. This is the fallback path a caller should use to
+        swap in the flat CSS pack instead.
       </p>
     );
   }

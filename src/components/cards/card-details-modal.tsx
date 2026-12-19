@@ -781,7 +781,7 @@ export function CardDetailsModal({
                     </div>
                     <div className="flex gap-1">
                       <dt>Copies owned:</dt>
-                      <dd>{ownedCount ?? '—'}</dd>
+                      <dd>{ownedCount ?? '-'}</dd>
                     </div>
                     <div className="flex gap-1">
                       <dt>Views (30d):</dt>

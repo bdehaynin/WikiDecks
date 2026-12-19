@@ -1836,13 +1836,13 @@ function MarketAnalyticsBody({
                         {formatNumber(bucket!.avgSold)}
                       </span>
                     ) : (
-                      '—'
+                      '-'
                     )}
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums text-ink-muted">
                     {sold
                       ? `${formatNumber(bucket!.minSold)} – ${formatNumber(bucket!.maxSold)}`
-                      : '—'}
+                      : '-'}
                   </td>
                 </tr>
               );

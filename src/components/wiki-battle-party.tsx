@@ -336,7 +336,7 @@ function PartyQuiz({
           {view.myAnswer === null
             ? 'No answer'
             : view.myAnswer === correct
-              ? `+${view.reveal?.points} points${(view.reveal?.points ?? 0) >= 30 ? ' — fewer than 10% got it!' : (view.reveal?.points ?? 0) >= 20 ? ' — at most half got it!' : ''}`
+              ? `+${view.reveal?.points} points${(view.reveal?.points ?? 0) >= 30 ? '. Fewer than 10% got it!' : (view.reveal?.points ?? 0) >= 20 ? '. At most half got it!' : ''}`
               : 'Incorrect'}{' '}
           · {view.index + 1 === view.total ? 'Final ranking' : 'Next question'} in {seconds}s
         </p>

@@ -334,7 +334,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             ? `${view.winnerId === userId ? 'Your opponent' : 'You'} let the 24-hour turn clock run out.`
                             : 'Nobody attacked before the 24-hour turn clock ran out, so the battle is a draw.'
                           : view.reason === 'ko'
-                            ? 'Knockout — no HP remaining.'
+                            ? 'Knockout: no HP remaining.'
                             : 'All cards played. Remaining HP percentage, raw HP, then the last defender decide the winner.'}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -629,10 +629,10 @@ function DefenseQuiz({
           }
         >
           {answered.submitted === answered.correctOption
-            ? 'Correct — attack blocked for this question.'
+            ? 'Correct: attack blocked for this question.'
             : answered.submitted === TIMED_OUT
-              ? 'Time’s up — this question counts as a miss.'
-              : 'Incorrect — this answer increases the damage.'}
+              ? 'Time’s up: this question counts as a miss.'
+              : 'Incorrect: this answer increases the damage.'}
         </p>
       ) : null}
       {answered && question ? (

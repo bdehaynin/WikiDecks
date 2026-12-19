@@ -694,7 +694,7 @@ export function WikiCard({
                 aria-hidden
                 strokeWidth={2.25}
               />
-              {card.indexedOnly ? '—' : card.def}
+              {card.indexedOnly ? '-' : card.def}
             </span>
           </div>
         </div>
