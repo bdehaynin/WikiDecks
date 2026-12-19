@@ -67,6 +67,8 @@ const config = {
    * falling back to the local wiki only on a Commons miss.
    */
   commonsOrigin: process.env.WIKIMEDIA_COMMONS_ORIGIN ?? 'https://commons.wikimedia.org',
+  /** Wikidata, whose item image (P18) is the last source of real artwork for a card. */
+  wikidataOrigin: process.env.WIKIDATA_ORIGIN ?? 'https://www.wikidata.org',
   /**
    * Wikimedia's User-Agent policy requires a descriptive UA carrying a contact
    * URL or address. Generic agents get rate-limited (HTTP 429), which is the
@@ -895,10 +897,12 @@ export async function getArticleSummary(
       ? articleImageFileName(imageUrl)
       : null;
   if (thumbnailUrl === null && imageUrl === null) {
-    const fallback =
+    let fallback =
       prefetchedArtwork === undefined
         ? await getPageArtworkFallback(normalized)
         : await resolvePrefetchedArtwork(normalized, prefetchedArtwork);
+    if (!fallback && data.wikibase_item && data.type !== 'disambiguation')
+      fallback = (await getWikidataArtwork([data.wikibase_item])).get(data.wikibase_item) ?? null;
     thumbnailUrl = fallback?.url ?? null;
     imageUrl = fallback?.url ?? null;
     imageFileName = fallback?.fileName ?? null;
@@ -963,6 +967,69 @@ async function getPageArtworkFallback(title: string): Promise<ArticleArtwork | n
     return null;
   }
   return getArticleFileArtwork(title);
+}
+
+const wikidataImagesSchema = z.object({
+  query: z
+    .object({
+      pages: z.array(
+        z.object({
+          title: z.string(),
+          missing: z.unknown().optional(),
+          thumbnail: z.object({ source: z.string() }).optional(),
+          pageimage: z.string().optional(),
+        }),
+      ),
+    })
+    .optional(),
+});
+
+/** Item ids per Wikidata request: the Action API's cap for anonymous clients. */
+const WIKIDATA_BATCH_SIZE = 50;
+
+/**
+ * The image of each Wikidata item (its P18 photo, which Wikidata's PageImages picks), for
+ * articles whose own pages show none: one request per 50 items. Wikidata only holds free
+ * Commons files. The result is keyed by item id; an item with no usable image maps to null,
+ * and a failed request leaves its items out, so a later import can try again.
+ */
+export async function getWikidataArtwork(
+  itemIds: readonly string[],
+): Promise<Map<string, ArticleArtwork | null>> {
+  const found = new Map<string, ArticleArtwork | null>();
+  const ids = [...new Set(itemIds.filter((id) => /^Q\d+$/.test(id)))];
+  for (const group of chunk(ids, WIKIDATA_BATCH_SIZE)) {
+    try {
+      const query = new URLSearchParams({
+        action: 'query',
+        format: 'json',
+        formatversion: '2',
+        prop: 'pageimages',
+        piprop: 'thumbnail|name',
+        // Card artwork size, the same as the batched summary thumbnail.
+        pithumbsize: '330',
+        titles: group.join('|'),
+      });
+      const data = await fetchJson(
+        `${config.wikidataOrigin}/w/api.php?${query.toString()}`,
+        wikidataImagesSchema,
+      );
+      for (const page of data.query?.pages ?? []) {
+        if (!group.includes(page.title)) continue;
+        const url = page.thumbnail?.source;
+        const fileName = page.pageimage ? page.pageimage.replace(/_/g, ' ') : null;
+        found.set(
+          page.title,
+          url && fileName && isArticleImage(fileName) && isArticleImage(url)
+            ? { url, fileName }
+            : null,
+        );
+      }
+    } catch (error) {
+      if (error instanceof WikipediaBudgetExceededError) throw error;
+    }
+  }
+  return found;
 }
 
 /**
@@ -1206,6 +1273,17 @@ async function prefetchBatchFileArtwork(metricsList: readonly ArticleMetrics[]):
   for (const metrics of needing)
     if (found.has(metrics.wikiTitle))
       prefetchedFileArtwork.set(metrics, found.get(metrics.wikiTitle) ?? null);
+
+  // Still nothing: the Wikidata item's image, one request for the whole batch.
+  const imageless = needing.filter(
+    (metrics) => prefetchedFileArtwork.get(metrics) === null && metrics.wikibaseItem,
+  );
+  if (imageless.length === 0) return;
+  const pictures = await getWikidataArtwork(imageless.map((metrics) => metrics.wikibaseItem!));
+  for (const metrics of imageless) {
+    const picture = pictures.get(metrics.wikibaseItem!);
+    if (picture) prefetchedFileArtwork.set(metrics, picture);
+  }
 }
 
 /** At most 50 filenames and 12 image-info candidates; no unbounded pagination. */
@@ -2338,9 +2416,13 @@ async function summaryFromBatch(metrics: ArticleMetrics): Promise<ArticleSummary
       : thumbnailUrl;
     imageFileName = articleImageFileName(thumbnailUrl);
   } else if (!batch.isDisambiguation) {
-    const fallback = prefetchedFileArtwork.has(metrics)
+    let fallback = prefetchedFileArtwork.has(metrics)
       ? (prefetchedFileArtwork.get(metrics) ?? null)
       : await getArticleFileArtwork(title);
+    // The batch already asked Wikidata for the articles it searched; this one was not among them.
+    if (!fallback && !prefetchedFileArtwork.has(metrics) && metrics.wikibaseItem)
+      fallback =
+        (await getWikidataArtwork([metrics.wikibaseItem])).get(metrics.wikibaseItem) ?? null;
     thumbnailUrl = fallback?.url ?? null;
     imageUrl = fallback?.url ?? null;
     imageFileName = fallback?.fileName ?? null;
