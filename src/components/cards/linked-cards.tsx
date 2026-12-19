@@ -79,7 +79,7 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
       {current?.data && current.data.total > current.data.cards.length ? (
         <p className="text-xs text-ink-muted">
           {current.data.total - current.data.cards.length} more linked card
-          {current.data.total - current.data.cards.length === 1 ? '' : 's'} in the catalogue.
+          {current.data.total - current.data.cards.length === 1 ? '' : 's'} in the catalog.
         </p>
       ) : null}
     </section>

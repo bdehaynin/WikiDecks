@@ -170,6 +170,17 @@ describe('CollectionSetsView scope', () => {
     await screen.findByText('Pantheons of the World');
     expect(screen.queryByText('Living Fossils')).toBeNull();
   });
+
+  it('sends a player with no started set to the catalog', async () => {
+    const all = await mocks.listCollectionSets();
+    mocks.listCollectionSets.mockResolvedValue({
+      sets: all.sets.map((set: { owned: number }) => ({ ...set, owned: 0 })),
+    });
+    render(<CollectionSetsView scope="started" />);
+    expect(await screen.findByText('No collections started yet')).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Browse the catalog' });
+    expect(link.getAttribute('href')).toBe('/catalog');
+  });
 });
 
 describe('CollectionSetsView filters', () => {

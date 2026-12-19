@@ -251,3 +251,19 @@ it('selects every matching copy across pages for bulk actions', async () => {
     }),
   );
 });
+
+describe('empty collection', () => {
+  it('points a new player to their free packs', async () => {
+    mocks.load.mockResolvedValueOnce({
+      cards: [],
+      totalCount: 0,
+      filteredCount: 0,
+      coins: 10,
+      userTags: [],
+      userCollections: [],
+    });
+    render(<CollectionView />);
+    const link = await screen.findByRole('link', { name: /open your free packs/i });
+    expect(link.getAttribute('href')).toBe('/pack');
+  });
+});

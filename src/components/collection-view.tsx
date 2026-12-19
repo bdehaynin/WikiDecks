@@ -38,6 +38,7 @@ import {
   LogIn,
   Search,
   Settings2,
+  Sparkles,
   Star,
   Tag,
   X,
@@ -1139,9 +1140,12 @@ export function CollectionView() {
         </div>
       ) : null}
 
-      <div id="trade-up" className="scroll-mt-4">
-        <TradeUpPanel onCrafted={() => void load()} />
-      </div>
+      {/* A brand-new player has nothing to trade up yet. */}
+      {data !== null && ownedCount === 0 ? null : (
+        <div id="trade-up" className="scroll-mt-4">
+          <TradeUpPanel onCrafted={() => void load()} />
+        </div>
+      )}
 
       {details ? (
         <CardDetailsModal
@@ -1197,7 +1201,13 @@ function CollectionEmptyState({
     <EmptyState
       icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
       title="Your collection is empty"
-      description="Open a pack to start your collection."
+      description="Open a pack to start your collection. Every card is a real Wikipedia article, and free boosters refill over time."
+      action={
+        <Link href="/pack" className="btn-primary mt-1">
+          <Sparkles className="h-4 w-4" aria-hidden />
+          Open your free packs
+        </Link>
+      }
     />
   );
 }
