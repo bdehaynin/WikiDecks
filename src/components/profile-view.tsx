@@ -29,12 +29,14 @@ import {
   errorMessage,
   getMyProfile,
   getPublicProfile,
+  privateProfileFrom,
   removeUserAvatar,
   setUserAvatar,
   renameGallery,
   setProfileVisibility,
   updateShowcase,
   type PlayerProfileView,
+  type PrivateProfilePlayer,
   type ProfileContact,
   type ProfileRelationship,
 } from '@/lib/api-client';
@@ -49,6 +51,7 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 import { ProfileActions } from './profile-actions';
+import { ProfilePrivateCard } from './profile-private-card';
 import { ProfileShowcaseComponent } from './profile-showcase';
 import { OwnedCardPicker } from './owned-card-picker';
 import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
@@ -94,6 +97,20 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const isSelf = !userId || userId === session?.user?.id;
   const [relationship, setRelationship] = useState<ProfileRelationship | null>(null);
   const [contact, setContact] = useState<ProfileContact | null>(null);
+  // A profile limited to friends: who it belongs to, for the Add friend card.
+  const [locked, setLocked] = useState<{
+    player: PrivateProfilePlayer;
+    relationship: ProfileRelationship | null;
+  } | null>(null);
+
+  // Opening another profile starts fresh: its loading state, first tab and buttons.
+  useEffect(() => {
+    setIsLoading(true);
+    setProfileTab('showcase');
+    setRelationship(null);
+    setContact(null);
+    setLocked(null);
+  }, [userId]);
 
   useEffect(() => {
     if (!visibilityFeedback) return;
@@ -112,8 +129,11 @@ export function ProfileView({ userId }: { userId: string | null }) {
       } else {
         setProfile((await getMyProfile()).profile);
       }
+      setLocked(null);
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not load the profile.'));
+      const privateProfile = privateProfileFrom(cause);
+      if (privateProfile) setLocked(privateProfile);
+      else setError(errorMessage(cause, 'Could not load the profile.'));
     } finally {
       setIsLoading(false);
     }
@@ -229,6 +249,18 @@ export function ProfileView({ userId }: { userId: string | null }) {
           Sign in
         </Link>
       </div>
+    );
+  }
+
+  if (locked) {
+    return (
+      <ProfilePrivateCard
+        key={locked.player.id}
+        player={locked.player}
+        relationship={locked.relationship}
+        signedIn={Boolean(session?.user)}
+        onFriends={() => void load()}
+      />
     );
   }
 
