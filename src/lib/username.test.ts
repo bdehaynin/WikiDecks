@@ -59,3 +59,25 @@ describe('bot name label', () => {
     }
   });
 });
+
+describe('usernameBlocked', () => {
+  it("refuses any name containing the game's own name, however written", () => {
+    for (const name of [
+      'WikiDecks',
+      'wiki-decks',
+      'WikiDecks_Team',
+      'TheWikiDecksStaff',
+      'RunByTheGame',
+    ]) {
+      expect(usernameBlocked(name)).toBe(true);
+    }
+  });
+
+  it('keeps staff words as exact matches, so ordinary names that contain them stay allowed', () => {
+    expect(usernameBlocked('Admin')).toBe(true);
+    expect(usernameBlocked('Support')).toBe(true);
+    expect(usernameBlocked('Badminton')).toBe(false);
+    expect(usernameBlocked('SupportiveFriend')).toBe(false);
+    expect(usernameBlocked('Wikipedia_fan')).toBe(false);
+  });
+});

@@ -50,6 +50,11 @@ describe('sanitizeOAuthUsername', () => {
     expect(sanitizeOAuthUsername(null, 'ab@example.com')).toBe('trainer');
   });
 
+  it('skips a Google name that could pass for the game or its staff', () => {
+    expect(sanitizeOAuthUsername('WikiDecks Team', 'sam.lee@example.com')).toBe('samlee');
+    expect(sanitizeOAuthUsername('Admin', 'admin@example.com')).toBe('trainer');
+  });
+
   it('truncates to the 24-character register limit', () => {
     expect(
       sanitizeOAuthUsername('averylongdisplaynamethatkeepsgoing', 'x@example.com').length,

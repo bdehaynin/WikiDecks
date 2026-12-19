@@ -30,16 +30,23 @@ export function hasBotLabel(username: string): boolean {
   return username.toLowerCase().replace(/[_-]/g, '').endsWith(BOT_NAME_LABEL.toLowerCase());
 }
 
+/**
+ * Words no player name may contain, however they are written, so nobody can
+ * pass for the game itself or its game-run accounts ("WikiDecks_Team",
+ * "RunByTheGame"). Guild names follow the same rule (`guildNameReserved`).
+ */
+const RESERVED_USERNAME_PARTS = ['wikidecks', 'runbythegame'];
+
 export function usernameBlocked(username: string, extra = ''): boolean {
   if (hasBotLabel(username)) return true;
   const normalized = username.toLowerCase().replace(/[_-]/g, '');
+  if (RESERVED_USERNAME_PARTS.some((part) => normalized.includes(part))) return true;
   // Reserve identities that impersonate account/security staff; deployments can add terms.
   return [
     'admin',
     'administrator',
     'moderator',
     'support',
-    'wikidecks',
     ...extra
       .split(',')
       .map((s) => s.trim().toLowerCase())
