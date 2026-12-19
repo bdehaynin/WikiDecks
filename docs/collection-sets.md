@@ -62,13 +62,31 @@ records the broader pool considered, and `memberCount` is the exact roster used
 by the game. Run the generator with the pinned full-catalog category-link dump:
 
 ```powershell
-python -m scripts.catalogue_index.curate_generated_sets --index .cache/catalogue-index/2026-09-20261001/index.sqlite --categorylinks .cache/catalogue-index/2026-09-20261001/enwiki-20261001-categorylinks.sql.gz --wiki-date 2026-10-01 --curation-version 6
+python -m scripts.catalogue_index.curate_generated_sets --index .cache/catalogue-index/2026-09-20261001/index.sqlite --categorylinks .cache/catalogue-index/2026-09-20261001/enwiki-20261001-categorylinks.sql.gz --wiki-date 2026-10-01 --curation-version 8
 ```
+
+Categories about fictional people, places or characters (any category whose
+name contains "fictional" or "character") only feed the sets listed in
+`CHARACTER_THEMED_SETS`. Before this rule, "Fictional physicists" put Lex
+Luthor and Doctor Doom into Founders of Modern Physics.
+
+Reviewed removals live in `data/collection-set-article-exclusions.en.json`, a
+map from set title to article titles. The generator drops them on every run.
+To apply a new removal to the committed snapshot without the category dump,
+bump the version:
+
+```powershell
+python -m scripts.catalogue_index.apply_set_exclusions --curation-version 8
+```
+
+Version 7 applied the first exclusions (16 off-topic Founders of Modern
+Physics members). The other sets keep their version 6 rosters until the
+generator is run again with the dump.
 
 `curate_sets.py` is retained as a compatibility command and delegates to this
 full-catalog generator so future curation does not restore the old placeholder
 sets. Changes increment `curationVersion` without changing the source Wikipedia
-dump date. Publishing a version-6 snapshot retains the prior snapshot and
+dump date. Publishing a version-7 snapshot retains the prior snapshot and
 switches the active pointer only after verification.
 Use `--activate=false` to stage a revision before deploying its matching app
 code; activate it after the deployment is ready.
