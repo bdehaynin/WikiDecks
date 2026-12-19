@@ -347,11 +347,13 @@ describe('TradesView offer details', () => {
     expect(screen.getByText('Gift')).toBeTruthy();
   });
 
-  it('explains how to trade when there is nothing to show', async () => {
+  it('keeps the empty state plain: a title and New trade, no rules', async () => {
     mockedList.mockResolvedValue({ incoming: [], outgoing: [], history: [] });
     render(<TradesView />);
     await act(async () => {});
-    expect(screen.getByText(/They have 7 days to accept, decline or counter/)).toBeTruthy();
+    expect(screen.getByText('No incoming requests')).toBeTruthy();
+    expect(screen.queryByText(/days to accept/)).toBeNull();
+    expect(screen.queryByRole('list')).toBeNull();
     expect(screen.getAllByRole('button', { name: /new trade/i }).length).toBeGreaterThan(1);
   });
 });
