@@ -22,6 +22,7 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { isRunByGame } from '@/lib/house';
 import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ModalShell } from './modal-shell';
@@ -438,7 +439,9 @@ export function GuildHubDashboard({
             <h3 className="font-semibold text-ink">Guild activity</h3>
             {home?.activity.map((a) => (
               <p key={a.id} className="text-sm text-ink-muted">
-                <strong className="text-ink-body">{a.author.username}</strong> {a.content}{' '}
+                <strong className="text-ink-body">{a.author.username}</strong>{' '}
+                {isRunByGame(a.author) ? <HouseBadge className="mr-1" /> : null}
+                {a.content}{' '}
                 <time className="text-xs" dateTime={String(a.createdAt)}>
                   {new Date(a.createdAt).toLocaleString()}
                 </time>

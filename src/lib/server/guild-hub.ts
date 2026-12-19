@@ -50,7 +50,7 @@ export async function guildHub(userId: string) {
       where: { guildId },
       take: 20,
       orderBy: { createdAt: 'desc' },
-      include: { author: { select: { username: true } } },
+      include: { author: { select: { id: true, username: true, isBot: true } } },
     }),
     prisma.guildActivity.aggregate({ where: { guildId, kind: 'GIFT' }, _sum: { points: true } }),
     weeklyGuildContributions(guildId),

@@ -35,6 +35,7 @@ import {
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { isTransactionConflict } from './transaction-errors';
+import { isRunByGame } from '@/lib/house';
 import type { AvatarCardView } from '@/lib/avatar';
 import { RARITY_LABELS, RARITY_POWER_BONUS } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
@@ -309,6 +310,8 @@ export interface GuildListEntry {
   iconUrl: string | null;
   leader: string;
   memberCount: number;
+  /** Members who are real players; the rest of the seats are run by the game. */
+  playerCount: number;
   maxMembers: number;
   cardCount: number;
   score: number;
@@ -329,6 +332,7 @@ interface RankedGuildRow {
   isHouse: boolean;
   leader: string;
   memberCount: bigint;
+  playerCount: bigint;
   cardCount: bigint;
   score: bigint;
   createdAt: Date;
@@ -344,8 +348,10 @@ async function queryRankedGuilds(
   return prisma.$queryRaw<RankedGuildRow[]>`
     WITH roster AS (
       SELECT gm."guildId", COUNT(DISTINCT gm."userId")::bigint AS member_count,
+        COUNT(DISTINCT gm."userId") FILTER (WHERE NOT u."isBot")::bigint AS player_count,
         COUNT(uc.id)::bigint AS card_count
-      FROM guild_members gm LEFT JOIN user_cards uc ON uc."userId" = gm."userId"
+      FROM guild_members gm JOIN users u ON u.id = gm."userId"
+      LEFT JOIN user_cards uc ON uc."userId" = gm."userId"
       GROUP BY gm."guildId"
     ), weekly AS (
       SELECT a."guildId", SUM(a.points)::bigint AS score
@@ -354,12 +360,13 @@ async function queryRankedGuilds(
       GROUP BY a."guildId"
     ), guild_totals AS (
       SELECT g.id, COALESCE(r.member_count, 0)::bigint AS member_count,
+        COALESCE(r.player_count, 0)::bigint AS player_count,
         COALESCE(r.card_count, 0)::bigint AS card_count, COALESCE(w.score, 0)::bigint AS score
       FROM guilds g LEFT JOIN roster r ON r."guildId" = g.id LEFT JOIN weekly w ON w."guildId" = g.id
     )
     SELECT g.id, g.name, g.tag, g.description, g."iconUrl", g."monthlyPoints", g."coinsVault",
       g."maxMembers", g."isHouse", leader.username AS leader, gt.member_count AS "memberCount",
-      gt.card_count AS "cardCount", gt.score, g."createdAt"
+      gt.player_count AS "playerCount", gt.card_count AS "cardCount", gt.score, g."createdAt"
     FROM guild_totals gt JOIN guilds g ON g.id = gt.id JOIN users leader ON leader.id = g."leaderId"
     WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
       AND (${includeStarter} OR NOT g."isHouse")
@@ -382,6 +389,7 @@ export async function listGuilds(search: string): Promise<{ guilds: GuildListEnt
       coinsVault: row.coinsVault,
       leader: row.leader,
       memberCount: Number(row.memberCount),
+      playerCount: Number(row.playerCount),
       maxMembers: row.maxMembers ?? GUILD_MAX_MEMBERS,
       cardCount: Number(row.cardCount),
       score: Number(row.score),
@@ -956,7 +964,14 @@ export interface GuildChatMessage {
   id: string;
   content: string;
   createdAt: string;
-  author: { id: string; username: string };
+  /** `runByGame`: the game's own guide or one of its players, labelled as such. */
+  author: { id: string; username: string; runByGame: boolean };
+}
+
+const chatAuthorSelect = { select: { id: true, username: true, isBot: true } } as const;
+
+function chatAuthor(author: { id: string; username: string; isBot: boolean }) {
+  return { id: author.id, username: author.username, runByGame: isRunByGame(author) };
 }
 
 async function isMember(userId: string, guildId: string): Promise<boolean> {
@@ -980,7 +995,7 @@ export async function getGuildMessages(
   if (!(await isMember(userId, guildId))) return null;
   const rows = await prisma.guildMessage.findMany({
     where: { guildId, ...(before ? { createdAt: { lt: before } } : {}) },
-    include: { author: { select: { id: true, username: true } } },
+    include: { author: chatAuthorSelect },
     orderBy: { createdAt: 'desc' },
     take: MESSAGE_LIMIT,
   });
@@ -989,7 +1004,7 @@ export async function getGuildMessages(
       id: row.id,
       content: row.content,
       createdAt: row.createdAt.toISOString(),
-      author: row.author,
+      author: chatAuthor(row.author),
     })),
   };
 }
@@ -1010,7 +1025,7 @@ export async function postGuildMessage(
     if (member?.guildId !== guildId) return null;
     return tx.guildMessage.create({
       data: { guildId, authorId: userId, content },
-      include: { author: { select: { id: true, username: true } } },
+      include: { author: chatAuthorSelect },
     });
   });
   if (!row) return { kind: 'not_in_guild' };
@@ -1021,7 +1036,7 @@ export async function postGuildMessage(
       id: row.id,
       content: row.content,
       createdAt: row.createdAt.toISOString(),
-      author: row.author,
+      author: chatAuthor(row.author),
     },
   };
 }
