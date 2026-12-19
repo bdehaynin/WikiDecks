@@ -387,7 +387,8 @@ export function GuildHubDashboard({
               </button>
             </div>
             <p className="text-xs text-ink-muted">
-              Each member can request one card at a time and receive up to one gift per day.
+              Each member can request one card at a time and receive up to one gift per day. A
+              request closes once a guildmate gifts the card.
             </p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {home?.wishlist.map((w) => (

@@ -634,11 +634,14 @@ export async function giftWishlistCard(
         id: true,
         userId: true,
         inAuction: true,
+        isFavorite: true,
         card: { select: { id: true, displayTitle: true, rarity: true } },
       },
     });
     if (!copy || copy.userId !== giverId) return { kind: 'not_owned' } as const;
-    if (copy.inAuction) return { kind: 'locked' } as const;
+    // Favorites stay in the binder, as in trades: the hub never offers them,
+    // so only a hand-made request can reach this.
+    if (copy.inAuction || copy.isFavorite) return { kind: 'locked' } as const;
     if (await hasBattleLockedCopy(tx, [userCardId])) return { kind: 'locked' } as const;
     const live = await tx.auction.findFirst({
       where: { userCardId, status: 'ACTIVE' },
@@ -665,7 +668,7 @@ export async function giftWishlistCard(
         userId: { not: giverId },
         ...(wishlistId ? { id: wishlistId } : {}),
       },
-      select: { userId: true },
+      select: { id: true, userId: true },
     });
     if (!want) return { kind: 'not_wanted' } as const;
     if (want.userId === giverId) return { kind: 'self_gift' } as const;
@@ -697,6 +700,9 @@ export async function giftWishlistCard(
     const points = giftPointsForRarity(copy.card.rarity);
 
     await tx.userCard.update({ where: { id: userCardId }, data: { userId: want.userId } });
+    // The request is fulfilled: left in place, guildmates would keep sending
+    // the same card, one a day, to someone who already has it.
+    await tx.guildWishlist.delete({ where: { id: want.id } });
     await tx.guildMember.update({
       where: { userId: want.userId },
       data: {
