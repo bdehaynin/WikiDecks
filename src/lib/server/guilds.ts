@@ -1016,9 +1016,7 @@ export async function getGuildMessages(
 }
 
 export type PostMessageResult =
-  | { kind: 'ok'; message: GuildChatMessage }
-  | { kind: 'not_in_guild' }
-  | { kind: 'rate_limited' };
+  { kind: 'ok'; message: GuildChatMessage } | { kind: 'not_in_guild' } | { kind: 'rate_limited' };
 
 /** At most this many messages per player in CHAT_BURST_WINDOW_MS, to stop floods. */
 export const CHAT_BURST_LIMIT = 5;

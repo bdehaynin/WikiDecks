@@ -33,6 +33,7 @@ export interface GuildEvent {
 }
 
 const EVENT_LIMIT = 20;
+const SCORED_KINDS = new Set(['BATTLE', 'AUCTION', 'GIFT']);
 
 /** What members did for the guild lately: wins, sales, gifts and chests opened. */
 export async function guildEvents(guildId: string): Promise<GuildEvent[]> {
@@ -51,36 +52,37 @@ export async function guildEvents(guildId: string): Promise<GuildEvent[]> {
     }),
   ]);
   const userIds = [...new Set([...scored, ...chests].map((row) => row.userId))];
-  const users = userIds.length
-    ? await prisma.user.findMany({
-        where: { id: { in: userIds } },
-        select: { id: true, username: true, isBot: true },
-      })
-    : [];
-  const author = (id: string) =>
-    users.find((user) => user.id === id) ?? { id, username: 'Former member', isBot: false };
-  const events: GuildEvent[] = [
-    ...scored
-      .filter((row) => row.kind === 'BATTLE' || row.kind === 'AUCTION' || row.kind === 'GIFT')
-      .map((row) => ({
-        id: row.id,
-        kind: row.kind as GuildEvent['kind'],
-        amount: row.points,
-        createdAt: row.createdAt,
-        author: author(row.userId),
-      })),
-    ...chests.map((row) => ({
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds } },
+    select: { id: true, username: true, isBot: true },
+  });
+  const byId = new Map(users.map((user) => [user.id, user]));
+  function author(id: string) {
+    return byId.get(id) ?? { id, username: 'Former member', isBot: false };
+  }
+  const events: GuildEvent[] = [];
+  for (const row of scored) {
+    if (!SCORED_KINDS.has(row.kind)) continue;
+    events.push({
       id: row.id,
-      kind: 'CHEST' as const,
+      kind: row.kind as GuildEvent['kind'],
+      amount: row.points,
+      createdAt: row.createdAt,
+      author: author(row.userId),
+    });
+  }
+  for (const row of chests) {
+    events.push({
+      id: row.id,
+      kind: 'CHEST',
       amount: row.coins,
       chest: CHEST_TIERS.find((tier) => tier.tier === row.tier)?.name ?? 'Guild chest',
       createdAt: row.createdAt,
       author: author(row.userId),
-    })),
-  ];
-  return events
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-    .slice(0, EVENT_LIMIT);
+    });
+  }
+  events.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return events.slice(0, EVENT_LIMIT);
 }
 
 export async function guildHub(userId: string) {
