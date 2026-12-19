@@ -539,10 +539,16 @@ const REVEAL_CARD_BASE_PX = 208;
 /** Never shrink the revealed card below this, even on a very short screen. */
 const REVEAL_CARD_MIN_PX = 176;
 /**
- * Past this the card stops growing: about 15% bigger than the competitor reveal
- * the owner compared against (~260px wide on a 1509px-wide desktop).
+ * Past this the card stops growing: the size of the competitor reveal the owner
+ * compared against (~260px wide on a 1509px-wide desktop). 300px (PR #154)
+ * still felt too big to the owner on 2026-12-19.
  */
-const REVEAL_CARD_MAX_PX = 300;
+const REVEAL_CARD_MAX_PX = 260;
+/**
+ * On phones the card stops at this share of the stage width, so it keeps a
+ * margin on each side instead of filling the screen (owner, 2026-12-19).
+ */
+const REVEAL_CARD_MAX_STAGE_SHARE = 0.77;
 /** Breathing room kept under the arrows, above any fixed bottom bar. */
 const REVEAL_BOTTOM_GAP_PX = 20;
 
@@ -586,7 +592,11 @@ function useRevealCardWidth(
         navHeight -
         bottomBarHeight -
         REVEAL_BOTTOM_GAP_PX;
-      const fit = Math.min((availableHeight * 5) / 7, stageInner, REVEAL_CARD_MAX_PX);
+      const fit = Math.min(
+        (availableHeight * 5) / 7,
+        stageInner * REVEAL_CARD_MAX_STAGE_SHARE,
+        REVEAL_CARD_MAX_PX,
+      );
       const next = Math.round(Math.max(Math.min(REVEAL_CARD_MIN_PX, stageInner), fit));
       setWidth((previous) => (previous === next ? previous : next));
     };
@@ -866,7 +876,11 @@ function usePack3DHeight(
         parseFloat(stageStyle.paddingRight);
       const availableHeight =
         window.innerHeight - packTop - belowPx - bottomBarHeight - REVEAL_BOTTOM_GAP_PX;
-      const fit = Math.min(availableHeight, stageInner / PACK_3D_ASPECT, PACK_3D_MAX_HEIGHT_PX);
+      const fit = Math.min(
+        availableHeight,
+        (stageInner * REVEAL_CARD_MAX_STAGE_SHARE) / PACK_3D_ASPECT,
+        PACK_3D_MAX_HEIGHT_PX,
+      );
       const floor = Math.min(PACK_3D_MIN_HEIGHT_PX, stageInner / PACK_3D_ASPECT);
       const next = Math.round(Math.max(floor, fit));
       setHeight((previous) => (previous === next ? previous : next));
