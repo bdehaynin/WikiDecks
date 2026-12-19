@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Loader2, LogIn, PackageOpen } from 'lucide-react';
+import { ChevronDown, Loader2, LogIn, PackageOpen } from 'lucide-react';
 
 import { type ThemedPack } from '@/lib/packs/themed';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
@@ -195,99 +195,106 @@ export function ThemedPacksPanel({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {themes.map((pack) => {
-          const isActive = pack.slug === theme.slug;
-          const spotlight = featuredSlug === pack.slug || pack.featured === true;
-          return (
-            <button
-              key={pack.slug}
-              type="button"
-              onClick={() => setTheme(pack)}
-              aria-pressed={isActive}
-              className={cn(
-                'rounded-xl border p-4 text-left transition-colors',
-                isActive
-                  ? 'border-violet-500/50 bg-gradient-to-br from-violet-500/20 to-violet-800/5 ring-1 ring-white/20'
-                  : 'bg-surface-raised/60 border-surface-border hover:border-slate-500',
-              )}
-            >
-              <span
+    <div className="space-y-3">
+      {/* The pack carousel already shows the pack's name, price and card count, so the
+          picker only appears when this panel sells several themes. */}
+      {themes.length > 1 ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {themes.map((pack) => {
+            const isActive = pack.slug === theme.slug;
+            const spotlight = featuredSlug === pack.slug || pack.featured === true;
+            return (
+              <button
+                key={pack.slug}
+                type="button"
+                onClick={() => setTheme(pack)}
+                aria-pressed={isActive}
                 className={cn(
-                  'text-sm font-semibold',
-                  isActive ? 'text-ink' : 'text-ink-secondary',
+                  'rounded-xl border p-4 text-left transition-colors',
+                  isActive
+                    ? 'border-violet-500/50 bg-gradient-to-br from-violet-500/20 to-violet-800/5 ring-1 ring-white/20'
+                    : 'bg-surface-raised/60 border-surface-border hover:border-slate-500',
                 )}
               >
-                {pack.name}
-              </span>
-              {spotlight ? (
-                <span className="mt-1 inline-block rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 ring-1 ring-inset ring-amber-400/30 dark:text-amber-300">
-                  Featured this week
+                <span
+                  className={cn(
+                    'text-sm font-semibold',
+                    isActive ? 'text-ink' : 'text-ink-secondary',
+                  )}
+                >
+                  {pack.name}
                 </span>
-              ) : null}
-              <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
-              <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
-                <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
-                {formatWikicoins(pack.cost)} · {pack.cardCount} cards
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {theme.kind === 'rotating' ? (
-        <RotatingThemeDetails
-          pack={theme}
-          details={details}
-          pityPacks={rotation?.pityPacks ?? null}
-        />
+                {spotlight ? (
+                  <span className="mt-1 inline-block rounded-full bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 ring-1 ring-inset ring-amber-400/30 dark:text-amber-300">
+                    Featured this week
+                  </span>
+                ) : null}
+                <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
+                <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
+                  <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
+                  {formatWikicoins(pack.cost)} · {pack.cardCount} cards
+                </span>
+              </button>
+            );
+          })}
+        </div>
       ) : null}
 
-      <div className="panel flex flex-wrap items-center gap-3 p-4">
-        {theme.kind === 'rotating' ? (
-          <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
-            Every card comes from <span className="text-ink-secondary">{theme.name}</span>. At least
-            one {RARITY_LABELS[theme.guarantee ?? 'RARE']} or better in every pack.
-          </p>
-        ) : (
-          <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
-            Every card is guaranteed to belong to{' '}
-            <span className="text-ink-secondary">{theme.name}</span>. Targeting costs extra - random
-            boosters give more rarity per WikiCoin.
-          </p>
-        )}
-        {!isSignedIn ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-            <LogIn className="h-3.5 w-3.5" aria-hidden />
-            Sign in to open packs
-          </span>
-        ) : (
-          <div className="flex flex-col items-end gap-1">
-            <button
-              type="button"
-              onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
-              disabled={isBuying || !canAfford}
-              className="btn-primary"
-            >
-              {isBuying ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              ) : (
-                <PackageOpen className="h-4 w-4" aria-hidden />
-              )}
-              {isBuying
-                ? discoveringCard
-                  ? 'Discovering a new card on Wikipedia…'
-                  : 'Opening…'
-                : `Open ${theme.name} (${formatNumber(theme.cost)})`}
-            </button>
-            {!canAfford && !isBuying ? (
-              <span className="text-xs text-amber-700 dark:text-amber-300">
-                Not enough WikiCoins
-              </span>
-            ) : null}
-          </div>
-        )}
+      <div className="panel p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          {theme.kind === 'rotating' ? (
+            <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
+              Every card comes from <span className="text-ink-secondary">{theme.name}</span>. At
+              least one {RARITY_LABELS[theme.guarantee ?? 'RARE']} or better in every pack.
+              {theme.endsAt ? ` ${formatLeaves(theme.endsAt)}.` : null}
+            </p>
+          ) : (
+            <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
+              Every card is guaranteed to belong to{' '}
+              <span className="text-ink-secondary">{theme.name}</span>. Targeting costs extra -
+              random boosters give more rarity per WikiCoin.
+            </p>
+          )}
+          {!isSignedIn ? (
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+              <LogIn className="h-3.5 w-3.5" aria-hidden />
+              Sign in to open packs
+            </span>
+          ) : (
+            <div className="flex flex-col items-end gap-1">
+              <button
+                type="button"
+                onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
+                disabled={isBuying || !canAfford}
+                className="btn-primary"
+              >
+                {isBuying ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                ) : (
+                  <PackageOpen className="h-4 w-4" aria-hidden />
+                )}
+                {isBuying
+                  ? discoveringCard
+                    ? 'Discovering a new card on Wikipedia…'
+                    : 'Opening…'
+                  : `Open ${theme.name} (${formatNumber(theme.cost)})`}
+              </button>
+              {!canAfford && !isBuying ? (
+                <span className="text-xs text-amber-700 dark:text-amber-300">
+                  Not enough WikiCoins
+                </span>
+              ) : null}
+            </div>
+          )}
+        </div>
+
+        {theme.kind === 'rotating' && details ? (
+          <RotatingThemeDetails
+            details={details}
+            // Featured packs already guarantee a Super Rare, so the safety net never applies.
+            pityPacks={theme.featured ? null : (rotation?.pityPacks ?? null)}
+          />
+        ) : null}
       </div>
 
       {error ? (
@@ -315,78 +322,52 @@ function formatLeaves(endsAt: string): string {
   return `Leaves the shop in ${days} days`;
 }
 
-/** A weekly theme's headline card, real per-card rates and safety net. */
+/**
+ * A weekly theme's headline card, real per-card rates and safety net, folded
+ * by default so the stage stays one bar under the pack, but one tap away
+ * because players pay coins for these odds.
+ */
 function RotatingThemeDetails({
-  pack,
   details,
   pityPacks,
 }: {
-  pack: ThemedPack;
-  details: RotatingThemeInfo | null;
+  details: RotatingThemeInfo;
   pityPacks: number | null;
 }) {
   return (
-    <div className="panel space-y-3 p-4">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        {pack.featured ? (
-          <span className="rounded-full bg-amber-400/10 px-2 py-0.5 font-semibold uppercase tracking-wider text-amber-700 ring-1 ring-inset ring-amber-400/30 dark:text-amber-300">
-            Featured this week
-          </span>
+    <details className="group mt-2 text-xs">
+      <summary className="inline-flex cursor-pointer select-none items-center gap-1 text-ink-muted hover:text-ink-secondary">
+        <ChevronDown
+          className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+          aria-hidden
+        />
+        Drop rates · {formatNumber(details.totalCards)} cards in this theme
+      </summary>
+      <div className="mt-2 space-y-2">
+        {details.headline ? (
+          <p className="text-ink-secondary">
+            Headline card:{' '}
+            <span className="font-semibold text-ink">{details.headline.displayTitle}</span> (
+            {RARITY_LABELS[details.headline.rarity]})
+          </p>
         ) : null}
-        {pack.endsAt ? <span className="text-ink-muted">{formatLeaves(pack.endsAt)}</span> : null}
-        {details ? (
-          <span className="text-ink-muted">
-            · {formatNumber(details.totalCards)} cards in this theme
-          </span>
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-ink-secondary">
+          {[...RARITY_TIERS].reverse().map((tier) => (
+            <li key={tier}>
+              {RARITY_LABELS[tier]}{' '}
+              <span className="font-mono tabular-nums text-ink">
+                {formatRate(details.rates[tier])}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {pityPacks !== null ? (
+          <p className="text-ink-muted">
+            Safety net: after {pityPacks - 1} packs of this theme without a Super Rare or better,
+            your next one holds one.
+          </p>
         ) : null}
       </div>
-
-      {details?.headline ? (
-        <div className="flex items-center gap-3">
-          {details.headline.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- Wikipedia thumbnails, sized by CSS
-            <img
-              src={details.headline.imageUrl}
-              alt=""
-              className="h-14 w-14 shrink-0 rounded-lg object-cover ring-1 ring-[var(--border)]"
-            />
-          ) : null}
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-              Headline card
-            </p>
-            <p className="truncate text-sm font-semibold text-ink">
-              {details.headline.displayTitle}
-            </p>
-            <p className="text-xs text-ink-secondary">{RARITY_LABELS[details.headline.rarity]}</p>
-          </div>
-        </div>
-      ) : null}
-
-      {details ? (
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            Real rates per card
-          </p>
-          <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-secondary">
-            {[...RARITY_TIERS].reverse().map((tier) => (
-              <li key={tier}>
-                {RARITY_LABELS[tier]}{' '}
-                <span className="font-mono tabular-nums text-ink">
-                  {formatRate(details.rates[tier])}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {pityPacks !== null && !pack.featured ? (
-        <p className="text-xs text-ink-muted">
-          Safety net: after {pityPacks - 1} packs of this theme without a Super Rare or better, your
-          next one holds one.
-        </p>
-      ) : null}
-    </div>
+    </details>
   );
 }

@@ -30,6 +30,8 @@ import {
   COUNTER_NOTE,
   EXPIRED_NOTE,
   tradeExpiryCutoff,
+  TRADE_PENDING_PER_PLAYER,
+  TRADE_PENDING_TOTAL,
   type TradeProposalInput,
   type TradeSide,
 } from '@/lib/trades';
@@ -46,7 +48,8 @@ export type CreateTradeResult =
   | { kind: 'not_owned'; userCardId: string; side: TradeSide }
   | { kind: 'locked'; userCardId: string }
   | { kind: 'favorite'; userCardId: string; side: TradeSide }
-  | { kind: 'insufficient_funds'; side: TradeSide };
+  | { kind: 'insufficient_funds'; side: TradeSide }
+  | { kind: 'too_many_pending'; scope: 'player' | 'total'; username: string };
 
 /** Thrown inside a trade transaction when a guarded debit finds no funds. */
 class FundsShortfall extends Error {
@@ -134,6 +137,23 @@ async function createTradeInTx(
     if (!friendship) return { kind: 'not_accepting', username: receiver.username } as const;
   }
   // A player run by the game answers at once (`botRespondToTrade`).
+
+  // Anti-spam: cap the offers left waiting, per partner and overall. A
+  // counter answers an offer, so it always goes through.
+  if (!options.isReply) {
+    const [toPlayer, total] = await Promise.all([
+      tx.trade.count({
+        where: { senderId, receiverId: input.receiverId, status: TRADE_PENDING },
+      }),
+      tx.trade.count({ where: { senderId, status: TRADE_PENDING } }),
+    ]);
+    if (toPlayer >= TRADE_PENDING_PER_PLAYER) {
+      return { kind: 'too_many_pending', scope: 'player', username: receiver.username } as const;
+    }
+    if (total >= TRADE_PENDING_TOTAL) {
+      return { kind: 'too_many_pending', scope: 'total', username: receiver.username } as const;
+    }
+  }
 
   // Coin stakes are quoted now, re-checked at acceptance: a proposal with
   // uncovered sender coins never stores.
@@ -247,6 +267,11 @@ export interface TradeCardView {
     pageviews: number;
     isSensitive: boolean;
   };
+  /**
+   * Only on cards the viewer would receive in a pending offer: how many
+   * copies they already own and whether the card is on their wishlist.
+   */
+  forYou?: { owned: number; onWishlist: boolean };
 }
 
 export interface TradeView {
@@ -369,11 +394,41 @@ export async function listTrades(userId: string): Promise<{
       take: 30,
     }),
   ]);
-  return {
-    incoming: incomingRows.map(toTradeView),
-    outgoing: outgoingRows.map(toTradeView),
-    history: historyRows.map(toTradeView),
-  };
+  const incoming = incomingRows.map(toTradeView);
+  const outgoing = outgoingRows.map(toTradeView);
+  await markCardsForViewer(userId, [
+    ...incoming.flatMap((trade) => trade.offeredCards.filter((slot) => slot.side === 'SENDER')),
+    ...outgoing.flatMap((trade) => trade.offeredCards.filter((slot) => slot.side === 'RECEIVER')),
+  ]);
+  return { incoming, outgoing, history: historyRows.map(toTradeView) };
+}
+
+/**
+ * Stamp each card the viewer would receive with what they already have:
+ * copies owned and a wishlist match. Two grouped reads for the whole list.
+ */
+async function markCardsForViewer(userId: string, slots: TradeCardView[]): Promise<void> {
+  const cardIds = [...new Set(slots.map((slot) => slot.card.id))];
+  if (cardIds.length === 0) return;
+  const [owned, wished] = await Promise.all([
+    prisma.userCard.groupBy({
+      by: ['cardId'],
+      where: { userId, cardId: { in: cardIds } },
+      _count: { _all: true },
+    }),
+    prisma.profileWishlist.findMany({
+      where: { userId, cardId: { in: cardIds } },
+      select: { cardId: true },
+    }),
+  ]);
+  const ownedBy = new Map(owned.map((row) => [row.cardId, row._count._all]));
+  const wishedIds = new Set(wished.map((row) => row.cardId));
+  for (const slot of slots) {
+    slot.forYou = {
+      owned: ownedBy.get(slot.card.id) ?? 0,
+      onWishlist: wishedIds.has(slot.card.id),
+    };
+  }
 }
 
 /**

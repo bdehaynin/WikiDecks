@@ -32,7 +32,7 @@ import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
-import { TRADE_NOTE_MAX_LENGTH } from '@/lib/trades';
+import { TRADE_NOTE_MAX_LENGTH, TRADE_NOTE_PRESETS } from '@/lib/trades';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
@@ -589,6 +589,29 @@ export function TradeProposalModal({
                   </button>
                 ) : null}
               </div>
+            </div>
+
+            <div
+              className="flex shrink-0 flex-wrap gap-1.5"
+              role="group"
+              aria-label="Quick messages"
+            >
+              {TRADE_NOTE_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setNote(preset)}
+                  aria-pressed={note === preset}
+                  className={cn(
+                    'rounded-full px-2.5 py-1 text-xs ring-1 ring-inset transition-colors',
+                    note === preset
+                      ? 'bg-blue-500/15 text-blue-700 ring-blue-500/40 dark:text-blue-300'
+                      : 'bg-surface-sunken text-ink-muted ring-surface-border hover:text-ink-body',
+                  )}
+                >
+                  {preset}
+                </button>
+              ))}
             </div>
 
             <label className="block shrink-0">
