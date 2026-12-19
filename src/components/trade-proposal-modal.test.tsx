@@ -197,7 +197,25 @@ describe('TradeProposalModal', () => {
         senderCoins: 120,
       }),
     );
-    expect(onCreated).toHaveBeenCalled();
+    expect(onCreated).toHaveBeenCalledWith('PENDING');
+  });
+
+  it('passes on an instant answer from the partner', async () => {
+    mockedCreate.mockResolvedValue({ trade: { id: 't-2', status: 'ACCEPTED' } });
+    const onCreated = vi.fn();
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={onCreated}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
+    await act(async () => {});
+    expect(onCreated).toHaveBeenCalledWith('ACCEPTED');
   });
 
   it('lets a player gift a card without requesting anything back', async () => {

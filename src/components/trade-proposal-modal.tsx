@@ -26,6 +26,7 @@ import {
   toDisplayCardFromInventory,
   type CollectionCard,
   type PublicInventoryCard,
+  type TradeOutcome,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -97,7 +98,8 @@ export function TradeProposalModal({
   receiverId: string;
   receiverUsername: string;
   onClose: () => void;
-  onCreated: () => void;
+  /** `ACCEPTED`/`REJECTED` when the partner answered at once. */
+  onCreated: (outcome: TradeOutcome) => void;
   counter?: CounterPrefill;
 }) {
   const { coins } = usePlayer();
@@ -272,6 +274,7 @@ export function TradeProposalModal({
     setIsSubmitting(true);
     setFeedback(null);
     try {
+      let outcome: TradeOutcome = 'PENDING';
       if (isCounter && counter) {
         await counterTrade({
           tradeId: counter.tradeId,
@@ -282,15 +285,16 @@ export function TradeProposalModal({
           ...(theirCoinsValue > 0 ? { receiverCoins: theirCoinsValue } : {}),
         });
       } else {
-        await createTrade({
+        const created = await createTrade({
           receiverId,
           senderCardIds: [...selectedMine],
           receiverCardIds: [...selectedTheirs],
           ...(myCoinsValue > 0 ? { senderCoins: myCoinsValue } : {}),
           ...(theirCoinsValue > 0 ? { receiverCoins: theirCoinsValue } : {}),
         });
+        outcome = created.trade.status ?? 'PENDING';
       }
-      onCreated();
+      onCreated(outcome);
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 409

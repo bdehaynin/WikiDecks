@@ -34,10 +34,12 @@ import {
   listTrades,
   respondTrade,
   type TradeBuckets,
+  type TradeOutcome,
   type TradeView,
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { sentOfferNotice } from '@/lib/trades';
 
 import { RarityBadge } from './rarity-badge';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
@@ -67,6 +69,18 @@ export function TradesView() {
   const [counterTarget, setCounterTarget] = useState<TradeView | null>(null);
   const [showLookup, setShowLookup] = useState(false);
   const { notify } = useToast();
+  const { refresh: refreshPlayer } = usePlayer();
+
+  // Shared by new offers and counters: an instant answer lands the trade in
+  // History (and may move coins), a pending one in Sent.
+  function afterSending(outcome: TradeOutcome, username: string, isCounter: boolean) {
+    const notice = sentOfferNotice(outcome, username, isCounter);
+    notify(notice.message, notice.kind);
+    if (outcome === 'ACCEPTED') void refreshPlayer();
+    setTab(outcome === 'PENDING' ? 'outgoing' : 'history');
+    setIsLoading(true);
+    void refresh();
+  }
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -226,12 +240,10 @@ export function TradesView() {
           receiverId={proposeTarget.id}
           receiverUsername={proposeTarget.username}
           onClose={() => setProposeTarget(null)}
-          onCreated={() => {
+          onCreated={(outcome) => {
+            const username = proposeTarget.username;
             setProposeTarget(null);
-            notify('Trade offer sent.', 'success');
-            setTab('outgoing');
-            setIsLoading(true);
-            void refresh();
+            afterSending(outcome, username, false);
           }}
         />
       ) : null}
@@ -241,12 +253,10 @@ export function TradesView() {
           receiverId={counterTarget.sender.id}
           receiverUsername={counterTarget.sender.username}
           onClose={() => setCounterTarget(null)}
-          onCreated={() => {
+          onCreated={(outcome) => {
+            const username = counterTarget.sender.username;
             setCounterTarget(null);
-            notify('Counter-offer sent.', 'success');
-            setTab('outgoing');
-            setIsLoading(true);
-            void refresh();
+            afterSending(outcome, username, true);
           }}
           counter={counterPrefill(counterTarget)}
         />

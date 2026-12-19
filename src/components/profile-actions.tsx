@@ -21,7 +21,9 @@ import {
   type ProfileRelationship,
 } from '@/lib/api-client';
 import { battleRequest } from '@/lib/wiki-battle-client';
+import { sentOfferNotice } from '@/lib/trades';
 import { TradeProposalModal } from './trade-proposal-modal';
+import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 
 export function ProfileActions({
@@ -38,6 +40,7 @@ export function ProfileActions({
   onRelationshipChange: (next: ProfileRelationship) => void;
 }) {
   const { notify } = useToast();
+  const { refresh: refreshPlayer } = usePlayer();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [challenging, setChallenging] = useState(false);
@@ -147,9 +150,11 @@ export function ProfileActions({
           receiverId={userId}
           receiverUsername={username}
           onClose={() => setTrading(false)}
-          onCreated={() => {
+          onCreated={(outcome) => {
             setTrading(false);
-            notify(`Trade offer sent to ${username}.`, 'success');
+            const notice = sentOfferNotice(outcome, username);
+            notify(notice.message, notice.kind);
+            if (outcome === 'ACCEPTED') void refreshPlayer();
           }}
         />
       ) : null}

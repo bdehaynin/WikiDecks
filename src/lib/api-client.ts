@@ -2831,6 +2831,9 @@ export function listTrades(): Promise<TradeBuckets> {
   return request<TradeBuckets>('/api/trades');
 }
 
+/** Where a sent offer stands right after sending. */
+export type TradeOutcome = 'PENDING' | 'ACCEPTED' | 'REJECTED';
+
 /** Propose a swap: your copies for specific copies of theirs, plus coin stakes. */
 export function createTrade(input: {
   receiverId: string;
@@ -2839,8 +2842,10 @@ export function createTrade(input: {
   senderNote?: string;
   senderCoins?: number;
   receiverCoins?: number;
-}): Promise<{ trade: { id: string } }> {
-  return request<{ trade: { id: string } }>('/api/trades/create', {
+}): Promise<{ trade: { id: string; status?: TradeOutcome } }> {
+  // `status` comes back when the partner answered at once (a player run by
+  // the game): ACCEPTED or REJECTED. A plain proposal has none.
+  return request<{ trade: { id: string; status?: TradeOutcome } }>('/api/trades/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),

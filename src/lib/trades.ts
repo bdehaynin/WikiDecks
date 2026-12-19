@@ -225,3 +225,25 @@ export function conflictingTradeIds(
   }
   return [...conflicts];
 }
+
+/**
+ * The toast after sending an offer. A player run by the game answers at
+ * once, so the offer may already be accepted or declined - saying "sent"
+ * then would send the player to an empty Sent tab.
+ */
+export function sentOfferNotice(
+  outcome: 'PENDING' | 'ACCEPTED' | 'REJECTED',
+  username: string,
+  isCounter = false,
+): { message: string; kind: 'success' | 'info' } {
+  if (outcome === 'ACCEPTED') {
+    return { message: `${username} accepted your offer. The swap is done.`, kind: 'success' };
+  }
+  if (outcome === 'REJECTED') {
+    return { message: `${username} declined your offer.`, kind: 'info' };
+  }
+  return {
+    message: isCounter ? `Counter-offer sent to ${username}.` : `Trade offer sent to ${username}.`,
+    kind: 'success',
+  };
+}
