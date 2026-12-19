@@ -204,7 +204,7 @@ export function ProDailyPackPanel({
         </button>
       ) : (
         <Link href="/pro" className="btn-primary mt-4 inline-flex">
-          Get PRO — {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
+          Get PRO for {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
         </Link>
       )}
     </section>

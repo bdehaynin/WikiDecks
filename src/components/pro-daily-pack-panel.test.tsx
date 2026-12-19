@@ -55,7 +55,7 @@ it('replaces the pack with the opening, then shows its cooldown', async () => {
 it('offers the approved membership price to a free player', () => {
   mock.player.mockReturnValue({ isPro: false, isLoading: false });
   render(<ProDailyPackPanel />);
-  expect(screen.getByRole('link', { name: 'Get PRO — $7.99 USD/month' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: 'Get PRO for $7.99 USD/month' }).getAttribute('href')).toBe(
     '/pro',
   );
   expect(screen.queryByRole('button', { name: 'Open daily PRO pack' })).toBeNull();
