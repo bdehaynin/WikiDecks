@@ -85,8 +85,10 @@ export function ProfileActions({
   }
 
   const friends = relationship === 'friends';
-  const canChallenge = friends || contact?.challenge === true;
-  const canMessage = friends || contact?.message === true;
+  // The server's answer wins when there is one: a player run by the game
+  // takes no messages, even from friends.
+  const canChallenge = contact ? contact.challenge === true : friends;
+  const canMessage = contact ? contact.message === true : friends;
 
   return (
     <div className="flex flex-wrap gap-2" aria-label={`Actions for ${username}`}>

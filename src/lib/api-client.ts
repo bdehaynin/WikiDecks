@@ -2421,6 +2421,8 @@ export interface PlayerProfileView {
     avatarCard: AvatarCardView | null;
     /** Game-run account, not a player. */
     isHouse?: boolean;
+    /** A player run by the game (labelled; takes no messages). */
+    isBot?: boolean;
   };
   /** What a game-run account does; null for players. */
   houseNote?: string | null;
