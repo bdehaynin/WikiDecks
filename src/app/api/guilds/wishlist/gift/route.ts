@@ -60,7 +60,7 @@ export async function POST(request: Request) {
           },
         );
       case 'locked':
-        return fail('That copy is tied up (auction, trade, or active battle).', 409, {
+        return fail('That copy is tied up (favorite, auction, trade, or active battle).', 409, {
           code: 'COPY_LOCKED',
         });
       case 'no_wishlist':
