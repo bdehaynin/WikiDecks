@@ -53,6 +53,8 @@ export interface CollectionSetView {
   claimed: boolean;
   claimedAt: string | null;
   rarities: RarityTier[];
+  /** Articles of this set on the caller's wishlist. */
+  wishlisted: number;
 }
 
 export interface CollectionSetCardPage {
@@ -106,7 +108,7 @@ function toSetCard(
  */
 export async function getCollectionSets(userId: string): Promise<{ sets: CollectionSetView[] }> {
   // The curated snapshot includes every eligible source article.
-  const [groups, claims] = await Promise.all([
+  const [groups, claims, wishlistCounts] = await Promise.all([
     prisma.$queryRaw<
       Array<{
         category: string;
@@ -138,7 +140,19 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
       where: { userId },
       select: { category: true, claimedAt: true },
     }),
+    // Starts from the player's own wishlist rows, so it stays small however
+    // large the sets are.
+    prisma.$queryRaw<Array<{ category: string; wishlisted: number }>>`
+      SELECT m.set_title AS category, COUNT(DISTINCT m.wiki_title)::int AS wishlisted
+      FROM profile_wishlist w
+      JOIN collection_set_state state ON state.id = 1
+      JOIN collection_set_members m
+        ON m.snapshot_id = state.active_snapshot_id AND m.wiki_title = w."wikiTitle"
+      WHERE w."userId" = ${userId}
+      GROUP BY m.set_title
+    `,
   ]);
+  const wishlistedBy = new Map(wishlistCounts.map((row) => [row.category, row.wishlisted]));
 
   const claimedBy = new Map(claims.map((claim) => [claim.category, claim.claimedAt]));
   const byCategory = new Map<string, typeof groups>();
@@ -175,6 +189,7 @@ export async function getCollectionSets(userId: string): Promise<{ sets: Collect
         claimed: claimedAt !== null,
         claimedAt: claimedAt?.toISOString() ?? null,
         rarities: [...new Set(members.flatMap((group) => (group.rarity ? [group.rarity] : [])))],
+        wishlisted: wishlistedBy.get(category) ?? 0,
       };
     })
     .filter((set) => set.total >= MIN_COLLECTION_SET_SIZE);

@@ -1,0 +1,53 @@
+'use client';
+
+/**
+ * components/confirm-dialog.tsx
+ * ---------------------------------------------------------------------------
+ * A WikiDecks yes/no dialog, used instead of `window.confirm` so bulk and
+ * destructive actions look like the rest of the game and work in every
+ * browser shell.
+ */
+
+import type { ReactNode } from 'react';
+
+import { ModalShell } from './modal-shell';
+
+export function ConfirmDialog({
+  title,
+  children,
+  confirmLabel,
+  cancelLabel = 'Cancel',
+  danger = false,
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  children: ReactNode;
+  confirmLabel: string;
+  cancelLabel?: string;
+  /** Red confirm button for actions that delete something. */
+  danger?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <ModalShell title={title} onClose={() => (busy ? undefined : onCancel())}>
+      <div className="text-sm leading-6 text-ink-secondary">{children}</div>
+      <div className="flex justify-end gap-2">
+        <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>
+          {cancelLabel}
+        </button>
+        <button
+          type="button"
+          className={danger ? 'btn-danger' : 'btn-primary'}
+          disabled={busy}
+          onClick={onConfirm}
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </ModalShell>
+  );
+}

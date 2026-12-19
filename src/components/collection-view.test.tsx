@@ -90,9 +90,7 @@ it('keeps collection actions together and offers tag filters in a dropdown', asy
   expect(select.querySelectorAll('option')).toHaveLength(4);
   expect(screen.getByRole('option', { name: '#Animals (12)' })).toBeTruthy();
   expect(screen.getByRole('option', { name: '#Gaming (6)' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Category sets & rewards' }).parentElement).toBe(
-    screen.getByRole('button', { name: 'Select multiple' }).parentElement,
-  );
+  expect(screen.getByRole('button', { name: 'Select multiple' })).toBeTruthy();
   fireEvent.change(select, { target: { value: '__UNTAGGED__' } });
   await waitFor(() =>
     expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ untagged: true })),

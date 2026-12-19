@@ -21,7 +21,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Award, Check, Heart, Layers, Loader2, LogIn, Search, Sparkles } from 'lucide-react';
+import {
+  Award,
+  Check,
+  Heart,
+  HeartOff,
+  Layers,
+  Loader2,
+  LogIn,
+  Search,
+  Sparkles,
+} from 'lucide-react';
 
 import {
   claimSetReward,
@@ -30,6 +40,7 @@ import {
   listCollectionSetCards,
   listCollectionSets,
   toDisplayCard,
+  unwantWishlistBulk,
   wantCollectionMissingCards,
   type SetCardView,
   type CollectionSetView,
@@ -59,6 +70,7 @@ import {
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import { ModalShell } from './modal-shell';
+import { ConfirmDialog } from './confirm-dialog';
 import { RarityFilters } from './rarity-filters';
 import { CardDetailsModal } from './cards/card-details-modal';
 
@@ -91,6 +103,10 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   const [claiming, setClaiming] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [wishlisting, setWishlisting] = useState<string | null>(null);
+  const [confirmWishlist, setConfirmWishlist] = useState<{
+    category: string;
+    missing: number;
+  } | null>(null);
   const [open, setOpen] = useState<CollectionSetView | null>(null);
 
   const refresh = useCallback(async () => {
@@ -145,25 +161,44 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     }
   }
 
-  async function addMissingToWishlist(category: string, missing: number) {
-    // A big set can add hundreds of cards in one tap, and the wishlist has
-    // no bulk undo, so ask first past a handful.
-    if (
-      missing > WISHLIST_CONFIRM_ABOVE &&
-      !window.confirm(
-        `Add all ${missing} missing cards from “${category}” to your wishlist? You would have to remove them one by one.`,
-      )
-    )
+  function setWishlisted(category: string, wishlisted: number) {
+    setSets((current) =>
+      current.map((set) => (set.category === category ? { ...set, wishlisted } : set)),
+    );
+  }
+
+  async function addMissingToWishlist(category: string, missing: number, confirmed = false) {
+    // A big set can add hundreds of cards in one tap, so ask first past a
+    // handful. The same row can take them all off again.
+    if (!confirmed && missing > WISHLIST_CONFIRM_ABOVE) {
+      setConfirmWishlist({ category, missing });
       return;
+    }
+    setConfirmWishlist(null);
     setWishlisting(category);
     try {
       const { added } = await wantCollectionMissingCards(category);
+      const set = sets.find((entry) => entry.category === category);
+      if (set) setWishlisted(category, set.wishlisted + added);
       notify(
         added > 0
           ? `${added} missing card${added === 1 ? '' : 's'} added to your wishlist.`
           : 'All missing cards are already on your wishlist.',
         'success',
       );
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not update your wishlist.'), 'error');
+    } finally {
+      setWishlisting(null);
+    }
+  }
+
+  async function removeSetFromWishlist(category: string) {
+    setWishlisting(category);
+    try {
+      const { removed } = await unwantWishlistBulk({ category });
+      setWishlisted(category, 0);
+      notify(`${removed} card${removed === 1 ? '' : 's'} removed from your wishlist.`, 'success');
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update your wishlist.'), 'error');
     } finally {
@@ -356,20 +391,34 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                     {claiming === set.category ? 'Claiming…' : 'Claim'}
                   </button>
                 )}
-                {missing > 0 ? (
+                {missing > set.wishlisted ? (
                   <button
                     type="button"
-                    onClick={() => void addMissingToWishlist(set.category, missing)}
+                    onClick={() =>
+                      void addMissingToWishlist(set.category, missing - set.wishlisted)
+                    }
                     disabled={wishlisting !== null}
                     className="btn-ghost !px-3 !py-1.5 text-xs"
-                    title={`Add all ${missing} unowned articles in this set to your wishlist`}
+                    title={`Add the ${missing - set.wishlisted} unowned articles in this set to your wishlist`}
                   >
                     {wishlisting === set.category ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                     ) : (
                       <Heart className="h-3.5 w-3.5" aria-hidden />
                     )}
-                    Wishlist {missing} missing
+                    Wishlist {missing - set.wishlisted} missing
+                  </button>
+                ) : null}
+                {set.wishlisted > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => void removeSetFromWishlist(set.category)}
+                    disabled={wishlisting !== null}
+                    className="btn-ghost !px-3 !py-1.5 text-xs"
+                    title={`Remove this set's ${set.wishlisted} articles from your wishlist`}
+                  >
+                    <HeartOff className="h-3.5 w-3.5" aria-hidden />
+                    Remove {set.wishlisted} from wishlist
                   </button>
                 ) : null}
               </div>
@@ -385,6 +434,21 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
           onClose={closeSet}
           onDiscovered={() => void refresh()}
         />
+      ) : null}
+
+      {confirmWishlist ? (
+        <ConfirmDialog
+          title="Add the whole set to your wishlist?"
+          confirmLabel={`Add ${formatNumber(confirmWishlist.missing)} cards`}
+          onConfirm={() =>
+            void addMissingToWishlist(confirmWishlist.category, confirmWishlist.missing, true)
+          }
+          onCancel={() => setConfirmWishlist(null)}
+        >
+          This adds {formatNumber(confirmWishlist.missing)} missing cards from “
+          {confirmWishlist.category}” to your wishlist. You can take them all off again with Remove
+          from wishlist on this set.
+        </ConfirmDialog>
       ) : null}
     </div>
   );

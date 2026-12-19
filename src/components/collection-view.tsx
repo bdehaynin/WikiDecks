@@ -453,12 +453,6 @@ export function CollectionView() {
         </p>
 
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Link
-            href="/collection/sets"
-            className="btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm"
-          >
-            Category sets & rewards
-          </Link>
           <button
             type="button"
             onClick={() => {

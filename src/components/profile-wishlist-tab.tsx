@@ -4,14 +4,17 @@
  * components/profile-wishlist-tab.tsx
  * ---------------------------------------------------------------------------
  * A profile's public wishlist: article-level wants, newest first. Visitors
- * see what the player is hunting; the owner can remove entries in place
- * (adding happens from any card's wishlist heart).
+ * see what the player is hunting; the owner can remove entries in place and
+ * manage them in bulk from Collection > Wishlist (adding happens from any
+ * card's wishlist heart). Read one page at a time: a set adds hundreds of
+ * rows in one tap.
  *
  * Reads the shareable server list (`GET /api/wishlist`), never the
  * device-local cache in `lib/card-details.ts`.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { Heart, Loader2, X } from 'lucide-react';
 
 import {
@@ -27,6 +30,8 @@ import { WikiCard } from './wiki-card';
 import { EmptyState } from './empty-state';
 import { cardGridClassName } from './card-grid-size';
 
+const PAGE_SIZE = 60;
+
 export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf: boolean }) {
   const { notify } = useToast();
   const [cards, setCards] = useState<WishlistCardView[]>([]);
@@ -34,6 +39,8 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const requestId = useRef(0);
 
   const load = useCallback(async () => {
@@ -41,9 +48,10 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
     setError(null);
     setIsLoading(true);
     try {
-      const result = await listWishlist(userId);
+      const result = await listWishlist(userId, { limit: PAGE_SIZE });
       if (currentRequest !== requestId.current) return;
       setCards(result.cards);
+      setTotal(result.total);
       setUsername(result.user.username);
     } catch (cause) {
       if (currentRequest === requestId.current) {
@@ -62,12 +70,32 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
     };
   }, [load]);
 
+  async function loadMore() {
+    if (loadingMore) return;
+    const currentRequest = requestId.current;
+    setLoadingMore(true);
+    try {
+      const result = await listWishlist(userId, { limit: PAGE_SIZE, offset: cards.length });
+      if (currentRequest !== requestId.current) return;
+      setCards((current) => {
+        const seen = new Set(current.map((row) => row.wikiTitle));
+        return [...current, ...result.cards.filter((row) => !seen.has(row.wikiTitle))];
+      });
+      setTotal(result.total);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load more of that wishlist.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   async function remove(row: WishlistCardView) {
     if (removing) return;
     setRemoving(row.wikiTitle);
     try {
       await unwantWishlistCard(null, row.wikiTitle);
       setCards((current) => current.filter((entry) => entry.wikiTitle !== row.wikiTitle));
+      setTotal((current) => Math.max(0, current - 1));
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update your wishlist.'));
     } finally {
@@ -102,7 +130,7 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
         title="Wishlist is empty"
         description={
           isSelf
-            ? 'Use the star on an unowned card to add it to your wishlist.'
+            ? 'Use the heart on an unowned card to add it to your wishlist.'
             : `${username ?? 'This player'} has not added any cards to their wishlist.`
         }
       />
@@ -112,8 +140,16 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-500">
-        {cards.length} wanted card{cards.length === 1 ? '' : 's'}
-        {isSelf ? ' — visible to players viewing your profile.' : null}
+        {total} wanted card{total === 1 ? '' : 's'}
+        {isSelf ? (
+          <>
+            {' '}
+            — visible to players viewing your profile.{' '}
+            <Link href="/collection/wishlist" className="text-blue-400 hover:text-blue-300">
+              Manage your wishlist
+            </Link>
+          </>
+        ) : null}
       </p>
       <ul className={cardGridClassName('medium')}>
         {cards.map((row) => (
@@ -145,6 +181,19 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
           </li>
         ))}
       </ul>
+      {cards.length < total ? (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void loadMore()}
+            disabled={loadingMore}
+          >
+            {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+            Show more ({total - cards.length} left)
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
