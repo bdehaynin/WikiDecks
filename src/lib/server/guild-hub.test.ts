@@ -97,7 +97,7 @@ describe('guild activity feed', () => {
       ['CHEST', 'Bo', 50],
       ['GIFT', 'Bo', 50],
     ]);
-    expect(events[1].chest).toBe('Silver chest');
+    expect(events[1]?.chest).toBe('Silver chest');
     expect(db.guildActivity.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { guildId: 'g', points: { gt: 0 } } }),
     );

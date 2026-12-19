@@ -200,8 +200,10 @@ function GuildMenu({
   );
 }
 
+type GuildActivityEvent = NonNullable<GuildHome['home']>['activity'][number];
+
 /** One line of the guild's activity feed, after the member's name. */
-function activityLine(event: GuildHome['activity'][number]): string {
+function activityLine(event: GuildActivityEvent): string {
   if (event.kind === 'CHEST') return `opened the ${event.chest} · +${event.amount} coins`;
   const what =
     event.kind === 'BATTLE'
