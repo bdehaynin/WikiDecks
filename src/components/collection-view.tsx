@@ -497,10 +497,13 @@ export function CollectionView() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-sm:space-y-4">
       {/* ------------------------------------------------------------ Summary */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-ink-muted">
+        {/* Phones skip this line: the statistics panel below gives the same count. */}
+        <p
+          className={cn('text-sm text-ink-muted', data?.stats && ownedCount > 0 && 'max-sm:hidden')}
+        >
           {data === null ? (
             'Loading your collection…'
           ) : ownedCount > 0 ? (
@@ -591,10 +594,10 @@ export function CollectionView() {
       {/* ------------------------------------------------------------ Filters */}
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[14rem] flex-1">
+          <div className="min-w-0 flex-1 max-sm:basis-0 sm:min-w-[14rem]">
             <label
               htmlFor="collection-search"
-              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted max-sm:sr-only"
             >
               Search
             </label>
@@ -619,13 +622,13 @@ export function CollectionView() {
             onClick={() => setFiltersOpen((open) => !open)}
             aria-expanded={filtersOpen}
             aria-controls="collection-more-filters"
-            className="btn-ghost sm:hidden"
+            className="btn-ghost shrink-0 sm:hidden"
           >
             <Settings2 className="h-4 w-4" aria-hidden />
             {filtersOpen ? 'Hide filters' : 'Filters'}
           </button>
 
-          <div className={`min-w-[10rem] flex-1 sm:flex-none ${moreFilters}`}>
+          <div className={`min-w-[10rem] flex-1 max-sm:basis-full sm:flex-none ${moreFilters}`}>
             <label
               htmlFor="collection-tag"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
@@ -654,7 +657,7 @@ export function CollectionView() {
             </select>
           </div>
 
-          <div className={moreFilters}>
+          <div className={`max-sm:basis-full ${moreFilters}`}>
             <p
               id="collection-sort-label"
               className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
@@ -713,7 +716,11 @@ export function CollectionView() {
           ) : null}
 
           {hasFilters ? (
-            <button type="button" onClick={clearFilters} className="btn-ghost pb-0.5">
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="btn-ghost pb-0.5 max-sm:basis-full max-sm:justify-center"
+            >
               <X className="h-4 w-4" aria-hidden />
               Clear
             </button>

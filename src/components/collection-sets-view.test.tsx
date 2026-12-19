@@ -527,6 +527,23 @@ describe('CollectionSetsView popup checklist', () => {
     });
   });
 
+  it('folds the set menus behind a Filters button on phones', async () => {
+    render(<CollectionSetsView />);
+    await screen.findByText('Pantheons of the World');
+
+    const toggle = screen.getByRole('button', { name: 'Filters' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const menus = document.getElementById('set-filter-menus');
+    expect(menus?.className).toContain('max-sm:hidden');
+    expect(
+      (screen.getByRole('combobox', { name: 'Sort collections' }) as HTMLSelectElement).className,
+    ).toContain('col-span-2');
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Hide' }).getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById('set-filter-menus')?.className).not.toContain('max-sm:hidden');
+  });
+
   it('closes the popup', async () => {
     render(<CollectionSetsView />);
     await screen.findByText('Pantheons of the World');

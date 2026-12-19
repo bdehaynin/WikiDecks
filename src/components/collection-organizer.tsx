@@ -57,15 +57,20 @@ export function CollectionOrganizer({
   const preview = stripTagHashes(name.trim()) || 'tag name';
 
   return (
-    <section className="panel space-y-3 p-4" aria-label="Collection statistics">
+    <section className="panel space-y-3 p-4 max-sm:p-3" aria-label="Collection statistics">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-secondary">
-          {stats
-            ? `${stats.total.toLocaleString()} copies · ${stats.totalUnique.toLocaleString()} unique · ${(stats.total - stats.totalUnique).toLocaleString()} extra copies`
-            : 'Your collection'}
+        <p className="text-sm text-ink-secondary max-sm:text-xs">
+          {stats ? (
+            <>
+              {`${stats.total.toLocaleString()} copies · ${stats.totalUnique.toLocaleString()} unique · ${(stats.total - stats.totalUnique).toLocaleString()} extra`}
+              <span className="max-sm:hidden"> copies</span>
+            </>
+          ) : (
+            'Your collection'
+          )}
         </p>
         <button
-          className="btn-ghost"
+          className="btn-ghost max-sm:min-h-9 max-sm:px-2.5 max-sm:text-xs"
           onClick={() => {
             pick();
             setOpen(true);
