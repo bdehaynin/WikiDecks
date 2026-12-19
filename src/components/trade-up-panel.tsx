@@ -34,6 +34,7 @@ import { getWholeCollection } from '@/lib/whole-collection';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
+import { ConfirmDialog } from './confirm-dialog';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 
@@ -87,6 +88,7 @@ export function TradeUpPanel({
   const [isCrafting, setIsCrafting] = useState(false);
   const [isBulking, setIsBulking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmSweep, setConfirmSweep] = useState(false);
 
   const loadPanel = useCallback(async () => {
     try {
@@ -149,6 +151,28 @@ export function TradeUpPanel({
     () => floored(eligible.filter((card) => !card.isFavorite).map((card) => card.userCardId)),
     [eligible, floored],
   );
+
+  // Cards the non-favorites sweep would take out of the collection for good:
+  // every copy the player owns is in the sweep. Counted against the whole
+  // collection so a copy locked in an auction or trade still counts as kept.
+  const sweepLastCopies = useMemo(() => {
+    if (nonFavorites.length === 0) return 0;
+    const owned = new Map<string, number>();
+    for (const card of cards ?? []) owned.set(card.id, (owned.get(card.id) ?? 0) + 1);
+    const swept = new Set(nonFavorites);
+    const taken = new Map<string, number>();
+    for (const card of eligible) {
+      if (swept.has(card.userCardId)) taken.set(card.id, (taken.get(card.id) ?? 0) + 1);
+    }
+    let lost = 0;
+    for (const [id, count] of taken) if ((owned.get(id) ?? 0) <= count) lost += 1;
+    return lost;
+  }, [cards, eligible, nonFavorites]);
+
+  function sweepNonFavorites() {
+    if (sweepLastCopies > 0) setConfirmSweep(true);
+    else void bulkCraft(nonFavorites, 'Non-favorites traded up');
+  }
 
   async function bulkCraft(ids: string[], label: string) {
     if (ids.length === 0 || isBulking || isCrafting) return;
@@ -343,7 +367,7 @@ export function TradeUpPanel({
         </button>
         <button
           type="button"
-          onClick={() => void bulkCraft(nonFavorites, 'Non-favorites traded up')}
+          onClick={sweepNonFavorites}
           disabled={nonFavorites.length === 0 || isBulking || isCrafting}
           className="btn-ghost"
           title={
@@ -401,6 +425,32 @@ export function TradeUpPanel({
             ))}
           </ul>
         </div>
+      ) : null}
+
+      {confirmSweep ? (
+        <ConfirmDialog
+          title="Trade up your non-favorites?"
+          confirmLabel={`Trade up ${formatNumber(nonFavorites.length)} cards`}
+          danger
+          onCancel={() => setConfirmSweep(false)}
+          onConfirm={() => {
+            setConfirmSweep(false);
+            void bulkCraft(nonFavorites, 'Non-favorites traded up');
+          }}
+        >
+          <p>
+            This trades {formatNumber(nonFavorites.length)} {RARITY_LABELS[tier]} copies for{' '}
+            {formatNumber(nonFavorites.length / required)}{' '}
+            {successor ? RARITY_LABELS[successor as RarityTier] : 'new'}{' '}
+            {nonFavorites.length / required === 1 ? 'card' : 'cards'}.
+          </p>
+          <p className="mt-2">
+            {sweepLastCopies === 1
+              ? '1 of these cards is your only copy, so it will leave your collection.'
+              : `${formatNumber(sweepLastCopies)} of these cards are your only copy, so they will leave your collection.`}{' '}
+            Favorite a card to keep it out of trade-ups.
+          </p>
+        </ConfirmDialog>
       ) : null}
 
       {result ? (

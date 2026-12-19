@@ -22,11 +22,12 @@ vi.mock('next/image', () => ({
   ),
 }));
 
-vi.mock('@/lib/api-client', () => ({ getCollection: vi.fn() }));
+vi.mock('@/lib/api-client', () => ({ getCollection: vi.fn(), tradeUpBulkCraft: vi.fn() }));
 
-import { getCollection } from '@/lib/api-client';
+import { getCollection, tradeUpBulkCraft } from '@/lib/api-client';
 
 const mockedCollection = vi.mocked(getCollection);
+const mockedBulkCraft = vi.mocked(tradeUpBulkCraft);
 
 function card(id: string, rarity: CollectionCard['rarity']): CollectionCard {
   return {
@@ -213,5 +214,80 @@ describe('TradeUpPanel reads the whole collection', () => {
     render(<TradeUpPanel onCrafted={() => {}} />);
     await act(async () => {});
     expect(mockedCollection).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TradeUpPanel non-favorites sweep', () => {
+  const shelf = (cards: CollectionCard[]) => ({
+    cards,
+    totalCount: cards.length,
+    filteredCount: cards.length,
+    returnedCount: cards.length,
+    userTags: [],
+    userCollections: [],
+    coins: 0,
+    username: 'player',
+    subscriptionTier: 'FREE' as const,
+    isPro: false,
+  });
+  const copy = (base: CollectionCard, copyId: string, extra: Partial<CollectionCard> = {}) => ({
+    ...base,
+    userCardId: copyId,
+    ...extra,
+  });
+
+  it('asks before trading away cards the player owns only once', async () => {
+    mockedCollection.mockResolvedValue(
+      shelf([card('a', 'COMMON'), card('b', 'COMMON'), card('c', 'COMMON'), card('d', 'COMMON')]),
+    );
+    render(<TradeUpPanel onCrafted={() => {}} />);
+    await act(async () => {});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trade up non-favorites (4)' }));
+    expect(screen.getByRole('dialog', { name: 'Trade up your non-favorites?' })).toBeTruthy();
+    expect(screen.getByText(/This trades 4 Common copies for 1 Uncommon card\./)).toBeTruthy();
+    expect(screen.getByText(/4 of these cards are your only copy/)).toBeTruthy();
+    expect(mockedBulkCraft).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mockedBulkCraft).not.toHaveBeenCalled();
+  });
+
+  it('trades up once the player confirms', async () => {
+    mockedCollection.mockResolvedValue(
+      shelf([card('a', 'COMMON'), card('b', 'COMMON'), card('c', 'COMMON'), card('d', 'COMMON')]),
+    );
+    mockedBulkCraft.mockResolvedValue({ craftCount: 1, consumedCount: 4, crafts: [] } as never);
+    render(<TradeUpPanel onCrafted={() => {}} />);
+    await act(async () => {});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trade up non-favorites (4)' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Trade up 4 cards' }));
+    });
+    expect(mockedBulkCraft).toHaveBeenCalledWith(['copy-a', 'copy-b', 'copy-c', 'copy-d']);
+  });
+
+  it('skips the question when a copy of every card stays', async () => {
+    const base = card('a', 'COMMON');
+    mockedCollection.mockResolvedValue(
+      shelf([
+        copy(base, 'copy-1'),
+        copy(base, 'copy-2'),
+        copy(base, 'copy-3'),
+        copy(base, 'copy-4'),
+        copy(base, 'copy-5', { isFavorite: true }),
+      ]),
+    );
+    mockedBulkCraft.mockResolvedValue({ craftCount: 1, consumedCount: 4, crafts: [] } as never);
+    render(<TradeUpPanel onCrafted={() => {}} />);
+    await act(async () => {});
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Trade up non-favorites (4)' }));
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mockedBulkCraft).toHaveBeenCalledWith(['copy-1', 'copy-2', 'copy-3', 'copy-4']);
   });
 });
