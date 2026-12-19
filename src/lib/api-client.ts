@@ -1691,6 +1691,8 @@ export interface GuildListEntry {
   coinsVault?: number;
   leader: string;
   memberCount: number;
+  /** Members who are real players; older responses leave it out. */
+  playerCount?: number;
   maxMembers: number;
   cardCount: number;
   score: number;
@@ -1730,7 +1732,7 @@ export interface GuildChatMessage {
   id: string;
   content: string;
   createdAt: string;
-  author: { id: string; username: string };
+  author: { id: string; username: string; runByGame?: boolean };
 }
 
 export interface LeaderboardPlayer {

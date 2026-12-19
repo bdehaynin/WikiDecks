@@ -17,3 +17,8 @@ export const STARTER_GUILD_ID = 'house_starter_guild';
 
 /** Short label shown next to every house account and guild. */
 export const HOUSE_LABEL = 'Run by the game';
+
+/** A house account or a player run by the game: shown with `HOUSE_LABEL`. */
+export function isRunByGame(user: { id: string; isBot?: boolean | null }): boolean {
+  return user.id === HOUSE_GUIDES_ID || user.isBot === true;
+}

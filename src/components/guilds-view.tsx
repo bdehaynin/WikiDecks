@@ -263,14 +263,11 @@ function GuildBrowser({
               {guild.description ? (
                 <p className="line-clamp-2 text-sm text-ink-muted">{guild.description}</p>
               ) : null}
-              <dl className="flex gap-4 text-xs text-slate-500">
+              <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                 <div>
                   <dt className="sr-only">Members</dt>
                   <dd>
-                    <span className="font-mono tabular-nums text-ink-body">
-                      {formatNumber(guild.memberCount)} / {formatNumber(guild.maxMembers)}
-                    </span>{' '}
-                    members
+                    <MemberCount guild={guild} />
                   </dd>
                 </div>
                 <div>
@@ -330,6 +327,22 @@ function GuildBrowser({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Players first: seats held by players run by the game are named as such, so
+ * a guild with no players in it never reads as a busy one.
+ */
+function MemberCount({ guild }: { guild: GuildListEntry }) {
+  const players = guild.playerCount ?? guild.memberCount;
+  const runByGame = guild.memberCount - players;
+  return (
+    <>
+      <span className="font-mono tabular-nums text-ink-body">{formatNumber(players)}</span>{' '}
+      {players === 1 ? 'player' : 'players'}
+      {runByGame > 0 ? ` + ${formatNumber(runByGame)} run by the game` : ''}
+    </>
   );
 }
 
@@ -564,6 +577,7 @@ function GuildChat({ guildId }: { guildId: string }) {
               <span className="font-medium text-blue-700 dark:text-blue-300">
                 {message.author.username}
               </span>{' '}
+              {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
               <span className="text-[11px] tabular-nums text-slate-600">
                 {new Date(message.createdAt).toLocaleTimeString([], {
                   hour: '2-digit',
