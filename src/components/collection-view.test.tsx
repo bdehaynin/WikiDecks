@@ -88,6 +88,28 @@ it('keeps collection actions together and offers tag filters in a dropdown', asy
     expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ untagged: true })),
   );
 });
+it('keeps the top of the collection short on phones', async () => {
+  mocks.load.mockResolvedValueOnce({
+    cards: [],
+    totalCount: 157,
+    filteredCount: 0,
+    coins: 10,
+    userTags: [],
+    userCollections: [],
+    stats: { total: 157, totalUnique: 127, rarityCounts: {}, tagOptions: [] },
+  });
+  render(<CollectionView />);
+
+  // The statistics panel already gives the count, so phones hide this line.
+  const summary = (await screen.findByText('cards collected', { exact: false })).closest('p');
+  expect(summary?.className).toContain('max-sm:hidden');
+  // The search label is read aloud but not drawn on phones, so the Filters
+  // button fits on the same row as the search box.
+  expect(screen.getByText('Search', { selector: 'label' }).className).toContain('max-sm:sr-only');
+  expect(screen.getByRole('searchbox').closest('div.flex-1')?.className).toContain(
+    'max-sm:basis-0',
+  );
+});
 async function openConfirmation() {
   render(<CollectionView />);
   fireEvent.click(await screen.findByRole('button', { name: 'Clean up' }));

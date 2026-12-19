@@ -20,7 +20,12 @@ const stats = {
 it('shows distinct totals and renames an existing tag using the original name', async () => {
   const changed = vi.fn();
   render(<CollectionOrganizer stats={stats} onChanged={changed} />);
-  expect(screen.getByText('10 copies · 8 unique · 2 extra copies')).toBeTruthy();
+  const totals = screen.getByRole('region', { name: 'Collection statistics' }).querySelector('p');
+  expect(totals?.textContent).toBe('10 copies · 8 unique · 2 extra copies');
+  // Phones drop the last "copies" so the line fits beside Manage tags.
+  expect(screen.getByText('copies', { exact: false, selector: 'span' }).className).toContain(
+    'max-sm:hidden',
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Manage tags' }));
   fireEvent.click(screen.getByRole('button', { name: /History/ }));
   fireEvent.change(screen.getByLabelText('Tag name'), { target: { value: 'Civilizations' } });

@@ -32,6 +32,7 @@ import {
   Loader2,
   LogIn,
   Search,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
 
@@ -917,23 +918,53 @@ function SetFilterBar({
   );
   const sortOptions = SET_SORTS.filter((value) => signedIn || !PROGRESS_SORTS.includes(value));
   const sortValue = sortOptions.includes(filters.sort) ? filters.sort : 'recommended';
+  // Phones show the search alone; the menus open on demand. A chosen menu
+  // filter or sort keeps them open so its value is never hidden.
+  const menuFilters = [filters.theme, filters.size, filters.progress].filter(Boolean).length;
+  const [menusOpen, setMenusOpen] = useState(
+    () => menuFilters > 0 || filters.sort !== 'recommended',
+  );
   return (
     <div className="panel space-y-3 p-4">
-      <label className="relative block">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-          aria-hidden
-        />
-        <input
-          type="search"
-          value={filters.search}
-          onChange={(event) => onChange({ search: event.target.value })}
-          placeholder="Search collections…"
-          aria-label="Search collections"
-          className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        />
-      </label>
-      <div className={cn('grid grid-cols-2 gap-2', signedIn ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+      <div className="flex items-center gap-2">
+        <label className="relative block min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={filters.search}
+            onChange={(event) => onChange({ search: event.target.value })}
+            placeholder="Search collections…"
+            aria-label="Search collections"
+            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => setMenusOpen((open) => !open)}
+          aria-expanded={menusOpen}
+          aria-controls="set-filter-menus"
+          className="btn-ghost min-h-10 shrink-0 px-3 text-sm sm:hidden"
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden />
+          {menusOpen ? 'Hide' : 'Filters'}
+          {!menusOpen && menuFilters > 0 ? (
+            <span className="rounded-full bg-blue-500 px-1.5 font-mono text-[11px] font-bold tabular-nums text-white">
+              {menuFilters}
+            </span>
+          ) : null}
+        </button>
+      </div>
+      <div
+        id="set-filter-menus"
+        className={cn(
+          'grid grid-cols-2 gap-2',
+          signedIn ? 'sm:grid-cols-4' : 'sm:grid-cols-3',
+          !menusOpen && 'max-sm:hidden',
+        )}
+      >
         <select
           value={filters.theme ?? ''}
           onChange={(event) => onChange({ theme: event.target.value || null })}
@@ -967,7 +998,7 @@ function SetFilterBar({
               onChange({ progress: (event.target.value || null) as SetProgress | null })
             }
             aria-label="Progress"
-            className={SELECT_CLASS}
+            className={cn(SELECT_CLASS, 'col-span-2 sm:col-span-1')}
           >
             <option value="">Any progress</option>
             {progressOptions.map((value) => (
@@ -981,7 +1012,7 @@ function SetFilterBar({
           value={sortValue}
           onChange={(event) => onChange({ sort: event.target.value as SetSort })}
           aria-label="Sort collections"
-          className={cn(SELECT_CLASS, !signedIn && 'col-span-2 sm:col-span-1')}
+          className={cn(SELECT_CLASS, 'col-span-2 sm:col-span-1')}
         >
           {sortOptions.map((value) => (
             <option key={value} value={value}>
