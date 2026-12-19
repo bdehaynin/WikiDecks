@@ -34,7 +34,14 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 const PAGE_LIMIT = 60;
 
-export function ProfileCollectionTab({ userId }: { userId: string }) {
+export function ProfileCollectionTab({
+  userId,
+  isSelf = false,
+}: {
+  userId: string;
+  /** The viewer's own profile: the search box says "your" instead of "their". */
+  isSelf?: boolean;
+}) {
   const [cards, setCards] = useState<PublicInventoryCard[]>([]);
   const [userTags, setUserTags] = useState<string[]>([]);
   const [userCollections, setUserCollections] = useState<string[]>([]);
@@ -100,7 +107,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search their collection…"
+            placeholder={isSelf ? 'Search your collection…' : 'Search their collection…'}
             aria-label="Search this collection"
             className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
