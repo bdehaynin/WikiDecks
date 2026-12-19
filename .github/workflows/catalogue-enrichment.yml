@@ -51,6 +51,9 @@ jobs:
           DATABASE_URL: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL }}
           DATABASE_URL_UNPOOLED: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL_UNPOOLED }}
           NODE_OPTIONS: --conditions=react-server
+          # Both 355-minute runs on 2026-12-18 failed saving a card after exactly 60 minutes;
+          # replace pooled database connections every 30 minutes.
+          PG_POOL_MAX_LIFETIME_SECONDS: '1800'
           VERCEL_ENV: production
           NEON_BRANCH: production
           WIKIDECKS_SOURCE_INDEX_ENABLED: 'true'

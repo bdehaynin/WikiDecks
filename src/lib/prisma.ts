@@ -61,6 +61,12 @@ export const TRANSACTION_MAX_WAIT_MS = 10_000;
  */
 export const CONNECTION_TIMEOUT_MS = 30_000;
 
+/** `maxLifetimeSeconds` for the pg pool, from a whole number of seconds; anything else is unset. */
+export function poolMaxLifetime(raw: string | undefined): { maxLifetimeSeconds?: number } {
+  const seconds = Number(raw);
+  return raw && Number.isInteger(seconds) && seconds > 0 ? { maxLifetimeSeconds: seconds } : {};
+}
+
 function resolveClient(): PrismaClient {
   const expectedPreviewHost = process.env.WIKIDECKS_EXPECTED_PREVIEW_DATABASE_HOST;
   if (process.env.VERCEL_ENV === 'preview' && expectedPreviewHost) {
@@ -99,6 +105,9 @@ function resolveClient(): PrismaClient {
     // request until Vercel killed it at 300 s. Fail fast with an error
     // instead; the route answers 5xx and the player can retry.
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+    // Long-lived processes (the catalogue worker runs for hours) can set this so pooled
+    // connections are replaced before they get old. Unset keeps pg's default: no limit.
+    ...poolMaxLifetime(process.env.PG_POOL_MAX_LIFETIME_SECONDS),
   });
 
   const client = new PrismaClient({

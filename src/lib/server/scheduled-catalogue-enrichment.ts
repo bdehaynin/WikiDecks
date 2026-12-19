@@ -128,6 +128,17 @@ export interface EnrichmentTickResult {
   retryAt?: string;
 }
 
+/**
+ * A failed batch's error for the job log. Prisma puts a code excerpt before the database's
+ * own message, so a short cut showed only the excerpt; keep the code and the message's end.
+ */
+export function describeBatchError(error: Error): string {
+  const code = (error as { code?: unknown }).code;
+  const message = error.message.trim();
+  const tail = message.length > 1500 ? `…${message.slice(-1500)}` : message;
+  return `${error.name}${typeof code === 'string' ? ` [${code}]` : ''}: ${tail}`;
+}
+
 /** One bounded, serial tick. The direct session lock is shared with the manual runner. */
 export async function runScheduledCatalogueEnrichment(
   options: {
@@ -856,9 +867,7 @@ export async function runScheduledCatalogueEnrichment(
       if (external)
         console.error(
           '[catalogue-enrichment] batch failed:',
-          error instanceof Error
-            ? `${error.name}: ${error.message.slice(0, 300)}`
-            : 'Unknown error',
+          error instanceof Error ? describeBatchError(error) : 'Unknown error',
         );
       const retryAt = new Date(Date.now() + 3600000);
       await client.query(
