@@ -184,3 +184,49 @@ it('offers no Hide owned control to a guest', async () => {
   expect(screen.queryByRole('button', { name: 'Hide owned' })).toBeNull();
   expect(getOwnedTitles).not.toHaveBeenCalled();
 });
+
+it('opens on the filters from the address and writes changes back to it', async () => {
+  auth.signedIn = true;
+  window.history.replaceState(null, '', '/catalog?rarity=legendary');
+  render(
+    <IndexedCatalogView
+      initialState={{
+        q: '',
+        rarities: ['LEGENDARY'],
+        sort: 'name-asc',
+        wishlist: false,
+        hideOwned: false,
+      }}
+    />,
+  );
+  await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('rarities=LEGENDARY'));
+  expect(request.mock.calls.at(-1)?.[0]).toContain('sort=name-asc');
+  await waitFor(() => expect(window.location.search).toBe('?rarity=legendary&sort=name-asc'));
+  fireEvent.click(screen.getByRole('button', { name: 'Hide owned' }));
+  await waitFor(() =>
+    expect(window.location.search).toBe('?rarity=legendary&sort=name-asc&hideOwned=1'),
+  );
+  window.history.replaceState(null, '', '/');
+});
+
+it('folds the filter chips behind a Filters button that counts active filters', async () => {
+  render(
+    <IndexedCatalogView
+      initialState={{
+        q: '',
+        rarities: ['RARE', 'LEGENDARY'],
+        sort: 'rarity',
+        wishlist: false,
+        hideOwned: false,
+      }}
+    />,
+  );
+  const toggle = await screen.findByRole('button', { name: /Filters/ });
+  expect(toggle.textContent).toContain('2');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.getElementById('catalog-filter-row')?.className).toContain('hidden sm:flex');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(document.getElementById('catalog-filter-row')?.className).not.toContain('hidden');
+  window.history.replaceState(null, '', '/');
+});

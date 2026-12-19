@@ -36,8 +36,15 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { EmptyState } from './empty-state';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { CatalogFilterBar, CatalogOwnedBadge, CatalogStatistics } from './catalog-filters';
+import {
+  CatalogFilterBar,
+  CatalogFiltersToggle,
+  CatalogOwnedBadge,
+  CatalogStatistics,
+} from './catalog-filters';
 import { useOwnedTitles } from './use-owned-titles';
+import { useCatalogUrlSync } from './use-catalog-url-sync';
+import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-state';
 import { IndexedCatalogView } from './indexed-catalog-view';
 import {
   CardGridSizeControl,
@@ -48,7 +55,15 @@ import {
 
 const PAGE_LIMIT = 60;
 
-export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {}) {
+export function CatalogView({
+  initialQuery = '',
+  initialState,
+}: {
+  initialQuery?: string;
+  /** Filters read from the address (`/catalog?rarity=…`). */
+  initialState?: CatalogUrlState;
+} = {}) {
+  const start = initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
   const { isPro } = usePlayer();
   const { data: session } = useSession();
   const requestId = useRef(0);
@@ -64,19 +79,27 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
   const [error, setError] = useState<string | null>(null);
 
   // `/catalog?q=` (site search, guild wishlist links) opens on that card.
-  const [search, setSearch] = useState(initialQuery);
+  const [search, setSearch] = useState(start.q);
   const debouncedSearch = useDebouncedValue(search);
   useEffect(() => {
-    setSearch(initialQuery);
-  }, [initialQuery]);
-  const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
-  const [sort, setSort] = useState<CatalogueSort>('rarity');
-  const [wishlistOnly, setWishlistOnly] = useState(false);
-  const [hideOwned, setHideOwned] = useState(false);
+    setSearch(start.q);
+  }, [start.q]);
+  const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
+  const [sort, setSort] = useState<CatalogueSort>(start.sort);
+  const [wishlistOnly, setWishlistOnly] = useState(start.wishlist);
+  const [hideOwned, setHideOwned] = useState(start.hideOwned);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [gridSize, setGridSize] = useCardGridSize();
   const signedIn = Boolean(session?.user);
   const titles = useMemo(() => cards.map((card) => card.wikiTitle), [cards]);
   const owned = useOwnedTitles(titles, signedIn);
+  useCatalogUrlSync({
+    q: debouncedSearch,
+    rarities: [...rarities],
+    sort,
+    wishlist: wishlistOnly,
+    hideOwned,
+  });
   const visibleCards = hideOwned ? cards.filter((card) => !owned.has(card.wikiTitle)) : cards;
 
   useEffect(() => {
@@ -152,7 +175,7 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
     }
   }
 
-  if (sourceIndex?.browseReady) return <IndexedCatalogView initialQuery={initialQuery} />;
+  if (sourceIndex?.browseReady) return <IndexedCatalogView initialState={start} />;
 
   return (
     <div className="space-y-6">
@@ -188,8 +211,19 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
             <option value="def-desc">Defense: highest first</option>
             <option value="def-asc">Defense: lowest first</option>
           </select>
+          <CatalogFiltersToggle
+            open={filtersOpen}
+            active={rarities.size + (wishlistOnly ? 1 : 0) + (hideOwned ? 1 : 0)}
+            onToggle={() => setFiltersOpen((value) => !value)}
+          />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          id="catalog-filter-row"
+          className={cn(
+            'flex-wrap items-center justify-between gap-3',
+            filtersOpen ? 'flex' : 'hidden sm:flex',
+          )}
+        >
           <CatalogFilterBar
             wishlistOnly={wishlistOnly}
             canWishlist={Boolean(session?.user)}
