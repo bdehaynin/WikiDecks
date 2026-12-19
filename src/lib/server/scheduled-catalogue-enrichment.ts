@@ -90,6 +90,48 @@ export function isConcurrentWriteConflict(error: unknown): boolean {
   }
   return false;
 }
+/**
+ * The database refused or dropped the connection (a pooler login failure, too many
+ * connections, a reset). The cards are fine; the run can resume after a short pause instead
+ * of the hour-long backoff kept for unknown errors.
+ */
+const CONNECTION_CODES = new Set([
+  '08000',
+  '08001',
+  '08003',
+  '08006',
+  '08P01',
+  '53300',
+  'P1001',
+  'P1017',
+]);
+export function isConnectionFailure(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && typeof current === 'object' && !seen.has(current)) {
+    seen.add(current);
+    const value = current as {
+      code?: unknown;
+      originalCode?: unknown;
+      message?: unknown;
+      meta?: { driverAdapterError?: unknown };
+      cause?: unknown;
+    };
+    for (const code of [value.code, value.originalCode])
+      if (typeof code === 'string' && CONNECTION_CODES.has(code)) return true;
+    if (
+      typeof value.message === 'string' &&
+      /too many connections|server login has been failing|connection terminated|ECONNRESET|Code: `08/i.test(
+        value.message,
+      )
+    )
+      return true;
+    current = value.meta?.driverAdapterError ?? value.cause;
+  }
+  return false;
+}
+/** How long a run waits after a dropped database connection before it resumes. */
+export const CONNECTION_RETRY_MS = 2 * 60000;
 type Status =
   | 'disabled'
   | 'not-ready'
@@ -869,20 +911,65 @@ export async function runScheduledCatalogueEnrichment(
           '[catalogue-enrichment] batch failed:',
           error instanceof Error ? describeBatchError(error) : 'Unknown error',
         );
-      const retryAt = new Date(Date.now() + 3600000);
+      const connection = isConnectionFailure(error);
+      const retryAt = new Date(Date.now() + (connection ? CONNECTION_RETRY_MS : 3600000));
       await client.query(
         `UPDATE catalogue_enrichment_state SET status=$2,retry_at=$3,last_error=$4,updated_at=NOW() WHERE snapshot_id=$1`,
         [
           index.id,
           'backoff',
           retryAt,
-          'Card import stopped before advancing its cursor; inspect server logs.',
+          connection
+            ? 'Database connection failed; the import resumes after a short pause.'
+            : 'Card import stopped before advancing its cursor; inspect server logs.',
         ],
       );
-      return { ...result, status: 'backoff', retryAt: retryAt.toISOString() };
+      return {
+        ...result,
+        status: 'backoff',
+        retryAt: retryAt.toISOString(),
+        ...(connection ? { stoppedReason: 'database-connection' } : {}),
+      };
     }
     throw error;
   } finally {
     await client.end();
   }
+}
+
+/** Adds the counts of a resumed run to the earlier part of the same job; the latest status wins. */
+export function mergeTickResults(
+  earlier: EnrichmentTickResult,
+  later: EnrichmentTickResult,
+): EnrichmentTickResult {
+  const sum = (a?: number, b?: number) =>
+    a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+  const requests = { ...earlier.wikipediaRequests };
+  for (const [kind, count] of Object.entries(later.wikipediaRequests ?? {}))
+    requests[kind] = (requests[kind] ?? 0) + count;
+  const timings =
+    earlier.timings && later.timings
+      ? {
+          selectMs: earlier.timings.selectMs + later.timings.selectMs,
+          wikipediaMs: earlier.timings.wikipediaMs + later.timings.wikipediaMs,
+          persistMs: earlier.timings.persistMs + later.timings.persistMs,
+          commitMs: earlier.timings.commitMs + later.timings.commitMs,
+        }
+      : (later.timings ?? earlier.timings);
+  return {
+    ...later,
+    newRows: earlier.newRows + later.newRows,
+    attempted: earlier.attempted + later.attempted,
+    unavailable: earlier.unavailable + later.unavailable,
+    updatedRows: earlier.updatedRows + later.updatedRows,
+    catalogueBytes: later.catalogueBytes ?? earlier.catalogueBytes,
+    pageviewSamples: sum(earlier.pageviewSamples, later.pageviewSamples),
+    pageviewMismatches: sum(earlier.pageviewMismatches, later.pageviewMismatches),
+    qualityFallbacks: sum(earlier.qualityFallbacks, later.qualityFallbacks),
+    pageviewsFromIndex: sum(earlier.pageviewsFromIndex, later.pageviewsFromIndex),
+    batchRetries: sum(earlier.batchRetries, later.batchRetries),
+    themeImports: later.themeImports ?? earlier.themeImports,
+    timings,
+    wikipediaRequests: Object.keys(requests).length ? requests : undefined,
+  };
 }

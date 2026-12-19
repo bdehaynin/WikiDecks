@@ -208,3 +208,6 @@ One line each, newest last.
   5 GB for 0.6 GB of live rows. Rewrite cards in small batches (see
   `themed-membership-backfill.ts`), never all at once, and never count all
   cards in a request (use `catalogue-counts.ts`).
+- 2026-12-19: the catalogue worker role had `CONNECTION LIMIT 2`, so the pooler could not
+  reopen its connection after an hour and every import run died at 60 minutes. Count the
+  worker's direct lock connection and pooler turnover before limiting a role's connections.
