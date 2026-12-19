@@ -131,3 +131,54 @@ export async function collectBattleRecord(userId: string): Promise<BattleRecord>
     ]),
   };
 }
+
+export interface BattleTotals {
+  /** Battles finished across all systems, on the same terms as `wins`. */
+  played: number;
+  /** Battles won: the same count as `collectBattleRecord(...).wins`. */
+  won: number;
+}
+
+/**
+ * Lifetime played and won counts for the profile, on the same terms as the
+ * achievements and the Hall of Fame: a wiki battle forfeited before the first
+ * attack counts for nobody, and topping a group battle room is a win. Legacy
+ * duels count once finished, on either side.
+ */
+export async function collectBattleTotals(userId: string): Promise<BattleTotals> {
+  const [legacyPlayed, legacyWon, tacticalPlayed, tacticalWon, wiki, group] = await Promise.all([
+    prisma.duel.count({
+      where: { status: 'COMPLETED', OR: [{ challengerId: userId }, { opponentId: userId }] },
+    }),
+    prisma.duel.count({ where: { winnerId: userId } }),
+    prisma.tacticalDuel.count({
+      where: { status: 'COMPLETED', OR: [{ challengerId: userId }, { opponentId: userId }] },
+    }),
+    prisma.tacticalDuel.count({ where: { winnerId: userId } }),
+    prisma.$queryRaw<{ played: number; won: number }[]>(Prisma.sql`
+        SELECT
+          COUNT(*) FILTER (
+            WHERE jsonb_array_length(COALESCE(state->'history', '[]'::jsonb)) > 0
+              OR (${SCORED_WIKI_BATTLE_SQL})
+          )::int AS played,
+          COUNT(*) FILTER (
+            WHERE state->>'winnerId' = ${userId} AND ${SCORED_WIKI_BATTLE_SQL}
+          )::int AS won
+        FROM wiki_battles
+        WHERE status = 'completed' AND ("challengerId" = ${userId} OR "opponentId" = ${userId})
+      `),
+    prisma.$queryRaw<{ played: number; won: number }[]>(Prisma.sql`
+        WITH rooms AS (${SCORED_GROUP_ROOMS_SQL})
+        SELECT COUNT(*)::int AS played,
+          COUNT(*) FILTER (WHERE m.score = rooms.top)::int AS won
+        FROM room_members m
+        JOIN rooms ON rooms."roomId" = m."roomId"
+        WHERE m."userId" = ${userId}
+      `),
+  ]);
+
+  return {
+    played: legacyPlayed + tacticalPlayed + (wiki[0]?.played ?? 0) + (group[0]?.played ?? 0),
+    won: legacyWon + tacticalWon + (wiki[0]?.won ?? 0) + (group[0]?.won ?? 0),
+  };
+}

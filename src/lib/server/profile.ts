@@ -8,7 +8,7 @@ import { prisma } from '@/lib/prisma';
 import { catalogueTotal } from '@/lib/server/catalogue-counts';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { resolveShowcase, type ShowcaseCardView, type ShowcaseView } from './showcase';
-import { TACTICAL_STATUS } from './battles';
+import { collectBattleTotals } from './battle-record';
 
 export interface ProfileStats {
   cards: number;
@@ -65,42 +65,16 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       showcaseThemes: true,
       isHouse: true,
       bio: true,
-      _count: { select: { collection: true, duelsWon: true } },
+      _count: { select: { collection: true } },
     },
   });
   if (!user) return { profile: null };
 
-  const [
-    legacyDuelsPlayed,
-    tacticalDuelsPlayed,
-    tacticalDuelsWon,
-    wikiBattlesPlayed,
-    wikiBattlesWon,
-    auctionsWon,
-    tradesCompleted,
-    catalogueSize,
-  ] = await Promise.all([
-    prisma.duel.count({ where: { challengerId: userId } }),
-    // Tactical duels (the active 1v1 battle system) are a separate model
-    // from the legacy `Duel` rows above; both must count toward "played".
-    prisma.tacticalDuel.count({
-      where: {
-        status: TACTICAL_STATUS.COMPLETED,
-        OR: [{ challengerId: userId }, { opponentId: userId }],
-      },
-    }),
-    prisma.tacticalDuel.count({ where: { winnerId: userId } }),
-    // Wiki battles replaced tactical duels as the 1v1 mode on /battle; the
-    // winner lives in the battle state.
-    prisma.wikiBattle.count({
-      where: {
-        status: 'completed',
-        OR: [{ challengerId: userId }, { opponentId: userId }],
-      },
-    }),
-    prisma.wikiBattle.count({
-      where: { status: 'completed', state: { path: ['winnerId'], equals: userId } },
-    }),
+  const [battles, auctionsWon, tradesCompleted, catalogueSize] = await Promise.all([
+    // Same terms as the achievements and the Hall of Fame (`battle-record.ts`):
+    // every battle system, a forfeit before the first attack counts for
+    // nobody, and topping a group battle room is a win.
+    collectBattleTotals(userId),
     prisma.auction.count({
       where: { highestBidderId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
     }),
@@ -109,7 +83,6 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     }),
     catalogueTotal(),
   ]);
-  const duelsPlayed = legacyDuelsPlayed + tacticalDuelsPlayed + wikiBattlesPlayed;
 
   const [stats, copies] = await Promise.all([
     collectionStats(userId),
@@ -169,8 +142,8 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       houseNote: user.isHouse === true ? (user.bio ?? null) : null,
       stats: {
         cards: user._count.collection,
-        duelsPlayed,
-        duelsWon: user._count.duelsWon + tacticalDuelsWon + wikiBattlesWon,
+        duelsPlayed: battles.played,
+        duelsWon: battles.won,
         auctionsWon,
         tradesCompleted,
       },

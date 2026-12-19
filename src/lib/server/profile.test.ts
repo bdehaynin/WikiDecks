@@ -16,13 +16,13 @@ vi.mock('./collection-tools', () => ({
   collectionStats: vi.fn(async () => ({ total: 0, totalUnique: 0 })),
 }));
 vi.mock('./showcase', () => ({ resolveShowcase: vi.fn(() => ({})) }));
+vi.mock('./battle-record', () => ({
+  collectBattleTotals: vi.fn(async () => ({ played: 9, won: 5 })),
+}));
 vi.mock('@/lib/server/catalogue-counts', () => ({ catalogueTotal: vi.fn(async () => 0) }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
-    duel: { count: vi.fn() },
-    tacticalDuel: { count: vi.fn() },
-    wikiBattle: { count: vi.fn() },
     auction: { count: vi.fn() },
     trade: { count: vi.fn() },
     userCard: { findMany: vi.fn(async () => []) },
@@ -34,8 +34,9 @@ describe('getPlayerProfile duel stats', () => {
     vi.clearAllMocks();
   });
 
-  it('counts completed wiki battles and tactical duels alongside legacy duels for played/won totals', async () => {
+  it('shows the same battle totals as the achievements and the Hall of Fame', async () => {
     const { prisma } = await import('@/lib/prisma');
+    const { collectBattleTotals } = await import('./battle-record');
     const { getPlayerProfile } = await import('./profile');
 
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
@@ -56,24 +57,13 @@ describe('getPlayerProfile duel stats', () => {
       showcaseCards: [],
       showcaseTheme: null,
       showcaseThemes: [],
-      _count: { collection: 0, duelsWon: 2 },
+      _count: { collection: 0 },
     } as never);
-    // Legacy Duel rows: 1 played. Tactical duels (the active battle system):
-    // 3 completed, 1 of them a win - both models must add up together.
-    vi.mocked(prisma.duel.count).mockResolvedValue(1);
-    vi.mocked(prisma.tacticalDuel.count).mockImplementation(((args: unknown) => {
-      const where = (args as { where?: { winnerId?: unknown } } | undefined)?.where;
-      return Promise.resolve(where && 'winnerId' in where ? 1 : 3);
-    }) as never);
-    // Wiki battles (the 1v1 mode on /battle): 5 completed, 2 of them wins.
-    vi.mocked(prisma.wikiBattle.count).mockImplementation(((args: unknown) => {
-      const where = (args as { where?: { state?: unknown } } | undefined)?.where;
-      return Promise.resolve(where && 'state' in where ? 2 : 5);
-    }) as never);
     vi.mocked(prisma.auction.count).mockResolvedValue(0);
     vi.mocked(prisma.trade.count).mockResolvedValue(0);
 
     const { profile } = await getPlayerProfile('u-1');
+    expect(collectBattleTotals).toHaveBeenCalledWith('u-1');
     expect(profile?.stats.duelsPlayed).toBe(9);
     expect(profile?.stats.duelsWon).toBe(5);
   });
