@@ -99,6 +99,15 @@ export function gradeTriviaAnswers(
 const DIFFICULTIES = ['EASY', 'MEDIUM', 'HARD'] as const satisfies readonly TriviaDifficulty[];
 
 /**
+ * Swaps the em dash (U+2014) for a plain hyphen: the owner's rule is that
+ * text we write never uses it, and trivia is written by a model, not quoted
+ * from Wikipedia.
+ */
+export function withoutEmDash(text: string): string {
+  return text.replace(/\s*\u2014\s*/g, ' - ');
+}
+
+/**
  * Shape the LLM must return. Kept intentionally strict: four distinct,
  * non-empty options, an in-range answer key, and a non-trivial explanation -
  * a model that can satisfy this has almost certainly read the source text
@@ -106,10 +115,10 @@ const DIFFICULTIES = ['EASY', 'MEDIUM', 'HARD'] as const satisfies readonly Triv
  */
 export const triviaQuestionSchema = z
   .object({
-    question: z.string().trim().min(10).max(300),
-    options: z.array(z.string().trim().min(1).max(120)).length(4),
+    question: z.string().trim().min(10).max(300).transform(withoutEmDash),
+    options: z.array(z.string().trim().min(1).max(120).transform(withoutEmDash)).length(4),
     correctIndex: z.number().int().min(0).max(3),
-    explanation: z.string().trim().min(10).max(500),
+    explanation: z.string().trim().min(10).max(500).transform(withoutEmDash),
     difficulty: z.enum(DIFFICULTIES),
   })
   .refine(
@@ -489,6 +498,7 @@ export function buildTriviaPrompt(
     '- Players have 20 seconds per question, so keep it quick to read: one plain',
     '  sentence of at most 25 words, with no lead-in clauses, and options of a few',
     '  words each. Vary how questions start; not every one should be "Which".',
+    '- Never use the em dash. Use a comma, a colon or a plain hyphen instead.',
     '- Wrong options must be tempting to someone who only half-knows the topic:',
     '  - The same kind of thing as the answer: a year close to the real one for',
     '    a year, a nearby or comparable city for a city, a person from the same',
