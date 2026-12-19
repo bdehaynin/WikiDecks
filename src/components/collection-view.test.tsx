@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   discard: vi.fn(),
   coins: vi.fn(),
   notify: vi.fn(),
+  manage: vi.fn(),
+  favorite: vi.fn(),
 }));
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'player' } }, status: 'authenticated' }),
@@ -15,32 +17,22 @@ vi.mock('next-auth/react', () => ({
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ coins: 10, setCoins: mocks.coins }) }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 vi.mock('./tag-color-provider', () => ({ useTagColors: () => ({ colors: {} }) }));
-vi.mock('./trade-up-panel', () => ({
-  // The discard action lives in the trade-up panel now; render just that button.
-  TradeUpPanel: ({
-    onDiscardCommons,
-    discardCommonsBusy,
-    discardCommonsDisabled,
-  }: {
-    onDiscardCommons?: () => void;
-    discardCommonsBusy?: boolean;
-    discardCommonsDisabled?: boolean;
-  }) => (
-    <button
-      type="button"
-      onClick={onDiscardCommons}
-      disabled={discardCommonsBusy || discardCommonsDisabled}
-    >
-      Discard non-favorite Commons
-    </button>
+vi.mock('./trade-up-panel', () => ({ TradeUpPanel: () => null }));
+vi.mock('./wiki-card', () => ({
+  WikiCard: ({ card, action }: { card: { displayTitle: string }; action?: React.ReactNode }) => (
+    <div>
+      {card.displayTitle}
+      {action}
+    </div>
   ),
 }));
-vi.mock('./wiki-card', () => ({ WikiCard: () => null }));
 vi.mock('@/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof ApiClient>()),
   getCollection: mocks.load,
   previewCommonDiscard: mocks.preview,
   discardCommonCards: mocks.discard,
+  manageCollection: mocks.manage,
+  setFavorite: mocks.favorite,
 }));
 import { CollectionView } from './collection-view';
 afterEach(cleanup);
@@ -98,9 +90,10 @@ it('keeps collection actions together and offers tag filters in a dropdown', asy
 });
 async function openConfirmation() {
   render(<CollectionView />);
-  const button = screen.getByRole('button', { name: 'Discard non-favorite Commons' });
-  await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
-  fireEvent.click(button);
+  fireEvent.click(await screen.findByRole('button', { name: 'Clean up' }));
+  const item = screen.getByRole('menuitem', { name: /Discard non-favorite Commons/ });
+  await waitFor(() => expect(item.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(item);
   return screen.findByRole('dialog', { name: 'Discard non-favorite Common cards?' });
 }
 describe('discard confirmation', () => {
@@ -176,4 +169,85 @@ it('pages in groups of 50 and resets to the first page when filtering untagged c
     ),
   );
   expect(await screen.findByText('Page 1 / 3')).toBeTruthy();
+});
+
+function copy(id: string, cardId: string, extra: Record<string, unknown> = {}) {
+  return {
+    userCardId: id,
+    id: cardId,
+    displayTitle: `Card ${cardId}`,
+    variant: { isFullArt: false, isShiny: false },
+    inAuction: false,
+    isFavorite: false,
+    lockReason: null,
+    tags: [],
+    ...extra,
+  };
+}
+
+describe('favorites', () => {
+  it('filters to favorites with a toggle instead of a sort', async () => {
+    render(<CollectionView />);
+    expect(screen.queryByRole('radio', { name: 'Favorites' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Favorites only' }));
+    await waitFor(() =>
+      expect(mocks.load).toHaveBeenLastCalledWith(
+        expect.objectContaining({ favoritesOnly: true, sort: 'rarity' }),
+      ),
+    );
+  });
+
+  it('stars every copy of a stack at once and hides the Locked · Favorite label', async () => {
+    mocks.manage.mockResolvedValue({ updated: 2, skipped: 0 });
+    mocks.load.mockResolvedValue({
+      cards: [
+        copy('a1', 'a', { isFavorite: true, lockReason: 'Favorite' }),
+        copy('a2', 'a'),
+        copy('b1', 'b', { lockReason: 'Auction' }),
+      ],
+      totalCount: 3,
+      filteredCount: 3,
+      coins: 10,
+      userTags: [],
+      userCollections: [],
+    });
+    render(<CollectionView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Favorite Card a' }));
+    await waitFor(() =>
+      expect(mocks.manage).toHaveBeenCalledWith({ action: 'favorite', ids: ['a1', 'a2'] }),
+    );
+    expect(screen.queryByText('Locked · Favorite')).toBeNull();
+    expect(screen.getByText('Locked · Auction')).toBeTruthy();
+  });
+});
+
+it('selects every matching copy across pages for bulk actions', async () => {
+  mocks.manage.mockResolvedValue({ updated: 3, skipped: 0 });
+  const page = {
+    cards: [copy('a1', 'a')],
+    totalCount: 3,
+    filteredCount: 3,
+    coins: 10,
+    userTags: [],
+    userCollections: [],
+  };
+  mocks.load.mockResolvedValue(page);
+  render(<CollectionView />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Select multiple' }));
+  mocks.load.mockResolvedValueOnce({
+    ...page,
+    cards: [copy('a1', 'a'), copy('b1', 'b'), copy('c1', 'c')],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Select all 3' }));
+  await waitFor(() =>
+    expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 500, offset: 0 })),
+  );
+  await screen.findByText('selected', { exact: false });
+  fireEvent.click(screen.getByRole('button', { name: 'Unfavorite' }));
+  await waitFor(() =>
+    expect(mocks.manage).toHaveBeenCalledWith({
+      action: 'unfavorite',
+      ids: ['a1', 'b1', 'c1'],
+    }),
+  );
 });

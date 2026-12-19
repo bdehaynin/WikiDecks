@@ -30,7 +30,9 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
   BookMarked,
+  Brush,
   Check,
+  ChevronDown,
   ListChecks,
   Loader2,
   LogIn,
@@ -76,14 +78,15 @@ import {
 } from './card-grid-size';
 
 const PAGE_LIMIT = 50;
+/** Most copies one bulk request accepts (`/api/collection/manage`). */
+const BULK_LIMIT = 500;
 
-type CollectionSort = 'rarity' | 'name' | 'favorites' | 'date-added';
+type CollectionSort = 'rarity' | 'name' | 'date-added';
 
 /** Sort choices, shown as one segmented control instead of a dropdown. */
 const SORT_OPTIONS: ReadonlyArray<{ value: CollectionSort; label: string }> = [
   { value: 'rarity', label: 'Rarity' },
   { value: 'name', label: 'Name' },
-  { value: 'favorites', label: 'Favorites' },
   { value: 'date-added', label: 'Newest' },
 ];
 
@@ -103,6 +106,10 @@ export function CollectionView() {
   // Inclusive-OR tier filter: an empty set means "all rarities".
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
   const [sortBy, setSortBy] = useState<CollectionSort>('rarity');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const cleanupRef = useRef<HTMLDivElement>(null);
+  const [selectingAll, setSelectingAll] = useState(false);
   const [multiSelect, setMultiSelect] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -134,7 +141,6 @@ export function CollectionView() {
       }
 
       const id = ++requestId.current;
-      setSelectedIds(new Set());
       setIsLoading(true);
       setError(null);
 
@@ -143,6 +149,7 @@ export function CollectionView() {
           q: debouncedSearch,
           rarities: [...rarities],
           sort: sortBy,
+          favoritesOnly,
           tag: tag === '__UNTAGGED__' ? null : tag,
           untagged: tag === '__UNTAGGED__',
           stats: nextOffset === 0,
@@ -172,12 +179,36 @@ export function CollectionView() {
         if (id === requestId.current) setIsLoading(false);
       }
     },
-    [debouncedSearch, isSignedIn, rarities, setCoins, tag, collection, sortBy],
+    [debouncedSearch, isSignedIn, rarities, setCoins, tag, collection, sortBy, favoritesOnly],
   );
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The Clean up menu closes on an outside click or Escape, like other menus.
+  useEffect(() => {
+    if (!cleanupOpen) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key === 'Escape') setCleanupOpen(false);
+        return;
+      }
+      if (event.target instanceof Node && cleanupRef.current?.contains(event.target)) return;
+      setCleanupOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [cleanupOpen]);
+
+  // A selection can span pages, so only a new filter resets it.
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [debouncedSearch, rarities, tag, collection, sortBy, favoritesOnly]);
 
   // Keep the tag filter valid: a retag can orphan the selected value.
   const userTags = [
@@ -203,14 +234,13 @@ export function CollectionView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userCollections]);
 
-  const hasFilters = Boolean(
-    search || rarities.size > 0 || sortBy === 'favorites' || tag || collection,
-  );
+  const hasFilters = Boolean(search || rarities.size > 0 || favoritesOnly || tag || collection);
 
   const clearFilters = useCallback(() => {
     setSearch('');
     setRarities(new Set());
     setSortBy('rarity');
+    setFavoritesOnly(false);
     setTag(null);
     setCollection(null);
   }, []);
@@ -224,20 +254,25 @@ export function CollectionView() {
     });
   }, []);
 
-  async function toggleFavorite(card: CollectionCard) {
-    const next = !card.isFavorite;
-    // Optimistic: flip the star now, reconcile on the next load.
+  /**
+   * The grid star stands for the whole stack: it is filled only when every
+   * copy shown is a favorite, and a tap protects (or releases) all of them.
+   */
+  async function toggleFavorite(copies: CollectionCard[]) {
+    const next = !copies.every((copy) => copy.isFavorite);
+    const ids = new Set(copies.map((copy) => copy.userCardId));
+    // Optimistic: flip the stars now, reconcile on the next load.
     setData((current) =>
       current
         ? {
             ...current,
             cards: current.cards.map((entry) =>
-              entry.userCardId === card.userCardId
+              ids.has(entry.userCardId) && !(next && entry.inAuction)
                 ? {
                     ...entry,
                     isFavorite: next,
                     lockReason: next
-                      ? 'Favorite'
+                      ? (entry.lockReason ?? 'Favorite')
                       : entry.lockReason === 'Favorite'
                         ? null
                         : entry.lockReason,
@@ -248,12 +283,37 @@ export function CollectionView() {
         : current,
     );
     try {
-      await setFavorite(card.userCardId, next);
+      if (copies.length === 1) await setFavorite(copies[0]!.userCardId, next);
+      else await manageCollection({ action: next ? 'favorite' : 'unfavorite', ids: [...ids] });
     } catch (cause) {
       const message = errorMessage(cause, 'Could not update this favorite.');
       setError(message);
       notify(message);
       void load();
+    }
+  }
+
+  /** Select every copy matching the filters, up to one bulk request (500). */
+  async function selectAllMatching() {
+    if (selectingAll) return;
+    setSelectingAll(true);
+    try {
+      const payload = await getCollection({
+        q: debouncedSearch,
+        rarities: [...rarities],
+        sort: sortBy,
+        favoritesOnly,
+        tag: tag === '__UNTAGGED__' ? null : tag,
+        untagged: tag === '__UNTAGGED__',
+        category: collection,
+        limit: BULK_LIMIT,
+        offset: 0,
+      });
+      setSelectedIds(new Set(payload.cards.map((card) => card.userCardId)));
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not select every matching card.'));
+    } finally {
+      setSelectingAll(false);
     }
   }
 
@@ -271,13 +331,13 @@ export function CollectionView() {
   }
 
   async function applyBulkFavorite(isFavorite: boolean) {
-    const selected = cards.filter((card) => selectedIds.has(card.userCardId));
+    const selected = [...selectedIds];
     if (selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
       await manageCollection({
         action: isFavorite ? 'favorite' : 'unfavorite',
-        ids: selected.map((c) => c.userCardId),
+        ids: selected,
       });
       notify(
         `${selected.length} card${selected.length === 1 ? '' : 's'} ${isFavorite ? 'added to' : 'removed from'} favorites.`,
@@ -294,14 +354,14 @@ export function CollectionView() {
   }
 
   async function applyBulkTag(value: string, mode: 'add' | 'remove') {
-    const selected = cards.filter((card) => selectedIds.has(card.userCardId));
+    const selected = [...selectedIds];
     const normalized = stripTagHashes(value.trim()).replace(/\s+/g, ' ');
     if (!normalized || selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
       const result = await manageCollection({
         action: mode === 'add' ? 'add-tag' : 'remove-tag',
-        ids: selected.map((c) => c.userCardId),
+        ids: selected,
         tag: normalized,
       });
       notify(
@@ -365,13 +425,13 @@ export function CollectionView() {
   }, [commonDiscard]);
 
   async function applyBulkDust() {
-    const selected = cards.filter((card) => selectedIds.has(card.userCardId));
+    const selected = [...selectedIds];
     if (selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
       const result = await manageCollection({
         action: 'discard',
-        ids: selected.map((c) => c.userCardId),
+        ids: selected,
       });
       setCoins(result.coins);
       notify(
@@ -453,6 +513,58 @@ export function CollectionView() {
         </p>
 
         <div className="flex flex-wrap items-center gap-2 text-sm">
+          <div className="relative" ref={cleanupRef}>
+            <button
+              type="button"
+              onClick={() => setCleanupOpen((open) => !open)}
+              aria-expanded={cleanupOpen}
+              aria-haspopup="menu"
+              className="btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm"
+            >
+              <Brush className="h-4 w-4" aria-hidden />
+              Clean up
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+            </button>
+            {cleanupOpen ? (
+              <div
+                role="menu"
+                aria-label="Clean up"
+                className="absolute right-0 top-full z-30 mt-1 w-64 space-y-1 rounded-xl border border-surface-border bg-surface-raised p-1.5 shadow-xl"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setCleanupOpen(false);
+                    document
+                      .getElementById('trade-up')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink-body hover:bg-surface-sunken"
+                >
+                  Trade up duplicates…
+                  <span className="block text-xs text-ink-muted">
+                    Turn extra copies into rarer cards.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={commonBusy || bulkBusy || ownedCount === 0}
+                  onClick={() => {
+                    setCleanupOpen(false);
+                    void reviewCommonDiscard();
+                  }}
+                  className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-700 hover:bg-red-500/10 disabled:opacity-50 dark:text-red-300"
+                >
+                  {commonBusy ? 'Checking cards…' : 'Discard non-favorite Commons…'}
+                  <span className="block text-xs text-ink-muted">
+                    1 WikiCoin each. You review the count first.
+                  </span>
+                </button>
+              </div>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -581,7 +693,7 @@ export function CollectionView() {
                 htmlFor="collection-collection"
                 className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
               >
-                Collection
+                Category
               </label>
               <select
                 id="collection-collection"
@@ -589,7 +701,7 @@ export function CollectionView() {
                 onChange={(event) => setCollection(event.target.value || null)}
                 className="w-full min-w-0 max-w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto"
               >
-                <option value="">All collections</option>
+                <option value="">All categories</option>
                 {userCollections.map((entry) => (
                   <option key={entry} value={entry}>
                     {entry}
@@ -611,6 +723,24 @@ export function CollectionView() {
           id="collection-more-filters"
           className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${moreFilters}`}
         >
+          <button
+            type="button"
+            onClick={() => setFavoritesOnly((only) => !only)}
+            aria-pressed={favoritesOnly}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+              favoritesOnly
+                ? 'bg-amber-400/15 text-amber-700 ring-amber-400/60 dark:text-amber-300'
+                : 'text-ink-secondary ring-surface-border hover:text-ink',
+            )}
+          >
+            <Star
+              className="h-3.5 w-3.5"
+              aria-hidden
+              fill={favoritesOnly ? 'currentColor' : 'none'}
+            />
+            Favorites only
+          </button>
           <div className="min-w-0 flex-1">
             <RarityFilters
               selected={rarities}
@@ -656,9 +786,11 @@ export function CollectionView() {
           >
             {stacks.map((stack) => {
               const card = stack.representative;
+              const stackFavorite = stack.copies.every((copy) => copy.isFavorite);
               return (
                 <li key={stack.key} className="relative">
-                  {card.lockReason ? (
+                  {/* A favorite already shows a filled star; only real holds get a label. */}
+                  {card.lockReason && card.lockReason !== 'Favorite' ? (
                     <p className="mb-1 text-xs text-amber-700 dark:text-amber-300">
                       Locked · {card.lockReason}
                     </p>
@@ -695,23 +827,31 @@ export function CollectionView() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => void toggleFavorite(card)}
-                          aria-pressed={card.isFavorite}
+                          onClick={() => void toggleFavorite(stack.copies)}
+                          aria-pressed={stackFavorite}
                           aria-label={
-                            card.isFavorite
+                            stackFavorite
                               ? `Unfavorite ${card.displayTitle}`
                               : `Favorite ${card.displayTitle}`
                           }
-                          title={card.isFavorite ? 'Remove favorite' : 'Mark as favorite'}
+                          title={
+                            stack.copies.length > 1
+                              ? stackFavorite
+                                ? `Remove favorite from all ${stack.copies.length} copies`
+                                : `Mark all ${stack.copies.length} copies as favorite`
+                              : stackFavorite
+                                ? 'Remove favorite'
+                                : 'Mark as favorite'
+                          }
                           className="rounded-md bg-white/70 p-1 shadow-sm backdrop-blur-sm transition-colors hover:text-amber-500"
                         >
                           <Star
                             className={cn(
                               'h-4 w-4',
-                              card.isFavorite ? 'text-amber-500' : 'text-slate-900/30',
+                              stackFavorite ? 'text-amber-500' : 'text-slate-900/30',
                             )}
                             aria-hidden
-                            fill={card.isFavorite ? 'currentColor' : 'none'}
+                            fill={stackFavorite ? 'currentColor' : 'none'}
                           />
                         </button>
                       )
@@ -757,75 +897,94 @@ export function CollectionView() {
           </nav>
 
           {multiSelect ? (
-            <div className="fixed inset-x-3 bottom-4 z-30 mx-auto flex max-w-4xl flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2">
-              <span className="mr-1 text-sm text-slate-300">
-                <strong className="text-emerald-300">{selectedIds.size}</strong> selected
-              </span>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() =>
-                  setSelectedIds(
-                    cards.every((c) => selectedIds.has(c.userCardId))
-                      ? new Set()
-                      : new Set(cards.map((c) => c.userCardId)),
-                  )
-                }
-                disabled={cards.length === 0}
-              >
-                {cards.every((c) => selectedIds.has(c.userCardId))
-                  ? 'Deselect page'
-                  : 'Select all on page'}
-              </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => setBulkTagMode('add')}
-                disabled={selectedIds.size === 0 || bulkBusy}
-              >
-                <Tag className="h-4 w-4" aria-hidden />
-                Add tag
-              </button>
-              {cards.some((card) => selectedIds.has(card.userCardId) && card.tags.length > 0) ? (
+            // Sits above the phone tab bar (hidden from xl up) and stays one
+            // scrollable row, so every action remains reachable on a phone.
+            <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-4xl rounded-2xl border border-white/10 bg-zinc-950/95 p-2 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:p-3 xl:bottom-4">
+              <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
+                <span className="mr-1 shrink-0 text-sm text-slate-300">
+                  <strong className="text-emerald-300">{formatNumber(selectedIds.size)}</strong>{' '}
+                  selected
+                </span>
                 <button
                   type="button"
-                  className="btn-ghost"
-                  onClick={() => setBulkTagMode('remove')}
+                  className="btn-ghost shrink-0"
+                  onClick={() =>
+                    setSelectedIds(
+                      cards.every((c) => selectedIds.has(c.userCardId))
+                        ? new Set()
+                        : new Set([...selectedIds, ...cards.map((c) => c.userCardId)]),
+                    )
+                  }
+                  disabled={cards.length === 0}
+                >
+                  {cards.every((c) => selectedIds.has(c.userCardId))
+                    ? 'Deselect page'
+                    : 'Select page'}
+                </button>
+                {filteredCount > cards.length && selectedIds.size < filteredCount ? (
+                  <button
+                    type="button"
+                    className="btn-ghost shrink-0"
+                    onClick={() => void selectAllMatching()}
+                    disabled={selectingAll}
+                  >
+                    {selectingAll ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                    {filteredCount > BULK_LIMIT
+                      ? `Select first ${formatNumber(BULK_LIMIT)}`
+                      : `Select all ${formatNumber(filteredCount)}`}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn-ghost shrink-0"
+                  onClick={() => setBulkTagMode('add')}
                   disabled={selectedIds.size === 0 || bulkBusy}
                 >
-                  Remove tag
+                  <Tag className="h-4 w-4" aria-hidden />
+                  Add tag
                 </button>
-              ) : null}
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => void applyBulkFavorite(true)}
-                disabled={selectedIds.size === 0 || bulkBusy}
-              >
-                Favorite selected
-              </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => void applyBulkFavorite(false)}
-                disabled={selectedIds.size === 0 || bulkBusy}
-              >
-                Remove favorites
-              </button>
-              <button
-                type="button"
-                className="btn-ghost border-red-500/30 text-red-700 hover:bg-red-500/10 hover:text-red-200 dark:text-red-300"
-                onClick={() => setConfirmBulkDust(true)}
-                disabled={selectedIds.size === 0 || bulkBusy}
-              >
-                Discard selected
-              </button>
-              {bulkBusy ? (
-                <Loader2
-                  className="h-4 w-4 animate-spin text-emerald-700 dark:text-emerald-300"
-                  aria-label="Updating cards"
-                />
-              ) : null}
+                {userTags.length > 0 ? (
+                  <button
+                    type="button"
+                    className="btn-ghost shrink-0"
+                    onClick={() => setBulkTagMode('remove')}
+                    disabled={selectedIds.size === 0 || bulkBusy}
+                  >
+                    Remove tag
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn-ghost shrink-0"
+                  onClick={() => void applyBulkFavorite(true)}
+                  disabled={selectedIds.size === 0 || bulkBusy}
+                >
+                  <Star className="h-4 w-4" aria-hidden />
+                  Favorite
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost shrink-0"
+                  onClick={() => void applyBulkFavorite(false)}
+                  disabled={selectedIds.size === 0 || bulkBusy}
+                >
+                  Unfavorite
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost shrink-0 border-red-500/30 text-red-700 hover:bg-red-500/10 hover:text-red-200 dark:text-red-300"
+                  onClick={() => setConfirmBulkDust(true)}
+                  disabled={selectedIds.size === 0 || bulkBusy}
+                >
+                  Discard
+                </button>
+                {bulkBusy ? (
+                  <Loader2
+                    className="h-4 w-4 shrink-0 animate-spin text-emerald-700 dark:text-emerald-300"
+                    aria-label="Updating cards"
+                  />
+                ) : null}
+              </div>
             </div>
           ) : null}
         </>
@@ -840,11 +999,7 @@ export function CollectionView() {
       {bulkTagMode ? (
         <BulkTagModal
           mode={bulkTagMode}
-          tags={[
-            ...new Set(
-              cards.filter((card) => selectedIds.has(card.userCardId)).flatMap((card) => card.tags),
-            ),
-          ].sort((a, b) => a.localeCompare(b))}
+          tags={[...userTags].sort((a, b) => a.localeCompare(b))}
           onClose={() => setBulkTagMode(null)}
           onSave={(value) => void applyBulkTag(value, bulkTagMode)}
           isSaving={bulkBusy}
@@ -984,12 +1139,9 @@ export function CollectionView() {
         </div>
       ) : null}
 
-      <TradeUpPanel
-        onCrafted={() => void load()}
-        onDiscardCommons={() => void reviewCommonDiscard()}
-        discardCommonsBusy={commonBusy}
-        discardCommonsDisabled={bulkBusy || ownedCount === 0}
-      />
+      <div id="trade-up" className="scroll-mt-4">
+        <TradeUpPanel onCrafted={() => void load()} />
+      </div>
 
       {details ? (
         <CardDetailsModal
