@@ -127,7 +127,7 @@ describe('collectBattleTotals', () => {
     const totals = await collectBattleTotals('me');
 
     expect(totals).toEqual({ played: 11, won: 5 });
-    expect(prismaMock.duel.count.mock.calls[0][0]).toEqual({
+    expect(prismaMock.duel.count.mock.calls[0]?.[0]).toEqual({
       where: { status: 'COMPLETED', OR: [{ challengerId: 'me' }, { opponentId: 'me' }] },
     });
   });
@@ -139,7 +139,7 @@ describe('collectBattleTotals', () => {
 
     await collectBattleTotals('me');
 
-    const wikiQuery = prismaMock.$queryRaw.mock.calls[0][0] as { sql: string };
+    const wikiQuery = prismaMock.$queryRaw.mock.calls[0]?.[0] as { sql: string };
     expect(wikiQuery.sql).toContain(SCORED_WIKI_BATTLE_SQL.sql);
   });
 });
