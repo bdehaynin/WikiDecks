@@ -22,4 +22,25 @@ describe('cardSummary', () => {
     expect(cardSummary('', `${first} ${'Article content '.repeat(80)}`)).toBe(first);
     expect(cardSummary('topic '.repeat(100)).length).toBeLessThanOrEqual(200);
   });
+  it('does not end the summary at an abbreviation or an initial', () => {
+    for (const snippet of [
+      'Ethiopian legal code compiled c. 1340',
+      '13th and 14th-century Anglo-Norman nobleman (c. 1276–1322)',
+      'American MMA fighter, wrestler, actor (b. 1973)',
+      '1789–91 meeting of the U.S. Congress',
+      '12th-century mystical language created by St. Hildegard of Bingen',
+      '1902 comic stage play by J. M. Barrie',
+      '11th Abbasid Caliph (r. 861–862)',
+    ]) {
+      expect(cardSummary(snippet)).toBe(snippet);
+    }
+  });
+  it('still ends at a real sentence end after an abbreviation', () => {
+    expect(
+      cardSummary('The Fetha Negest was compiled c. 1240 in Arabic. It was later translated.'),
+    ).toBe('The Fetha Negest was compiled c. 1240 in Arabic.');
+    expect(cardSummary('A presidential election was held in the U.S. in 2004. Bush won.')).toBe(
+      'A presidential election was held in the U.S. in 2004.',
+    );
+  });
 });
