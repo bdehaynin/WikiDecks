@@ -96,6 +96,14 @@ function stubWikimedia(pages: MetricsPage[], options: { restImage?: boolean } = 
           items: [{ article: 'X', views: 777, timestamp: '2026090100' }],
         });
       }
+      if (url.hostname === 'www.wikidata.org' && url.searchParams.get('action') === 'wbgetclaims') {
+        requests.push('wikidata-p18');
+        return jsonResponse({
+          claims: {
+            P18: [{ rank: 'normal', mainsnak: { datavalue: { value: 'Wikidata portrait.jpg' } } }],
+          },
+        });
+      }
       if (url.hostname === 'www.wikidata.org') {
         requests.push('wikidata');
         const wanted = (url.searchParams.get('titles') ?? '').split('|');

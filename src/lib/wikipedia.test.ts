@@ -710,6 +710,12 @@ describe('locator-map artwork', () => {
         const target = String(url);
         requests.push(target);
         if (target.includes('/page/summary/')) return jsonResponse(summary);
+        if (target.includes('www.wikidata.org') && target.includes('action=wbgetclaims'))
+          return jsonResponse({
+            claims: {
+              P18: [{ rank: 'normal', mainsnak: { datavalue: { value: 'Wikidata village.jpg' } } }],
+            },
+          });
         if (target.includes('www.wikidata.org'))
           return jsonResponse({
             query: {
@@ -793,6 +799,12 @@ describe('locator-map artwork', () => {
 });
 
 describe('Wikidata artwork', () => {
+  const p18 = (...files: string[]) =>
+    jsonResponse({
+      claims: {
+        P18: files.map((value) => ({ rank: 'normal', mainsnak: { datavalue: { value } } })),
+      },
+    });
   const douglas = {
     title: 'Q42',
     thumbnail: {
@@ -803,16 +815,20 @@ describe('Wikidata artwork', () => {
   };
 
   it('reads item images for many items in one request', async () => {
-    const fetch = vi.fn(async (_url: string | URL) =>
-      jsonResponse({
-        query: {
-          pages: [douglas, { title: 'Q1', pageimage: 'Ambox warning.svg' }, { title: 'Q2' }],
-        },
-      }),
+    const fetch = vi.fn(async (url: string | URL) =>
+      new URL(String(url)).searchParams.get('action') === 'wbgetclaims'
+        ? p18('Douglas adams portrait.jpg')
+        : jsonResponse({
+            query: {
+              pages: [douglas, { title: 'Q1', pageimage: 'Ambox warning.svg' }, { title: 'Q2' }],
+            },
+          }),
     );
     vi.stubGlobal('fetch', fetch);
     const found = await getWikidataArtwork(['Q42', 'Q1', 'Q2', 'not-an-id']);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    // One page-image request for all items, then one P18 check for the one with a picture.
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(new URL(String(fetch.mock.calls[1]![0])).searchParams.get('entity')).toBe('Q42');
     const url = new URL(String(fetch.mock.calls[0]![0]));
     expect(url.hostname).toBe('www.wikidata.org');
     expect(url.searchParams.get('titles')).toBe('Q42|Q1|Q2');
@@ -822,6 +838,40 @@ describe('Wikidata artwork', () => {
     });
     expect(found.get('Q1')).toBeNull();
     expect(found.get('Q2')).toBeNull();
+  });
+
+  it('refuses a page image that is not the item photo, such as a logo or locator map', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) =>
+        new URL(String(url)).searchParams.get('action') === 'wbgetclaims'
+          ? p18()
+          : jsonResponse({
+              query: {
+                pages: [
+                  {
+                    title: 'Q5',
+                    thumbnail: { source: 'https://upload.wikimedia.org/Show_logo.svg.png' },
+                    pageimage: 'Show_logo.svg',
+                  },
+                ],
+              },
+            }),
+      ),
+    );
+    expect((await getWikidataArtwork(['Q5'])).get('Q5')).toBeNull();
+  });
+
+  it('leaves an item out when its P18 check fails, so a later import can retry', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) =>
+        new URL(String(url)).searchParams.get('action') === 'wbgetclaims'
+          ? jsonResponse({ error: 'down' }, 400)
+          : jsonResponse({ query: { pages: [{ ...douglas, title: 'Q43' }] } }),
+      ),
+    );
+    expect((await getWikidataArtwork(['Q43'])).has('Q43')).toBe(false);
   });
 
   it('leaves items out when the request fails, so a later import can retry', async () => {
@@ -838,7 +888,9 @@ describe('Wikidata artwork', () => {
       vi.fn(async (input: string | URL) => {
         const target = new URL(String(input));
         if (target.hostname === 'www.wikidata.org')
-          return jsonResponse({ query: { pages: [douglas] } });
+          return target.searchParams.get('action') === 'wbgetclaims'
+            ? p18('Douglas_adams_portrait.jpg')
+            : jsonResponse({ query: { pages: [douglas] } });
         if (target.pathname.includes('/page/summary/'))
           return jsonResponse(summaryBody({ title: 'Douglas Adams', wikibase_item: 'Q42' }));
         const prop = target.searchParams.get('prop');
