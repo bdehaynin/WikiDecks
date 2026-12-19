@@ -27,21 +27,29 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 
 export type ToastKind = 'error' | 'success' | 'info';
 
+/** An in-app link shown after the message, e.g. "View wishlist". */
+export interface ToastLink {
+  label: string;
+  href: string;
+}
+
 interface ToastItem {
   id: number;
   kind: ToastKind;
   message: string;
+  link?: ToastLink;
 }
 
 interface ToastContextValue {
   /** Show a toast. Errors default - call sites pass 'success' explicitly. */
-  notify: (message: string, kind?: ToastKind) => void;
+  notify: (message: string, kind?: ToastKind, link?: ToastLink) => void;
   dismiss: (id: number) => void;
 }
 
@@ -57,6 +65,8 @@ const DISMISS_AFTER_MS: Record<ToastKind, number> = {
   info: 4000,
 };
 
+const LINK_EXTRA_MS = 3000;
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
@@ -66,10 +76,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const notify = useCallback(
-    (message: string, kind: ToastKind = 'error') => {
+    (message: string, kind: ToastKind = 'error', link?: ToastLink) => {
       const id = nextId.current++;
-      setToasts((current) => [...current.slice(-(MAX_TOASTS - 1)), { id, kind, message }]);
-      setTimeout(() => dismiss(id), DISMISS_AFTER_MS[kind]);
+      setToasts((current) => [...current.slice(-(MAX_TOASTS - 1)), { id, kind, message, link }]);
+      // A toast with a link stays a little longer, so there is time to tap it.
+      setTimeout(() => dismiss(id), DISMISS_AFTER_MS[kind] + (link ? LINK_EXTRA_MS : 0));
     },
     [dismiss],
   );
@@ -101,7 +112,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             ) : (
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             )}
-            <p className="min-w-0 flex-1 break-words">{toast.message}</p>
+            <p className="min-w-0 flex-1 break-words">
+              {toast.message}
+              {toast.link ? (
+                <>
+                  {' '}
+                  <Link
+                    href={toast.link.href}
+                    onClick={() => dismiss(toast.id)}
+                    className="font-semibold underline underline-offset-2"
+                  >
+                    {toast.link.label}
+                  </Link>
+                </>
+              ) : null}
+            </p>
             <button
               type="button"
               onClick={() => dismiss(toast.id)}

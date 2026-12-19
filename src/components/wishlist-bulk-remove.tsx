@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, ListChecks, Loader2, Trash2, X } from 'lucide-react';
 
-import { errorMessage, getCatalogue, unwantWishlistBulk } from '@/lib/api-client';
+import { errorMessage, getCatalogue, listWishlist, unwantWishlistBulk } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import type { RarityTier } from '@/lib/scoring';
@@ -49,6 +49,7 @@ export function useWishlistBulkRemove({
   totalCount,
   filters,
   onChanged,
+  userId = null,
 }: {
   active: boolean;
   /** Titles of the wishlist cards on screen, in grid order. */
@@ -58,6 +59,8 @@ export function useWishlistBulkRemove({
   filters: WishlistBulkFilters;
   /** Reload the grid after a removal. */
   onChanged: () => void;
+  /** The signed-in player, so "Clear wishlist" can say how many cards go. */
+  userId?: string | null;
 }) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -66,6 +69,8 @@ export function useWishlistBulkRemove({
   const [selectingAll, setSelectingAll] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Whole wishlist size, filters ignored; null until known. */
+  const [wishlistTotal, setWishlistTotal] = useState<number | null>(null);
 
   useEffect(() => {
     if (active) return;
@@ -182,7 +187,16 @@ export function useWishlistBulkRemove({
     totalCount,
     confirm,
     askRemoveSelected: () => setConfirm('selected'),
-    askClearAll: () => setConfirm('all'),
+    askClearAll: () => {
+      setConfirm('all');
+      setWishlistTotal(null);
+      if (!userId) return;
+      // The grid only shows what the filters match; the clear removes it all.
+      listWishlist(userId, { limit: 1 })
+        .then((result) => setWishlistTotal(result.total))
+        .catch(() => setWishlistTotal(null));
+    },
+    wishlistTotal,
     cancelConfirm: () => (busy ? undefined : setConfirm(null)),
     remove,
     busy,
@@ -249,13 +263,21 @@ export function WishlistBulkTools({ bulk }: { bulk: WishlistBulkRemove }) {
       {bulk.confirm === 'all' ? (
         <ConfirmDialog
           title="Clear your wishlist?"
-          confirmLabel={bulk.busy ? 'Clearing…' : 'Clear wishlist'}
+          confirmLabel={
+            bulk.busy
+              ? 'Clearing…'
+              : bulk.wishlistTotal !== null
+                ? `Remove all ${cards(bulk.wishlistTotal)}`
+                : 'Clear wishlist'
+          }
           danger
           busy={bulk.busy}
           onConfirm={() => void bulk.remove()}
           onCancel={bulk.cancelConfirm}
         >
-          This takes every card off your wishlist, including any hidden by your current filters.
+          {bulk.wishlistTotal !== null
+            ? `This takes all ${cards(bulk.wishlistTotal)} off your wishlist, including any your current filters hide.`
+            : 'This takes every card off your wishlist, including any hidden by your current filters.'}{' '}
           Your collection and coins stay as they are, and you can add cards back from the catalog.
         </ConfirmDialog>
       ) : null}

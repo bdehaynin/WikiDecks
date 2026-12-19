@@ -341,7 +341,7 @@ export function CollectionView() {
         ids: selected,
       });
       notify(
-        `${selected.length} card${selected.length === 1 ? '' : 's'} ${isFavorite ? 'added to' : 'removed from'} favorites.`,
+        `${formatNumber(selected.length)} card${selected.length === 1 ? '' : 's'} ${isFavorite ? 'added to' : 'removed from'} favorites.`,
         'success',
       );
       setSelectedIds(new Set());
@@ -401,7 +401,7 @@ export function CollectionView() {
       setCommonDiscard(null);
       setDetails(null);
       notify(
-        `Discarded ${result.discarded} card${result.discarded === 1 ? '' : 's'} for ${result.coinsCredited} WikiCoin${result.coinsCredited === 1 ? '' : 's'}.`,
+        `Discarded ${formatNumber(result.discarded)} card${result.discarded === 1 ? '' : 's'} for ${formatNumber(result.coinsCredited)} WikiCoin${result.coinsCredited === 1 ? '' : 's'}.`,
         'success',
       );
       void load();

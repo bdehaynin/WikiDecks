@@ -233,9 +233,10 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       if (set) setWishlisted(category, set.wishlisted + added);
       notify(
         added > 0
-          ? `${added} missing card${added === 1 ? '' : 's'} added to your wishlist.`
+          ? `${formatNumber(added)} missing card${added === 1 ? '' : 's'} added to your wishlist.`
           : 'All missing cards are already on your wishlist.',
         'success',
+        { label: 'View wishlist', href: '/collection/wishlist' },
       );
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update your wishlist.'), 'error');
@@ -249,7 +250,10 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     try {
       const { removed } = await unwantWishlistBulk({ category });
       setWishlisted(category, 0);
-      notify(`${removed} card${removed === 1 ? '' : 's'} removed from your wishlist.`, 'success');
+      notify(
+        `${formatNumber(removed)} card${removed === 1 ? '' : 's'} removed from your wishlist.`,
+        'success',
+      );
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update your wishlist.'), 'error');
     } finally {
@@ -391,8 +395,8 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 aria-haspopup="dialog"
                 aria-label={
                   signedIn
-                    ? `${set.category}: view ${set.owned} of ${set.total} cards, ${set.percent}% complete`
-                    : `${set.category}: view its ${set.total} cards`
+                    ? `${set.category}: view ${formatNumber(set.owned)} of ${formatNumber(set.total)} cards, ${set.percent}% complete`
+                    : `${set.category}: view its ${formatNumber(set.total)} cards`
                 }
               >
                 <div className="flex items-start justify-between gap-2">
@@ -427,13 +431,14 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 {signedIn ? (
                   <>
                     <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
-                      View {set.owned} / {set.total} cards · {set.percent}%
+                      View {formatNumber(set.owned)} / {formatNumber(set.total)} cards ·{' '}
+                      {set.percent}%
                     </p>
                     <AlbumProgressBar
                       className="mt-2"
                       percent={set.percent}
                       complete={set.complete}
-                      label={`${set.category}: ${set.owned} of ${set.total} collected`}
+                      label={`${set.category}: ${formatNumber(set.owned)} of ${formatNumber(set.total)} collected`}
                     />
                   </>
                 ) : (
@@ -478,14 +483,14 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       }
                       disabled={wishlisting !== null}
                       className="btn-ghost !px-3 !py-1.5 text-xs"
-                      title={`Add the ${missing - set.wishlisted} unowned articles in this set to your wishlist`}
+                      title={`Add the ${formatNumber(missing - set.wishlisted)} unowned articles in this set to your wishlist`}
                     >
                       {wishlisting === set.category ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                       ) : (
                         <Heart className="h-3.5 w-3.5" aria-hidden />
                       )}
-                      Wishlist {missing - set.wishlisted} missing
+                      Wishlist {formatNumber(missing - set.wishlisted)} missing
                     </button>
                   ) : null}
                   {set.wishlisted > 0 ? (
@@ -494,10 +499,10 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       onClick={() => void removeSetFromWishlist(set.category)}
                       disabled={wishlisting !== null}
                       className="btn-ghost !px-3 !py-1.5 text-xs"
-                      title={`Remove this set's ${set.wishlisted} articles from your wishlist`}
+                      title={`Remove this set's ${formatNumber(set.wishlisted)} articles from your wishlist`}
                     >
                       <HeartOff className="h-3.5 w-3.5" aria-hidden />
-                      Remove {set.wishlisted} from wishlist
+                      Remove {formatNumber(set.wishlisted)} from wishlist
                     </button>
                   ) : null}
                 </div>
@@ -663,7 +668,7 @@ function SetCardsPopup({
             <AlbumProgressBar
               percent={set.percent}
               complete={set.complete}
-              label={`${set.category}: ${set.owned} of ${set.total} collected`}
+              label={`${set.category}: ${formatNumber(set.owned)} of ${formatNumber(set.total)} collected`}
             />
           </div>
         ) : (
